@@ -19,8 +19,7 @@ pub fn country(region: &str) -> String {
     steam_cc(region).to_ascii_uppercase()
 }
 
-/// Currency Steam is expected to answer in for the region. A different currency in the answer (Steam falls back to USD for
-/// regions it does not sell in) means the price is not that region's price. `None`: no region price at all (BY).
+/// Currency Steam answers in for the region; a different currency in the answer means it is not that region's price.
 pub fn expected_currency(region: &str) -> Option<&'static str> {
     Some(match region.to_ascii_uppercase().as_str() {
         "RU" => "RUB",
@@ -29,8 +28,8 @@ pub fn expected_currency(region: &str) -> Option<&'static str> {
         "US" => "USD",
         "EU" | "DE" | "FR" | "ES" | "IT" | "NL" => "EUR",
         "PL" => "PLN",
-        "TR" => "TRY",
-        "AR" => "ARS",
+        // Steam prices these regions in USD (real regional prices, not a fallback)
+        "TR" | "AR" | "BY" => "USD",
         _ => return None,
     })
 }
@@ -86,7 +85,8 @@ pub fn activation_regions(name: &str, description_eng: &str) -> Vec<String> {
     let desc = strip_tags(description_eng);
     let lower = desc.to_lowercase();
     let list_text: String = if let Some(i) = lower.find("activation region") {
-        let after = &desc[i..];
+        // `i` is an offset into `lower` (to_lowercase may change byte lengths): slice `lower`, not `desc`
+        let after = &lower[i..];
         let after = after.split_once(':').map(|x| x.1).unwrap_or("");
         let line = after.split(['\n', '\r']).next().unwrap_or("");
         // stop at the first sentence end
@@ -158,10 +158,26 @@ const DROP_WORDS: [&str; 24] = [
     "кошел", "подписк", "subscription", "gamepass", "game pass", "xbox live", "psn", "random", "рандом", "семейн", "family",
 ];
 
+/// Latin single words match as whole words (plural `s` allowed): "Accounting+" or "Family Feud" are games, not accounts.
+/// Everything else (Russian stems, phrases) matches as a substring. Words of the wanted title never count as drop words.
+fn has_drop_word(text: &str, wanted: &str) -> bool {
+    let own: Vec<String> = words_upper(wanted).iter().map(|w| w.to_lowercase()).collect();
+    let words: Vec<String> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && !own.iter().any(|o| o == w)).map(str::to_string).collect();
+    let rest = words.join(" ");
+    DROP_WORDS.iter().any(|w| {
+        if w.chars().all(|c| c.is_ascii_alphabetic()) {
+            words.iter().any(|x| x == w || (x.len() == w.len() + 1 && x.starts_with(w) && x.ends_with('s')))
+        } else {
+            rest.contains(&w.replace('-', " "))
+        }
+    })
+}
+
 /// Key / gift / nothing (accounts, offline, rent, wallet top-ups and listings that do not say what they sell are dropped).
-pub fn classify_plati_item(name: &str, name_eng: &str) -> Option<OfferKind> {
+/// `wanted` is the title being searched: its own words are not drop words.
+pub fn classify_plati_item(name: &str, name_eng: &str, wanted: &str) -> Option<OfferKind> {
     let t = format!("{} {}", name, name_eng).to_lowercase();
-    if DROP_WORDS.iter().any(|w| t.contains(w)) {
+    if has_drop_word(&t, wanted) {
         return None;
     }
     if t.contains("подарок") || t.contains("подарка") || t.contains("подарком") || t.contains("gift") {
@@ -213,6 +229,11 @@ pub fn is_risky(positive: u32, negative: u32, sold: u32) -> bool {
     share < 0.90 || sold < 20
 }
 
+/// Seller passes the trust rule (same thresholds as [`is_risky`]).
+pub fn seller_trusted(s: &crate::types::Seller) -> bool {
+    s.good_share >= 0.90 && s.sold >= 20
+}
+
 pub fn good_share(positive: u32, negative: u32) -> f64 {
     let total = positive + negative;
     if total == 0 {
@@ -231,7 +252,7 @@ pub fn filter_plati(items: Vec<PlatiItem>, wanted_title: &str, hide_risky: bool)
         if !title_matches(wanted_title, &item.name) && !title_matches(wanted_title, &item.name_eng) {
             continue;
         }
-        let Some(kind) = classify_plati_item(&item.name, &item.name_eng) else { continue };
+        let Some(kind) = classify_plati_item(&item.name, &item.name_eng, wanted_title) else { continue };
         let risky = is_risky(item.positive, item.negative, item.sold);
         if risky && hide_risky {
             hidden += 1;
@@ -314,6 +335,12 @@ mod tests {
     }
 
     #[test]
+    fn lowercase_changes_byte_length() {
+        assert_eq!(activation_regions("x", "İİİ Activation regions: RU"), s(&["RU"]));
+        assert_eq!(activation_regions("x", "\u{212A}\u{212A} activation region: RU, KZ"), s(&["RU", "KZ"]));
+    }
+
+    #[test]
     fn region_coverage() {
         assert!(regions_cover(&s(&["RU"]), "RU"));
         assert!(regions_cover(&s(&["CIS"]), "ru"));
@@ -326,14 +353,21 @@ mod tests {
 
     #[test]
     fn classification() {
-        assert_eq!(classify_plati_item("Elden Ring (Steam key)", ""), Some(OfferKind::Key));
-        assert_eq!(classify_plati_item("Elden Ring ключ Steam", ""), Some(OfferKind::Key));
-        assert_eq!(classify_plati_item("ELDEN RING подарок Steam Gift", ""), Some(OfferKind::Gift));
-        assert_eq!(classify_plati_item("Elden Ring аккаунт Steam", ""), None);
-        assert_eq!(classify_plati_item("Elden Ring key offline", ""), None);
-        assert_eq!(classify_plati_item("Elden Ring аренда ключ", ""), None);
-        assert_eq!(classify_plati_item("Пополнение кошелька Steam", ""), None);
-        assert_eq!(classify_plati_item("Elden Ring Steam", ""), None);
+        assert_eq!(classify_plati_item("Elden Ring (Steam key)", "", "Elden Ring"), Some(OfferKind::Key));
+        assert_eq!(classify_plati_item("Elden Ring ключ Steam", "", "Elden Ring"), Some(OfferKind::Key));
+        assert_eq!(classify_plati_item("ELDEN RING подарок Steam Gift", "", "Elden Ring"), Some(OfferKind::Gift));
+        assert_eq!(classify_plati_item("Elden Ring аккаунт Steam", "", "Elden Ring"), None);
+        assert_eq!(classify_plati_item("Elden Ring key offline", "", "Elden Ring"), None);
+        assert_eq!(classify_plati_item("Elden Ring аренда ключ", "", "Elden Ring"), None);
+        assert_eq!(classify_plati_item("Пополнение кошелька Steam", "", "Elden Ring"), None);
+        assert_eq!(classify_plati_item("Elden Ring Steam", "", "Elden Ring"), None);
+        // game titles containing drop words
+        assert_eq!(classify_plati_item("Family Feud Steam key", "", "Family Feud"), Some(OfferKind::Key));
+        assert_eq!(classify_plati_item("Accounting+ Steam key", "", "Accounting+"), Some(OfferKind::Key));
+        assert_eq!(classify_plati_item("Accounting+ Steam key", "", "Other"), Some(OfferKind::Key), "whole words only");
+        assert_eq!(classify_plati_item("Family Feud account", "", "Family Feud"), None);
+        assert_eq!(classify_plati_item("Steam wallet top-up", "", "Elden Ring"), None);
+        assert_eq!(classify_plati_item("Elden Ring top up key", "", "Elden Ring"), None);
     }
 
     #[test]
@@ -434,8 +468,10 @@ mod tests {
         assert_eq!(steam_cc("EU"), "de");
         assert_eq!(steam_cc("RU"), "ru");
         assert_eq!(country("eu"), "DE");
-        assert_eq!(expected_currency("tr"), Some("TRY"));
-        assert_eq!(expected_currency("BY"), None);
+        assert_eq!(expected_currency("tr"), Some("USD"));
+        assert_eq!(expected_currency("ar"), Some("USD"));
+        assert_eq!(expected_currency("BY"), Some("USD"));
+        assert_eq!(expected_currency("JP"), None);
         assert_eq!(normalize_region(" ru "), Some("RU".into()));
         assert_eq!(normalize_region("RUS"), None);
         assert_eq!(normalize_region("1a"), None);

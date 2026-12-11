@@ -114,8 +114,30 @@ pub fn parse_free(bytes: &[u8], lang: &str, now: i64) -> Vec<FreeGame> {
     out
 }
 
-/// Cached 1 h per country.
+/// Re-evaluate cached entries against the clock: finished offers go, an upcoming one that has started is free now.
+fn rederive(list: Vec<FreeGame>, now: i64) -> Vec<FreeGame> {
+    let mut out: Vec<FreeGame> = list
+        .into_iter()
+        .filter(|g| g.ends_at.is_none_or(|e| e > now))
+        .map(|mut g| {
+            if g.state == FreeState::Upcoming && g.starts_at.is_none_or(|s| s <= now) {
+                g.state = FreeState::Now;
+            }
+            g
+        })
+        .collect();
+    out.sort_by_key(|g| (g.state == FreeState::Upcoming, g.starts_at.unwrap_or(0), g.ends_at.unwrap_or(i64::MAX)));
+    out
+}
+
+/// Cached 1 h per country; the state (now / upcoming) is re-derived from the stored windows on every read.
 pub fn free_cached(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<FreeGame>> {
+    let mut c = free_cached_raw(ctx, country, lang, network);
+    c.value = c.value.map(|v| rederive(v, ctx.now));
+    c
+}
+
+fn free_cached_raw(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<FreeGame>> {
     let key = format!("free-{}", country.to_ascii_uppercase());
     let c: Cached<Vec<FreeGame>> = ctx.cache.get(&key, TTL_FREE, ctx.now);
     if !network || (c.value.is_some() && !c.stale) {
@@ -140,6 +162,19 @@ impl FreeProvider for EpicFree {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_state_follows_the_clock() {
+        let g = |state, s, e| FreeGame { key: "epic:x".into(), title: "x".into(), image: None, starts_at: s, ends_at: e, state, url: String::new(), store: "epic".into(), ownership: Ownership::default(), mystery: false };
+        let v = vec![g(FreeState::Now, Some(0), Some(100)), g(FreeState::Upcoming, Some(150), Some(300))];
+        assert_eq!(rederive(v.clone(), 50).len(), 2);
+        let at = rederive(v.clone(), 120);
+        assert_eq!(at.len(), 1);
+        assert_eq!(at[0].state, FreeState::Upcoming);
+        let at = rederive(v.clone(), 200);
+        assert_eq!((at.len(), at[0].state), (1, FreeState::Now));
+        assert!(rederive(v, 300).is_empty());
+    }
 
     fn fx() -> Vec<u8> {
         std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/epic_free.json")).unwrap()

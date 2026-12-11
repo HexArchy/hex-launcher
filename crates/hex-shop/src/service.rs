@@ -4,7 +4,7 @@
 use crate::cache::Cache;
 use crate::money::{Money, Rates};
 use crate::net::{Http, NetError, UreqHttp};
-use crate::offers::{best_offer, country, expected_currency, low_of, normalize_region, verdict as price_verdict};
+use crate::offers::{best_offer, country, expected_currency, low_of, normalize_region, seller_trusted, verdict as price_verdict};
 use crate::providers::{cbr, epic, gog, plati, steam, Ctx, PriceProvider, Query};
 use crate::types::*;
 use crate::wishlist::{last_drop, WishEntry, Wishlist};
@@ -30,6 +30,7 @@ pub struct ShopService {
     wl_path: PathBuf,
     state: Mutex<Wishlist>,
     refreshing: AtomicBool,
+    rerun: AtomicBool,
     offline: AtomicBool,
     updated_at: AtomicI64,
     /// Tests: a fixed clock (0 = real time).
@@ -48,7 +49,7 @@ impl ShopService {
     /// Data lives in `<data root>/shop/`.
     pub fn open(paths: &Paths) -> ShopService {
         let http: Arc<dyn Http> = match UreqHttp::new() {
-            Ok(h) => Arc::new(h),
+            Ok(h) => Arc::new(crate::net::Backoff::new(Arc::new(h))),
             Err(_) => Arc::new(NoNet),
         };
         Self::with_http(paths, http)
@@ -64,6 +65,7 @@ impl ShopService {
             wl_path,
             state: Mutex::new(state),
             refreshing: AtomicBool::new(false),
+            rerun: AtomicBool::new(false),
             offline: AtomicBool::new(false),
             updated_at: AtomicI64::new(0),
             fixed_now: AtomicI64::new(0),
@@ -153,6 +155,24 @@ impl ShopService {
     fn wish_items(&self, ctx: &Ctx, owned: &Owned, network: bool) -> Vec<WishItem> {
         let region = ctx.settings.region.clone();
         let ids: Vec<u32> = self.lock().items.iter().filter_map(|e| steam_app_id(&e.key)).collect();
+        if network {
+            // titles stored as "steam:<id>" (meta failed when the game was added): fill them in now
+            let nameless: Vec<u32> = self.lock().items.iter().filter(|e| e.title == e.key).filter_map(|e| steam_app_id(&e.key)).collect();
+            if !nameless.is_empty() {
+                let metas = steam::meta(ctx, &nameless, &region, true);
+                let mut w = self.lock();
+                let mut changed = false;
+                for e in w.items.iter_mut().filter(|e| e.title == e.key) {
+                    if let Some(m) = steam_app_id(&e.key).and_then(|id| metas.get(&id)) {
+                        e.title = m.name.clone();
+                        changed = true;
+                    }
+                }
+                if changed {
+                    self.save(&w);
+                }
+            }
+        }
         let prices = steam::prices(ctx, &ids, &region, network);
         if network {
             let mut w = self.lock();
@@ -258,14 +278,15 @@ impl ShopService {
             }
         }
         // specials are the curated set; only the user's own regional prices count (a different currency = reference only)
-        let specials = steam::specials(ctx, region, network).value.unwrap_or_default();
+        let sc = steam::specials(ctx, region, network);
+        let (sc_at, sc_stale) = (sc.fetched_at, sc.stale);
         let mut sp: Vec<Deal> = Vec::new();
-        for s in specials {
+        for s in sc.value.unwrap_or_default() {
             let key = format!("steam:{}", s.id);
-            if seen.contains(&key) || !expected_currency(region).is_some_and(|c| c == s.raw.currency) {
+            if seen.contains(&key) || !expected_currency(region).is_some_and(|c| c == s.raw.currency) || s.ends_at.is_some_and(|t| t <= ctx.now) {
                 continue;
             }
-            let item = self.steam_item(ctx, s.id, &s.name, Some(steam::to_price(&s.raw, ctx, ctx.now, false)), owned);
+            let item = self.steam_item(ctx, s.id, &s.name, Some(steam::to_price(&s.raw, ctx, sc_at, sc_stale)), owned);
             if item.ownership.owned {
                 continue;
             }
@@ -306,12 +327,14 @@ impl ShopService {
         }
         self.with_ctx(true, |ctx| {
             let region = &ctx.settings.region;
-            let hits = steam::search(ctx, term, region, true).value.unwrap_or_default();
+            let found = steam::search(ctx, term, region, true);
+            let (at, stale) = (found.fetched_at, found.stale);
+            let hits = found.value.unwrap_or_default();
             let wl = self.lock().clone();
             hits.iter()
                 .take(12)
                 .map(|h| {
-                    let price = h.price.as_ref().map(|r| steam::to_price(r, ctx, ctx.now, false));
+                    let price = h.price.as_ref().map(|r| steam::to_price(r, ctx, at, stale));
                     self.steam_item_nolock(ctx, h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)))
                 })
                 .collect()
@@ -404,12 +427,18 @@ impl ShopService {
             let steam_offer = appid.zip(steam_c.as_ref()).and_then(|(id, c)| steam::offer(ctx, id, &title, &region, c));
             let q = Query { steam_app_id: appid, title: title.clone(), gog_slug: (store == "gog").then(|| rest.to_string()) };
             let gog_offer = gog::GogProvider.quote(ctx, &q, &region).into_iter().next();
-            let plati = plati::block(ctx, &title, &region, true);
+            // owned game: nothing to buy, so no plati request at all
+            let plati = if ownership.owned {
+                PlatiBlock { offers: vec![], hidden_count: 0, note: PlatiNote::NoData }
+            } else {
+                plati::block(ctx, &title, &region, true)
+            };
 
+            // "best" only from trusted sellers (risky ones may stay in the list when the user shows them)
             let mut all: Vec<Offer> = Vec::new();
             all.extend(steam_offer.clone());
             all.extend(gog_offer.clone());
-            all.extend(plati.offers.iter().cloned());
+            all.extend(plati.offers.iter().filter(|o| o.seller.as_ref().is_none_or(seller_trusted)).cloned());
             let best = if ownership.owned { None } else { best_offer(&all).cloned() };
 
             // history: only for wishlist games; a fresh price is a new point
@@ -479,9 +508,31 @@ impl ShopService {
     /// `None` when another pass is already running.
     pub fn refresh_all(&self, owned: &Owned) -> Option<DropReport> {
         if self.refreshing.swap(true, Ordering::SeqCst) {
+            // a pass is running (maybe for the old region): run once more when it ends
+            self.rerun.store(true, Ordering::SeqCst);
             return None;
         }
-        let report = self.with_ctx(true, |ctx| {
+        // clears the flag even when a pass panics
+        struct Guard<'a>(&'a AtomicBool);
+        impl Drop for Guard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = Guard(&self.refreshing);
+        let mut report = self.refresh_pass(owned);
+        while self.rerun.swap(false, Ordering::SeqCst) {
+            let next = self.refresh_pass(owned);
+            report.drops.extend(next.drops);
+            report.new_free.extend(next.new_free);
+            report.badge = next.badge;
+        }
+        self.updated_at.store(self.now(), Ordering::SeqCst);
+        Some(report)
+    }
+
+    fn refresh_pass(&self, owned: &Owned) -> DropReport {
+        self.with_ctx(true, |ctx| {
             let region = ctx.settings.region.clone();
             let free = self.free_inner(ctx, owned, true);
             let specials = steam::specials(ctx, &region, true);
@@ -494,10 +545,7 @@ impl ShopService {
             let new_free = w.note_free(&free_now, ctx.now);
             self.save(&w);
             DropReport { drops, new_free, badge: w.badge_since.is_some() }
-        });
-        self.updated_at.store(self.now(), Ordering::SeqCst);
-        self.refreshing.store(false, Ordering::SeqCst);
-        Some(report)
+        })
     }
 }
 

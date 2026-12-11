@@ -44,6 +44,9 @@ pub struct Wishlist {
     /// Free games (keys) the user has already seen.
     pub seen_free: Vec<String>,
     pub last_check_at: i64,
+    /// The stored file could not be read: never written in this session.
+    #[serde(skip)]
+    pub read_only: bool,
 }
 
 /// A fall seen in the history: price before and now.
@@ -59,11 +62,24 @@ pub fn last_drop(entry: &WishEntry, region: &str, now: i64) -> Option<(Money, Mo
 }
 
 impl Wishlist {
+    /// Load the file. When it exists but cannot be read (newer schema, locked by an antivirus...) the list starts empty and
+    /// `read_only` is set: it is never saved over the real file in this session.
     pub fn load(path: &Path) -> Wishlist {
-        persist::read_json_lenient::<Wishlist>(path).ok().and_then(|(v, _)| v).unwrap_or_default()
+        let mut res = persist::read_json_lenient::<Wishlist>(path);
+        if res.is_err() {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            res = persist::read_json_lenient::<Wishlist>(path);
+        }
+        match res {
+            Ok((v, _)) => v.unwrap_or_default(),
+            Err(_) => Wishlist { read_only: true, ..Default::default() },
+        }
     }
 
     pub fn save(&self, path: &Path) {
+        if self.read_only {
+            return;
+        }
         let _ = persist::write_json_atomic(path, self);
     }
 

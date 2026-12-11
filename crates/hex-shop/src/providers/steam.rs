@@ -412,10 +412,11 @@ mod tests {
         let o = offer(&ctx, 1245620, "ELDEN RING", "RU", &c).unwrap();
         assert!(o.buyable && o.price.rub == Some(359900) && !o.price.approx);
         assert_eq!(o.url, "https://store.steampowered.com/app/1245620/");
-        // Turkey answered in USD: reference only
+        // Turkey is priced in USD by Steam: a real regional price
         let c2 = Cached { value: Some(PriceEntry { price: Some(Raw { currency: "USD".into(), initial: 4999, fin: 4999, discount: 0 }) }), fetched_at: 5, stale: false };
-        let o = offer(&ctx, 1, "X", "TR", &c2).unwrap();
-        assert!(!o.buyable);
+        assert!(offer(&ctx, 1, "X", "TR", &c2).unwrap().buyable);
+        // a currency other than the region's: reference only
+        assert!(!offer(&ctx, 1, "X", "JP", &c2).unwrap().buyable);
         assert!(!offer(&ctx, 1, "X", "BY", &c).unwrap().buyable);
         assert!(offer(&ctx, 1, "X", "RU", &Cached { value: Some(PriceEntry { price: None }), fetched_at: 0, stale: false }).is_none());
     }

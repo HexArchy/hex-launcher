@@ -231,6 +231,46 @@ impl Http for FakeHttp {
     }
 }
 
+/// Failure memory: after a transport error (timeout, DNS, refused) a host is not asked again for a while, so one dead host
+/// (CBR, plati...) cannot add its connect timeout to every command. HTTP status errors do not count.
+pub struct Backoff {
+    inner: std::sync::Arc<dyn Http>,
+    failed: Mutex<std::collections::HashMap<String, Instant>>,
+}
+
+impl Backoff {
+    pub fn new(inner: std::sync::Arc<dyn Http>) -> Backoff {
+        Backoff { inner, failed: Mutex::new(Default::default()) }
+    }
+
+    fn pause(host: &str) -> Duration {
+        Duration::from_secs(if host == "www.cbr.ru" { 600 } else { 60 })
+    }
+}
+
+impl Http for Backoff {
+    fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
+        let host = url.strip_prefix("https://").unwrap_or(url).split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
+        if let Some(t) = self.failed.lock().unwrap_or_else(|e| e.into_inner()).get(&host) {
+            if t.elapsed() < Self::pause(&host) {
+                return Err(NetError::Net("host recently unreachable".into()));
+            }
+        }
+        let r = self.inner.get(url);
+        let mut f = self.failed.lock().unwrap_or_else(|e| e.into_inner());
+        match &r {
+            Err(NetError::Net(_)) => {
+                f.insert(host, Instant::now());
+            }
+            Ok(_) => {
+                f.remove(&host);
+            }
+            _ => {}
+        }
+        r
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

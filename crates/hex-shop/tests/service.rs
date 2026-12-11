@@ -118,7 +118,7 @@ fn wishlist_history_drop_badge_and_hero() {
     assert_eq!(home.wishlist[0].price_now.as_ref().unwrap().discount_percent, 30);
     // the deals tab carries the discounted wishlist game first, then Steam specials (RUB)
     assert_eq!(home.deals[0].source, DealSource::Wishlist);
-    assert_eq!(home.deals.iter().filter(|d| d.source == DealSource::SteamSpecial).count(), 2);
+    assert_eq!(home.deals.iter().filter(|d| d.source == DealSource::SteamSpecial).count(), 1, "one of the two specials expired on Dec 14");
     // opening the tab clears the badge, a second pass reports nothing new
     s.mark_seen();
     assert!(!s.badge());

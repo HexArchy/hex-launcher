@@ -24,7 +24,7 @@ export function mountStorePage(root) {
   const right = h('div', { class: 'spright' }, blocks);
   root.append(left, right);
 
-  let page = null, token = 0, refOpen = false, regOpen = false;
+  let page = null, token = 0, regOpen = false;
   let rows = [];             // focusable rows of the right column: { el, activate }
   let f = 0;                 // focused row; -1 = the wishlist button
   let lastRight = 0;
@@ -84,6 +84,15 @@ export function mountStorePage(root) {
     return section(t('store.steamPrice', { region }), ...kids);
   }
 
+  // owned game: plain text only, nothing to buy or open
+  function refBlock() {
+    const kids = [];
+    if (page.steam) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('b', null, t('store.steamPrice', { region: (page.settings && page.settings.region) || 'RU' }))), h('span', { class: 'srow-r' }, priceLine(page.steam.price))));
+    if (page.low) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('span', null, t('store.yearLow', { price: moneyText(page.low) })))));
+    if (!kids.length) kids.push(info(t('store.noData'), 'sdim'));
+    return section(t('store.sec.reference'), ...kids);
+  }
+
   function platiBlock() {
     const pl = page.plati || { offers: [], hiddenCount: 0, note: 'noData' };
     const kids = [];
@@ -129,10 +138,9 @@ export function mountStorePage(root) {
     const owned = page.ownership && page.ownership.owned;
     if (owned) {
       kids.push(ownedBlock());
-      kids.push(section(null, rowBtn('sref-toggle', [h('span', { class: 'srow-l' }, h('b', null, t('store.sec.reference'))),
-        h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' + (refOpen ? ' open' : '') }, ico('chevron')))], () => { refOpen = !refOpen; build(f); })));
+      kids.push(refBlock());
     }
-    if (!owned || refOpen) {
+    if (!owned) {
       kids.push(bestBlock(), steamBlock(), platiBlock());
       const off = officialBlock();
       if (off) kids.push(off);
@@ -180,7 +188,7 @@ export function mountStorePage(root) {
     const key = state.storePageKey;
     if (!key) return;
     const my = ++token;
-    page = null; loadingFailed = false; refOpen = false; regOpen = false; lastRight = 0;
+    page = null; loadingFailed = false; regOpen = false; lastRight = 0;
     paintHeader(); build(0);
     let p = null;
     try { p = await api.shopPage(key, state.storePageTitle); } catch (e) { console.error(e); }
