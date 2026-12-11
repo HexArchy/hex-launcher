@@ -1,0 +1,22 @@
+//! neon-core: pure data types and contracts shared by every Neon crate.
+//!
+//! No IO lives here. Sources, store and app all depend on this crate; it depends on nothing but serde.
+//! All wire types serialize to camelCase JSON (see `docs/ARCHITECTURE.md`).
+
+mod game;
+mod ipc;
+mod launch;
+mod settings;
+mod source;
+
+pub use game::{Game, GameId, ScannedGame, Session, UserState};
+pub use ipc::{
+    summarize_launchers, GameRunState, GameStateEvent, LauncherSummary, LibraryPayload,
+    EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED,
+};
+pub use launch::LaunchCmd;
+pub use settings::{Segment, Settings, SortKey, View};
+pub use source::{LauncherInfo, LibrarySource, Source, SourceError};
+
+/// Bumped when the on-disk schema or the IPC contract changes incompatibly.
+pub const SCHEMA_VERSION: u32 = 1;

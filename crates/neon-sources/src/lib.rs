@@ -1,0 +1,105 @@
+//! neon-sources: one isolated adapter per launcher, all implementing `neon_core::LibrarySource`.
+//!
+//! Rules for adapters: read-only access to launcher files/registry, copy databases before opening,
+//! never read tokens/cookies/passwords, never execute anything (return `LaunchCmd` data instead).
+
+use neon_core::{LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+pub mod battlenet;
+pub mod ea;
+pub mod epic;
+pub mod gog;
+pub mod riot;
+pub mod steam;
+pub mod ubisoft;
+
+pub use battlenet::BattleNetSource;
+pub use ea::EaSource;
+pub use epic::EpicSource;
+pub use gog::GogSource;
+pub use riot::RiotSource;
+pub use steam::SteamSource;
+pub use ubisoft::UbisoftSource;
+
+/// All built-in adapters, in launcher-bar order. (Source::Custom has no adapter: the store owns it.)
+pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
+    vec![
+        Box::new(SteamSource::new()),
+        Box::new(EpicSource::new()),
+        Box::new(EaSource::new()),
+        Box::new(RiotSource::new()),
+        Box::new(GogSource::new()),
+        Box::new(BattleNetSource::new()),
+        Box::new(UbisoftSource::new()),
+    ]
+}
+
+/// Outcome of probing and scanning one source.
+#[derive(Debug, Clone)]
+pub struct ScanReport {
+    pub source: Source,
+    pub info: LauncherInfo,
+    pub result: Result<Vec<ScannedGame>, SourceError>,
+}
+
+/// Probe and scan every source, isolating failures: an `Err` or even a panic in one adapter becomes
+/// that source's `result` and never affects the others.
+pub fn scan_all(sources: &[Box<dyn LibrarySource>]) -> Vec<ScanReport> {
+    sources
+        .iter()
+        .map(|s| {
+            let source = s.id();
+            let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
+            let result = catch_unwind(AssertUnwindSafe(|| s.scan()))
+                .unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into())));
+            ScanReport { source, info, result }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neon_core::{Game, LaunchCmd};
+
+    struct Boom;
+    impl LibrarySource for Boom {
+        fn id(&self) -> Source {
+            Source::Gog
+        }
+        fn detect(&self) -> LauncherInfo {
+            panic!("detect")
+        }
+        fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
+            panic!("scan")
+        }
+        fn launch_cmd(&self, _: &Game) -> Result<LaunchCmd, SourceError> {
+            Err(SourceError::NotInstalled)
+        }
+        fn install_cmd(&self, _: &Game) -> Result<LaunchCmd, SourceError> {
+            Err(SourceError::NotInstalled)
+        }
+        fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+            Err(SourceError::NotInstalled)
+        }
+    }
+
+    #[test]
+    fn panic_is_isolated() {
+        let v: Vec<Box<dyn LibrarySource>> = vec![Box::new(Boom), Box::new(SteamSource::new())];
+        let r = scan_all(&v);
+        assert_eq!(r.len(), 2);
+        assert!(r[0].result.is_err());
+        assert!(r[1].result.is_ok());
+    }
+
+    #[test]
+    fn ids_unique_and_ordered() {
+        let ids: Vec<_> = all_sources().iter().map(|s| s.id()).collect();
+        assert_eq!(
+            ids,
+            vec![Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft]
+        );
+    }
+}

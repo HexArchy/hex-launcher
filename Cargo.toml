@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/neon-core", "crates/neon-sources", "crates/neon-store", "crates/neon-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+neon-core = { path = "crates/neon-core" }
+neon-sources = { path = "crates/neon-sources" }
+neon-store = { path = "crates/neon-store" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

@@ -1,0 +1,103 @@
+use serde::{Deserialize, Serialize};
+
+use crate::Source;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum View {
+    Home,
+    Library,
+}
+
+/// Segmented control: Установленные / Все / Избранное.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Segment {
+    Installed,
+    All,
+    Favorites,
+}
+
+/// Library sort: Недавние, По имени, Время, Размер.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SortKey {
+    Recent,
+    Name,
+    Time,
+    Size,
+}
+
+/// User-facing settings, persisted by the store, edited through get_settings / set_settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub view: View,
+    pub segment: Segment,
+    pub sort: SortKey,
+    /// Active launcher filter; None = "Все".
+    pub launcher: Option<Source>,
+    /// Library cover width in CSS px (clamped 120..=360 by `clamped`).
+    pub cover_size: u32,
+    pub show_hidden: bool,
+    pub start_fullscreen: bool,
+    pub rescan_on_start: bool,
+    pub reduce_motion: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            view: View::Home,
+            segment: Segment::Installed,
+            sort: SortKey::Recent,
+            launcher: None,
+            cover_size: 200,
+            show_hidden: false,
+            start_fullscreen: false,
+            rescan_on_start: true,
+            reduce_motion: false,
+        }
+    }
+}
+
+impl Settings {
+    pub const COVER_MIN: u32 = 120;
+    pub const COVER_MAX: u32 = 360;
+
+    /// Returns a copy with out-of-range values fixed.
+    pub fn clamped(mut self) -> Self {
+        self.cover_size = self.cover_size.clamp(Self::COVER_MIN, Self::COVER_MAX);
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_and_partial_json() {
+        let s: Settings = serde_json::from_str(r#"{"view":"library","launcher":"steam"}"#).unwrap();
+        assert_eq!(s.view, View::Library);
+        assert_eq!(s.launcher, Some(Source::Steam));
+        assert_eq!(s.cover_size, 200);
+        assert_eq!(s.segment, Segment::Installed);
+    }
+
+    #[test]
+    fn clamp() {
+        let s = Settings { cover_size: 9999, ..Default::default() }.clamped();
+        assert_eq!(s.cover_size, 360);
+        let s = Settings { cover_size: 1, ..Default::default() }.clamped();
+        assert_eq!(s.cover_size, 120);
+    }
+
+    #[test]
+    fn wire_keys() {
+        let v = serde_json::to_value(Settings::default()).unwrap();
+        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion"] {
+            assert!(v.get(k).is_some(), "missing {k}");
+        }
+    }
+}
