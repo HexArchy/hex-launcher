@@ -54,6 +54,8 @@ try {
   [void]$sb.AppendLine('image servers of the stores you already use (or taken from your own launchers) and stay on your PC.')
   [void]$sb.AppendLine('')
   [void]$sb.AppendLine('The Microsoft Edge WebView2 runtime is not part of this package; it is a Windows component installed by Microsoft.')
+  [void]$sb.AppendLine('Only if it does not start on a PC, Hex Launcher offers to download Microsoft''s "WebView2 Runtime (Fixed Version)" 159.0.4402.55')
+  [void]$sb.AppendLine('from Microsoft''s server (checked against a fixed SHA-256), under the Microsoft Software License Terms for that runtime.')
   [void]$sb.AppendLine('')
   [void]$sb.AppendLine('=== 1. Optional component: Real-ESRGAN (downloaded only if you switch it on) ===')
   [void]$sb.AppendLine('')

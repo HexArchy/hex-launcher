@@ -10,6 +10,12 @@ use std::time::{Duration, Instant};
 
 static SHOWN: AtomicBool = AtomicBool::new(false);
 static UI_READY: AtomicBool = AtomicBool::new(false);
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+/// A long, expected wait (the WebView2 download): the watchdog does not count it.
+pub fn set_busy(on: bool) {
+    BUSY.store(on, Ordering::SeqCst);
+}
 static LAST: Mutex<String> = Mutex::new(String::new());
 static START: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -58,7 +64,13 @@ pub fn init() {
         }
     }));
     std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(25));
+        let mut waited = 0;
+        while waited < 25 {
+            std::thread::sleep(Duration::from_secs(1));
+            if !BUSY.load(Ordering::SeqCst) {
+                waited += 1;
+            }
+        }
         if !SHOWN.load(Ordering::SeqCst) {
             let last = LAST.lock().map(|s| s.clone()).unwrap_or_default();
             append(&format!("WATCHDOG: no window after 25 s, last step: {last}"));

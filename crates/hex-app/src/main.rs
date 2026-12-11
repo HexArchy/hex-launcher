@@ -4,6 +4,7 @@
 mod accounts;
 mod commands;
 mod diag;
+mod webview_rt;
 mod images;
 mod prepare;
 mod setup;
@@ -46,39 +47,83 @@ fn main() {
             diag::step("creating window (WebView2)");
             diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
             let dev = std::env::var_os("HEX_ROUTE").is_some() || std::env::var_os("HEX_WINDOW").is_some();
-            // WebView2 can refuse a profile folder (0x80080005 seen on a PC with a Cyrillic user name, a profile left by
-            // an elevated run, a runtime update in progress). Try the data root, then the same after a pause, then a
-            // folder under %LOCALAPPDATA%, then WebView2's own default.
-            let mut dirs: Vec<Option<std::path::PathBuf>> = vec![Some(root.join(if dev { "webview-dev" } else { "webview" }))];
-            dirs.push(dirs[0].clone());
+            let profile = root.join(if dev { "webview-dev" } else { "webview" });
+            // The system runtime already failed on this PC once: go straight to the downloaded one.
+            let mut using_fixed = false;
+            if webview_rt::preferred() {
+                if let Some(d) = webview_rt::fixed_dir() {
+                    webview_rt::activate(&d);
+                    using_fixed = true;
+                    diag::step(&format!("using downloaded WebView2 {}", webview_rt::VERSION));
+                }
+            }
+            // WebView2 can refuse a profile folder (0x80080005 seen on a friend's PC). Try the data root, the same after a
+            // pause, a folder under %LOCALAPPDATA%, WebView2's own default.
+            let attempt = |dirs: &[Option<std::path::PathBuf>]| -> (Option<tauri::WebviewWindow>, String) {
+                let mut last_err = String::new();
+                for (i, dir) in dirs.iter().enumerate() {
+                    if let Some(old) = app.get_webview_window("main") {
+                        let _ = old.destroy();
+                    }
+                    if i == 1 {
+                        std::thread::sleep(std::time::Duration::from_millis(1500));
+                    }
+                    let mut b = match WebviewWindowBuilder::from_config(app.handle(), &cfg) {
+                        Ok(b) => b,
+                        Err(e) => return (None, e.to_string()),
+                    };
+                    if let Some(d) = dir {
+                        let _ = std::fs::create_dir_all(d);
+                        b = b.data_directory(d.clone());
+                    }
+                    match b.build() {
+                        Ok(w) => {
+                            diag::step(&format!("window created, profile {dir:?}"));
+                            return (Some(w), String::new());
+                        }
+                        Err(e) => {
+                            last_err = e.to_string();
+                            diag::step(&format!("window failed with profile {dir:?}: {last_err}"));
+                        }
+                    }
+                }
+                (None, last_err)
+            };
+            let mut dirs: Vec<Option<std::path::PathBuf>> = vec![Some(profile.clone()), Some(profile.clone())];
             if let Some(la) = std::env::var_os("LOCALAPPDATA") {
                 dirs.push(Some(std::path::PathBuf::from(la).join("Hex Launcher").join("WebView2")));
             }
             dirs.push(None);
-            let mut last_err = String::new();
-            let mut built = None;
-            for (i, dir) in dirs.iter().enumerate() {
-                if let Some(old) = app.get_webview_window("main") {
-                    let _ = old.destroy();
-                }
-                if i == 1 {
-                    std::thread::sleep(std::time::Duration::from_millis(1500));
-                }
-                let mut b = WebviewWindowBuilder::from_config(app.handle(), &cfg)?;
+            let (mut built, mut last_err) = attempt(&dirs);
+            if built.is_none() && !using_fixed {
+                // The system runtime does not start: use Microsoft's Fixed Version runtime (downloaded once, on request).
+                let dir = match webview_rt::fixed_dir() {
+                    Some(d) => Some(d),
+                    None if setup::ask_webview_download(&last_err) => {
+                        diag::set_busy(true);
+                        let r = webview_rt::install(&|s| diag::step(s));
+                        diag::set_busy(false);
+                        match r {
+                            Ok(d) => Some(d),
+                            Err(e) => {
+                                diag::step(&format!("WebView2 download failed: {e}"));
+                                last_err = format!("{last_err}\n\nWebView2: {e}");
+                                None
+                            }
+                        }
+                    }
+                    None => None,
+                };
                 if let Some(d) = dir {
-                    let _ = std::fs::create_dir_all(d);
-                    b = b.data_directory(d.clone());
-                }
-                match b.build() {
-                    Ok(w) => {
-                        diag::step(&format!("window created, profile {dir:?}"));
-                        built = Some(w);
-                        break;
+                    webview_rt::activate(&d);
+                    diag::step(&format!("retrying with downloaded WebView2 {}", webview_rt::VERSION));
+                    let (b2, e2) = attempt(&[Some(profile.join("fixed"))]);
+                    if b2.is_some() {
+                        webview_rt::remember_preferred();
+                    } else {
+                        last_err = e2;
                     }
-                    Err(e) => {
-                        last_err = e.to_string();
-                        diag::step(&format!("window failed with profile {dir:?}: {last_err}"));
-                    }
+                    built = b2;
                 }
             }
             let Some(win) = built else {

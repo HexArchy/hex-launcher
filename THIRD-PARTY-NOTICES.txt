@@ -6,6 +6,8 @@ trademarks belong to their owners. Game pictures it shows are fetched on your PC
 image servers of the stores you already use (or taken from your own launchers) and stay on your PC.
 
 The Microsoft Edge WebView2 runtime is not part of this package; it is a Windows component installed by Microsoft.
+Only if it does not start on a PC, Hex Launcher offers to download Microsoft's "WebView2 Runtime (Fixed Version)" 159.0.4402.55
+from Microsoft's server (checked against a fixed SHA-256), under the Microsoft Software License Terms for that runtime.
 
 === 1. Optional component: Real-ESRGAN (downloaded only if you switch it on) ===
 

@@ -44,6 +44,34 @@ pub fn fatal_error(detail: &str, data_dir: &Path) {
 /// Microsoft's page with the WebView2 Runtime installer (Evergreen bootstrapper).
 pub const WEBVIEW2_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
+fn message_box(body: &str, flags: u32) -> i32 {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_SETFOREGROUND};
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        unsafe { MessageBoxW(std::ptr::null_mut(), wide(body).as_ptr(), wide("Hex Launcher").as_ptr(), flags | MB_SETFOREGROUND) }
+    }
+    #[cfg(not(windows))]
+    {
+        eprintln!("{body}");
+        let _ = flags;
+        0
+    }
+}
+
+/// The system WebView2 does not start: ask to download Microsoft's Fixed Version runtime.
+pub fn ask_webview_download(detail: &str) -> bool {
+    crate::diag::set_busy(true); // the question may stay open for a while; set back by the caller
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONWARNING, MB_YESNO};
+    let mb = crate::webview_rt::DOWNLOAD_MB;
+    let body = if system_language() == "ru" {
+        format!("Компонент Windows «Microsoft Edge WebView2», на котором работает окно Hex Launcher, не запускается на этом ПК.\n\n{detail}\n\nHex Launcher может скачать собственную копию WebView2 с сервера Microsoft ({mb} МБ, один раз) и работать с ней. Это займёт несколько минут; окно откроется само, когда всё будет готово.\n\nСкачать?")
+    } else {
+        format!("The Windows component \"Microsoft Edge WebView2\" that Hex Launcher's window runs on does not start on this PC.\n\n{detail}\n\nHex Launcher can download its own copy of WebView2 from Microsoft's server ({mb} MB, once) and use it. This takes a few minutes; the window opens by itself when it is ready.\n\nDownload it?")
+    };
+    message_box(&body, MB_YESNO | MB_ICONWARNING) == IDYES
+}
+
 /// WebView2 refused every profile folder: explain and offer Microsoft's WebView2 page.
 pub fn webview_error(detail: &str) {
     let ru = system_language() == "ru";
