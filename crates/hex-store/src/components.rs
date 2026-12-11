@@ -1,0 +1,465 @@
+//! Optional downloadable components (today: the Real-ESRGAN ncnn Vulkan upscaler), managed in `<data>\tools\<id>`.
+//!
+//! Opt-in only: nothing is downloaded until [`Components::start_install`] is called. The archive comes from one pinned URL,
+//! its SHA-256 is verified BEFORE anything is unpacked, unpacking is path-checked (no `..`, no absolute paths, no links, size
+//! limits) into a scratch folder that replaces the component folder only when complete. State is derived from the disk
+//! (`Ready` = executable and model files present), `Downloading` / `Failed` live in memory. [`Components::remove`] deletes the folder.
+
+use hex_core::{ComponentInfo, ComponentState};
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+pub const REALESRGAN_ID: &str = "realesrgan";
+
+/// What a component is and how to verify it.
+#[derive(Debug, Clone)]
+pub struct Spec {
+    pub id: &'static str,
+    pub version: &'static str,
+    pub url: &'static str,
+    pub sha256: &'static str,
+    /// Executable, relative to the component folder.
+    pub exe: &'static str,
+    /// Files that must exist for the component to count as installed.
+    pub required: &'static [&'static str],
+    /// Largest download / unpacked size accepted.
+    pub max_download: u64,
+    pub max_unpacked: u64,
+}
+
+pub const REALESRGAN: Spec = Spec {
+    id: REALESRGAN_ID,
+    version: "0.2.5.0",
+    url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
+    sha256: "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
+    exe: "realesrgan-ncnn-vulkan.exe",
+    required: &["realesrgan-ncnn-vulkan.exe", "models/realesrgan-x4plus.param", "models/realesrgan-x4plus.bin"],
+    max_download: 300 * 1024 * 1024,
+    max_unpacked: 1024 * 1024 * 1024,
+};
+
+/// Fetches `url` into `dest`, reporting `(bytes so far, total if known)`.
+pub trait Downloader: Send + Sync {
+    fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String>;
+}
+
+pub struct HttpDownloader;
+
+impl Downloader for HttpDownloader {
+    fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+        let agent = ureq::AgentBuilder::new()
+            .tls_connector(Arc::new(tls))
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(30))
+            .redirects(5)
+            .user_agent("HexLauncher/0.1 (component manager)")
+            .build();
+        let resp = agent.get(url).call().map_err(|e| e.to_string())?;
+        let total = resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok());
+        if total.is_some_and(|t| t > max) {
+            return Err("download is larger than allowed".into());
+        }
+        let mut r = resp.into_reader();
+        let mut f = std::fs::File::create(dest).map_err(|e| e.to_string())?;
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut got = 0u64;
+        loop {
+            let n = r.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            got += n as u64;
+            if got > max {
+                return Err("download is larger than allowed".into());
+            }
+            f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            progress(got, total);
+        }
+        f.sync_all().map_err(|e| e.to_string())
+    }
+}
+
+#[derive(Default)]
+struct Runtime {
+    busy: bool,
+    failed: Option<String>,
+    progress: f32,
+}
+
+pub struct Components {
+    tools: PathBuf,
+    spec: Spec,
+    downloader: Arc<dyn Downloader>,
+    rt: Mutex<Runtime>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn sha256_hex(path: &Path) -> std::io::Result<String> {
+    let mut f = std::fs::File::open(path)?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+impl Components {
+    /// `tools` is `Paths::tools()`; the real downloader is used.
+    pub fn new(tools: PathBuf) -> Arc<Components> {
+        Self::with(tools, REALESRGAN, Arc::new(HttpDownloader))
+    }
+
+    pub fn with(tools: PathBuf, spec: Spec, downloader: Arc<dyn Downloader>) -> Arc<Components> {
+        Arc::new(Components { tools, spec, downloader, rt: Mutex::new(Runtime::default()) })
+    }
+
+    pub fn dir(&self) -> PathBuf {
+        self.tools.join(self.spec.id)
+    }
+
+    fn files_present(&self) -> bool {
+        let d = self.dir();
+        self.spec.required.iter().all(|f| d.join(f).is_file())
+    }
+
+    pub fn is_ready(&self) -> bool {
+        !lock(&self.rt).busy && self.files_present()
+    }
+
+    /// Executable and model folder when the component is ready.
+    pub fn engine(&self) -> Option<(PathBuf, PathBuf)> {
+        self.is_ready().then(|| (self.dir().join(self.spec.exe), self.dir().join("models")))
+    }
+
+    pub fn info(&self) -> ComponentInfo {
+        let rt = lock(&self.rt);
+        let (state, progress, error) = if rt.busy {
+            (ComponentState::Downloading, rt.progress, None)
+        } else if self.files_present() {
+            (ComponentState::Ready, 1.0, None)
+        } else if let Some(e) = &rt.failed {
+            (ComponentState::Failed, 0.0, Some(e.clone()))
+        } else {
+            (ComponentState::Absent, 0.0, None)
+        };
+        ComponentInfo {
+            id: self.spec.id.to_string(),
+            version: self.spec.version.to_string(),
+            state,
+            progress,
+            error,
+            size_bytes: None,
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        self.spec.id
+    }
+
+    /// Install on a background thread; returns at once with the state (`Downloading`). `on_progress` receives every change.
+    pub fn start_install(self: &Arc<Self>, on_progress: impl Fn(ComponentInfo) + Send + Sync + 'static) -> Result<ComponentInfo, String> {
+        {
+            let mut rt = lock(&self.rt);
+            if rt.busy {
+                return Err("already installing".into());
+            }
+            if self.files_present() {
+                return Ok(self.info_locked_ready());
+            }
+            rt.busy = true;
+            rt.failed = None;
+            rt.progress = 0.0;
+        }
+        let me = self.clone();
+        let first = self.info();
+        std::thread::spawn(move || {
+            on_progress(me.info());
+            let res = me.install_blocking(&|| on_progress(me.info()));
+            {
+                let mut rt = lock(&me.rt);
+                rt.busy = false;
+                match res {
+                    Ok(()) => rt.failed = None,
+                    Err(e) => rt.failed = Some(e),
+                }
+            }
+            on_progress(me.info());
+        });
+        Ok(first)
+    }
+
+    fn info_locked_ready(&self) -> ComponentInfo {
+        ComponentInfo {
+            id: self.spec.id.to_string(),
+            version: self.spec.version.to_string(),
+            state: ComponentState::Ready,
+            progress: 1.0,
+            error: None,
+            size_bytes: None,
+        }
+    }
+
+    fn set_progress(&self, p: f32, notify: &dyn Fn()) {
+        let changed = {
+            let mut rt = lock(&self.rt);
+            let c = (p - rt.progress).abs() >= 0.01 || p >= 1.0;
+            if c {
+                rt.progress = p.clamp(0.0, 1.0);
+            }
+            c
+        };
+        if changed {
+            notify();
+        }
+    }
+
+    /// Download, verify, unpack, replace. The caller has set `busy`.
+    fn install_blocking(&self, notify: &dyn Fn()) -> Result<(), String> {
+        let scratch = self.tools.join(".download");
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch).map_err(|e| format!("cannot create {}: {e}", scratch.display()))?;
+        let result = (|| {
+            let zip_path = scratch.join(format!("{}.zip", self.spec.id));
+            self.downloader.download(self.spec.url, &zip_path, self.spec.max_download, &mut |got, total| {
+                if let Some(t) = total.filter(|t| *t > 0) {
+                    self.set_progress(0.85 * got as f32 / t as f32, notify);
+                }
+            })?;
+            let digest = sha256_hex(&zip_path).map_err(|e| e.to_string())?;
+            if !digest.eq_ignore_ascii_case(self.spec.sha256) {
+                return Err(format!("checksum mismatch (got {digest})"));
+            }
+            self.set_progress(0.87, notify);
+            let out = scratch.join("unpacked");
+            safe_unzip(&zip_path, &out, self.spec.max_unpacked, &mut |f| self.set_progress(0.87 + 0.12 * f, notify))?;
+            let root = find_root(&out, self.spec.exe).ok_or("archive has no executable")?;
+            if !self.spec.required.iter().all(|f| root.join(f).is_file()) {
+                return Err("archive is missing required files".into());
+            }
+            let dest = self.dir();
+            let _ = std::fs::remove_dir_all(&dest);
+            std::fs::rename(&root, &dest).map_err(|e| format!("cannot move into place: {e}"))?;
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(&scratch);
+        result
+    }
+
+    /// Delete the component folder. Refuses while installing.
+    pub fn remove(&self) -> Result<ComponentInfo, String> {
+        {
+            let mut rt = lock(&self.rt);
+            if rt.busy {
+                return Err("installation in progress".into());
+            }
+            rt.failed = None;
+        }
+        let d = self.dir();
+        // the folder is always <tools>/<id>, never anything a caller supplied
+        if d.parent() != Some(self.tools.as_path()) {
+            return Err("bad component path".into());
+        }
+        if d.exists() {
+            std::fs::remove_dir_all(&d).map_err(|e| e.to_string())?;
+        }
+        Ok(self.info())
+    }
+}
+
+/// Folder inside `out` that holds `exe`: `out` itself or its only sub-folder.
+fn find_root(out: &Path, exe: &str) -> Option<PathBuf> {
+    if out.join(exe).is_file() {
+        return Some(out.to_path_buf());
+    }
+    let subs: Vec<PathBuf> = std::fs::read_dir(out).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    (subs.len() == 1 && subs[0].join(exe).is_file()).then(|| subs[0].clone())
+}
+
+/// Unpack a zip into `out` with every name checked: only plain relative components, no links, bounded size and count.
+pub fn safe_unzip(zip_path: &Path, out: &Path, max_total: u64, progress: &mut dyn FnMut(f32)) -> Result<(), String> {
+    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut ar = zip::ZipArchive::new(std::io::BufReader::new(f)).map_err(|e| e.to_string())?;
+    if ar.len() > 2000 {
+        return Err("archive has too many entries".into());
+    }
+    let declared: u64 = (0..ar.len()).filter_map(|i| ar.by_index_raw(i).ok().map(|e| e.size())).sum();
+    if declared > max_total {
+        return Err("archive unpacks to more than allowed".into());
+    }
+    std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    let mut written = 0u64;
+    let n = ar.len();
+    for i in 0..n {
+        let mut e = ar.by_index(i).map_err(|e| e.to_string())?;
+        let rel = e.enclosed_name().ok_or_else(|| format!("unsafe path in archive: {}", e.name()))?;
+        if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+            return Err(format!("unsafe path in archive: {}", e.name()));
+        }
+        if e.is_symlink() {
+            return Err(format!("link in archive: {}", e.name()));
+        }
+        let dest = out.join(&rel);
+        if !dest.starts_with(out) {
+            return Err("path escapes the target folder".into());
+        }
+        if e.is_dir() {
+            std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
+            continue;
+        }
+        if let Some(p) = dest.parent() {
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let mut w = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
+        // count what is really written, whatever the header claims
+        let mut limited = (&mut e).take(max_total.saturating_sub(written) + 1);
+        let c = std::io::copy(&mut limited, &mut w).map_err(|e| e.to_string())?;
+        written += c;
+        if written > max_total {
+            return Err("archive unpacks to more than allowed".into());
+        }
+        progress((i + 1) as f32 / n as f32);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write as _;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hex-test-comp-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn make_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let f = std::fs::File::create(path).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (n, b) in entries {
+            z.start_file(*n, o).unwrap();
+            z.write_all(b).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    struct Copy(PathBuf);
+    impl Downloader for Copy {
+        fn download(&self, _: &str, dest: &Path, _: u64, p: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+            let n = std::fs::copy(&self.0, dest).map_err(|e| e.to_string())?;
+            p(n / 2, Some(n));
+            p(n, Some(n));
+            Ok(())
+        }
+    }
+
+    fn spec(sha: &'static str) -> Spec {
+        Spec {
+            id: "tool",
+            version: "1",
+            url: "https://example.invalid/t.zip",
+            sha256: sha,
+            exe: "t.exe",
+            required: &["t.exe", "models/m.bin"],
+            max_download: 1 << 20,
+            max_unpacked: 1 << 20,
+        }
+    }
+
+    fn wait_idle(c: &Arc<Components>) -> ComponentInfo {
+        for _ in 0..400 {
+            let i = c.info();
+            if i.state != ComponentState::Downloading {
+                return i;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        panic!("install did not finish");
+    }
+
+    #[test]
+    fn pinned_hash_matches_the_known_file_digest_algorithm() {
+        let d = tmp("sha");
+        std::fs::write(d.join("a"), b"abc").unwrap();
+        assert_eq!(sha256_hex(&d.join("a")).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(REALESRGAN.sha256.len(), 64);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn install_remove_and_failure_states() {
+        let d = tmp("flow");
+        let z = d.join("src.zip");
+        // archive with a top-level folder, which must be stripped
+        make_zip(&z, &[("pkg/t.exe", b"MZ"), ("pkg/models/m.bin", b"1234")]);
+        let sha: &'static str = Box::leak(sha256_hex(&z).unwrap().into_boxed_str());
+        let tools = d.join("tools");
+        let c = Components::with(tools.clone(), spec(sha), Arc::new(Copy(z.clone())));
+        assert_eq!(c.info().state, ComponentState::Absent);
+        let seen = Arc::new(Mutex::new(Vec::<ComponentInfo>::new()));
+        let s2 = seen.clone();
+        let first = c.start_install(move |i| s2.lock().unwrap().push(i)).unwrap();
+        assert_eq!(first.state, ComponentState::Downloading);
+        let done = wait_idle(&c);
+        assert_eq!(done.state, ComponentState::Ready, "{done:?}");
+        assert!(tools.join("tool/t.exe").is_file() && tools.join("tool/models/m.bin").is_file());
+        assert!(!tools.join(".download").exists(), "scratch removed");
+        assert!(c.engine().is_some());
+        {
+            // wait for the final event
+            for _ in 0..100 {
+                if seen.lock().unwrap().last().is_some_and(|i| i.state == ComponentState::Ready) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let s = seen.lock().unwrap();
+            assert!(s.iter().any(|i| i.state == ComponentState::Downloading));
+            assert_eq!(s.last().unwrap().state, ComponentState::Ready);
+        }
+        // already installed: no new download
+        assert_eq!(c.start_install(|_| {}).unwrap().state, ComponentState::Ready);
+        assert_eq!(c.remove().unwrap().state, ComponentState::Absent);
+        assert!(!tools.join("tool").exists());
+
+        // wrong checksum: nothing is unpacked, state Failed with a message, retry possible
+        let bad = Components::with(d.join("tools2"), spec("00"), Arc::new(Copy(z.clone())));
+        bad.start_install(|_| {}).unwrap();
+        let i = wait_idle(&bad);
+        assert_eq!(i.state, ComponentState::Failed);
+        assert!(i.error.unwrap().contains("checksum"));
+        assert!(!d.join("tools2/tool").exists() && !d.join("tools2/.download").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn unsafe_archives_are_refused() {
+        let d = tmp("unsafe");
+        let z = d.join("evil.zip");
+        make_zip(&z, &[("../escape.txt", b"x")]);
+        assert!(safe_unzip(&z, &d.join("o1"), 1 << 20, &mut |_| {}).is_err());
+        assert!(!d.join("escape.txt").exists());
+        let z2 = d.join("abs.zip");
+        make_zip(&z2, &[("/abs.txt", b"x")]);
+        let r = safe_unzip(&z2, &d.join("o2"), 1 << 20, &mut |_| {});
+        assert!(r.is_err() || !Path::new("/abs.txt").exists());
+        let z3 = d.join("big.zip");
+        make_zip(&z3, &[("a.bin", &vec![0u8; 100_000])]);
+        assert!(safe_unzip(&z3, &d.join("o3"), 1000, &mut |_| {}).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

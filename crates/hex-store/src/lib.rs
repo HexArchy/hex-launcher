@@ -5,7 +5,10 @@
 //! `schemaVersion` and is written atomically (temp file + rename).
 
 mod error;
+pub mod components;
+pub mod enhance;
 pub mod group;
+pub mod heroes;
 pub mod images;
 pub mod launch;
 pub mod persist;

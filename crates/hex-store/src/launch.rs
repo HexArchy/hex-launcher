@@ -124,6 +124,11 @@ impl LaunchService {
         lock(&self.active).contains(game_id)
     }
 
+    /// Whether any game is currently launching or running (background work pauses then).
+    pub fn any_active(&self) -> bool {
+        !lock(&self.active).is_empty()
+    }
+
     fn execute(&self, cmd: &LaunchCmd) -> Result<(), LaunchError> {
         validate(cmd)?;
         if self.opts.dry_run {

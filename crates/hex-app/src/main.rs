@@ -47,6 +47,9 @@ fn main() {
             commands::window_close,
             commands::window_is_maximized,
             commands::window_set_fullscreen,
+            commands::get_components,
+            commands::install_component,
+            commands::remove_component,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Hex Launcher");

@@ -1,7 +1,7 @@
 use crate::group::normalize_title;
 use crate::{persist, StoreError};
 use hex_core::{
-    summarize_launchers, Game, LauncherInfo, LibraryPayload, ScannedGame, Session, Settings, Source, UserState,
+    summarize_launchers, Game, HeroArt, LauncherInfo, LibraryPayload, ScannedGame, Session, Settings, Source, UserState,
 };
 use hex_sources::ScanReport;
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,8 @@ pub struct ArtSet {
     pub cover: Option<PathBuf>,
     pub hero: Option<PathBuf>,
     pub logo: Option<PathBuf>,
+    /// Every background candidate, best first; `hero` is the first one (see `heroes`).
+    pub heroes: Vec<HeroArt>,
 }
 
 /// File layout under the data root.
@@ -63,6 +65,10 @@ impl Paths {
     }
     pub fn settings(&self) -> PathBuf {
         self.root.join("settings.json")
+    }
+    /// Optional downloadable components (`tools\<id>`).
+    pub fn tools(&self) -> PathBuf {
+        self.root.join("tools")
     }
     /// Cache for downloaded/derived covers.
     pub fn covers(&self) -> PathBuf {
@@ -175,6 +181,14 @@ impl Store {
     pub fn art(&self, id: &str) -> Option<&ArtSet> {
         self.lib.art.get(id)
     }
+    /// The hero picture the scan or import itself supplied (before any downloaded or enhanced art).
+    pub fn base_hero(&self, id: &str) -> Option<PathBuf> {
+        self.effective_base(id).and_then(|g| g.hero)
+    }
+    /// Whether this very copy is installed.
+    pub fn is_installed(&self, id: &str) -> bool {
+        self.effective_base(id).is_some_and(|g| g.installed)
+    }
     pub fn art_failed_at(&self, key: &str) -> Option<i64> {
         self.lib.art_failed.get(key).copied()
     }
@@ -196,7 +210,9 @@ impl Store {
 
     fn merged(&self, id: &str) -> Option<Game> {
         let s = self.effective(id)?;
-        Some(Game::merge(s, &self.lib.user.get(id).cloned().unwrap_or_default()))
+        let mut g = Game::merge(s, &self.lib.user.get(id).cloned().unwrap_or_default());
+        g.heroes = self.lib.art.get(id).map(|a| a.heroes.clone()).unwrap_or_default();
+        Some(g)
     }
 
     /// Leftovers of the Playnite import that are not real games (betas, test servers, extras).
@@ -393,7 +409,7 @@ impl Store {
             return false;
         }
         let refs = |g: &ScannedGame| [&g.cover, &g.hero, &g.logo, &g.icon].iter().any(|p| p.as_deref() == Some(path));
-        let art = |a: &ArtSet| [&a.cover, &a.hero, &a.logo].iter().any(|p| p.as_deref() == Some(path));
+        let art = |a: &ArtSet| [&a.cover, &a.hero, &a.logo].iter().any(|p| p.as_deref() == Some(path)) || a.heroes.iter().any(|h| h.path == path);
         self.lib.scanned.values().any(refs) || self.lib.imported.values().any(refs) || self.lib.art.values().any(art) || path.starts_with(self.paths.covers())
     }
 }
@@ -416,6 +432,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.hidden = members.iter().all(|g| g.hidden);
     t.cover = members.iter().find_map(|g| g.cover.clone());
     t.hero = members.iter().find_map(|g| g.hero.clone());
+    t.heroes = members.iter().find(|g| g.hero.is_some()).map(|g| g.heroes.clone()).unwrap_or_default();
     t.logo = members.iter().find_map(|g| g.logo.clone());
     t.icon = members.iter().find_map(|g| g.icon.clone());
     t

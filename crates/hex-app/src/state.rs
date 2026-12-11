@@ -1,6 +1,8 @@
 use hex_core::{GameStateEvent, Session, EVENT_GAME_STATE};
 use hex_sources::all_sources;
 use hex_store::procs::{ProcInfo, ProcessSource};
+use hex_store::components::Components;
+use hex_store::enhance::ArtService;
 use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,7 +10,9 @@ use tauri::{AppHandle, Emitter};
 
 pub struct AppState {
     pub store: Arc<Mutex<Store>>,
-    pub launch: LaunchService,
+    pub launch: Arc<LaunchService>,
+    pub components: Arc<Components>,
+    pub art: Arc<ArtService>,
     pub sources: Vec<Box<dyn hex_core::LibrarySource>>,
 }
 
@@ -40,10 +44,10 @@ impl ProcessSource for NoProcesses {
 impl AppState {
     pub fn init(app: AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
         let store = Arc::new(Mutex::new(Store::open(Paths::new(Paths::default_root()))?));
-        let sink = Arc::new(Sink { app, store: store.clone() });
+        let sink = Arc::new(Sink { app: app.clone(), store: store.clone() });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
         let dry_run = std::env::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
-        let launch = if dry_run {
+        let launch = Arc::new(if dry_run {
             let opts = LaunchOptions {
                 dry_run: true,
                 poll: Duration::from_millis(500),
@@ -53,8 +57,19 @@ impl AppState {
             LaunchService::with_options(sink, opts, Arc::new(NoProcesses))
         } else {
             LaunchService::new(sink)
-        };
-        Ok(AppState { store, launch, sources: all_sources() })
+        });
+        let tools = store.lock().map_err(|_| "store lock")?.paths().tools();
+        let components = Components::new(tools);
+        let (l2, a2) = (launch.clone(), app.clone());
+        let art = ArtService::new(
+            store.clone(),
+            components.clone(),
+            Arc::new(move || l2.any_active()),
+            Arc::new(move || {
+                let _ = crate::commands::emit_library_changed(&a2);
+            }),
+        );
+        Ok(AppState { store, launch, components, art, sources: all_sources() })
     }
 }
 
@@ -68,7 +83,13 @@ pub fn start_art_pass(app: &AppHandle) {
     let state = app.state::<AppState>();
     let root = hex_store::steamart::steam_root_from(&state.sources);
     let handle = app.clone();
-    hex_store::steamart::spawn_pass(state.store.clone(), root, move || {
+    let pass = hex_store::steamart::spawn_pass(state.store.clone(), root, move || {
         let _ = crate::commands::emit_library_changed(&handle);
+    });
+    // then the enhancer (Lanczos, or the AI upscaler when installed and enabled), installed games first
+    let art = state.art.clone();
+    std::thread::spawn(move || {
+        let _ = pass.join();
+        art.kick();
     });
 }

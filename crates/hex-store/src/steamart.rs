@@ -35,6 +35,17 @@ pub enum FetchError {
 pub trait Fetcher: Send + Sync {
     /// GET `https://<host>/store_item_assets/steam/apps/<appid>/<file>`.
     fn get(&self, host: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError>;
+    /// GET an absolute https URL on an official Steam host (see [`url_allowed`]). Default: nothing there.
+    fn get_url(&self, _url: &str) -> Result<Vec<u8>, FetchError> {
+        Err(FetchError::NotFound)
+    }
+}
+
+/// Only the Steam store API and the official Steam image CDNs are ever contacted.
+pub fn url_allowed(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !host.contains(['@', ':']) && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
 }
 
 pub struct HttpFetcher {
@@ -56,8 +67,19 @@ impl HttpFetcher {
 
 impl Fetcher for HttpFetcher {
     fn get(&self, host: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
-        let url = format!("https://{host}/store_item_assets/steam/apps/{appid}/{file}");
-        match self.agent.get(&url).call() {
+        self.fetch(&format!("https://{host}/store_item_assets/steam/apps/{appid}/{file}"))
+    }
+    fn get_url(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+        if !url_allowed(url) {
+            return Err(FetchError::NotFound);
+        }
+        self.fetch(url)
+    }
+}
+
+impl HttpFetcher {
+    fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+        match self.agent.get(url).call() {
             Ok(r) => {
                 let mut buf = Vec::new();
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;
@@ -318,6 +340,76 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
     }
 }
 
+/// Screenshots fetched per weak game (kept small on purpose: the key art is preferred anyway).
+const MAX_SHOTS: usize = 2;
+
+/// When a game's key art is still weak, ask Steam's public `appdetails` JSON for the store background (`background_raw`) and the
+/// first screenshots (`path_full`) and cache them as extra hero candidates. Returns `true` for a definite miss (remember it).
+fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Report) -> bool {
+    let have = crate::heroes::inventory(dir, None);
+    let strong = have.iter().any(|h| h.kind != crate::heroes::KIND_SHOT && crate::heroes::is_good(h.width, h.height));
+    let tried = ["art-bg", "art-shot-1"].iter().any(|s| find_dest(dir, s).is_some());
+    if strong || tried || was_failed || have.is_empty() {
+        return false;
+    }
+    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}");
+    let r = cx.fetcher.get_url(&url);
+    std::thread::sleep(cx.delay);
+    let body = match r {
+        Ok(b) => {
+            cx.offline.store(0, Ordering::Relaxed);
+            b
+        }
+        Err(FetchError::NotFound) => return true,
+        Err(FetchError::Net(_)) => {
+            cx.offline.fetch_add(1, Ordering::Relaxed);
+            return false;
+        }
+    };
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body) else { return true };
+    let data = &v[appid.to_string()];
+    if data["success"].as_bool() != Some(true) {
+        return true;
+    }
+    let mut wanted: Vec<(String, String)> = Vec::new();
+    if let Some(u) = data["data"]["background_raw"].as_str() {
+        wanted.push(("art-bg".into(), u.to_string()));
+    }
+    if let Some(shots) = data["data"]["screenshots"].as_array() {
+        for (i, s) in shots.iter().take(MAX_SHOTS).enumerate() {
+            if let Some(u) = s["path_full"].as_str() {
+                wanted.push((format!("art-shot-{}", i + 1), u.to_string()));
+            }
+        }
+    }
+    let mut saved = 0;
+    for (stem, u) in wanted {
+        if !url_allowed(&u) {
+            continue;
+        }
+        let r = cx.fetcher.get_url(&u);
+        std::thread::sleep(cx.delay);
+        match r {
+            Ok(bytes) => {
+                let Some((_, ext)) = sniff(&bytes) else { continue };
+                if std::fs::create_dir_all(dir).is_err() {
+                    continue;
+                }
+                if write_atomic(&dir.join(format!("{stem}.{ext}")), &bytes).is_ok() {
+                    rep.downloaded += 1;
+                    saved += 1;
+                }
+            }
+            Err(FetchError::NotFound) => {}
+            Err(FetchError::Net(_)) => {
+                cx.offline.fetch_add(1, Ordering::Relaxed);
+                break;
+            }
+        }
+    }
+    saved == 0 && cx.offline.load(Ordering::Relaxed) == 0
+}
+
 /// Run one pass over every Steam game (and Apex) of the store. Blocks; use [`spawn_pass`] from the app.
 /// `on_change` is called after every ~20 finished apps and at the end (after the store was updated and saved).
 pub fn run_pass(
@@ -340,7 +432,7 @@ pub fn run_pass(
         let now = crate::store::now_unix();
         let failed = plan
             .keys()
-            .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)))
+            .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)).chain(std::iter::once(format!("{a}:details"))))
             .filter(|key| st.art_failed_at(key).is_some_and(|t| now - t < RETRY_AFTER_SECS))
             .collect();
         (st.paths().covers(), plan, failed)
@@ -386,10 +478,16 @@ pub fn run_pass(
                         stop.store(true, Ordering::Relaxed);
                     }
                 }
+                if fetch_extras(&cx, *appid, &dir, failed.contains(&format!("{appid}:details")), &mut rep) {
+                    misses.push(format!("{appid}:details"));
+                }
                 rep.new_misses = misses.len() as u32;
                 if let Ok(mut st) = store.lock() {
                     for id in ids {
-                        st.set_art(id, art.clone());
+                        let mut a = art.clone();
+                        let extra = st.base_hero(id);
+                        crate::heroes::apply(&mut a, &dir, extra.as_deref());
+                        st.set_art(id, a);
                     }
                     for m in &misses {
                         st.mark_art_failed(m);
@@ -540,6 +638,57 @@ mod tests {
         // survives a reload
         let st2 = Store::open(Paths::new(d.join("data"))).unwrap();
         assert!(st2.art("steam:10").is_some() && st2.art_failed_at("20:logo").is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn weak_hero_gets_background_and_screenshots_from_appdetails() {
+        struct Details(BTreeMap<String, Vec<u8>>, Mutex<Vec<String>>);
+        impl Fetcher for Details {
+            fn get(&self, _: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
+                if appid == 7 && file == "library_hero.jpg" {
+                    Ok(png(1920, 620))
+                } else {
+                    Err(FetchError::NotFound)
+                }
+            }
+            fn get_url(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+                self.1.lock().unwrap().push(url.to_string());
+                if !url_allowed(url) {
+                    return Err(FetchError::NotFound);
+                }
+                self.0.get(url).cloned().ok_or(FetchError::NotFound)
+            }
+        }
+        assert!(url_allowed("https://store.steampowered.com/api/appdetails?appids=1"));
+        assert!(url_allowed("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/x.jpg?t=1"));
+        assert!(!url_allowed("http://shared.akamai.steamstatic.com/x.jpg"));
+        assert!(!url_allowed("https://evil.example/steamstatic.com/x.jpg"));
+        assert!(!url_allowed("https://steamstatic.com.evil.example/x.jpg"));
+        assert!(!url_allowed("https://store.steampowered.com@evil.example/x"));
+        let mut m = BTreeMap::new();
+        m.insert(
+            "https://store.steampowered.com/api/appdetails?appids=7".to_string(),
+            br#"{"7":{"success":true,"data":{"background_raw":"https://shared.akamai.steamstatic.com/a/bg.jpg?t=1","screenshots":[
+              {"path_full":"https://shared.akamai.steamstatic.com/a/s1.jpg"},{"path_full":"https://evil.example/s2.jpg"},{"path_full":"https://shared.akamai.steamstatic.com/a/s3.jpg"}]}}}"#.to_vec(),
+        );
+        m.insert("https://shared.akamai.steamstatic.com/a/bg.jpg?t=1".to_string(), png(1438, 810));
+        m.insert("https://shared.akamai.steamstatic.com/a/s1.jpg".to_string(), png(1920, 1080));
+        m.insert("https://shared.akamai.steamstatic.com/a/s3.jpg".to_string(), png(1920, 1080));
+        let d = tmp("extras");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported(vec![ScannedGame::new(Source::Steam, "7", "Seven", false)]);
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        let f = Arc::new(Details(m, Mutex::new(vec![])));
+        let opts = Options { workers: 1, delay: Duration::ZERO };
+        run_pass(&store, None, f.clone(), &opts, &|| {});
+        let g = store.lock().unwrap().game("steam:7").unwrap();
+        let kinds: Vec<_> = g.heroes.iter().map(|h| (h.kind.as_str(), h.width)).collect();
+        assert_eq!(kinds, [("hero", 1920), ("background", 1438), ("screenshot", 1920)], "only the first MAX_SHOTS screenshots, evil host skipped");
+        assert_eq!(g.hero.as_deref(), Some(g.heroes[0].path.as_path()));
+        let n = f.1.lock().unwrap().len();
+        run_pass(&store, None, f.clone(), &opts, &|| {});
+        assert_eq!(f.1.lock().unwrap().len(), n, "extras are fetched once");
         let _ = std::fs::remove_dir_all(&d);
     }
 

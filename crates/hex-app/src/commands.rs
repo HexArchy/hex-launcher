@@ -1,7 +1,7 @@
 //! Thin Tauri commands. Contract: docs/ARCHITECTURE.md. All errors are returned as strings.
 
 use crate::state::AppState;
-use hex_core::{LibraryPayload, Settings, Source, EVENT_LIBRARY_CHANGED};
+use hex_core::{ComponentInfo, LibraryPayload, Settings, Source, EVENT_COMPONENT_PROGRESS, EVENT_LIBRARY_CHANGED};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 type CmdResult<T> = Result<T, String>;
@@ -101,7 +101,16 @@ pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
 
 #[tauri::command]
 pub fn set_settings(state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
-    state.store.lock().map_err(err)?.set_settings(settings).map_err(err)
+    let (before, after) = {
+        let mut st = state.store.lock().map_err(err)?;
+        let before = st.settings().ai_upscale;
+        let after = st.set_settings(settings).map_err(err)?;
+        (before, after)
+    };
+    if before != after.ai_upscale {
+        state.art.kick(); // the enhancer re-reads the setting before every job
+    }
+    Ok(after)
 }
 
 #[tauri::command]
@@ -132,4 +141,49 @@ pub fn window_is_maximized(window: WebviewWindow) -> CmdResult<bool> {
 #[tauri::command]
 pub fn window_set_fullscreen(window: WebviewWindow, fullscreen: bool) -> CmdResult<()> {
     window.set_fullscreen(fullscreen).map_err(err)
+}
+
+fn check_component(id: &str) -> CmdResult<()> {
+    if id == hex_store::components::REALESRGAN_ID {
+        Ok(())
+    } else {
+        Err(format!("unknown component {id}"))
+    }
+}
+
+#[tauri::command]
+pub fn get_components(state: State<'_, AppState>) -> CmdResult<Vec<ComponentInfo>> {
+    Ok(vec![state.components.info()])
+}
+
+/// Opt-in download of an optional component (checksum-verified). Returns at once; progress arrives as `component-progress`.
+#[tauri::command]
+pub fn install_component(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<ComponentInfo> {
+    check_component(&id)?;
+    let art = state.art.clone();
+    let handle = app.clone();
+    state.components.start_install(move |info| {
+        let done = info.state == hex_core::ComponentState::Ready;
+        let _ = handle.emit(EVENT_COMPONENT_PROGRESS, info);
+        if done {
+            art.kick();
+        }
+    })
+}
+
+#[tauri::command]
+pub async fn remove_component(app: AppHandle, id: String) -> CmdResult<ComponentInfo> {
+    check_component(&id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        // a running upscaler holds the folder open: stop the pass first, then let it continue without the engine
+        state.art.stop_and_wait(std::time::Duration::from_secs(10));
+        let info = state.components.remove();
+        state.art.kick();
+        let info = info?;
+        let _ = app.emit(EVENT_COMPONENT_PROGRESS, info.clone());
+        Ok::<_, String>(info)
+    })
+    .await
+    .map_err(err)?
 }

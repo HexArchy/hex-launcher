@@ -43,6 +43,8 @@ pub struct Settings {
     pub start_fullscreen: bool,
     pub rescan_on_start: bool,
     pub reduce_motion: bool,
+    /// Opt-in: enlarge low-resolution background art with the optional AI upscaler component (needs it installed).
+    pub ai_upscale: bool,
 }
 
 impl Default for Settings {
@@ -57,6 +59,7 @@ impl Default for Settings {
             start_fullscreen: false,
             rescan_on_start: true,
             reduce_motion: false,
+            ai_upscale: false,
         }
     }
 }
@@ -96,7 +99,7 @@ mod tests {
     #[test]
     fn wire_keys() {
         let v = serde_json::to_value(Settings::default()).unwrap();
-        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion"] {
+        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale"] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }

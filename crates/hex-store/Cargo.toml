@@ -15,6 +15,9 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # Art download (Steam CDN only): blocking HTTP over the Windows TLS stack (no extra C code).
 ureq = { version = "2", default-features = false, features = ["native-tls"] }
 native-tls = "0.2"
+# Optional upscaler component: pinned-hash check and safe unzip (pure Rust).
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

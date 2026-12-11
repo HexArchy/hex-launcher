@@ -1,4 +1,4 @@
-use crate::Source;
+use crate::{HeroArt, Source};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -101,6 +101,9 @@ pub struct Game {
     pub last_played: Option<i64>,
     pub cover: Option<PathBuf>,
     pub hero: Option<PathBuf>,
+    /// Every background candidate with its size, best first (`hero` is the first one). Empty when none is known.
+    #[serde(default)]
+    pub heroes: Vec<HeroArt>,
     pub logo: Option<PathBuf>,
     pub icon: Option<PathBuf>,
     pub favorite: bool,
@@ -125,6 +128,7 @@ impl Game {
             },
             cover: scanned.cover,
             hero: scanned.hero,
+            heroes: Vec::new(),
             logo: scanned.logo,
             icon: scanned.icon,
             favorite: user.favorite,
