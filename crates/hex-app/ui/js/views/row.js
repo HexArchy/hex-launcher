@@ -27,8 +27,8 @@ export function createRow({ onPick, onActivate, onMenu }) {
     const label = glass ? t('tile.library') : e.game.title;
     const face = h('span', { class: 'face' });
     if (glass) face.append(ico('grid'));
-    else fillFace(face, e.game);
-    return h('button', { class: 'tile' + (glass ? ' glass' : ''), type: 'button', role: 'option', 'aria-label': label, tabindex: '-1', dataset: { i } },
+    else fillFace(face, e.game, { square: true });
+    return h('button', { class: 'tile' + (glass ? ' glass' : ''), type: 'button', role: 'option', 'aria-label': label, tabindex: '-1', dataset: { i , sq: glass ? '' : (e.game.square || '') } },
       h('span', { class: 'in' }, face, h('span', { class: 'ring' }, h('span', { class: 'ring-in' }, h('i')))));
   }
 
@@ -36,7 +36,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
   function setEntries(list, f, { keep = false } = {}) {
     entries = list;
     if (!keep) { for (const n of nodes.values()) n.remove(); nodes.clear(); }
-    else { for (const [i, n] of [...nodes]) { if (!entries[i] || n.dataset.id !== entries[i].id) { n.remove(); nodes.delete(i); } } }
+    else { for (const [i, n] of [...nodes]) { if (!entries[i] || n.dataset.id !== entries[i].id || (n.dataset.sq || '') !== ((entries[i].game && entries[i].game.square) || '')) { n.remove(); nodes.delete(i); } } }
     layout(f);
   }
 

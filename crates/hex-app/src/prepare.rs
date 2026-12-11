@@ -89,6 +89,7 @@ fn run(app: &AppHandle) {
         if let Ok(rep) = pass.join() {
             offline = rep.aborted_offline;
         }
+        crate::state::start_square_pass(app, !offline);
         state.art.kick();
     }
     publish(app, PrepareState { phase: PreparePhase::Done, done: total, total, label: None, offline, error: None }, true);

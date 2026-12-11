@@ -103,6 +103,9 @@ pub struct Game {
     pub playtime_secs: u64,
     pub last_played: Option<i64>,
     pub cover: Option<PathBuf>,
+    /// Square key art with the logo (Xbox box art, or composed from hero + logo) for the home-row tiles; the library keeps `cover`.
+    #[serde(default)]
+    pub square: Option<PathBuf>,
     pub hero: Option<PathBuf>,
     /// Every background candidate with its size, best first (`hero` is the first one). Empty when none is known.
     #[serde(default)]
@@ -131,6 +134,7 @@ impl Game {
                 (a, b) => a.or(b),
             },
             cover: scanned.cover,
+            square: None,
             hero: scanned.hero,
             heroes: Vec::new(),
             logo: scanned.logo,

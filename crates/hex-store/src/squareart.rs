@@ -1,0 +1,768 @@
+//! Square art for the home-row tiles (PS5 look): key art that fills the square with the game logo readable.
+//!
+//! Chain per game (title group), strict on the title, cached next to the other art (`covers/<game>/`), never fetched twice:
+//! 1. **Composed** (`art-sq-c1.jpg`, local, instant): a square crop of the game's key art (Steam `library_hero`, picked around the
+//!    most detailed part) with the transparent game logo centred in the lower third over a soft shadow and a dark gradient.
+//!    Needs a hero and a logo; every Steam game has them after the Steam art pass.
+//! 2. **Xbox / Microsoft Store box art** (`art-sq-xbox.jpg`, 1:1, real key art with the title in it) found through the public
+//!    `displaycatalog.mp.microsoft.com` suggest + product endpoints (no key, no account). Only an exact normalised title of
+//!    a product of type `Game` counts; edition suffixes, sequels, DLC and bundles never match. A definite miss is remembered for
+//!    30 days (`sqx:<title>`), a dead network ends the pass without remembering anything.
+//!
+//! The Xbox picture wins when present, the composed one is the fallback and the instant first answer. Polite: one worker, a pause
+//! after every request. The store lock is only held to read the plan and to write the result.
+
+use crate::images::dir_name;
+use crate::steamart::{art_dir, FetchError};
+use crate::store::SharedStore;
+use image::{imageops::FilterType, DynamicImage, GrayImage, RgbImage, RgbaImage};
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const SIZE: u32 = 720;
+pub const COMPOSED: &str = "art-sq-c1.jpg";
+pub const XBOX: &str = "art-sq-xbox.jpg";
+const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
+const MAX_BYTES: u64 = 12 * 1024 * 1024;
+
+// ------------------------------------------------------------------ network
+
+pub trait Net: Send + Sync {
+    /// GET an absolute https URL on one of the two Microsoft hosts (see [`url_ok`]).
+    fn get(&self, url: &str) -> Result<Vec<u8>, FetchError>;
+}
+
+/// Only the Microsoft Store catalogue and its image CDN are ever contacted.
+pub fn url_ok(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    host == "displaycatalog.mp.microsoft.com" || host == "store-images.s-microsoft.com"
+}
+
+pub struct HttpNet {
+    agent: ureq::Agent,
+}
+
+impl HttpNet {
+    pub fn new() -> Result<Self, String> {
+        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+        let agent = ureq::AgentBuilder::new()
+            .tls_connector(Arc::new(tls))
+            .timeout_connect(Duration::from_secs(10))
+            .timeout(Duration::from_secs(30))
+            .redirects(0)
+            .user_agent("HexLauncher/0.1 (local art cache)")
+            .build();
+        Ok(HttpNet { agent })
+    }
+}
+
+impl Net for HttpNet {
+    fn get(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+        if !url_ok(url) {
+            return Err(FetchError::NotFound);
+        }
+        match self.agent.get(url).call() {
+            Ok(r) => {
+                let mut buf = Vec::new();
+                r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;
+                Ok(buf)
+            }
+            Err(ureq::Error::Status(code, _)) if matches!(code, 301 | 302 | 303 | 307 | 308 | 400 | 403 | 404 | 410) => Err(FetchError::NotFound),
+            Err(ureq::Error::Status(code, _)) => Err(FetchError::Net(format!("http {code}"))),
+            Err(e) => Err(FetchError::Net(e.to_string())),
+        }
+    }
+}
+
+fn pct(s: &str) -> String {
+    let mut o = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+// ------------------------------------------------------------------ Xbox matching
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggest {
+    pub title: String,
+    pub id: String,
+    pub kind: String,
+}
+
+fn norm(t: &str) -> String {
+    crate::normalize_title(t)
+}
+
+/// Products of a catalogue suggest answer.
+pub fn parse_suggest(body: &[u8]) -> Vec<Suggest> {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) else { return Vec::new() };
+    let mut out = Vec::new();
+    for fam in v["Results"].as_array().into_iter().flatten() {
+        for p in fam["Products"].as_array().into_iter().flatten() {
+            if let (Some(title), Some(id)) = (p["Title"].as_str(), p["ProductId"].as_str()) {
+                out.push(Suggest { title: title.into(), id: id.into(), kind: p["Type"].as_str().unwrap_or("").into() });
+            }
+        }
+    }
+    out
+}
+
+/// The one product that is this game: type `Game` and the very same normalised title. Anything else (a sequel, an edition with extra
+/// words, DLC, a bundle, a different game with a similar name) is rejected; with several equal ones the first (best ranked) wins.
+pub fn pick_exact<'a>(title: &str, list: &'a [Suggest]) -> Option<&'a Suggest> {
+    let want = norm(title);
+    if want.is_empty() {
+        return None;
+    }
+    list.iter().find(|s| s.kind == "Game" && norm(&s.title) == want)
+}
+
+/// URL of the best square key art of a product answer, after checking again that it is a game with this title.
+pub fn parse_box_art(body: &[u8], title: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let p = &v["Products"][0];
+    if p["ProductType"].as_str() != Some("Game") {
+        return None;
+    }
+    let l = &p["LocalizedProperties"][0];
+    if norm(l["ProductTitle"].as_str()?) != norm(title) {
+        return None;
+    }
+    let mut best: Option<(u64, String)> = None;
+    for i in l["Images"].as_array()? {
+        let (Some(w), Some(h), Some(u)) = (i["Width"].as_u64(), i["Height"].as_u64(), i["Uri"].as_str()) else { continue };
+        if i["ImagePurpose"].as_str() != Some("BoxArt") || w != h || w < 500 {
+            continue;
+        }
+        let url = if let Some(r) = u.strip_prefix("//") { format!("https://{r}") } else { u.to_string() };
+        if url_ok(&url) && best.as_ref().map_or(true, |(bw, _)| w > *bw) {
+            best = Some((w, url));
+        }
+    }
+    best.map(|b| b.1)
+}
+
+fn suggest_url(title: &str) -> String {
+    let t: String = title.chars().filter(|c| !matches!(c, '\u{2122}' | '\u{00AE}' | '\u{00A9}')).collect();
+    format!("https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=US&languages=en-US&productFamilyNames=Games&query={}", pct(t.trim()))
+}
+
+fn product_url(id: &str) -> String {
+    format!("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market=US&languages=en-US&MS-CV=DGU1mcuYo0WMMp%2BF.1", pct(id))
+}
+
+fn image_url(u: &str) -> String {
+    let base = u.split('?').next().unwrap_or(u);
+    format!("{base}?w=800&h=800&q=90")
+}
+
+enum Lookup {
+    Hit(Vec<u8>),
+    Miss,
+    Net,
+}
+
+/// Suggest -> product -> image, three polite requests. An image that is not a decodable near-square picture is a miss.
+fn lookup_xbox(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
+    macro_rules! step {
+        ($url:expr) => {{
+            let r = net.get(&$url);
+            std::thread::sleep(delay);
+            match r {
+                Ok(b) => b,
+                Err(FetchError::NotFound) => return Lookup::Miss,
+                Err(FetchError::Net(_)) => return Lookup::Net,
+            }
+        }};
+    }
+    let sug = parse_suggest(&step!(suggest_url(title)));
+    let Some(hit) = pick_exact(title, &sug) else { return Lookup::Miss };
+    let Some(art) = parse_box_art(&step!(product_url(&hit.id)), title) else { return Lookup::Miss };
+    let bytes = step!(image_url(&art));
+    match image::load_from_memory(&bytes) {
+        Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Lookup::Hit(bytes),
+        _ => Lookup::Miss,
+    }
+}
+
+// ------------------------------------------------------------------ composition
+
+/// Start of the `win`-long window over `profile` with the most detail, biased to the middle (the same idea as `focusPos` in art.js).
+fn best_start(profile: &[f32], win: usize) -> usize {
+    let n = profile.len();
+    if win >= n {
+        return 0;
+    }
+    let (mut best, mut best_s) = (0usize, f32::MIN);
+    for s in 0..=(n - win) {
+        let sum: f32 = profile[s..s + win].iter().sum();
+        let off = ((s as f32 + win as f32 / 2.0) - n as f32 / 2.0).abs() / (n as f32 / 2.0);
+        let score = sum * (1.0 - 0.45 * off);
+        if score > best_s {
+            best_s = score;
+            best = s;
+        }
+    }
+    best
+}
+
+fn edge_profiles(g: &GrayImage) -> (Vec<f32>, Vec<f32>) {
+    let (w, h) = g.dimensions();
+    let (mut cols, mut rows) = (vec![0f32; w as usize], vec![0f32; h as usize]);
+    for y in 1..h {
+        for x in 1..w {
+            let p = g.get_pixel(x, y)[0] as f32;
+            let e = (p - g.get_pixel(x - 1, y)[0] as f32).abs() + (p - g.get_pixel(x, y - 1)[0] as f32).abs();
+            cols[x as usize] += e;
+            rows[y as usize] += e;
+        }
+    }
+    (cols, rows)
+}
+
+/// Square crop of the picture around its most detailed part, scaled to `size`.
+pub fn square_crop(hero: &DynamicImage, size: u32) -> RgbImage {
+    let (w, h) = (hero.width(), hero.height());
+    let side = w.min(h).max(1);
+    let (mut x0, mut y0) = (0u32, 0u32);
+    if w != h {
+        const SMALL: u32 = 96;
+        let sc = SMALL as f32 / w.min(h) as f32;
+        let (sw, sh) = (((w as f32 * sc).round() as u32).max(1), ((h as f32 * sc).round() as u32).max(1));
+        let g = hero.resize_exact(sw, sh, FilterType::Triangle).to_luma8();
+        let (cols, rows) = edge_profiles(&g);
+        if w > h {
+            x0 = ((best_start(&cols, SMALL as usize) as f32 / sc).round() as u32).min(w - side);
+        } else {
+            // portrait: a little biased to the top, where the title usually is
+            let top: Vec<f32> = rows.iter().enumerate().map(|(i, r)| r * (1.0 - 0.25 * i as f32 / rows.len() as f32)).collect();
+            y0 = ((best_start(&top, SMALL as usize) as f32 / sc).round() as u32).min(h - side);
+        }
+    }
+    hero.crop_imm(x0, y0, side, side).resize_exact(size, size, FilterType::CatmullRom).to_rgb8()
+}
+
+/// The logo cut to its visible part.
+fn trim_logo(logo: &RgbaImage) -> Option<RgbaImage> {
+    let (w, h) = logo.dimensions();
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0u32, 0u32);
+    let mut any = false;
+    for (x, y, p) in logo.enumerate_pixels() {
+        if p[3] > 24 {
+            any = true;
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+    }
+    any.then(|| image::imageops::crop_imm(logo, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image())
+}
+
+fn blend(dst: &mut image::Rgb<u8>, c: [u8; 3], a: f32) {
+    for i in 0..3 {
+        dst[i] = (dst[i] as f32 * (1.0 - a) + c[i] as f32 * a).round().clamp(0.0, 255.0) as u8;
+    }
+}
+
+/// The PS5-style square: key art crop, dark gradient at the bottom, the logo centred in the lower third over a soft shadow
+/// (a light glow instead for a dark logo). `None` when the logo is empty.
+pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Option<RgbImage> {
+    let mut out = square_crop(hero, size);
+    let s = size as f32;
+    // bottom gradient: nothing above 45 %, 70 % black at the very bottom
+    for y in 0..size {
+        let t = ((y as f32 / s - 0.45) / 0.55).clamp(0.0, 1.0);
+        let a = 0.72 * t * t * (3.0 - 2.0 * t);
+        if a > 0.0 {
+            for x in 0..size {
+                blend(out.get_pixel_mut(x, y), [0, 0, 0], a);
+            }
+        }
+    }
+    let logo = trim_logo(&logo.to_rgba8())?;
+    let (lw, lh) = logo.dimensions();
+    let k = ((s * 0.78) / lw as f32).min((s * 0.25) / lh as f32).min(1.6);
+    let (nw, nh) = (((lw as f32 * k).round() as u32).max(1), ((lh as f32 * k).round() as u32).max(1));
+    let logo = image::imageops::resize(&logo, nw, nh, FilterType::Lanczos3);
+    // dark logos get a light glow, light ones a dark shadow
+    let (mut lum, mut cnt) = (0f32, 0f32);
+    for p in logo.pixels().filter(|p| p[3] > 128) {
+        lum += 0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32;
+        cnt += 1.0;
+    }
+    let dark_logo = cnt > 0.0 && lum / cnt < 70.0;
+    let glow: [u8; 3] = if dark_logo { [255, 255, 255] } else { [0, 0, 0] };
+    let sigma = (s * 0.012).max(1.5);
+    let pad = (sigma * 3.0).ceil() as u32;
+    let mut mask = GrayImage::new(nw + 2 * pad, nh + 2 * pad);
+    for (x, y, p) in logo.enumerate_pixels() {
+        mask.put_pixel(x + pad, y + pad, image::Luma([p[3]]));
+    }
+    let mask = image::imageops::blur(&mask, sigma);
+    let left = (size.saturating_sub(nw) / 2) as i64;
+    let top = ((s * 0.80 - nh as f32 / 2.0).round() as i64).min(size as i64 - nh as i64 - (s * 0.05) as i64).max(0);
+    let off_y = (s * 0.008).round() as i64;
+    for (mx, my, m) in mask.enumerate_pixels() {
+        let (x, y) = (left + mx as i64 - pad as i64, top + my as i64 - pad as i64 + off_y);
+        if x < 0 || y < 0 || x >= size as i64 || y >= size as i64 {
+            continue;
+        }
+        let a = (m[0] as f32 / 255.0 * if dark_logo { 1.2 } else { 1.7 }).min(0.85);
+        if a > 0.0 {
+            blend(out.get_pixel_mut(x as u32, y as u32), glow, a);
+        }
+    }
+    for (lx, ly, p) in logo.enumerate_pixels() {
+        let (x, y) = (left + lx as i64, top + ly as i64);
+        if x < 0 || y < 0 || x >= size as i64 || y >= size as i64 || p[3] == 0 {
+            continue;
+        }
+        blend(out.get_pixel_mut(x as u32, y as u32), [p[0], p[1], p[2]], p[3] as f32 / 255.0);
+    }
+    Some(out)
+}
+
+fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
+    if let Some(p) = dest.parent() {
+        std::fs::create_dir_all(p)?;
+    }
+    let tmp = dest.with_extension("jpg.part");
+    {
+        let f = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, 90);
+        enc.encode_image(img).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+    }
+    std::fs::rename(&tmp, dest)
+}
+
+fn decode(p: &Path) -> Option<DynamicImage> {
+    image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.decode().ok()
+}
+
+// ------------------------------------------------------------------ the pass
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// Pause after each network request.
+    pub delay: Duration,
+    /// Ask the Microsoft Store (otherwise only compose locally).
+    pub network: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { delay: Duration::from_millis(350), network: true }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct Report {
+    pub games: u32,
+    pub composed: u32,
+    pub xbox: u32,
+    pub xbox_misses: u32,
+    pub aborted_offline: bool,
+}
+
+struct Job {
+    key: String,
+    title: String,
+    ids: Vec<String>,
+    installed: bool,
+    dir: PathBuf,
+    hero: Option<PathBuf>,
+    logo: Option<PathBuf>,
+}
+
+/// Original key art (not an upscaled copy, not a screenshot) of a game, best first.
+fn pick_hero(g: &hex_core::Game) -> Option<PathBuf> {
+    let rank = |k: &str| match k {
+        crate::heroes::KIND_HERO => Some(0),
+        crate::heroes::KIND_PLAYNITE => Some(1),
+        crate::heroes::KIND_BG => Some(2),
+        _ => None,
+    };
+    let best = g.heroes.iter().filter_map(|h| rank(&h.kind).map(|r| (r, std::cmp::Reverse(h.width), h))).min_by_key(|(r, w, _)| (*r, *w));
+    match best {
+        Some((_, _, h)) => Some(h.path.clone()),
+        None if g.heroes.is_empty() => g.hero.clone(),
+        None => None,
+    }
+}
+
+fn plan(store: &SharedStore) -> Vec<Job> {
+    let Ok(st) = store.lock() else { return Vec::new() };
+    let covers = st.paths().covers();
+    let mut by: BTreeMap<String, Job> = BTreeMap::new();
+    for id in st.copy_ids() {
+        let Some(title) = st.title_of(&id) else { continue };
+        let key = norm(&title);
+        if key.is_empty() {
+            continue;
+        }
+        let steam_dir = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0).map(|n| art_dir(&covers, n));
+        let g = st.game(&id);
+        let j = by.entry(key.clone()).or_insert_with(|| Job { key, title, ids: Vec::new(), installed: false, dir: covers.join(dir_name(&id)), hero: None, logo: None });
+        if let Some(d) = steam_dir {
+            if !j.ids.iter().any(|i| i.starts_with("steam:")) {
+                j.dir = d;
+            }
+        }
+        j.installed |= st.is_installed(&id);
+        if let Some(g) = g {
+            if j.hero.is_none() {
+                j.hero = pick_hero(&g);
+            }
+            if j.logo.is_none() {
+                j.logo = g.logo.clone();
+            }
+        }
+        j.ids.push(id);
+    }
+    let mut v: Vec<Job> = by.into_values().collect();
+    v.sort_by(|a, b| b.installed.cmp(&a.installed).then(a.key.cmp(&b.key)));
+    v
+}
+
+fn best_on_disk(dir: &Path) -> Option<PathBuf> {
+    [XBOX, COMPOSED].iter().map(|n| dir.join(n)).find(|p| p.is_file())
+}
+
+/// Point every copy's `ArtSet.square` at the best file on disk. Returns whether anything changed.
+fn apply(store: &SharedStore, job: &Job) -> bool {
+    let Some(best) = best_on_disk(&job.dir) else { return false };
+    let Ok(mut st) = store.lock() else { return false };
+    let mut changed = false;
+    for id in &job.ids {
+        let mut a = st.art(id).cloned().unwrap_or_default();
+        if a.square.as_deref() != Some(best.as_path()) {
+            a.square = Some(best.clone());
+            st.set_art(id, a);
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn flush(store: &SharedStore, on_change: &(dyn Fn() + Sync)) {
+    if let Ok(st) = store.lock() {
+        let _ = st.save();
+    }
+    on_change();
+}
+
+/// One pass over the library. Blocks; use [`spawn_pass`] from the app. `on_change` is called after the composed squares and after every
+/// ~10 Xbox squares (the store is saved first).
+pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
+    let jobs = plan(store);
+    let mut rep = Report { games: jobs.len() as u32, ..Default::default() };
+    // phase A: composed squares, local and fast
+    let mut dirty = 0;
+    for j in &jobs {
+        if !j.dir.join(COMPOSED).is_file() && !j.dir.join(XBOX).is_file() {
+            if let (Some(h), Some(l)) = (&j.hero, &j.logo) {
+                if let (Some(hi), Some(li)) = (decode(h), decode(l)) {
+                    if let Some(img) = compose_square(&hi, &li, SIZE) {
+                        if save_jpeg(&img, &j.dir.join(COMPOSED)).is_ok() {
+                            rep.composed += 1;
+                        }
+                    }
+                }
+            }
+        }
+        if apply(store, j) {
+            dirty += 1;
+        }
+    }
+    if dirty > 0 {
+        flush(store, on_change);
+    }
+    // phase B: Xbox box art
+    let Some(net) = net.filter(|_| opts.network) else { return rep };
+    let failed_at = |key: &str| store.lock().ok().and_then(|st| st.art_failed_at(key));
+    let (mut consecutive_net, mut pending) = (0u32, 0u32);
+    for j in &jobs {
+        if j.dir.join(XBOX).is_file() {
+            continue;
+        }
+        let fkey = format!("sqx:{}", j.key);
+        let now = crate::store::now_unix();
+        if failed_at(&fkey).is_some_and(|t| now - t < RETRY_AFTER_SECS) {
+            continue;
+        }
+        match lookup_xbox(net.as_ref(), &j.title, opts.delay) {
+            Lookup::Hit(bytes) => {
+                consecutive_net = 0;
+                let ok = image::load_from_memory(&bytes).ok().map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8()).is_some_and(|img| save_jpeg(&img, &j.dir.join(XBOX)).is_ok());
+                if ok {
+                    rep.xbox += 1;
+                    if apply(store, j) {
+                        pending += 1;
+                    }
+                }
+            }
+            Lookup::Miss => {
+                consecutive_net = 0;
+                rep.xbox_misses += 1;
+                if let Ok(mut st) = store.lock() {
+                    st.mark_art_failed(&fkey);
+                }
+            }
+            Lookup::Net => {
+                consecutive_net += 1;
+                if consecutive_net >= 3 {
+                    rep.aborted_offline = true;
+                    break;
+                }
+            }
+        }
+        if pending >= 10 {
+            pending = 0;
+            flush(store, on_change);
+        }
+    }
+    flush(store, on_change);
+    rep
+}
+
+/// [`run_pass`] on a background thread (the app's call). `network` false: only the local composition.
+pub fn spawn_pass(store: SharedStore, network: bool, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
+    std::thread::spawn(move || {
+        let net: Option<Arc<dyn Net>> = if network { HttpNet::new().ok().map(|n| Arc::new(n) as Arc<dyn Net>) } else { None };
+        let opts = Options { network: network && net.is_some(), ..Options::default() };
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pass(&store, net, &opts, &on_change))).unwrap_or_default()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgba;
+    use crate::{Paths, Store};
+    use hex_core::{ScannedGame, Source};
+    use std::sync::Mutex;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hex-test-sq-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn sug(title: &str, id: &str, kind: &str) -> Suggest {
+        Suggest { title: title.into(), id: id.into(), kind: kind.into() }
+    }
+
+    #[test]
+    fn title_match_is_strict() {
+        let l = vec![sug("Hades II", "B", "Game"), sug("Hades Soundtrack", "S", "Durable"), sug("Hades", "A", "Game"), sug("Hades\u{2122}", "A2", "Game")];
+        assert_eq!(pick_exact("Hades", &l).map(|s| s.id.as_str()), Some("A"));
+        assert_eq!(pick_exact("HADES II", &l).map(|s| s.id.as_str()), Some("B"));
+        assert!(pick_exact("Hades III", &l).is_none());
+        assert!(pick_exact("Hade", &l).is_none());
+        // a DLC / bundle / add-on with the very same title is never taken
+        assert!(pick_exact("Hades Soundtrack", &l).is_none());
+        // edition words of the same game are the same game, a sequel number is not
+        let e = vec![sug("Tomb Raider: Definitive Edition", "T", "Game"), sug("Rise of the Tomb Raider", "R", "Game")];
+        assert_eq!(pick_exact("Tomb Raider", &e).map(|s| s.id.as_str()), Some("T"));
+        assert!(pick_exact("Tomb Raider II", &e).is_none());
+        assert!(pick_exact("", &e).is_none());
+        let s = parse_suggest(br#"{"Results":[{"Products":[{"Title":"Hades","ProductId":"9P8","Type":"Game"}]},{"Products":[{"Title":"X","ProductId":"2","Type":"Durable"}]}]}"#);
+        assert_eq!(s.len(), 2);
+        assert_eq!(s[0], sug("Hades", "9P8", "Game"));
+        assert!(parse_suggest(b"not json").is_empty());
+    }
+
+    #[test]
+    fn box_art_is_the_biggest_real_square() {
+        let body = |ty: &str, title: &str| {
+            format!(
+                r#"{{"Products":[{{"ProductType":"{ty}","LocalizedProperties":[{{"ProductTitle":"{title}","Images":[
+                {{"ImagePurpose":"Logo","Width":300,"Height":300,"Uri":"//store-images.s-microsoft.com/image/logo"}},
+                {{"ImagePurpose":"BoxArt","Width":1080,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/small"}},
+                {{"ImagePurpose":"Poster","Width":1440,"Height":2160,"Uri":"//store-images.s-microsoft.com/image/poster"}},
+                {{"ImagePurpose":"BoxArt","Width":2160,"Height":2160,"Uri":"//store-images.s-microsoft.com/image/big"}},
+                {{"ImagePurpose":"BoxArt","Width":3000,"Height":2160,"Uri":"//store-images.s-microsoft.com/image/wide"}},
+                {{"ImagePurpose":"BoxArt","Width":4000,"Height":4000,"Uri":"//evil.example/image/x"}}]}}]}}]}}"#
+            )
+        };
+        assert_eq!(parse_box_art(body("Game", "Hades").as_bytes(), "Hades").as_deref(), Some("https://store-images.s-microsoft.com/image/big"));
+        assert!(parse_box_art(body("Durable", "Hades").as_bytes(), "Hades").is_none(), "not a game");
+        assert!(parse_box_art(body("Game", "Hades II").as_bytes(), "Hades").is_none(), "the product answer is checked again");
+        assert!(image_url("https://store-images.s-microsoft.com/image/big?x=1").ends_with("/image/big?w=800&h=800&q=90"));
+        assert!(url_ok("https://store-images.s-microsoft.com/a"));
+        assert!(!url_ok("http://store-images.s-microsoft.com/a"));
+        assert!(!url_ok("https://store-images.s-microsoft.com@evil.example/a"));
+        assert!(!url_ok("https://evil.example/store-images.s-microsoft.com"));
+        assert_eq!(pct("Hades II: A&B"), "Hades%20II%3A%20A%26B");
+    }
+
+    /// 1920x620 key art: flat dark, with a busy bright block around x in 1300..1700.
+    fn hero() -> DynamicImage {
+        let mut im = RgbImage::from_pixel(1920, 620, image::Rgb([20, 30, 60]));
+        for y in 0..620u32 {
+            for x in 1300..1700u32 {
+                if (x / 8 + y / 8) % 2 == 0 {
+                    im.put_pixel(x, y, image::Rgb([240, 200, 40]));
+                }
+            }
+        }
+        DynamicImage::ImageRgb8(im)
+    }
+
+    /// 1280x720 transparent canvas with a white 600x160 logo plate in the middle.
+    fn logo(rgb: [u8; 3]) -> DynamicImage {
+        let mut im = RgbaImage::new(1280, 720);
+        for y in 280..440u32 {
+            for x in 340..940u32 {
+                im.put_pixel(x, y, Rgba([rgb[0], rgb[1], rgb[2], 255]));
+            }
+        }
+        DynamicImage::ImageRgba8(im)
+    }
+
+    #[test]
+    fn crop_follows_the_detail_and_is_square() {
+        let c = square_crop(&hero(), 300);
+        assert_eq!(c.dimensions(), (300, 300));
+        let mut busy = 0;
+        for y in 0..300u32 {
+            for x in 0..300u32 {
+                if c.get_pixel(x, y)[0] > 200 {
+                    busy += 1;
+                }
+            }
+        }
+        assert!(busy > 15_000, "the detailed block is inside the crop ({busy})");
+        // a portrait picture is cropped to a square as well
+        let tall = DynamicImage::ImageRgb8(RgbImage::from_pixel(600, 900, image::Rgb([5, 5, 5])));
+        assert_eq!(square_crop(&tall, 128).dimensions(), (128, 128));
+        let sq = DynamicImage::ImageRgb8(RgbImage::from_pixel(64, 64, image::Rgb([5, 5, 5])));
+        assert_eq!(square_crop(&sq, 128).dimensions(), (128, 128));
+    }
+
+    #[test]
+    fn logo_sits_in_the_lower_third_centred_and_stays_readable() {
+        let out = compose_square(&hero(), &logo([255, 255, 255]), 720).unwrap();
+        assert_eq!(out.dimensions(), (720, 720));
+        let bright = |x0: u32, x1: u32, y0: u32, y1: u32| (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| out.get_pixel(x, y)[0] > 235 && out.get_pixel(x, y)[2] > 235).count();
+        assert!(bright(80, 640, 480, 700) > 30_000, "white logo in the lower third");
+        assert_eq!(bright(0, 720, 0, 300), 0, "nothing white up top");
+        // horizontally centred
+        let (mut lo, mut hi) = (720u32, 0u32);
+        for y in 480..700 {
+            for x in 0..720 {
+                if out.get_pixel(x, y)[0] > 235 && out.get_pixel(x, y)[2] > 235 {
+                    lo = lo.min(x);
+                    hi = hi.max(x);
+                }
+            }
+        }
+        assert!((lo + hi).abs_diff(720) <= 4, "centred: {lo}..{hi}");
+        // the bottom is darkened
+        assert!(out.get_pixel(5, 715)[2] < 30);
+        // a dark logo gets a light glow around it so it is not lost in the dark gradient
+        let dark = compose_square(&hero(), &logo([0, 0, 0]), 720).unwrap();
+        let halo = (0..720u32).any(|x| dark.get_pixel(x, 560)[0] > 90) || (480..700u32).any(|y| dark.get_pixel(360, y)[0] > 90);
+        assert!(halo, "glow behind a black logo");
+        // an empty logo is no logo
+        let empty = DynamicImage::ImageRgba8(RgbaImage::new(64, 64));
+        assert!(compose_square(&hero(), &empty, 256).is_none());
+    }
+
+    struct Fake {
+        calls: Mutex<Vec<String>>,
+        answers: BTreeMap<String, Vec<u8>>,
+        down: bool,
+    }
+    impl Net for Fake {
+        fn get(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+            self.calls.lock().unwrap().push(url.to_string());
+            if self.down {
+                return Err(FetchError::Net("down".into()));
+            }
+            self.answers.iter().find(|(k, _)| url.contains(k.as_str())).map(|(_, v)| v.clone()).ok_or(FetchError::NotFound)
+        }
+    }
+
+    fn jpeg(w: u32, h: u32) -> Vec<u8> {
+        let mut o = Vec::new();
+        DynamicImage::ImageRgb8(RgbImage::from_pixel(w, h, image::Rgb([90, 20, 20]))).write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Jpeg).unwrap();
+        o
+    }
+
+    fn setup(name: &str) -> (PathBuf, SharedStore) {
+        let d = tmp(name);
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        let art = d.join("src");
+        std::fs::create_dir_all(&art).unwrap();
+        hero().save(art.join("h.png")).unwrap();
+        logo([255, 255, 255]).save(art.join("l.png")).unwrap();
+        let mut a = ScannedGame::new(Source::Steam, "10", "Hades", true);
+        a.hero = Some(art.join("h.png"));
+        a.logo = Some(art.join("l.png"));
+        st.set_imported(vec![a, ScannedGame::new(Source::Epic, "hades", "Hades", false), ScannedGame::new(Source::Steam, "20", "Nameless Thing", true)]);
+        (d, Arc::new(Mutex::new(st)))
+    }
+
+    #[test]
+    fn pass_composes_then_upgrades_from_xbox_and_never_refetches() {
+        let (d, store) = setup("pass");
+        let mut answers = BTreeMap::new();
+        answers.insert("autosuggest".to_string(), br#"{"Results":[{"Products":[{"Title":"Hades II","ProductId":"BAD","Type":"Game"},{"Title":"Hades","ProductId":"GOOD","Type":"Game"}]}]}"#.to_vec());
+        answers.insert("bigIds=GOOD".to_string(), br#"{"Products":[{"ProductType":"Game","LocalizedProperties":[{"ProductTitle":"Hades","Images":[{"ImagePurpose":"BoxArt","Width":1080,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/sq"}]}]}]}"#.to_vec());
+        answers.insert("/image/sq".to_string(), jpeg(800, 800));
+        let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down: false });
+        let opts = Options { delay: Duration::ZERO, network: true };
+
+        // local only: Hades (hero + logo) is composed, the nameless one has no art and gets nothing
+        let rep = run_pass(&store, None, &opts, &|| {});
+        assert_eq!((rep.games, rep.composed, rep.xbox), (2, 1, 0));
+        let g = store.lock().unwrap().game("steam:10").unwrap();
+        let sq = g.square.clone().unwrap();
+        assert!(sq.ends_with(COMPOSED) && image::image_dimensions(&sq).unwrap() == (SIZE, SIZE));
+        assert!(store.lock().unwrap().game("steam:20").unwrap().square.is_none());
+        assert!(store.lock().unwrap().is_image_allowed(&sq));
+
+        // with the network: Hades gets the exact-title Xbox art (not "Hades II"), both copies share it; the nameless title is a remembered miss
+        let rep = run_pass(&store, Some(net.clone()), &opts, &|| {});
+        assert_eq!((rep.xbox, rep.xbox_misses, rep.composed), (1, 1, 0));
+        let st = store.lock().unwrap();
+        let x = st.game("steam:10").unwrap().square.unwrap();
+        assert!(x.ends_with(XBOX));
+        assert_eq!(st.game("epic:hades").unwrap().square.as_deref(), Some(x.as_path()), "same title, same square");
+        assert!(st.art_failed_at("sqx:nameless thing").is_some());
+        drop(st);
+
+        // second run: everything cached or remembered, no request, and the store survives a reload
+        let n = net.calls.lock().unwrap().len();
+        run_pass(&store, Some(net.clone()), &opts, &|| {});
+        assert_eq!(net.calls.lock().unwrap().len(), n);
+        let st2 = Store::open(Paths::new(d.join("data"))).unwrap();
+        assert!(st2.art("steam:10").unwrap().square.as_deref().is_some_and(|p| p.ends_with(XBOX)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn offline_stops_quietly_and_remembers_nothing() {
+        let (d, store) = setup("offline");
+        let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: true });
+        let rep = run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, network: true }, &|| {});
+        assert!(rep.aborted_offline || rep.xbox_misses == 0);
+        assert_eq!(rep.xbox_misses, 0);
+        assert!(store.lock().unwrap().art_failed_at("sqx:hades").is_none());
+        assert_eq!(rep.composed, 1, "the local square exists anyway");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

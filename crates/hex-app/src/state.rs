@@ -28,6 +28,7 @@ pub struct AppState {
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
 pub static ART_STARTED: AtomicBool = AtomicBool::new(false);
+pub static SQUARE_STARTED: AtomicBool = AtomicBool::new(false);
 
 struct Sink {
     app: AppHandle,
@@ -105,11 +106,15 @@ impl AppState {
 /// Background pass: high-resolution Steam art (local librarycache first, then the Steam image CDN).
 /// Once per start, never blocks the UI; emits `library-changed` while art arrives. `HEX_NO_ART=1` disables it.
 pub fn start_art_pass(app: &AppHandle) {
-    if std::env::var("HEX_NO_ART").as_deref() == Ok("1") {
-        return;
-    }
     use tauri::Manager;
     let state = app.state::<AppState>();
+    if std::env::var("HEX_NO_ART").as_deref() == Ok("1") {
+        // no downloads, but squares composed from the art already on disk are local and free
+        if state.store.lock().map(|st| st.settings().setup_done).unwrap_or(false) {
+            start_square_pass(app, false);
+        }
+        return;
+    }
     {
         let s = state.store.lock().map(|st| st.settings()).unwrap_or_default();
         if !s.download_art || !s.setup_done {
@@ -126,9 +131,25 @@ pub fn start_art_pass(app: &AppHandle) {
     });
     // then the enhancer (Lanczos, or the AI upscaler when installed and enabled), installed games first
     let art = state.art.clone();
+    let sq_app = app.clone();
     std::thread::spawn(move || {
         let _ = pass.join();
+        start_square_pass(&sq_app, true);
         art.kick();
+    });
+}
+
+/// Square home-tile art (Xbox box art, else composed from hero + logo), once per start, in the background.
+/// Emits `library-changed` while squares arrive. `network` false: only the local composition.
+pub fn start_square_pass(app: &AppHandle, network: bool) {
+    use tauri::Manager;
+    if SQUARE_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let handle = app.clone();
+    let _ = hex_store::squareart::spawn_pass(state.store.clone(), network, move || {
+        let _ = crate::commands::emit_library_changed(&handle);
     });
 }
 

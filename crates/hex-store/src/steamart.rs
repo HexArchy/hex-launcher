@@ -549,6 +549,7 @@ pub fn run_pass_progress(
                 if let Ok(mut st) = store.lock() {
                     for id in ids {
                         let mut a = art.clone();
+                        a.square = st.art(id).and_then(|x| x.square.clone());
                         let extra = st.base_hero(id);
                         crate::heroes::apply(&mut a, &dir, extra.as_deref());
                         st.set_art(id, a);

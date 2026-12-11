@@ -89,6 +89,8 @@ pub fn now_unix() -> i64 {
 #[serde(rename_all = "camelCase", default)]
 pub struct ArtSet {
     pub cover: Option<PathBuf>,
+    /// Square art for the home tiles (see `squareart`).
+    pub square: Option<PathBuf>,
     pub hero: Option<PathBuf>,
     pub logo: Option<PathBuf>,
     /// Every background candidate, best first; `hero` is the first one (see `heroes`).
@@ -352,6 +354,7 @@ impl Store {
         let mut g = Game::merge(s, &self.lib.user.get(id).cloned().unwrap_or_default());
         g.owned = g.installed || self.lib.owned.contains_key(id);
         g.heroes = self.lib.art.get(id).map(|a| a.heroes.clone()).unwrap_or_default();
+        g.square = self.lib.art.get(id).and_then(|a| a.square.clone());
         Some(g)
     }
 
@@ -630,7 +633,7 @@ impl Store {
             return false;
         }
         let refs = |g: &ScannedGame| [&g.cover, &g.hero, &g.logo, &g.icon].iter().any(|p| p.as_deref() == Some(path));
-        let art = |a: &ArtSet| [&a.cover, &a.hero, &a.logo].iter().any(|p| p.as_deref() == Some(path)) || a.heroes.iter().any(|h| h.path == path);
+        let art = |a: &ArtSet| [&a.cover, &a.square, &a.hero, &a.logo].iter().any(|p| p.as_deref() == Some(path)) || a.heroes.iter().any(|h| h.path == path);
         self.lib.scanned.values().any(refs) || self.lib.imported.values().any(refs) || self.lib.art.values().any(art) || path.starts_with(self.paths.covers())
     }
 }
@@ -653,6 +656,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.owned = members.iter().any(|g| g.owned);
     t.hidden = members.iter().all(|g| g.hidden);
     t.cover = members.iter().find_map(|g| g.cover.clone());
+    t.square = members.iter().find_map(|g| g.square.clone());
     t.hero = members.iter().find_map(|g| g.hero.clone());
     t.heroes = members.iter().find(|g| g.hero.is_some()).map(|g| g.heroes.clone()).unwrap_or_default();
     t.logo = members.iter().find_map(|g| g.logo.clone());

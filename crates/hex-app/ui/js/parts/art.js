@@ -167,14 +167,17 @@ export async function logoInfo(path) {
 // ---------------------------------------------------------------- tiles
 const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title));
 
-/** Fill `face` with the cover of `game` (or the placeholder). The crop keeps the most detailed part (logo) of a tall cover in view. */
-export function fillFace(face, game, { lazy = true } = {}) {
+/** Fill `face` with the square art (`square`) or the cover of `game` (or the placeholder). The crop keeps the most detailed part (logo) of a tall cover in view. */
+export function fillFace(face, game, { lazy = true, square = false } = {}) {
   face.textContent = '';
-  const src = game ? imgUrl(game.cover) : null;
+  // a home tile (square) uses the square art (key art with the logo: Xbox box art or composed); the library keeps the cover
+  const sq = square && game && game.square ? imgUrl(game.square) : null;
+  const src = sq || (game ? imgUrl(game.cover) : null);
   if (!src) { face.append(placeholder(game ? game.title : '')); return face; }
   const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
   img.addEventListener('error', () => { face.textContent = ''; face.append(placeholder(game.title)); }, { once: true });
   img.addEventListener('load', () => {
+    if (sq) { img.classList.add('fade-in'); return; }   // square art is final: no crop analysis, no caption, no bars
     const ar = img.naturalWidth / img.naturalHeight;
     const box = face.getBoundingClientRect();
     const boxAr = box.height > 0 ? box.width / box.height : 1;
