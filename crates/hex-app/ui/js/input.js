@@ -4,14 +4,14 @@ import { state, set } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu } from './parts/menu.js';
 import { toggleFullscreen } from './parts/topbar.js';
 
-const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], page: [] };
+const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
 
 export function mountInput(v) {   // v = { home, page, library, search, settings }
   const root = document.documentElement;
 
   const zones = () => ZONES[state.screen] || [];
-  const items = (sel) => [...document.querySelector(sel).querySelectorAll(FOCUSABLE)].filter((e) => !e.closest('[inert]'));
+  const items = (sel) => [...document.querySelector(sel).querySelectorAll(FOCUSABLE)].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
   const zoneIndex = () => {
     const ae = document.activeElement;
     if (!ae || ae === document.body) return -1;
@@ -26,12 +26,21 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   }
   const leaveZone = () => { const ae = document.activeElement; if (ae && ae !== document.body) ae.blur(); };
 
+  /** Next enterable zone in direction `step` (an empty zone, like a missing hero, is skipped). */
+  function enterFrom(zi, step) {
+    for (let i = zi + step; i >= 0 && i < zones().length; i += step) if (enterZone(i)) return true;
+    return false;
+  }
+
   function cycleTab(d) {
     if (state.screen === 'library') return v.library.cycleSegment(d), true;
-    if (state.screen !== 'home') return false;
-    const opts = [null, ...state.launchers.filter((l) => l.gameCount > 0).map((l) => l.source)];
-    set({ tab: opts[(Math.max(0, opts.indexOf(state.tab)) + d + opts.length) % opts.length] });
-    return true;
+    if (state.screen === 'store') {
+      if (zoneIndex() === 0) set({ screen: 'home' });   // focus on the top bar: LB/RB switch Games <-> Store
+      else v.store.cycleSub(d);                          // focus below it: the Store sub-tabs
+      return true;
+    }
+    if (state.screen === 'home') { set({ screen: 'store' }); return true; }
+    return false;
   }
 
   function dispatch(cmd) {
@@ -53,15 +62,15 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
         n && n.focus();
         return true;
       }
-      if (cmd === 'up') { if (zi > 0) enterZone(zi - 1); return true; }
-      if (cmd === 'down') { if (zi < zones().length - 1) enterZone(zi + 1); else leaveZone(); return true; }
+      if (cmd === 'up') { enterFrom(zi, -1); return true; }
+      if (cmd === 'down') { if (!enterFrom(zi, 1)) leaveZone(); return true; }
       if (cmd === 'accept') { ae.click(); return true; }
       if (cmd === 'back') { leaveZone(); return true; }
       return false;
     }
     const view = v[state.screen];
     if (view.command(cmd)) return true;
-    if (cmd === 'up' && zones().length) { enterZone(zones().length - 1); return true; }
+    if (cmd === 'up' && zones().length) { enterFrom(zones().length, -1); return true; }
     return false;
   }
 
@@ -123,6 +132,8 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
       else v.home.wheel(-1);
     } else if (state.screen === 'page') {
       if (dir < 0) set({ screen: state.pageFrom });
+    } else if (state.screen === 'storepage') {
+      if (dir < 0 && v.storepage.atTop()) set({ screen: state.storeFrom || 'store' });
     }
   }, { passive: true });
   window.addEventListener('blur', closeMenu);

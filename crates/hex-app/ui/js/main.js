@@ -11,6 +11,9 @@ import { mountHome } from './views/home.js';
 import { mountPage } from './views/page.js';
 import { mountLibrary } from './views/library.js';
 import { mountSearch } from './views/search.js';
+import { mountStore } from './views/store.js';
+import { mountStorePage } from './views/storepage.js';
+import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { mountSettings } from './views/settings.js';
 import { mountWizard } from './views/wizard.js';
 import { mountInput } from './input.js';
@@ -33,13 +36,15 @@ async function boot() {
   mountBackground($('bg'));
   const home = mountHome($('home'));
   const page = mountPage($('page'));
+  const store = mountStore($('store'));
+  const storepage = mountStorePage($('storepage'));
   const library = mountLibrary($('library'));
   const search = mountSearch($('search'));
   const settingsView = mountSettings($('settings'));
   const wizard = mountWizard($('wizard'));
-  mountInput({ home, page, library, search, settings: settingsView, wizard });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, wizard });
 
-  const screens = { home: $('home'), page: $('page'), library: $('library') };
+  const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
   const syncScreen = () => {
     app.dataset.screen = state.screen;
     for (const [k, el] of Object.entries(screens)) { el.classList.toggle('active', k === state.screen); el.inert = k !== state.screen; }
@@ -50,14 +55,17 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('tab') || keys.has('fullscreen')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen')) renderTop();
     if (keys.has('settings')) syncMotion();
     if (keys.has('maximized')) renderWin();
   });
   syncScreen(); syncMotion();
   api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
+  bindShopEvents();
   loadComponents();
+  loadShopSettings();
+  loadStore();   // not awaited: the Store tab fills in when the answer arrives
 
   let typed = null;
   if (location.hash.length > 1) {   // design-time route (mock UI, or HEX_ROUTE in the app)

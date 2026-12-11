@@ -8,12 +8,15 @@ import { accountModel, runAccountAction, sortAccounts } from '../parts/accounts.
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
+import { saveShopSettings } from '../shop.js';
 import { sourceName, plainError } from '../util.js';
 import { t, plural } from '../i18n.js';
 
 const AI = 'realesrgan';
 const KNOWN = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet'];
 const LANGS = ['auto', 'ru', 'en'];
+const REGIONS = ['RU', 'KZ', 'BY', 'UA', 'TR', 'AR', 'US', 'DE', 'PL'];   // DE stands for the euro zone
+const regionName = (r) => { try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(r) + (r === 'DE' ? ' (EUR)' : ''); } catch { return r; } };
 const langName = (l) => (l === 'auto' ? t('set.lang.auto') : l === 'ru' ? 'Русский' : 'English');   // endonyms stay as they are
 
 export function mountSettings(root) {
@@ -35,6 +38,7 @@ export function mountSettings(root) {
     root: () => [
       nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
       nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
+      nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
@@ -99,6 +103,16 @@ export function mountSettings(root) {
       rows.push({ key: 'act', kind: 'action', label: busy ? t('set.p.cancel') : failed ? t('set.p.retry') : ready ? t('set.p.remove') : t('set.p.install'),
         desc: ready ? t('set.p.removeHint') : null, run: () => (busy ? cancelComponent(AI) : failed ? installComponent(AI) : ready ? removeComponent(AI) : installComponent(AI)) });
       return rows;
+    },
+
+    shop: () => {
+      const s = state.shopSettings || { region: 'RU', hideRiskySellers: true };
+      return [
+        { key: 'intro', kind: 'info', label: t('set.shop.regionHint') },
+        { key: 'region', kind: 'action', label: t('set.shop.region'), value: regionName(s.region), run: () => openMenu(els.get('region'), REGIONS.map((r) => ({ label: regionName(r), run: () => saveShopSettings({ region: r }) }))) },
+        { key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) },
+        { key: 'note', kind: 'info', quiet: true, label: t('set.shop.note') },
+      ];
     },
 
     language: () => [
@@ -194,7 +208,7 @@ export function mountSettings(root) {
       const on = state.overlay === 'settings';
       root.hidden = !on;
       if (on) { page = null; fi = 0; sig = ''; loadAccounts(); render(true); requestAnimationFrame(() => root.classList.add('shown')); } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('shopSettings'))) render();
   });
 
   return {

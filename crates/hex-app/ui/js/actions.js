@@ -110,7 +110,7 @@ export async function cancelComponent(id) {
 export async function setLauncherEnabled(source, on) {
   const off = new Set(state.settings.disabledSources || []);
   if (on) off.delete(source); else off.add(source);
-  if (!on && state.tab === source) set({ tab: null });
+  if (!on && state.launcher === source) set({ launcher: null });
   await patchSettings({ disabledSources: [...off] });
 }
 

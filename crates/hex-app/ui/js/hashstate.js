@@ -1,18 +1,20 @@
-// Design-time only (mock backend): #home/<tab>/<index>, #page/<index>, #library/<segment>, #search/<text>, #settings.
+// Design-time only (mock backend): #home/<index>, #page/<index>, #library/<segment>, #store/<wishlist|free|deals>, #storepage/<steam:appid>, #search/<text>, #settings.
 import { state, set, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
 
 export function applyHash() {
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
   if (view === 'home' || view === 'page') {
-    const tab = a && a !== 'all' ? a : null;
-    set({ tab });
     const list = homeGames();
     const n = b;
     const i = n === 'lib' ? -1 : +n || 0;
     const g = i < 0 ? null : list[Math.min(i, list.length - 1)];
     set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB });
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
+  } else if (view === 'store') {
+    set({ storeTab: ['wishlist', 'free', 'deals'].includes(a) ? a : 'wishlist', screen: 'store' });
+  } else if (view === 'storepage') {
+    set({ storePageKey: a || 'steam:1245620', storePageTitle: null, storeFrom: 'store', screen: 'storepage' });
   } else if (view === 'library') {
     if (a) set({ segment: a });
     const list = libraryGames();

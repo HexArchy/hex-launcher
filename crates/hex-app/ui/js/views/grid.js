@@ -2,22 +2,25 @@
 import { h, ico } from '../dom.js';
 import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';
+import { launcherMark } from '../parts/launchermark.js';
 
 export const COLS = 8;
+export const STORE_COLS = 6;   // store tiles (wider cells than the library covers)
 
-export function cellFor(game) {
+export function cellFor(game, { showSource = false } = {}) {
   const face = h('span', { class: 'lface' });
   fillFace(face, game);
   face.append(h('span', { class: 'lring' }));
+  if (showSource) face.append(launcherMark(game.source, 'src'));   // small source mark: Library only
   if (!game.installed) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
   return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', dataset: { id: game.id }, 'aria-label': game.title },
     face, h('span', { class: 'lname' }, game.title));
 }
 
 /** Render `games` into `grid`, reusing nothing (lists are small enough; images are lazy). */
-export function renderGrid(grid, games) {
+export function renderGrid(grid, games, opts) {
   const frag = document.createDocumentFragment();
-  for (const g of games) frag.append(cellFor(g));
+  for (const g of games) frag.append(cellFor(g, opts));
   grid.replaceChildren(frag);
 }
 

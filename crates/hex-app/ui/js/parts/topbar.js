@@ -1,9 +1,9 @@
-// Top line: PS5-style text tabs (Все, Steam, ...) on Home with a gliding underline, heading on Library,
+// Top line: PS5-style text tabs (Games, Store) on Home / Store with a gliding underline, heading on Library,
 // search / fullscreen / settings buttons, clock.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, tabLaunchers } from '../state.js';
-import { sourceShort, clockText } from '../util.js';
+import { state, set } from '../state.js';
+import { clockText } from '../util.js';
 import { t } from '../i18n.js';
 
 export function toggleFullscreen(force) {
@@ -14,7 +14,7 @@ export function toggleFullscreen(force) {
 
 export function mountTopbar(root) {
   const line = h('i', { class: 'tab-line' });
-  const tabs = h('nav', { class: 'tabs', 'aria-label': t('top.launchers') }, line);
+  const tabs = h('nav', { class: 'tabs', 'aria-label': t('top.sections') }, line);
   const heading = h('h1', { class: 'heading' }, t('lib.title'));
   const clock = h('div', { class: 'clock' }, clockText());
   const fsBtn = h('button', { class: 'round-btn', type: 'button', onclick: () => toggleFullscreen() }, ico('fullscreen'));
@@ -34,26 +34,24 @@ export function mountTopbar(root) {
     line.style.opacity = 1;
     line.style.transform = `translate3d(${a.offsetLeft + a.offsetWidth / 2 - w / 2}px, 0, 0)`;
   }
+  const TABS = [{ id: 'home', label: t('tab.games') }, { id: 'store', label: t('tab.store') }];
+  for (const x of TABS) {
+    tabs.append(h('button', { class: 'tab', type: 'button', dataset: { screen: x.id }, onclick: () => set({ screen: x.id }) },
+      x.label, x.id === 'store' ? h('i', { class: 'dot', hidden: true, 'aria-hidden': 'true' }) : null));
+  }
   function render() {
-    const list = [{ source: null, label: t('tab.all') }, ...tabLaunchers().map((l) => ({ source: l.source, label: sourceShort(l.source) }))];
-    const key = list.map((x) => x.source).join(',');
-    if (key !== sig) {
-      sig = key;
-      for (const b of [...tabs.querySelectorAll('.tab')]) b.remove();
-      for (const x of list) {
-        tabs.append(h('button', { class: 'tab', type: 'button', dataset: { source: x.source || '' }, onclick: () => set({ tab: x.source }) }, x.label));
-      }
-    }
     for (const b of tabs.querySelectorAll('.tab')) {
-      const on = (b.dataset.source || null) === state.tab;
+      const on = b.dataset.screen === state.screen;
       b.classList.toggle('active', on);
       b.setAttribute('aria-current', on ? 'true' : 'false');
+      const dot = b.querySelector('.dot');
+      if (dot) { dot.hidden = !state.storeBadge; b.setAttribute('aria-label', state.storeBadge ? t('tab.store') + ' ' + t('tab.storeNew') : t('tab.store')); }
     }
     fsBtn.setAttribute('aria-label', state.fullscreen ? t('top.window') : t('top.fullscreen'));
     fsBtn.firstChild.innerHTML = ico(state.fullscreen ? 'windowed' : 'fullscreen').innerHTML;
-    tabs.inert = state.screen !== 'home';
+    tabs.inert = state.screen !== 'home' && state.screen !== 'store';
     heading.inert = true;
-    right.inert = state.screen === 'page';
+    right.inert = state.screen === 'page' || state.screen === 'storepage';
     requestAnimationFrame(moveLine);
   }
   setInterval(() => { clock.textContent = clockText(); }, 15000);
