@@ -14,7 +14,7 @@ use crate::procs::{ProcInfo, ProcessSource, SystemProcesses};
 use crate::store::{now_unix, SharedStore};
 use hex_core::{Game, GameRunState, GameStateEvent, LaunchCmd, LibraryPayload, Session};
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -69,7 +69,7 @@ pub struct LaunchService {
     opts: LaunchOptions,
     active: Arc<Mutex<HashSet<String>>>,
     /// Matcher of every game started by `play` (used by `quit_game` only while the game is active).
-    matchers: Mutex<HashMap<String, Matcher>>,
+    matchers: Arc<Mutex<HashMap<String, Matcher>>>,
     shutdown: Arc<AtomicBool>,
 }
 
@@ -79,7 +79,7 @@ impl LaunchService {
     }
 
     pub fn with_options(sink: Arc<dyn LaunchSink>, opts: LaunchOptions, procs: Arc<dyn ProcessSource>) -> Self {
-        LaunchService { sink, procs, opts, active: Arc::default(), matchers: Mutex::default(), shutdown: Arc::default() }
+        LaunchService { sink, procs, opts, active: Arc::default(), matchers: Arc::default(), shutdown: Arc::default() }
     }
 
     /// Run `cmd` and track the game. Returns as soon as the command was issued; tracking continues
@@ -106,6 +106,7 @@ impl LaunchService {
             procs: self.procs.clone(),
             opts: self.opts.clone(),
             active: self.active.clone(),
+            matchers: self.matchers.clone(),
             shutdown: self.shutdown.clone(),
         };
         let spawned = std::thread::Builder::new().name(format!("hex-track-{}", game.id)).spawn(move || job.run());
@@ -243,6 +244,27 @@ pub struct Matcher {
     dir: Option<String>,
     /// Lowercase file name or relative path.
     hint: Option<String>,
+    /// May the whole folder be used to pick processes to close? False for a drive root, a shallow or shared folder
+    /// (Downloads, Program Files, ...) and for a folder only guessed from the exe path.
+    dir_trusted: bool,
+    /// With an untrusted folder only processes of this exe (lowercase file name or relative path) are closed.
+    quit_exe: Option<String>,
+}
+
+/// Folders that hold many unrelated programs (lowercase, backslash-separated, no trailing slash).
+fn is_shared_dir(dir: &str) -> bool {
+    let d = dir.strip_prefix("\\\\").unwrap_or(dir);
+    let parts: Vec<&str> = d.split('\\').filter(|s| !s.is_empty()).collect();
+    // components below the drive (or the UNC share)
+    let below = if parts.first().is_some_and(|p| p.ends_with(':')) { parts.len() - 1 } else { parts.len().saturating_sub(2) };
+    if below < 2 {
+        return true;
+    }
+    const SHARED: &[&str] = &["downloads", "desktop", "documents", "program files", "program files (x86)", "windows", "temp", "users"];
+    if parts.last().is_some_and(|l| SHARED.contains(l)) || parts.get(1) == Some(&"users") && below == 2 {
+        return true;
+    }
+    ["USERPROFILE", "ProgramFiles", "ProgramFiles(x86)", "SystemRoot", "PUBLIC"].iter().any(|v| std::env::var(v).is_ok_and(|p| norm_path(&p) == dir))
 }
 
 fn norm_path(p: &str) -> String {
@@ -256,15 +278,28 @@ impl Matcher {
         Matcher {
             dir: dir.map(|d| norm_path(&d.to_string_lossy())).filter(|d| !d.is_empty()),
             hint: hint.map(norm_path).filter(|h| !h.is_empty()),
+            dir_trusted: dir.is_some_and(|d| !is_shared_dir(&norm_path(&d.to_string_lossy()))),
+            quit_exe: None,
         }
     }
 
     fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
-        let dir: Option<PathBuf> = game.install_dir.clone().or_else(|| match cmd {
-            LaunchCmd::Exe { exe, .. } => Path::new(exe).parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf),
-            LaunchCmd::Uri { .. } => None,
-        });
-        Matcher::new(dir.as_deref(), game.exe_hint.as_deref())
+        if let Some(d) = game.install_dir.as_deref() {
+            return Matcher::new(Some(d), game.exe_hint.as_deref());
+        }
+        match cmd {
+            // the folder is only the exe's parent (it may be C:\Games or Downloads): track by folder, but close only that exe's processes
+            LaunchCmd::Exe { exe, .. } => {
+                let dir = Path::new(exe).parent().filter(|p| !p.as_os_str().is_empty());
+                let mut m = Matcher::new(dir, game.exe_hint.as_deref());
+                m.dir_trusted = false;
+                m.quit_exe = game.exe_hint.as_deref().map(norm_path).filter(|h| !h.is_empty()).or_else(|| {
+                    Path::new(exe).file_name().map(|n| norm_path(&n.to_string_lossy())).filter(|n| !n.is_empty())
+                });
+                m
+            }
+            LaunchCmd::Uri { .. } => Matcher::new(None, game.exe_hint.as_deref()),
+        }
     }
 
     pub fn can_track(&self) -> bool {
@@ -275,7 +310,18 @@ impl Matcher {
     pub fn matches_dir(&self, p: &ProcInfo) -> bool {
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
         let img = norm_path(&img.to_string_lossy());
-        img.starts_with(dir.as_str()) && img.as_bytes().get(dir.len()) == Some(&b'\\')
+        if !(img.starts_with(dir.as_str()) && img.as_bytes().get(dir.len()) == Some(&b'\\')) {
+            return false;
+        }
+        if self.dir_trusted {
+            return true;
+        }
+        // untrusted folder: only the game's own exe (the hint, else the launched exe)
+        match self.quit_exe.as_ref().or(self.hint.as_ref()) {
+            None => false,
+            Some(h) if h.contains('\\') => img.ends_with(&format!("\\{h}")),
+            Some(h) => img.rsplit('\\').next() == Some(h.as_str()),
+        }
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {
@@ -372,6 +418,7 @@ struct Job {
     procs: Arc<dyn ProcessSource>,
     opts: LaunchOptions,
     active: Arc<Mutex<HashSet<String>>>,
+    matchers: Arc<Mutex<HashMap<String, Matcher>>>,
     shutdown: Arc<AtomicBool>,
 }
 
@@ -382,6 +429,7 @@ impl Job {
 
     fn finish(&self, session: Option<Session>) {
         lock(&self.active).remove(&self.id);
+        lock(&self.matchers).remove(&self.id);
         if let Some(s) = session {
             self.sink.session(&self.id, s);
         }
@@ -466,6 +514,7 @@ impl LaunchSink for StoreSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
     use hex_core::{ScannedGame, Source, UserState};
 
     fn game(id_native: &str, dir: Option<&str>, hint: Option<&str>) -> Game {
@@ -494,6 +543,37 @@ mod tests {
         assert!(m.matches(&proc(1, "C:\\Games\\Foo\\x64\\GAME.exe")));
         assert!(!m.matches(&proc(1, "C:\\Games\\Foo\\x64\\game.exe.bak")));
         assert!(!Matcher::new(None, Some("game.exe")).can_track());
+    }
+
+    fn exe_cmd(exe: &str) -> LaunchCmd {
+        LaunchCmd::Exe { exe: exe.into(), args: vec![], cwd: None }
+    }
+
+    #[test]
+    fn shared_and_shallow_folders_are_not_trusted() {
+        for d in ["C:\\", "C:\\Games", "D:\\Downloads", "C:\\Users\\Bob", "C:\\Users\\Bob\\Downloads", "C:\\Users\\Bob\\Desktop", "C:\\Program Files", "C:\\Program Files (x86)", "C:\\Windows", "\\\\srv\\share"] {
+            assert!(!Matcher::new(Some(Path::new(d)), None).dir_trusted, "{d}");
+        }
+        for d in ["C:\\Games\\Foo", "D:\\Steam\\steamapps\\common\\Foo", "C:\\Program Files\\Foo\\Bin"] {
+            assert!(Matcher::new(Some(Path::new(d)), None).dir_trusted, "{d}");
+        }
+    }
+
+    #[test]
+    fn force_quit_in_shared_folder_touches_only_the_exe() {
+        let procs = [proc(1, "C:\\Games\\foo.exe"), proc(2, "C:\\Games\\other.exe"), proc(3, "C:\\Games\\sub\\foo.exe")];
+        // no install dir, exe in C:\Games: only its own processes
+        let m = Matcher::for_game(&game("1", None, None), &exe_cmd("C:\\Games\\Foo.exe"));
+        assert!(m.matches_dir(&procs[0]) && !m.matches_dir(&procs[1]));
+        assert!(m.can_track());
+        // install dir given and deep: whole folder
+        let m = Matcher::for_game(&game("1", Some("C:\\Games\\Foo"), None), &exe_cmd("C:\\Games\\Foo\\a.exe"));
+        assert!(m.matches_dir(&proc(4, "C:\\Games\\Foo\\any.exe")));
+        // install dir is a shared folder without hint: nothing; with hint: only the hint
+        let m = Matcher::for_game(&game("1", Some("C:\\Games"), None), &exe_cmd("C:\\Games\\foo.exe"));
+        assert!(!m.matches_dir(&procs[0]));
+        let m = Matcher::for_game(&game("1", Some("C:\\Games"), Some("foo.exe")), &exe_cmd("C:\\Games\\foo.exe"));
+        assert!(m.matches_dir(&procs[0]) && !m.matches_dir(&procs[1]));
     }
 
     fn at(t0: Instant, s: u64) -> Instant {

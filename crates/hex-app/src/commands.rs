@@ -18,14 +18,46 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 pub fn emit_library_changed(app: &AppHandle) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let payload = state.store.lock().map_err(err)?.library();
-    app.emit(EVENT_LIBRARY_CHANGED, payload).map_err(err)
+    let r = app.emit(EVENT_LIBRARY_CHANGED, payload).map_err(err);
+    spawn_cover_checks(app);
+    r
+}
+
+static COVER_CHECK_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Steam stand-in cover verdicts are computed here, off the store lock and the UI thread; until a verdict is in, a cover
+/// counts as real. Sends the library again when a verdict changed what is shown.
+pub fn spawn_cover_checks(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    let store = app.state::<AppState>().store.clone();
+    if !store.lock().map(|s| !s.pending_cover_jobs().is_empty()).unwrap_or(false) || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let changed = hex_store::run_pending_cover_checks(&store);
+        COVER_CHECK_RUNNING.store(false, Ordering::SeqCst);
+        if changed {
+            let payload = store.lock().ok().map(|s| s.library());
+            if let Some(p) = payload {
+                let _ = app.emit(EVENT_LIBRARY_CHANGED, p);
+            }
+        }
+    });
 }
 
 
 
 #[tauri::command]
-pub fn get_library(state: State<'_, AppState>) -> CmdResult<LibraryPayload> {
-    Ok(state.store.lock().map_err(err)?.library())
+pub async fn get_library(app: AppHandle) -> CmdResult<LibraryPayload> {
+    spawn_cover_checks(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let lib = state.store.lock().map_err(err)?.library();
+        Ok::<_, String>(lib)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Rescan all launchers (off the UI thread), persist, emit `library-changed`, return the library.

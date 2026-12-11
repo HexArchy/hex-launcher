@@ -44,7 +44,7 @@ pub trait Fetcher: Send + Sync {
 pub fn url_allowed(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    !host.contains(['@', ':']) && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
+    !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
 }
 
 enum Hop {
@@ -748,6 +748,10 @@ mod tests {
         assert!(!url_allowed("https://evil.example/steamstatic.com/x.jpg"));
         assert!(!url_allowed("https://steamstatic.com.evil.example/x.jpg"));
         assert!(!url_allowed("https://store.steampowered.com@evil.example/x"));
+        assert!(!url_allowed("https://evil.example\\.steamstatic.com/x"));
+        assert!(!url_allowed("https://evil.example%2f.steamstatic.com/x"));
+        assert!(!url_allowed("https://store.steampowered.com:444/x"));
+        assert!(!url_allowed("https://ev il.steamstatic.com/x"));
         let mut m = BTreeMap::new();
         m.insert(
             "https://store.steampowered.com/api/appdetails?appids=7".to_string(),

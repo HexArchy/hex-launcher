@@ -121,12 +121,12 @@ pub fn html_to_paragraphs(html: &str) -> Vec<String> {
             let Some(rel) = html[i..].find('>') else { break };
             let raw = html[i + 1..i + rel].trim();
             let closing = raw.starts_with('/');
-            let tag = raw.trim_start_matches('/').to_lowercase();
+            let tag = raw.trim_start_matches('/').to_ascii_lowercase();
             let name: String = tag.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
             i += rel + 1;
             if (name == "script" || name == "style") && !html[..i].ends_with("/>") && !closing {
                 let close = format!("</{name}");
-                let low = html[i..].to_lowercase();
+                let low = html[i..].to_ascii_lowercase();
                 i = match low.find(&close) {
                     Some(p) => i + p,
                     None => b.len(),
@@ -400,8 +400,26 @@ fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, String> {
 fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
     let state = app.state::<AppState>();
     let st = state.store.lock().ok()?;
+    if let Some(n) = id.strip_prefix("steam:") {
+        return n.parse::<u32>().ok().filter(|n| *n > 0);
+    }
     let title = st.game(id)?.title;
-    appid_for(id, &title, &steam_titles(&st))
+    // the title map is O(library): rebuilt only after the library changed
+    static TITLES: std::sync::Mutex<Option<(u64, std::sync::Arc<std::collections::BTreeMap<String, u32>>)>> = std::sync::Mutex::new(None);
+    let rev = st.revision();
+    let cached = TITLES.lock().ok().and_then(|c| c.as_ref().filter(|(r, _)| *r == rev).map(|(_, m)| m.clone()));
+    let titles = match cached {
+        Some(m) => m,
+        None => {
+            let m = std::sync::Arc::new(steam_titles(&st));
+            if let Ok(mut c) = TITLES.lock() {
+                *c = Some((rev, m.clone()));
+            }
+            m
+        }
+    };
+    drop(st);
+    appid_for(id, &title, &titles)
 }
 
 fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -471,6 +489,14 @@ pub fn open_external(url: String) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn html_with_non_ascii_case_expansion_does_not_panic() {
+        let h = "<p>\u{130}\u{130}\u{130}</p><SCRIPT>var x = 1;</SCRIPT><p>\u{130}ok</p><P>\u{130}</P>";
+        let p = html_to_paragraphs(h);
+        assert_eq!(p, vec!["\u{130}\u{130}\u{130}", "\u{130}ok", "\u{130}"]);
+        assert!(html_to_paragraphs("<script>\u{130}\u{130}</script>tail").join("").contains("tail"));
+    }
 
     #[test]
     fn html_becomes_plain_paragraphs() {

@@ -167,8 +167,14 @@ export async function quitGame(id) {
   try {
     let n;
     try { n = await api.quitGame(id, false); } catch (e) { console.error(e); toast(t('toast.quitFail')); return; }
-    if (!n) { toast(t('toast.quitNothing')); return; }
-    for (let i = 0; i < 10; i++) {     // 5 s
+    let ask = false;
+    if (!n) {   // no visible window to ask: processes may still be there (background / windowless game)
+      let procs = 0;
+      try { procs = await api.gameProcessCount(id); } catch { /* treat as none */ }
+      if (!procs) { toast(t('toast.quitNothing')); return; }
+      ask = true;
+    }
+    for (let i = 0; i < 10 && !ask; i++) {     // 5 s
       await sleep(500);
       let left = 1;
       try { left = await api.gameProcessCount(id); } catch { /* keep waiting */ }

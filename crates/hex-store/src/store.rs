@@ -12,24 +12,50 @@ use std::sync::{Arc, Mutex};
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
 
-/// Whether `cover` is Steam's generated stand-in (its `header` pasted on a smeared canvas). Only Steam games are
-/// checked (the caller passes the header of the game's Steam `librarycache` folder); each file is decoded once per
-/// run (keyed by path, size and modification time).
-fn is_steam_stand_in(cover: &Path, header: &Path) -> bool {
-    use std::sync::OnceLock;
-    type Key = (PathBuf, PathBuf, u64, Option<std::time::SystemTime>);
-    static SEEN: OnceLock<Mutex<HashMap<Key, bool>>> = OnceLock::new();
-    let Ok(meta) = std::fs::metadata(cover) else { return false };
-    let key = (cover.to_path_buf(), header.to_path_buf(), meta.len(), meta.modified().ok());
-    let seen = SEEN.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(&v) = seen.lock().ok().as_ref().and_then(|m| m.get(&key)) {
-        return v;
+/// Result of the (disk and decode heavy) stand-in check of one Steam game's covers, see [`Store::pending_cover_jobs`].
+#[derive(Debug, Clone, Default)]
+pub struct CoverCheck {
+    /// The Steam header picture beside the game's `librarycache` cover.
+    pub header: Option<PathBuf>,
+    /// Per cover path: whether it is Steam's generated stand-in (header pasted on a smeared canvas).
+    pub stand_in: HashMap<PathBuf, bool>,
+}
+
+/// One unit of background work: the game's `librarycache` cover (the key) and every cover of its layers.
+#[derive(Debug, Clone)]
+pub struct CoverJob {
+    pub key: PathBuf,
+    pub covers: Vec<PathBuf>,
+}
+
+fn is_librarycache(p: &Path) -> bool {
+    p.to_string_lossy().to_ascii_lowercase().contains("librarycache")
+}
+
+/// Does the disk work of a [`CoverJob`] (read_dir, decoding); never call it under the store lock.
+pub fn run_cover_job(job: &CoverJob) -> CoverCheck {
+    let header = crate::images::steam_header_beside(&job.key);
+    let mut stand_in = HashMap::new();
+    if let Some(h) = header.as_deref() {
+        for c in &job.covers {
+            stand_in.insert(c.clone(), crate::images::is_steam_placeholder_cover_with(c, Some(h)));
+        }
     }
-    let v = crate::images::is_steam_placeholder_cover_with(cover, Some(header));
-    if let Ok(mut m) = seen.lock() {
-        m.insert(key, v);
+    CoverCheck { header, stand_in }
+}
+
+/// Checks everything pending (disk work outside the lock); true when something was filled in and the library should be re-sent.
+pub fn run_pending_cover_checks(store: &SharedStore) -> bool {
+    let mut changed = false;
+    for _ in 0..8 {
+        let Some(jobs) = store.lock().ok().map(|s| s.pending_cover_jobs()).filter(|j| !j.is_empty()) else { break };
+        let done: Vec<_> = jobs.iter().map(|j| (j.key.clone(), run_cover_job(j))).collect();
+        match store.lock() {
+            Ok(mut s) => changed |= s.apply_cover_checks(done),
+            Err(_) => break,
+        }
     }
-    v
+    changed
 }
 
 pub fn now_unix() -> i64 {
@@ -132,6 +158,10 @@ pub struct Store {
     /// Per-source error text of the last scan (not persisted).
     errors: HashMap<Source, String>,
     warnings: Vec<String>,
+    /// Steam stand-in cover verdicts, filled by the background check (not persisted); unknown means "not a stand-in".
+    cover_checks: HashMap<PathBuf, CoverCheck>,
+    /// Bumped whenever the set of games or titles changes (cache key for derived title maps).
+    rev: u64,
 }
 
 impl Store {
@@ -155,6 +185,8 @@ impl Store {
             settings: settings.unwrap_or_default(),
             errors: HashMap::new(),
             warnings: w1.into_iter().chain(w2).collect(),
+            cover_checks: HashMap::new(),
+            rev: 0,
         })
     }
 
@@ -197,15 +229,12 @@ impl Store {
         let mut g = layers.next()?.clone();
         // Steam's generated stand-in cover (its header pasted on a smeared canvas, also copied as is into other
         // layers) gives way to real art from any layer; when every cover is one, the header itself is the cover.
-        let header = all
-            .iter()
-            .filter_map(|l| l.cover.as_deref())
-            .find(|c| c.to_string_lossy().to_ascii_lowercase().contains("librarycache"))
-            .and_then(crate::images::steam_header_beside);
-        if let Some(h) = header.as_deref() {
+        let key = all.iter().filter_map(|l| l.cover.as_deref()).find(|c| is_librarycache(c));
+        if let Some(chk) = key.and_then(|k| self.cover_checks.get(k)) {
+            let stand = |c: &PathBuf| chk.stand_in.get(c).copied().unwrap_or(false);
             let covers: Vec<&PathBuf> = all.iter().filter_map(|l| l.cover.as_ref()).collect();
-            if covers.first().is_some_and(|c| is_steam_stand_in(c, h)) {
-                g.cover = Some(covers.iter().find(|c| !is_steam_stand_in(c, h)).map(|c| (*c).clone()).unwrap_or_else(|| h.to_path_buf()));
+            if let (Some(h), true) = (chk.header.as_ref(), covers.first().is_some_and(|c| stand(c))) {
+                g.cover = Some(covers.iter().find(|c| !stand(c)).map(|c| (*c).clone()).unwrap_or_else(|| h.clone()));
             }
         }
         for i in layers {
@@ -219,6 +248,40 @@ impl Store {
             g.last_played = g.last_played.max(i.last_played);
         }
         Some(g)
+    }
+
+    /// Steam games whose stand-in verdict is not known yet (cheap: memory only).
+    pub fn pending_cover_jobs(&self) -> Vec<CoverJob> {
+        let mut jobs: Vec<CoverJob> = Vec::new();
+        let ids: BTreeSet<&String> = self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).collect();
+        for id in ids {
+            let layers: Vec<&ScannedGame> = [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten().collect();
+            let covers: Vec<PathBuf> = layers.iter().filter_map(|l| l.cover.clone()).collect();
+            let Some(key) = covers.iter().find(|c| is_librarycache(c)).cloned() else { continue };
+            let done = self.cover_checks.get(&key).is_some_and(|c| c.header.is_none() || covers.iter().all(|p| c.stand_in.contains_key(p)));
+            if !done && !jobs.iter().any(|j| j.key == key && j.covers == covers) {
+                jobs.push(CoverJob { key, covers });
+            }
+        }
+        jobs
+    }
+
+    /// Store the results of [`run_cover_job`]; true when a verdict changed what the library shows.
+    pub fn apply_cover_checks(&mut self, done: Vec<(PathBuf, CoverCheck)>) -> bool {
+        let mut changed = false;
+        for (k, c) in done {
+            let hit = c.stand_in.values().any(|v| *v);
+            let e = self.cover_checks.entry(k).or_default();
+            e.header = c.header;
+            e.stand_in.extend(c.stand_in);
+            changed |= hit;
+        }
+        changed
+    }
+
+    /// Changes whenever games or titles change.
+    pub fn revision(&self) -> u64 {
+        self.rev
     }
 
     /// Remember the art files of a game (persisted by the next [`Store::save`]).
@@ -387,6 +450,7 @@ impl Store {
 
     /// Apply scan results. A source that failed keeps its previous games. Persists.
     pub fn apply_scan(&mut self, reports: Vec<ScanReport>) -> Result<(), StoreError> {
+        self.rev += 1;
         for r in reports {
             self.lib.launchers.retain(|(s, _)| *s != r.source);
             self.lib.launchers.push((r.source, r.info));
@@ -410,6 +474,7 @@ impl Store {
     /// Replace the owned layer of one launcher (games bought on its account). Persists. Entries are never "installed":
     /// install state belongs to the adapters, so `installed` is forced to false here.
     pub fn set_owned(&mut self, source: Source, games: Vec<ScannedGame>) -> Result<(), StoreError> {
+        self.rev += 1;
         let prefix = format!("{}:", source.as_str());
         self.lib.owned.retain(|id, _| !id.starts_with(&prefix));
         for mut g in games {
@@ -426,6 +491,7 @@ impl Store {
     /// A degraded fetch (fallback after 429, failed catalog chunks, early end of paging): add and update, never remove, never
     /// lower the playtime already known. Persists.
     pub fn merge_owned(&mut self, source: Source, games: Vec<ScannedGame>) -> Result<(), StoreError> {
+        self.rev += 1;
         for mut g in games {
             if g.source != source {
                 continue;
@@ -443,6 +509,7 @@ impl Store {
 
     /// Forget the owned games of one launcher (sign-out).
     pub fn clear_owned(&mut self, source: Source) -> Result<(), StoreError> {
+        self.rev += 1;
         self.set_owned(source, Vec::new())
     }
 
@@ -455,6 +522,7 @@ impl Store {
     /// Replace the import layer (games known from Playnite). Does not touch user state or persist:
     /// call [`Store::save`] afterwards.
     pub fn set_imported(&mut self, games: Vec<ScannedGame>) {
+        self.rev += 1;
         self.lib.imported = games.into_iter().map(|g| (g.id(), g)).collect();
     }
 
@@ -576,6 +644,25 @@ mod tests {
 
     fn report(src: Source, games: Result<Vec<ScannedGame>, SourceError>) -> ScanReport {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: games }
+    }
+
+    #[test]
+    fn stand_in_cover_is_replaced_only_after_the_background_check() {
+        let d = tmp("standin");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let lc = PathBuf::from("C:\\steam\\appcache\\librarycache\\1\\library_600x900.jpg");
+        let mut a = ScannedGame::new(Source::Steam, "1", "A", true);
+        a.cover = Some(lc.clone());
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![a]))]).unwrap();
+        // unknown verdict: the cover is taken as real, no disk access
+        assert_eq!(st.game("steam:1").unwrap().cover, Some(lc.clone()));
+        let jobs = st.pending_cover_jobs();
+        assert_eq!(jobs.len(), 1);
+        let header = PathBuf::from("C:\\steam\\appcache\\librarycache\\1\\header.jpg");
+        let chk = CoverCheck { header: Some(header.clone()), stand_in: HashMap::from([(lc.clone(), true)]) };
+        assert!(st.apply_cover_checks(vec![(jobs[0].key.clone(), chk)]));
+        assert!(st.pending_cover_jobs().is_empty());
+        assert_eq!(st.game("steam:1").unwrap().cover, Some(header));
     }
 
     #[test]
