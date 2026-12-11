@@ -1,0 +1,9 @@
+/* Settings: plain full-screen list */
+.settings { background: #090c12; }
+.st-title { position: absolute; left: calc(230 * var(--u)); top: calc(56 * var(--u)); font-size: calc(60 * var(--u)); font-weight: 300; line-height: calc(70 * var(--u)); }
+.st-list { position: absolute; left: calc(230 * var(--u)); top: calc(190 * var(--u)); width: calc(1500 * var(--u)); display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
+.st-row { display: flex; align-items: center; justify-content: space-between; height: calc(96 * var(--u)); padding: 0 calc(40 * var(--u)); border-radius: calc(24 * var(--u));
+  font-size: calc(38 * var(--u)); font-weight: 300; transition: background-color 140ms ease; }
+.st-row.on { background: rgba(255, 255, 255, .13); }
+.st-v { font-size: calc(34 * var(--u)); font-weight: 300; color: var(--text-dim); }
+.st-v.yes { color: #fff; font-weight: 600; }

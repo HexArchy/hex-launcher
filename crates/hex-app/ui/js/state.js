@@ -12,7 +12,9 @@ export const state = {
   settings: {
     view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
+    aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
   },
+  components: {},      // id -> ComponentInfo
   screen: 'home',      // home | page | library
   pageFrom: 'home',    // where Esc on the game page returns to
   pageId: null,        // game shown on the game page
@@ -28,7 +30,7 @@ export const state = {
   refreshing: false,
   maximized: false,
   fullscreen: false,
-  overlay: null,       // null | search | settings
+  overlay: null,       // null | search | settings | wizard
 };
 
 const subs = new Set();

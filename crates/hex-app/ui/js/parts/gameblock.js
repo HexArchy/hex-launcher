@@ -1,43 +1,65 @@
 // Logo (or big title), Play button and "..." button for one game. Used by Home and by the game page.
-import { h, ico, reducedMotion } from '../dom.js';
-import { imgUrl } from '../ipc.js';
+import { h, ico, enter } from '../dom.js';
 import { state } from '../state.js';
+import { t } from '../i18n.js';
+import { logoInfo } from './art.js';
 
 export function playLabel(game) {
   const r = state.running[game.id];
-  if (r === 'launching') return 'Запускаю...';
-  if (r === 'running') return 'В игре';
-  return game.installed ? 'Играть' : 'Установить';
+  if (r === 'launching') return t('play.launching');
+  if (r === 'running') return t('play.running');
+  return game.installed ? t('play.play') : t('play.install');
 }
+
+const LOGO_MAX_W = 480, LOGO_MAX_H = 220;   // design px (2560x1440)
 
 export function createGameBlock({ onPlay, onMore }) {
   const art = h('div', { class: 'gart' });
   const play = h('button', { class: 'play ringable', type: 'button', onclick: () => cur && onPlay(cur.id) });
-  const more = h('button', { class: 'more ringable', type: 'button', 'aria-label': 'Ещё', onclick: () => cur && onMore(cur, more) }, ico('dots'));
-  const el = h('div', { class: 'gblock' }, art, h('div', { class: 'gactions' }, play, more));
-  let cur = null;
+  const more = h('button', { class: 'more ringable', type: 'button', 'aria-label': t('play.more'), onclick: () => cur && onMore(cur, more) }, ico('dots'));
+  const actions = h('div', { class: 'gactions' }, play, more);
+  const el = h('div', { class: 'gblock' }, art, actions);
+  let cur = null, token = 0, shownKey = '';
 
-  function title() { return h('div', { class: 'gtitle' }, cur.title); }
+  const titleEl = (g) => h('div', { class: 'gtitle' }, g.title);
 
-  function update(game) {
-    const changed = !cur || !game || cur.id !== game.id;
-    const logoChanged = !cur || !game || cur.logo !== game.logo;
+  /** Logo at most 480x220 design px, never above its native device pixels, cropped to its visible bounds; a stub => typographic title. */
+  async function paintArt(game) {
+    const key = `${game.id}|${game.logo}|${innerWidth}x${innerHeight}`;
+    if (key === shownKey) return;
+    shownKey = key;
+    const my = ++token;
+    if (!game.logo) { art.replaceChildren(titleEl(game)); return; }
+    const info = await logoInfo(game.logo);
+    if (my !== token) return;
+    if (!info) { art.replaceChildren(titleEl(game)); return; }
+    const u = Math.min(innerWidth / 2560, innerHeight / 1440), dpr = window.devicePixelRatio || 1;
+    const maxW = LOGO_MAX_W * u, maxH = LOGO_MAX_H * u;
+    const b = info.box;
+    const bw = b.w / dpr, bh = b.h / dpr;                     // native size in css px
+    const scale = Math.min(1, maxW / bw, maxH / bh);          // never enlarged
+    const dw = bw * scale, dh = bh * scale;
+    const tooSmall = scale >= 1 && dw < maxW * 0.42 && dh < maxH * 0.55;
+    if (tooSmall || b.w < 80 || b.h < 30) { art.replaceChildren(titleEl(game)); return; }
+    const img = h('img', { alt: game.title, draggable: 'false', src: info.src });
+    const s = scale / dpr;
+    Object.assign(img.style, { width: `${info.nw * s}px`, height: `${info.nh * s}px`, marginLeft: `${-b.x * s}px`, marginTop: `${-b.y * s}px` });
+    const box = h('div', { class: 'logo' }, img);
+    Object.assign(box.style, { width: `${dw}px`, height: `${dh}px` });
+    art.replaceChildren(box);
+  }
+
+  function update(game, { animate = false } = {}) {
+    if (!game) { cur = null; return; }
+    const changed = !cur || cur.id !== game.id;
     cur = game;
-    if (!game) return;
-    if (logoChanged || changed) {
-      art.textContent = '';
-      const src = imgUrl(game.logo);
-      if (src) {
-        const img = h('img', { alt: game.title, draggable: 'false', decoding: 'async' });
-        img.addEventListener('error', () => { art.textContent = ''; art.append(title()); }, { once: true });
-        img.src = src;
-        art.append(img);
-      } else art.append(title());
-    }
+    if (changed) { shownKey = ''; art.replaceChildren(); }
+    paintArt(game);
     const label = playLabel(game);
     if (play.textContent !== label) play.textContent = label;
     play.setAttribute('aria-disabled', state.running[game.id] ? 'true' : 'false');
-    if (changed && !reducedMotion()) art.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    if (changed && animate) enter([art, actions], 0);
   }
-  return { el, update, play, more, buttons: [play, more] };
+  window.addEventListener('resize', () => { shownKey = ''; cur && paintArt(cur); });
+  return { el, update, play, more, buttons: [play, more], actions, art };
 }

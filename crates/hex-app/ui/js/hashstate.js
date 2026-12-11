@@ -1,0 +1,40 @@
+// Design-time only (mock backend): #home/<tab>/<index>, #page/<index>, #library/<segment>, #search/<text>, #settings.
+import { state, set, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
+
+export function applyHash() {
+  const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
+  if (!view) return;
+  if (view === 'home' || view === 'page') {
+    const tab = a && a !== 'all' ? a : null;
+    set({ tab });
+    const list = homeGames();
+    const n = b;
+    const i = n === 'lib' ? -1 : +n || 0;
+    const g = i < 0 ? null : list[Math.min(i, list.length - 1)];
+    set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB });
+    if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
+  } else if (view === 'library') {
+    if (a) set({ segment: a });
+    const list = libraryGames();
+    const g = list[+b || 0];
+    set({ screen: 'library', libFocusId: g ? g.id : null });
+  } else if (view === 'search') set({ overlay: 'search' });
+  else if (view === 'settings') set({ overlay: 'settings' });
+  else if (view === 'wizard') set({ overlay: 'wizard' });
+  return view === 'search' ? a || '' : null;
+}
+
+/** #...&keys=ArrowRight.ArrowRight.Enter : replay real keydown events (design-time check of the input path). */
+export function replayKeys() {
+  const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
+  if (!m) return;
+  const seq = m[1].split('.');
+  let t = 400;
+  for (const k of seq) {
+    setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
+    t += 220;
+  }
+}
+
+/** #...&near : force the window buttons visible (they normally fade in when the pointer is within 60 px of the top). */
+export const forceNear = () => { if (location.hash.includes('&near')) document.documentElement.classList.add('near-top'); };

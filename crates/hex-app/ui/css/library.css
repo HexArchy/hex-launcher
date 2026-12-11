@@ -1,0 +1,43 @@
+/* Library (PS5 Game Library): deep blue-grey black, dimmed art, text tabs, square tiles. Also the tile cells used by Search. */
+.library { background: linear-gradient(180deg, rgba(5, 7, 12, .92), rgba(16, 21, 31, .93)); }
+[data-screen="library"] .library { }
+.lib-head { position: absolute; left: calc(148 * var(--u)); right: calc(148 * var(--u)); top: calc(176 * var(--u)); height: calc(84 * var(--u));
+  display: flex; align-items: center; justify-content: space-between; }
+.lsegs { display: flex; gap: calc(64 * var(--u)); }
+.lseg, .drop { position: relative; font-size: calc(40 * var(--u)); font-weight: 400; color: var(--text-dim); line-height: 1.2; white-space: nowrap; transition: color 200ms ease; }
+.lseg.active { color: #fff; font-weight: 600; }
+.lseg:hover, .drop:hover { color: #fff; }
+.lseg::after, .drop::after { content: ""; position: absolute; inset: calc(-12 * var(--u)) calc(-24 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92);
+  border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }
+html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opacity: 1; }
+.ldrops { display: flex; gap: calc(72 * var(--u)); }
+.drop { display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(34 * var(--u)); }
+.drop b { font-weight: 600; color: #fff; }
+.drop .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+
+.lib-scroll { position: absolute; left: 0; right: 0; top: calc(290 * var(--u)); bottom: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+  padding: calc(34 * var(--u)) 0 calc(60 * var(--u)); overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u))); }
+.lib-scroll::-webkit-scrollbar { display: none; }
+.lib-grid { display: grid; grid-template-columns: repeat(8, calc(286 * var(--u))); justify-content: center; }
+.lcell { position: relative; display: flex; align-items: flex-start; width: calc(310 * var(--u)); height: calc(400 * var(--u)); margin: calc(-12 * var(--u));
+  padding: calc(24 * var(--u)); content-visibility: auto; contain-intrinsic-size: calc(310 * var(--u)) calc(400 * var(--u)); text-align: center; }
+.lface { position: relative; display: block; width: calc(262 * var(--u)); height: calc(262 * var(--u)); border-radius: calc(24 * var(--u)); background: #1a1f28;
+  transition: transform 220ms var(--ease); }
+.lface > img, .lface > .ph { border-radius: inherit; }
+.lface > img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; display: block; }
+.lface > img.fade-in { animation: fadein 300ms ease both; }
+.lface .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(20 * var(--u)); text-align: center; font-size: calc(30 * var(--u)); font-weight: 600;
+  line-height: 1.12; overflow: hidden; word-break: break-word; }
+.lface .ph span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.lring { position: absolute; inset: calc(-8 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92); border-radius: calc(32 * var(--u)); opacity: 0; transition: opacity 160ms ease; pointer-events: none; }
+.dl { position: absolute; right: calc(12 * var(--u)); bottom: calc(12 * var(--u)); width: calc(48 * var(--u)); height: calc(48 * var(--u)); border-radius: 50%; background: rgba(0, 0, 0, .55);
+  display: grid; place-items: center; }
+.dl .ico { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
+.lname { position: absolute; left: calc(24 * var(--u)); top: calc(316 * var(--u)); width: calc(262 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 300; line-height: 1.12;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: 0; transition: opacity 160ms ease; }
+.lcell.focus { z-index: 2; }
+.lcell.focus .lface { transform: scale(1.08); }
+.lcell.focus .lring { opacity: 1; }
+.lcell.focus .lname { opacity: 1; }
+.lib-empty { text-align: center; font-size: calc(40 * var(--u)); font-weight: 300; color: var(--text-dim); padding-top: calc(260 * var(--u)); }

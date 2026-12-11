@@ -1,18 +1,19 @@
-/* Game page: slides up from the bottom, small tile + title on top. */
+/* Game page: slides up from the bottom, small tile + title on top. Same left margin as Home. */
 .page { transform: translateY(calc(120 * var(--u))); }
 .page.active { transform: translateY(0); }
-.ptop { position: absolute; left: calc(60 * var(--u)); top: calc(60 * var(--u)); right: calc(200 * var(--u)); height: calc(114 * var(--u)); display: flex; align-items: center; gap: calc(48 * var(--u)); }
-.ptile { width: calc(114 * var(--u)); height: calc(114 * var(--u)); border-radius: calc(26 * var(--u)); overflow: hidden; background: #1a1f28; flex: none; position: relative; }
-.ptile img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; display: block; }
+.ptop { position: absolute; left: calc(230 * var(--u)); top: calc(66 * var(--u)); right: calc(230 * var(--u)); height: calc(114 * var(--u)); display: flex; align-items: center; gap: calc(40 * var(--u)); }
+.ptile { width: calc(114 * var(--u)); height: calc(114 * var(--u)); border-radius: calc(26 * var(--u)); overflow: hidden; background: #1a1f28; flex: none; position: relative;
+  box-shadow: 0 calc(6 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, .4); }
+.ptile .pface { position: absolute; inset: 0; display: block; }
+.ptile img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
 .ptile .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(8 * var(--u)); text-align: center; font-size: calc(18 * var(--u)); font-weight: 600; line-height: 1.1; overflow: hidden; }
-.ptitle { font-size: calc(48 * var(--u)); font-weight: 300; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 14px rgba(0, 0, 0, .35); }
-.page .gart { bottom: calc(640 * var(--u)); }
-.page .gactions { bottom: calc(421 * var(--u)); }
-.page .card { bottom: calc(410 * var(--u)); }
-.psec { position: absolute; left: calc(228 * var(--u)); bottom: calc(80 * var(--u)); right: calc(225 * var(--u)); }
-.psec h2 { font-size: calc(36 * var(--u)); font-weight: 300; margin-bottom: calc(26 * var(--u)); }
-.psec .cols { display: flex; gap: calc(110 * var(--u)); align-items: flex-start; }
+.ptitle { font-size: calc(48 * var(--u)); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
+.page .gart { bottom: calc(740 * var(--u)); }
+.page .gactions { bottom: calc(566 * var(--u)); }
+.psec { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); bottom: calc(120 * var(--u)); }
+.psec h2 { font-size: calc(36 * var(--u)); font-weight: 400; margin-bottom: calc(26 * var(--u)); text-shadow: var(--shadow-text); }
+.psec .cols { display: flex; gap: calc(90 * var(--u)); align-items: flex-start; }
 .psec .k { min-width: 0; }
-.psec .k span { display: block; font-size: calc(28 * var(--u)); font-weight: 300; color: var(--text-dim); line-height: 1.25; }
-.psec .k b { display: block; font-size: calc(32 * var(--u)); font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.psec .k span { display: block; font-size: calc(26 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .74); line-height: 1.3; text-shadow: var(--shadow-text); }
+.psec .k b { display: block; font-size: calc(32 * var(--u)); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
 .psec .k.wide { flex: 1; }

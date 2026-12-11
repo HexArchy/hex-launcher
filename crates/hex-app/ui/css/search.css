@@ -1,0 +1,13 @@
+/* Overlays: search (dimmed, big input line) */
+.overlay { position: absolute; inset: 0; z-index: 30; opacity: 0; transition: opacity 240ms ease; }
+.overlay.shown { opacity: 1; }
+.search { background: rgba(4, 6, 10, .84); }
+.s-bar { position: absolute; left: calc(148 * var(--u)); right: calc(148 * var(--u)); top: calc(46 * var(--u)); height: calc(120 * var(--u));
+  display: flex; align-items: center; gap: calc(36 * var(--u)); border-bottom: calc(3 * var(--u)) solid rgba(255, 255, 255, .28); }
+.s-bar .ico { width: calc(56 * var(--u)); height: calc(56 * var(--u)); opacity: .9; }
+.s-input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: calc(60 * var(--u)); font-weight: 300; line-height: 1.3; color: #fff; caret-color: #fff; user-select: text; }
+.s-input::placeholder { color: rgba(255, 255, 255, .4); }
+.s-scroll { top: calc(210 * var(--u)); }
+.s-scroll .lname { opacity: 1; }
+/* under an overlay the screens fade out, leaving only the dimmed art */
+[data-overlay] .screen.active, [data-overlay] .topbar { opacity: 0; }

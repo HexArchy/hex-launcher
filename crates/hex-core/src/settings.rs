@@ -45,6 +45,12 @@ pub struct Settings {
     pub reduce_motion: bool,
     /// Opt-in: enlarge low-resolution background art with the optional AI upscaler component (needs it installed).
     pub ai_upscale: bool,
+    /// The first-run setup wizard has been completed (or skipped).
+    pub setup_done: bool,
+    /// UI language: "auto" (system), "ru" or "en".
+    pub language: String,
+    /// Download high-resolution art from the Steam image CDN in the background (opt-out in the wizard / settings).
+    pub download_art: bool,
 }
 
 impl Default for Settings {
@@ -60,6 +66,9 @@ impl Default for Settings {
             rescan_on_start: true,
             reduce_motion: false,
             ai_upscale: false,
+            setup_done: false,
+            language: "auto".into(),
+            download_art: true,
         }
     }
 }
@@ -71,6 +80,9 @@ impl Settings {
     /// Returns a copy with out-of-range values fixed.
     pub fn clamped(mut self) -> Self {
         self.cover_size = self.cover_size.clamp(Self::COVER_MIN, Self::COVER_MAX);
+        if !matches!(self.language.as_str(), "auto" | "ru" | "en") {
+            self.language = "auto".into();
+        }
         self
     }
 }
@@ -99,7 +111,7 @@ mod tests {
     #[test]
     fn wire_keys() {
         let v = serde_json::to_value(Settings::default()).unwrap();
-        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale"] {
+        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt"] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }

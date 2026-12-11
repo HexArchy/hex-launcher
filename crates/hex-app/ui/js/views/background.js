@@ -1,0 +1,78 @@
+// Full-bleed hero art of the focused game, crossfaded (450 ms) with a very slow 1.06 -> 1.0 settle.
+// Each layer carries its own scrims tinted with a very dark version of the art's dominant colour.
+import { h } from '../dom.js';
+import { imgUrl } from '../ipc.js';
+import { state, gameById, subscribe, SPECIAL_STORE, SPECIAL_LIB } from '../state.js';
+import { debounce } from '../util.js';
+import { pickHero, loadImg, analyze, focusPos } from '../parts/art.js';
+
+const DEFAULT_TINT = '8 11 17';
+
+export function mountBackground(root) {
+  let key = null, gen = 0;
+  const app = document.getElementById('app');
+
+  function target() {
+    let id = null;
+    if (state.screen === 'page') id = state.pageId;
+    else if (state.screen === 'library') id = state.libFocusId || state.lastGameId;
+    else id = (state.focusId === SPECIAL_STORE || state.focusId === SPECIAL_LIB) ? state.lastGameId : state.focusId;
+    return id ? gameById(id) : null;
+  }
+
+  const scrims = () => [h('i', { class: 'scrim s-left' }), h('i', { class: 'scrim s-top' }), h('i', { class: 'scrim s-bottom' })];
+
+  async function show(game) {
+    const path = game ? pickHero(game) : null;
+    const heroSrc = imgUrl(path);
+    const coverSrc = game ? imgUrl(game.cover) : null;
+    const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${innerWidth}` : '';
+    if (k === key) return;
+    key = k;
+    const my = ++gen;
+    const layer = h('div', { class: 'bg-layer' });
+    const finish = (tint) => {
+      if (my !== gen) return;
+      layer.style.setProperty('--tint', tint);
+      layer.append(...scrims());
+      root.append(layer);
+      app.style.setProperty('--tint', tint);
+      void layer.offsetWidth;   // commit opacity 0 so the fade-in transition runs
+      layer.classList.add('in');
+      setTimeout(() => { while (root.children.length > 1 && root.firstChild !== layer) root.firstChild.remove(); }, 520);
+    };
+    const fallback = () => {
+      layer.classList.add('plain');
+      if (coverSrc) {
+        const c = h('img', { class: 'cover-only', alt: '', draggable: 'false' });
+        c.onerror = () => c.remove();
+        c.src = coverSrc;
+        layer.append(c);
+      }
+      finish(DEFAULT_TINT);
+    };
+    if (!heroSrc) return fallback();
+    let img;
+    try { img = await loadImg(heroSrc); } catch { if (my === gen) fallback(); return; }
+    if (my !== gen) return;
+    img.className = 'hero';
+    img.alt = ''; img.draggable = false;
+    const a = analyze(img, 'h:' + heroSrc);
+    // horizontal crop of a wide hero: keep the most detailed part of the visible window, never zoom beyond cover
+    const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight;
+    const px = ia > va && a ? focusPos(a.p[0], va / ia, 50, 35, 65) : 50;
+    const py = ia < va && a ? focusPos(a.p[1], ia / va, 30) : 40;
+    img.style.objectPosition = `${px}% ${py}%`;
+    img.style.transformOrigin = `${Math.max(30, Math.min(70, px))}% 45%`;
+    layer.append(img);
+    if (img.decode) await img.decode().catch(() => {});
+    finish(a ? a.tint : DEFAULT_TINT);
+  }
+
+  const update = debounce(() => show(target()), 80);
+  subscribe((keys) => {
+    if (keys.has('focusId') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update();
+  });
+  window.addEventListener('resize', debounce(() => show(target()), 300));
+  show(target());
+}

@@ -1,2 +1,2 @@
 // Thin layer over ../api.js (the only module that touches window.__TAURI__).
-export { api, onLibraryChanged, onGameState, imgUrl, isTauri } from '../api.js';
+export { api, onLibraryChanged, onGameState, onComponentProgress, imgUrl, isTauri } from '../api.js';

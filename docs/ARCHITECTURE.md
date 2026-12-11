@@ -205,3 +205,14 @@ Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understan
   GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Battle.net `battlenet://CODE`.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
+
+## UI, wizard, i18n (current)
+
+- UI is plain ES modules in `crates/hex-app/ui`. `api.js` is the only Tauri touchpoint (falls back to `mock.js` in a plain browser).
+- All strings go through `js/i18n.js` (ru, en; `settings.language` = auto/ru/en, change reloads the page).
+- Settings added: `setupDone`, `language`, `downloadArt`. The background art pass starts only when `downloadArt && setupDone`.
+- First run (`!setupDone`) shows the setup wizard (`views/wizard.js`): language, found launchers, art download choice, optional Real-ESRGAN component, done. It can be re-run from Settings.
+- Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size/position is restored otherwise.
+- Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage, key `hex.art.v2`).
+- Design-time aids: env `HEX_ROUTE` (open `index.html#<route>`), `HEX_WINDOW=WxH` (fixed size, separate `webview-dev` profile, nothing remembered), `HEX_DRY_RUN`, `HEX_NO_ART`. Hash routes: `home/<tab>/<i>`, `page/...`, `library/...`, `search/<text>`, `settings`, `wizard`; flags `&static`, `&real`, `&keys=`, `lang=en`.
+- `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy to `ui/mock-real.json` (gitignored) for browser previews with `&real`.

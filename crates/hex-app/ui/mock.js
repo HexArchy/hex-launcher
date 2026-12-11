@@ -84,6 +84,15 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   exeHint: installed ? `${native}.exe` : null,
 }));
 
+// Design-time stress (#...many): grow to ~245 games like the real library.
+if (location.hash.includes('many')) {
+  const base = [...games];
+  for (let i = 0; games.length < 245; i++) {
+    const b = base[i % base.length];
+    games.push({ ...b, id: `${b.id}-x${i}`, title: `${b.title} ${Math.floor(i / base.length) + 2}`, lastPlayed: b.lastPlayed ? b.lastPlayed - (i + 1) * 3600 : null });
+  }
+}
+
 // Optional local-only real art (gitignored). Missing file => generated SVG art stays.
 try {
   const { art: local } = await import("./mock-local.js");
@@ -95,10 +104,24 @@ try {
   });
 } catch { /* no local art */ }
 
+// Design-time (#...real): the real library dumped by hex-store's dump_library example (gitignored mock-real.json), art via file:// URLs.
+let realLaunchers = null;
+if (location.hash.includes('real')) {
+  try {
+    const j = await (await fetch('mock-real.json')).json();
+    const fu = (p) => (p ? 'file:///' + encodeURI(p.replace(/\\/g, '/')) : null);
+    games.length = 0;
+    for (const g of j.games) games.push({ ...g, cover: fu(g.cover), hero: fu(g.hero), logo: fu(g.logo), icon: null, heroes: (g.heroes || []).map((x) => ({ ...x, path: fu(x.path) })) });
+    realLaunchers = j.launchers;
+  } catch { /* no dump: keep the fake games */ }
+}
+
 let settings = {
   view: 'home', segment: 'installed', sort: 'recent', launcher: null,
-  coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
+  coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
+  aiUpscale: false, setupDone: !location.hash.includes('wizard'), language: location.hash.includes('lang=en') ? 'en' : 'ru', downloadArt: true,
 };
+let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0, error: null, sizeBytes: 47000000 };
 
 const listeners = new Map(); // event -> Set<fn>
 function emit(event, payload) {
@@ -106,6 +129,7 @@ function emit(event, payload) {
 }
 
 function library() {
+  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers) };
   const launchers = ORDER.map((s) => {
     const mine = games.filter((g) => g.source === s && !g.hidden);
     return {
@@ -142,6 +166,14 @@ const commands = {
   set_hidden: async ({ id, hidden }) => { const g = find(id); if (!g) throw 'unknown game'; g.hidden = hidden; emit('library-changed', library()); },
   get_settings: () => ({ ...settings }),
   set_settings: ({ settings: s }) => { settings = { ...settings, ...s }; return { ...settings }; },
+  get_components: () => [{ ...comp }],
+  install_component: async () => {
+    comp = { ...comp, state: 'downloading', progress: 0 };
+    const tick = () => { comp.progress = Math.min(1, comp.progress + 0.1); if (comp.progress >= 1) comp.state = 'ready'; emit('component-progress', { ...comp }); if (comp.state === 'downloading') setTimeout(tick, 300); };
+    setTimeout(tick, 300);
+    return { ...comp };
+  },
+  remove_component: async () => { comp = { ...comp, state: 'absent', progress: 0 }; emit('component-progress', { ...comp }); return { ...comp }; },
   window_minimize: async () => {},
   window_toggle_maximize: async () => false,
   window_close: async () => {},

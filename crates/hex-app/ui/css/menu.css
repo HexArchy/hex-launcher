@@ -7,4 +7,3 @@
 .menu-item { display: block; width: 100%; padding: 0 calc(32 * var(--u)); height: calc(84 * var(--u)); line-height: calc(84 * var(--u)); border-radius: calc(22 * var(--u));
   font-size: calc(34 * var(--u)); font-weight: 300; white-space: nowrap; }
 .menu-item.on { background: #f2f2f2; color: #000; font-weight: 600; }
-@media (max-height: 760px) { .menu-list { min-width: 300px; } .menu-item { height: 46px; line-height: 46px; font-size: 20px; border-radius: 14px; } }

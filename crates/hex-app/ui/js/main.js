@@ -1,0 +1,74 @@
+// Bootstrap: load settings + library, mount the views, wire screens.
+import { api, isTauri } from './ipc.js';
+import { state, set, setLibrary, subscribe } from './state.js';
+import { bindBackendEvents, refresh, loadComponents } from './actions.js';
+import { setLang, t } from './i18n.js';
+import { mountBackground } from './views/background.js';
+import { mountTopbar } from './parts/topbar.js';
+import { mountWinctl } from './parts/winctl.js';
+import { mountHome } from './views/home.js';
+import { mountPage } from './views/page.js';
+import { mountLibrary } from './views/library.js';
+import { mountSearch } from './views/search.js';
+import { mountSettings } from './views/settings.js';
+import { mountWizard } from './views/wizard.js';
+import { mountInput } from './input.js';
+
+const $ = (id) => document.getElementById(id);
+
+async function boot() {
+  const [settings, lib] = await Promise.all([api.getSettings(), api.getLibrary()]);
+  setLang(settings.language);
+  state.settings = settings;
+  Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen });
+  setLibrary(lib);
+
+  const app = $('app');
+  $('library').setAttribute('aria-label', t('lib.title'));
+  $('home').setAttribute('aria-label', t('home.games'));
+  const renderTop = mountTopbar($('topbar'));
+  const renderWin = mountWinctl($('winctl'));
+  mountBackground($('bg'));
+  const home = mountHome($('home'));
+  const page = mountPage($('page'));
+  const library = mountLibrary($('library'));
+  const search = mountSearch($('search'));
+  const settingsView = mountSettings($('settings'));
+  const wizard = mountWizard($('wizard'));
+  mountInput({ home, page, library, search, settings: settingsView, wizard });
+
+  const screens = { home: $('home'), page: $('page'), library: $('library') };
+  const syncScreen = () => {
+    app.dataset.screen = state.screen;
+    for (const [k, el] of Object.entries(screens)) { el.classList.toggle('active', k === state.screen); el.inert = k !== state.screen; }
+    renderTop();
+  };
+  const syncMotion = () => document.documentElement.classList.toggle('reduce-motion', !!state.settings.reduceMotion || location.hash.includes('static'));
+
+  subscribe((keys) => {
+    if (keys.has('screen')) syncScreen();
+    if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
+    if (keys.has('libVer') || keys.has('tab') || keys.has('fullscreen')) renderTop();
+    if (keys.has('settings')) syncMotion();
+    if (keys.has('maximized')) renderWin();
+  });
+  syncScreen(); syncMotion();
+  bindBackendEvents();
+  loadComponents();
+
+  let typed = null;
+  if (location.hash.length > 1) {   // design-time route (mock UI, or HEX_ROUTE in the app)
+    const hs = await import('./hashstate.js');
+    typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
+  } else if (settings.view === 'library') set({ screen: 'library' });
+  if (!settings.setupDone && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch (a design-time route skips it)
+  if (typed != null) search.open(typed);
+  if (settings.rescanOnStart && isTauri && settings.setupDone) refresh({ silent: true });
+}
+
+boot().catch((e) => {
+  console.error(e);
+  const f = $('fatal');
+  f.hidden = false;
+  f.textContent = t('fatal') + '\n' + (e && e.stack || e);
+});

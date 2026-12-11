@@ -1,7 +1,8 @@
 // Popup menu (glass list, white focused item). Keyboard: up/down/accept/back via command().
 import { h } from '../dom.js';
 import { state } from '../state.js';
-import { SOURCE_APP } from '../util.js';
+import { sourceApp } from '../util.js';
+import { t } from '../i18n.js';
 import { toggleFavorite, openFolder, setHidden, openLauncher } from '../actions.js';
 
 let items = [], idx = 0, open = false, onClose = null;
@@ -68,17 +69,17 @@ export function menuCommand(cmd) {
 /** Items for one game. */
 export function gameMenuItems(g, { page } = {}) {
   const list = [];
-  if (page) list.push({ label: 'Страница игры', run: page });
-  list.push({ label: g.favorite ? 'Убрать из избранного' : 'В избранное', run: () => toggleFavorite(g.id) });
-  if (g.installDir) list.push({ label: 'Открыть папку игры', run: () => openFolder(g.id) });
-  list.push({ label: g.hidden ? 'Показать в библиотеке' : 'Скрыть из библиотеки', run: () => setHidden(g.id, !g.hidden) });
-  list.push({ label: `Открыть ${SOURCE_APP[g.source] || 'лаунчер'}`, run: () => openLauncher(g.source) });
+  if (page) list.push({ label: t('menu.page'), run: page });
+  list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
+  if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
+  list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
+  list.push({ label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
   return list;
 }
 
 /** Menu of launchers (the "all" store tile). */
 export function launcherMenuItems() {
-  return state.launchers.filter((l) => l.installed).map((l) => ({ label: SOURCE_APP[l.source] || l.name, run: () => openLauncher(l.source) }));
+  return state.launchers.filter((l) => l.installed).map((l) => ({ label: sourceApp(l.source), run: () => openLauncher(l.source) }));
 }
 
 document.addEventListener('pointerdown', (e) => { if (open && !e.target.closest('#menu')) closeMenu(); }, true);

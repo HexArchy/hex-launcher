@@ -100,15 +100,18 @@ pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
 }
 
 #[tauri::command]
-pub fn set_settings(state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
+pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
     let (before, after) = {
         let mut st = state.store.lock().map_err(err)?;
-        let before = st.settings().ai_upscale;
+        let before = st.settings();
         let after = st.set_settings(settings).map_err(err)?;
         (before, after)
     };
-    if before != after.ai_upscale {
+    if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
+    }
+    if (!before.download_art || !before.setup_done) && after.download_art && after.setup_done {
+        crate::state::start_art_pass(&app); // switched on later (setup wizard or settings): fetch now
     }
     Ok(after)
 }
@@ -139,8 +142,16 @@ pub fn window_is_maximized(window: WebviewWindow) -> CmdResult<bool> {
 }
 
 #[tauri::command]
-pub fn window_set_fullscreen(window: WebviewWindow, fullscreen: bool) -> CmdResult<()> {
-    window.set_fullscreen(fullscreen).map_err(err)
+pub fn window_set_fullscreen(window: WebviewWindow, state: State<'_, AppState>, fullscreen: bool) -> CmdResult<()> {
+    window.set_fullscreen(fullscreen).map_err(err)?;
+    // remembered: the window starts the way it was left
+    let mut st = state.store.lock().map_err(err)?;
+    let mut s = st.settings();
+    if s.start_fullscreen != fullscreen {
+        s.start_fullscreen = fullscreen;
+        st.set_settings(s).map_err(err)?;
+    }
+    Ok(())
 }
 
 fn check_component(id: &str) -> CmdResult<()> {

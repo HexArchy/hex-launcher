@@ -1,63 +1,56 @@
+import { t, plural, locale } from './i18n.js';
+
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export const SOURCE_NAMES = {
-  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', custom: 'Свои игры',
+// Brand names are not translated. Only "custom" has a translated name.
+const BRAND = {
+  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net',
 };
-export const SOURCE_SHORT = {
-  steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', custom: 'Свои',
+const BRAND_SHORT = { epic: 'Epic' };
+const APP = {
+  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net',
 };
-// Name of the launcher program for "open launcher" commands.
-export const SOURCE_APP = {
-  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy',
-  ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', custom: 'лаунчер',
-};
-
-/** Russian plural: plural(5, 'игра', 'игры', 'игр') */
-export function plural(n, one, few, many) {
-  const a = Math.abs(n) % 100, b = a % 10;
-  if (a > 10 && a < 20) return many;
-  if (b > 1 && b < 5) return few;
-  if (b === 1) return one;
-  return many;
-}
+export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s);
+export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s);
+/** Name of the launcher program for "open launcher" commands. */
+export const sourceApp = (s) => APP[s] || t('app.custom');
 
 export function fmtPlaytime(secs) {
-  if (!secs || secs < 60) return 'Не играли';
+  if (!secs || secs < 60) return t('fmt.never');
   const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
-  if (h === 0) return `${m} мин`;
-  if (h < 10 && m) return `${h} ч ${m} мин`;
-  return `${h.toLocaleString('ru-RU')} ч`;
+  if (h === 0) return t('fmt.min', { n: m });
+  if (h < 10 && m) return t('fmt.hm', { h, m });
+  return t('fmt.h', { h: h.toLocaleString(locale()) });
 }
 
 export function fmtLastPlayed(ts, now = Date.now() / 1000) {
-  if (!ts) return 'Ещё не запускали';
+  if (!ts) return t('fmt.neverLaunched');
   const d = now - ts;
-  if (d < 90) return 'Только что';
-  if (d < 3600) return `${Math.round(d / 60)} мин назад`;
+  if (d < 90) return t('fmt.justNow');
+  if (d < 3600) return t('fmt.minAgo', { n: Math.round(d / 60) });
   const days = Math.floor(d / 86400);
-  if (days < 1) { const h = Math.floor(d / 3600); return `${h} ${plural(h, 'час', 'часа', 'часов')} назад`; }
-  if (days === 1) return 'Вчера';
-  if (days < 30) return `${days} ${plural(days, 'день', 'дня', 'дней')} назад`;
-  if (days < 365) { const m = Math.floor(days / 30); return `${m} ${plural(m, 'месяц', 'месяца', 'месяцев')} назад`; }
-  const y = Math.floor(days / 365);
-  return `${y} ${plural(y, 'год', 'года', 'лет')} назад`;
+  if (days < 1) { const n = Math.floor(d / 3600); return t('fmt.hoursAgo', { n, w: plural('u.hour', n) }); }
+  if (days === 1) return t('fmt.yesterday');
+  if (days < 30) return t('fmt.daysAgo', { n: days, w: plural('u.day', days) });
+  if (days < 365) { const n = Math.floor(days / 30); return t('fmt.monthsAgo', { n, w: plural('u.month', n) }); }
+  const n = Math.floor(days / 365);
+  return t('fmt.yearsAgo', { n, w: plural('u.year', n) });
 }
 
 export function fmtSize(bytes) {
   if (bytes == null) return null;
   const gb = bytes / 1024 ** 3;
-  if (gb >= 100) return `${Math.round(gb)} ГБ`;
-  if (gb >= 1) return `${gb.toFixed(gb < 10 ? 1 : 0).replace('.', ',')} ГБ`;
-  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} МБ`;
+  const dec = (v) => String(v).replace('.', locale() === 'ru-RU' ? ',' : '.');
+  if (gb >= 100) return `${Math.round(gb)} ${t('size.gb')}`;
+  if (gb >= 1) return `${dec(gb.toFixed(gb < 10 ? 1 : 0))} ${t('size.gb')}`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t('size.mb')}`;
 }
 
 export const normalize = (s) => (s || '').toLowerCase().replace(/ё/g, 'е');
 
 export function debounce(fn, ms) {
-  let t;
-  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+  let tm;
+  return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); };
 }
 
 export const pad2 = (n) => String(n).padStart(2, '0');

@@ -81,6 +81,16 @@ pub fn start_art_pass(app: &AppHandle) {
     }
     use tauri::Manager;
     let state = app.state::<AppState>();
+    {
+        let s = state.store.lock().map(|st| st.settings()).unwrap_or_default();
+        if !s.download_art || !s.setup_done {
+            return;
+        }
+    }
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let root = hex_store::steamart::steam_root_from(&state.sources);
     let handle = app.clone();
     let pass = hex_store::steamart::spawn_pass(state.store.clone(), root, move || {

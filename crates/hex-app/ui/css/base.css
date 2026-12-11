@@ -2,9 +2,9 @@
 :root {
   --u: min(calc(100vw / 2560), calc(100vh / 1440));
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --glass: rgba(0, 0, 0, .45);
-  --white-16: rgba(255, 255, 255, .16);
-  --text-dim: rgba(255, 255, 255, .6);
+  --tint: 8 11 17;
+  --text-dim: rgba(255, 255, 255, .8);
+  --shadow-text: 0 1px 2px rgba(0, 0, 0, .55), 0 2px 22px rgba(0, 0, 0, .45);
   font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   color: #fff;
   color-scheme: dark;
@@ -21,24 +21,29 @@ h1, h2, p { margin: 0; font-weight: 300; }
 
 #app { position: fixed; inset: 0; overflow: hidden; font-weight: 300; }
 
-/* ---- background art: the focused game, crossfaded */
+/* ---- background art: the focused game, crossfaded; each layer brings its own tinted scrims */
 .bg { position: absolute; inset: 0; overflow: hidden; background: #0d1118; }
 .bg-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 450ms ease-out; }
 .bg-layer.in { opacity: 1; }
-.bg-layer img.hero { width: 100%; height: 100%; object-fit: cover; object-position: 68% 30%; display: block;
-  transform-origin: 70% 40%; animation: bg-settle 16s var(--ease) both; }
+.bg-layer img.hero { width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; display: block;
+  transform-origin: 55% 45%; animation: bg-settle 18s var(--ease) both; }
 .bg-layer.plain { background: #121821; }
 .bg-layer img.cover-only { position: absolute; right: calc(260 * var(--u)); top: calc(380 * var(--u));
   width: calc(560 * var(--u)); height: calc(560 * var(--u)); object-fit: cover; object-position: 50% 12%;
   border-radius: calc(40 * var(--u)); }
 @keyframes bg-settle { from { transform: scale(1.06); } to { transform: scale(1); } }
 
-.shade { position: absolute; inset: 0; pointer-events: none; transition: opacity 300ms;
-  background:
-    linear-gradient(90deg, rgba(0, 0, 0, .55) 0%, rgba(0, 0, 0, .26) 24%, rgba(0, 0, 0, 0) 50%),
-    linear-gradient(180deg, rgba(0, 0, 0, .52) 0%, rgba(0, 0, 0, 0) 25%),
-    linear-gradient(0deg, rgba(0, 0, 0, .66) 0%, rgba(0, 0, 0, 0) 30%); }
-[data-screen="library"] .shade { opacity: 0; }
+/* eased (smoothstep) scrims, tinted with a very dark version of the art's dominant colour: no visible band */
+.scrim { position: absolute; pointer-events: none; display: block; }
+.s-left { left: 0; top: 0; bottom: 0; width: 52%;
+  background: linear-gradient(90deg, rgb(var(--tint) / .74) 0%, rgb(var(--tint) / .72) 10%, rgb(var(--tint) / .66) 20%, rgb(var(--tint) / .58) 30%,
+    rgb(var(--tint) / .48) 40%, rgb(var(--tint) / .37) 50%, rgb(var(--tint) / .26) 60%, rgb(var(--tint) / .16) 70%, rgb(var(--tint) / .08) 80%, rgb(var(--tint) / .02) 90%, rgb(var(--tint) / 0) 100%); }
+.s-top { left: 0; right: 0; top: 0; height: 30%;
+  background: linear-gradient(180deg, rgb(var(--tint) / .72) 0%, rgb(var(--tint) / .70) 10%, rgb(var(--tint) / .64) 20%, rgb(var(--tint) / .55) 30%,
+    rgb(var(--tint) / .45) 40%, rgb(var(--tint) / .35) 50%, rgb(var(--tint) / .25) 60%, rgb(var(--tint) / .15) 70%, rgb(var(--tint) / .07) 80%, rgb(var(--tint) / .02) 90%, rgb(var(--tint) / 0) 100%); }
+.s-bottom { left: 0; right: 0; bottom: 0; height: 40%;
+  background: linear-gradient(0deg, rgb(var(--tint) / .84) 0%, rgb(var(--tint) / .82) 10%, rgb(var(--tint) / .75) 20%, rgb(var(--tint) / .66) 30%,
+    rgb(var(--tint) / .54) 40%, rgb(var(--tint) / .42) 50%, rgb(var(--tint) / .30) 60%, rgb(var(--tint) / .18) 70%, rgb(var(--tint) / .09) 80%, rgb(var(--tint) / .02) 90%, rgb(var(--tint) / 0) 100%); }
 
 /* ---- screens */
 .screen { position: absolute; inset: 0; opacity: 0; pointer-events: none; visibility: hidden;
@@ -47,7 +52,7 @@ h1, h2, p { margin: 0; font-weight: 300; }
 
 /* ---- shared focus ring: 4px white, 4px gap (keyboard / pad / hover) */
 .ringable { position: relative; }
-.ringable::after { content: ""; position: absolute; inset: calc(-8 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92);
+.ringable::after { content: ""; position: absolute; inset: calc(-8 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .94);
   border-radius: inherit; opacity: 0; transition: opacity 160ms ease; pointer-events: none; }
 .ringable:hover::after, html.kbd .ringable:focus-visible::after, .ringable.is-focus::after { opacity: 1; }
 html:not(.kbd) .ringable:focus::after { opacity: 0; }
@@ -60,6 +65,6 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 
 #fatal { position: fixed; inset: 0; margin: 0; padding: 24px; background: #000; color: #fff; font: 14px/1.4 Consolas, monospace; white-space: pre-wrap; z-index: 99; }
 .toast { position: absolute; left: 50%; bottom: calc(70 * var(--u)); transform: translate(-50%, calc(20 * var(--u))); opacity: 0; pointer-events: none;
-  padding: calc(22 * var(--u)) calc(44 * var(--u)); border-radius: calc(60 * var(--u)); background: rgba(20, 22, 26, .88);
+  padding: calc(22 * var(--u)) calc(44 * var(--u)); border-radius: calc(60 * var(--u)); background: rgba(20, 22, 26, .9);
   font-size: calc(32 * var(--u)); font-weight: 600; transition: opacity 240ms ease, transform 320ms var(--ease); z-index: 50; white-space: nowrap; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }

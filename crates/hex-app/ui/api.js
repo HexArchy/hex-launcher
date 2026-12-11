@@ -36,6 +36,9 @@ export const api = {
   windowClose: () => call('window_close'),
   windowIsMaximized: () => call('window_is_maximized'),
   windowSetFullscreen: (fullscreen) => call('window_set_fullscreen', { fullscreen }),
+  getComponents: () => call('get_components'),
+  installComponent: (id) => call('install_component', { id }),
+  removeComponent: (id) => call('remove_component', { id }),
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
@@ -55,4 +58,9 @@ export function imgUrl(path) {
   if (!path) return null;
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path;
   return 'http://heximg.localhost/' + encodeURIComponent(path);
+}
+
+/** Subscribe to `component-progress` (payload: ComponentInfo). Returns Promise<unlisten>. */
+export async function onComponentProgress(fn) {
+  return (await getBackend()).listen('component-progress', (e) => fn(e.payload));
 }
