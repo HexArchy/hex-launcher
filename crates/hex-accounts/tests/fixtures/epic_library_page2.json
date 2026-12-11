@@ -1,0 +1,4 @@
+{"responseMetadata":{},"records":[
+ {"namespace":"ns-aw","catalogItemId":"cat-nocat","appName":"Salt","sandboxName":"Live","sandboxType":"PUBLIC","recordType":"APPLICATION"},
+ {"namespace":"ns-aw","catalogItemId":"cat-skip","appName":"Pepper","recordType":"SOMETHING_ELSE"}
+]}

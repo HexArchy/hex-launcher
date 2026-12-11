@@ -1,0 +1,143 @@
+use crate::error::{AccError, Result};
+use crate::hosts::api_host_allowed;
+use crate::util::redact_url;
+use hex_core::Source;
+use std::io::Read;
+use std::sync::Arc;
+use std::time::Duration;
+
+#[derive(Debug, Clone)]
+pub struct Resp {
+    pub status: u16,
+    pub body: String,
+}
+
+/// Blocking HTTP seen by the store clients. Tests plug a mock in; production uses [`UreqHttp`].
+pub trait Http: Send + Sync {
+    fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp>;
+    fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> Result<Resp>;
+    fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp>;
+}
+
+/// HTTPS only, only the hosts of one store, no redirects (a redirect would carry the token elsewhere).
+pub struct UreqHttp {
+    store: Source,
+    agent: ureq::Agent,
+}
+
+impl UreqHttp {
+    pub fn new(store: Source) -> Result<Self> {
+        let tls = native_tls::TlsConnector::new().map_err(|e| AccError::Network(e.to_string()))?;
+        let agent = ureq::AgentBuilder::new()
+            .tls_connector(Arc::new(tls))
+            .redirects(0)
+            .timeout_connect(Duration::from_secs(10))
+            .timeout(Duration::from_secs(40))
+            .user_agent("HexLauncher/0.1")
+            .build();
+        Ok(UreqHttp { store, agent })
+    }
+
+    fn check(&self, url: &str) -> Result<()> {
+        let u = url::Url::parse(url).map_err(|_| AccError::HostNotAllowed("bad url".into()))?;
+        let host = u.host_str().unwrap_or("");
+        if u.scheme() != "https" || !api_host_allowed(self.store, host) {
+            return Err(AccError::HostNotAllowed(host.to_string()));
+        }
+        Ok(())
+    }
+
+    fn finish(url: &str, r: std::result::Result<ureq::Response, ureq::Error>) -> Result<Resp> {
+        let resp = match r {
+            Ok(r) => r,
+            Err(ureq::Error::Status(_, r)) => r,
+            Err(ureq::Error::Transport(t)) => return Err(AccError::Network(format!("{} ({:?})", redact_url(url), t.kind()))),
+        };
+        let status = resp.status();
+        let mut body = String::new();
+        resp.into_reader().take(32 * 1024 * 1024).read_to_string(&mut body).map_err(|e| AccError::Network(e.kind().to_string()))?;
+        Ok(Resp { status, body })
+    }
+}
+
+impl Http for UreqHttp {
+    fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp> {
+        self.check(url)?;
+        let mut r = self.agent.get(url);
+        for (k, v) in headers {
+            r = r.set(k, v);
+        }
+        Self::finish(url, r.call())
+    }
+    fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> Result<Resp> {
+        self.check(url)?;
+        let mut r = self.agent.post(url);
+        for (k, v) in headers {
+            r = r.set(k, v);
+        }
+        Self::finish(url, r.send_form(form))
+    }
+    fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp> {
+        self.check(url)?;
+        let mut r = self.agent.post(url).set("Content-Type", "application/json");
+        for (k, v) in headers {
+            r = r.set(k, v);
+        }
+        Self::finish(url, r.send_string(body))
+    }
+}
+
+/// Test double: answers by the longest matching URL prefix, records every request (url without query + headers).
+#[cfg(test)]
+pub mod mock {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    pub struct MockHttp {
+        pub routes: Mutex<Vec<(String, Vec<(u16, String)>)>>,
+        pub log: Mutex<Vec<String>>,
+        pub full_urls: Mutex<Vec<String>>,
+        pub bodies: Mutex<Vec<String>>,
+    }
+
+    impl MockHttp {
+        /// Each call to a URL starting with `prefix` pops the next answer; the last one repeats.
+        pub fn on(&self, prefix: &str, status: u16, body: &str) -> &Self {
+            let mut r = self.routes.lock().unwrap();
+            match r.iter_mut().find(|(p, _)| p == prefix) {
+                Some((_, v)) => v.push((status, body.to_string())),
+                None => r.push((prefix.to_string(), vec![(status, body.to_string())])),
+            }
+            self
+        }
+        fn answer(&self, url: &str, extra: String) -> Result<Resp> {
+            self.log.lock().unwrap().push(redact_url(url));
+            self.full_urls.lock().unwrap().push(url.to_string());
+            self.bodies.lock().unwrap().push(extra);
+            let mut r = self.routes.lock().unwrap();
+            let best = r.iter_mut().filter(|(p, _)| url.starts_with(p.as_str())).max_by_key(|(p, _)| p.len());
+            match best {
+                Some((_, v)) => {
+                    let (s, b) = if v.len() > 1 { v.remove(0) } else { v[0].clone() };
+                    Ok(Resp { status: s, body: b })
+                }
+                None => Err(AccError::Network(format!("mock: no route for {}", redact_url(url)))),
+            }
+        }
+    }
+
+    impl Http for MockHttp {
+        fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp> {
+            self.answer(url, headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&"))
+        }
+        fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> Result<Resp> {
+            let h = headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
+            self.answer(url, format!("{h}|{}", form.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")))
+        }
+        fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp> {
+            let h = headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
+            self.answer(url, format!("{h}|{body}"))
+        }
+    }
+}

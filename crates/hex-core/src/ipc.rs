@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub const EVENT_LIBRARY_CHANGED: &str = "library-changed";
 pub const EVENT_GAME_STATE: &str = "game-state";
 pub const EVENT_COMPONENT_PROGRESS: &str = "component-progress";
+pub const EVENT_ACCOUNT_CHANGED: &str = "account-changed";
 
 /// One entry of the launcher bar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

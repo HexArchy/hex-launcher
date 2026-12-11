@@ -1,0 +1,6 @@
+{
+ "cat-sugar":{"id":"cat-sugar","title":"Rocket League","namespace":"ns-rl","categories":[{"path":"games"},{"path":"applications"},{"path":"games/edition/base"}],"mainGameItem":null},
+ "cat-dlc":{"id":"cat-dlc","title":"Rocket League - Pack","namespace":"ns-rl","categories":[{"path":"addons"},{"path":"games"}],"mainGameItem":{"id":"cat-sugar","title":"Rocket League"}},
+ "cat-addon":{"id":"cat-addon","title":"Some Add-on","namespace":"ns-x","categories":[{"path":"addons/durable"}]},
+ "cat-nocat":{"id":"cat-nocat","title":"Alan Wake 2","namespace":"ns-aw"}
+}

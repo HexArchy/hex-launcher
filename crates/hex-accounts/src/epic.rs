@@ -1,0 +1,328 @@
+//! Epic Games. The public Epic Games Launcher client (the same one Legendary, Heroic and Playnite use): sign in on epicgames.com,
+//! the redirect carries an authorization code, exchanged for tokens; library from the launcher library service, names from the catalog.
+use crate::error::{AccError, Result};
+use crate::http::Http;
+use crate::util::{now_unix, urlencode};
+use crate::vault::Credential;
+use base64::Engine;
+use hex_core::{ScannedGame, Source};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Epic's own public launcher credentials (not Hex's secrets); see docs/ACCOUNTS-RESEARCH.md.
+pub const CLIENT_ID: &str = "34a02cf8f4414e29b15921876da36f9a";
+const CLIENT_SECRET: &str = "daafbccc737745039dffe53d94fc76cf";
+const TOKEN_URL: &str = "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/token";
+const LIBRARY_URL: &str = "https://library-service.live.use1a.on.epicgames.com/library/api/public/items";
+const CATALOG_HOST: &str = "https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace";
+
+/// Page helper (runs on the redirect page when the code is shown as JSON instead of a redirect to localhost).
+pub const CODE_PAGE_SCRIPT: &str = r#"(function(){if(location.hostname!=='www.epicgames.com'||location.pathname.indexOf('/id/api/redirect')!==0)return;function t(){try{var j=JSON.parse(document.body.innerText);if(j&&j.authorizationCode){location.href='https://hex.invalid/capture?kind=epic&code='+encodeURIComponent(j.authorizationCode);}}catch(e){}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',t);else t();})();"#;
+
+fn basic() -> String {
+    format!("basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{CLIENT_ID}:{CLIENT_SECRET}")))
+}
+
+/// Token answer (`eg1`): tokens, ids, lifetimes.
+pub fn parse_token(json: &str) -> Result<Credential> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("epic token: not json".into()))?;
+    if let Some(code) = v.get("errorCode").and_then(|c| c.as_str()) {
+        // invalid_grant / expired refresh token / bad code -> sign in again
+        return Err(if code.contains("invalid_grant") || code.contains("invalid_refresh") || code.contains("authorization_code") || code.contains("expired") {
+            AccError::Auth(code.to_string())
+        } else {
+            AccError::Parse(format!("epic token error {code}"))
+        });
+    }
+    let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    let access = s("access_token").ok_or_else(|| AccError::Parse("epic token: no access_token".into()))?;
+    let now = now_unix();
+    let secs = |k: &str| v.get(k).and_then(|x| x.as_i64());
+    Ok(Credential {
+        access_token: Some(access),
+        refresh_token: s("refresh_token"),
+        expires_at: secs("expires_in").map(|n| now + n).or_else(|| s("expires_at").and_then(|t| parse_iso_z(&t))),
+        refresh_expires_at: secs("refresh_expires").map(|n| now + n).or_else(|| s("refresh_expires_at").and_then(|t| parse_iso_z(&t))),
+        user_id: s("account_id"),
+        display_name: s("displayName"),
+    })
+}
+
+/// `2026-12-12T10:00:00.000Z` -> unix seconds.
+pub fn parse_iso_z(t: &str) -> Option<i64> {
+    let b = t.as_bytes();
+    if b.len() < 19 || b[4] != b'-' || b[10] != b'T' {
+        return None;
+    }
+    let n = |a: usize, z: usize| t.get(a..z)?.parse::<i64>().ok();
+    let (y, mo, d, h, mi, s) = (n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    // days from civil (Howard Hinnant)
+    let y2 = if mo <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * (if mo > 2 { mo - 3 } else { mo + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(days * 86400 + h * 3600 + mi * 60 + s)
+}
+
+pub fn exchange_code(http: &dyn Http, code: &str) -> Result<Credential> {
+    let auth = basic();
+    let r = http.post_form(TOKEN_URL, &[("Authorization", &auth)], &[("grant_type", "authorization_code"), ("code", code), ("token_type", "eg1")])?;
+    token_answer(r.status, &r.body)
+}
+
+pub fn refresh(http: &dyn Http, cred: &Credential) -> Result<Credential> {
+    let Some(rt) = cred.refresh_token.as_deref() else { return Err(AccError::Auth("no epic refresh token".into())) };
+    if cred.refresh_expires_at.is_some_and(|e| e <= now_unix()) {
+        return Err(AccError::Auth("epic refresh token expired".into()));
+    }
+    let auth = basic();
+    let r = http.post_form(TOKEN_URL, &[("Authorization", &auth)], &[("grant_type", "refresh_token"), ("refresh_token", rt), ("token_type", "eg1")])?;
+    let mut c = token_answer(r.status, &r.body)?;
+    c.display_name = c.display_name.or_else(|| cred.display_name.clone());
+    Ok(c)
+}
+
+fn token_answer(status: u16, body: &str) -> Result<Credential> {
+    match status {
+        200 => parse_token(body),
+        400 | 401 | 403 => match parse_token(body) {
+            Err(e @ AccError::Auth(_)) => Err(e),
+            _ => Err(AccError::Auth(format!("epic http {status}"))),
+        },
+        s => Err(AccError::Network(format!("epic http {s}"))),
+    }
+}
+
+/// Valid access token, refreshed when it has under 10 minutes left. The caller stores the returned credential.
+pub fn ensure_fresh(http: &dyn Http, cred: &Credential) -> Result<Credential> {
+    let ok = cred.access_token.is_some() && cred.expires_at.is_some_and(|e| e > now_unix() + 600);
+    if ok {
+        Ok(cred.clone())
+    } else {
+        refresh(http, cred)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryItem {
+    pub app_name: String,
+    pub namespace: String,
+    pub catalog_item_id: String,
+    pub record_type: String,
+    pub sandbox_type: String,
+}
+
+/// One page of the library service: items and the next cursor.
+pub fn parse_library_page(json: &str) -> Result<(Vec<LibraryItem>, Option<String>)> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("epic library: not json".into()))?;
+    let records = v.get("records").and_then(|r| r.as_array()).ok_or_else(|| AccError::Parse("epic library: no records".into()))?;
+    let items = records
+        .iter()
+        .filter_map(|r| {
+            let s = |k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let it = LibraryItem {
+                app_name: s("appName"),
+                namespace: s("namespace"),
+                catalog_item_id: s("catalogItemId"),
+                record_type: s("recordType"),
+                sandbox_type: s("sandboxType"),
+            };
+            (!it.app_name.is_empty() && !it.catalog_item_id.is_empty() && !it.namespace.is_empty()).then_some(it)
+        })
+        .collect();
+    let next = v.pointer("/responseMetadata/nextCursor").and_then(|c| c.as_str()).filter(|c| !c.is_empty()).map(str::to_string);
+    Ok((items, next))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogEntry {
+    pub title: String,
+    /// A base game (not DLC, add-on, editor, extra).
+    pub game: bool,
+}
+
+/// Bulk catalog answer: object keyed by catalogItemId.
+pub fn parse_catalog(json: &str) -> Result<BTreeMap<String, CatalogEntry>> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("epic catalog: not json".into()))?;
+    let obj = v.as_object().ok_or_else(|| AccError::Parse("epic catalog: not an object".into()))?;
+    let mut out = BTreeMap::new();
+    for (id, e) in obj {
+        let Some(title) = e.get("title").and_then(|t| t.as_str()).filter(|t| !t.trim().is_empty()) else { continue };
+        let paths: Vec<&str> = e.get("categories").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|c| c.get("path")?.as_str()).collect()).unwrap_or_default();
+        let bad = paths.iter().any(|p| matches!(*p, "addons" | "digitalextras" | "editors" | "plugins" | "addons/durable" | "addons/consumable" | "assets" | "assets/uepluginsfiles"));
+        let is_game = paths.is_empty() || paths.iter().any(|p| *p == "games" || p.starts_with("games/") || *p == "applications");
+        let is_dlc = e.get("mainGameItem").is_some_and(|m| !m.is_null());
+        out.insert(id.clone(), CatalogEntry { title: title.to_string(), game: is_game && !bad && !is_dlc });
+    }
+    Ok(out)
+}
+
+/// All library items (every page), then catalog titles (cached in `cache` by catalogItemId). Returns owned base games.
+pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<String, CatalogEntry>) -> Result<Vec<ScannedGame>> {
+    let token = cred.access_token.as_deref().ok_or_else(|| AccError::Auth("no epic token".into()))?;
+    let bearer = format!("bearer {token}");
+    let mut items = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..200 {
+        let mut url = format!("{LIBRARY_URL}?includeMetadata=true&platform=Windows");
+        if let Some(c) = &cursor {
+            url.push_str(&format!("&cursor={}", urlencode(c)));
+        }
+        let r = http.get(&url, &[("Authorization", &bearer)])?;
+        match r.status {
+            200 => {}
+            401 | 403 => return Err(AccError::Auth("epic library rejected the token".into())),
+            s => return Err(AccError::Network(format!("epic library http {s}"))),
+        }
+        let (page, next) = parse_library_page(&r.body)?;
+        items.extend(page);
+        match next {
+            Some(n) if Some(&n) != cursor.as_ref() => cursor = Some(n),
+            _ => break,
+        }
+    }
+    // one entry per app name (the library repeats items across platforms)
+    let mut seen = BTreeSet::new();
+    items.retain(|i| i.record_type.is_empty() || i.record_type.eq_ignore_ascii_case("APPLICATION") || i.record_type.eq_ignore_ascii_case("GAME"));
+    items.retain(|i| seen.insert(i.app_name.clone()));
+    // catalog lookups for ids not in the cache, grouped by namespace
+    let mut by_ns: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for i in items.iter().filter(|i| !cache.contains_key(&i.catalog_item_id)) {
+        by_ns.entry(&i.namespace).or_default().push(&i.catalog_item_id);
+    }
+    for (ns, ids) in by_ns {
+        for chunk in ids.chunks(50) {
+            let q: String = chunk.iter().map(|id| format!("id={}&", urlencode(id))).collect();
+            let url = format!("{CATALOG_HOST}/{}/bulk/items?{q}country=US&locale=en-US&includeMainGameDetails=true", urlencode(ns));
+            let r = http.get(&url, &[("Authorization", &bearer)])?;
+            match r.status {
+                200 => cache.extend(parse_catalog(&r.body)?),
+                401 | 403 => return Err(AccError::Auth("epic catalog rejected the token".into())),
+                _ => {} // names missing for this chunk: those games are skipped this time, retried next sync
+            }
+        }
+    }
+    Ok(items
+        .iter()
+        .filter_map(|i| {
+            let e = cache.get(&i.catalog_item_id)?;
+            (e.game && !hex_sources::is_non_game_name(&e.title)).then(|| ScannedGame::new(Source::Epic, &i.app_name, &e.title, false))
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::mock::MockHttp;
+
+    const TOKEN: &str = include_str!("../tests/fixtures/epic_token.json");
+    const LIB1: &str = include_str!("../tests/fixtures/epic_library_page1.json");
+    const LIB2: &str = include_str!("../tests/fixtures/epic_library_page2.json");
+    const CATALOG: &str = include_str!("../tests/fixtures/epic_catalog.json");
+
+    #[test]
+    fn token_fixture() {
+        let c = parse_token(TOKEN).unwrap();
+        assert_eq!(c.access_token.as_deref(), Some("eg1~AAA.access"));
+        assert_eq!(c.refresh_token.as_deref(), Some("eg1~BBB.refresh"));
+        assert_eq!(c.user_id.as_deref(), Some("8a1b2c3d4e5f60718293a4b5c6d7e8f9"));
+        assert_eq!(c.display_name.as_deref(), Some("Knight"));
+        let now = now_unix();
+        assert!(c.expires_at.unwrap() > now + 7000 && c.expires_at.unwrap() < now + 8000);
+        assert!(c.refresh_expires_at.unwrap() > now + 2_000_000);
+    }
+
+    #[test]
+    fn iso_dates() {
+        assert_eq!(parse_iso_z("1970-01-01T00:00:00.000Z"), Some(0));
+        assert_eq!(parse_iso_z("2026-12-12T10:00:00.000Z"), Some(1_797_069_600));
+        assert_eq!(parse_iso_z("nope"), None);
+        let c = parse_token(r#"{"access_token":"a","expires_at":"2026-12-12T10:00:00.000Z"}"#).unwrap();
+        assert_eq!(c.expires_at, Some(1_797_069_600));
+    }
+
+    #[test]
+    fn error_answers() {
+        let e = parse_token(r#"{"errorCode":"errors.com.epicgames.account.oauth.invalid_grant","errorMessage":"x"}"#).unwrap_err();
+        assert!(matches!(e, AccError::Auth(_)));
+        assert!(matches!(parse_token("<html>"), Err(AccError::Parse(_))));
+    }
+
+    #[test]
+    fn library_page_fixture() {
+        let (items, next) = parse_library_page(LIB1).unwrap();
+        assert_eq!(items.len(), 3);
+        assert_eq!(next.as_deref(), Some("cursor-2"));
+        assert_eq!(items[0].app_name, "Sugar");
+        let (items2, next2) = parse_library_page(LIB2).unwrap();
+        assert_eq!(items2.len(), 2);
+        assert!(next2.is_none());
+    }
+
+    #[test]
+    fn catalog_fixture_filters_dlc() {
+        let c = parse_catalog(CATALOG).unwrap();
+        assert_eq!(c["cat-sugar"], CatalogEntry { title: "Rocket League".into(), game: true });
+        assert!(!c["cat-dlc"].game, "main game item set = DLC");
+        assert!(!c["cat-addon"].game);
+        assert!(c["cat-nocat"].game, "no categories = keep");
+    }
+
+    #[test]
+    fn full_fetch_paginates_and_names() {
+        let http = MockHttp::default();
+        http.on(&format!("{LIBRARY_URL}?includeMetadata=true&platform=Windows&cursor="), 200, LIB2)
+            .on(&format!("{LIBRARY_URL}?includeMetadata=true&platform=Windows"), 200, LIB1)
+            .on(CATALOG_HOST, 200, CATALOG);
+        let c = Credential { access_token: Some("tok".into()), ..Default::default() };
+        let mut cache = BTreeMap::new();
+        let games = fetch_owned(&http, &c, &mut cache).unwrap();
+        let mut ids: Vec<_> = games.iter().map(|g| (g.native_id.as_str(), g.title.as_str())).collect();
+        ids.sort();
+        assert_eq!(ids, vec![("Salt", "Alan Wake 2"), ("Sugar", "Rocket League")]);
+        // nothing but Epic's own hosts was contacted, and the token went with each call
+        assert!(http.log.lock().unwrap().iter().all(|u| u.contains(".epicgames.com/")));
+        // second sync does not ask the catalog again
+        let before = http.log.lock().unwrap().len();
+        fetch_owned(&http, &c, &mut cache).unwrap();
+        let after = http.log.lock().unwrap().len() - before;
+        assert_eq!(after, 2, "only the 2 library pages");
+    }
+
+    #[test]
+    fn rejected_library_means_sign_in_again() {
+        let http = MockHttp::default();
+        http.on(LIBRARY_URL, 401, r#"{"errorCode":"errors.com.epicgames.common.authentication.token_verification_failed"}"#);
+        let c = Credential { access_token: Some("tok".into()), ..Default::default() };
+        assert!(matches!(fetch_owned(&http, &c, &mut BTreeMap::new()), Err(AccError::Auth(_))));
+    }
+
+    #[test]
+    fn refresh_and_exchange_use_the_launcher_client() {
+        let http = MockHttp::default();
+        http.on(TOKEN_URL, 200, TOKEN);
+        let c = exchange_code(&http, "CODE").unwrap();
+        let old = Credential { refresh_token: Some("old-rt".into()), display_name: Some("Keep".into()), ..Default::default() };
+        let r = refresh(&http, &old).unwrap();
+        assert_eq!(r.refresh_token.as_deref(), Some("eg1~BBB.refresh"));
+        assert!(c.access_token.is_some());
+        let bodies = http.bodies.lock().unwrap();
+        assert!(bodies[0].contains("Authorization=basic ") && bodies[0].contains("grant_type=authorization_code&code=CODE&token_type=eg1"));
+        assert!(bodies[1].contains("grant_type=refresh_token&refresh_token=old-rt"));
+        // the logged URL never carries the code
+        assert!(http.log.lock().unwrap().iter().all(|u| !u.contains("CODE")));
+    }
+
+    #[test]
+    fn dead_refresh_token_is_auth_error() {
+        let http = MockHttp::default();
+        http.on(TOKEN_URL, 400, r#"{"errorCode":"errors.com.epicgames.account.auth_token.invalid_refresh_token"}"#);
+        let old = Credential { refresh_token: Some("rt".into()), ..Default::default() };
+        assert!(matches!(refresh(&http, &old), Err(AccError::Auth(_))));
+        let expired = Credential { refresh_token: Some("rt".into()), refresh_expires_at: Some(5), ..Default::default() };
+        assert!(matches!(refresh(&MockHttp::default(), &expired), Err(AccError::Auth(_))));
+    }
+}

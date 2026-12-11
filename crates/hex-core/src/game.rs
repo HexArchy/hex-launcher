@@ -95,6 +95,9 @@ pub struct Game {
     pub source: Source,
     pub title: String,
     pub installed: bool,
+    /// Installed OR bought on a signed-in account (see "Accounts" in docs/ARCHITECTURE.md). Always true when `installed`.
+    #[serde(default)]
+    pub owned: bool,
     pub install_dir: Option<PathBuf>,
     pub size_bytes: Option<u64>,
     pub playtime_secs: u64,
@@ -119,6 +122,7 @@ impl Game {
             source: scanned.source,
             title: scanned.title,
             installed: scanned.installed,
+            owned: scanned.installed,
             install_dir: scanned.install_dir,
             size_bytes: scanned.size_bytes,
             playtime_secs: scanned.playtime_secs.max(user.playtime_secs),

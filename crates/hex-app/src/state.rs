@@ -19,6 +19,9 @@ pub struct AppState {
     pub prepare: Mutex<PrepareState>,
     pub prepare_running: AtomicBool,
     pub prepare_emit: Mutex<Instant>,
+    /// Stored keys, card state, sync (crate `hex-accounts`); `signin` = the one open sign-in window.
+    pub accounts: Arc<hex_accounts::Accounts>,
+    pub signin: crate::accounts::SlotCell,
 }
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
@@ -90,6 +93,8 @@ impl AppState {
             prepare: Mutex::new(PrepareState::idle()),
             prepare_running: AtomicBool::new(false),
             prepare_emit: Mutex::new(Instant::now()),
+            accounts: Arc::new(hex_accounts::Accounts::open(&root)),
+            signin: Mutex::new(None),
         })
     }
 }

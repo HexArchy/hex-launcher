@@ -1469,9 +1469,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "hex-accounts"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "hex-core",
+ "hex-sources",
+ "native-tls",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ureq",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "hex-app"
 version = "0.1.0"
 dependencies = [
+ "hex-accounts",
  "hex-core",
  "hex-sources",
  "hex-store",

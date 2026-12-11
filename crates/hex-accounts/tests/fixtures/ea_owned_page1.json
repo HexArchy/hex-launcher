@@ -1,0 +1,5 @@
+{"data":{"me":{"ownedGameProducts":{"items":[
+ {"originOfferId":"Origin.OFR.50.0002694","product":{"id":"apex-legends","name":"Apex Legends","gameSlug":"apex-legends","baseItem":{"gameType":"BASE_GAME"}}},
+ {"originOfferId":"","product":{"id":"ea-prod-77","name":"Skate. Preview","gameSlug":"skate"}},
+ {"originOfferId":"Origin.OFR.50.0001234","product":{"id":"x","name":"   "}}
+],"next":"2"}}}}

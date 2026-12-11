@@ -10,6 +10,7 @@ Hex Launcher is a game launcher for Windows 10/11 (Rust, Tauri 2, static HTML/CS
 | `hex-core` | pure types and traits, no IO, serde camelCase wire format | serde, thiserror |
 | `hex-sources` | one isolated adapter per launcher (`steam`, `epic`, `ea`, `riot`, `gog`, `ubisoft`, `battlenet`), `all_sources()`, `scan_all()` | core |
 | `hex-store` | persistence, merge of scans with user state, image whitelist, Playnite import, launch service | core, sources |
+| `hex-accounts` | store accounts: DPAPI key vault, login-window navigation policy, per-store clients (Steam, Epic, GOG, EA beta), owned-games parsers, install URIs, download pages. No Tauri, no UI | core, sources |
 | `hex-app` | Tauri shell: thin commands, events, `heximg` protocol, `ui/` | all |
 
 Ownership: a signature in `hex-core` or a `pub` item listed here is final. Fill in stubs, do not change signatures. If a change is
@@ -69,7 +70,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"ubisoft"|"battlenet"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
-interface Game { id:string; source:Source; title:string; installed:boolean; installDir:string|null; sizeBytes:number|null;
+interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   favorite:boolean; hidden:boolean; exeHint:string|null }
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
@@ -355,3 +356,30 @@ Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<ap
 The backend serialises the list as `disabledLaunchers` (alias `disabledSources` on read only). serde treats the alias as the same field, so a settings
 object holding both keys is rejected as a duplicate and `set_settings` fails. The UI keeps `disabledSources` internally and `ui/api.js` converts at the
 boundary (`toBackend` / `fromBackend`): exactly one key goes out, and the reply is folded back. Never send both.
+
+### Accounts: how it is built (hex-accounts + hex-app/src/accounts.rs)
+
+* **Store layer**: `Store::set_owned(source, games) / clear_owned(source) / owned_count(source)`. The owned layer sits between the live scan and the Playnite import
+  (`effective_base`: scan > owned > import, each fills the art the stronger one lacks), survives `apply_scan`, is persisted in `library.json` (`owned`), entries are forced to
+  `installed:false`. `Game.owned = installed || id in the owned layer`; a tile is owned when any copy is.
+* **Sign-in window** (`label signin`, 520x760, own WebView2 profile `<data>\webview\accounts\<store>`): `on_navigation` asks `nav::decide(store, url)`: `Allow` (https on the store's
+  hosts, `hosts::login_host_allowed`), `Capture` (Epic `https://localhost/launcher/authorized?code=`, GOG `https://embed.gog.com/on_login_success?...code=`: navigation cancelled, code kept),
+  `External` (any other https host: cancelled, opened in the default browser), `Block` (http, file, javascript, data, custom schemes, localhost). Pop-ups never open a window.
+  Third-party identity providers (Google/Facebook/Xbox/PSN buttons on Epic) therefore open in the browser and cannot finish inside Hex: use the store's own e-mail login or Steam QR.
+  The window title shows the real host and "HTTPS, защищённое соединение" (updated about once a second); closing the window or `cancel_sign_in` = cancel.
+* **Page -> Rust channel without IPC** (remote pages get no Tauri IPC, the window is not in any capability): a page helper script navigates to `https://hex.invalid/capture?kind=...`,
+  `on_navigation` cancels it and keeps the value (Epic: authorization code from the JSON redirect page; EA: the Bearer sniffed on `drop-api.ea.com` requests).
+* **Per store**: Steam = cookie `steamLoginSecure` read with `cookies_for_url` (`<steamid>||<JWT>`), `IPlayerService/GetOwnedGames` with the JWT (5 tries on 429), fallback
+  `dynamicstore/userdata` + local titles + at most 25 `appdetails` lookups per sync; the profile folder is the real credential, a dead token is re-read in a hidden window of the same
+  profile (`refresh_session`). Epic = launcher client, code -> `eg1` tokens, refresh when under 10 min left, library pages + catalog titles (cached, DLC/add-ons dropped).
+  GOG = Galaxy client, code -> tokens (refresh token rotates and is re-stored), `galaxy-library` releases (fallback `embed.gog.com/user/data/games`), `api.gog.com/products/<id>` titles (cached, DLC dropped).
+  EA (beta) = sign-in at `myaccount.ea.com`, then `www.ea.com/sales/deals` is loaded in the same window and the sniffer reports the Bearer; owned games by the persisted GraphQL query
+  (hash and variables in one constants block in `ea.rs`); any shape/hash change gives the card error `ea-site-changed`. Ubisoft, Riot, Battle.net: `state:"unsupported"`.
+* **Errors on the card** (`AccountInfo.error`, short English codes, never secrets): `sign-in-timeout` (15 min), `ea-token-not-captured`, `window-failed`, `session expired`, `ea-site-changed`,
+  `network: ...`, `rate limited`. State `expired` is set by a rejected/expired key; the owned games stay in the library until sign-out.
+* **Where secrets live**: `accounts.dat` (DPAPI blob, magic `HEXACC1\0`, an undecryptable file is renamed `accounts.dat.unreadable`), `accounts-cache.json` (no secrets: names, counts, caches).
+  HTTP goes through `UreqHttp`: https only, API hosts of that store only (`hosts::api_host_allowed`), no redirects, error text without query strings.
+* **Background**: one sync of every signed-in account about 6 s after start (`HEX_NO_ACCOUNTS=1` disables it). Debug builds: `HEX_ACCOUNTS_PROBE=steam,epic,gog,ea` opens each login page hidden with a
+  throw-away profile under `HEX_DATA`, prints where it ended up, checks that a foreign host is refused and the bridge works, exits (no input, nothing read).
+* **Not verified with real accounts** (rule: nobody signs in during development): the redirect after a real Epic/GOG login, Steam cookie format today, the Epic `categories` filter on a real library,
+  `embed.gog.com/user/data/games` with a Bearer, the EA token capture and GraphQL shape (fixtures are hand-written from the Playnite plugin's code), all install URIs, token lifetimes.

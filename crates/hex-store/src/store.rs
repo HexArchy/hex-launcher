@@ -84,6 +84,8 @@ struct LibraryFile {
     /// Games known only from an import (Playnite): owned-but-not-installed titles, art, titles.
     /// Live scan data wins field by field; user state lives in `user`, never here.
     imported: BTreeMap<String, ScannedGame>,
+    /// Games bought on a signed-in store account (owned, usually not installed). Live scan wins field by field; survives `apply_scan`.
+    owned: BTreeMap<String, ScannedGame>,
     user: BTreeMap<String, UserState>,
     /// High-resolution art fetched by the background pass (`steamart`); wins over scan/import art.
     art: BTreeMap<String, ArtSet>,
@@ -169,20 +171,17 @@ impl Store {
     }
 
     fn effective_base(&self, id: &str) -> Option<ScannedGame> {
-        match (self.lib.scanned.get(id), self.lib.imported.get(id)) {
-            (Some(s), Some(i)) => {
-                let mut s = s.clone();
-                s.cover = s.cover.or_else(|| i.cover.clone());
-                s.hero = s.hero.or_else(|| i.hero.clone());
-                s.logo = s.logo.or_else(|| i.logo.clone());
-                s.icon = s.icon.or_else(|| i.icon.clone());
-                s.size_bytes = s.size_bytes.or(i.size_bytes);
-                Some(s)
-            }
-            (Some(s), None) => Some(s.clone()),
-            (None, Some(i)) => Some(i.clone()),
-            (None, None) => None,
+        // layers, strongest first: live scan, account (owned), Playnite import; each fills what the stronger one lacks
+        let mut layers = [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten();
+        let mut g = layers.next()?.clone();
+        for i in layers {
+            g.cover = g.cover.or_else(|| i.cover.clone());
+            g.hero = g.hero.or_else(|| i.hero.clone());
+            g.logo = g.logo.or_else(|| i.logo.clone());
+            g.icon = g.icon.or_else(|| i.icon.clone());
+            g.size_bytes = g.size_bytes.or(i.size_bytes);
         }
+        Some(g)
     }
 
     /// Remember the art files of a game (persisted by the next [`Store::save`]).
@@ -216,12 +215,13 @@ impl Store {
     }
 
     fn known(&self, id: &str) -> bool {
-        self.lib.scanned.contains_key(id) || self.lib.imported.contains_key(id)
+        self.lib.scanned.contains_key(id) || self.lib.owned.contains_key(id) || self.lib.imported.contains_key(id)
     }
 
     fn merged(&self, id: &str) -> Option<Game> {
         let s = self.effective(id)?;
         let mut g = Game::merge(s, &self.lib.user.get(id).cloned().unwrap_or_default());
+        g.owned = g.installed || self.lib.owned.contains_key(id);
         g.heroes = self.lib.art.get(id).map(|a| a.heroes.clone()).unwrap_or_default();
         Some(g)
     }
@@ -238,9 +238,9 @@ impl Store {
 
     /// Every individual copy (one per launcher id), unfolded.
     fn all_copies_raw(&self) -> Vec<Game> {
-        let ids: BTreeSet<&String> = self.lib.scanned.keys().chain(self.lib.imported.keys()).collect();
+        let ids: BTreeSet<&String> = self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).collect();
         ids.into_iter()
-            .filter(|id| self.lib.scanned.contains_key(*id) || !self.lib.imported.get(*id).is_some_and(|i| Self::is_junk_import(&i.title)))
+            .filter(|id| self.lib.scanned.contains_key(*id) || self.lib.owned.contains_key(*id) || !self.lib.imported.get(*id).is_some_and(|i| Self::is_junk_import(&i.title)))
             .filter_map(|id| self.merged(id))
             .collect()
     }
@@ -357,6 +357,33 @@ impl Store {
         self.save_library()
     }
 
+    /// Replace the owned layer of one launcher (games bought on its account). Persists. Entries are never "installed":
+    /// install state belongs to the adapters, so `installed` is forced to false here.
+    pub fn set_owned(&mut self, source: Source, games: Vec<ScannedGame>) -> Result<(), StoreError> {
+        let prefix = format!("{}:", source.as_str());
+        self.lib.owned.retain(|id, _| !id.starts_with(&prefix));
+        for mut g in games {
+            if g.source != source {
+                continue;
+            }
+            g.installed = false;
+            g.install_dir = None;
+            self.lib.owned.insert(g.id(), g);
+        }
+        self.save_library()
+    }
+
+    /// Forget the owned games of one launcher (sign-out).
+    pub fn clear_owned(&mut self, source: Source) -> Result<(), StoreError> {
+        self.set_owned(source, Vec::new())
+    }
+
+    /// Number of owned-layer games of one launcher.
+    pub fn owned_count(&self, source: Source) -> usize {
+        let prefix = format!("{}:", source.as_str());
+        self.lib.owned.keys().filter(|id| id.starts_with(&prefix)).count()
+    }
+
     /// Replace the import layer (games known from Playnite). Does not touch user state or persist:
     /// call [`Store::save`] afterwards.
     pub fn set_imported(&mut self, games: Vec<ScannedGame>) {
@@ -458,6 +485,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.playtime_secs = members.iter().fold(0u64, |a, g| a.saturating_add(g.playtime_secs));
     t.last_played = members.iter().filter_map(|g| g.last_played).max();
     t.favorite = members.iter().any(|g| g.favorite);
+    t.owned = members.iter().any(|g| g.owned);
     t.hidden = members.iter().all(|g| g.hidden);
     t.cover = members.iter().find_map(|g| g.cover.clone());
     t.hero = members.iter().find_map(|g| g.hero.clone());
@@ -682,6 +710,47 @@ mod tests {
         }
         assert_eq!(st.lock().unwrap().game("steam:1").unwrap().playtime_secs, 80);
         assert!(Store::open(Paths::new(&d)).unwrap().game("steam:1").is_some(), "file valid after concurrent writes");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn owned_layer_merges_with_scan_survives_rescan_and_clears() {
+        let d = tmp("owned");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let mut local = ScannedGame::new(Source::Steam, "570", "Dota 2", true);
+        local.cover = Some(PathBuf::from("C:\\x\\dota.jpg"));
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![local]))]).unwrap();
+        let mut remote_dota = ScannedGame::new(Source::Steam, "570", "Dota 2", true);
+        remote_dota.playtime_secs = 10;
+        st.set_owned(
+            Source::Steam,
+            vec![remote_dota, ScannedGame::new(Source::Steam, "730", "Counter-Strike 2", true), ScannedGame::new(Source::Epic, "x", "wrong source", false)],
+        )
+        .unwrap();
+        let games = st.games();
+        assert_eq!(games.len(), 2, "same game from scan + account is ONE entry; foreign source entries are ignored");
+        let dota = games.iter().find(|g| g.id == "steam:570").unwrap();
+        assert!(dota.installed && dota.owned && dota.cover.is_some());
+        let cs = games.iter().find(|g| g.id == "steam:730").unwrap();
+        assert!(!cs.installed && cs.owned, "owned entries are never installed, whatever the account said");
+        // a rescan keeps the owned layer
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![]))]).unwrap();
+        assert_eq!(st.games().len(), 2);
+        assert!(!st.games().iter().find(|g| g.id == "steam:570").unwrap().installed);
+        // the same title owned on another store folds into the installed copy's tile
+        st.set_owned(Source::Gog, vec![ScannedGame::new(Source::Gog, "1", "Counter Strike 2", false)]).unwrap();
+        assert_eq!(st.games().len(), 2);
+        // user state works on owned-only games and survives reopen
+        st.set_favorite("steam:730", true).unwrap();
+        let st2 = Store::open(Paths::new(&d)).unwrap();
+        assert!(st2.games().iter().find(|g| g.id == "steam:730").unwrap().favorite);
+        assert_eq!(st2.owned_count(Source::Steam), 2);
+        // sign-out clears just that launcher
+        let mut st2 = st2;
+        st2.clear_owned(Source::Steam).unwrap();
+        assert_eq!(st2.owned_count(Source::Steam), 0);
+        assert_eq!(st2.owned_count(Source::Gog), 1);
+        assert!(st2.games().iter().all(|g| g.id != "steam:730"));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

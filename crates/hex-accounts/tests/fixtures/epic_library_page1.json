@@ -1,0 +1,5 @@
+{"responseMetadata":{"nextCursor":"cursor-2"},"records":[
+ {"namespace":"ns-rl","catalogItemId":"cat-sugar","appName":"Sugar","productId":"p1","sandboxName":"Live","sandboxType":"PUBLIC","recordType":"APPLICATION","acquisitionDate":"2024-01-01T00:00:00.000Z"},
+ {"namespace":"ns-rl","catalogItemId":"cat-dlc","appName":"SugarDlcPack","sandboxName":"Live","sandboxType":"PUBLIC","recordType":"APPLICATION"},
+ {"namespace":"ns-x","catalogItemId":"cat-addon","appName":"Addon1","sandboxName":"Live","sandboxType":"PUBLIC","recordType":"APPLICATION"}
+]}

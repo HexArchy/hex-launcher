@@ -1,0 +1,25 @@
+//! hex-accounts: sign-in state, keys and owned games of the stores that have an account API.
+//!
+//! No Tauri and no UI here. The app (`hex-app/src/accounts.rs`) opens the store's own login page in a separate WebView window,
+//! asks `nav::decide` what each navigation may do, and hands the result (an authorization code, a cookie, a token) to [`Accounts`].
+//! Hex never sees a password. Keys are stored with Windows DPAPI (`vault`), sent only to the store's own API hosts (`hosts`, `http`).
+//! Contract: docs/ARCHITECTURE.md ("Accounts").
+
+pub mod accounts;
+mod dpapi;
+pub mod ea;
+pub mod epic;
+pub mod error;
+pub mod gog;
+pub mod hosts;
+pub mod http;
+pub mod nav;
+pub mod steam;
+pub mod urls;
+pub mod util;
+pub mod vault;
+
+pub use accounts::{can_sign_in, card_sources, Accounts, SyncHints, SyncOutcome};
+pub use error::{AccError, Result};
+pub use http::{Http, UreqHttp};
+pub use vault::Credential;

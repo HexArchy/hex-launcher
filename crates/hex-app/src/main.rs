@@ -1,6 +1,7 @@
 // Release builds: no console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accounts;
 mod commands;
 mod images;
 mod prepare;
@@ -56,6 +57,9 @@ fn main() {
             }
             let _ = win.show();
             state::start_art_pass(app.handle());
+            accounts::start_background_sync(app.handle());
+            #[cfg(debug_assertions)]
+            accounts::probe_from_env(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -84,6 +88,13 @@ fn main() {
             commands::cancel_component,
             commands::start_preparation,
             commands::get_prepare_state,
+            accounts::get_accounts,
+            accounts::sign_in,
+            accounts::cancel_sign_in,
+            accounts::sign_out,
+            accounts::sync_account,
+            accounts::open_store_download,
+            accounts::install_game,
             commands::get_data_notices,
         ])
         .run(tauri::generate_context!());

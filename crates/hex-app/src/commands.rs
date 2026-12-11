@@ -64,10 +64,8 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub fn install(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    let game = state.store.lock().map_err(err)?.game(&id).ok_or("unknown game")?;
-    let cmd = source_of(&state, game.source)?.install_cmd(&game).map_err(err)?;
-    state.launch.run_untracked(&cmd).map_err(err)
+pub fn install(app: AppHandle, id: String) -> CmdResult<()> {
+    crate::accounts::install_game_impl(&app, &id).map_err(err)
 }
 
 #[tauri::command]
