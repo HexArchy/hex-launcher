@@ -178,9 +178,9 @@ export function fillFace(face, game, { lazy = true } = {}) {
     const ar = img.naturalWidth / img.naturalHeight;
     const box = face.getBoundingClientRect();
     const boxAr = box.height > 0 ? box.width / box.height : 1;
-    if (boxAr > ar * 1.15 || ar > boxAr * 1.6) {
-      // a cover whose shape is far from its tile (portrait cover in a square home tile, or a wide Steam header in a
-      // portrait library tile): show all of it, its own blurred copy fills the rest
+    if (ar > boxAr * 1.6) {
+      // only a wide Steam header in a portrait library tile is shown whole over its blurred copy; a portrait cover in a
+      // square home tile is cropped around its most detailed part (logo) instead: blurred side bars look broken
       face.classList.add('fit');
       const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
       bg.src = src;
