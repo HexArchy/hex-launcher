@@ -178,7 +178,7 @@ export function fillFace(face, game, { lazy = true } = {}) {
     const ar = img.naturalWidth / img.naturalHeight;
     const box = face.getBoundingClientRect();
     const boxAr = box.height > 0 ? box.width / box.height : 1;
-    if (ar > boxAr * 1.6) {
+    if (boxAr < 0.9 && ar > boxAr * 1.6) {
       // only a wide Steam header in a portrait library tile is shown whole over its blurred copy; a portrait cover in a
       // square home tile is cropped around its most detailed part (logo) instead: blurred side bars look broken
       face.classList.add('fit');
