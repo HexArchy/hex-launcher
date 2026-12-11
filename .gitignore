@@ -5,3 +5,5 @@
 /crates/hex-app/gen/
 /crates/hex-app/ui-dev/
 /dist
+*.key
+*.key.pub

@@ -172,7 +172,15 @@ export function fillFace(face, game, { lazy = true } = {}) {
   img.addEventListener('error', () => { face.textContent = ''; face.append(placeholder(game.title)); }, { once: true });
   img.addEventListener('load', () => {
     const ar = img.naturalWidth / img.naturalHeight;
-    if (ar < 0.95) {
+    const box = face.getBoundingClientRect();
+    const boxAr = box.height > 0 ? box.width / box.height : 1;
+    if (boxAr > ar * 1.15) {
+      // a portrait cover in a wider tile (home row: square): show all of it, its own blurred copy fills the sides
+      face.classList.add('fit');
+      const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
+      bg.src = src;
+      face.insertBefore(bg, img);
+    } else if (ar < 0.95) {
       const a = analyze(img, 'c:' + src);
       img.style.objectPosition = `50% ${a ? focusPos(a.p[1], ar, 30) : 30}%`;
     }

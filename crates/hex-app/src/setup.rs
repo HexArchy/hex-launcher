@@ -47,9 +47,9 @@ pub const WEBVIEW2_URL: &str = "https://developer.microsoft.com/microsoft-edge/w
 fn message_box(body: &str, flags: u32) -> i32 {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_SETFOREGROUND};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_SETFOREGROUND, MB_TOPMOST};
         let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        unsafe { MessageBoxW(std::ptr::null_mut(), wide(body).as_ptr(), wide("Hex Launcher").as_ptr(), flags | MB_SETFOREGROUND) }
+        unsafe { MessageBoxW(std::ptr::null_mut(), wide(body).as_ptr(), wide("Hex Launcher").as_ptr(), flags | MB_SETFOREGROUND | MB_TOPMOST) }
     }
     #[cfg(not(windows))]
     {

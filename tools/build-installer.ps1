@@ -17,7 +17,8 @@ try {
   Push-Location (Join-Path $root 'crates\hex-app')
   try { & cargo tauri build --bundles nsis --config $cfgFile; if ($LASTEXITCODE -ne 0) { throw "tauri build failed ($LASTEXITCODE)" } } finally { Pop-Location }
   $ver = (Get-Content (Join-Path $root 'crates\hex-app\tauri.conf.json') -Raw | ConvertFrom-Json).version
-  $built = Get-ChildItem -Path (Join-Path $root 'target\release\bundle\nsis') -Filter '*-setup.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $tgt = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
+  $built = Get-ChildItem -Path (Join-Path $tgt 'release\bundle\nsis') -Filter '*-setup.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if (-not $built) { throw 'no installer produced' }
   $dist = Join-Path $root 'dist'
   New-Item -ItemType Directory -Path $dist -Force | Out-Null

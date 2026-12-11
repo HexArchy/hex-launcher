@@ -4,6 +4,7 @@
 mod accounts;
 mod commands;
 mod diag;
+mod updater;
 mod webview_block;
 mod webview_rt;
 mod images;
@@ -25,6 +26,7 @@ fn main() {
                 let _ = w.set_focus();
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("heximg", images::handle)
         .setup(|app| {
             diag::step("opening data");
@@ -210,6 +212,7 @@ fn main() {
             diag::window_shown();
             state::start_art_pass(app.handle());
             accounts::start_background_sync(app.handle());
+            updater::start(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
             Ok(())
