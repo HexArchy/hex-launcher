@@ -27,7 +27,7 @@ pub fn credential_from_token(token: &str) -> Credential {
 
 fn owned_url(offset: u32) -> String {
     let vars = format!(
-        r#"{{"isMac":false,"addFieldsToPreloadGames":true,"locale":"en","limit":500,"next":"{offset}","type":["DIGITAL_FULL_GAME","PACKAGED_FULL_GAME"],"entitlementEnabled":true,"storefronts":["EA","STEAM","EPIC"],"ownershipMethods":["UNKNOWN","ASSOCIATION","PURCHASE","REDEMPTION","GIFT_RECEIVED","ENTITLEMENT_GRANT","DIRECT_ENTITLEMENT","PRE_ORDER_PURCHASE","VAULT","XGP_VAULT","STEAM","STEAM_VAULT","STEAM_SUBSCRIPTION","EPIC","EPIC_VAULT","EPIC_SUBSCRIPTION"],"platforms":["PC"]}}"#
+        r#"{{"isMac":false,"addFieldsToPreloadGames":true,"locale":"en","limit":500,"next":"{offset}","type":["DIGITAL_FULL_GAME","PACKAGED_FULL_GAME"],"entitlementEnabled":true,"storefronts":["EA","STEAM","EPIC"],"ownershipMethods":["UNKNOWN","ASSOCIATION","PURCHASE","REDEMPTION","GIFT_RECEIPT","ENTITLEMENT_GRANT","DIRECT_ENTITLEMENT","PRE_ORDER_PURCHASE","STEAM","EPIC","VAULT","STEAM_VAULT","STEAM_SUBSCRIPTION","EPIC_VAULT","EPIC_SUBSCRIPTION"],"platforms":["PC"]}}"#
     );
     let ext = format!(r#"{{"persistedQuery":{{"version":1,"sha256Hash":"{OWNED_HASH}"}}}}"#);
     format!("{GATEWAY}?operationName={OWNED_QUERY}&variables={}&extensions={}", urlencode(&vars), urlencode(&ext))
