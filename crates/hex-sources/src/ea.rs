@@ -149,6 +149,8 @@ pub fn remember_offers(path: &std::path::Path, pairs: &[(String, String)]) {
 struct Found {
     game: ScannedGame,
     launcher_exe: Option<PathBuf>,
+    /// `contentID` from installerdata: the id the EA app looks a URL launch up by.
+    content_id: Option<String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -239,7 +241,7 @@ impl EaSource {
                 .and_then(|p| reg::resolve_reference(p).or_else(|| Some(p.to_string())))
                 .map(|p| win_path(&p))
                 .filter(|p| p.is_file());
-            out.push(Found { game: g, launcher_exe });
+            out.push(Found { game: g, launcher_exe, content_id: data.content_id.clone() });
         }
         out
     }
@@ -286,14 +288,21 @@ impl LibrarySource for EaSource {
         Ok(by_id.into_values().collect())
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        // The EA app matches the ids of an `origin2://game/launch` URL against content ids. An offer id there
+        // fails with EntitlementNotFound ("downloaded by another user") when the game is owned through a linked
+        // account, while the installed copy's content id resolves. So an installed game is launched by its
+        // content id, and the offer id is only the fallback.
+        let found = self.find_all().into_iter().find(|f| f.game.id() == game.id);
+        if let Some(c) = found.as_ref().and_then(|f| f.content_id.as_deref()) {
+            return Ok(launch_uri(c));
+        }
         let id = game.native_id();
         if id.starts_with("Origin.OFR.") {
-            return Ok(LaunchCmd::uri(format!("origin2://game/launch/?offerIds={id}&autoDownload=1")));
+            return Ok(launch_uri(id));
         }
-        // No offer id known: start the game's own launcher through its installer manifest.
-        let found = self.find_all().into_iter().find(|f| f.game.id() == game.id);
+        // No id the EA app knows: start the game's own launcher through its installer manifest.
         match found {
-            Some(Found { launcher_exe: Some(exe), game: g }) => Ok(LaunchCmd::Exe {
+            Some(Found { launcher_exe: Some(exe), game: g, .. }) => Ok(LaunchCmd::Exe {
                 exe: exe.to_string_lossy().into_owned(),
                 args: vec![],
                 cwd: g.install_dir.map(|d| d.to_string_lossy().into_owned()),
@@ -315,6 +324,10 @@ impl LibrarySource for EaSource {
             None => Err(SourceError::NotInstalled),
         }
     }
+}
+
+fn launch_uri(id: &str) -> LaunchCmd {
+    LaunchCmd::uri(format!("origin2://game/launch/?offerIds={id}&autoDownload=1"))
 }
 
 /// Registry value helper used by diagnostics: the install dir a vendor key points at.
@@ -380,14 +393,41 @@ mod tests {
     #[test]
     fn commands() {
         let s = EaSource::new();
-        let g = Game::merge(ScannedGame::new(Source::Ea, "Origin.OFR.50.0002694", "Apex Legends", true), &UserState::default());
+        let g = Game::merge(ScannedGame::new(Source::Ea, "Origin.OFR.50.9999999", "Hex Not Installed", true), &UserState::default());
         assert_eq!(
             s.launch_cmd(&g).unwrap(),
-            LaunchCmd::uri("origin2://game/launch/?offerIds=Origin.OFR.50.0002694&autoDownload=1")
+            LaunchCmd::uri("origin2://game/launch/?offerIds=Origin.OFR.50.9999999&autoDownload=1")
         );
-        assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/download?offerId=Origin.OFR.50.0002694"));
+        assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/download?offerId=Origin.OFR.50.9999999"));
         let no_offer = Game::merge(ScannedGame::new(Source::Ea, "zzz-not-installed", "Z", true), &UserState::default());
         assert!(s.launch_cmd(&no_offer).is_err());
+    }
+}
+
+#[cfg(test)]
+mod content_id_launch {
+    use super::*;
+    use hex_core::UserState;
+
+    #[test]
+    fn installed_game_launches_by_content_id() {
+        let root = std::env::temp_dir().join(format!("hex-test-ea-cid-{}", std::process::id()));
+        let pd = root.join("pd");
+        let games = root.join("games");
+        let inst = games.join("Hex Test Game").join("__Installer");
+        std::fs::create_dir_all(pd.join("EA Desktop")).unwrap();
+        std::fs::create_dir_all(&inst).unwrap();
+        std::fs::write(pd.join("EA Desktop").join("machine.ini"), format!("machine.downloadinplacedir={}\n", games.display())).unwrap();
+        std::fs::write(
+            inst.join("installerdata.xml"),
+            "<DiPManifest><contentIDs><contentID>194908</contentID></contentIDs><gameTitles><gameTitle locale=\"en_US\">Hex Test Game</gameTitle></gameTitles></DiPManifest>",
+        )
+        .unwrap();
+        let s = EaSource::with_program_data(&pd);
+        let found = s.find_all().into_iter().find(|f| f.game.title == "Hex Test Game").expect("scanned");
+        let g = Game::merge(found.game.clone(), &UserState::default());
+        assert_eq!(s.launch_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/launch/?offerIds=194908&autoDownload=1"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

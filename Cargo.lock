@@ -1508,7 +1508,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hex-accounts"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "hex-core",
@@ -1524,7 +1524,7 @@ dependencies = [
 
 [[package]]
 name = "hex-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "hex-accounts",
  "hex-core",
@@ -1542,7 +1542,7 @@ dependencies = [
 
 [[package]]
 name = "hex-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1551,7 +1551,7 @@ dependencies = [
 
 [[package]]
 name = "hex-sources"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "hex-core",
@@ -1563,7 +1563,7 @@ dependencies = [
 
 [[package]]
 name = "hex-store"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "hex-core",
  "hex-sources",
