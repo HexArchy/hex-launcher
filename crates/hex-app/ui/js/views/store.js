@@ -15,7 +15,7 @@ const VERDICT_RANK = { atLow: 0, goodPrice: 1, normal: 2, unknown: 3 };
 const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
 /** Wishlist order: cheaper first (drop, then yearly low / good price), then by title. */
 const sortWish = (l) => [...l].sort((a, b) => (b.dropped - a.dropped) || ((VERDICT_RANK[a.verdict] ?? 3) - (VERDICT_RANK[b.verdict] ?? 3)) || a.title.localeCompare(b.title, 'ru', { sensitivity: 'base' }));
-const freeTitle = (g) => (!g.url && /mystery/i.test(g.title) ? t('store.mystery') : g.title);
+const freeTitle = (g) => (g.mystery ? t('store.mystery') : g.title);
 
 export function mountStore(root) {
   // ---- hero

@@ -57,7 +57,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   const free = () => [
     { key: 'epic:cloud-gardens', title: 'Cloud Gardens', image: art(920, 430, 3, 'Cloud Gardens'), endsAt: NOW + 7 * DAY, startsAt: NOW - DAY, state: 'now', url: 'https://store.epicgames.com/ru/p/cloud-gardens', store: 'epic', ownership: ownership('epic:cloud-gardens', 'Cloud Gardens') },
     { key: 'epic:dysmantle', title: 'Dysmantle', image: art(920, 430, 6, 'Dysmantle'), endsAt: NOW + 7 * DAY, startsAt: NOW - DAY, state: 'now', url: 'https://store.epicgames.com/ru/p/dysmantle', store: 'epic', ownership: ownership('epic:dysmantle', 'Dysmantle') },
-    { key: 'epic:mystery', title: 'Mystery Game', image: null, endsAt: NOW + 14 * DAY, startsAt: NOW + 7 * DAY, state: 'upcoming', url: '', store: 'epic', ownership: { owned: false, gameId: null, installed: false } },
+    { key: 'epic:mystery', title: 'Mystery Game', image: null, endsAt: NOW + 14 * DAY, startsAt: NOW + 7 * DAY, state: 'upcoming', url: '', store: 'epic', mystery: true, ownership: { owned: false, gameId: null, installed: false } },
   ];
 
   function deals() {
@@ -81,9 +81,9 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const drop = wl.find((w) => w.dropped && !w.ownership.owned);
     const low = wl.find((w) => w.verdict === 'atLow' && !w.ownership.owned);
     const now = fr.find((g) => g.state === 'now');
-    if (drop) hero = { kind: 'wishlistDrop', item: drop, free: null, text: '' };
-    else if (low) hero = { kind: 'yearLow', item: low, free: null, text: '' };
-    else if (now) hero = { kind: 'freeGame', item: null, free: now, text: '' };
+    if (drop) hero = { kind: 'wishlistDrop', item: drop, free: null, text: 'store.heroDrop' };
+    else if (low) hero = { kind: 'yearLow', item: low, free: null, text: 'store.heroLow' };
+    else if (now) hero = { kind: 'freeGame', item: null, free: now, text: 'store.heroFree' };
     return { region: settings.region, ratesDate: '12.12.2026', hero, badge, wishlist: wl, free: fr, deals: deals(), steamSignedIn: steamIn, updatedAt: NOW - age, offline: off };
   }
 

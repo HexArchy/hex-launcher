@@ -59,7 +59,7 @@ export function mountStorePage(root) {
     if (plati) bits.push(o.regions && o.regions.length ? t('store.regionsOf', { r: o.regions.join(', ') }) : t('store.regionUnknown'));
     return rowBtn('soffer' + (o.price.stale ? ' stale' : ''), [
       h('span', { class: 'srow-l' }, h('span', { class: 'sline1' }, chip(t(TYPE_KEY[o.type] || 'store.typeKey')), h('b', { class: 'sotitle' }, plati ? o.title : (PROVIDER[o.provider] || o.provider))),
-        bits.length ? h('span', { class: 'sdim' }, bits.join('  В·  ')) : null),
+        bits.length ? h('span', { class: 'sdim' }, bits.join('  ·  ')) : null),
       h('span', { class: 'srow-r' }, priceLine(o.price), h('span', { class: 'sdim' }, plati ? t('store.openPlati') : t('store.openStore')), age(o.price)),
     ], () => openExternal(o.url));
   }
@@ -110,7 +110,7 @@ export function mountStorePage(root) {
       h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' + (regOpen ? ' open' : '') }, ico('chevron')))], () => { regOpen = !regOpen; build(f); })];
     if (regOpen) regs.forEach((r) => kids.push(h('div', { class: 'srow static sreg' + (r.price.stale ? ' stale' : '') },
       h('span', { class: 'srow-l' }, h('b', null, regionName(r.region))),
-      h('span', { class: 'srow-r' }, h('span', null, moneyText(r.price.money)), r.price.rub != null && r.price.money.currency !== 'RUB' ? h('span', { class: 'sdim' }, 'в‰€В ' + moneyText({ minor: r.price.rub, currency: 'RUB' })) : null))));
+      h('span', { class: 'srow-r' }, h('span', null, moneyText(r.price.money)), r.price.rub != null && r.price.money.currency !== 'RUB' ? h('span', { class: 'sdim' }, '≈ ' + moneyText({ minor: r.price.rub, currency: 'RUB' })) : null))));
     return section(null, ...kids);
   }
 
