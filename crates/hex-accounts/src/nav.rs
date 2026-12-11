@@ -108,7 +108,11 @@ pub fn login_url(store: Source) -> Option<String> {
 pub fn login_url_n(store: Source, state: &str) -> Option<String> {
     Some(match store {
         Source::Steam => "https://store.steampowered.com/login/".into(),
-        Source::Epic => "https://www.epicgames.com/id/login?responseType=code".into(),
+        // Same as Legendary: after sign-in Epic shows /id/api/redirect with JSON {authorizationCode}; CODE_PAGE_SCRIPT takes it.
+        Source::Epic => format!(
+            "https://www.epicgames.com/id/login?redirectUrl={}",
+            urlencode(&format!("https://www.epicgames.com/id/api/redirect?clientId={}&responseType=code", crate::epic::CLIENT_ID))
+        ),
         Source::Gog => format!(
             "https://auth.gog.com/auth?client_id={}&redirect_uri={}&response_type=code&layout=galaxy{}",
             crate::gog::CLIENT_ID,
