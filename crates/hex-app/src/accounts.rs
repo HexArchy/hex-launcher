@@ -410,7 +410,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
             let _ = crate::commands::emit_library_changed(app);
         }
         Ok(_) | Err(AccError::Cancelled) => {}
-        Err(e) => eprintln!("[hex] account sync {} failed: {}", s.as_str(), e.code()),
+        Err(e) => crate::diag::step(&format!("account sync {} failed: {} ({e})", s.as_str(), e.code())),
     }
     Ok(emit_card(app, s))
 }

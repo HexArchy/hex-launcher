@@ -39,9 +39,10 @@ pub fn parse_owned(json: &str) -> Result<(Vec<(String, String)>, Option<String>)
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| changed())?;
     if v.get("errors").and_then(|e| e.as_array()).is_some_and(|e| !e.is_empty()) && v.pointer("/data/me/ownedGameProducts").is_none() {
         let msg = v.pointer("/errors/0/message").and_then(|m| m.as_str()).unwrap_or("");
-        return Err(if msg.contains("PersistedQueryNotFound") { changed() } else { AccError::Parse(format!("{CHANGED_MESSAGE}: graphql error")) });
+        let msg: String = msg.chars().take(300).collect();
+        return Err(if msg.contains("PersistedQueryNotFound") { AccError::Parse(format!("{CHANGED_MESSAGE}: {msg}")) } else { AccError::Parse(format!("{CHANGED_MESSAGE}: graphql error: {msg}")) });
     }
-    let owned = v.pointer("/data/me/ownedGameProducts").ok_or_else(changed)?;
+    let owned = v.pointer("/data/me/ownedGameProducts").ok_or_else(|| AccError::Parse(format!("{CHANGED_MESSAGE}: unexpected answer: {}", json.chars().take(300).collect::<String>())))?;
     let items = owned.get("items").and_then(|i| i.as_array()).ok_or_else(changed)?;
     let out = items
         .iter()
@@ -72,7 +73,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Owned> {
         match r.status {
             200 => {}
             401 | 403 => return Err(AccError::NeedsSession),
-            400 | 404 => return Err(AccError::Parse(CHANGED_MESSAGE.into())),
+            400 | 404 => return Err(AccError::Parse(format!("{CHANGED_MESSAGE}: http {}: {}", r.status, r.body.chars().take(300).collect::<String>()))),
             s => return Err(AccError::Network(format!("ea http {s}"))),
         }
         let (mut page, next) = parse_owned(&r.body)?;
@@ -142,7 +143,7 @@ mod tests {
         assert!(matches!(fetch_owned(&MockHttp::default(), &old), Err(AccError::NeedsSession)));
         let h2 = MockHttp::default();
         h2.on(GATEWAY, 400, "");
-        assert!(matches!(fetch_owned(&h2, &credential_from_token("t")), Err(AccError::Parse(m)) if m == CHANGED_MESSAGE));
+        assert!(matches!(fetch_owned(&h2, &credential_from_token("t")), Err(AccError::Parse(m)) if m.starts_with(CHANGED_MESSAGE)));
     }
 
     #[test]
