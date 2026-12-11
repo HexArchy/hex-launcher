@@ -47,6 +47,7 @@
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
       "nsis": {
         "installMode": "currentUser",
+        "startMenuFolder": "Hex Launcher",
         "languages": ["English", "Russian"],
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",

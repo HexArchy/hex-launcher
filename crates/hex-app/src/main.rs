@@ -3,6 +3,7 @@
 
 mod accounts;
 mod commands;
+mod diag;
 mod images;
 mod prepare;
 mod setup;
@@ -13,6 +14,7 @@ use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
 
 fn main() {
+    diag::init();
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
@@ -23,6 +25,7 @@ fn main() {
         }))
         .register_uri_scheme_protocol("heximg", images::handle)
         .setup(|app| {
+            diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {
                 Ok(s) => s,
                 Err(e) => {
@@ -30,6 +33,7 @@ fn main() {
                     std::process::exit(1);
                 }
             };
+            diag::step("data open");
             setup::heal_autostart();
             app.manage(state);
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the data root.
@@ -39,6 +43,7 @@ fn main() {
             if let Ok(route) = std::env::var("HEX_ROUTE") {
                 cfg.url = tauri::WebviewUrl::App(format!("index.html#{route}").into());
             }
+            diag::step("creating window (WebView2)");
             let win = WebviewWindowBuilder::from_config(app.handle(), &cfg)?.data_directory(root.join(if std::env::var_os("HEX_ROUTE").is_some() || std::env::var_os("HEX_WINDOW").is_some() { "webview-dev" } else { "webview" })).build()?;
             let fixed = std::env::var("HEX_WINDOW").ok().and_then(|v| {
                 let (w, h) = v.split_once('x')?;
@@ -56,6 +61,7 @@ fn main() {
                 }
             }
             let _ = win.show();
+            diag::window_shown();
             state::start_art_pass(app.handle());
             accounts::start_background_sync(app.handle());
             #[cfg(debug_assertions)]
@@ -96,9 +102,11 @@ fn main() {
             accounts::open_store_download,
             accounts::install_game,
             commands::get_data_notices,
+            diag::ui_log,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
+        diag::step(&format!("tauri error: {e}"));
         setup::fatal_error(&e.to_string(), &hex_store::Paths::default_root());
         std::process::exit(1);
     }

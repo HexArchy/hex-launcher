@@ -67,10 +67,13 @@ async function boot() {
   if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch (a design-time route skips it)
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
+  if (window.__hexReady) window.__hexReady();
 }
 
 boot().catch((e) => {
   console.error(e);
+  window.__hexIsReady = true;
+  try { window.__TAURI__ && window.__TAURI__.core.invoke('ui_log', { kind: 'error', message: 'boot: ' + (e && e.stack || e) }); } catch (_) { /* no backend */ }
   const f = $('fatal');
   f.hidden = false;
   f.textContent = t('fatal') + '\n' + (e && e.stack || e);
