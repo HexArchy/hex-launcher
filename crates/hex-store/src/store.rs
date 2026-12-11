@@ -19,6 +19,18 @@ pub struct CoverCheck {
     pub header: Option<PathBuf>,
     /// Per cover path: whether it is Steam's generated stand-in (header pasted on a smeared canvas).
     pub stand_in: HashMap<PathBuf, bool>,
+    /// mtime and length of every file the verdict rests on (covers and header) when it was made; a change invalidates it.
+    pub stamps: HashMap<PathBuf, Option<FileStamp>>,
+    /// Library revision the check ran for; a missing header is looked for again once per revision.
+    pub rev: u64,
+}
+
+/// Modification time and length of a file (None: it is not there).
+pub type FileStamp = (std::time::SystemTime, u64);
+
+fn file_stamp(p: &Path) -> Option<FileStamp> {
+    let m = std::fs::metadata(p).ok()?;
+    Some((m.modified().ok()?, m.len()))
 }
 
 /// One unit of background work: the game's `librarycache` cover (the key) and every cover of its layers.
@@ -26,6 +38,8 @@ pub struct CoverCheck {
 pub struct CoverJob {
     pub key: PathBuf,
     pub covers: Vec<PathBuf>,
+    /// Library revision when the job was made.
+    pub rev: u64,
 }
 
 fn is_librarycache(p: &Path) -> bool {
@@ -36,12 +50,17 @@ fn is_librarycache(p: &Path) -> bool {
 pub fn run_cover_job(job: &CoverJob) -> CoverCheck {
     let header = crate::images::steam_header_beside(&job.key);
     let mut stand_in = HashMap::new();
+    let mut stamps = HashMap::new();
     if let Some(h) = header.as_deref() {
+        // stamps first: a file that changes while it is decoded shows up as changed on the next look
+        for p in job.covers.iter().map(PathBuf::as_path).chain(std::iter::once(h)) {
+            stamps.insert(p.to_path_buf(), file_stamp(p));
+        }
         for c in &job.covers {
             stand_in.insert(c.clone(), crate::images::is_steam_placeholder_cover_with(c, Some(h)));
         }
     }
-    CoverCheck { header, stand_in }
+    CoverCheck { header, stand_in, stamps, rev: job.rev }
 }
 
 /// Checks everything pending (disk work outside the lock); true when something was filled in and the library should be re-sent.
@@ -258,9 +277,16 @@ impl Store {
             let layers: Vec<&ScannedGame> = [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten().collect();
             let covers: Vec<PathBuf> = layers.iter().filter_map(|l| l.cover.clone()).collect();
             let Some(key) = covers.iter().find(|c| is_librarycache(c)).cloned() else { continue };
-            let done = self.cover_checks.get(&key).is_some_and(|c| c.header.is_none() || covers.iter().all(|p| c.stand_in.contains_key(p)));
+            let done = self.cover_checks.get(&key).is_some_and(|c| match &c.header {
+                // no header found: look again after the next library change, not before
+                None => c.rev == self.rev,
+                Some(h) => {
+                    covers.iter().all(|p| c.stand_in.contains_key(p))
+                        && covers.iter().chain(std::iter::once(h)).all(|p| c.stamps.get(p) == Some(&file_stamp(p)))
+                }
+            });
             if !done && !jobs.iter().any(|j| j.key == key && j.covers == covers) {
-                jobs.push(CoverJob { key, covers });
+                jobs.push(CoverJob { key, covers, rev: self.rev });
             }
         }
         jobs
@@ -272,9 +298,12 @@ impl Store {
         for (k, c) in done {
             let hit = c.stand_in.values().any(|v| *v);
             let e = self.cover_checks.entry(k).or_default();
+            // a verdict that was a stand-in and is not any more changes the library as well
+            changed |= hit || e.stand_in.values().any(|v| *v);
             e.header = c.header;
             e.stand_in.extend(c.stand_in);
-            changed |= hit;
+            e.stamps = c.stamps;
+            e.rev = c.rev;
         }
         changed
     }
@@ -659,10 +688,44 @@ mod tests {
         let jobs = st.pending_cover_jobs();
         assert_eq!(jobs.len(), 1);
         let header = PathBuf::from("C:\\steam\\appcache\\librarycache\\1\\header.jpg");
-        let chk = CoverCheck { header: Some(header.clone()), stand_in: HashMap::from([(lc.clone(), true)]) };
+        let chk = CoverCheck { header: Some(header.clone()), stand_in: HashMap::from([(lc.clone(), true)]), stamps: HashMap::from([(lc.clone(), None), (header.clone(), None)]), ..Default::default() };
         assert!(st.apply_cover_checks(vec![(jobs[0].key.clone(), chk)]));
         assert!(st.pending_cover_jobs().is_empty());
         assert_eq!(st.game("steam:1").unwrap().cover, Some(header));
+    }
+
+    #[test]
+    fn cover_verdicts_are_rechecked_when_files_change_or_header_was_missing() {
+        let d = tmp("verdict-inval");
+        let dir = d.join("steam").join("appcache").join("librarycache").join("1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let lc = dir.join("library_600x900.jpg");
+        let header = dir.join("header.jpg");
+        std::fs::write(&lc, b"a").unwrap();
+        let mut st = Store::open(Paths::new(&d.join("data"))).unwrap();
+        let mut a = ScannedGame::new(Source::Steam, "1", "A", true);
+        a.cover = Some(lc.clone());
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![a.clone()]))]).unwrap();
+        // no header yet: checked once, then left alone until the library changes
+        let jobs = st.pending_cover_jobs();
+        assert_eq!(jobs.len(), 1);
+        st.apply_cover_checks(vec![(jobs[0].key.clone(), run_cover_job(&jobs[0]))]);
+        assert!(st.pending_cover_jobs().is_empty());
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![a]))]).unwrap();
+        assert_eq!(st.pending_cover_jobs().len(), 1, "header None is looked for again after a library change");
+        // header appears: verdict (undecodable files: not a stand-in) is made with stamps, then a changed file invalidates it
+        std::fs::write(&header, b"h").unwrap();
+        let jobs = st.pending_cover_jobs();
+        st.apply_cover_checks(vec![(jobs[0].key.clone(), run_cover_job(&jobs[0]))]);
+        assert!(st.pending_cover_jobs().is_empty());
+        std::fs::write(&lc, b"changed length").unwrap();
+        assert_eq!(st.pending_cover_jobs().len(), 1, "a changed cover file invalidates its verdict");
+        let jobs = st.pending_cover_jobs();
+        st.apply_cover_checks(vec![(jobs[0].key.clone(), run_cover_job(&jobs[0]))]);
+        assert!(st.pending_cover_jobs().is_empty());
+        std::fs::write(&header, b"header changed").unwrap();
+        assert_eq!(st.pending_cover_jobs().len(), 1, "a changed header invalidates it too");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -131,7 +131,14 @@ pub fn header_match(cover: &image::DynamicImage, header: &image::DynamicImage) -
     }
     let c = cover.resize_exact(W, ch, FilterType::Triangle).to_rgb8();
     let h = header.resize_exact(W, hh, FilterType::Triangle).to_rgb8();
-    let mut best = 255f32;
+    // a header with (almost) no picture in it matches any dark or flat cover by mean difference alone
+    let lum = |p: &image::Rgb<u8>| (p.0[0] as f32 + p.0[1] as f32 + p.0[2] as f32) / 3.0;
+    let mean = h.pixels().map(lum).sum::<f32>() / (W * hh) as f32;
+    let var = h.pixels().map(|p| (lum(p) - mean).powi(2)).sum::<f32>() / (W * hh) as f32;
+    if var.sqrt() < MIN_HEADER_STD {
+        return 255.0;
+    }
+    let (mut best, mut best_off) = (255f32, 0u32);
     for off in 0..=(ch - hh) {
         let mut sum = 0u64;
         for y in 0..hh {
@@ -140,7 +147,33 @@ pub fn header_match(cover: &image::DynamicImage, header: &image::DynamicImage) -
                 sum += (0..3).map(|i| (a[i] as i32 - b[i] as i32).unsigned_abs() as u64).sum::<u64>();
             }
         }
-        best = best.min(sum as f32 / (W * hh * 3) as f32);
+        let score = sum as f32 / (W * hh * 3) as f32;
+        if score < best {
+            (best, best_off) = (score, off);
+        }
+    }
+    // Steam smears (blurs) the header's edge rows over the rest of the canvas: below and above the window every column
+    // hardly changes from row to row. Real art has detail all over.
+    let step = |y0: u32, y1: u32| -> f32 {
+        let mut sum = 0u64;
+        for x in 0..W {
+            let (a, b) = (c.get_pixel(x, y0).0, c.get_pixel(x, y1).0);
+            sum += (0..3).map(|i| (a[i] as i32 - b[i] as i32).unsigned_abs() as u64).sum::<u64>();
+        }
+        sum as f32 / (W * 3) as f32
+    };
+    let (mut total, mut n) = (0f32, 0u32);
+    for y in best_off + hh..ch {
+        total += step(y - 1, y);
+        n += 1;
+    }
+    for y in 0..best_off {
+        total += step(y, y + 1);
+        n += 1;
+    }
+    let smear = if n > 0 { total / n as f32 } else { 0.0 };
+    if smear > MAX_SMEAR_STEP {
+        return 255.0;
     }
     best
 }
@@ -201,6 +234,10 @@ pub fn is_steam_placeholder_cover(cover: &Path) -> bool {
 }
 
 const PLACEHOLDER_MAX_SCORE: f32 = 15.0;
+/// Largest mean vertical step (0..255, on the 60 px wide copy) in the smeared rows around the pasted header.
+const MAX_SMEAR_STEP: f32 = 3.0;
+/// A header whose luma deviation (on the 60 px copy) is below this has no picture to match.
+const MIN_HEADER_STD: f32 = 4.0;
 
 #[cfg(test)]
 mod placeholder_tests {
@@ -227,6 +264,29 @@ mod placeholder_tests {
         let h = DynamicImage::ImageRgb8(hd);
         assert!(header_match(&DynamicImage::ImageRgb8(stand_in), &h) < PLACEHOLDER_MAX_SCORE);
         assert!(header_match(&DynamicImage::ImageRgb8(real), &h) > PLACEHOLDER_MAX_SCORE);
+    }
+
+    /// The same stand-in construction as above, for any header.
+    fn stand_in_of(hd: &RgbImage) -> RgbImage {
+        let scaled = image::imageops::resize(hd, 600, 280, FilterType::Triangle);
+        RgbImage::from_fn(600, 900, |x, y| *scaled.get_pixel(x, y.saturating_sub(300).min(279)))
+    }
+
+    #[test]
+    fn dark_real_cover_is_not_a_stand_in_of_a_dark_header() {
+        // dark, low contrast header with some texture
+        let hd = RgbImage::from_fn(460, 215, |x, y| { let v = 8 + ((x / 60 + y / 40) % 3) as u8 * 12; Rgb([v, v, v + 2]) });
+        let h = DynamicImage::ImageRgb8(hd.clone());
+        // the synthetic stand-in of this dark header is still found
+        assert!(header_match(&DynamicImage::ImageRgb8(stand_in_of(&hd)), &h) < PLACEHOLDER_MAX_SCORE);
+        // a dark real cover with detail all over is close in mean difference but is not smeared
+        let real = RgbImage::from_fn(600, 900, |x, y| { let v = 6 + ((x / 40 + y / 25) % 5) as u8 * 6; Rgb([v, v, v]) });
+        let real = DynamicImage::ImageRgb8(real);
+        assert!(header_match(&real, &h) > PLACEHOLDER_MAX_SCORE);
+        // an all black real cover against an all black header: the header has nothing to match
+        let flat = DynamicImage::ImageRgb8(RgbImage::from_pixel(460, 215, Rgb([5, 5, 5])));
+        let black = DynamicImage::ImageRgb8(RgbImage::from_pixel(600, 900, Rgb([4, 4, 4])));
+        assert!(header_match(&black, &flat) > PLACEHOLDER_MAX_SCORE);
     }
 
     #[test]

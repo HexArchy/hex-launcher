@@ -369,13 +369,18 @@ fn read_cache(path: &Path, ttl: i64, allow_stale: bool) -> Option<Value> {
 }
 
 fn write_cache(path: &Path, body: &Value) {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     let wrapped = serde_json::json!({ "fetchedAt": now(), "body": body });
-    let tmp = path.with_extension("tmp");
+    // a name of its own: two writers of the same entry never share (and corrupt) one temp file
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("{}-{seq}.tmp", std::process::id()));
     if std::fs::write(&tmp, wrapped.to_string()).is_ok() {
-        let _ = std::fs::rename(&tmp, path);
+        if std::fs::rename(&tmp, path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
     }
 }
 
@@ -383,7 +388,23 @@ fn safe_lang(l: &str) -> &'static str {
     if l == "english" { "english" } else { "russian" }
 }
 
+/// Fetches in flight, by cache file: a second caller for the same file waits for the first and then reads its result.
+fn in_flight(path: &Path) -> std::sync::Arc<std::sync::Mutex<()>> {
+    type Map = std::collections::HashMap<PathBuf, std::sync::Arc<std::sync::Mutex<()>>>;
+    static MAP: std::sync::Mutex<Option<Map>> = std::sync::Mutex::new(None);
+    let mut g = MAP.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(Map::new);
+    m.retain(|_, v| std::sync::Arc::strong_count(v) > 1); // entries nobody holds any more
+    m.entry(path.to_path_buf()).or_default().clone()
+}
+
 fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, String> {
+    if let Some(v) = read_cache(&path, ttl, false) {
+        return Ok(v);
+    }
+    let slot = in_flight(&path);
+    let _turn = slot.lock().unwrap_or_else(|e| e.into_inner());
+    // the caller that held the slot before us may have filled the cache
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
     }

@@ -25,6 +25,14 @@ pub fn emit_library_changed(app: &AppHandle) -> CmdResult<()> {
 
 static COVER_CHECK_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Resets [`COVER_CHECK_RUNNING`] when dropped, also while unwinding from a panic in the worker.
+struct CoverCheckGuard;
+impl Drop for CoverCheckGuard {
+    fn drop(&mut self) {
+        COVER_CHECK_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// Steam stand-in cover verdicts are computed here, off the store lock and the UI thread; until a verdict is in, a cover
 /// counts as real. Sends the library again when a verdict changed what is shown.
 pub fn spawn_cover_checks(app: &AppHandle) {
@@ -35,8 +43,18 @@ pub fn spawn_cover_checks(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        let changed = hex_store::run_pending_cover_checks(&store);
-        COVER_CHECK_RUNNING.store(false, Ordering::SeqCst);
+        let mut changed = false;
+        loop {
+            {
+                let _guard = CoverCheckGuard;
+                changed |= std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hex_store::run_pending_cover_checks(&store))).unwrap_or(false);
+            }
+            // lost wake-up: a caller may have seen the flag set and returned after our last look at the jobs
+            let more = store.lock().map(|s| !s.pending_cover_jobs().is_empty()).unwrap_or(false);
+            if !more || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
+                break;
+            }
+        }
         if changed {
             let payload = store.lock().ok().map(|s| s.library());
             if let Some(p) = payload {
@@ -388,12 +406,14 @@ pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>
 /// "Quit game": `force == false` asks the game's windows to close (WM_CLOSE); `force == true` ends the game's own
 /// processes (only those inside its install folder; never launchers or anti-cheat). Returns how many were reached.
 #[tauri::command]
-pub fn quit_game(state: State<'_, AppState>, id: String, force: bool) -> CmdResult<usize> {
-    Ok(state.launch.quit_game(&id, force))
+pub async fn quit_game(state: State<'_, AppState>, id: String, force: bool) -> CmdResult<usize> {
+    let launch = state.launch.clone();
+    tauri::async_runtime::spawn_blocking(move || launch.quit_game(&id, force)).await.map_err(err)
 }
 
 /// How many processes `quit_game` would reach right now (0: the game's processes are gone).
 #[tauri::command]
-pub fn game_process_count(state: State<'_, AppState>, id: String) -> usize {
-    state.launch.game_pids(&id).len()
+pub async fn game_process_count(state: State<'_, AppState>, id: String) -> CmdResult<usize> {
+    let launch = state.launch.clone();
+    tauri::async_runtime::spawn_blocking(move || launch.game_pids(&id).len()).await.map_err(err)
 }

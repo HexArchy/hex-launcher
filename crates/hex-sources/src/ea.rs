@@ -293,11 +293,11 @@ impl LibrarySource for EaSource {
         // account, while the installed copy's content id resolves. So an installed game is launched by its
         // content id, and the offer id is only the fallback.
         let found = self.find_all().into_iter().find(|f| f.game.id() == game.id);
-        if let Some(c) = found.as_ref().and_then(|f| f.content_id.as_deref()) {
+        if let Some(c) = found.as_ref().and_then(|f| f.content_id.as_deref()).filter(|c| safe_uri_id(c)) {
             return Ok(launch_uri(c));
         }
         let id = game.native_id();
-        if id.starts_with("Origin.OFR.") {
+        if id.starts_with("Origin.OFR.") && safe_uri_id(id) {
             return Ok(launch_uri(id));
         }
         // No id the EA app knows: start the game's own launcher through its installer manifest.
@@ -324,6 +324,11 @@ impl LibrarySource for EaSource {
             None => Err(SourceError::NotInstalled),
         }
     }
+}
+
+/// Ids that go into an `origin2://` URL come from files and logs: only plain id characters are let through.
+fn safe_uri_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
 fn launch_uri(id: &str) -> LaunchCmd {
@@ -427,6 +432,35 @@ mod content_id_launch {
         let found = s.find_all().into_iter().find(|f| f.game.title == "Hex Test Game").expect("scanned");
         let g = Game::merge(found.game.clone(), &UserState::default());
         assert_eq!(s.launch_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/launch/?offerIds=194908&autoDownload=1"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unsafe_content_id_never_reaches_the_uri() {
+        assert!(safe_uri_id("194908") && safe_uri_id("Origin.OFR.50.0002694") && safe_uri_id("a_b-c.1"));
+        for bad in ["", "1&autoDownload=0", "1/..", "a b", "1?x=y", "1#", "а1"] {
+            assert!(!safe_uri_id(bad), "{bad}");
+        }
+        let root = std::env::temp_dir().join(format!("hex-test-ea-badcid-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pd = root.join("pd");
+        let games = root.join("games");
+        let inst = games.join("Hex Evil Game").join("__Installer");
+        std::fs::create_dir_all(pd.join("EA Desktop")).unwrap();
+        std::fs::create_dir_all(&inst).unwrap();
+        std::fs::write(pd.join("EA Desktop").join("machine.ini"), format!("machine.downloadinplacedir={}\n", games.display())).unwrap();
+        std::fs::write(
+            inst.join("installerdata.xml"),
+            "<DiPManifest><contentIDs><contentID>1&amp;evil=1</contentID></contentIDs><gameTitles><gameTitle locale=\"en_US\">Hex Evil Game</gameTitle></gameTitles></DiPManifest>",
+        )
+        .unwrap();
+        let s = EaSource::with_program_data(&pd);
+        let found = s.find_all().into_iter().find(|f| f.game.title == "Hex Evil Game").expect("scanned");
+        let g = Game::merge(found.game.clone(), &UserState::default());
+        match s.launch_cmd(&g) {
+            Ok(LaunchCmd::Uri { uri }) => panic!("a URI was built from an unsafe content id: {uri}"),
+            _ => {}
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 }
