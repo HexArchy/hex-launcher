@@ -11,6 +11,12 @@ use std::time::{Duration, Instant};
 static SHOWN: AtomicBool = AtomicBool::new(false);
 static UI_READY: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
+static THIRD_PARTY_AV: Mutex<String> = Mutex::new(String::new());
+
+/// Antivirus products other than Microsoft Defender, as found by [`environment_report`] (empty if none or not run).
+pub fn third_party_antivirus() -> String {
+    THIRD_PARTY_AV.lock().map(|s| s.clone()).unwrap_or_default()
+}
 
 /// A long, expected wait (the WebView2 download): the watchdog does not count it.
 pub fn set_busy(on: bool) {
@@ -103,8 +109,10 @@ fn run_hidden(exe: &str, args: &[&str]) -> String {
 pub fn environment_report() -> String {
     let mut out = Vec::new();
     let user = run_hidden("whoami.exe", &["/user", "/fo", "csv", "/nh"]);
-    let builtin_admin = user.trim().trim_matches('"').ends_with("-500\"") || user.contains("-500\"");
-    out.push(format!("user: {} (built-in Administrator: {builtin_admin})", user.trim()));
+    let sid = user.trim().rsplit(',').next().unwrap_or("").trim_matches('"').to_string();
+    let builtin_admin = sid.ends_with("-500");
+    let name = std::env::var("USERNAME").unwrap_or_default();
+    out.push(format!("user: {name} {sid} (built-in Administrator: {builtin_admin})"));
     let groups = run_hidden("whoami.exe", &["/groups", "/fo", "csv", "/nh"]);
     let level = groups.lines().filter_map(|l| l.split(',').map(|c| c.trim_matches('"')).find(|c| c.starts_with("S-1-16-"))).next().map(|s| match s { "S-1-16-8192" => "medium".to_string(), "S-1-16-12288" => "HIGH (elevated)".to_string(), "S-1-16-16384" => "SYSTEM".to_string(), o => o.to_string() }).unwrap_or_default();
     out.push(format!("integrity: {level}"));
@@ -126,6 +134,16 @@ pub fn environment_report() -> String {
         &["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct).displayName -join ', '"],
     );
     out.push(format!("antivirus: {}", av.trim()));
+    let third: Vec<&str> = av.trim().split(", ").filter(|n| !n.is_empty() && !n.contains("Defender")).collect();
+    let mut dedup: Vec<&str> = Vec::new();
+    for n in third {
+        if !dedup.contains(&n) {
+            dedup.push(n);
+        }
+    }
+    if let Ok(mut a) = THIRD_PARTY_AV.lock() {
+        *a = dedup.join(", ");
+    }
     out.push(format!("exe: {:?}", std::env::current_exe().ok()));
     let s = out.join("\n");
     for l in &out {

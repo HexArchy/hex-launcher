@@ -130,7 +130,8 @@ fn main() {
                 // Last resort: Microsoft's Fixed Version runtime (downloaded once, on request, with a progress window).
                 let dir = match webview_rt::fixed_dir() {
                     Some(d) => Some(d),
-                    None if setup::ask_webview_download(&last_err) => {
+                    // with a third-party antivirus the downloaded copy is blocked the same way (seen with Kaspersky): skip it
+                    None if diag::third_party_antivirus().is_empty() && setup::ask_webview_download(&last_err) => {
                         diag::set_busy(true);
                         let r = webview_rt::install_with_progress();
                         diag::set_busy(false);
@@ -159,6 +160,7 @@ fn main() {
                 }
             }
             let Some((win, way)) = built else {
+                diag::set_busy(true); // the explanation may stay open: no "start hangs" box on top of it
                 setup::webview_error(&last_err);
                 std::process::exit(1);
             };
