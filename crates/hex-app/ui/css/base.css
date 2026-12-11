@@ -70,7 +70,7 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* caption on a cover that carries no readable title (lone glyph on a flat colour) */
-.cap { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(40 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); text-align: center; font-size: calc(22 * var(--u)); font-weight: 600; line-height: 1.12;
+.cap { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(40 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); text-align: center; font-size: calc(22 * var(--u)); font-weight: 600; line-height: 1.25;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .62)); pointer-events: none;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lface .cap { font-size: calc(26 * var(--u)); border-radius: 0 0 calc(24 * var(--u)) calc(24 * var(--u)); }

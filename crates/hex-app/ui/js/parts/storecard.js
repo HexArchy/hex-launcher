@@ -1,4 +1,4 @@
-// Square store tile: art (wide Steam capsules are shown whole over their own blurred copy), title, price line, owned mark.
+// Wide store tile (Steam banner shape): art (other shapes are shown whole over their own blurred copy), title, price line, owned mark.
 import { h, ico } from '../dom.js';
 import { imgUrl } from '../ipc.js';
 import { t } from '../i18n.js';
@@ -15,7 +15,8 @@ export function fillStoreFace(face, src, title, { fit = true } = {}) {
   const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy' });
   img.addEventListener('error', () => { face.querySelectorAll('img').forEach((i) => i.remove()); face.classList.remove('fit'); face.prepend(placeholder(title)); }, { once: true });
   img.addEventListener('load', () => {
-    if (fit && img.naturalWidth / Math.max(1, img.naturalHeight) > 1.15) {
+    const ar = img.naturalWidth / Math.max(1, img.naturalHeight);
+    if (fit && (ar < 1.7 || ar > 2.8)) {   // not banner-shaped: show it whole over its own blurred copy
       face.classList.add('fit');
       const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
       bg.src = url;
@@ -28,7 +29,7 @@ export function fillStoreFace(face, src, title, { fit = true } = {}) {
   return face;
 }
 
-/** Square art with the focus ring and the owned mark; the wrapper scales on focus, the face clips the art. */
+/** Banner-shaped art with the focus ring and the owned mark; the wrapper scales on focus, the face clips the art. */
 export function storeArt(src, title, { ring = true, owned = false } = {}) {
   const face = fillStoreFace(h('span', { class: 'sface' }), src, title);
   return h('span', { class: 'sfwrap' }, face, ring ? h('span', { class: 'sring' }) : null,

@@ -5,7 +5,7 @@ import { t } from '../i18n.js';
 import { launcherMark } from '../parts/launchermark.js';
 
 export const COLS = 8;
-export const STORE_COLS = 6;   // store tiles (wider cells than the library covers)
+export const STORE_COLS = 4;   // store tiles: wide Steam-banner cells
 
 export function cellFor(game, { showSource = false } = {}) {
   const face = h('span', { class: 'lface' });
