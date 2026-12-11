@@ -1,0 +1,436 @@
+//! Steam: appdetails prices (batched), storesearch, featured specials, names (GetItems), public wishlist import.
+
+use super::{Ctx, PriceProvider, Query};
+use crate::cache::{hash_key, Cached, TTL_META, TTL_PRICE};
+use crate::money::Money;
+use crate::net::enc;
+use crate::offers::{expected_currency, make_price, steam_cc};
+use crate::types::{Offer, OfferKind, Price, Provider};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+
+pub struct SteamProvider;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Raw {
+    pub currency: String,
+    pub initial: i64,
+    pub fin: i64,
+    pub discount: u32,
+}
+
+/// What the cache holds for one (appid, cc): `price == None` = Steam shows no price (free to play, unreleased, not sold there).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PriceEntry {
+    pub price: Option<Raw>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub id: u32,
+    pub name: String,
+    pub price: Option<Raw>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Special {
+    pub id: u32,
+    pub name: String,
+    pub raw: Raw,
+    pub ends_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Meta {
+    pub name: String,
+    pub description: Option<String>,
+}
+
+pub fn store_url(appid: u32) -> String {
+    format!("https://store.steampowered.com/app/{appid}/")
+}
+pub fn header_image(appid: u32) -> String {
+    format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appid}/header.jpg")
+}
+pub fn hero_image(appid: u32) -> String {
+    format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appid}/library_hero.jpg")
+}
+
+fn num(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+}
+
+fn raw_from(v: &Value, fin_key: &str) -> Option<Raw> {
+    let currency = v.get("currency")?.as_str()?.to_ascii_uppercase();
+    let fin = num(v.get(fin_key)?)?;
+    let initial = v.get("initial").or_else(|| v.get("original_price")).and_then(num).unwrap_or(fin);
+    let discount = v.get("discount_percent").and_then(num).map(|d| d.clamp(0, 100) as u32).unwrap_or_else(|| {
+        if initial > fin && initial > 0 {
+            (100 - fin * 100 / initial) as u32
+        } else {
+            0
+        }
+    });
+    Some(Raw { currency, initial, fin, discount })
+}
+
+/// `{ "<appid>": {success, data: {price_overview:{..}} | []} }` -> price (or `None` for no price) per appid. Entries with
+/// `success:false` are left out (nothing is known about them).
+pub fn parse_appdetails(bytes: &[u8]) -> Option<BTreeMap<u32, Option<Raw>>> {
+    let v: Value = serde_json::from_slice(bytes).ok()?;
+    let obj = v.as_object()?;
+    let mut out = BTreeMap::new();
+    for (k, e) in obj {
+        let Ok(id) = k.parse::<u32>() else { continue };
+        if e.get("success").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        let raw = e.get("data").and_then(|d| d.get("price_overview")).and_then(|p| raw_from(p, "final"));
+        out.insert(id, raw);
+    }
+    Some(out)
+}
+
+pub fn parse_storesearch(bytes: &[u8]) -> Vec<SearchHit> {
+    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
+    v.get("items")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter(|i| i.get("type").and_then(Value::as_str) == Some("app"))
+                .filter_map(|i| {
+                    Some(SearchHit {
+                        id: u32::try_from(num(i.get("id")?)?).ok()?,
+                        name: i.get("name")?.as_str()?.to_string(),
+                        price: i.get("price").and_then(|p| raw_from(p, "final")),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn parse_specials(bytes: &[u8]) -> Vec<Special> {
+    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
+    v.pointer("/specials/items")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter(|i| i.get("discounted").and_then(Value::as_bool) == Some(true))
+                .filter_map(|i| {
+                    Some(Special {
+                        id: u32::try_from(num(i.get("id")?)?).ok()?,
+                        name: i.get("name")?.as_str()?.to_string(),
+                        raw: raw_from(i, "final_price")?,
+                        ends_at: i.get("discount_expiration").and_then(num).filter(|&t| t > 0),
+                    })
+                })
+                .filter(|s| s.raw.discount > 0)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn parse_getitems(bytes: &[u8]) -> Vec<(u32, Meta)> {
+    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
+    v.pointer("/response/store_items")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|i| {
+                    let id = u32::try_from(num(i.get("appid").or_else(|| i.get("id"))?)?).ok()?;
+                    let name = i.get("name")?.as_str()?.to_string();
+                    let description = i
+                        .pointer("/basic_info/short_description")
+                        .and_then(Value::as_str)
+                        .map(|s| s.replace("\r\n", "\n").trim().to_string())
+                        .filter(|s| !s.is_empty());
+                    Some((id, Meta { name, description }))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Wishlist appids; empty for a private or empty profile (`{"response":{}}`).
+pub fn parse_wishlist(bytes: &[u8]) -> Option<Vec<u32>> {
+    let v: Value = serde_json::from_slice(bytes).ok()?;
+    let r = v.get("response")?;
+    Some(
+        r.get("items")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|i| u32::try_from(num(i.get("appid")?)?).ok()).collect())
+            .unwrap_or_default(),
+    )
+}
+
+pub fn to_price(raw: &Raw, ctx: &Ctx, fetched_at: i64, stale: bool) -> Price {
+    let initial = (raw.discount > 0).then(|| Money::new(raw.initial, &raw.currency));
+    make_price(Money::new(raw.fin, &raw.currency), initial, raw.discount, ctx.rates, fetched_at, stale)
+}
+
+/// Prices for many appids in one region. Cached 6 h per (cc, appid); with `network` the missing / stale ones are fetched in
+/// batches of <= 100 ids. A failed refresh returns the old value (stale).
+pub fn prices(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashMap<u32, Cached<PriceEntry>> {
+    let cc = steam_cc(region);
+    let mut out: HashMap<u32, Cached<PriceEntry>> = HashMap::new();
+    let mut need: Vec<u32> = Vec::new();
+    for &id in appids {
+        let c: Cached<PriceEntry> = ctx.cache.get(&format!("steam-price/{cc}/{id}"), TTL_PRICE, ctx.now);
+        if c.value.is_none() || c.stale {
+            need.push(id);
+        }
+        out.insert(id, c);
+    }
+    if network {
+        need.sort_unstable();
+        need.dedup();
+        for chunk in need.chunks(100) {
+            let ids = chunk.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+            let url = format!("https://store.steampowered.com/api/appdetails?appids={ids}&cc={cc}&filters=price_overview");
+            let Some(map) = ctx.http.get(&url).ok().and_then(|b| parse_appdetails(&b)) else { continue };
+            for (id, raw) in map {
+                let e = PriceEntry { price: raw };
+                ctx.cache.put(&format!("steam-price/{cc}/{id}"), &e, ctx.now);
+                if out.contains_key(&id) {
+                    out.insert(id, Cached { value: Some(e), fetched_at: ctx.now, stale: false });
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn price_of(ctx: &Ctx, appid: u32, region: &str, network: bool) -> Cached<PriceEntry> {
+    prices(ctx, &[appid], region, network).remove(&appid).unwrap_or_else(Cached::none)
+}
+
+/// The Steam offer (official). `buyable` only when the answer's currency is the region's own.
+pub fn offer(ctx: &Ctx, appid: u32, title: &str, region: &str, c: &Cached<PriceEntry>) -> Option<Offer> {
+    let raw = c.value.as_ref()?.price.as_ref()?;
+    let buyable = expected_currency(region).is_some_and(|e| e == raw.currency);
+    Some(Offer {
+        provider: Provider::Steam,
+        kind: OfferKind::Official,
+        title: title.to_string(),
+        url: store_url(appid),
+        price: to_price(raw, ctx, c.fetched_at, c.stale),
+        buyable,
+        regions: if buyable { vec![region.to_ascii_uppercase()] } else { vec![] },
+        seller: None,
+    })
+}
+
+impl PriceProvider for SteamProvider {
+    fn id(&self) -> &'static str {
+        "steam"
+    }
+    fn quote(&self, ctx: &Ctx, q: &Query, region: &str) -> Vec<Offer> {
+        let Some(id) = q.steam_app_id else { return vec![] };
+        let c = price_of(ctx, id, region, true);
+        offer(ctx, id, &q.title, region, &c).into_iter().collect()
+    }
+}
+
+/// Steam store search in the region (`type == app` only). Cached 6 h by (cc, term).
+pub fn search(ctx: &Ctx, term: &str, region: &str, network: bool) -> Cached<Vec<SearchHit>> {
+    let cc = steam_cc(region);
+    let key = format!("search/{}", hash_key(&format!("{cc}|{}", term.trim().to_lowercase())));
+    let c: Cached<Vec<SearchHit>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
+    if !network || (c.value.is_some() && !c.stale) {
+        return c;
+    }
+    let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l=russian&cc={cc}", enc(term.trim()));
+    match ctx.http.get(&url) {
+        Ok(b) if serde_json::from_slice::<Value>(&b).is_ok() => {
+            let hits = parse_storesearch(&b);
+            ctx.cache.put(&key, &hits, ctx.now);
+            ctx.cache.prune("search", 200);
+            Cached { value: Some(hits), fetched_at: ctx.now, stale: false }
+        }
+        _ => c,
+    }
+}
+
+/// Steam specials for the region (a curated ~10 items). Cached 6 h.
+pub fn specials(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<Special>> {
+    let cc = steam_cc(region);
+    let key = format!("specials-{cc}");
+    let c: Cached<Vec<Special>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
+    if !network || (c.value.is_some() && !c.stale) {
+        return c;
+    }
+    let url = format!("https://store.steampowered.com/api/featuredcategories?cc={cc}&l=russian");
+    match ctx.http.get(&url) {
+        Ok(b) if serde_json::from_slice::<Value>(&b).is_ok() => {
+            let s = parse_specials(&b);
+            ctx.cache.put(&key, &s, ctx.now);
+            Cached { value: Some(s), fetched_at: ctx.now, stale: false }
+        }
+        _ => c,
+    }
+}
+
+/// Names (and short descriptions) by appid, cached 30 days. Misses are fetched in one `GetItems` call per 100 ids.
+pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashMap<u32, Meta> {
+    let mut out = HashMap::new();
+    let mut need = Vec::new();
+    for &id in appids {
+        let c: Cached<Meta> = ctx.cache.get(&format!("steam-meta/{id}"), TTL_META, ctx.now);
+        match c.value {
+            Some(m) => {
+                out.insert(id, m);
+            }
+            None => need.push(id),
+        }
+    }
+    if network {
+        need.sort_unstable();
+        need.dedup();
+        for chunk in need.chunks(100) {
+            let ids = chunk.iter().map(|i| format!("{{\"appid\":{i}}}")).collect::<Vec<_>>().join(",");
+            let json = format!(
+                "{{\"ids\":[{ids}],\"context\":{{\"language\":\"russian\",\"country_code\":\"{}\"}},\"data_request\":{{\"include_basic_info\":true}}}}",
+                crate::offers::country(region)
+            );
+            let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json));
+            let Ok(b) = ctx.http.get(&url) else { continue };
+            for (id, m) in parse_getitems(&b) {
+                ctx.cache.put(&format!("steam-meta/{id}"), &m, ctx.now);
+                out.insert(id, m);
+            }
+        }
+    }
+    out
+}
+
+/// `Ok(appids)` (empty: private profile or empty list) or `Err(())` when Steam did not answer.
+pub fn fetch_wishlist(ctx: &Ctx, steamid: &str) -> Result<Vec<u32>, ()> {
+    if steamid.len() != 17 || !steamid.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(());
+    }
+    let url = format!("https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid={steamid}");
+    let b = ctx.http.get(&url).map_err(|_| ())?;
+    parse_wishlist(&b).ok_or(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cache::temp_cache;
+    use crate::net::FakeHttp;
+    use crate::types::ShopSettings;
+
+    fn fx(name: &str) -> Vec<u8> {
+        std::fs::read(format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    }
+
+    #[test]
+    fn appdetails_parses_prices_and_free() {
+        let m = parse_appdetails(&fx("steam_appdetails.json")).unwrap();
+        let elden = m[&1245620].as_ref().unwrap();
+        assert_eq!((elden.currency.as_str(), elden.fin, elden.initial, elden.discount), ("RUB", 359900, 359900, 0));
+        assert!(m[&570].is_none(), "data: [] = no price");
+        assert!(parse_appdetails(b"nope").is_none());
+        let failed = parse_appdetails(br#"{"5":{"success":false}}"#).unwrap();
+        assert!(failed.is_empty());
+    }
+
+    #[test]
+    fn storesearch_apps_only_with_prices() {
+        let hits = parse_storesearch(&fx("steam_storesearch.json"));
+        assert!(hits.len() >= 2);
+        assert_eq!(hits[0].id, 1245620);
+        assert_eq!(hits[0].name, "ELDEN RING");
+        assert_eq!(hits[0].price.as_ref().unwrap().fin, 359900);
+        let mixed = br#"{"items":[{"type":"bundle","id":1,"name":"B"},{"type":"app","id":2,"name":"Free"}]}"#;
+        let h = parse_storesearch(mixed);
+        assert_eq!(h.len(), 1);
+        assert!(h[0].price.is_none());
+    }
+
+    #[test]
+    fn specials_only_discounted() {
+        let s = parse_specials(&fx("steam_specials.json"));
+        assert_eq!(s.len(), 2);
+        assert_eq!((s[0].id, s[0].raw.discount, s[0].raw.fin, s[0].raw.initial), (361420, 90, 11000, 110000));
+        assert_eq!(s[0].ends_at, Some(1797530400));
+        assert_eq!(s[0].raw.currency, "RUB");
+    }
+
+    #[test]
+    fn getitems_and_wishlist() {
+        let m = parse_getitems(&fx("steam_getitems.json"));
+        assert_eq!(m[0].0, 1245620);
+        assert_eq!(m[0].1.name, "ELDEN RING");
+        assert!(m[0].1.description.as_ref().unwrap().contains("ФЭНТЕЗИЙНЫЙ"));
+        assert_eq!(parse_wishlist(&fx("steam_wishlist.json")).unwrap(), vec![1245620, 1145360, 570]);
+        assert_eq!(parse_wishlist(&fx("steam_wishlist_private.json")).unwrap(), Vec::<u32>::new());
+        assert!(parse_wishlist(b"<html>").is_none());
+    }
+
+    #[test]
+    fn batching_caching_and_stale_fallback() {
+        let url = "https://store.steampowered.com/api/appdetails?appids=570,1145360,1245620&cc=ru&filters=price_overview";
+        let http = FakeHttp::new().with(url, fx("steam_appdetails.json"));
+        let cache = temp_cache("steam");
+        let s = ShopSettings::default();
+        let ctx = Ctx { http: &http, cache: &cache, now: 1000, rates: None, settings: &s };
+        let r = prices(&ctx, &[1245620, 1145360, 570], "RU", true);
+        assert_eq!(http.count(), 1, "one batched call");
+        assert_eq!(r[&1245620].value.as_ref().unwrap().price.as_ref().unwrap().fin, 359900);
+        assert!(r[&570].value.as_ref().unwrap().price.is_none());
+        // fresh cache: no new request
+        let ctx2 = Ctx { now: 2000, ..ctx };
+        prices(&ctx2, &[1245620], "RU", true);
+        assert_eq!(http.count(), 1);
+        // cache-only mode
+        let r = prices(&ctx2, &[999], "RU", false);
+        assert!(r[&999].value.is_none());
+        assert_eq!(http.count(), 1);
+        // stale + endpoint down => old value, stale = true
+        http.map.lock().unwrap().clear();
+        let ctx3 = Ctx { now: 1000 + TTL_PRICE + 1, ..ctx2 };
+        let r = prices(&ctx3, &[1245620], "RU", true);
+        assert!(r[&1245620].stale && r[&1245620].value.is_some());
+        let _ = std::fs::remove_dir_all(&cache.root);
+    }
+
+    #[test]
+    fn offer_buyable_only_in_the_regions_currency() {
+        let cache = temp_cache("steam2");
+        let http = FakeHttp::new();
+        let s = ShopSettings::default();
+        let ctx = Ctx { http: &http, cache: &cache, now: 5, rates: None, settings: &s };
+        let c = Cached { value: Some(PriceEntry { price: Some(Raw { currency: "RUB".into(), initial: 359900, fin: 359900, discount: 0 }) }), fetched_at: 5, stale: false };
+        let o = offer(&ctx, 1245620, "ELDEN RING", "RU", &c).unwrap();
+        assert!(o.buyable && o.price.rub == Some(359900) && !o.price.approx);
+        assert_eq!(o.url, "https://store.steampowered.com/app/1245620/");
+        // Turkey is priced in USD by Steam: a real regional price
+        let c2 = Cached { value: Some(PriceEntry { price: Some(Raw { currency: "USD".into(), initial: 4999, fin: 4999, discount: 0 }) }), fetched_at: 5, stale: false };
+        assert!(offer(&ctx, 1, "X", "TR", &c2).unwrap().buyable);
+        // a currency other than the region's: reference only
+        assert!(!offer(&ctx, 1, "X", "JP", &c2).unwrap().buyable);
+        assert!(!offer(&ctx, 1, "X", "BY", &c).unwrap().buyable);
+        assert!(offer(&ctx, 1, "X", "RU", &Cached { value: Some(PriceEntry { price: None }), fetched_at: 0, stale: false }).is_none());
+    }
+
+    #[test]
+    fn wishlist_fetch_validates_the_id() {
+        let cache = temp_cache("steam3");
+        let url = "https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=76561198000000000";
+        let http = FakeHttp::new().with(url, fx("steam_wishlist.json"));
+        let s = ShopSettings::default();
+        let ctx = Ctx { http: &http, cache: &cache, now: 5, rates: None, settings: &s };
+        assert_eq!(fetch_wishlist(&ctx, "76561198000000000").unwrap().len(), 3);
+        assert!(fetch_wishlist(&ctx, "1&x=2").is_err());
+        assert!(fetch_wishlist(&ctx, "76561198000000001").is_err(), "unreachable");
+        let _ = std::fs::remove_dir_all(&cache.root);
+    }
+}

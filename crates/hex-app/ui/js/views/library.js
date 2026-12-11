@@ -1,8 +1,8 @@
 // PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles.
 import { h, ico } from '../dom.js';
 import { state, set, subscribe, libraryGames, gameById, persistView, tabLaunchers } from '../state.js';
-import { play } from '../actions.js';
-import { sourceShort } from '../util.js';
+import { play, openLauncher } from '../actions.js';
+import { sourceShort, sourceApp } from '../util.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { renderGrid, setFocusCell, COLS } from './grid.js';
@@ -19,7 +19,7 @@ export function mountLibrary(root) {
     onclick: () => { set({ segment: k, libFocusId: null }); persistView(); } }, t(key)));
   const sortV = h('b'), launV = h('b');
   const dropSort = h('button', { class: 'drop', type: 'button', onclick: (e) => openSort(e.currentTarget) }, h('span', null, t('lib.sort')), sortV, ico('chevron'));
-  const dropLaun = h('button', { class: 'drop', type: 'button', onclick: (e) => openLaunchers(e.currentTarget) }, h('span', null, t('lib.launcher')), launV, ico('chevron'));
+  const dropLaun = h('button', { class: 'drop', type: 'button', onclick: (e) => openLaunchers(e.currentTarget) }, h('span', null, t('lib.source')), launV, ico('chevron'));
   const head = h('div', { class: 'lib-head', id: 'lib-head' }, h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropSort, dropLaun));
   const grid = h('div', { class: 'lib-grid' });
   const empty = h('div', { class: 'lib-empty' });
@@ -33,14 +33,15 @@ export function mountLibrary(root) {
   }
   function openLaunchers(anchor) {
     openMenu(anchor, [{ label: t('lib.allLaunchers'), run: () => { set({ launcher: null }); persistView(); } },
-      ...tabLaunchers().map((l) => ({ label: sourceShort(l.source), run: () => { set({ launcher: l.source }); persistView(); } }))]);
+      ...tabLaunchers().map((l) => ({ label: sourceShort(l.source), run: () => { set({ launcher: l.source }); persistView(); } })),
+      ...(state.launcher ? [{ label: t('menu.openApp', { app: sourceApp(state.launcher) }), run: () => openLauncher(state.launcher) }] : [])]);
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);
 
   function rebuild() {
     list = libraryGames();
-    renderGrid(grid, list);
+    renderGrid(grid, list, { showSource: true });
     empty.textContent = list.length ? '' : (state.loading ? '' : t(EMPTY[state.segment]));
     if (list.length && idx() < 0) set({ libFocusId: list[0].id });
     paintFocus(false);

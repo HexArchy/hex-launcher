@@ -1,6 +1,6 @@
 // The PS5 tile row. The focused tile is parked at the left margin and grows to FOCUS px; the row slides under it (transform only).
 import { h, ico } from '../dom.js';
-import { SPECIAL_STORE, SPECIAL_LIB } from '../state.js';
+import { SPECIAL_LIB } from '../state.js';
 import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';
 
@@ -23,10 +23,10 @@ export function createRow({ onPick, onActivate, onMenu }) {
 
   function make(i) {
     const e = entries[i];
-    const glass = e.id === SPECIAL_STORE || e.id === SPECIAL_LIB;
-    const label = e.id === SPECIAL_STORE ? t('tile.launcher') : e.id === SPECIAL_LIB ? t('tile.library') : e.game.title;
+    const glass = e.id === SPECIAL_LIB;
+    const label = glass ? t('tile.library') : e.game.title;
     const face = h('span', { class: 'face' });
-    if (glass) face.append(ico(e.id === SPECIAL_STORE ? 'bag' : 'grid'));
+    if (glass) face.append(ico('grid'));
     else fillFace(face, e.game);
     return h('button', { class: 'tile' + (glass ? ' glass' : ''), type: 'button', role: 'option', 'aria-label': label, tabindex: '-1', dataset: { i } },
       h('span', { class: 'in' }, face, h('span', { class: 'ring' }, h('span', { class: 'ring-in' }, h('i')))));

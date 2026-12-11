@@ -1528,6 +1528,7 @@ version = "0.2.1"
 dependencies = [
  "hex-accounts",
  "hex-core",
+ "hex-shop",
  "hex-sources",
  "hex-store",
  "serde",
@@ -1547,6 +1548,19 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "hex-shop"
+version = "0.2.1"
+dependencies = [
+ "hex-core",
+ "hex-store",
+ "native-tls",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ureq",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@ mod webview_rt;
 mod images;
 mod prepare;
 mod setup;
+mod shop;
 mod state;
 mod winstate;
 
@@ -213,6 +214,7 @@ fn main() {
             diag::window_shown();
             state::start_art_pass(app.handle());
             accounts::start_background_sync(app.handle());
+            shop::start_background(app.handle());
             updater::start(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
@@ -251,6 +253,20 @@ fn main() {
             accounts::sync_account,
             accounts::open_store_download,
             accounts::install_game,
+            shop::shop_home,
+            shop::shop_free,
+            shop::shop_deals,
+            shop::shop_search,
+            shop::shop_page,
+            shop::shop_wishlist,
+            shop::shop_wishlist_add,
+            shop::shop_wishlist_remove,
+            shop::shop_wishlist_import_steam,
+            shop::shop_get_settings,
+            shop::shop_set_settings,
+            shop::shop_open_external,
+            shop::shop_badge,
+            shop::shop_mark_seen,
             commands::get_data_notices,
             commands::quit_game,
             commands::game_process_count,

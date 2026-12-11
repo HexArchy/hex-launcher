@@ -2,7 +2,8 @@
 // Each layer carries its own scrims tinted with a very dark version of the art's dominant colour.
 import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
-import { state, gameById, subscribe, SPECIAL_STORE, SPECIAL_LIB } from '../state.js';
+import { state, gameById, subscribe, SPECIAL_LIB } from '../state.js';
+import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
 import { pickHero, loadImg, analyze, focusPos } from '../parts/art.js';
 
@@ -14,9 +15,10 @@ export function mountBackground(root) {
 
   function target() {
     let id = null;
+    if (state.screen === 'store' || state.screen === 'storepage') return storeBackdrop();
     if (state.screen === 'page') id = state.pageId;
     else if (state.screen === 'library') id = state.libFocusId || state.lastGameId;
-    else id = (state.focusId === SPECIAL_STORE || state.focusId === SPECIAL_LIB) ? state.lastGameId : state.focusId;
+    else id = state.focusId === SPECIAL_LIB ? state.lastGameId : state.focusId;
     return id ? gameById(id) : null;
   }
 
@@ -72,7 +74,7 @@ export function mountBackground(root) {
 
   const update = debounce(() => show(target()), 80);
   subscribe((keys) => {
-    if (keys.has('focusId') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update();
+    if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update();
   });
   window.addEventListener('resize', debounce(() => show(target()), 300));
   show(target());

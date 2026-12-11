@@ -3,6 +3,8 @@
 // 30 fake games, deterministic. cover/hero are inline SVG data URIs for some games and null for
 // others, so the UI must handle both (null => generated gradient tile).
 
+import { makeShopCommands } from './mockshop.js';
+
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
 
@@ -208,6 +210,7 @@ function mockReviews(g) {
 }
 
 const commands = {
+  ...makeShopCommands({ games, art, emit, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

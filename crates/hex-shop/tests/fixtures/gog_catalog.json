@@ -1,0 +1,5 @@
+{"pages":1,"productCount":3,"products":[
+{"id":"1","slug":"thronebreaker_the_witcher_tales","title":"Thronebreaker: The Witcher Tales","storeLink":"https://www.gog.com/en/game/thronebreaker_the_witcher_tales","coverHorizontal":"https://images.gog-statics.com/aaa.png","price":{"final":"133 ₽","base":"891 ₽","discount":"-85%","finalMoney":{"amount":"133","currency":"RUB","discount":"758"},"baseMoney":{"amount":"891","currency":"RUB"}}},
+{"id":"1207664643","slug":"the_witcher_3_wild_hunt","title":"The Witcher 3: Wild Hunt","storeLink":"https://www.gog.com/en/game/the_witcher_3_wild_hunt","coverHorizontal":"https://images.gog-statics.com/bbb.png","price":{"final":"356 ₽","base":"1 783 ₽","discount":"-80%","finalMoney":{"amount":"356.50","currency":"RUB"},"baseMoney":{"amount":"1783","currency":"RUB"}}},
+{"id":"3","slug":"free_thing","title":"Free Thing","storeLink":"https://www.gog.com/en/game/free_thing","price":{"final":"0 ₽","finalMoney":{"amount":"0","currency":"RUB"},"baseMoney":{"amount":"0","currency":"RUB"}}}
+]}

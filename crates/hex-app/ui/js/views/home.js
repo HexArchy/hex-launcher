@@ -1,13 +1,12 @@
 // Home: tile row, title line, logo + Play, info row. Focus lives in state.focusId (game id or a special tile).
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, homeGames, SPECIAL_STORE, SPECIAL_LIB } from '../state.js';
-import { play, openLauncher } from '../actions.js';
-import { sourceShort, sourceApp } from '../util.js';
+import { state, set, subscribe, homeGames, SPECIAL_LIB } from '../state.js';
+import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { createRow } from './row.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
-import { openMenu, gameMenuItems, launcherMenuItems } from '../parts/menu.js';
+import { openMenu, gameMenuItems } from '../parts/menu.js';
 
 export function mountHome(root) {
   let entries = [];
@@ -32,7 +31,7 @@ export function mountHome(root) {
 
   function buildEntries() {
     const games = homeGames();
-    entries = [{ id: SPECIAL_STORE }, ...games.map((g) => ({ id: g.id, game: g })), { id: SPECIAL_LIB }];
+    entries = [...games.map((g) => ({ id: g.id, game: g })), { id: SPECIAL_LIB }];
   }
 
   function focusIndex(i) {
@@ -47,10 +46,7 @@ export function mountHome(root) {
     const e = entries[i];
     if (!e) return;
     if (e.id === SPECIAL_LIB) set({ screen: 'library' });
-    else if (e.id === SPECIAL_STORE) {
-      if (state.tab) openLauncher(state.tab);
-      else { const el = row.el.querySelector('.tile.focus'); el && openMenu(el, launcherMenuItems()); }
-    } else play(e.id);
+    else play(e.id);
   }
 
   function openPage(id) { set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
@@ -64,14 +60,13 @@ export function mountHome(root) {
     block.el.classList.toggle('off', !g);
     card.el.classList.toggle('off', !g);
     peek.classList.toggle('off', !g);
-    badge.hidden = !g;
+    badge.hidden = true;   // where a game comes from does not matter on Home
     if (g) {
       block.update(g, { animate }); card.update(g, { animate });
-      badge.textContent = sourceShort(g.source);
       ttext.textContent = g.title;
     } else if (e && e.id === SPECIAL_LIB) {
       ttext.textContent = t('home.libraryTitle');
-    } else ttext.textContent = state.tab ? t('home.openApp', { app: sourceApp(state.tab) }) : t('home.launchers');
+    }
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);
   }
@@ -83,7 +78,7 @@ export function mountHome(root) {
     // the library was still empty when focus was first placed (first run): move to the first game once there is one
     const stale = state.focusId === SPECIAL_LIB && !state.lastGameId && entries.some((e) => e.game);
     if (stale || !entries.some((e) => e.id === state.focusId)) {
-      const e = entries[1] && entries[1].game ? entries[1] : entries[entries.length - 1];
+      const e = entries[0] && entries[0].game ? entries[0] : entries[entries.length - 1];
       set({ focusId: e.id, ...(e.game ? { lastGameId: e.id } : {}) });
     }
     const apply = () => { row.setEntries(entries, idx(), { keep: !animated }); fillInfo(); };
@@ -94,11 +89,7 @@ export function mountHome(root) {
   }
 
   subscribe((keys) => {
-    if (keys.has('tab')) {
-      const g = homeGames()[0];
-      set({ focusId: g ? g.id : SPECIAL_LIB, ...(g ? { lastGameId: g.id } : {}) });
-      rebuild(true);
-    } else if (keys.has('libVer') || keys.has('overlay')) {
+    if (keys.has('libVer') || keys.has('overlay')) {
       if (keys.has('libVer')) rebuild(false);
     } else if (keys.has('focusId')) {
       row.layout(idx());

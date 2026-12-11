@@ -14,6 +14,7 @@ hex-core.workspace = true
 hex-sources.workspace = true
 hex-store.workspace = true
 hex-accounts.workspace = true
+hex-shop.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["image-png"] }

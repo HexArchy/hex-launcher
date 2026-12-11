@@ -65,6 +65,21 @@ export const api = {
   openExternal: (url) => call('open_external', { url }),
   quitGame: (id, force) => call('quit_game', { id, force: !!force }),
   gameProcessCount: (id) => call('game_process_count', { id }),
+  // store (Магазин): the backend answers from its cache / with empty data when the network is down
+  shopHome: () => call('shop_home'),
+  shopFree: () => call('shop_free'),
+  shopDeals: () => call('shop_deals'),
+  shopSearch: (term) => call('shop_search', { term }),
+  shopPage: (key, title) => call('shop_page', { key, title }),
+  shopWishlist: () => call('shop_wishlist'),
+  shopWishlistAdd: (key, title) => call('shop_wishlist_add', { key, title }),
+  shopWishlistRemove: (key) => call('shop_wishlist_remove', { key }),
+  shopWishlistImportSteam: () => call('shop_wishlist_import_steam'),
+  shopGetSettings: () => call('shop_get_settings'),
+  shopSetSettings: (settings) => call('shop_set_settings', { settings }),
+  shopOpenExternal: (url) => call('shop_open_external', { url }),
+  shopBadge: () => call('shop_badge'),
+  shopMarkSeen: () => call('shop_mark_seen'),
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
@@ -97,6 +112,15 @@ export async function onPrepareProgress(fn) {
 }
 
 /** Subscribe to `account-changed` (payload: AccountInfo) on every sign-in / sync state change. */
+/** Subscribe to `shop-changed` (payload: { what: home|wishlist|free|badge }). */
+export async function onShopChanged(fn) {
+  return (await getBackend()).listen('shop-changed', (e) => fn(e.payload));
+}
+/** Subscribe to `shop-badge` (payload: boolean). */
+export async function onShopBadge(fn) {
+  return (await getBackend()).listen('shop-badge', (e) => fn(e.payload));
+}
+
 export async function onAccountChanged(fn) {
   return (await getBackend()).listen('account-changed', (e) => fn(e.payload));
 }

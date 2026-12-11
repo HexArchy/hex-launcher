@@ -2,7 +2,6 @@
 import { api } from './ipc.js';
 import { normalize, debounce } from './util.js';
 
-export const SPECIAL_STORE = '#store';
 export const SPECIAL_LIB = '#lib';
 
 export const state = {
@@ -16,11 +15,18 @@ export const state = {
     autostart: false, disabledSources: [],
   },
   components: {},      // id -> ComponentInfo
-  screen: 'home',      // home | page | library
+  screen: 'home',      // home (Games tab) | store | storepage | page | library
   pageFrom: 'home',    // where Esc on the game page returns to
   pageId: null,        // game shown on the game page
-  tab: null,           // home launcher tab: Source | null (= all)
-  focusId: null,       // focused tile on home: game id, SPECIAL_STORE or SPECIAL_LIB
+  storeTab: 'wishlist',// store sub-tab: wishlist | free | deals
+  storePageKey: null,  // store key (steam:<appid>) shown on the store game page
+  storePageTitle: null,// title hint for that page while it loads
+  storeFrom: 'store',  // screen Esc on the store page returns to
+  store: null,         // StoreHome from shop_home
+  storeBadge: false,   // dot on the Store tab: a wishlist game got cheaper / a new free game
+  shopSettings: null,  // ShopSettings (region, ...)
+  backdrop: null,      // art of the focused store item: { id, hero, cover } (see shop.js)
+  focusId: null,       // focused tile on home: game id or SPECIAL_LIB
   lastGameId: null,    // last focused real game (keeps the background while a special tile is focused)
   segment: 'installed',// library: installed | all | favorites
   sort: 'recent',      // library: recent | name | time | size
@@ -79,14 +85,14 @@ export const SORTS = {
 
 const shown = (g) => launcherOn(g.source) && (!g.hidden || state.settings.showHidden);
 
-/** Launchers that have games (and so get a tab), in launcher-bar order. */
+/** Launchers that have games (the library "Source" chip), in launcher-bar order. */
 export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
-/** Home row: games of the tab, installed by last played; all of them only if none is installed. */
+/** Home row: installed games by last played; all of them only if none is installed. */
 export function homeGames() {
-  const list = state.games.filter((g) => !g.hidden && launcherOn(g.source) && (!state.tab || g.source === state.tab));
+  const list = state.games.filter((g) => !g.hidden && launcherOn(g.source));
   const inst = list.filter((g) => g.installed);
   return (inst.length ? inst : list).sort(cmpRecent);
 }
