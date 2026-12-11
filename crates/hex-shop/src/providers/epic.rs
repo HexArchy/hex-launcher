@@ -1,0 +1,204 @@
+//! Epic free games (`freeGamesPromotions`). Epic encodes "100 % off" as `discountPercentage: 0`.
+
+use super::{Ctx, FreeProvider};
+use crate::cache::{Cached, TTL_FREE};
+use crate::types::{FreeGame, FreeState, Ownership};
+use serde_json::Value;
+
+pub struct EpicFree;
+
+fn url(country: &str, lang: &str) -> String {
+    format!("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale={lang}&country={country}")
+}
+
+/// `2026-12-18T16:00:00.000Z` -> unix seconds (UTC).
+pub fn parse_iso(s: &str) -> Option<i64> {
+    let (d, t) = s.split_once('T')?;
+    let mut dp = d.split('-');
+    let (y, m, day): (i64, i64, i64) = (dp.next()?.parse().ok()?, dp.next()?.parse().ok()?, dp.next()?.parse().ok()?);
+    let t = t.trim_end_matches('Z');
+    let t = t.split(['.', '+']).next()?;
+    let mut tp = t.split(':');
+    let (h, mi, se): (i64, i64, i64) = (tp.next()?.parse().ok()?, tp.next()?.parse().ok()?, tp.next().unwrap_or("0").parse().ok()?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&day) {
+        return None;
+    }
+    // days from civil (Howard Hinnant)
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(days * 86400 + h * 3600 + mi * 60 + se)
+}
+
+fn image_ok(u: &str) -> bool {
+    u.starts_with("https://cdn1.epicgames.com/") || u.starts_with("https://cdn2.unrealengine.com/")
+}
+
+fn pick_image(e: &Value) -> Option<String> {
+    let imgs = e.get("keyImages")?.as_array()?;
+    for want in ["OfferImageWide", "Thumbnail", "OfferImageTall"] {
+        if let Some(u) = imgs.iter().find(|i| i.get("type").and_then(Value::as_str) == Some(want)).and_then(|i| i.get("url")?.as_str()) {
+            if image_ok(u) {
+                return Some(u.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn page_url(e: &Value, lang: &str) -> String {
+    let slug = e
+        .pointer("/offerMappings/0/pageSlug")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| e.get("productSlug").and_then(Value::as_str).map(|s| s.trim_end_matches("/home").to_string()))
+        .filter(|s| !s.is_empty() && s != "[]" && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/')));
+    match slug {
+        Some(s) => format!("https://store.epicgames.com/{lang}/p/{s}"),
+        None => String::new(),
+    }
+}
+
+/// Offers inside `promotions.<field>[].promotionalOffers[]` that are free (percentage to pay == 0).
+fn free_windows(e: &Value, field: &str) -> Vec<(Option<i64>, Option<i64>)> {
+    let mut out = vec![];
+    let Some(groups) = e.pointer(&format!("/promotions/{field}")).and_then(Value::as_array) else { return out };
+    for g in groups {
+        for o in g.get("promotionalOffers").and_then(Value::as_array).into_iter().flatten() {
+            if o.pointer("/discountSetting/discountPercentage").and_then(Value::as_i64) == Some(0) {
+                let s = o.get("startDate").and_then(Value::as_str).and_then(parse_iso);
+                let en = o.get("endDate").and_then(Value::as_str).and_then(parse_iso);
+                out.push((s, en));
+            }
+        }
+    }
+    out
+}
+
+pub fn parse_free(bytes: &[u8], lang: &str, now: i64) -> Vec<FreeGame> {
+    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
+    let Some(els) = v.pointer("/data/Catalog/searchStore/elements").and_then(Value::as_array) else { return vec![] };
+    let mut out = Vec::new();
+    for e in els {
+        let (Some(title), Some(id)) = (e.get("title").and_then(Value::as_str), e.get("id").and_then(Value::as_str)) else { continue };
+        let mystery = e.get("offerType").and_then(Value::as_str) == Some("OTHERS") && title.to_lowercase().contains("mystery");
+        let discount_price = e.pointer("/price/totalPrice/discountPrice").and_then(Value::as_i64);
+        let base = |state, starts_at, ends_at| FreeGame {
+            key: format!("epic:{id}"),
+            title: title.to_string(),
+            image: pick_image(e),
+            starts_at,
+            ends_at,
+            state,
+            url: if mystery { String::new() } else { page_url(e, lang) },
+            store: "epic".into(),
+            ownership: Ownership::default(),
+            mystery,
+        };
+        // free now: a current offer paying 0 % AND the current price really is 0 (ordinary sales also sit in promotionalOffers)
+        let now_win = free_windows(e, "promotionalOffers")
+            .into_iter()
+            .find(|(s, en)| !mystery && discount_price == Some(0) && s.is_none_or(|s| s <= now) && en.is_none_or(|en| en > now));
+        if let Some((s, en)) = now_win {
+            out.push(base(FreeState::Now, s, en));
+            continue;
+        }
+        if let Some((s, en)) = free_windows(e, "upcomingPromotionalOffers").into_iter().filter(|(s, _)| s.is_none_or(|s| s > now)).min_by_key(|(s, _)| s.unwrap_or(i64::MAX)) {
+            out.push(base(FreeState::Upcoming, s, en));
+        }
+    }
+    out.sort_by_key(|g| (g.state == FreeState::Upcoming, g.starts_at.unwrap_or(0), g.ends_at.unwrap_or(i64::MAX)));
+    out
+}
+
+/// Cached 1 h per country.
+pub fn free_cached(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<FreeGame>> {
+    let key = format!("free-{}", country.to_ascii_uppercase());
+    let c: Cached<Vec<FreeGame>> = ctx.cache.get(&key, TTL_FREE, ctx.now);
+    if !network || (c.value.is_some() && !c.stale) {
+        return c;
+    }
+    match ctx.http.get(&url(&country.to_ascii_uppercase(), lang)) {
+        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.pointer("/data/Catalog/searchStore/elements").is_some()) => {
+            let g = parse_free(&b, lang, ctx.now);
+            ctx.cache.put(&key, &g, ctx.now);
+            Cached { value: Some(g), fetched_at: ctx.now, stale: false }
+        }
+        _ => c,
+    }
+}
+
+impl FreeProvider for EpicFree {
+    fn free_games(&self, ctx: &Ctx, country: &str, lang: &str) -> Vec<FreeGame> {
+        free_cached(ctx, country, lang, true).value.unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fx() -> Vec<u8> {
+        std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/epic_free.json")).unwrap()
+    }
+
+    #[test]
+    fn iso_dates() {
+        assert_eq!(parse_iso("1970-01-01T00:00:00.000Z"), Some(0));
+        assert_eq!(parse_iso("2026-12-18T16:00:00.000Z"), Some(1797609600));
+        assert_eq!(parse_iso("2024-02-29T00:00:01Z"), Some(1709164801));
+        assert_eq!(parse_iso("garbage"), None);
+    }
+
+    #[test]
+    fn free_now_upcoming_and_ordinary_sales() {
+        let now = parse_iso("2026-12-12T12:00:00Z").unwrap();
+        let g = parse_free(&fx(), "ru", now);
+        let titles: Vec<&str> = g.iter().map(|x| x.title.as_str()).collect();
+        assert_eq!(titles, vec!["Free Now Game", "Soon Free Game", "Mystery Game 2"], "20% sale and no-promotion items are not free");
+        let f = &g[0];
+        assert_eq!(f.state, FreeState::Now);
+        assert_eq!(f.key, "epic:aaa111");
+        assert_eq!(f.ends_at, parse_iso("2026-12-18T16:00:00.000Z"));
+        assert_eq!(f.url, "https://store.epicgames.com/ru/p/free-now-game-1234", "pageSlug wins");
+        assert_eq!(f.image.as_deref(), Some("https://cdn1.epicgames.com/wide.jpg"));
+        let s = &g[1];
+        assert_eq!(s.state, FreeState::Upcoming);
+        assert_eq!(s.url, "https://store.epicgames.com/ru/p/soon-free-game");
+        assert_eq!(s.starts_at, parse_iso("2026-12-18T16:00:00.000Z"));
+        let m = &g[2];
+        assert!(m.mystery && m.url.is_empty() && m.state == FreeState::Upcoming);
+    }
+
+    #[test]
+    fn expired_window_is_not_free_and_started_upcoming_is_not_upcoming() {
+        let late = parse_iso("2026-12-19T00:00:00Z").unwrap();
+        let g = parse_free(&fx(), "en", late);
+        assert!(g.iter().all(|x| x.title != "Free Now Game"));
+        assert!(g.iter().any(|x| x.title == "Mystery Game 2"));
+        assert!(parse_free(b"{}", "ru", 0).is_empty());
+        assert!(parse_free(b"nope", "ru", 0).is_empty());
+    }
+
+    #[test]
+    fn cache_ttl_and_broken_answer() {
+        use crate::cache::temp_cache;
+        use crate::net::FakeHttp;
+        let http = FakeHttp::new().with(&url("RU", "ru"), fx());
+        let cache = temp_cache("epic");
+        let s = crate::types::ShopSettings::default();
+        let now = parse_iso("2026-12-12T12:00:00Z").unwrap();
+        let ctx = Ctx { http: &http, cache: &cache, now, rates: None, settings: &s };
+        assert_eq!(free_cached(&ctx, "RU", "ru", true).value.unwrap().len(), 3);
+        assert_eq!(free_cached(&ctx, "RU", "ru", true).value.unwrap().len(), 3);
+        assert_eq!(http.count(), 1);
+        http.set(&url("RU", "ru"), b"<html>503</html>".to_vec());
+        let later = Ctx { now: now + TTL_FREE + 1, ..ctx };
+        let c = free_cached(&later, "RU", "ru", true);
+        assert!(c.stale && c.value.unwrap().len() == 3, "a broken answer never replaces good data");
+        let _ = std::fs::remove_dir_all(&cache.root);
+    }
+}

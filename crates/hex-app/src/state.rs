@@ -22,6 +22,8 @@ pub struct AppState {
     /// Stored keys, card state, sync (crate `hex-accounts`); `signin` = the one open sign-in window.
     pub accounts: Arc<hex_accounts::Accounts>,
     pub signin: crate::accounts::SlotCell,
+    /// Store tab: prices, free games, wishlist (crate `hex-shop`).
+    pub shop: Arc<hex_shop::ShopService>,
 }
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
@@ -95,6 +97,7 @@ impl AppState {
             prepare_emit: Mutex::new(Instant::now()),
             accounts: Arc::new(hex_accounts::Accounts::open(&root)),
             signin: Mutex::new(None),
+            shop: Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone()))),
         })
     }
 }

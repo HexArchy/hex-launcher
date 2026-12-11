@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-app"]
+members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-shop", "crates/hex-app"]
 
 [workspace.package]
 version = "0.2.1"
@@ -15,6 +15,7 @@ hex-core = { path = "crates/hex-core" }
 hex-sources = { path = "crates/hex-sources" }
 hex-store = { path = "crates/hex-store" }
 hex-accounts = { path = "crates/hex-accounts" }
+hex-shop = { path = "crates/hex-shop" }
 
 [profile.release]
 lto = "thin"

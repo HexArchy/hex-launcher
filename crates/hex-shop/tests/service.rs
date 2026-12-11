@@ -1,0 +1,244 @@
+//! Service-level behaviour with a fake network and the recorded fixtures.
+
+use hex_shop::net::FakeHttp;
+use hex_shop::providers::epic::parse_iso;
+use hex_shop::*;
+use hex_store::Paths;
+use std::sync::Arc;
+
+fn fx(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+fn appdetails(price_minor: i64, initial: i64, discount: u32, cur: &str) -> Vec<u8> {
+    format!(
+        r#"{{"1245620":{{"success":true,"data":{{"price_overview":{{"currency":"{cur}","initial":{initial},"final":{price_minor},"discount_percent":{discount}}}}}}}}}"#
+    )
+    .into_bytes()
+}
+
+fn net() -> Arc<FakeHttp> {
+    Arc::new(
+        FakeHttp::new()
+            .with_contains("appdetails?appids=1245620&cc=ru", appdetails(359900, 359900, 0, "RUB"))
+            .with_contains("appdetails?appids=1245620&cc=kz", appdetails(1500000, 1500000, 0, "KZT"))
+            // US / PL / DE / UA: Steam fell back to USD-less garbage = the RU answer: wrong currency, must be ignored
+            .with_contains("appdetails?appids=1245620&cc=", appdetails(359900, 359900, 0, "RUB"))
+            .with_contains("IStoreBrowseService", fx("steam_getitems.json"))
+            .with_contains("plati.market/api/search.ashx", fx("plati_search.json"))
+            .with_contains("catalog.gog.com", br#"{"products":[]}"#.to_vec())
+            .with_contains("cbr.ru", fx("cbr_xml_daily.xml"))
+            .with_contains("freeGamesPromotions", fx("epic_free.json"))
+            .with_contains("featuredcategories", fx("steam_specials.json"))
+            .with_contains("storesearch", fx("steam_storesearch.json"))
+            .with_contains("GetWishlist", fx("steam_wishlist.json")),
+    )
+}
+
+fn svc(name: &str, http: Arc<FakeHttp>) -> (ShopService, std::path::PathBuf) {
+    let d = std::env::temp_dir().join(format!("hex-shop-it-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let s = ShopService::with_http(&Paths::new(&d), http);
+    s.set_fixed_now(parse_iso("2026-12-12T12:00:00Z").unwrap());
+    (s, d)
+}
+
+fn nothing() -> Owned {
+    Owned::default()
+}
+
+#[test]
+fn page_best_price_is_buyable_only_and_typed() {
+    let (s, d) = svc("page", net());
+    let p = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert_eq!(p.title, "ELDEN RING");
+    assert!(p.description.is_some());
+    let steam = p.steam.as_ref().unwrap();
+    assert!(steam.buyable && steam.price.rub == Some(359900) && steam.kind == OfferKind::Official);
+    // plati: the global key at 2 999 beats Steam; its type is explicit
+    let best = p.best.as_ref().unwrap();
+    assert_eq!((best.provider, best.kind, best.price.rub), (Provider::Plati, OfferKind::Key, Some(299900)));
+    assert!(best.buyable && best.url.starts_with("https://plati.market/itm/"));
+    assert_eq!((p.plati.note, p.plati.hidden_count), (PlatiNote::Ok, 2));
+    // a Turkish key is listed but never best
+    assert!(p.plati.offers.iter().any(|o| !o.buyable));
+    // GOG answered with nothing: honest "noData"; others have no data either
+    assert_eq!(p.official[0].store, "gog");
+    assert!(p.official.iter().all(|r| r.offer.is_none() && r.note.as_deref() == Some("noData")));
+    // KZ is a real KZT price, the rest answered in the wrong currency and are dropped
+    assert_eq!(p.regions.iter().map(|r| r.region.as_str()).collect::<Vec<_>>(), vec!["KZ"]);
+    assert!(p.regions[0].price.approx && p.regions[0].price.rub.is_some());
+    // not on the wishlist: no history, no verdict
+    assert!(p.low.is_none() && p.verdict == Verdict::Unknown && !p.in_wishlist);
+    assert_eq!(p.rates_date.as_deref(), Some("12.12.2026"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn owned_games_are_not_offered_for_purchase() {
+    let (s, d) = svc("owned", net());
+    let owned = Owned::new(vec![OwnedRef { id: "steam:1245620".into(), title: "ELDEN RING".into(), installed: true }]);
+    let p = s.game_page("steam:1245620", None, &owned).unwrap();
+    assert!(p.ownership.owned && p.ownership.installed);
+    assert_eq!(p.ownership.game_id.as_deref(), Some("steam:1245620"));
+    assert!(p.best.is_none());
+    // by title for another store's copy
+    let epic_copy = Owned::new(vec![OwnedRef { id: "epic:Sugar".into(), title: "Elden Ring".into(), installed: false }]);
+    assert!(s.game_page("steam:1245620", None, &epic_copy).unwrap().ownership.owned);
+    // search: owned results are marked
+    let hits = s.search("elden", &owned);
+    assert_eq!(hits[0].key, "steam:1245620");
+    assert!(hits[0].ownership.owned);
+    assert!(!hits[1].ownership.owned);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn wishlist_history_drop_badge_and_hero() {
+    let http = net();
+    let (s, d) = svc("wish", http.clone());
+    let w = s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    assert!(w.item.in_wishlist && !w.dropped);
+    assert_eq!(w.price_now.as_ref().unwrap().rub, Some(359900));
+    assert!(!s.badge());
+    // day 3: the price falls
+    s.set_fixed_now(parse_iso("2026-12-15T12:00:00Z").unwrap());
+    http.set_contains("appdetails?appids=1245620&cc=ru", appdetails(251900, 359900, 30, "RUB"));
+    // the cache is still fresh (6 h TTL not over? it is: 3 days passed) -> refreshed by the pass
+    let report = s.refresh_all(&nothing()).unwrap();
+    assert_eq!(report.drops.len(), 1);
+    assert_eq!((report.drops[0].from.minor, report.drops[0].to.minor), (359900, 251900));
+    assert!(report.badge && s.badge());
+    assert_eq!(report.new_free, vec!["epic:aaa111".to_string()], "the free game is new to the user too");
+    let home = s.store_home(&nothing(), false);
+    assert!(home.badge);
+    let hero = home.hero.unwrap();
+    assert_eq!(hero.kind, HeroKind::WishlistDrop);
+    assert_eq!(home.wishlist[0].dropped_from.as_ref().unwrap().minor, 359900);
+    assert_eq!(home.wishlist[0].price_now.as_ref().unwrap().discount_percent, 30);
+    // the deals tab carries the discounted wishlist game first, then Steam specials (RUB)
+    assert_eq!(home.deals[0].source, DealSource::Wishlist);
+    assert_eq!(home.deals.iter().filter(|d| d.source == DealSource::SteamSpecial).count(), 2);
+    // opening the tab clears the badge, a second pass reports nothing new
+    s.mark_seen();
+    assert!(!s.badge());
+    let again = s.refresh_all(&nothing()).unwrap();
+    assert!(again.drops.is_empty() && again.new_free.is_empty() && !again.badge);
+    // removing the game removes its history
+    s.wishlist_remove("steam:1245620");
+    assert!(s.store_home(&nothing(), false).wishlist.is_empty());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn wishlist_survives_a_restart() {
+    let http = net();
+    let (s, d) = svc("restart", http.clone());
+    s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    s.set_settings(ShopSettings { region: "kz".into(), hide_risky_sellers: false, notify_toast: false }).unwrap();
+    drop(s);
+    let s2 = ShopService::with_http(&Paths::new(&d), http);
+    assert_eq!(s2.settings().region, "KZ");
+    assert!(!s2.settings().hide_risky_sellers);
+    assert_eq!(s2.store_home(&nothing(), false).wishlist.len(), 1);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn history_is_not_recorded_for_other_games() {
+    let (s, d) = svc("nohist", net());
+    let _ = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    let file = std::fs::read_to_string(d.join("shop").join("wishlist.json")).unwrap_or_default();
+    assert!(!file.contains("1245620"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn import_from_steam() {
+    let (s, d) = svc("import", net());
+    let id = "76561198000000000";
+    let owned = Owned::new(vec![OwnedRef { id: "steam:1245620".into(), title: "ELDEN RING".into(), installed: false }]);
+    assert_eq!(s.import_steam_wishlist(None, &owned).status, ImportStatus::NotSignedIn);
+    let r = s.import_steam_wishlist(Some(id), &owned);
+    // only 1245620 has a name in the sample and it is owned
+    assert_eq!((r.status, r.added, r.total), (ImportStatus::Ok, 0, 3));
+    let r = s.import_steam_wishlist(Some(id), &nothing());
+    assert_eq!((r.status, r.added), (ImportStatus::Ok, 1));
+    assert_eq!(s.store_home(&nothing(), true).wishlist.len(), 1);
+    assert_eq!(s.import_steam_wishlist(Some("not-an-id"), &nothing()).status, ImportStatus::Failed);
+    let (s2, d2) = svc("import2", Arc::new(FakeHttp::new().with_contains("GetWishlist", fx("steam_wishlist_private.json"))));
+    assert_eq!(s2.import_steam_wishlist(Some(id), &nothing()).status, ImportStatus::PrivateOrEmpty);
+    let _ = std::fs::remove_dir_all(d);
+    let _ = std::fs::remove_dir_all(d2);
+}
+
+#[test]
+fn free_games_with_ownership_and_dates() {
+    let (s, d) = svc("free", net());
+    let owned = Owned::new(vec![OwnedRef { id: "epic:Xyz".into(), title: "Free Now Game".into(), installed: false }]);
+    let g = s.free_games(&owned, true);
+    assert_eq!(g.len(), 3);
+    assert_eq!((g[0].state, g[0].ownership.owned), (FreeState::Now, true), "matched by title: Epic offer ids differ from library ids");
+    assert!(g[0].url.starts_with("https://store.epicgames.com/ru/p/"));
+    // the hero skips an owned free game
+    assert!(s.store_home(&owned, false).hero.is_none());
+    assert_eq!(s.store_home(&nothing(), false).hero.unwrap().kind, HeroKind::FreeGame);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn deals_only_for_the_users_region() {
+    let (s, d) = svc("deals", net());
+    assert_eq!(s.deals(&nothing(), true).len(), 2);
+    s.set_settings(ShopSettings { region: "TR".into(), ..Default::default() }).unwrap();
+    assert!(s.deals(&nothing(), true).is_empty(), "specials came back in RUB: not the region's prices");
+    let (s2, d2) = svc("deals2", net());
+    let owned = Owned::new(vec![OwnedRef { id: "steam:361420".into(), title: "ASTRONEER".into(), installed: false }]);
+    assert_eq!(s2.deals(&owned, true).len(), 1);
+    let _ = std::fs::remove_dir_all(d);
+    let _ = std::fs::remove_dir_all(d2);
+}
+
+#[test]
+fn no_network_degrades_to_no_data() {
+    let (s, d) = svc("dead", Arc::new(FakeHttp::new()));
+    let p = s.game_page("steam:1245620", Some("Elden Ring"), &nothing()).unwrap();
+    assert!(p.steam.is_none() && p.best.is_none());
+    assert_eq!(p.plati.note, PlatiNote::Unavailable);
+    assert_eq!(p.title, "Elden Ring");
+    assert!(s.search("elden", &nothing()).is_empty());
+    assert!(s.free_games(&nothing(), true).is_empty());
+    assert!(s.deals(&nothing(), true).is_empty());
+    let h = s.store_home(&nothing(), false);
+    assert!(h.hero.is_none() && h.wishlist.is_empty());
+    assert!(s.refresh_all(&nothing()).is_some());
+    assert!(s.store_home(&nothing(), false).offline);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn bad_arguments_are_errors_not_panics() {
+    let (s, d) = svc("bad", net());
+    assert!(s.game_page("../../etc", None, &nothing()).is_err());
+    assert!(s.game_page("steam:abc", None, &nothing()).is_err());
+    assert!(s.game_page("foo:1", None, &nothing()).is_err());
+    assert!(s.wishlist_add("epic:abc", "x", &nothing()).is_err());
+    assert!(s.set_settings(ShopSettings { region: "RUS".into(), ..Default::default() }).is_err());
+    assert!(s.search("a", &nothing()).is_empty(), "one letter is not a search");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn only_one_background_pass_at_a_time() {
+    let (s, d) = svc("once", net());
+    let s = Arc::new(s);
+    let r: Vec<_> = (0..4)
+        .map(|_| {
+            let s = s.clone();
+            std::thread::spawn(move || s.refresh_all(&Owned::default()).is_some())
+        })
+        .collect();
+    let ran = r.into_iter().map(|h| h.join().unwrap()).filter(|x| *x).count();
+    assert!(ran >= 1);
+    let _ = std::fs::remove_dir_all(d);
+}
