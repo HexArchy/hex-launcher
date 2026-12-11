@@ -1,0 +1,233 @@
+//! Epic Games adapter: read-only. Installed games come from `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests\*.item`;
+//! owned titles from the launcher's catalog cache (`Data\Catalog\catcache.bin`) when it exists.
+//! Launching goes through the `com.epicgames.launcher://` protocol; nothing is executed here.
+
+use crate::reg;
+use crate::util::{exe_from_command, program_data, read_text, win_path};
+use base64::Engine;
+use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Default, Clone)]
+pub struct EpicSource {
+    /// Test/diagnostic override of `%ProgramData%\Epic`.
+    data_root: Option<PathBuf>,
+}
+
+impl EpicSource {
+    pub fn new() -> Self {
+        Self { data_root: None }
+    }
+    pub fn with_data_root(p: impl Into<PathBuf>) -> Self {
+        Self { data_root: Some(p.into()) }
+    }
+    fn data(&self) -> PathBuf {
+        self.data_root.clone().unwrap_or_else(|| program_data().join("Epic").join("EpicGamesLauncher").join("Data"))
+    }
+    fn exe(&self) -> Option<PathBuf> {
+        let from_handler = reg::protocol_command("com.epicgames.launcher").and_then(|c| exe_from_command(&c));
+        let defaults = [
+            r"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe",
+            r"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win32\EpicGamesLauncher.exe",
+            r"C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe",
+            r"C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win32\EpicGamesLauncher.exe",
+        ];
+        from_handler.into_iter().chain(defaults.iter().map(PathBuf::from)).find(|p| p.is_file())
+    }
+}
+
+fn is_games_category(cats: &[String]) -> bool {
+    cats.is_empty() || cats.iter().any(|c| c == "games" || c.starts_with("games/"))
+}
+
+/// One `.item` manifest -> an installed game (None for DLC, engines, incomplete installs, malformed files).
+pub fn parse_item(text: &str) -> Option<ScannedGame> {
+    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let app = v.get("AppName")?.as_str()?.to_string();
+    let title = v.get("DisplayName")?.as_str()?.to_string();
+    if let Some(main) = v.get("MainGameAppName").and_then(|x| x.as_str()) {
+        if !main.is_empty() && main != app {
+            return None; // DLC
+        }
+    }
+    let cats: Vec<String> =
+        v.get("AppCategories").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_lowercase)).collect()).unwrap_or_default();
+    if !is_games_category(&cats) || app.starts_with("UE_") {
+        return None;
+    }
+    let mut g = ScannedGame::new(Source::Epic, app, title, false);
+    let incomplete = v.get("bIsIncompleteInstall").and_then(|x| x.as_bool()).unwrap_or(false);
+    let loc = v.get("InstallLocation").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(win_path);
+    if let Some(loc) = loc.filter(|l| l.is_dir()) {
+        g.installed = !incomplete;
+        g.install_dir = Some(loc);
+    }
+    g.size_bytes = v.get("InstallSize").and_then(|x| x.as_u64()).filter(|&n| n > 0);
+    g.exe_hint = v.get("LaunchExecutable").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(|s| s.replace('/', "\\"));
+    if !g.installed {
+        g.install_dir = None;
+        g.size_bytes = None;
+    }
+    Some(g)
+}
+
+/// Owned games from the decoded catalog cache JSON (array of catalog items).
+pub fn parse_catalog(json: &str) -> Vec<ScannedGame> {
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(json) else { return Vec::new() };
+    let mut out = Vec::new();
+    for it in items {
+        let Some(title) = it.get("title").and_then(|x| x.as_str()) else { continue };
+        let Some(app) = it.pointer("/releaseInfo/0/appId").and_then(|x| x.as_str()) else { continue };
+        if it.get("mainGameItem").map(|m| !m.is_null()).unwrap_or(false) {
+            continue; // DLC
+        }
+        let cats: Vec<String> = it
+            .get("categories")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().filter_map(|c| c.get("path").and_then(|p| p.as_str()).map(str::to_lowercase)).collect())
+            .unwrap_or_default();
+        if cats.is_empty() || !cats.iter().any(|c| c == "games" || c.starts_with("games/")) {
+            continue;
+        }
+        if cats.iter().any(|c| c.starts_with("addons") || c.starts_with("digitalextras") || c.starts_with("editors")) {
+            continue;
+        }
+        out.push(ScannedGame::new(Source::Epic, app, title, false));
+    }
+    out
+}
+
+/// `catcache.bin` is base64 of the JSON array.
+pub fn decode_catcache(raw: &[u8]) -> Option<String> {
+    let text: String = String::from_utf8_lossy(raw).chars().filter(|c| !c.is_whitespace()).collect();
+    let bytes = base64::engine::general_purpose::STANDARD.decode(text.as_bytes()).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+pub fn scan_data(data: &Path) -> Vec<ScannedGame> {
+    let mut by_id: BTreeMap<String, ScannedGame> = BTreeMap::new();
+    if let Ok(rd) = std::fs::read_dir(data.join("Manifests")) {
+        for e in rd.flatten() {
+            if e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("item")) {
+                if let Some(g) = read_text(&e.path()).ok().and_then(|t| parse_item(&t)) {
+                    by_id.insert(g.native_id.clone(), g);
+                }
+            }
+        }
+    }
+    if let Ok(raw) = std::fs::read(data.join("Catalog").join("catcache.bin")) {
+        if let Some(json) = decode_catcache(&raw) {
+            for g in parse_catalog(&json) {
+                by_id.entry(g.native_id.clone()).or_insert(g);
+            }
+        }
+    }
+    let mut v: Vec<_> = by_id.into_values().collect();
+    v.sort_by_key(|g| g.title.to_lowercase());
+    v
+}
+
+impl LibrarySource for EpicSource {
+    fn id(&self) -> Source {
+        Source::Epic
+    }
+    fn detect(&self) -> LauncherInfo {
+        let exe = self.exe();
+        LauncherInfo { installed: exe.is_some(), exe }
+    }
+    fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
+        Ok(scan_data(&self.data()))
+    }
+    fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        Ok(LaunchCmd::uri(format!("com.epicgames.launcher://apps/{}?action=launch&silent=true", game.native_id())))
+    }
+    fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        Ok(LaunchCmd::uri(format!("com.epicgames.launcher://apps/{}?action=install", game.native_id())))
+    }
+    fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        match self.exe() {
+            Some(e) => Ok(LaunchCmd::exe(e.to_string_lossy(), vec![])),
+            None => Ok(LaunchCmd::uri("com.epicgames.launcher://apps")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_core::UserState;
+
+    fn tmp(name: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("hex-epic-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    #[test]
+    fn item_installed_and_dlc() {
+        let dir = tmp("item");
+        let item = format!(
+            r#"{{"AppName":"Sugar","DisplayName":"Fortnite","InstallLocation":{:?},"LaunchExecutable":"FortniteGame/Binaries/Win64/FortniteClient.exe","InstallSize":1234,"AppCategories":["public","games","applications"],"MainGameAppName":"Sugar","bIsIncompleteInstall":false}}"#,
+            dir.to_string_lossy()
+        );
+        let g = parse_item(&item).unwrap();
+        assert!(g.installed);
+        assert_eq!(g.native_id, "Sugar");
+        assert_eq!(g.size_bytes, Some(1234));
+        assert_eq!(g.exe_hint.as_deref(), Some(r"FortniteGame\Binaries\Win64\FortniteClient.exe"));
+        assert!(parse_item(r#"{"AppName":"dlc","DisplayName":"X","MainGameAppName":"Sugar"}"#).is_none());
+        assert!(parse_item(r#"{"AppName":"UE_5.3","DisplayName":"Unreal Engine","AppCategories":["engines"]}"#).is_none());
+        assert!(parse_item("not json").is_none());
+        // location missing -> known but not installed
+        let g = parse_item(r#"{"AppName":"a","DisplayName":"A","InstallLocation":"Z:\\nope"}"#).unwrap();
+        assert!(!g.installed && g.install_dir.is_none());
+        // incomplete install is not installed
+        let inc = format!(r#"{{"AppName":"a","DisplayName":"A","InstallLocation":{:?},"bIsIncompleteInstall":true}}"#, dir.to_string_lossy());
+        assert!(!parse_item(&inc).unwrap().installed);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn catalog_filters() {
+        let json = r#"[
+          {"id":"1","title":"Rocket League","releaseInfo":[{"appId":"Sugar2"}],"categories":[{"path":"games"},{"path":"applications"}]},
+          {"id":"2","title":"Some DLC","releaseInfo":[{"appId":"dlc"}],"categories":[{"path":"addons"}]},
+          {"id":"3","title":"Edition","mainGameItem":{"id":"1"},"releaseInfo":[{"appId":"e"}],"categories":[{"path":"games"}]},
+          {"id":"4","title":"No app id","categories":[{"path":"games"}]}
+        ]"#;
+        let g = parse_catalog(json);
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].title, "Rocket League");
+        assert!(!g[0].installed);
+        assert!(parse_catalog("{}").is_empty());
+    }
+
+    #[test]
+    fn catcache_roundtrip_and_scan() {
+        let root = tmp("scan");
+        std::fs::create_dir_all(root.join("Catalog")).unwrap();
+        std::fs::create_dir_all(root.join("Manifests")).unwrap();
+        let json = r#"[{"title":"Alan Wake 2","releaseInfo":[{"appId":"aw2"}],"categories":[{"path":"games"}]}]"#;
+        let enc = base64::engine::general_purpose::STANDARD.encode(json);
+        std::fs::write(root.join("Catalog").join("catcache.bin"), enc).unwrap();
+        std::fs::write(root.join("Manifests").join("A.item"), r#"{"AppName":"aw2","DisplayName":"Alan Wake II"}"#).unwrap();
+        let games = EpicSource::with_data_root(&root).scan().unwrap();
+        assert_eq!(games.len(), 1); // manifest wins, no duplicate
+        assert_eq!(games[0].title, "Alan Wake II");
+        let empty = tmp("empty");
+        assert!(EpicSource::with_data_root(&empty).scan().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+        let _ = std::fs::remove_dir_all(empty);
+    }
+
+    #[test]
+    fn commands() {
+        let s = EpicSource::new();
+        let g = Game::merge(ScannedGame::new(Source::Epic, "Sugar", "Fortnite", true), &UserState::default());
+        assert_eq!(s.launch_cmd(&g).unwrap(), LaunchCmd::uri("com.epicgames.launcher://apps/Sugar?action=launch&silent=true"));
+        assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("com.epicgames.launcher://apps/Sugar?action=install"));
+    }
+}

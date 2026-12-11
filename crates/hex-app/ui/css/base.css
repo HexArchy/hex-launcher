@@ -1,0 +1,65 @@
+/* Hex Launcher: base. Everything scales with --u (1 unit = 1 CSS px on a 2560x1440 canvas). */
+:root {
+  --u: min(calc(100vw / 2560), calc(100vh / 1440));
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --glass: rgba(0, 0, 0, .45);
+  --white-16: rgba(255, 255, 255, .16);
+  --text-dim: rgba(255, 255, 255, .6);
+  font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: #fff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0d12; user-select: none; -webkit-user-select: none; cursor: default; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
+button:focus { outline: none; }
+input { font: inherit; color: inherit; }
+h1, h2, p { margin: 0; font-weight: 300; }
+.ico { display: inline-block; flex: none; }
+.ico svg { display: block; }
+[hidden] { display: none !important; }
+
+#app { position: fixed; inset: 0; overflow: hidden; font-weight: 300; }
+
+/* ---- background art: the focused game, crossfaded */
+.bg { position: absolute; inset: 0; overflow: hidden; background: #0d1118; }
+.bg-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 450ms ease-out; }
+.bg-layer.in { opacity: 1; }
+.bg-layer img.hero { width: 100%; height: 100%; object-fit: cover; object-position: 68% 30%; display: block;
+  transform-origin: 70% 40%; animation: bg-settle 16s var(--ease) both; }
+.bg-layer.plain { background: #121821; }
+.bg-layer img.cover-only { position: absolute; right: calc(260 * var(--u)); top: calc(380 * var(--u));
+  width: calc(560 * var(--u)); height: calc(560 * var(--u)); object-fit: cover; object-position: 50% 12%;
+  border-radius: calc(40 * var(--u)); }
+@keyframes bg-settle { from { transform: scale(1.06); } to { transform: scale(1); } }
+
+.shade { position: absolute; inset: 0; pointer-events: none; transition: opacity 300ms;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .55) 0%, rgba(0, 0, 0, .26) 24%, rgba(0, 0, 0, 0) 50%),
+    linear-gradient(180deg, rgba(0, 0, 0, .52) 0%, rgba(0, 0, 0, 0) 25%),
+    linear-gradient(0deg, rgba(0, 0, 0, .66) 0%, rgba(0, 0, 0, 0) 30%); }
+[data-screen="library"] .shade { opacity: 0; }
+
+/* ---- screens */
+.screen { position: absolute; inset: 0; opacity: 0; pointer-events: none; visibility: hidden;
+  transition: opacity 320ms ease, transform 420ms var(--ease), visibility 0s linear 420ms; }
+.screen.active { opacity: 1; pointer-events: auto; visibility: visible; transition-delay: 0s; }
+
+/* ---- shared focus ring: 4px white, 4px gap (keyboard / pad / hover) */
+.ringable { position: relative; }
+.ringable::after { content: ""; position: absolute; inset: calc(-8 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92);
+  border-radius: inherit; opacity: 0; transition: opacity 160ms ease; pointer-events: none; }
+.ringable:hover::after, html.kbd .ringable:focus-visible::after, .ringable.is-focus::after { opacity: 1; }
+html:not(.kbd) .ringable:focus::after { opacity: 0; }
+html:not(.kbd) .ringable:hover::after { opacity: 1; }
+
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { transition-duration: 0s !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
+}
+
+#fatal { position: fixed; inset: 0; margin: 0; padding: 24px; background: #000; color: #fff; font: 14px/1.4 Consolas, monospace; white-space: pre-wrap; z-index: 99; }
+.toast { position: absolute; left: 50%; bottom: calc(70 * var(--u)); transform: translate(-50%, calc(20 * var(--u))); opacity: 0; pointer-events: none;
+  padding: calc(22 * var(--u)) calc(44 * var(--u)); border-radius: calc(60 * var(--u)); background: rgba(20, 22, 26, .88);
+  font-size: calc(32 * var(--u)); font-weight: 600; transition: opacity 240ms ease, transform 320ms var(--ease); z-index: 50; white-space: nowrap; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

@@ -1,0 +1,19 @@
+[package]
+name = "hex-sources"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+hex-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[[example]]
+name = "scan"
+path = "examples/scan.rs"

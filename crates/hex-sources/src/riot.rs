@@ -1,0 +1,205 @@
+//! Riot Games adapter: read-only. `%ProgramData%\Riot Games\RiotClientInstalls.json` gives the Riot Client,
+//! `Metadata\<product>.<patchline>\*.product_settings.yaml` gives each installed product and its folder.
+//! Launching is data: `RiotClientServices.exe --launch-product=<p> --launch-patchline=<l>`.
+
+use crate::reg;
+use crate::util::{program_data, read_text, win_path};
+use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Default, Clone)]
+pub struct RiotSource {
+    program_data: Option<PathBuf>,
+}
+
+impl RiotSource {
+    pub fn new() -> Self {
+        Self { program_data: None }
+    }
+    pub fn with_program_data(p: impl Into<PathBuf>) -> Self {
+        Self { program_data: Some(p.into()) }
+    }
+    fn dir(&self) -> PathBuf {
+        self.program_data.clone().unwrap_or_else(program_data).join("Riot Games")
+    }
+    fn client_exe(&self) -> Option<PathBuf> {
+        let json = read_text(&self.dir().join("RiotClientInstalls.json")).ok();
+        let from_json = json.as_deref().and_then(parse_client_installs);
+        let from_reg = reg::uninstall_entries()
+            .into_iter()
+            .find(|u| u.key == "Riot Game Riot_Client.")
+            .and_then(|u| u.location)
+            .map(|l| win_path(&l).join("RiotClientServices.exe"));
+        from_json.into_iter().chain(from_reg).find(|p| p.is_file())
+    }
+}
+
+/// `rc_live` / `rc_default` / first patchline of `RiotClientInstalls.json`.
+pub fn parse_client_installs(json: &str) -> Option<PathBuf> {
+    let v: serde_json::Value = serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()?;
+    ["rc_live", "rc_default"]
+        .iter()
+        .find_map(|k| v.get(k).and_then(|x| x.as_str()))
+        .or_else(|| v.get("patchlines")?.as_object()?.values().find_map(|x| x.as_str()))
+        .map(win_path)
+}
+
+/// Top-level `key: "value"` pairs of a product_settings.yaml (nested blocks are ignored).
+pub fn yaml_top_level(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        if line.starts_with(' ') || line.starts_with('\t') || line.starts_with('#') {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim() == key {
+                let v = v.trim().trim_matches('"').trim_matches('\'');
+                return if v.is_empty() { None } else { Some(v.to_string()) };
+            }
+        }
+    }
+    None
+}
+
+/// `(display title, main exe name)` for the products Riot ships.
+pub fn product_info(product: &str) -> (String, Option<&'static str>) {
+    match product {
+        "valorant" => ("VALORANT".into(), Some("VALORANT-Win64-Shipping.exe")),
+        "league_of_legends" => ("League of Legends".into(), Some("League of Legends.exe")),
+        "bacon" => ("Legends of Runeterra".into(), Some("LoR.exe")),
+        "lion" => ("2XKO".into(), None),
+        other => (other.replace('_', " "), None),
+    }
+}
+
+/// `valorant.live.product_settings.yaml` -> `("valorant", "live")`.
+pub fn split_settings_name(file: &str) -> Option<(String, String)> {
+    let stem = file.strip_suffix(".product_settings.yaml")?;
+    let (product, patchline) = stem.rsplit_once('.')?;
+    (!product.is_empty() && !patchline.is_empty()).then(|| (product.to_string(), patchline.to_string()))
+}
+
+pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir(meta) else { return out };
+    for d in rd.flatten().filter(|d| d.path().is_dir()) {
+        let Ok(files) = std::fs::read_dir(d.path()) else { continue };
+        for f in files.flatten() {
+            let name = f.file_name().to_string_lossy().to_string();
+            let Some((product, patchline)) = split_settings_name(&name) else { continue };
+            if product.starts_with("riot_client") {
+                continue;
+            }
+            let Ok(text) = read_text(&f.path()) else { continue };
+            let Some(path) = yaml_top_level(&text, "product_install_full_path") else { continue };
+            let dir = win_path(&path);
+            if !dir.is_dir() {
+                continue;
+            }
+            let (title, exe) = product_info(&product);
+            let mut g = ScannedGame::new(Source::Riot, format!("{product}.{patchline}"), title, true);
+            g.install_dir = Some(dir);
+            g.exe_hint = exe.map(str::to_string);
+            let ico = d.path().join(format!("{product}.{patchline}.ico"));
+            if ico.is_file() {
+                g.icon = Some(ico);
+            }
+            out.push(g);
+        }
+    }
+    out.sort_by(|a, b| a.native_id.cmp(&b.native_id));
+    out
+}
+
+fn args_for(native: &str) -> Result<Vec<String>, SourceError> {
+    let (product, patchline) =
+        native.rsplit_once('.').ok_or_else(|| SourceError::Other(format!("bad riot id: {native}")))?;
+    Ok(vec![format!("--launch-product={product}"), format!("--launch-patchline={patchline}")])
+}
+
+impl LibrarySource for RiotSource {
+    fn id(&self) -> Source {
+        Source::Riot
+    }
+    fn detect(&self) -> LauncherInfo {
+        let exe = self.client_exe();
+        LauncherInfo { installed: exe.is_some(), exe }
+    }
+    fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
+        let mut games = scan_metadata(&self.dir().join("Metadata"));
+        // sizes: Riot writes an Uninstall entry per product ("Riot Game valorant.live", EstimatedSize in KB)
+        let un = reg::uninstall_entries();
+        for g in &mut games {
+            let key = format!("Riot Game {}", g.native_id);
+            g.size_bytes = un.iter().find(|u| u.key == key).and_then(|u| u.size_kb).map(|k| k * 1024);
+        }
+        Ok(games)
+    }
+    fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        let exe = self.client_exe().ok_or(SourceError::NotInstalled)?;
+        Ok(LaunchCmd::exe(exe.to_string_lossy(), args_for(game.native_id())?))
+    }
+    fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        // The Riot Client installs a product when asked to launch one that is missing.
+        self.launch_cmd(game)
+    }
+    fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        let exe = self.client_exe().ok_or(SourceError::NotInstalled)?;
+        Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_json() {
+        let j = r#"{"patchlines":{"KeystoneFoundationLiveWin":"C:/Riot Games/Riot Client/RiotClientServices.exe"},"rc_default":"C:/Riot Games/Riot Client/RiotClientServices.exe","rc_live":"C:/Riot Games/Riot Client/RiotClientServices.exe"}"#;
+        assert_eq!(parse_client_installs(j), Some(PathBuf::from(r"C:\Riot Games\Riot Client\RiotClientServices.exe")));
+        assert_eq!(parse_client_installs(r#"{"patchlines":{"x":"D:/r/c.exe"}}"#), Some(PathBuf::from(r"D:\r\c.exe")));
+        assert_eq!(parse_client_installs("{"), None);
+    }
+
+    #[test]
+    fn yaml_and_names() {
+        let y = "dependencies:\n    vanguard: true\nproduct_install_full_path: \"D:/Games/Other/Riot Games/VALORANT/live\"\nproduct_install_root: \"D:/Games/Other/Riot Games\"\nsettings:\n    locale: \"ru_RU\"\n";
+        assert_eq!(yaml_top_level(y, "product_install_full_path").as_deref(), Some("D:/Games/Other/Riot Games/VALORANT/live"));
+        assert_eq!(yaml_top_level(y, "locale"), None); // nested
+        assert_eq!(split_settings_name("valorant.live.product_settings.yaml"), Some(("valorant".into(), "live".into())));
+        assert_eq!(split_settings_name("league_of_legends.live.product_settings.yaml").unwrap().0, "league_of_legends");
+        assert_eq!(split_settings_name("valorant.live.ico"), None);
+    }
+
+    #[test]
+    fn scan_fixture() {
+        let base = std::env::temp_dir().join(format!("hex-riot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let install = base.join("Games").join("VALORANT").join("live");
+        std::fs::create_dir_all(&install).unwrap();
+        let meta = base.join("Meta").join("valorant.live");
+        std::fs::create_dir_all(&meta).unwrap();
+        let yaml = format!("product_install_full_path: \"{}\"\n", install.to_string_lossy().replace('\\', "/"));
+        std::fs::write(meta.join("valorant.live.product_settings.yaml"), yaml).unwrap();
+        std::fs::write(meta.join("valorant.live.ico"), b"i").unwrap();
+        let gone = base.join("Meta").join("league_of_legends.live");
+        std::fs::create_dir_all(&gone).unwrap();
+        std::fs::write(gone.join("league_of_legends.live.product_settings.yaml"), "product_install_full_path: \"Z:/nope\"\n").unwrap();
+        let rc = base.join("Meta").join("Riot Client");
+        std::fs::create_dir_all(&rc).unwrap();
+        std::fs::write(rc.join("riot_client.live.product_settings.yaml"), format!("product_install_full_path: \"{}\"\n", install.to_string_lossy())).unwrap();
+
+        let g = scan_metadata(&base.join("Meta"));
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].id(), "riot:valorant.live");
+        assert_eq!(g[0].title, "VALORANT");
+        assert!(g[0].installed && g[0].icon.is_some());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn args() {
+        assert_eq!(args_for("valorant.live").unwrap(), vec!["--launch-product=valorant", "--launch-patchline=live"]);
+        assert_eq!(args_for("league_of_legends.pbe").unwrap()[0], "--launch-product=league_of_legends");
+        assert!(args_for("nodot").is_err());
+    }
+}

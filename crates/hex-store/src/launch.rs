@@ -1,0 +1,651 @@
+//! Launch service: runs a `LaunchCmd` and tracks the game by watching the process list.
+//!
+//! Contract: `play` executes the command (Uri through the shell, Exe via spawn), emits `launching`,
+//! then polls process snapshots (see `procs`: Toolhelp + kernel pid query, NEVER OpenProcess / handles /
+//! injection on game processes: anti-cheats) for a process whose image lies under the game's `install_dir`
+//! (and matches `exe_hint` when the adapter gave one). First hit emits `running`; when no matching process
+//! has been seen for `exit_grace` it reports a `Session` and emits `stopped`. The grace period bridges
+//! bootstrap-exe -> real-exe hand-offs.
+//!
+//! Without a known install dir: an `Exe` command is tracked under the exe's folder; a `Uri` command cannot
+//! be tracked, so it emits `launching` and `stopped` after `untracked_stop_after`, with no session.
+
+use crate::procs::{ProcInfo, ProcessSource, SystemProcesses};
+use crate::store::{now_unix, SharedStore};
+use hex_core::{Game, GameRunState, GameStateEvent, LaunchCmd, LibraryPayload, Session};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Debug, thiserror::Error)]
+pub enum LaunchError {
+    #[error("already running: {0}")]
+    AlreadyRunning(String),
+    #[error("failed to start: {0}")]
+    Start(String),
+    #[error("not implemented yet")]
+    NotImplemented,
+}
+
+/// Receiver of launch-service output; implemented by the app (emits Tauri events, stores sessions).
+pub trait LaunchSink: Send + Sync + 'static {
+    fn state(&self, event: GameStateEvent);
+    fn session(&self, game_id: &str, session: Session);
+}
+
+/// Tunables. `dry_run` executes nothing: commands are only validated and tracking still runs, so tests
+/// (with a fake `ProcessSource`) can exercise the whole state machine without starting any program.
+#[derive(Debug, Clone)]
+pub struct LaunchOptions {
+    pub dry_run: bool,
+    pub poll: Duration,
+    /// Give up waiting for the first matching process after this long.
+    pub start_timeout: Duration,
+    /// No matching process for this long = the game has exited.
+    pub exit_grace: Duration,
+    /// Sessions shorter than this are discarded (crash on start, launcher hiccup).
+    pub min_session_secs: u64,
+    pub untracked_stop_after: Duration,
+}
+
+impl Default for LaunchOptions {
+    fn default() -> Self {
+        LaunchOptions {
+            dry_run: false,
+            poll: Duration::from_secs(2),
+            start_timeout: Duration::from_secs(300),
+            exit_grace: Duration::from_secs(8),
+            min_session_secs: 5,
+            untracked_stop_after: Duration::from_secs(15),
+        }
+    }
+}
+
+pub struct LaunchService {
+    sink: Arc<dyn LaunchSink>,
+    procs: Arc<dyn ProcessSource>,
+    opts: LaunchOptions,
+    active: Arc<Mutex<HashSet<String>>>,
+    shutdown: Arc<AtomicBool>,
+}
+
+impl LaunchService {
+    pub fn new(sink: Arc<dyn LaunchSink>) -> Self {
+        Self::with_options(sink, LaunchOptions::default(), Arc::new(SystemProcesses))
+    }
+
+    pub fn with_options(sink: Arc<dyn LaunchSink>, opts: LaunchOptions, procs: Arc<dyn ProcessSource>) -> Self {
+        LaunchService { sink, procs, opts, active: Arc::default(), shutdown: Arc::default() }
+    }
+
+    /// Run `cmd` and track the game. Returns as soon as the command was issued; tracking continues
+    /// on a background thread.
+    pub fn play(&self, game: &Game, cmd: &LaunchCmd) -> Result<(), LaunchError> {
+        {
+            let mut a = lock(&self.active);
+            if !a.insert(game.id.clone()) {
+                return Err(LaunchError::AlreadyRunning(game.id.clone()));
+            }
+        }
+        if let Err(e) = self.execute(cmd) {
+            lock(&self.active).remove(&game.id);
+            return Err(e);
+        }
+        self.sink.state(GameStateEvent { id: game.id.clone(), state: GameRunState::Launching });
+
+        let matcher = Matcher::for_game(game, cmd);
+        let job = Job {
+            id: game.id.clone(),
+            matcher,
+            sink: self.sink.clone(),
+            procs: self.procs.clone(),
+            opts: self.opts.clone(),
+            active: self.active.clone(),
+            shutdown: self.shutdown.clone(),
+        };
+        let spawned = std::thread::Builder::new().name(format!("hex-track-{}", game.id)).spawn(move || job.run());
+        if let Err(e) = spawned {
+            lock(&self.active).remove(&game.id);
+            self.sink.state(GameStateEvent { id: game.id.clone(), state: GameRunState::Stopped });
+            return Err(LaunchError::Start(format!("cannot start tracker thread: {e}")));
+        }
+        Ok(())
+    }
+
+    /// Run a command with no tracking (install, open launcher).
+    pub fn run_untracked(&self, cmd: &LaunchCmd) -> Result<(), LaunchError> {
+        self.execute(cmd)
+    }
+
+    /// Whether a game is currently launching/running.
+    pub fn is_active(&self, game_id: &str) -> bool {
+        lock(&self.active).contains(game_id)
+    }
+
+    fn execute(&self, cmd: &LaunchCmd) -> Result<(), LaunchError> {
+        validate(cmd)?;
+        if self.opts.dry_run {
+            return Ok(());
+        }
+        match cmd {
+            LaunchCmd::Uri { uri } => open_uri(uri),
+            LaunchCmd::Exe { exe, args, cwd } => {
+                let mut c = std::process::Command::new(exe);
+                c.args(args);
+                if let Some(d) = cwd {
+                    c.current_dir(d);
+                } else if let Some(p) = Path::new(exe).parent().filter(|p| !p.as_os_str().is_empty()) {
+                    c.current_dir(p);
+                }
+                hide_console(&mut c);
+                // The Child (and its process handle) is dropped at once; tracking never uses it.
+                c.spawn().map(drop).map_err(|e| LaunchError::Start(format!("{exe}: {e}")))
+            }
+        }
+    }
+}
+
+impl Drop for LaunchService {
+    /// Trackers stop (reporting a session if a game is running) when the service goes away.
+    fn drop(&mut self) {
+        self.shutdown.store(true, Ordering::SeqCst);
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {
+    match cmd {
+        LaunchCmd::Uri { uri } => {
+            let ok = uri.split_once("://").map_or(false, |(scheme, rest)| {
+                !scheme.is_empty()
+                    && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+                    && !rest.is_empty()
+            });
+            // Only protocol URIs: a bare path or `file://` would run arbitrary files through the shell.
+            if !ok || uri.to_ascii_lowercase().starts_with("file:") || uri.chars().any(|c| c.is_control()) {
+                return Err(LaunchError::Start(format!("not a launcher URI: {uri}")));
+            }
+        }
+        LaunchCmd::Exe { exe, .. } => {
+            if exe.trim().is_empty() {
+                return Err(LaunchError::Start("empty executable".into()));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn hide_console(c: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW (does not hide GUI windows)
+}
+#[cfg(not(windows))]
+fn hide_console(_: &mut std::process::Command) {}
+
+/// `rundll32 url.dll,FileProtocolHandler <uri>`: hands the URI to the registered protocol handler without
+/// any cmd.exe parsing of `&`, `^`, `%`.
+fn open_uri(uri: &str) -> Result<(), LaunchError> {
+    #[cfg(windows)]
+    {
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.arg("url.dll,FileProtocolHandler").arg(uri);
+        hide_console(&mut c);
+        c.spawn().map(drop).map_err(|e| LaunchError::Start(e.to_string()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = uri;
+        Err(LaunchError::Start("URI launch is Windows-only".into()))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// matching
+
+/// Decides whether a process belongs to the game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Matcher {
+    /// Lowercase, backslash-separated, no trailing slash.
+    dir: Option<String>,
+    /// Lowercase file name or relative path.
+    hint: Option<String>,
+}
+
+fn norm_path(p: &str) -> String {
+    let s = p.replace('/', "\\").to_lowercase();
+    let s = s.strip_prefix("\\\\?\\").unwrap_or(&s);
+    s.trim_end_matches('\\').to_string()
+}
+
+impl Matcher {
+    pub fn new(dir: Option<&Path>, hint: Option<&str>) -> Matcher {
+        Matcher {
+            dir: dir.map(|d| norm_path(&d.to_string_lossy())).filter(|d| !d.is_empty()),
+            hint: hint.map(norm_path).filter(|h| !h.is_empty()),
+        }
+    }
+
+    fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
+        let dir: Option<PathBuf> = game.install_dir.clone().or_else(|| match cmd {
+            LaunchCmd::Exe { exe, .. } => Path::new(exe).parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf),
+            LaunchCmd::Uri { .. } => None,
+        });
+        Matcher::new(dir.as_deref(), game.exe_hint.as_deref())
+    }
+
+    pub fn can_track(&self) -> bool {
+        self.dir.is_some()
+    }
+
+    pub fn matches(&self, p: &ProcInfo) -> bool {
+        let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
+        let img = norm_path(&img.to_string_lossy());
+        if !img.starts_with(dir.as_str()) || img.as_bytes().get(dir.len()) != Some(&b'\\') {
+            return false;
+        }
+        match &self.hint {
+            None => true,
+            Some(h) if h.contains('\\') => img.ends_with(&format!("\\{h}")),
+            Some(h) => img.rsplit('\\').next() == Some(h.as_str()),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// state machine
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tick {
+    /// Nothing to report.
+    Idle,
+    /// First matching process seen.
+    Started,
+    /// Finished. `Some` when a session long enough to keep was played.
+    Stopped(Option<Session>),
+}
+
+/// Pure launch/run/exit logic, driven with explicit timestamps (unit-testable without threads or sleeps).
+pub struct Tracker {
+    opts: LaunchOptions,
+    t0: Instant,
+    running: Option<Running>,
+}
+
+struct Running {
+    start_unix: i64,
+    started: Instant,
+    last_seen: Instant,
+}
+
+impl Tracker {
+    pub fn new(opts: LaunchOptions, now: Instant) -> Tracker {
+        Tracker { opts, t0: now, running: None }
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running.is_some()
+    }
+
+    /// Feed one observation. `now_unix` is only used to stamp the session start.
+    pub fn tick(&mut self, now: Instant, now_unix: i64, found: bool) -> Tick {
+        match &mut self.running {
+            None => {
+                if found {
+                    self.running = Some(Running { start_unix: now_unix, started: now, last_seen: now });
+                    Tick::Started
+                } else if now.duration_since(self.t0) >= self.opts.start_timeout {
+                    Tick::Stopped(None)
+                } else {
+                    Tick::Idle
+                }
+            }
+            Some(r) => {
+                if found {
+                    r.last_seen = now;
+                    Tick::Idle
+                } else if now.duration_since(r.last_seen) >= self.opts.exit_grace {
+                    Tick::Stopped(self.finish())
+                } else {
+                    Tick::Idle
+                }
+            }
+        }
+    }
+
+    /// The service is shutting down: close an open session at the last moment the game was seen.
+    pub fn abort(&mut self) -> Option<Session> {
+        self.finish()
+    }
+
+    fn finish(&mut self) -> Option<Session> {
+        let r = self.running.take()?;
+        let secs = r.last_seen.duration_since(r.started).as_secs();
+        (secs >= self.opts.min_session_secs).then_some(Session { start: r.start_unix, secs })
+    }
+}
+
+struct Job {
+    id: String,
+    matcher: Matcher,
+    sink: Arc<dyn LaunchSink>,
+    procs: Arc<dyn ProcessSource>,
+    opts: LaunchOptions,
+    active: Arc<Mutex<HashSet<String>>>,
+    shutdown: Arc<AtomicBool>,
+}
+
+impl Job {
+    fn emit(&self, state: GameRunState) {
+        self.sink.state(GameStateEvent { id: self.id.clone(), state });
+    }
+
+    fn finish(&self, session: Option<Session>) {
+        lock(&self.active).remove(&self.id);
+        if let Some(s) = session {
+            self.sink.session(&self.id, s);
+        }
+        self.emit(GameRunState::Stopped);
+    }
+
+    /// Sleep `d`, waking early on shutdown. Returns false when shut down.
+    fn nap(&self, d: Duration) -> bool {
+        let end = Instant::now() + d;
+        while Instant::now() < end {
+            if self.shutdown.load(Ordering::SeqCst) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20).min(d));
+        }
+        !self.shutdown.load(Ordering::SeqCst)
+    }
+
+    fn run(self) {
+        if !self.matcher.can_track() {
+            self.nap(self.opts.untracked_stop_after);
+            return self.finish(None);
+        }
+        let me = std::process::id();
+        let mut tr = Tracker::new(self.opts.clone(), Instant::now());
+        loop {
+            let found = self.procs.snapshot().iter().any(|p| p.pid != me && self.matcher.matches(p));
+            match tr.tick(Instant::now(), now_unix(), found) {
+                Tick::Idle => {}
+                Tick::Started => self.emit(GameRunState::Running),
+                Tick::Stopped(s) => return self.finish(s),
+            }
+            if !self.nap(self.opts.poll) {
+                let s = tr.abort();
+                return self.finish(s);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// sink for the app
+
+type StateFn = Box<dyn Fn(GameStateEvent) + Send + Sync>;
+type ChangedFn = Box<dyn Fn(LibraryPayload) + Send + Sync>;
+
+/// Ready-made `LaunchSink`: records finished sessions in the shared store, then tells the app through
+/// two callbacks (typically `app.emit("game-state", ..)` and `app.emit("library-changed", ..)`).
+pub struct StoreSink {
+    store: SharedStore,
+    on_state: StateFn,
+    on_changed: ChangedFn,
+}
+
+impl StoreSink {
+    pub fn new(
+        store: SharedStore,
+        on_state: impl Fn(GameStateEvent) + Send + Sync + 'static,
+        on_changed: impl Fn(LibraryPayload) + Send + Sync + 'static,
+    ) -> Self {
+        StoreSink { store, on_state: Box::new(on_state), on_changed: Box::new(on_changed) }
+    }
+}
+
+impl LaunchSink for StoreSink {
+    fn state(&self, event: GameStateEvent) {
+        (self.on_state)(event);
+    }
+
+    fn session(&self, game_id: &str, session: Session) {
+        let payload = {
+            let mut st = lock(&self.store);
+            if st.record_session(game_id, session).is_err() {
+                return;
+            }
+            st.library()
+        }; // store lock released before calling out
+        (self.on_changed)(payload);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_core::{ScannedGame, Source, UserState};
+
+    fn game(id_native: &str, dir: Option<&str>, hint: Option<&str>) -> Game {
+        let mut s = ScannedGame::new(Source::Steam, id_native, "T", true);
+        s.install_dir = dir.map(PathBuf::from);
+        s.exe_hint = hint.map(String::from);
+        Game::merge(s, &UserState::default())
+    }
+
+    fn proc(pid: u32, image: &str) -> ProcInfo {
+        ProcInfo { pid, name: image.rsplit('\\').next().unwrap().into(), image: Some(PathBuf::from(image)) }
+    }
+
+    #[test]
+    fn matcher_rules() {
+        let m = Matcher::new(Some(Path::new("C:\\Games\\Foo")), None);
+        assert!(m.matches(&proc(1, "c:\\games\\foo\\bin\\Game.EXE")));
+        assert!(m.matches(&proc(1, "C:/Games/Foo/x.exe".replace('/', "\\").as_str())));
+        assert!(!m.matches(&proc(1, "C:\\Games\\Foobar\\x.exe")), "sibling folder with common prefix");
+        assert!(!m.matches(&proc(1, "C:\\Games\\x.exe")));
+        assert!(!m.matches(&ProcInfo { pid: 1, name: "a".into(), image: None }));
+        let m = Matcher::new(Some(Path::new("C:\\Games\\Foo\\")), Some("Bin\\Game.exe"));
+        assert!(m.matches(&proc(1, "C:\\Games\\Foo\\bin\\game.exe")));
+        assert!(!m.matches(&proc(1, "C:\\Games\\Foo\\launcher.exe")));
+        let m = Matcher::new(Some(Path::new("C:\\Games\\Foo")), Some("game.exe"));
+        assert!(m.matches(&proc(1, "C:\\Games\\Foo\\x64\\GAME.exe")));
+        assert!(!m.matches(&proc(1, "C:\\Games\\Foo\\x64\\game.exe.bak")));
+        assert!(!Matcher::new(None, Some("game.exe")).can_track());
+    }
+
+    fn at(t0: Instant, s: u64) -> Instant {
+        t0 + Duration::from_secs(s)
+    }
+
+    #[test]
+    fn tracker_session_lifecycle_with_handoff_grace() {
+        let o = LaunchOptions { exit_grace: Duration::from_secs(8), min_session_secs: 5, start_timeout: Duration::from_secs(100), ..Default::default() };
+        let t0 = Instant::now();
+        let mut t = Tracker::new(o, t0);
+        assert_eq!(t.tick(at(t0, 2), 1002, false), Tick::Idle);
+        assert_eq!(t.tick(at(t0, 4), 1004, true), Tick::Started);
+        assert_eq!(t.tick(at(t0, 6), 1006, true), Tick::Idle);
+        // bootstrap exe vanished for 6 s, real exe appears: still one session
+        assert_eq!(t.tick(at(t0, 8), 1008, false), Tick::Idle);
+        assert_eq!(t.tick(at(t0, 12), 1012, false), Tick::Idle);
+        assert_eq!(t.tick(at(t0, 14), 1014, true), Tick::Idle);
+        assert_eq!(t.tick(at(t0, 60), 1060, true), Tick::Idle);
+        assert_eq!(t.tick(at(t0, 62), 1062, false), Tick::Idle);
+        // gone for >= 8 s after the last sighting at t=60: session = 60 - 4 (grace time not counted)
+        assert_eq!(t.tick(at(t0, 68), 1068, false), Tick::Stopped(Some(Session { start: 1004, secs: 56 })));
+        assert!(!t.is_running());
+    }
+
+    #[test]
+    fn tracker_timeout_and_short_session() {
+        let o = LaunchOptions { start_timeout: Duration::from_secs(10), exit_grace: Duration::from_secs(4), min_session_secs: 5, ..Default::default() };
+        let t0 = Instant::now();
+        let mut t = Tracker::new(o.clone(), t0);
+        assert_eq!(t.tick(at(t0, 9), 0, false), Tick::Idle);
+        assert_eq!(t.tick(at(t0, 10), 0, false), Tick::Stopped(None));
+        let mut t = Tracker::new(o, t0);
+        assert_eq!(t.tick(at(t0, 1), 11, true), Tick::Started);
+        assert_eq!(t.tick(at(t0, 3), 13, true), Tick::Idle);
+        assert_eq!(t.tick(at(t0, 8), 18, false), Tick::Stopped(None), "2 s session is discarded");
+        // shutdown mid-game keeps the played part
+        let mut t = Tracker::new(LaunchOptions { min_session_secs: 0, ..Default::default() }, t0);
+        t.tick(at(t0, 1), 100, true);
+        t.tick(at(t0, 31), 130, true);
+        assert_eq!(t.abort(), Some(Session { start: 100, secs: 30 }));
+        assert_eq!(t.abort(), None);
+    }
+
+    // ---- service with a fake process list: nothing is executed ----
+
+    #[derive(Default)]
+    struct Rec {
+        events: Mutex<Vec<String>>,
+        sessions: Mutex<Vec<(String, Session)>>,
+    }
+    impl LaunchSink for Rec {
+        fn state(&self, e: GameStateEvent) {
+            self.events.lock().unwrap().push(format!("{}:{:?}", e.id, e.state));
+        }
+        fn session(&self, id: &str, s: Session) {
+            self.events.lock().unwrap().push("session".into());
+            self.sessions.lock().unwrap().push((id.into(), s));
+        }
+    }
+
+    struct Fake(Mutex<Vec<ProcInfo>>);
+    impl ProcessSource for Fake {
+        fn snapshot(&self) -> Vec<ProcInfo> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    fn fast() -> LaunchOptions {
+        LaunchOptions {
+            dry_run: true,
+            poll: Duration::from_millis(10),
+            start_timeout: Duration::from_secs(5),
+            exit_grace: Duration::from_millis(60),
+            min_session_secs: 0,
+            untracked_stop_after: Duration::from_millis(50),
+        }
+    }
+
+    fn wait_for(f: impl Fn() -> bool) {
+        let end = Instant::now() + Duration::from_secs(5);
+        while !f() {
+            assert!(Instant::now() < end, "timed out");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn service_full_cycle_in_dry_run() {
+        let rec = Arc::new(Rec::default());
+        let procs = Arc::new(Fake(Mutex::new(vec![proc(10, "C:\\Windows\\explorer.exe")])));
+        let svc = LaunchService::with_options(rec.clone(), fast(), procs.clone());
+        let g = game("1", Some("C:\\Games\\Foo"), Some("foo.exe"));
+        // a command that would fail if it were really executed
+        let cmd = LaunchCmd::exe("C:\\definitely\\not\\here.exe", vec![]);
+        svc.play(&g, &cmd).unwrap();
+        assert!(svc.is_active("steam:1"));
+        assert!(matches!(svc.play(&g, &cmd), Err(LaunchError::AlreadyRunning(_))));
+
+        procs.0.lock().unwrap().push(proc(11, "C:\\Games\\Foo\\foo.exe"));
+        wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
+        std::thread::sleep(Duration::from_millis(30));
+        procs.0.lock().unwrap().retain(|p| p.pid != 11);
+        wait_for(|| !svc.is_active("steam:1"));
+        wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Stopped")));
+
+        assert_eq!(
+            *rec.events.lock().unwrap(),
+            ["steam:1:Launching", "steam:1:Running", "session", "steam:1:Stopped"]
+        );
+        let s = rec.sessions.lock().unwrap();
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].0, "steam:1");
+        drop(s);
+        // can be played again afterwards
+        svc.play(&g, &cmd).unwrap();
+    }
+
+    #[test]
+    fn untracked_uri_stops_without_session_and_bad_commands_rejected() {
+        let rec = Arc::new(Rec::default());
+        let svc = LaunchService::with_options(rec.clone(), fast(), Arc::new(Fake(Mutex::new(vec![]))));
+        let g = game("2", None, None);
+        svc.play(&g, &LaunchCmd::uri("steam://rungameid/2")).unwrap();
+        wait_for(|| !svc.is_active("steam:2"));
+        wait_for(|| rec.events.lock().unwrap().len() == 2);
+        assert_eq!(*rec.events.lock().unwrap(), ["steam:2:Launching", "steam:2:Stopped"]);
+
+        for bad in ["calc.exe", "file:///C:/Windows/system32/calc.exe", "steam://", "://x", "steam://a\nb"] {
+            assert!(svc.run_untracked(&LaunchCmd::uri(bad)).is_err(), "{bad}");
+        }
+        assert!(svc.run_untracked(&LaunchCmd::exe(" ", vec![])).is_err());
+        assert!(svc.run_untracked(&LaunchCmd::uri("epic://launcher")).is_ok(), "dry run accepts valid URIs");
+        assert!(!svc.is_active("steam:2"));
+    }
+
+    #[test]
+    fn failed_start_does_not_leave_game_active() {
+        let rec = Arc::new(Rec::default());
+        let opts = LaunchOptions { dry_run: false, ..fast() };
+        let svc = LaunchService::with_options(rec.clone(), opts, Arc::new(Fake(Mutex::new(vec![]))));
+        let g = game("3", Some("C:\\Games\\Nope"), None);
+        let r = svc.play(&g, &LaunchCmd::exe("C:\\hex-test-no-such-dir\\no-such.exe", vec![]));
+        assert!(matches!(r, Err(LaunchError::Start(_))));
+        assert!(!svc.is_active("steam:3"));
+        assert!(rec.events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn dropping_the_service_closes_a_running_session() {
+        let rec = Arc::new(Rec::default());
+        let procs = Arc::new(Fake(Mutex::new(vec![proc(11, "C:\\Games\\Foo\\foo.exe")])));
+        let svc = LaunchService::with_options(rec.clone(), fast(), procs);
+        svc.play(&game("1", Some("C:\\Games\\Foo"), None), &LaunchCmd::uri("steam://rungameid/1")).unwrap();
+        wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
+        drop(svc);
+        wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Stopped")));
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn store_sink_records_session_and_notifies() {
+        use crate::{Paths, Store};
+        let d = std::env::temp_dir().join(format!("hex-test-sink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let store: SharedStore = Arc::new(Mutex::new(Store::open(Paths::new(&d)).unwrap()));
+        store
+            .lock()
+            .unwrap()
+            .apply_scan(vec![hex_sources::ScanReport {
+                source: Source::Steam,
+                info: Default::default(),
+                result: Ok(vec![ScannedGame::new(Source::Steam, "1", "T", true)]),
+            }])
+            .unwrap();
+        let seen = Arc::new(Mutex::new(Vec::<u64>::new()));
+        let seen2 = seen.clone();
+        let sink = StoreSink::new(store.clone(), |_| {}, move |p| seen2.lock().unwrap().push(p.games[0].playtime_secs));
+        sink.session("steam:1", Session { start: 1, secs: 90 });
+        sink.session("steam:404", Session { start: 1, secs: 90 });
+        assert_eq!(*seen.lock().unwrap(), vec![90]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn service_is_send_sync() {
+        fn ss<T: Send + Sync>() {}
+        ss::<LaunchService>();
+    }
+}

@@ -1,0 +1,564 @@
+//! High-resolution Steam art for a 4K screen: hero (`library_hero`), logo and cover.
+//!
+//! Source order per picture: the local Steam `appcache/librarycache` first (when it is already big enough),
+//! then the official Steam image CDN (`shared.steamstatic.com`, fallback `cdn.cloudflare.steamstatic.com`,
+//! path `/store_item_assets/steam/apps/<appid>/`), preferring the `_2x` files. Results are cached on disk under
+//! `covers/steam_<appid>/art-*.{jpg,png}`, remembered in the store (`ArtSet`) and served instead of the Playnite art.
+//!
+//! Polite by design: one pass per start, at most 4 requests in flight, a pause after every request, misses (404,
+//! not an image) are remembered for 30 days, a dead network ends the pass early without remembering anything.
+//! Only the app id appears in a URL. Apex Legends (any launcher) uses the Steam art of app 1172470.
+
+use crate::images::{cache_image, dir_name};
+use crate::store::{ArtSet, SharedStore};
+use hex_core::Source;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const HOSTS: [&str; 2] = ["shared.steamstatic.com", "cdn.cloudflare.steamstatic.com"];
+pub const APEX_APPID: u32 = 1172470;
+const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
+const MAX_BYTES: u64 = 25 * 1024 * 1024;
+
+#[derive(Debug)]
+pub enum FetchError {
+    /// The CDN has no such file (404 and friends): a definite answer.
+    NotFound,
+    /// Network trouble or a server error: says nothing about the file.
+    Net(String),
+}
+
+pub trait Fetcher: Send + Sync {
+    /// GET `https://<host>/store_item_assets/steam/apps/<appid>/<file>`.
+    fn get(&self, host: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError>;
+}
+
+pub struct HttpFetcher {
+    agent: ureq::Agent,
+}
+
+impl HttpFetcher {
+    pub fn new() -> Result<Self, String> {
+        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+        let agent = ureq::AgentBuilder::new()
+            .tls_connector(Arc::new(tls))
+            .timeout_connect(Duration::from_secs(10))
+            .timeout(Duration::from_secs(45))
+            .user_agent("HexLauncher/0.1 (local art cache)")
+            .build();
+        Ok(HttpFetcher { agent })
+    }
+}
+
+impl Fetcher for HttpFetcher {
+    fn get(&self, host: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
+        let url = format!("https://{host}/store_item_assets/steam/apps/{appid}/{file}");
+        match self.agent.get(&url).call() {
+            Ok(r) => {
+                let mut buf = Vec::new();
+                r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;
+                Ok(buf)
+            }
+            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403 | 404 | 410) => Err(FetchError::NotFound),
+            Err(ureq::Error::Status(code, _)) => Err(FetchError::Net(format!("http {code}"))),
+            Err(e) => Err(FetchError::Net(e.to_string())),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    pub workers: usize,
+    /// Pause after each network request, per worker.
+    pub delay: Duration,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { workers: 4, delay: Duration::from_millis(150) }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct Report {
+    pub apps: u32,
+    /// Pictures already on disk in good size.
+    pub cached: u32,
+    pub from_local: u32,
+    pub downloaded: u32,
+    /// Pictures that exist only in a lower resolution than wanted (or not at all).
+    pub low_or_missing: u32,
+    pub new_misses: u32,
+    pub aborted_offline: bool,
+}
+
+struct Kind {
+    name: &'static str,
+    stem: &'static str,
+    local: &'static [&'static str],
+    remote: &'static [&'static str],
+    /// A picture at least this wide is final.
+    want_w: u32,
+    max: (u32, u32),
+}
+
+const KINDS: [Kind; 3] = [
+    Kind {
+        name: "hero",
+        stem: "art-hero",
+        local: &["library_hero_2x.jpg", "library_hero.jpg", "library_hero.png"],
+        remote: &["library_hero_2x.jpg", "library_hero.jpg"],
+        want_w: 3000,
+        max: (3840, 2160),
+    },
+    Kind {
+        name: "logo",
+        stem: "art-logo",
+        local: &["logo_2x.png", "logo.png", "logo.jpg"],
+        remote: &["logo_2x.png", "logo.png"],
+        want_w: 1000,
+        max: (4096, 4096),
+    },
+    Kind {
+        name: "cover",
+        stem: "art-cover",
+        local: &["library_600x900_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"],
+        remote: &["library_600x900_2x.jpg", "library_600x900.jpg"],
+        want_w: 1000,
+        max: (1200, 1800),
+    },
+];
+
+/// Which Steam app supplies the art for a library entry (`None`: leave its art alone, e.g. VALORANT).
+pub fn appid_for(id: &str, title: &str) -> Option<u32> {
+    if let Some(n) = id.strip_prefix("steam:") {
+        return n.parse::<u32>().ok().filter(|n| *n > 0);
+    }
+    if id.starts_with("riot:") {
+        return None;
+    }
+    (hex_sources::normalize_title(title) == "apex legends").then_some(APEX_APPID)
+}
+
+pub fn art_dir(covers: &Path, appid: u32) -> PathBuf {
+    covers.join(dir_name(&format!("steam:{appid}")))
+}
+
+fn width_of(p: &Path) -> Option<u32> {
+    image::image_dimensions(p).ok().map(|d| d.0)
+}
+
+fn find_dest(dir: &Path, stem: &str) -> Option<PathBuf> {
+    ["jpg", "png"].iter().map(|e| dir.join(format!("{stem}.{e}"))).find(|p| p.is_file())
+}
+
+/// Files of `librarycache/<appid>` (flat or one level of hash-named folders), lower-case name -> path.
+fn local_files(steam_root: Option<&Path>, appid: u32) -> BTreeMap<String, PathBuf> {
+    let mut out = BTreeMap::new();
+    let Some(root) = steam_root else { return out };
+    let base = root.join("appcache").join("librarycache").join(appid.to_string());
+    let Ok(rd) = std::fs::read_dir(&base) else { return out };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            if let Ok(sub) = std::fs::read_dir(&p) {
+                for s in sub.flatten().filter(|s| s.path().is_file()) {
+                    out.entry(s.file_name().to_string_lossy().to_ascii_lowercase()).or_insert(s.path());
+                }
+            }
+        } else {
+            out.insert(e.file_name().to_string_lossy().to_ascii_lowercase(), p);
+        }
+    }
+    out
+}
+
+fn fetch_any_host(f: &dyn Fetcher, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
+    let mut last = FetchError::NotFound;
+    for h in HOSTS {
+        match f.get(h, appid, file) {
+            Ok(b) => return Ok(b),
+            Err(FetchError::NotFound) => return Err(FetchError::NotFound),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+/// Decodable image of a known format? Returns (width, extension).
+fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
+    let r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    let ext = match r.format()? {
+        image::ImageFormat::Jpeg => "jpg",
+        image::ImageFormat::Png => "png",
+        _ => return None,
+    };
+    let (w, h) = r.into_dimensions().ok()?;
+    (w >= 16 && h >= 16).then_some((w, ext))
+}
+
+fn write_atomic(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = dest.with_extension("part");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, dest)
+}
+
+struct Ctx<'a> {
+    fetcher: &'a dyn Fetcher,
+    steam_root: Option<&'a Path>,
+    delay: Duration,
+    offline: &'a AtomicU32,
+}
+
+enum Got {
+    /// The picture, and whether the CDN has nothing bigger (remember that).
+    Have(PathBuf, bool),
+    /// Nothing (or only a poor picture) and the CDN definitely has no better one.
+    Miss(Option<PathBuf>),
+    Net(Option<PathBuf>),
+}
+
+fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep: &mut Report) -> Got {
+    let existing = find_dest(dir, k.stem);
+    let ex_w = existing.as_deref().and_then(width_of).unwrap_or(0);
+    if existing.is_some() && ex_w >= k.want_w {
+        rep.cached += 1;
+        return Got::Have(existing.unwrap(), false);
+    }
+    // 1. local librarycache
+    let files = local_files(cx.steam_root, appid);
+    let mut best_local: Option<(u32, PathBuf)> = None;
+    for n in k.local {
+        if let Some(p) = files.get(*n) {
+            if let Some(w) = width_of(p) {
+                if best_local.as_ref().map_or(true, |(bw, _)| w > *bw) {
+                    best_local = Some((w, p.clone()));
+                }
+            }
+        }
+    }
+    let use_local = |rep: &mut Report, existing: Option<PathBuf>| -> Option<PathBuf> {
+        let (w, p) = best_local.as_ref()?;
+        if *w <= ex_w && existing.is_some() {
+            return existing;
+        }
+        let _ = ["jpg", "png"].iter().for_each(|e| {
+            let old = dir.join(format!("{}.{e}", k.stem));
+            if old.is_file() {
+                let _ = std::fs::remove_file(old);
+            }
+        });
+        match cache_image(p, dir, k.stem, k.max) {
+            Ok((d, _)) => {
+                rep.from_local += 1;
+                Some(d)
+            }
+            Err(_) => existing,
+        }
+    };
+    if let Some((w, _)) = &best_local {
+        if *w >= k.want_w {
+            if let Some(d) = use_local(rep, existing.clone()) {
+                return Got::Have(d, false);
+            }
+        }
+    }
+    let fallback = |rep: &mut Report| use_local(rep, existing.clone()).or(existing.clone());
+    if failed_before {
+        let fb = fallback(rep);
+        if fb.is_none() || best_local.as_ref().map_or(0, |b| b.0).max(ex_w) < k.want_w {
+            rep.low_or_missing += 1;
+        }
+        return Got::Miss(fb);
+    }
+    // 2. CDN
+    let mut net_error = false;
+    for file in k.remote {
+        let r = fetch_any_host(cx.fetcher, appid, file);
+        std::thread::sleep(cx.delay);
+        match r {
+            Ok(bytes) => {
+                cx.offline.store(0, Ordering::Relaxed);
+                let Some((w, ext)) = sniff(&bytes) else { continue };
+                if w <= ex_w.max(best_local.as_ref().map_or(0, |b| b.0)) && (existing.is_some() || best_local.is_some()) {
+                    continue; // not better than what we already have
+                }
+                if std::fs::create_dir_all(dir).is_err() {
+                    continue;
+                }
+                for e in ["jpg", "png"] {
+                    let _ = std::fs::remove_file(dir.join(format!("{}.{e}", k.stem)));
+                }
+                let dest = dir.join(format!("{}.{ext}", k.stem));
+                if write_atomic(&dest, &bytes).is_ok() {
+                    rep.downloaded += 1;
+                    return Got::Have(dest, w < k.want_w);
+                }
+            }
+            Err(FetchError::NotFound) => cx.offline.store(0, Ordering::Relaxed),
+            Err(FetchError::Net(_)) => {
+                net_error = true;
+                cx.offline.fetch_add(1, Ordering::Relaxed);
+                break;
+            }
+        }
+    }
+    let fb = fallback(rep);
+    if fb.is_none() || best_local.as_ref().map_or(0, |b| b.0).max(ex_w) < k.want_w {
+        rep.low_or_missing += 1;
+    }
+    if net_error {
+        Got::Net(fb)
+    } else {
+        Got::Miss(fb)
+    }
+}
+
+/// Run one pass over every Steam game (and Apex) of the store. Blocks; use [`spawn_pass`] from the app.
+/// `on_change` is called after every ~20 finished apps and at the end (after the store was updated and saved).
+pub fn run_pass(
+    store: &SharedStore,
+    steam_root: Option<PathBuf>,
+    fetcher: Arc<dyn Fetcher>,
+    opts: &Options,
+    on_change: &(dyn Fn() + Sync),
+) -> Report {
+    // plan (short lock)
+    let (covers, plan, failed): (PathBuf, BTreeMap<u32, Vec<String>>, BTreeSet<String>) = {
+        let Ok(st) = store.lock() else { return Report::default() };
+        let mut plan: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+        for id in st.copy_ids() {
+            let title = st.title_of(&id).unwrap_or_default();
+            if let Some(a) = appid_for(&id, &title) {
+                plan.entry(a).or_default().push(id);
+            }
+        }
+        let now = crate::store::now_unix();
+        let failed = plan
+            .keys()
+            .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)))
+            .filter(|key| st.art_failed_at(key).is_some_and(|t| now - t < RETRY_AFTER_SECS))
+            .collect();
+        (st.paths().covers(), plan, failed)
+    };
+
+    let apps: Vec<(u32, Vec<String>)> = plan.into_iter().collect();
+    let next = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
+    let offline = AtomicU32::new(0);
+    let stop = AtomicBool::new(false);
+    let total = std::sync::Mutex::new(Report { apps: apps.len() as u32, ..Default::default() });
+    let steam_root_ref = steam_root.as_deref();
+
+    std::thread::scope(|sc| {
+        for _ in 0..opts.workers.clamp(1, 4) {
+            sc.spawn(|| loop {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some((appid, ids)) = apps.get(i) else { break };
+                let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline };
+                let dir = art_dir(&covers, *appid);
+                let mut rep = Report::default();
+                let mut art = ArtSet::default();
+                let mut misses = Vec::new();
+                for k in &KINDS {
+                    let was_failed = failed.contains(&format!("{appid}:{}", k.name));
+                    let (path, miss) = match do_kind(&cx, *appid, &dir, k, was_failed, &mut rep) {
+                        Got::Have(p, miss) => (Some(p), miss && !was_failed),
+                        Got::Miss(p) => (p, !was_failed),
+                        Got::Net(p) => (p, false),
+                    };
+                    if miss {
+                        misses.push(format!("{appid}:{}", k.name));
+                    }
+                    match k.name {
+                        "hero" => art.hero = path,
+                        "logo" => art.logo = path,
+                        _ => art.cover = path,
+                    }
+                    if offline.load(Ordering::Relaxed) >= 6 {
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                }
+                rep.new_misses = misses.len() as u32;
+                if let Ok(mut st) = store.lock() {
+                    for id in ids {
+                        st.set_art(id, art.clone());
+                    }
+                    for m in &misses {
+                        st.mark_art_failed(m);
+                    }
+                }
+                if let Ok(mut t) = total.lock() {
+                    t.cached += rep.cached;
+                    t.from_local += rep.from_local;
+                    t.downloaded += rep.downloaded;
+                    t.low_or_missing += rep.low_or_missing;
+                    t.new_misses += rep.new_misses;
+                }
+                if done.fetch_add(1, Ordering::Relaxed) % 20 == 19 {
+                    if let Ok(st) = store.lock() {
+                        let _ = st.save();
+                    }
+                    on_change();
+                }
+            });
+        }
+    });
+
+    if let Ok(st) = store.lock() {
+        let _ = st.save();
+    }
+    on_change();
+    let mut r = total.into_inner().unwrap_or_default();
+    r.aborted_offline = stop.load(Ordering::Relaxed);
+    r
+}
+
+/// Same as [`run_pass`] on a background thread (the app's call).
+pub fn spawn_pass(
+    store: SharedStore,
+    steam_root: Option<PathBuf>,
+    on_change: impl Fn() + Send + Sync + 'static,
+) -> std::thread::JoinHandle<Report> {
+    std::thread::spawn(move || {
+        let Ok(f) = HttpFetcher::new() else { return Report::default() };
+        run_pass(&store, steam_root, Arc::new(f), &Options::default(), &on_change)
+    })
+}
+
+/// Steam folder from the detected launcher (`steam.exe` parent), for callers that have no better source.
+pub fn steam_root_from(sources: &[Box<dyn hex_core::LibrarySource>]) -> Option<PathBuf> {
+    let s = sources.iter().find(|s| s.id() == Source::Steam)?;
+    s.detect().exe?.parent().map(Path::to_path_buf)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Paths, Store};
+    use hex_core::ScannedGame;
+    use std::sync::Mutex;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hex-test-art-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([9, 9, 9])))
+            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
+    }
+
+    struct Fake {
+        files: BTreeMap<(u32, String), Vec<u8>>,
+        calls: Mutex<Vec<String>>,
+    }
+    impl Fetcher for Fake {
+        fn get(&self, host: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
+            self.calls.lock().unwrap().push(format!("{host}/{appid}/{file}"));
+            self.files.get(&(appid, file.to_string())).cloned().ok_or(FetchError::NotFound)
+        }
+    }
+
+    #[test]
+    fn appid_mapping() {
+        assert_eq!(appid_for("steam:578080", "PUBG"), Some(578080));
+        assert_eq!(appid_for("ea:Origin.OFR.50.0001", "Apex Legends"), Some(APEX_APPID));
+        assert_eq!(appid_for("epic:x", "APEX LEGENDS™"), Some(APEX_APPID));
+        assert_eq!(appid_for("riot:valorant", "VALORANT"), None);
+        assert_eq!(appid_for("epic:y", "Hades II"), None);
+        assert_eq!(appid_for("steam:abc", "x"), None);
+    }
+
+    #[test]
+    fn local_first_then_cdn_2x_and_misses_remembered() {
+        let d = tmp("pass");
+        let steam = d.join("steam");
+        let lc = steam.join("appcache").join("librarycache").join("10");
+        std::fs::create_dir_all(&lc).unwrap();
+        // app 10: local hero already 4K -> no download; local logo small -> CDN logo_2x wins
+        std::fs::write(lc.join("library_hero.jpg"), {
+            let mut o = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::new(3840, 1240))
+                .write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Jpeg)
+                .unwrap();
+            o
+        })
+        .unwrap();
+        std::fs::write(lc.join("logo.png"), png(640, 300)).unwrap();
+
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported(vec![
+            ScannedGame::new(Source::Steam, "10", "Ten", false),
+            ScannedGame::new(Source::Steam, "20", "Twenty", false),
+            ScannedGame::new(Source::Ea, "apex", "Apex Legends", false),
+            ScannedGame::new(Source::Riot, "valorant", "VALORANT", false),
+        ]);
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        let mut files = BTreeMap::new();
+        files.insert((10, "logo_2x.png".to_string()), png(1280, 600));
+        files.insert((10, "library_600x900_2x.jpg".to_string()), png(1200, 1800));
+        files.insert((20, "library_hero_2x.jpg".to_string()), png(3840, 1240));
+        files.insert((APEX_APPID, "library_hero.jpg".to_string()), png(1920, 620));
+        let fake = Arc::new(Fake { files, calls: Mutex::new(vec![]) });
+        let opts = Options { workers: 3, delay: Duration::ZERO };
+
+        let rep = run_pass(&store, Some(steam.clone()), fake.clone(), &opts, &|| {});
+        assert_eq!(rep.apps, 3, "steam 10, steam 20, apex; valorant untouched");
+        let g10 = store.lock().unwrap().game("steam:10").unwrap();
+        assert_eq!(width_of(g10.hero.as_deref().unwrap()), Some(3840));
+        assert_eq!(width_of(g10.logo.as_deref().unwrap()), Some(1280));
+        assert_eq!(width_of(g10.cover.as_deref().unwrap()), Some(1200));
+        assert!(!fake.calls.lock().unwrap().iter().any(|c| c.contains("/10/library_hero")), "local 4K hero needs no download");
+        let g20 = store.lock().unwrap().game("steam:20").unwrap();
+        assert_eq!(width_of(g20.hero.as_deref().unwrap()), Some(3840));
+        assert!(g20.logo.is_none() && g20.cover.is_none());
+        let apex = store.lock().unwrap().game("ea:apex").unwrap();
+        assert_eq!(width_of(apex.hero.as_deref().unwrap()), Some(1920), "1x hero is the fallback");
+        assert!(store.lock().unwrap().game("riot:valorant").unwrap().hero.is_none());
+        assert!(store.lock().unwrap().is_image_allowed(g10.hero.as_deref().unwrap()));
+        assert!(rep.new_misses > 0 && rep.downloaded >= 4);
+
+        // second pass: everything cached or remembered, no request at all except Apex's 2x-less hero (kept: 1x was taken)
+        let before = fake.calls.lock().unwrap().len();
+        let rep2 = run_pass(&store, Some(steam), fake.clone(), &opts, &|| {});
+        assert_eq!(rep2.new_misses, 0);
+        assert_eq!(fake.calls.lock().unwrap().len(), before, "failures remembered, files cached");
+
+        // survives a reload
+        let st2 = Store::open(Paths::new(d.join("data"))).unwrap();
+        assert!(st2.art("steam:10").is_some() && st2.art_failed_at("20:logo").is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn offline_ends_the_pass_without_remembering() {
+        struct Down;
+        impl Fetcher for Down {
+            fn get(&self, _: &str, _: u32, _: &str) -> Result<Vec<u8>, FetchError> {
+                Err(FetchError::Net("down".into()))
+            }
+        }
+        let d = tmp("offline");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported((1..=30).map(|n| ScannedGame::new(Source::Steam, n.to_string(), format!("G{n}"), false)).collect());
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        let rep = run_pass(&store, None, Arc::new(Down), &Options { workers: 1, delay: Duration::ZERO }, &|| {});
+        assert!(rep.aborted_offline);
+        assert_eq!(rep.new_misses, 0);
+        assert!(store.lock().unwrap().art_failed_at("1:hero").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

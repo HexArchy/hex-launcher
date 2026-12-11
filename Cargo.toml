@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/neon-core", "crates/neon-sources", "crates/neon-store", "crates/neon-app"]
+members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,11 +11,12 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-neon-core = { path = "crates/neon-core" }
-neon-sources = { path = "crates/neon-sources" }
-neon-store = { path = "crates/neon-store" }
+hex-core = { path = "crates/hex-core" }
+hex-sources = { path = "crates/hex-sources" }
+hex-store = { path = "crates/hex-store" }
 
 [profile.release]
 lto = "thin"
 codegen-units = 4
 strip = true
+opt-level = 3

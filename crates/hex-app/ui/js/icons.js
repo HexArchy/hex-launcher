@@ -1,0 +1,32 @@
+// Inline SVG glyphs. White only, currentColor. No emoji.
+const gear = (() => {
+  const n = 8, cx = 12, cy = 12, ro = 10.4, ri = 8, p = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const w = Math.PI / n;
+    for (const [r, da] of [[ri, -w * 0.95], [ro, -w * 0.5], [ro, w * 0.5], [ri, w * 0.95]]) {
+      p.push([cx + r * Math.cos(a + da), cy + r * Math.sin(a + da)]);
+    }
+  }
+  const d = 'M' + p.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L') + 'Z';
+  return `<path fill-rule="evenodd" d="${d}M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z"/>`;
+})();
+
+const ICONS = {
+  search: '<circle cx="10.5" cy="10.5" r="6.6" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.6 15.6 21 21" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
+  settings: gear,
+  bag: '<path d="M5.2 8h13.6l1 12.2H4.2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.6 10.5V7a3.4 3.4 0 0 1 6.8 0v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  grid: '<g fill="currentColor"><rect x="3" y="3" width="7.2" height="7.2" rx="1.8"/><rect x="13.8" y="3" width="7.2" height="7.2" rx="1.8"/><rect x="3" y="13.8" width="7.2" height="7.2" rx="1.8"/><rect x="13.8" y="13.8" width="7.2" height="7.2" rx="1.8"/></g>',
+  dots: '<g fill="currentColor"><circle cx="4.5" cy="12" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="19.5" cy="12" r="2.3"/></g>',
+  download: '<path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  chevron: '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  min: '<path d="M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  max: '<rect x="6" y="6" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  restore: '<path d="M9 7h8v8M15 17H7V9h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+
+export function iconHTML(name) {
+  return `<svg viewBox="0 0 24 24" width="100%" height="100%" focusable="false">${ICONS[name] || ''}</svg>`;
+}

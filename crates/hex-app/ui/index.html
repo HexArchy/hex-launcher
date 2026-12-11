@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hex Launcher</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/topbar.css">
+<link rel="stylesheet" href="css/home.css">
+<link rel="stylesheet" href="css/gamepage.css">
+<link rel="stylesheet" href="css/library.css">
+<link rel="stylesheet" href="css/search.css">
+<link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/menu.css">
+</head>
+<body>
+<div id="app" data-screen="home">
+  <div id="bg" class="bg" aria-hidden="true"></div>
+  <div id="shade" class="shade" aria-hidden="true"></div>
+  <section id="library" class="screen library" aria-label="Библиотека игр"></section>
+  <section id="home" class="screen home" aria-label="Главная"></section>
+  <section id="page" class="screen page" aria-label="Игра"></section>
+  <header id="topbar" class="topbar"></header>
+  <div id="winctl" class="winctl"></div>
+  <div id="search" class="overlay search" hidden></div>
+  <div id="settings" class="overlay settings" hidden></div>
+  <div id="menu" class="menu" hidden></div>
+  <div id="toast" class="toast" aria-live="polite"></div>
+</div>
+<pre id="fatal" hidden></pre>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

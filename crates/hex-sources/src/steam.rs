@@ -1,0 +1,502 @@
+//! Steam adapter: read-only. `libraryfolders.vdf`, `appmanifest_*.acf`, `appcache/appinfo.vdf` (names and
+//! types), `userdata/*/config/localconfig.vdf` (playtime), `appcache/librarycache` (art).
+//! Owned-but-not-installed games are those Steam has library art or playtime for locally and whose
+//! `appinfo` type is `Game`. Nothing here talks to the network or reads credentials.
+
+use crate::reg::{self, Hive};
+use crate::util::win_path;
+use crate::vdf::{self, AppMeta, Vdf};
+use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+
+const DEFAULT_ROOT: &str = r"C:\Program Files (x86)\Steam";
+
+/// Never shown: Steamworks redistributables, runtimes and other non-games that have manifests.
+const NON_GAME_IDS: [u32; 13] = [
+    228980,  // Steamworks Common Redistributables
+    221410,  // Steam for Linux
+    1070560, // Steam Linux Runtime 1.0 (scout)
+    1391110, // Steam Linux Runtime 2.0 (soldier)
+    1628350, // Steam Linux Runtime 3.0 (sniper)
+    1493710, // Proton Experimental
+    2180100, // Proton Hotfix
+    1113280, // Proton 4.11
+    1245040, // Proton 5.0
+    1420170, // Proton 5.13
+    1580130, // Proton 6.3
+    250820,  // SteamVR
+    480,     // Spacewar (Steamworks SDK test app)
+];
+
+pub fn is_non_game_name(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.starts_with("steamworks common")
+        || n.starts_with("steam linux runtime")
+        || n.starts_with("proton ")
+        || n == "proton"
+        || n.starts_with("steam controller configs")
+        || n.starts_with("steamvr")
+        || n.ends_with(" dedicated server")
+        || n.contains("public test")
+        || n.contains("test server")
+        || n.contains("experimental server")
+        || n.ends_with(" - test")
+        || n.ends_with(" playtest")
+        || n.ends_with(" sdk")
+        || n.starts_with("source sdk")
+        || n.starts_with("directx")
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct SteamSource {
+    /// Test/diagnostic override of the Steam folder.
+    root: Option<PathBuf>,
+}
+
+impl SteamSource {
+    pub fn new() -> Self {
+        Self { root: None }
+    }
+    pub fn with_root(root: impl Into<PathBuf>) -> Self {
+        Self { root: Some(root.into()) }
+    }
+
+    fn root(&self) -> Option<PathBuf> {
+        if let Some(r) = &self.root {
+            return Some(r.clone());
+        }
+        let mut cands = Vec::new();
+        if let Some(p) = reg::string(Hive::Cu, r"Software\Valve\Steam", "SteamPath") {
+            cands.push(win_path(&p));
+        }
+        for k in [r"SOFTWARE\WOW6432Node\Valve\Steam", r"SOFTWARE\Valve\Steam"] {
+            if let Some(p) = reg::string(Hive::Lm, k, "InstallPath") {
+                cands.push(win_path(&p));
+            }
+        }
+        cands.push(PathBuf::from(DEFAULT_ROOT));
+        cands.into_iter().find(|p| p.join("steam.exe").is_file() || p.join("steamapps").is_dir())
+    }
+}
+
+/// Library folders from `libraryfolders.vdf` (new object format and the old `"1" "path"` format).
+pub fn parse_library_folders(text: &str) -> Vec<PathBuf> {
+    let Ok(v) = vdf::parse_text(text) else { return Vec::new() };
+    let Some(lf) = v.get("libraryfolders") else { return Vec::new() };
+    let mut out = Vec::new();
+    for (k, child) in lf.children() {
+        if !k.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let p = match child {
+            Vdf::Str(s) => Some(s.as_str()),
+            Vdf::Obj(_) => child.get_str("path"),
+        };
+        if let Some(p) = p {
+            out.push(win_path(p));
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Manifest {
+    pub appid: u32,
+    pub name: String,
+    pub state_flags: u32,
+    pub install_dir: String,
+    pub size_on_disk: u64,
+    pub last_played: i64,
+}
+
+pub fn parse_manifest(text: &str) -> Option<Manifest> {
+    let v = vdf::parse_text(text).ok()?;
+    let s = v.get("AppState")?;
+    Some(Manifest {
+        appid: s.get_u64("appid")?.try_into().ok()?,
+        name: s.get_str("name").unwrap_or("").to_string(),
+        state_flags: s.get_u64("StateFlags").unwrap_or(0) as u32,
+        install_dir: s.get_str("installdir").unwrap_or("").to_string(),
+        size_on_disk: s.get_u64("SizeOnDisk").unwrap_or(0),
+        last_played: s.get_u64("LastPlayed").unwrap_or(0) as i64,
+    })
+}
+
+/// `appid -> (playtime minutes, last played)` from one `localconfig.vdf`.
+pub fn parse_localconfig(text: &str) -> HashMap<u32, (u64, i64)> {
+    let mut out = HashMap::new();
+    let Ok(v) = vdf::parse_text(text) else { return out };
+    let root = v.children().first().map(|(_, n)| n);
+    let Some(apps) = root.and_then(|r| r.path(&["Software", "Valve", "Steam", "apps"])) else { return out };
+    for (k, a) in apps.children() {
+        let Ok(id) = k.parse::<u32>() else { continue };
+        let play = a.get_u64("Playtime").unwrap_or(0);
+        let last = a.get_u64("LastPlayed").unwrap_or(0) as i64;
+        if play > 0 || last > 0 {
+            out.insert(id, (play, last));
+        }
+    }
+    out
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Art {
+    pub cover: Option<PathBuf>,
+    pub hero: Option<PathBuf>,
+    pub logo: Option<PathBuf>,
+    pub icon: Option<PathBuf>,
+}
+
+/// Find art of one app in `appcache/librarycache/<appid>`. Steam uses two layouts: flat files
+/// (`library_600x900.jpg`) and one hash-named sub folder per image kind.
+pub fn find_art(dir: &Path) -> Art {
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    let mut flat_hash_jpg = None;
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            if p.is_dir() {
+                if let Ok(sub) = std::fs::read_dir(&p) {
+                    for s in sub.flatten() {
+                        if s.path().is_file() {
+                            files.push((s.file_name().to_string_lossy().to_ascii_lowercase(), s.path()));
+                        }
+                    }
+                }
+            } else {
+                let stem_is_hash = name.strip_suffix(".jpg").is_some_and(|s| s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit()));
+                if stem_is_hash {
+                    flat_hash_jpg = Some(p.clone());
+                }
+                files.push((name, p));
+            }
+        }
+    }
+    let pick = |names: &[&str]| -> Option<PathBuf> {
+        names.iter().find_map(|n| files.iter().find(|(f, _)| f == n).map(|(_, p)| p.clone()))
+    };
+    Art {
+        cover: pick(&["library_600x900.jpg", "library_capsule.jpg", "library_600x900_2x.jpg", "library_capsule.png"]),
+        hero: pick(&["library_hero.jpg", "library_hero.png", "library_header.jpg", "header.jpg"]),
+        logo: pick(&["logo.png", "logo.jpg"]),
+        icon: flat_hash_jpg,
+    }
+}
+
+/// Everything read from disk, kept apart from decisions so the merge is testable.
+#[derive(Debug, Default)]
+pub struct SteamData {
+    pub root: PathBuf,
+    /// `(library path, manifest)`
+    pub manifests: Vec<(PathBuf, Manifest)>,
+    pub meta: HashMap<u32, AppMeta>,
+    /// appid -> (playtime minutes, last played), maximum over all local Steam accounts.
+    pub local: HashMap<u32, (u64, i64)>,
+    /// Numeric folder names of `appcache/librarycache`.
+    pub art_ids: BTreeSet<u32>,
+}
+
+pub fn load(root: &Path) -> SteamData {
+    let mut d = SteamData { root: root.to_path_buf(), ..Default::default() };
+
+    let mut libs: Vec<PathBuf> = vec![root.to_path_buf()];
+    if let Ok(t) = crate::util::read_text(&root.join("steamapps").join("libraryfolders.vdf")) {
+        libs.extend(parse_library_folders(&t));
+    }
+    let mut seen = BTreeSet::new();
+    libs.retain(|p| seen.insert(p.to_string_lossy().to_ascii_lowercase()));
+    for lib in libs {
+        let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("appmanifest_") && n.ends_with(".acf") {
+                if let Some(m) = crate::util::read_text(&e.path()).ok().and_then(|t| parse_manifest(&t)) {
+                    d.manifests.push((lib.clone(), m));
+                }
+            }
+        }
+    }
+
+    if let Ok(bytes) = std::fs::read(root.join("appcache").join("appinfo.vdf")) {
+        if let Ok(m) = vdf::parse_appinfo(&bytes) {
+            d.meta = m;
+        }
+    }
+
+    if let Ok(rd) = std::fs::read_dir(root.join("userdata")) {
+        for e in rd.flatten() {
+            if e.file_name() == "0" {
+                continue;
+            }
+            let Ok(t) = crate::util::read_text(&e.path().join("config").join("localconfig.vdf")) else { continue };
+            for (id, (pt, lp)) in parse_localconfig(&t) {
+                let ent = d.local.entry(id).or_insert((0, 0));
+                ent.0 = ent.0.max(pt);
+                ent.1 = ent.1.max(lp);
+            }
+        }
+    }
+
+    if let Ok(rd) = std::fs::read_dir(root.join("appcache").join("librarycache")) {
+        for e in rd.flatten() {
+            if e.path().is_dir() {
+                if let Ok(id) = e.file_name().to_string_lossy().parse::<u32>() {
+                    d.art_ids.insert(id);
+                }
+            }
+        }
+    }
+    d
+}
+
+fn is_game(kind: Option<&str>) -> bool {
+    kind.is_some_and(|k| k.eq_ignore_ascii_case("game"))
+}
+
+/// Decide what is shown. Pure over `SteamData` (art lookup only touches the cache folder).
+pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
+    let mut out: BTreeMap<u32, ScannedGame> = BTreeMap::new();
+
+    for (lib, m) in &d.manifests {
+        if NON_GAME_IDS.contains(&m.appid) {
+            continue;
+        }
+        let meta = d.meta.get(&m.appid);
+        let name = if !m.name.is_empty() { m.name.clone() } else { meta.and_then(|x| x.name.clone()).unwrap_or_default() };
+        if name.is_empty() || is_non_game_name(&name) {
+            continue;
+        }
+        // appinfo is authoritative when it knows the app: only real games.
+        if let Some(kind) = meta.and_then(|x| x.kind.as_deref()) {
+            if !kind.eq_ignore_ascii_case("game") {
+                continue;
+            }
+        }
+        let dir = lib.join("steamapps").join("common").join(&m.install_dir);
+        let installed = m.state_flags & 4 != 0 && !m.install_dir.is_empty() && dir.is_dir();
+        let mut g = ScannedGame::new(Source::Steam, m.appid.to_string(), name, installed);
+        if installed {
+            g.install_dir = Some(dir);
+            g.size_bytes = (m.size_on_disk > 0).then_some(m.size_on_disk);
+        }
+        if m.last_played > 0 {
+            g.last_played = Some(m.last_played);
+        }
+        // A duplicate manifest (same app in two libraries): keep the installed one.
+        match out.get(&m.appid) {
+            Some(old) if old.installed && !g.installed => {}
+            _ => {
+                out.insert(m.appid, g);
+            }
+        }
+    }
+
+    // Owned but not installed: Steam keeps library art or playtime for them.
+    let candidates: BTreeSet<u32> = d
+        .art_ids
+        .iter()
+        .copied()
+        .chain(d.local.iter().filter(|(_, (p, l))| *p > 0 || *l > 0).map(|(id, _)| *id))
+        .collect();
+    for id in candidates {
+        if out.contains_key(&id) || NON_GAME_IDS.contains(&id) {
+            continue;
+        }
+        let Some(meta) = d.meta.get(&id) else { continue };
+        let (true, Some(name)) = (is_game(meta.kind.as_deref()), meta.name.clone()) else { continue };
+        if is_non_game_name(&name) {
+            continue;
+        }
+        out.insert(id, ScannedGame::new(Source::Steam, id.to_string(), name, false));
+    }
+
+    let art_root = d.root.join("appcache").join("librarycache");
+    for (id, g) in out.iter_mut() {
+        if let Some(&(pt, lp)) = d.local.get(id) {
+            g.playtime_secs = pt * 60;
+            if lp > 0 {
+                g.last_played = Some(g.last_played.map_or(lp, |x| x.max(lp)));
+            }
+        }
+        let art = find_art(&art_root.join(id.to_string()));
+        g.cover = art.cover;
+        g.hero = art.hero;
+        g.logo = art.logo;
+        g.icon = art.icon;
+    }
+
+    let mut v: Vec<ScannedGame> = out.into_values().collect();
+    v.sort_by_key(|g| g.title.to_lowercase());
+    v
+}
+
+impl LibrarySource for SteamSource {
+    fn id(&self) -> Source {
+        Source::Steam
+    }
+    fn detect(&self) -> LauncherInfo {
+        match self.root() {
+            Some(r) => {
+                let exe = r.join("steam.exe");
+                LauncherInfo { installed: exe.is_file(), exe: exe.is_file().then_some(exe) }
+            }
+            None => LauncherInfo::default(),
+        }
+    }
+    fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
+        let Some(root) = self.root() else { return Ok(Vec::new()) };
+        Ok(build_games(&load(&root)))
+    }
+    fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        Ok(LaunchCmd::uri(format!("steam://rungameid/{}", appid(game)?)))
+    }
+    fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        Ok(LaunchCmd::uri(format!("steam://install/{}", appid(game)?)))
+    }
+    fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        Ok(LaunchCmd::uri("steam://open/games"))
+    }
+}
+
+fn appid(game: &Game) -> Result<u32, SourceError> {
+    game.native_id().parse::<u32>().map_err(|_| SourceError::Other(format!("not a steam app id: {}", game.id)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_core::UserState;
+
+    const LIBS: &str = r#""libraryfolders"
+{
+	"0" { "path" "C:\\Program Files (x86)\\Steam" "apps" { "228980" "1" } }
+	"1" { "path" "D:\\SteamLibrary" "apps" { "924970" "2" } }
+}"#;
+
+    #[test]
+    fn libraries() {
+        assert_eq!(
+            parse_library_folders(LIBS),
+            vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]
+        );
+        let old = "\"LibraryFolders\" { \"TimeNextStatsReport\" \"1\" \"1\" \"E:\\\\Games\" }";
+        assert_eq!(parse_library_folders(old), vec![PathBuf::from(r"E:\Games")]);
+        assert!(parse_library_folders("garbage {").is_empty());
+    }
+
+    #[test]
+    fn manifest() {
+        let m = parse_manifest(
+            "\"AppState\" { \"appid\" \"924970\" \"name\" \"Dying Light\" \"StateFlags\" \"4\" \"installdir\" \"DL\" \"LastPlayed\" \"1796000000\" \"SizeOnDisk\" \"49599168453\" }",
+        )
+        .unwrap();
+        assert_eq!((m.appid, m.state_flags, m.size_on_disk), (924970, 4, 49599168453));
+        assert_eq!(m.install_dir, "DL");
+        assert!(parse_manifest("\"Other\" { }").is_none());
+    }
+
+    #[test]
+    fn localconfig() {
+        let t = r#""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" {
+            "480" { "LastPlayed" "1790617625" "Playtime" "12467" }
+            "760" { "cloud" { "used_files" "22" } }
+        } } } } }"#;
+        let m = parse_localconfig(t);
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[&480], (12467, 1790617625));
+    }
+
+    fn data() -> SteamData {
+        let mut d = SteamData { root: PathBuf::from(r"Z:\nonexistent-steam"), ..Default::default() };
+        let lib = PathBuf::from(r"Z:\nonexistent-lib");
+        let mk = |id, name: &str, flags| Manifest {
+            appid: id,
+            name: name.into(),
+            state_flags: flags,
+            install_dir: "x".into(),
+            size_on_disk: 10,
+            last_played: 5,
+        };
+        d.manifests.push((lib.clone(), mk(228980, "Steamworks Common Redistributables", 4)));
+        d.manifests.push((lib.clone(), mk(1493710, "Proton Experimental", 4)));
+        d.manifests.push((lib.clone(), mk(431960, "Wallpaper Engine", 4)));
+        d.manifests.push((lib.clone(), mk(10, "Counter-Strike", 4)));
+        d.meta.insert(431960, AppMeta { name: Some("Wallpaper Engine".into()), kind: Some("Application".into()) });
+        d.meta.insert(1172470, AppMeta { name: Some("Apex Legends".into()), kind: Some("Game".into()) });
+        d.meta.insert(1234, AppMeta { name: Some("Some Tool".into()), kind: Some("Tool".into()) });
+        d.meta.insert(99, AppMeta { name: Some("Not Owned".into()), kind: Some("Game".into()) });
+        d.art_ids.extend([1172470, 1234]);
+        d.local.insert(1172470, (60, 100));
+        d.local.insert(10, (2, 9));
+        d
+    }
+
+    #[test]
+    fn filters_and_merges() {
+        let g = build_games(&data());
+        let ids: Vec<_> = g.iter().map(|x| x.native_id.as_str()).collect();
+        assert_eq!(ids, vec!["1172470", "10"]); // sorted by title
+    }
+
+    #[test]
+    fn details() {
+        let g = build_games(&data());
+        let apex = g.iter().find(|x| x.native_id == "1172470").unwrap();
+        assert!(!apex.installed && apex.install_dir.is_none());
+        assert_eq!(apex.playtime_secs, 3600);
+        assert_eq!(apex.last_played, Some(100));
+        let cs = g.iter().find(|x| x.native_id == "10").unwrap();
+        // install dir does not exist on this fake path, so it is not "installed"
+        assert!(!cs.installed);
+        assert_eq!(cs.last_played, Some(9));
+        assert_eq!(cs.id(), "steam:10");
+    }
+
+    #[test]
+    fn non_game_names() {
+        for n in ["Proton 9.0", "Steam Linux Runtime 3.0 (sniper)", "PUBG: Test Server", "Dune: Awakening Public Test Client", "SMITE - Public Test", "Foo Dedicated Server"] {
+            assert!(is_non_game_name(n), "{n}");
+        }
+        for n in ["Counter-Strike 2", "Back 4 Blood Beta", "Test Drive Unlimited", "Protonwood"] {
+            assert!(!is_non_game_name(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn commands() {
+        let s = SteamSource::new();
+        let game = Game::merge(ScannedGame::new(Source::Steam, "578080", "PUBG", true), &UserState::default());
+        assert_eq!(s.launch_cmd(&game).unwrap(), LaunchCmd::uri("steam://rungameid/578080"));
+        assert_eq!(s.install_cmd(&game).unwrap(), LaunchCmd::uri("steam://install/578080"));
+        assert_eq!(s.open_launcher_cmd().unwrap(), LaunchCmd::uri("steam://open/games"));
+        let bad = Game::merge(ScannedGame::new(Source::Steam, "abc", "x", true), &UserState::default());
+        assert!(s.launch_cmd(&bad).is_err());
+    }
+
+    #[test]
+    fn art_layouts() {
+        let base = std::env::temp_dir().join(format!("hex-steam-art-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let flat = base.join("1");
+        std::fs::create_dir_all(&flat).unwrap();
+        for f in ["library_600x900.jpg", "library_hero.jpg", "logo.png", "d866cae7ea1e471fdbc206287111f1b642373bd9.jpg"] {
+            std::fs::write(flat.join(f), b"x").unwrap();
+        }
+        let a = find_art(&flat);
+        assert!(a.cover.unwrap().ends_with("library_600x900.jpg"));
+        assert!(a.hero.is_some() && a.logo.is_some() && a.icon.is_some());
+
+        let nested = base.join("2");
+        for (d, f) in [("aa", "library_capsule.jpg"), ("bb", "library_hero.jpg"), ("cc", "logo.png")] {
+            std::fs::create_dir_all(nested.join(d)).unwrap();
+            std::fs::write(nested.join(d).join(f), b"x").unwrap();
+        }
+        let a = find_art(&nested);
+        assert!(a.cover.unwrap().ends_with("library_capsule.jpg"));
+        assert!(a.hero.is_some() && a.logo.is_some() && a.icon.is_none());
+        assert_eq!(find_art(&base.join("missing")), Art::default());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

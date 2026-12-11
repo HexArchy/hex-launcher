@@ -1,0 +1,71 @@
+/* Home: tile row, title line, logo + Play, info card. Coordinates are the 2560x1440 canvas. */
+.home { transform: translateY(0); }
+[data-screen="page"] .home { transform: translateY(calc(-110 * var(--u))); }
+[data-screen="library"] .home { transform: scale(.985); }
+
+/* ---- tile row */
+.row { position: absolute; left: 0; top: calc(168 * var(--u)); width: 100%; height: calc(260 * var(--u)); transition: opacity 200ms ease; }
+.row.swap { opacity: 0; transition-duration: 130ms; }
+.tile { position: absolute; left: 0; top: 0; width: calc(226 * var(--u)); height: calc(226 * var(--u)); transform-origin: 0 0;
+  transition: transform 320ms var(--ease); border-radius: calc(32 * var(--u)); contain: layout style; }
+.tile .face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: #1a1f28; display: block; }
+.tile .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; display: block; }
+.tile .face img.fade-in { animation: fadein 300ms ease both; }
+.tile.glass .face { background: rgba(18, 21, 26, .74); display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.tile.glass .ico { width: calc(92 * var(--u)); height: calc(92 * var(--u)); color: #fff; }
+.tile .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(18 * var(--u)); text-align: center;
+  font-size: calc(30 * var(--u)); font-weight: 600; line-height: 1.12; overflow: hidden; word-break: break-word; color: #fff; }
+.tile .ph span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.tile .ring { position: absolute; inset: calc(-8 * var(--u)); border-radius: calc(40 * var(--u)); padding: calc(4 * var(--u)); overflow: hidden;
+  opacity: 0; transition: opacity 200ms ease; pointer-events: none;
+  background: rgba(255, 255, 255, .8);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.tile .ring i { position: absolute; left: 50%; top: 50%; width: 300%; aspect-ratio: 1; margin: -150% 0 0 -150%;
+  background: conic-gradient(from 0deg, rgba(255, 255, 255, 0) 0 62%, #fff 78%, rgba(255, 255, 255, 0) 94% 100%);
+  animation: ring-spin 7s linear infinite; }
+.tile.focus .ring { opacity: 1; }
+@keyframes ring-spin { to { transform: rotate(360deg); } }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- title line under the neighbours */
+.titleline { position: absolute; left: calc(484 * var(--u)); top: calc(322 * var(--u)); height: calc(52 * var(--u)); right: calc(120 * var(--u));
+  display: flex; align-items: center; gap: calc(18 * var(--u)); transition: opacity 200ms ease; }
+.titleline .badge { flex: none; height: calc(40 * var(--u)); padding: 0 calc(14 * var(--u)); border-radius: calc(8 * var(--u)); background: var(--white-16);
+  font-size: calc(24 * var(--u)); font-weight: 600; display: grid; place-items: center; letter-spacing: .02em; }
+.titleline .t { font-size: calc(40 * var(--u)); font-weight: 300; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 14px rgba(0, 0, 0, .35); }
+.swapping { opacity: 0 !important; }
+
+/* ---- logo / title, play button */
+.gblock { position: absolute; inset: 0; pointer-events: none; transition: opacity 220ms ease, transform 320ms var(--ease); }
+.gblock.off { opacity: 0; transform: translateY(calc(14 * var(--u))); }
+.gblock > * { pointer-events: auto; }
+.gart { position: absolute; left: calc(235 * var(--u)); bottom: calc(410 * var(--u)); width: calc(1100 * var(--u)); height: calc(330 * var(--u));
+  display: flex; align-items: flex-end; pointer-events: none !important; }
+.gart img { width: calc(600 * var(--u)); height: calc(300 * var(--u)); object-fit: contain; object-position: left bottom; display: block;
+  filter: drop-shadow(0 2px 18px rgba(0, 0, 0, .35)); }
+.gart .gtitle { font-size: calc(84 * var(--u)); font-weight: 600; line-height: 1.06; letter-spacing: -.01em; max-width: calc(1000 * var(--u));
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 2px 24px rgba(0, 0, 0, .4); padding-bottom: calc(6 * var(--u)); }
+.gactions { position: absolute; left: calc(241 * var(--u)); bottom: calc(226 * var(--u)); display: flex; align-items: center; gap: calc(42 * var(--u)); }
+.play { width: calc(424 * var(--u)); height: calc(94 * var(--u)); border-radius: calc(47 * var(--u)); background: var(--white-16);
+  font-size: calc(40 * var(--u)); font-weight: 600; display: grid; place-items: center; text-align: center;
+  transition: background-color 160ms ease, color 160ms ease; }
+.play::after { border-radius: calc(55 * var(--u)); }
+.play:hover, html.kbd .play:focus-visible, .play.is-focus { background: #f2f2f2; color: #000; }
+.play[aria-disabled="true"] { background: var(--white-16); color: var(--text-dim); }
+.more { width: calc(94 * var(--u)); height: calc(94 * var(--u)); border-radius: 50%; background: var(--white-16); display: grid; place-items: center;
+  transition: background-color 160ms ease, color 160ms ease; }
+.more::after { border-radius: 50%; }
+.more .ico { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+.more:hover, html.kbd .more:focus-visible, .more.is-focus { background: #f2f2f2; color: #000; }
+
+/* ---- quiet glass info card */
+.card { position: absolute; right: calc(225 * var(--u)); bottom: calc(220 * var(--u)); width: calc(490 * var(--u)); height: calc(200 * var(--u));
+  background: var(--glass); border-radius: calc(16 * var(--u)); padding: calc(24 * var(--u)) calc(28 * var(--u));
+  display: grid; grid-template-columns: .9fr 1.15fr; column-gap: calc(18 * var(--u)); align-content: space-between;
+  transition: opacity 220ms ease, transform 320ms var(--ease); }
+.card.off { opacity: 0; transform: translateY(calc(14 * var(--u))); }
+.card .k { min-width: 0; }
+.card .k b, .card .k span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .k span { font-size: calc(28 * var(--u)); font-weight: 300; line-height: 1.15; color: rgba(255, 255, 255, .92); }
+.card .k b { font-size: calc(32 * var(--u)); font-weight: 600; line-height: 1.15; }

@@ -1,4 +1,6 @@
 /target
-/src
-/dotnet
-/crates/neon-app/gen/
+/bin
+/shots
+/data
+/crates/hex-app/gen/
+/crates/hex-app/ui/mock-local.js

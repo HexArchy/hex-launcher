@@ -1,0 +1,114 @@
+// Single store + selectors. Views subscribe and patch their DOM; nothing here touches the DOM.
+import { api } from './ipc.js';
+import { normalize, debounce } from './util.js';
+
+export const SPECIAL_STORE = '#store';
+export const SPECIAL_LIB = '#lib';
+
+export const state = {
+  games: [],
+  launchers: [],
+  libVer: 0,           // bumped whenever games change
+  settings: {
+    view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,
+    showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
+  },
+  screen: 'home',      // home | page | library
+  pageFrom: 'home',    // where Esc on the game page returns to
+  pageId: null,        // game shown on the game page
+  tab: null,           // home launcher tab: Source | null (= all)
+  focusId: null,       // focused tile on home: game id, SPECIAL_STORE or SPECIAL_LIB
+  lastGameId: null,    // last focused real game (keeps the background while a special tile is focused)
+  segment: 'installed',// library: installed | all | favorites
+  sort: 'recent',      // library: recent | name | time | size
+  launcher: null,      // library launcher filter: Source | null
+  libFocusId: null,
+  running: {},         // id -> launching | running
+  loading: true,
+  refreshing: false,
+  maximized: false,
+  fullscreen: false,
+  overlay: null,       // null | search | settings
+};
+
+const subs = new Set();
+const dirty = new Set();
+let queued = false;
+
+export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+
+export function set(patch) {
+  let any = false;
+  for (const k of Object.keys(patch)) {
+    if (state[k] !== patch[k]) { state[k] = patch[k]; dirty.add(k); any = true; }
+  }
+  if (any && !queued) {
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      const keys = new Set(dirty);
+      dirty.clear();
+      for (const fn of subs) fn(keys);
+    });
+  }
+}
+
+export function setLibrary(payload) {
+  set({ games: payload.games, launchers: payload.launchers, libVer: state.libVer + 1, loading: false });
+}
+
+export const gameById = (id) => state.games.find((g) => g.id === id) || null;
+
+// ---- selectors
+
+const cmpName = (a, b) => a.title.localeCompare(b.title, 'ru', { sensitivity: 'base', numeric: true });
+const cmpRecent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || cmpName(a, b);
+export const SORTS = {
+  recent: cmpRecent,
+  name: cmpName,
+  time: (a, b) => b.playtimeSecs - a.playtimeSecs || cmpName(a, b),
+  size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0) || cmpName(a, b),
+};
+
+const shown = (g) => !g.hidden || state.settings.showHidden;
+
+/** Launchers that have games (and so get a tab), in launcher-bar order. */
+export function tabLaunchers() {
+  return state.launchers.filter((l) => l.gameCount > 0);
+}
+
+/** Home row: games of the tab, installed by last played; all of them only if none is installed. */
+export function homeGames() {
+  const list = state.games.filter((g) => !g.hidden && (!state.tab || g.source === state.tab));
+  const inst = list.filter((g) => g.installed);
+  return (inst.length ? inst : list).sort(cmpRecent);
+}
+
+/** Library list for the current segment / launcher filter / sort. */
+export function libraryGames() {
+  const { segment, launcher, sort } = state;
+  return state.games
+    .filter((g) => shown(g) && (!launcher || g.source === launcher)
+      && (segment !== 'installed' || g.installed) && (segment !== 'favorites' || g.favorite))
+    .sort(SORTS[sort] || cmpRecent);
+}
+
+export function searchGames(query) {
+  const q = normalize(query.trim());
+  if (!q) return [];
+  return state.games.filter((g) => shown(g) && normalize(g.title).includes(q)).sort(cmpRecent);
+}
+
+export function launcherInfo(source) { return state.launchers.find((l) => l.source === source) || null; }
+
+// ---- persistence of view settings
+
+export function currentSettings(patch = {}) {
+  const s = state;
+  return { ...s.settings, view: s.screen === 'library' ? 'library' : 'home', segment: s.segment, sort: s.sort, launcher: s.launcher, ...patch };
+}
+
+const persist = debounce(() => {
+  api.setSettings(currentSettings()).then((v) => { state.settings = v; }).catch(() => {});
+}, 600);
+export function persistView() { persist(); }

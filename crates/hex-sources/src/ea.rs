@@ -1,0 +1,346 @@
+//! EA app adapter, built from local evidence only (EA keeps no readable library file):
+//!
+//! * install folders: `Uninstall` registry entries published by Electronic Arts that own a `__Installer\installerdata.xml`,
+//!   the game folders under `machine.ini` -> `machine.downloadinplacedir`, and the registry references inside installerdata;
+//! * `__Installer\installerdata.xml`: game title, content id, launcher exe and the main exe;
+//! * offer id (`Origin.OFR.50.0002694`) needed by the `origin2://` protocol: taken from the EA app logs
+//!   (`"offer_id":"...","slug":"apex-legends"` pairs, matched to the title by slug), with a small built-in table as fallback.
+//!
+//! Nothing is executed and no EA account data is read.
+
+use crate::reg::{self, Hive, Uninstall};
+use crate::util::{exe_from_command, normalize_title, program_data, read_tail_lossy, read_text, slugify, win_path};
+use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+/// Offer ids known from EA logs on this machine, keyed by `normalize_title`. Used only when the logs rotated away.
+const KNOWN_OFFERS: [(&str, &str); 1] = [("apex legends", "Origin.OFR.50.0002694")];
+
+const LOG_TAIL: u64 = 24 * 1024 * 1024;
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct InstallerData {
+    pub title: Option<String>,
+    pub content_id: Option<String>,
+    /// First `<include>` ending with `.exe` (the game's real executable).
+    pub main_exe: Option<String>,
+    /// First launcher `<filePath>`, possibly with a `[HKEY_...\Value]` prefix.
+    pub launcher_path: Option<String>,
+}
+
+fn xml_unescape(s: &str) -> String {
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+}
+
+/// All `(attrs, inner text)` of `<tag ...>inner</tag>` occurrences (flat, non-nested use only).
+fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while let Some(i) = xml[pos..].find(&open) {
+        let start = pos + i + open.len();
+        let Some(next) = xml[start..].chars().next() else { break };
+        if !(next == '>' || next == ' ' || next == '/' || next == '\t' || next == '\r' || next == '\n') {
+            pos = start;
+            continue;
+        }
+        let Some(gt) = xml[start..].find('>') else { break };
+        let attrs = &xml[start..start + gt];
+        if attrs.ends_with('/') {
+            pos = start + gt + 1;
+            continue;
+        }
+        let inner_start = start + gt + 1;
+        let Some(end) = xml[inner_start..].find(&close) else { break };
+        out.push((attrs, &xml[inner_start..inner_start + end]));
+        pos = inner_start + end + close.len();
+    }
+    out
+}
+
+pub fn parse_installerdata(xml: &str) -> InstallerData {
+    let titles = elements(xml, "gameTitle");
+    let title = titles
+        .iter()
+        .find(|(a, _)| a.contains("\"en_US\""))
+        .or_else(|| titles.first())
+        .map(|(_, t)| xml_unescape(t.trim()))
+        .filter(|t| !t.is_empty());
+    let content_id = elements(xml, "contentID").first().map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty());
+    let main_exe = elements(xml, "include")
+        .into_iter()
+        .map(|(_, t)| xml_unescape(t.trim()))
+        .find(|t| t.to_ascii_lowercase().ends_with(".exe") && !t.contains('/') && !t.contains('\\'));
+    let launcher_path = elements(xml, "filePath").first().map(|(_, t)| xml_unescape(t.trim())).filter(|t| !t.is_empty());
+    InstallerData { title, content_id, main_exe, launcher_path }
+}
+
+/// `(offer_id, slug)` pairs found in EA app log text (JSON fragments such as `"offer_id":"X","slug":"y"`).
+pub fn find_offers_in_log(text: &str) -> Vec<(String, String)> {
+    const KEY: &str = "\"offer_id\":\"";
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while let Some(i) = text[pos..].find(KEY) {
+        let s = pos + i + KEY.len();
+        let Some(e) = text[s..].find('"') else { break };
+        let offer = &text[s..s + e];
+        pos = s + e;
+        if !offer.starts_with("Origin.OFR.") || offer.len() > 40 {
+            continue;
+        }
+        let window_end = (pos + 200).min(text.len());
+        let window = text.get(pos..window_end).unwrap_or("");
+        const SLUG: &str = "\"slug\":\"";
+        if let Some(j) = window.find(SLUG) {
+            let ss = j + SLUG.len();
+            if let Some(k) = window[ss..].find('"') {
+                out.push((offer.to_string(), window[ss..ss + k].to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// Pick the offer id for a title: log evidence by slug first, then the built-in table.
+pub fn offer_for_title(title: &str, offers: &[(String, String)]) -> Option<String> {
+    let slug = slugify(title);
+    if let Some((o, _)) = offers.iter().find(|(_, s)| *s == slug) {
+        return Some(o.clone());
+    }
+    let key = normalize_title(title);
+    KNOWN_OFFERS.iter().find(|(t, _)| *t == key).map(|(_, o)| (*o).to_string())
+}
+
+#[derive(Debug, Clone)]
+struct Found {
+    game: ScannedGame,
+    launcher_exe: Option<PathBuf>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct EaSource {
+    program_data: Option<PathBuf>,
+}
+
+impl EaSource {
+    pub fn new() -> Self {
+        Self { program_data: None }
+    }
+    /// Test override of `%ProgramData%` (registry is still read).
+    pub fn with_program_data(p: impl Into<PathBuf>) -> Self {
+        Self { program_data: Some(p.into()) }
+    }
+    fn ea_dir(&self) -> PathBuf {
+        self.program_data.clone().unwrap_or_else(program_data).join("EA Desktop")
+    }
+
+    fn app_exe(&self) -> Option<PathBuf> {
+        let handler = reg::protocol_command("origin2").and_then(|c| exe_from_command(&c));
+        let sibling = handler.as_ref().and_then(|h| h.parent().map(|d| d.join("EADesktop.exe")));
+        let defaults = [
+            PathBuf::from(r"C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe"),
+            PathBuf::from(r"C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EALauncher.exe"),
+        ];
+        sibling.into_iter().chain(handler).chain(defaults).find(|p| p.is_file())
+    }
+
+    fn candidate_dirs(&self, uninstall: &[Uninstall]) -> Vec<PathBuf> {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        for u in uninstall {
+            let ea_pub = u.publisher.as_deref().is_some_and(|p| p.contains("Electronic Arts"));
+            let ea_cmd = u.uninstall.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("eainstaller"));
+            if ea_pub || ea_cmd {
+                if let Some(l) = u.location.as_deref().filter(|l| !l.trim().is_empty()) {
+                    dirs.push(win_path(l));
+                }
+            }
+        }
+        // machine.ini: machine.downloadinplacedir=C:\Program Files\EA Games\
+        let mut roots = vec![PathBuf::from(r"C:\Program Files\EA Games")];
+        if let Ok(ini) = read_text(&self.ea_dir().join("machine.ini")) {
+            for line in ini.lines() {
+                if let Some(v) = line.trim().strip_prefix("machine.downloadinplacedir=") {
+                    roots.push(win_path(v));
+                }
+            }
+        }
+        for r in roots {
+            if let Ok(rd) = std::fs::read_dir(&r) {
+                dirs.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        dirs.retain(|d| d.join("__Installer").join("installerdata.xml").is_file() && seen.insert(d.to_string_lossy().to_ascii_lowercase()));
+        dirs
+    }
+
+    fn find_all(&self) -> Vec<Found> {
+        let uninstall = reg::uninstall_entries();
+        let offers = self.read_offers();
+        let mut out = Vec::new();
+        for dir in self.candidate_dirs(&uninstall) {
+            let Ok(xml) = read_text(&dir.join("__Installer").join("installerdata.xml")) else { continue };
+            let data = parse_installerdata(&xml);
+            let Some(title) = data.title.clone() else { continue };
+            let size = uninstall
+                .iter()
+                .find(|u| u.location.as_deref().is_some_and(|l| win_path(l).to_string_lossy().eq_ignore_ascii_case(&dir.to_string_lossy())))
+                .and_then(|u| u.size_kb)
+                .map(|k| k * 1024);
+            let offer = offer_for_title(&title, &offers);
+            let native = offer.clone().or_else(|| data.content_id.as_ref().map(|c| format!("content-{c}"))).unwrap_or_else(|| slugify(&title));
+            let mut g = ScannedGame::new(Source::Ea, native, title, true);
+            g.install_dir = Some(dir.clone());
+            g.size_bytes = size;
+            g.exe_hint = data.main_exe.clone();
+            let launcher_exe = data
+                .launcher_path
+                .as_deref()
+                .and_then(|p| reg::resolve_reference(p).or_else(|| Some(p.to_string())))
+                .map(|p| win_path(&p))
+                .filter(|p| p.is_file());
+            out.push(Found { game: g, launcher_exe });
+        }
+        out
+    }
+
+    fn read_offers(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(self.ea_dir().join("Logs")) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("log")) {
+                    if let Some(t) = read_tail_lossy(&p, LOG_TAIL) {
+                        out.extend(find_offers_in_log(&t));
+                    }
+                }
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+}
+
+impl LibrarySource for EaSource {
+    fn id(&self) -> Source {
+        Source::Ea
+    }
+    fn detect(&self) -> LauncherInfo {
+        let exe = self.app_exe();
+        LauncherInfo { installed: exe.is_some(), exe }
+    }
+    fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
+        let mut by_id: BTreeMap<String, ScannedGame> = BTreeMap::new();
+        for f in self.find_all() {
+            by_id.insert(f.game.native_id.clone(), f.game);
+        }
+        Ok(by_id.into_values().collect())
+    }
+    fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        let id = game.native_id();
+        if id.starts_with("Origin.OFR.") {
+            return Ok(LaunchCmd::uri(format!("origin2://game/launch/?offerIds={id}&autoDownload=1")));
+        }
+        // No offer id known: start the game's own launcher through its installer manifest.
+        let found = self.find_all().into_iter().find(|f| f.game.id() == game.id);
+        match found {
+            Some(Found { launcher_exe: Some(exe), game: g }) => Ok(LaunchCmd::Exe {
+                exe: exe.to_string_lossy().into_owned(),
+                args: vec![],
+                cwd: g.install_dir.map(|d| d.to_string_lossy().into_owned()),
+            }),
+            _ => Err(SourceError::Unsupported(format!("no EA offer id or launcher for {}", game.id))),
+        }
+    }
+    fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        let id = game.native_id();
+        if id.starts_with("Origin.OFR.") {
+            Ok(LaunchCmd::uri(format!("origin2://game/download?offerId={id}")))
+        } else {
+            self.open_launcher_cmd()
+        }
+    }
+    fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        match self.app_exe() {
+            Some(e) => Ok(LaunchCmd::exe(e.to_string_lossy(), vec![])),
+            None => Err(SourceError::NotInstalled),
+        }
+    }
+}
+
+/// Registry value helper used by diagnostics: the install dir a vendor key points at.
+pub fn registry_install_dir(vendor_key: &str) -> Option<PathBuf> {
+    [
+        format!(r"SOFTWARE\{vendor_key}"),
+        format!(r"SOFTWARE\WOW6432Node\{vendor_key}"),
+    ]
+    .iter()
+    .find_map(|k| reg::string(Hive::Lm, k, "Install Dir"))
+    .map(|s| win_path(&s))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_core::UserState;
+
+    const XML: &str = r#"<?xml version='1.0' encoding='utf-8'?>
+<DiPManifest version="4.0">
+  <contentIDs><contentID>194908</contentID></contentIDs>
+  <gameTitles>
+    <gameTitle locale="zh_TW">Apex 英雄</gameTitle>
+    <gameTitle locale="en_US">Apex Legends</gameTitle>
+  </gameTitles>
+  <runtime>
+    <launcher uid="1-2">
+      <name locale="en_US">Apex Legends (English) en_US</name>
+      <filePath>[HKEY_LOCAL_MACHINE\SOFTWARE\Respawn\Apex\Install Dir]EAAntiCheat.GameServiceLauncher.exe</filePath>
+      <parameters />
+    </launcher>
+  </runtime>
+  <installMetaData><progressive><chunk index="0" name="0" required="required">
+    <include>r5apex_dx12.exe</include><include>__Installer/</include></chunk></progressive></installMetaData>
+</DiPManifest>"#;
+
+    #[test]
+    fn installerdata() {
+        let d = parse_installerdata(XML);
+        assert_eq!(d.title.as_deref(), Some("Apex Legends"));
+        assert_eq!(d.content_id.as_deref(), Some("194908"));
+        assert_eq!(d.main_exe.as_deref(), Some("r5apex_dx12.exe"));
+        assert_eq!(
+            d.launcher_path.as_deref(),
+            Some(r"[HKEY_LOCAL_MACHINE\SOFTWARE\Respawn\Apex\Install Dir]EAAntiCheat.GameServiceLauncher.exe")
+        );
+        assert_eq!(parse_installerdata("<x/>"), InstallerData::default());
+    }
+
+    #[test]
+    fn offers_from_logs() {
+        let log = r#"junk "params":{"dlc_count":0,"id_list":"Origin.OFR.50.0002694","offer_id":"Origin.OFR.50.0002694","slug":"apex-legends","trigger":"x"},"systemUptime":1
+            "offer_id":"Origin.OFR.50.0001234","other":1,"slug":"battlefield-2042" "offer_id":"bad""#;
+        let o = find_offers_in_log(log);
+        assert_eq!(o.len(), 2);
+        assert_eq!(offer_for_title("Apex Legends", &o).as_deref(), Some("Origin.OFR.50.0002694"));
+        assert_eq!(offer_for_title("Battlefield 2042", &o).as_deref(), Some("Origin.OFR.50.0001234"));
+        // fallback table when logs have nothing
+        assert_eq!(offer_for_title("APEX Legends\u{2122}", &[]).as_deref(), Some("Origin.OFR.50.0002694"));
+        assert_eq!(offer_for_title("Unknown Game", &o), None);
+    }
+
+    #[test]
+    fn commands() {
+        let s = EaSource::new();
+        let g = Game::merge(ScannedGame::new(Source::Ea, "Origin.OFR.50.0002694", "Apex Legends", true), &UserState::default());
+        assert_eq!(
+            s.launch_cmd(&g).unwrap(),
+            LaunchCmd::uri("origin2://game/launch/?offerIds=Origin.OFR.50.0002694&autoDownload=1")
+        );
+        assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/download?offerId=Origin.OFR.50.0002694"));
+        let no_offer = Game::merge(ScannedGame::new(Source::Ea, "zzz-not-installed", "Z", true), &UserState::default());
+        assert!(s.launch_cmd(&no_offer).is_err());
+    }
+}
