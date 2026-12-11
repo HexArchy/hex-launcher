@@ -10,7 +10,7 @@ use std::path::PathBuf;
 pub const VERSION: &str = "159.0.4402.55";
 const URL: &str = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/23187849-6448-4ddb-a795-f73e2e5381e5/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.55.x64.cab";
 const SHA256: &str = "959cd7b6a485455e48c4434c8a91d41d35d2f46412ab4c9a75def82320be3fe4";
-pub const DOWNLOAD_MB: u64 = 418; // 437 491 712 bytes
+// download: 437 491 712 bytes (418 MB)
 const MAX_BYTES: u64 = 600 * 1024 * 1024;
 
 fn base() -> PathBuf {
@@ -34,7 +34,8 @@ pub fn remember_preferred() {
 
 /// Point WebView2 at the downloaded runtime for this process.
 pub fn activate(dir: &std::path::Path) {
-    std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir);
+    // WebView2 does not accept forward slashes in this path (0x80070002)
+    std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir.to_string_lossy().replace('/', "\\"));
 }
 
 fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
@@ -151,15 +152,30 @@ fn set_phase(s: &str) {
     }
 }
 
-/// Runs [`install_inner`] on a worker thread while a Windows progress dialog with "Cancel" is shown.
+/// Downloads the Fixed Version runtime with a progress window.
 pub fn install_with_progress() -> Result<PathBuf, String> {
+    with_progress(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" }, || install_inner(&|s| crate::diag::step(s)))
+}
+
+/// Installs or repairs the system (Evergreen) WebView2 Runtime with Microsoft's bootstrapper, with a progress window.
+pub fn repair_with_progress() -> Result<(), String> {
+    with_progress(if ru() { "Установка WebView2 от Microsoft" } else { "Installing WebView2 from Microsoft" }, repair_inner)
+}
+
+static TITLE: Mutex<String> = Mutex::new(String::new());
+
+/// Runs `job` on a worker thread while a Windows progress dialog with "Cancel" is shown.
+fn with_progress<T: Send + 'static>(title: &str, job: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    if let Ok(mut t) = TITLE.lock() {
+        *t = title.to_string();
+    }
     GOT.store(0, Ordering::SeqCst);
     TOTAL.store(0, Ordering::SeqCst);
     FINISHED.store(false, Ordering::SeqCst);
     CANCEL.store(false, Ordering::SeqCst);
     set_phase(if ru() { "Подключение к серверу Microsoft…" } else { "Connecting to Microsoft's server…" });
-    let worker = std::thread::spawn(|| {
-        let r = install_inner(&|s| crate::diag::step(s));
+    let worker = std::thread::spawn(move || {
+        let r = job();
         FINISHED.store(true, Ordering::SeqCst);
         r
     });
@@ -197,7 +213,7 @@ fn show_progress_dialog() {
         0
     }
     let title = wide("Hex Launcher");
-    let main = wide(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" });
+    let main = wide(&TITLE.lock().map(|t| t.clone()).unwrap_or_default());
     let content = wide(" \n ");
     let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
     cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
@@ -217,5 +233,79 @@ fn show_progress_dialog() {
 fn show_progress_dialog() {
     while !FINISHED.load(Ordering::SeqCst) {
         std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// Microsoft's Evergreen WebView2 bootstrapper (small; it downloads the runtime itself).
+const BOOTSTRAPPER_URL: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+const WEBVIEW2_APP: &str = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+
+/// Version of the installed system (Evergreen) runtime, per-machine or per-user.
+pub fn system_version() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY};
+        let keys = [
+            (HKEY_LOCAL_MACHINE, format!(r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_APP}")),
+            (HKEY_CURRENT_USER, format!(r"Software\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_APP}")),
+        ];
+        for (hive, path) in keys {
+            if let Ok(k) = winreg::RegKey::predef(hive).open_subkey_with_flags(&path, KEY_READ | KEY_WOW64_32KEY) {
+                if let Ok(v) = k.get_value::<String, _>("pv") {
+                    if !v.is_empty() && v != "0.0.0.0" {
+                        return Some(v);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn repair_inner() -> Result<(), String> {
+    let b = base();
+    std::fs::create_dir_all(&b).map_err(|e| e.to_string())?;
+    set_phase(if ru() { "Скачивание установщика…" } else { "Downloading the installer…" });
+    let exe = b.join("MicrosoftEdgeWebview2Setup.exe");
+    let _ = std::fs::remove_file(&exe);
+    HttpDownloader.download(BOOTSTRAPPER_URL, &exe, 20 * 1024 * 1024, &mut |got, total| {
+        GOT.store(got, Ordering::SeqCst);
+        TOTAL.store(total.unwrap_or(0), Ordering::SeqCst);
+        !CANCEL.load(Ordering::SeqCst)
+    })?;
+    TOTAL.store(0, Ordering::SeqCst);
+    // run only Microsoft-signed code
+    let sig = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", "$s = Get-AuthenticodeSignature -LiteralPath $env:HEX_SIG_FILE; \"$($s.Status)|$($s.SignerCertificate.Subject)\""])
+        .env("HEX_SIG_FILE", &exe)
+        .creation_flags_no_window()
+        .output()
+        .map_err(|e| e.to_string())?;
+    let sig = String::from_utf8_lossy(&sig.stdout).trim().to_string();
+    if !(sig.starts_with("Valid|") && sig.contains("O=Microsoft Corporation")) {
+        let _ = std::fs::remove_file(&exe);
+        return Err(format!("WebView2 installer signature check failed: {sig}"));
+    }
+    crate::diag::step("WebView2 bootstrapper downloaded and signed by Microsoft, installing");
+    set_phase(if ru() { "Установка (1–3 минуты)…" } else { "Installing (1–3 minutes)…" });
+    let mut child = std::process::Command::new(&exe).args(["/silent", "/install"]).spawn().map_err(|e| e.to_string())?;
+    let start = std::time::Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+            break Some(s);
+        }
+        if CANCEL.load(Ordering::SeqCst) || start.elapsed() > std::time::Duration::from_secs(600) {
+            let _ = child.kill();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    };
+    let _ = std::fs::remove_file(&exe);
+    crate::diag::step(&format!("WebView2 bootstrapper exit {:?}, installed version {:?}", status.and_then(|s| s.code()), system_version()));
+    match status {
+        // 0 = installed; 0x8004xxxx-style codes (e.g. "already installed") still leave a runtime in place
+        Some(_) if system_version().is_some() => Ok(()),
+        Some(s) => Err(format!("WebView2 installer exit code {:?}", s.code())),
+        None => Err("WebView2 installation cancelled or timed out".into()),
     }
 }

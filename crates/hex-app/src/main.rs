@@ -52,6 +52,16 @@ fn main() {
                 diag::step(&format!("IFEO blocks found: {blocks:?}"));
                 webview_block::offer_fix(&blocks);
             }
+            // No system WebView2 at all: install it now (Microsoft's bootstrapper, signed, with a progress window).
+            let mut repaired = false;
+            if tauri::webview_version().is_err() && webview_rt::system_version().is_none() && !webview_rt::preferred() && std::env::var_os("HEX_WEBVIEW_FORCE_FAIL").is_none() {
+                diag::step("WebView2 missing: installing");
+                diag::set_busy(true);
+                let r = webview_rt::repair_with_progress();
+                diag::set_busy(false);
+                diag::step(&format!("WebView2 install: {r:?}"));
+                repaired = true;
+            }
             diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
             let dev = std::env::var_os("HEX_ROUTE").is_some() || std::env::var_os("HEX_WINDOW").is_some();
             let profile = root.join(if dev { "webview-dev" } else { "webview" });
@@ -133,12 +143,22 @@ fn main() {
                     last_err = format!("{e}\n\n{report}");
                 }
             }
+            if built.is_none() && !using_fixed && !repaired {
+                // Repair the system runtime (re-run Microsoft's installer), then the usual ways once more.
+                diag::step("all ways failed: repairing the system WebView2");
+                diag::set_busy(true);
+                let r = webview_rt::repair_with_progress();
+                diag::set_busy(false);
+                diag::step(&format!("WebView2 repair: {r:?}"));
+                let (b, _) = attempt(&[(Some(profile.clone()), false), (latin.clone().or(Some(profile.join("nosandbox"))), true)]);
+                built = b;
+            }
             if built.is_none() && !using_fixed {
-                // Last resort: Microsoft's Fixed Version runtime (downloaded once, on request, with a progress window).
+                // Last resort: Microsoft's Fixed Version runtime (downloaded once, automatically, with a progress window).
                 let dir = match webview_rt::fixed_dir() {
                     Some(d) => Some(d),
-                    // with a third-party antivirus the downloaded copy is blocked the same way (seen with Kaspersky): skip it
-                    None if diag::third_party_antivirus().is_empty() && setup::ask_webview_download(&last_err) => {
+                    // always: no question, a progress window shows what happens (the user can cancel there)
+                    None => {
                         diag::set_busy(true);
                         let r = webview_rt::install_with_progress();
                         diag::set_busy(false);
@@ -151,7 +171,6 @@ fn main() {
                             }
                         }
                     }
-                    None => None,
                 };
                 if let Some(d) = dir {
                     webview_rt::activate(&d);
