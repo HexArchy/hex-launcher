@@ -58,6 +58,13 @@ export const api = {
   signOut: (source) => call('sign_out', { source }),
   syncAccount: (source) => call('sync_account', { source }),
   openStoreDownload: (source) => call('open_store_download', { source }),
+  // Steam store data for the game page's details screen (lazy; cached by the backend)
+  getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
+  getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
+  getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
+  openExternal: (url) => call('open_external', { url }),
+  quitGame: (id, force) => call('quit_game', { id, force: !!force }),
+  gameProcessCount: (id) => call('game_process_count', { id }),
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */

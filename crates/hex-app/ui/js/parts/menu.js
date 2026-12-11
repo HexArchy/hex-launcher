@@ -3,14 +3,14 @@ import { h } from '../dom.js';
 import { state } from '../state.js';
 import { sourceApp } from '../util.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, openFolder, setHidden, openLauncher, install } from '../actions.js';
+import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame } from '../actions.js';
 
 let items = [], idx = 0, open = false, onClose = null;
 const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
 
-export function openMenu(anchor, list, { at, onclose } = {}) {
+export function openMenu(anchor, list, { at, onclose, title } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -18,7 +18,7 @@ export function openMenu(anchor, list, { at, onclose } = {}) {
   onClose = onclose || null;
   const el = root();
   el.textContent = '';
-  const box = h('div', { class: 'menu-list', role: 'menu' });
+  const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' }, title) : null);
   list.forEach((it, i) => box.append(h('button', {
     class: 'menu-item' + (i === 0 ? ' on' : ''), type: 'button', role: 'menuitem',
     onpointerenter: () => focus(i), onclick: () => { activate(i); },
@@ -70,6 +70,7 @@ export function menuCommand(cmd) {
 export function gameMenuItems(g, { page, onPage } = {}) {
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
+  if (state.running[g.id]) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });

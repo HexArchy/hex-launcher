@@ -1,20 +1,27 @@
 // Game page: small tile + title on top, logo, Play, details. Slides up from Home / Library.
-import { h, enter } from '../dom.js';
+// Down from the buttons opens the second screen (Steam description, trailers, screenshots, reviews); Up returns.
+import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById } from '../state.js';
-import { play } from '../actions.js';
-import { sourceName, fmtPlaytime, fmtLastPlayed, fmtSize } from '../util.js';
+import { play, quitGame } from '../actions.js';
+import { api } from '../ipc.js';
+import { sourceName, fmtPlaytime, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t } from '../i18n.js';
 import { faceEl } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
+import { createDetails, storeLang } from './details.js';
 
 export function mountPage(root) {
+  const app = document.getElementById('app');
   const tile = h('div', { class: 'ptile' });
   const title = h('h1', { class: 'ptitle' });
   const block = createGameBlock({
     onPlay: (id) => play(id),
     onMore: (g, anchor) => openMenu(anchor, gameMenuItems(g, { onPage: true })),
   });
+  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && quitGame(state.pageId) }, t('play.quit'));
+  quit.hidden = true;
+  block.actions.append(quit);
   const v = { time: h('b'), last: h('b'), size: h('b'), launcher: h('b'), folder: h('b') };
   const col = (label, b, cls = '') => h('div', { class: 'k ' + cls }, h('span', null, label), b);
   const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
@@ -22,45 +29,97 @@ export function mountPage(root) {
       col(t('info.time'), v.time), col(t('info.last'), v.last), col(t('info.size'), v.size),
       col(t('info.launcher'), v.launcher), col(t('info.folder'), v.folder, 'wide')));
   const ptop = h('div', { class: 'ptop' }, tile, title);
-  root.append(ptop, block.el, sec);
+  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
+  const det = createDetails({ onUp: () => closeDetails() });
+  root.append(ptop, block.el, sec, peek, det.el);
 
-  let fi = 0;   // 0 play, 1 more
-  const setFocus = (i) => { fi = i; block.buttons.forEach((b, j) => b.classList.toggle('is-focus', j === i)); };
-  block.buttons.forEach((b, j) => b.addEventListener('pointerenter', () => setFocus(j)));
+  let inDetails = false;
+  let fi = 0;   // 0 play, 1 more, 2 quit (only while the game runs)
+  const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
+  const setFocus = (i) => { fi = i; btns().forEach((b, j) => b.classList.toggle('is-focus', j === i)); };
+  block.buttons.forEach((b, j) => b.addEventListener('pointerenter', () => !inDetails && setFocus(j)));
+  quit.addEventListener('pointerenter', () => !inDetails && setFocus(2));
+
+  function openDetails() {
+    const g = gameById(state.pageId);
+    if (!g || inDetails || state.screen !== 'page') return;
+    inDetails = true;
+    root.classList.add('det');
+    app.dataset.details = '1';
+    [...block.buttons, quit].forEach((b) => b.classList.remove('is-focus'));
+    det.open(g);
+  }
+  function closeDetails() {
+    if (!inDetails) return;
+    inDetails = false;
+    root.classList.remove('det');
+    delete app.dataset.details;
+    det.reset();
+    setFocus(Math.min(fi, btns().length - 1));
+  }
+
+  // size of a game that is not installed: the store's figure from its system requirements, marked approximate
+  const storeSize = new Map();   // id -> bytes | null
+  function fillSize(g) {
+    v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
+    if (g.sizeBytes != null || g.installed || storeSize.has(g.id)) return;
+    storeSize.set(g.id, null);
+    api.getStoreSize(g.id, storeLang()).then((b) => {
+      storeSize.set(g.id, b || null);
+      const cur = gameById(state.pageId);
+      if (cur && cur.id === g.id) fillSize(cur);
+    }).catch(() => storeSize.delete(g.id));
+  }
 
   let shown = null;
   function fill() {
     const g = gameById(state.pageId);
     if (!g) return;
     const animate = g.id !== shown && state.screen === 'page';
+    if (g.id !== shown) closeDetails();
     shown = g.id;
     title.textContent = g.title;
     tile.textContent = '';
     tile.append(faceEl(g, 'pface'));
     block.update(g, { animate });
+    quit.hidden = !state.running[g.id];
+    if (quit.hidden && fi > 1) setFocus(1);
     v.time.textContent = fmtPlaytime(g.playtimeSecs);
-    v.last.textContent = fmtLastPlayed(g.lastPlayed);
-    v.size.textContent = fmtSize(g.sizeBytes) || '—';
+    v.last.textContent = fmtLast(g);
+    fillSize(g);
     v.launcher.textContent = sourceName(g.source);
     v.folder.textContent = g.installDir || t('info.notInstalled');
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
-    if (keys.has('screen') && state.screen === 'page') { setFocus(0); fill(); }
+    if (keys.has('screen')) {
+      if (state.screen === 'page') { closeDetails(); setFocus(0); fill(); } else closeDetails();
+    }
   });
   fill();
   setFocus(0);
 
   return {
+    /** Mouse wheel / scroll: down opens the details, up goes back one level. */
+    wheel(dir) {
+      if (inDetails) return det.command(dir > 0 ? 'down' : 'up');
+      if (dir > 0) openDetails(); else set({ screen: state.pageFrom });
+      return true;
+    },
     command(cmd) {
+      if (inDetails) {
+        if (cmd === 'back') { if (!det.command('back')) set({ screen: state.pageFrom }); return true; }
+        det.command(cmd);
+        return true;
+      }
       switch (cmd) {
-        case 'left': setFocus(0); return true;
-        case 'right': setFocus(1); return true;
-        case 'accept': block.buttons[fi].click(); return true;
+        case 'left': setFocus(Math.max(0, fi - 1)); return true;
+        case 'right': setFocus(Math.min(btns().length - 1, fi + 1)); return true;
+        case 'accept': btns()[fi].click(); return true;
         case 'menu': block.more.click(); return true;
         case 'up': case 'back': set({ screen: state.pageFrom }); return true;
-        case 'down': return true;
+        case 'down': openDetails(); return true;
         default: return false;
       }
     },

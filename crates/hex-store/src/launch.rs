@@ -13,7 +13,7 @@
 use crate::procs::{ProcInfo, ProcessSource, SystemProcesses};
 use crate::store::{now_unix, SharedStore};
 use hex_core::{Game, GameRunState, GameStateEvent, LaunchCmd, LibraryPayload, Session};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -68,6 +68,8 @@ pub struct LaunchService {
     procs: Arc<dyn ProcessSource>,
     opts: LaunchOptions,
     active: Arc<Mutex<HashSet<String>>>,
+    /// Matcher of every game started by `play` (used by `quit_game` only while the game is active).
+    matchers: Mutex<HashMap<String, Matcher>>,
     shutdown: Arc<AtomicBool>,
 }
 
@@ -77,7 +79,7 @@ impl LaunchService {
     }
 
     pub fn with_options(sink: Arc<dyn LaunchSink>, opts: LaunchOptions, procs: Arc<dyn ProcessSource>) -> Self {
-        LaunchService { sink, procs, opts, active: Arc::default(), shutdown: Arc::default() }
+        LaunchService { sink, procs, opts, active: Arc::default(), matchers: Mutex::default(), shutdown: Arc::default() }
     }
 
     /// Run `cmd` and track the game. Returns as soon as the command was issued; tracking continues
@@ -96,6 +98,7 @@ impl LaunchService {
         self.sink.state(GameStateEvent { id: game.id.clone(), state: GameRunState::Launching });
 
         let matcher = Matcher::for_game(game, cmd);
+        lock(&self.matchers).insert(game.id.clone(), matcher.clone());
         let job = Job {
             id: game.id.clone(),
             matcher,
@@ -127,6 +130,26 @@ impl LaunchService {
     /// Whether any game is currently launching or running (background work pauses then).
     pub fn any_active(&self) -> bool {
         !lock(&self.active).is_empty()
+    }
+
+    /// Pids of the processes `quit_game` would touch right now (empty when the game is not active).
+    pub fn game_pids(&self, game_id: &str) -> Vec<u32> {
+        if !self.is_active(game_id) {
+            return Vec::new();
+        }
+        let Some(m) = lock(&self.matchers).get(game_id).cloned() else { return Vec::new() };
+        crate::quit::select_pids(&m, &self.procs.snapshot(), std::process::id())
+    }
+
+    /// Close a running game. `force == false`: ask its windows to close (WM_CLOSE). `force == true`: TerminateProcess on
+    /// its own processes (selection as in [`crate::quit::select_pids`], taken fresh from a new snapshot).
+    /// Returns how many windows were asked / processes ended. Never runs in dry-run mode.
+    pub fn quit_game(&self, game_id: &str, force: bool) -> usize {
+        let pids = self.game_pids(game_id);
+        if pids.is_empty() || self.opts.dry_run {
+            return 0;
+        }
+        if force { crate::quit::terminate(&pids) } else { crate::quit::close_windows(&pids) }
     }
 
     fn execute(&self, cmd: &LaunchCmd) -> Result<(), LaunchError> {
@@ -246,6 +269,13 @@ impl Matcher {
 
     pub fn can_track(&self) -> bool {
         self.dir.is_some()
+    }
+
+    /// Like [`Matcher::matches`] but ignores the exe hint: any process of the game folder (used to close a game).
+    pub fn matches_dir(&self, p: &ProcInfo) -> bool {
+        let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
+        let img = norm_path(&img.to_string_lossy());
+        img.starts_with(dir.as_str()) && img.as_bytes().get(dir.len()) == Some(&b'\\')
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {

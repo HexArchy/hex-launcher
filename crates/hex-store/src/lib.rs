@@ -14,6 +14,7 @@ pub mod launch;
 pub mod persist;
 pub mod playnite;
 pub mod procs;
+pub mod quit;
 pub mod steamart;
 mod store;
 

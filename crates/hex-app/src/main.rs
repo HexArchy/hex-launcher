@@ -3,6 +3,7 @@
 
 mod accounts;
 mod commands;
+mod details;
 mod diag;
 mod updater;
 mod webview_block;
@@ -251,6 +252,12 @@ fn main() {
             accounts::open_store_download,
             accounts::install_game,
             commands::get_data_notices,
+            commands::quit_game,
+            commands::game_process_count,
+            details::get_game_details,
+            details::get_game_reviews,
+            details::get_store_size,
+            details::open_external,
             diag::ui_log,
         ])
         .run(tauri::generate_context!());

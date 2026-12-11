@@ -2,6 +2,7 @@
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { state, set, setLibrary, gameById, currentSettings } from './state.js';
 import { toast } from './parts/toast.js';
+import { openMenu } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 
@@ -152,4 +153,38 @@ export async function accountSync(source) {
 }
 export async function openDownload(source) {
   try { await api.openStoreDownload(source); } catch (e) { console.error(e); toast(t('toast.downloadFail')); }
+}
+
+// ---- quit a running game: polite close first, then (after 5 s and only on the user's say-so) force
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const quitting = new Set();
+
+export async function quitGame(id) {
+  const g = gameById(id);
+  if (!g || quitting.has(id) || !state.running[id]) return;
+  quitting.add(id);
+  try {
+    let n;
+    try { n = await api.quitGame(id, false); } catch (e) { console.error(e); toast(t('toast.quitFail')); return; }
+    if (!n) { toast(t('toast.quitNothing')); return; }
+    for (let i = 0; i < 10; i++) {     // 5 s
+      await sleep(500);
+      let left = 1;
+      try { left = await api.gameProcessCount(id); } catch { /* keep waiting */ }
+      if (!left || !state.running[id]) return;
+    }
+    openMenu(null, [
+      { label: t('quit.force'), run: () => forceQuit(id) },
+      { label: t('quit.wait'), run: () => {} },
+    ], { at: { x: innerWidth / 2 - 260 * Math.min(innerWidth / 2560, innerHeight / 1440), y: innerHeight * 0.4 }, title: t('quit.ask') });
+  } finally { quitting.delete(id); }
+}
+
+async function forceQuit(id) {
+  try {
+    await api.quitGame(id, true);
+    await sleep(1500);
+    if (state.running[id] && (await api.gameProcessCount(id).catch(() => 1)) > 0) toast(t('toast.quitStill'));
+  } catch (e) { console.error(e); toast(t('toast.quitFail')); }
 }

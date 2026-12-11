@@ -352,3 +352,16 @@ pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>
         })
         .collect())
 }
+
+/// "Quit game": `force == false` asks the game's windows to close (WM_CLOSE); `force == true` ends the game's own
+/// processes (only those inside its install folder; never launchers or anti-cheat). Returns how many were reached.
+#[tauri::command]
+pub fn quit_game(state: State<'_, AppState>, id: String, force: bool) -> CmdResult<usize> {
+    Ok(state.launch.quit_game(&id, force))
+}
+
+/// How many processes `quit_game` would reach right now (0: the game's processes are gone).
+#[tauri::command]
+pub fn game_process_count(state: State<'_, AppState>, id: String) -> usize {
+    state.launch.game_pids(&id).len()
+}

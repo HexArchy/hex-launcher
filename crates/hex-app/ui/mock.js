@@ -170,6 +170,43 @@ let signRun = 0;
 const setAcc = (source, over) => { accounts = accounts.map((a) => (a.source === source ? { ...a, ...over } : a)); const a = accounts.find((x) => x.source === source); emit('account-changed', { ...a }); return { ...a }; };
 const accOf = (source) => { const a = accounts.find((x) => x.source === source); if (!a) throw 'unknown source'; return a; };
 
+const runs = new Map();   // id -> stop timer of a mock running game
+
+// Steam store data of the details screen. #...&nodata = "no Steam data", #...&detfail = request error.
+const LOREM = [
+  'Огромный открытый мир, в котором каждое решение влияет на судьбу героя и окружающих. Исследуйте города, пустоши и подземелья, находите союзников и врагов.',
+  'Развивайте персонажа так, как нравится именно вам: прокачивайте навыки, собирайте снаряжение и открывайте скрытые возможности.',
+  'Сражайтесь в одиночку или вместе с друзьями. Динамичные бои, продуманная боевая система и десятки часов сюжета.',
+  '• Более 100 часов контента',
+  '• Кооператив на четверых',
+];
+const mockShot = (i, n) => art(1280, 720, i + n, 'Скриншот ' + (n + 1));
+function mockDetails(g) {
+  if (!g) throw 'unknown game';
+  if (location.hash.includes('detfail')) throw 'network error';
+  if (location.hash.includes('nodata') || g.source === 'custom') return { appid: null, hasData: false, shortDescription: '', about: [], developers: [], publishers: [], releaseDate: '', genres: [], movies: [], screenshots: [], sizeBytes: null };
+  const i = games.indexOf(g);
+  return {
+    appid: 1, hasData: true,
+    shortDescription: 'Короткое описание игры «' + g.title + '»: приключение, в котором важен каждый выбор.',
+    about: LOREM,
+    developers: ['Mock Studio'], publishers: ['Mock Publishing'], releaseDate: '12 дек. 2020', genres: ['Экшен', 'Ролевая игра', 'Приключение'],
+    movies: [0, 1, 2].map((n) => ({ id: n, name: n === 0 ? 'Официальный трейлер' : 'Геймплей ' + n, thumbnail: art(960, 540, i + n, 'Трейлер ' + (n + 1)),
+      mp4: n === 0 ? 'https://video.akamai.steamstatic.com/mock.mp4' : null, webm: null, hls: n === 2 ? 'https://video.akamai.steamstatic.com/mock.m3u8' : null })),
+    screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n) })),
+    sizeBytes: g.installed ? null : Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3),
+  };
+}
+function mockReviews(g) {
+  if (!g) throw 'unknown game';
+  if (location.hash.includes('nodata') || g.source === 'custom') return { hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] };
+  const txt = ['Отличная игра, играю уже много часов и не могу оторваться. Сюжет, музыка, мир: всё на высоте. Рекомендую всем, кто любит такие приключения.',
+    'Хорошая, но есть технические проблемы: вылеты и просадки FPS после последнего обновления. Надеюсь, исправят.',
+    'Не зашла. Слишком много однообразных заданий, к середине стало скучно.', 'Лучшее, во что я играл за последние годы.'];
+  return { hasData: true, scoreDesc: 'Очень положительные', positivePct: 91, total: 24817,
+    items: txt.map((text, n) => ({ text, up: n !== 1 && n !== 2, hours: [212, 38, 6, 540][n] })) };
+}
+
 const commands = {
   get_library: () => library(),
   refresh: async () => {
@@ -183,12 +220,28 @@ const commands = {
     await sleep(1500);
     emit('game-state', { id, state: 'running' });
     const start = Math.floor(Date.now() / 1000);
-    setTimeout(() => {
+    // design-time: #...&longplay keeps the game running until it is quit
+    const stop = () => {
+      if (!runs.has(id)) return;
+      clearTimeout(runs.get(id)); runs.delete(id);
       g.lastPlayed = start; g.playtimeSecs += 60;
       emit('game-state', { id, state: 'stopped' });
       emit('library-changed', library());
-    }, 6000);
+    };
+    runs.set(id, location.hash.includes('longplay') ? 0 : setTimeout(stop, 6000));
+    runs.stop = { ...(runs.stop || {}), [id]: stop };
   },
+  // design-time: &stuck = the game ignores the polite close and dies only on force
+  quit_game: async ({ id, force }) => {
+    if (!runs.has(id)) return 0;
+    if (force || !location.hash.includes('stuck')) setTimeout(() => runs.stop[id](), 600);
+    return 1;
+  },
+  game_process_count: async ({ id }) => (runs.has(id) ? 1 : 0),
+  open_external: async () => {},
+  get_store_size: async ({ id }) => { const g = find(id); return g && !g.installed && g.source !== 'custom' ? Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3) : null; },
+  get_game_details: async ({ id }) => { await sleep(500); return mockDetails(find(id)); },
+  get_game_reviews: async ({ id }) => { await sleep(900); return mockReviews(find(id)); },
   install: async ({ id }) => { const g = find(id); if (!g) throw 'unknown game'; return ['ea', 'ubisoft', 'riot', 'battlenet'].includes(g.source) ? 'launcher' : 'installer'; },
   get_accounts: () => accounts.map((a) => ({ ...a })),
   sign_in: async ({ source }) => {

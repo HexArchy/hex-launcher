@@ -104,7 +104,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     if (b && e.detail > 0) setTimeout(() => b.blur(), 0);
   }, true);
 
-  // wheel: Home row (upper part) moves focus by one tile; lower part of Home: down opens the game page; the page: up returns
+  // wheel: Home row (upper part) moves focus by one tile; lower part of Home: down opens the game page; the page: down opens the details, up goes back
   let wheelAcc = 0, wheelAt = 0;
   window.addEventListener('wheel', (e) => {
     if (isMenuOpen()) { return; }
@@ -122,7 +122,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
       else if (dir > 0) v.home.command('down');
       else v.home.wheel(-1);
     } else if (state.screen === 'page') {
-      if (dir < 0) set({ screen: state.pageFrom });
+      v.page.wheel(dir);
     }
   }, { passive: true });
   window.addEventListener('blur', closeMenu);

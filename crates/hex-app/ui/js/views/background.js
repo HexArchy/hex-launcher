@@ -61,7 +61,8 @@ export function mountBackground(root) {
     // horizontal crop of a wide hero: keep the most detailed part of the visible window, never zoom beyond cover
     const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight;
     const px = ia > va && a ? focusPos(a.p[0], va / ia, 50, 35, 65) : 50;
-    const py = ia < va && a ? focusPos(a.p[1], ia / va, 30) : 40;
+    // a tall picture in a wide window: keep the top (heads) in view, the cut falls on the lower part
+    const py = ia < va && a ? focusPos(a.p[1], ia / va, 30, 0, 22) : 40;
     img.style.objectPosition = `${px}% ${py}%`;
     img.style.transformOrigin = `${Math.max(30, Math.min(70, px))}% 45%`;
     layer.append(img);

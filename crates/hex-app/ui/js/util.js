@@ -65,3 +65,9 @@ export function plainError(e) {
   if (/space|disk|permission|denied|access is denied|read-only|os error (3|5|112)\b/.test(s)) return t('err.disk');
   return t('err.other');
 }
+
+/** "Last played" of a game: time played without any recorded launch (imported / played elsewhere) is "unknown", not "never". */
+export const fmtLast = (g) => (!g.lastPlayed && g.playtimeSecs >= 60 ? t('fmt.unknown') : fmtLastPlayed(g.lastPlayed));
+
+/** Size line for a game page / card: the real size, else the store's figure marked as approximate, else null. */
+export const fmtSizeOrApprox = (g, approxBytes) => fmtSize(g.sizeBytes) || (approxBytes ? t('size.approx', { s: fmtSize(approxBytes) }) : null);
