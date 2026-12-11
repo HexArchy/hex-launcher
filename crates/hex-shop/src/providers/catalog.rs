@@ -52,6 +52,8 @@ const GENERIC_TAGS: [u32; 9] = [4182, 3859, 492, 113, 493, 7481, 597, 1685, 4166
 pub const PAGE_SIZE: usize = 24;
 const BATCH: u32 = 50;
 const MAX_FETCHES: usize = 4;
+/// Most tags a query may combine (the filter sheet caps the picker at the same number).
+pub const MAX_TAGS: usize = 5;
 const TTL_CATALOG: i64 = 3600;
 const TTL_TAGS: i64 = 7 * 86400;
 const TTL_INFO: i64 = 86400;
@@ -244,7 +246,7 @@ pub fn query_json(q: &CatalogQuery, region: &str, start: u32, count: u32) -> Str
     } else if q.released_only {
         filters["released_only"] = json!(true);
     }
-    let mut must: Vec<Value> = q.tags.iter().take(8).map(|t| json!({"tagids": [t]})).collect();
+    let mut must: Vec<Value> = q.tags.iter().take(MAX_TAGS).map(|t| json!({"tagids": [t]})).collect();
     if q.free_to_play {
         must.push(json!({"tagids": [TAG_FREE_TO_PLAY]}));
     }
@@ -385,6 +387,8 @@ pub fn price_steps(currency: &str) -> Vec<i64> {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeaturedItem {
+    #[serde(default)]
+    pub free: bool,
     pub id: u32,
     pub name: String,
     pub price: Option<Raw>,
@@ -408,7 +412,8 @@ fn featured_list(v: &Value, key: &str) -> Vec<FeaturedItem> {
                     let id = u32::try_from(num(i.get("id")?)?).ok()?;
                     let name = i.get("name")?.as_str()?.trim().to_string();
                     let price = raw_from(i, "final_price").filter(|r| r.fin > 0);
-                    (!name.is_empty()).then_some(FeaturedItem { id, name, price })
+                    let free = i.get("final_price").and_then(num) == Some(0);
+                    (!name.is_empty()).then_some(FeaturedItem { id, name, price, free })
                 })
                 .take(12)
                 .collect()
@@ -463,6 +468,7 @@ pub fn game_info(ctx: &Ctx, appid: u32, region: &str, lang: &str, network: bool)
         Some((games, _, _)) => match games.into_iter().find(|g| g.id == appid) {
             Some(g) => {
                 ctx.cache.put(&key, &g, ctx.now);
+                ctx.cache.prune("info", 300);
                 Cached { value: Some(g), fetched_at: ctx.now, stale: false }
             }
             None => c,
@@ -492,6 +498,7 @@ pub fn games_by_id(ctx: &Ctx, wanted: &[u32], region: &str, lang: &str, network:
         if let Some((games, _, _)) = ctx.http.get(&items_url(&need, region, lang, true)).ok().and_then(|b| parse_items(&b, currency_of(region), 0)) {
             for g in games {
                 ctx.cache.put(&format!("rel/{cc}/{}/{}", lang_name(lang), g.id), &g, ctx.now);
+                ctx.cache.prune("rel", 600);
                 match out.iter_mut().find(|o| o.id == g.id) {
                     Some(o) => *o = g,
                     None => out.push(g),

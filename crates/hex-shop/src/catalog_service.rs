@@ -10,7 +10,7 @@ use crate::types::*;
 use crate::wishlist::Wishlist;
 use std::collections::HashMap;
 
-const MAX_TAGS: usize = 12;
+use crate::providers::catalog::MAX_TAGS;
 
 fn lang_ok(l: &str) -> bool {
     matches!(l, "ru" | "en")
@@ -52,15 +52,7 @@ impl ShopService {
                 (q.hide_ignored && wl.is_ignored(&key)) || (q.hide_owned && owned.check(&key, &g.name).owned)
             };
             let p = catalog::page(ctx, q, &region, true, &hidden);
-            let mut items: Vec<CatalogItem> = p.games.iter().map(|g| self.catalog_item(ctx, g, owned, &wl, p.fetched_at, p.stale)).collect();
-            if q.sort == CatalogSort::Price {
-                // free first, unreleased (no price) last
-                items.sort_by_key(|i| match (&i.item.price, i.item.free) {
-                    (_, true) => 0,
-                    (Some(p), _) => p.rub.unwrap_or(p.money.minor).max(1),
-                    (None, _) => i64::MAX,
-                });
-            }
+            let items: Vec<CatalogItem> = p.games.iter().map(|g| self.catalog_item(ctx, g, owned, &wl, p.fetched_at, p.stale)).collect();
             CatalogPage { items, next_start: p.next_start, has_more: p.has_more, total: p.total, offline: p.offline, stale: p.stale }
         }))
     }
@@ -98,7 +90,7 @@ impl ShopService {
                 list.iter()
                     .filter(|i| !wl.is_ignored(&format!("steam:{}", i.id)))
                     .map(|i| {
-                        let g = RawGame { id: i.id, name: i.name.clone(), price: i.price.clone(), free: !soon && i.price.is_none(), coming_soon: soon, ..Default::default() };
+                        let g = RawGame { id: i.id, name: i.name.clone(), price: i.price.clone(), free: !soon && i.free, coming_soon: soon, ..Default::default() };
                         self.catalog_item(ctx, &g, owned, &wl, at, stale)
                     })
                     .take(10)
@@ -106,7 +98,7 @@ impl ShopService {
             };
             let genres = {
                 let tags = catalog::tag_list(ctx, lang, network).value.unwrap_or_default();
-                GENRE_IDS.iter().take(12).filter_map(|id| tags.iter().find(|t| t.id == *id).cloned()).collect()
+                GENRE_IDS.iter().take(8).filter_map(|id| tags.iter().find(|t| t.id == *id).cloned()).collect()
             };
             StoreFront {
                 top_sellers: row(&f.top_sellers, false),

@@ -142,10 +142,13 @@ function drawTags() {
   paintTags();
 }
 
+const MAX_TAGS = 5;   // same cap as the backend (hex-shop MAX_TAGS)
+
 function toggleTag() {
   const c = tagCells[tf];
   if (!c) return;
   if (c.id == null) { drawMain(); return; }
+  if (!draft.tags.includes(c.id) && draft.tags.length >= MAX_TAGS) return;
   draft.tags = draft.tags.includes(c.id) ? draft.tags.filter((x) => x !== c.id) : [...draft.tags, c.id];
   c.b.classList.toggle('is-on', draft.tags.includes(c.id));
 }

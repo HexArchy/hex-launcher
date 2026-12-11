@@ -5,7 +5,7 @@ import { state, set } from './state.js';
 import { lang, t } from './i18n.js';
 import { moneyText } from './parts/priceline.js';
 
-export const SORTS = ['popular', 'new', 'discount', 'rating', 'price'];
+export const SORTS = ['popular', 'new', 'discount', 'rating'];
 export const DISCOUNTS = [0, 25, 50, 75];
 export const RATINGS = [0, 70, 80, 90];
 

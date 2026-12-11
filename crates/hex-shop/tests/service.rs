@@ -286,10 +286,6 @@ fn catalogue_page_items_ownership_and_ignore_list() {
     assert_eq!(s.ignored(), vec!["steam:570".to_string()]);
     s.set_ignored("steam:570", false).unwrap();
     assert!(s.ignored().is_empty());
-    // price sort orders the loaded page: free first, unreleased last
-    let by_price = s.catalog(&CatalogQuery { sort: CatalogSort::Price, ..Default::default() }, &nothing()).unwrap();
-    let t: Vec<&str> = by_price.items.iter().map(|i| i.item.title.as_str()).collect();
-    assert_eq!(t, ["Dota 2", "ASTRONEER", "Hollow Knight", "Baldur's Gate 3", "Voxel Mines"]);
     // bad arguments are errors, not panics
     assert!(s.catalog(&CatalogQuery { lang: "xx".into(), ..Default::default() }, &nothing()).is_err());
     assert!(s.catalog(&CatalogQuery { tags: (1..40).collect(), ..Default::default() }, &nothing()).is_err());

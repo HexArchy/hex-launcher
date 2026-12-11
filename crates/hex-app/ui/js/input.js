@@ -47,7 +47,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   function dispatch(cmd) {
     if (isSheetOpen()) return sheetCommand(cmd);        // the catalogue filters sheet sits above everything
     if (isMenuOpen()) return menuCommand(cmd);
-    if (cmd === 'filters') { const view = v[state.screen]; return !!(view && view.command('filters')); }
+    if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);

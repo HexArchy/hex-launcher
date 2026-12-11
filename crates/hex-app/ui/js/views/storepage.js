@@ -186,7 +186,7 @@ export function mountStorePage(root) {
   // ---- second screen (the shared details view: about, trailers, screenshots, reviews + add-ons, demo, similar games)
   let relToken = 0;
   async function openDetails() {
-    if (inDetails || !page || state.screen !== 'storepage') return;
+    if (inDetails || !page || state.screen !== 'storepage' || !String(page.key).startsWith('steam:')) return;
     inDetails = true;
     root.classList.add('det');
     app.dataset.details = '1';
@@ -244,12 +244,14 @@ export function mountStorePage(root) {
     if (!key) return;
     const my = ++token;
     page = null; loadingFailed = false; regOpen = false; lastRight = 0;
+    peek.style.display = 'none';
     closeDetails();
     paintHeader(); paintInfo(); build(0);
     let p = null;
     try { p = await api.shopPage(key, state.storePageTitle, lang()); } catch (e) { console.error(e); }
     if (my !== token) return;
     page = p; loadingFailed = !p;
+    peek.style.display = p && String(p.key).startsWith('steam:') ? '' : 'none';   // the second screen is Steam-only
     paintHeader(); paintInfo();
     build(0);
     if (p) setBackdrop({ key: p.key, hero: p.hero || p.image, image: p.image });
