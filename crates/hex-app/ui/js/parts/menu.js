@@ -67,10 +67,10 @@ export function menuCommand(cmd) {
 }
 
 /** Items for one game. */
-export function gameMenuItems(g, { page } = {}) {
+export function gameMenuItems(g, { page, onPage } = {}) {
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
-  if (!g.installed) list.push({ label: t('play.install'), run: () => install(g.id) });
+  if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });

@@ -2,12 +2,15 @@
 import { t, plural } from '../i18n.js';
 import { sourceName } from '../util.js';
 import { accountSignIn, accountCancel, accountSignOut, accountSync, openDownload, openLauncher } from '../actions.js';
+import { openMenu } from './menu.js';
 
 const ERR = {
-  'sign-in-timeout': 'acc.err.timeout', 'window-failed': 'acc.err.window',
+  'sign-in-timeout': 'acc.err.timeout', 'session-timeout': 'acc.err.timeout', 'window-failed': 'acc.err.window',
   'ea-token-not-captured': 'acc.err.ea', 'ea-site-changed': 'acc.err.ea',
+  'network': 'acc.err.network', 'rate-limited': 'acc.err.rate', 'sync-partial': 'acc.err.partial', 'profile-locked': 'acc.err.locked',
+  'session-expired': 'acc.err.expired', 'sign-in-failed': 'acc.err.signin', 'sync-failed': 'acc.err.sync', 'io': 'acc.err.sync',
 };
-/** Backend error codes are short English diagnostics; the user gets one plain sentence. */
+/** Backend error codes are short diagnostics (`AccError::code` and the app's own); the user gets one plain sentence. */
 export const accountError = (code) => t(ERR[code] || (/sync|fetch|list/i.test(String(code)) ? 'acc.err.sync' : 'acc.err.other'));
 
 /**
@@ -33,10 +36,13 @@ export function accountModel(a) {
     const n = a.ownedCount;
     if (st === 'syncing') { status = t('acc.syncing', { name }); tone = 'busy'; }
     else { status = n == null ? t('acc.in', { name }) : t('acc.inN', { name, n, w: plural('u.game', n) }); tone = 'ok'; }
-    actions.push({ id: 'signout', label: t('acc.signOut'), role: 'main' }, { id: 'sync', label: t('acc.refresh'), role: 'aux' }, launcher);
+    // the harmless action is the card's button and the first menu item; signing out is last and always asks first
+    if (st !== 'syncing') actions.push({ id: 'sync', label: t('acc.refresh'), role: 'main' });
+    actions.push(launcher, { id: 'signout', label: t('acc.signOut'), role: 'aux' });
+    if (a.error && st !== 'syncing') { sub = accountError(a.error); if (a.error !== 'sync-partial') tone = 'warn'; }
   } else if (st === 'expired') {
     status = t('acc.expired'); sub = t('acc.expiredKeep'); tone = 'warn';
-    actions.push({ id: 'signin', label: t('acc.signInAgain'), role: 'main' }, { id: 'signout', label: t('acc.signOut'), role: 'aux' }, launcher);
+    actions.push({ id: 'signin', label: t('acc.signInAgain'), role: 'main' }, { id: 'sync', label: t('acc.refresh'), role: 'aux' }, launcher, { id: 'signout', label: t('acc.signOut'), role: 'aux' });
   } else {
     if (a.error) { status = accountError(a.error); tone = 'warn'; }
     actions.push({ id: 'signin', label: t('acc.signIn'), role: 'main' }, launcher);
@@ -45,11 +51,20 @@ export function accountModel(a) {
   return { name: sourceName(a.source), beta: !!a.beta, status, sub, tone, actions };
 }
 
-export function runAccountAction(a, id) {
+/** Signing out deletes the key and the owned list: it asks first, "Cancel" is the pre-selected item. */
+function confirmSignOut(a, anchor) {
+  const el = anchor || document.activeElement;
+  openMenu(el && el !== document.body ? el : document.body, [
+    { label: t('acc.cancel'), run: () => {} },
+    { label: t('acc.signOutOf', { name: sourceName(a.source) }), run: () => accountSignOut(a.source) },
+  ]);
+}
+
+export function runAccountAction(a, id, anchor) {
   switch (id) {
     case 'signin': return accountSignIn(a.source);
     case 'cancel': return accountCancel();
-    case 'signout': return accountSignOut(a.source);
+    case 'signout': return confirmSignOut(a, anchor);
     case 'sync': return accountSync(a.source);
     case 'open': return openLauncher(a.source);
     case 'download': return openDownload(a.source);

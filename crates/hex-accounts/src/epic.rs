@@ -2,7 +2,7 @@
 //! the redirect carries an authorization code, exchanged for tokens; library from the launcher library service, names from the catalog.
 use crate::error::{AccError, Result};
 use crate::http::Http;
-use crate::util::{now_unix, urlencode};
+use crate::util::{now_unix, urlencode, Owned};
 use crate::vault::Credential;
 use base64::Engine;
 use hex_core::{ScannedGame, Source};
@@ -17,7 +17,7 @@ const LIBRARY_URL: &str = "https://library-service.live.use1a.on.epicgames.com/l
 const CATALOG_HOST: &str = "https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace";
 
 /// Page helper (runs on the redirect page when the code is shown as JSON instead of a redirect to localhost).
-pub const CODE_PAGE_SCRIPT: &str = r#"(function(){if(location.hostname!=='www.epicgames.com'||location.pathname.indexOf('/id/api/redirect')!==0)return;function t(){try{var j=JSON.parse(document.body.innerText);if(j&&j.authorizationCode){location.href='https://hex.invalid/capture?kind=epic&code='+encodeURIComponent(j.authorizationCode);}}catch(e){}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',t);else t();})();"#;
+pub const CODE_PAGE_SCRIPT: &str = r#"(function(){if(location.hostname!=='www.epicgames.com'||location.pathname.indexOf('/id/api/redirect')!==0)return;function t(){try{var j=JSON.parse(document.body.innerText);if(j&&j.authorizationCode){location.href='https://hex.invalid/capture?kind=epic&code='+encodeURIComponent(j.authorizationCode)+'&n=__HEXN__';}}catch(e){}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',t);else t();})();"#;
 
 fn basic() -> String {
     format!("basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{CLIENT_ID}:{CLIENT_SECRET}")))
@@ -159,8 +159,15 @@ pub fn parse_catalog(json: &str) -> Result<BTreeMap<String, CatalogEntry>> {
     Ok(out)
 }
 
+/// Best effort: ends the access token on Epic's side at sign-out. Errors are ignored by the caller (and never printed: the token is in the URL).
+pub fn revoke(http: &dyn Http, cred: &Credential) {
+    if let Some(t) = cred.access_token.as_deref().filter(|t| t.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'~' | b'.' | b'-' | b'_'))) {
+        let _ = http.delete(&format!("https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/sessions/kill/{t}"), &[("Authorization", &format!("bearer {t}"))]);
+    }
+}
+
 /// All library items (every page), then catalog titles (cached in `cache` by catalogItemId). Returns owned base games.
-pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<String, CatalogEntry>) -> Result<Vec<ScannedGame>> {
+pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<String, CatalogEntry>) -> Result<Owned> {
     let token = cred.access_token.as_deref().ok_or_else(|| AccError::Auth("no epic token".into()))?;
     let bearer = format!("bearer {token}");
     let mut items = Vec::new();
@@ -192,6 +199,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<Stri
     for i in items.iter().filter(|i| !cache.contains_key(&i.catalog_item_id)) {
         by_ns.entry(&i.namespace).or_default().push(&i.catalog_item_id);
     }
+    let mut complete = true;
     for (ns, ids) in by_ns {
         for chunk in ids.chunks(50) {
             let q: String = chunk.iter().map(|id| format!("id={}&", urlencode(id))).collect();
@@ -200,17 +208,20 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<Stri
             match r.status {
                 200 => cache.extend(parse_catalog(&r.body)?),
                 401 | 403 => return Err(AccError::Auth("epic catalog rejected the token".into())),
-                _ => {} // names missing for this chunk: those games are skipped this time, retried next sync
+                _ => complete = false, // names missing for this chunk: those games are skipped this time, retried next sync
             }
         }
     }
-    Ok(items
+    // a library item whose catalog entry is still unknown (chunk answered 200 without it) also makes the result incomplete
+    complete &= items.iter().all(|i| cache.contains_key(&i.catalog_item_id));
+    let games = items
         .iter()
         .filter_map(|i| {
             let e = cache.get(&i.catalog_item_id)?;
             (e.game && !hex_sources::is_non_game_name(&e.title)).then(|| ScannedGame::new(Source::Epic, &i.app_name, &e.title, false))
         })
-        .collect())
+        .collect();
+    Ok(Owned { games, complete })
 }
 
 #[cfg(test)]

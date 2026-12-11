@@ -24,7 +24,7 @@ export async function play(id) {
 export async function install(id) {
   const g = gameById(id);
   if (!g) return;
-  try { await api.install(id); toast(t('toast.installOpen', { t: g.title })); }
+  try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
   catch (e) { console.error(e); toast(t('toast.installFail', { t: g.title })); }
 }
 

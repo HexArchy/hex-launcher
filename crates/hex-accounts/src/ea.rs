@@ -4,7 +4,7 @@
 //! front end and changed three times in 2026, so everything that can break lives in the constants below.
 use crate::error::{AccError, Result};
 use crate::http::Http;
-use crate::util::{jwt_exp, now_unix, urlencode};
+use crate::util::{jwt_exp, now_unix, urlencode, Owned};
 use crate::vault::Credential;
 use hex_core::{ScannedGame, Source};
 
@@ -17,7 +17,7 @@ const OWNED_HASH: &str = "779f1cd1355699752e20c0b3877847f4e3010ef5de131c248e98f8
 pub const CHANGED_MESSAGE: &str = "ea-site-changed";
 
 /// Wraps fetch/XHR of the page: the first `Authorization: Bearer` sent to drop-api.ea.com is handed to Rust via the bridge.
-pub const TOKEN_SNIFFER_SCRIPT: &str = r#"(function(){if(!/(^|\.)ea\.com$/.test(location.hostname))return;var sent=false;function send(t){if(sent||!t)return;sent=true;try{location.href='https://hex.invalid/capture?kind=ea&token='+encodeURIComponent(t);}catch(e){}}function pick(h){if(h&&/^Bearer\s+/i.test(String(h)))send(String(h).replace(/^Bearer\s+/i,''));}var of=window.fetch;if(of){window.fetch=function(i,o){try{var u=(typeof i==='string')?i:((i&&i.url)||'');if(u.indexOf('drop-api.ea.com')>=0){var h=null;if(o&&o.headers){h=o.headers.get?o.headers.get('Authorization'):(o.headers.Authorization||o.headers.authorization);}else if(i&&i.headers&&i.headers.get){h=i.headers.get('Authorization');}pick(h);}}catch(e){}return of.apply(this,arguments);};}var oo=XMLHttpRequest.prototype.open,os=XMLHttpRequest.prototype.setRequestHeader;XMLHttpRequest.prototype.open=function(m,u){this.__hx=String(u||'');return oo.apply(this,arguments);};XMLHttpRequest.prototype.setRequestHeader=function(k,v){try{if(/^authorization$/i.test(k)&&(this.__hx||'').indexOf('drop-api.ea.com')>=0)pick(v);}catch(e){}return os.apply(this,arguments);};})();"#;
+pub const TOKEN_SNIFFER_SCRIPT: &str = r#"(function(){if(!/(^|\.)ea\.com$/.test(location.hostname))return;var sent=false;function send(t){if(sent||!t)return;sent=true;try{location.href='https://hex.invalid/capture?kind=ea&token='+encodeURIComponent(t)+'&n=__HEXN__';}catch(e){}}function pick(h){if(h&&/^Bearer\s+/i.test(String(h)))send(String(h).replace(/^Bearer\s+/i,''));}var of=window.fetch;if(of){window.fetch=function(i,o){try{var u=(typeof i==='string')?i:((i&&i.url)||'');if(u.indexOf('drop-api.ea.com')>=0){var h=null;if(o&&o.headers){h=o.headers.get?o.headers.get('Authorization'):(o.headers.Authorization||o.headers.authorization);}else if(i&&i.headers&&i.headers.get){h=i.headers.get('Authorization');}pick(h);}}catch(e){}return of.apply(this,arguments);};}var oo=XMLHttpRequest.prototype.open,os=XMLHttpRequest.prototype.setRequestHeader;XMLHttpRequest.prototype.open=function(m,u){this.__hx=String(u||'');return oo.apply(this,arguments);};XMLHttpRequest.prototype.setRequestHeader=function(k,v){try{if(/^authorization$/i.test(k)&&(this.__hx||'').indexOf('drop-api.ea.com')>=0)pick(v);}catch(e){}return os.apply(this,arguments);};})();"#;
 
 /// A token seen by the page helper -> credential. Lifetime: the JWT `exp` if it is one, else a conservative hour.
 pub fn credential_from_token(token: &str) -> Credential {
@@ -58,7 +58,7 @@ pub fn parse_owned(json: &str) -> Result<(Vec<(String, String)>, Option<String>)
     Ok((out, next))
 }
 
-pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Vec<ScannedGame>> {
+pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Owned> {
     let token = cred.access_token.as_deref().ok_or(AccError::NeedsSession)?;
     if cred.expires_at.is_some_and(|e| e <= now_unix() + 30) {
         return Err(AccError::NeedsSession);
@@ -66,6 +66,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Vec<ScannedGame
     let bearer = format!("Bearer {token}");
     let mut games: Vec<(String, String)> = Vec::new();
     let mut offset = 0u32;
+    let mut complete = false;
     for _ in 0..20 {
         let r = http.get(&owned_url(offset), &[("Authorization", &bearer), ("Accept", "application/json")])?;
         match r.status {
@@ -78,12 +79,16 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Vec<ScannedGame
         games.append(&mut page);
         match next.and_then(|n| n.parse::<u32>().ok()) {
             Some(n) if n > offset => offset = n,
-            _ => break,
+            _ => {
+                complete = true;
+                break;
+            }
         }
     }
     games.sort();
     games.dedup_by(|a, b| a.0 == b.0);
-    Ok(games.into_iter().filter(|(_, t)| !hex_sources::is_non_game_name(t)).map(|(id, t)| ScannedGame::new(Source::Ea, id, t, false)).collect())
+    let games: Vec<ScannedGame> = games.into_iter().filter(|(_, t)| !hex_sources::is_non_game_name(t)).map(|(id, t)| ScannedGame::new(Source::Ea, id, t, false)).collect();
+    Ok(Owned { complete: complete && !games.is_empty(), games })
 }
 
 #[cfg(test)]

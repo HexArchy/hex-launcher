@@ -17,6 +17,7 @@ pub trait Http: Send + Sync {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp>;
     fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> Result<Resp>;
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp>;
+    fn delete(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp>;
 }
 
 /// HTTPS only, only the hosts of one store, no redirects (a redirect would carry the token elsewhere).
@@ -77,6 +78,14 @@ impl Http for UreqHttp {
         }
         Self::finish(url, r.send_form(form))
     }
+    fn delete(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp> {
+        self.check(url)?;
+        let mut r = self.agent.delete(url);
+        for (k, v) in headers {
+            r = r.set(k, v);
+        }
+        Self::finish(url, r.call())
+    }
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp> {
         self.check(url)?;
         let mut r = self.agent.post(url).set("Content-Type", "application/json");
@@ -134,6 +143,9 @@ pub mod mock {
         fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> Result<Resp> {
             let h = headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
             self.answer(url, format!("{h}|{}", form.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")))
+        }
+        fn delete(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp> {
+            self.answer(url, headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&"))
         }
         fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp> {
             let h = headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");

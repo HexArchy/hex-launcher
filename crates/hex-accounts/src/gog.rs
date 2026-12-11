@@ -2,7 +2,7 @@
 //! auth.gog.com/token; owned releases from galaxy-library.gog.com (fallback embed.gog.com/user/data/games), names from api.gog.com.
 use crate::error::{AccError, Result};
 use crate::http::Http;
-use crate::util::{now_unix, urlencode};
+use crate::util::{now_unix, urlencode, Owned};
 use crate::vault::Credential;
 use hex_core::{ScannedGame, Source};
 use serde::{Deserialize, Serialize};
@@ -110,7 +110,7 @@ pub fn display_name(http: &dyn Http, cred: &Credential) -> Option<String> {
     (r.status == 200).then(|| parse_username(&r.body)).flatten()
 }
 
-fn owned_ids(http: &dyn Http, cred: &Credential) -> Result<Vec<String>> {
+fn owned_ids(http: &dyn Http, cred: &Credential) -> Result<(Vec<String>, bool)> {
     let token = cred.access_token.as_deref().ok_or_else(|| AccError::Auth("no gog token".into()))?;
     let user = cred.user_id.as_deref().ok_or_else(|| AccError::Auth("no gog user id".into()))?;
     let bearer = format!("Bearer {token}");
@@ -142,18 +142,19 @@ fn owned_ids(http: &dyn Http, cred: &Credential) -> Result<Vec<String>> {
     if !primary_ok && ids.is_empty() {
         let r = http.get("https://embed.gog.com/user/data/games", &[("Authorization", &bearer)])?;
         return match r.status {
-            200 => parse_owned_ids(&r.body),
+            200 => parse_owned_ids(&r.body).map(|v| (v, false)),
             301 | 302 | 401 | 403 => Err(AccError::Auth("gog embed rejected the token".into())),
             s => Err(AccError::Network(format!("gog library http {s}"))),
         };
     }
     ids.sort();
     ids.dedup();
-    Ok(ids)
+    // paging that stopped on an error leaves the list incomplete
+    Ok((ids, primary_ok))
 }
 
-pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<String, ProductEntry>) -> Result<Vec<ScannedGame>> {
-    let ids = owned_ids(http, cred)?;
+pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<String, ProductEntry>) -> Result<Owned> {
+    let (ids, ids_complete) = owned_ids(http, cred)?;
     let missing: Vec<&String> = ids.iter().filter(|i| !cache.contains_key(*i)).collect();
     // product names: a few threads, each id is one small public request
     let found: Vec<(String, ProductEntry)> = std::thread::scope(|sc| {
@@ -175,13 +176,15 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<Stri
         hs.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
     });
     cache.extend(found);
-    Ok(ids
+    let complete = ids_complete && !ids.is_empty() && ids.iter().all(|i| cache.contains_key(i));
+    let games = ids
         .iter()
         .filter_map(|id| {
             let p = cache.get(id)?;
             (p.game && !hex_sources::is_non_game_name(&p.title)).then(|| ScannedGame::new(Source::Gog, id, &p.title, false))
         })
-        .collect())
+        .collect();
+    Ok(Owned { games, complete })
 }
 
 #[cfg(test)]

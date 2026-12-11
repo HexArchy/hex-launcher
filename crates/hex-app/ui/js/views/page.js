@@ -13,7 +13,7 @@ export function mountPage(root) {
   const title = h('h1', { class: 'ptitle' });
   const block = createGameBlock({
     onPlay: (id) => play(id),
-    onMore: (g, anchor) => openMenu(anchor, gameMenuItems(g)),
+    onMore: (g, anchor) => openMenu(anchor, gameMenuItems(g, { onPage: true })),
   });
   const v = { time: h('b'), last: h('b'), size: h('b'), launcher: h('b'), folder: h('b') };
   const col = (label, b, cls = '') => h('div', { class: 'k ' + cls }, h('span', null, label), b);
@@ -40,7 +40,7 @@ export function mountPage(root) {
     block.update(g, { animate });
     v.time.textContent = fmtPlaytime(g.playtimeSecs);
     v.last.textContent = fmtLastPlayed(g.lastPlayed);
-    v.size.textContent = fmtSize(g.sizeBytes) || (g.installed ? '—' : t('info.notInstalled'));
+    v.size.textContent = fmtSize(g.sizeBytes) || '—';
     v.launcher.textContent = sourceName(g.source);
     v.folder.textContent = g.installDir || t('info.notInstalled');
     if (animate) enter([ptop, sec], 0);

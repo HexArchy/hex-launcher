@@ -69,3 +69,27 @@ mod tests {
         assert_eq!(redact_url("https://x.y/p?token=secret#f"), "https://x.y/p");
     }
 }
+
+/// What a store's owned-games fetch produced. `complete=false` means some part was missing or degraded (a 429 fallback,
+/// failed catalog chunks, an early end of paging, an empty answer): the library then only ADDS games and never removes any.
+#[derive(Debug, Clone, Default)]
+pub struct Owned {
+    pub games: Vec<hex_core::ScannedGame>,
+    pub complete: bool,
+}
+
+impl Owned {
+    pub fn full(games: Vec<hex_core::ScannedGame>) -> Self {
+        Owned { games, complete: true }
+    }
+    pub fn partial(games: Vec<hex_core::ScannedGame>) -> Self {
+        Owned { games, complete: false }
+    }
+}
+
+impl std::ops::Deref for Owned {
+    type Target = Vec<hex_core::ScannedGame>;
+    fn deref(&self) -> &Self::Target {
+        &self.games
+    }
+}

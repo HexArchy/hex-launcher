@@ -21,6 +21,24 @@ pub enum AccError {
     /// The key is a cache of the WebView profile (Steam, EA): the app must re-read it from the profile and retry.
     #[error("needs a fresh session from the store's web profile")]
     NeedsSession,
+    /// The account was signed out while this ran: nothing may be stored.
+    #[error("signed out meanwhile")]
+    Cancelled,
+}
+
+impl AccError {
+    /// Short stable code for the card (the UI maps it to one plain sentence). No secrets.
+    pub fn code(&self) -> &str {
+        match self {
+            AccError::Network(_) => "network",
+            AccError::RateLimited => "rate-limited",
+            AccError::Parse(m) if m.starts_with(crate::ea::CHANGED_MESSAGE) => "ea-site-changed",
+            AccError::Parse(_) => "sync-failed",
+            AccError::Auth(_) | AccError::NeedsSession => "session-expired",
+            AccError::Io(_) => "io",
+            _ => "sync-failed",
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, AccError>;

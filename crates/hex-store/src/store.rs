@@ -180,6 +180,9 @@ impl Store {
             g.logo = g.logo.or_else(|| i.logo.clone());
             g.icon = g.icon.or_else(|| i.icon.clone());
             g.size_bytes = g.size_bytes.or(i.size_bytes);
+            // numbers do not depend on which layer happens to win: the larger one is the truth (an empty local config must not hide the account's hours)
+            g.playtime_secs = g.playtime_secs.max(i.playtime_secs);
+            g.last_played = g.last_played.max(i.last_played);
         }
         Some(g)
     }
@@ -368,6 +371,24 @@ impl Store {
             }
             g.installed = false;
             g.install_dir = None;
+            self.lib.owned.insert(g.id(), g);
+        }
+        self.save_library()
+    }
+
+    /// A degraded fetch (fallback after 429, failed catalog chunks, early end of paging): add and update, never remove, never
+    /// lower the playtime already known. Persists.
+    pub fn merge_owned(&mut self, source: Source, games: Vec<ScannedGame>) -> Result<(), StoreError> {
+        for mut g in games {
+            if g.source != source {
+                continue;
+            }
+            g.installed = false;
+            g.install_dir = None;
+            if let Some(old) = self.lib.owned.get(&g.id()) {
+                g.playtime_secs = g.playtime_secs.max(old.playtime_secs);
+                g.last_played = g.last_played.max(old.last_played);
+            }
             self.lib.owned.insert(g.id(), g);
         }
         self.save_library()
@@ -713,6 +734,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+
+    #[test]
+    fn playtime_is_the_max_of_the_layers_and_partial_owned_never_removes() {
+        let d = tmp("ptime");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        // scan says 0 h (empty localconfig on a new PC), the account says 500 h
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "570", "Dota 2", true)]))]).unwrap();
+        let mut acc = ScannedGame::new(Source::Steam, "570", "Dota 2", false);
+        acc.playtime_secs = 500 * 3600;
+        acc.last_played = Some(1_700_000_000);
+        st.set_owned(Source::Steam, vec![acc, ScannedGame::new(Source::Steam, "730", "Counter-Strike 2", false)]).unwrap();
+        let dota = st.games().into_iter().find(|g| g.id == "steam:570").unwrap();
+        assert_eq!((dota.playtime_secs, dota.last_played), (500 * 3600, Some(1_700_000_000)));
+        // a degraded fetch (only one game, no playtime) adds and updates but removes nothing and lowers nothing
+        st.merge_owned(Source::Steam, vec![ScannedGame::new(Source::Steam, "570", "Dota 2", false), ScannedGame::new(Source::Steam, "10", "Counter-Strike", false)]).unwrap();
+        assert_eq!(st.owned_count(Source::Steam), 3);
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![]))]).unwrap();
+        assert_eq!(st.games().into_iter().find(|g| g.id == "steam:570").unwrap().playtime_secs, 500 * 3600);
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn owned_layer_merges_with_scan_survives_rescan_and_clears() {
         let d = tmp("owned");

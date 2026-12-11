@@ -10,7 +10,7 @@ export function cellFor(game) {
   fillFace(face, game);
   face.append(h('span', { class: 'lring' }));
   if (!game.installed) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
-  return h('button', { class: 'lcell', type: 'button', tabindex: '-1', dataset: { id: game.id }, 'aria-label': game.title },
+  return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', dataset: { id: game.id }, 'aria-label': game.title },
     face, h('span', { class: 'lname' }, game.title));
 }
 

@@ -28,7 +28,15 @@ pub enum NavDecision {
     Block,
 }
 
+/// `decide_n` without a window nonce (tests, probes).
 pub fn decide(store: Source, url: &str) -> NavDecision {
+    decide_n(store, url, None)
+}
+
+/// `nonce`: the secret of this very sign-in window. The page helpers append it to their bridge URL (`n=`), and the GOG
+/// sign-in URL carries it as `state`. A navigation that lacks it (a script of some other page on an allowed host) is not
+/// a capture. Only https is accepted for captures.
+pub fn decide_n(store: Source, url: &str, nonce: Option<&str>) -> NavDecision {
     if url == "about:blank" {
         return NavDecision::Allow;
     }
@@ -36,8 +44,12 @@ pub fn decide(store: Source, url: &str) -> NavDecision {
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
     let pair = |k: &str| u.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.into_owned()).filter(|v| !v.is_empty());
 
+    let nonce_ok = |key: &str| nonce.is_none_or(|n| pair(key).as_deref() == Some(n));
     // page helper -> Rust channel
     if host == BRIDGE_HOST {
+        if u.scheme() != "https" || !nonce_ok("n") {
+            return NavDecision::Block;
+        }
         return match (u.path(), pair("kind").as_deref()) {
             ("/capture", Some("epic")) if store == Source::Epic => pair("code").map_or(NavDecision::Block, |c| NavDecision::Capture(Capture::Code(c))),
             ("/capture", Some("ea")) if store == Source::Ea => pair("token").map_or(NavDecision::Block, |t| NavDecision::Capture(Capture::Token(t))),
@@ -46,10 +58,18 @@ pub fn decide(store: Source, url: &str) -> NavDecision {
     }
     // redirect targets that carry the OAuth code
     match store {
-        Source::Epic if host == "localhost" && u.path() == "/launcher/authorized" => {
+        Source::Epic if host == "localhost" && u.scheme() == "https" && u.path() == "/launcher/authorized" => {
+            // with a window nonce the code can only come through the page helper (which carries the nonce)
+            if nonce.is_some() {
+                return NavDecision::Block;
+            }
             return pair("code").map_or(NavDecision::Block, |c| NavDecision::Capture(Capture::Code(c)));
         }
-        Source::Gog if host == "embed.gog.com" && u.path() == "/on_login_success" => {
+        Source::Gog if host == "embed.gog.com" && u.scheme() == "https" && u.path() == "/on_login_success" => {
+            // GOG echoes `state` back: a different value is somebody else's code. (A missing value is let through: not verified that GOG always echoes it.)
+            if nonce.is_some() && pair("state").is_some_and(|s| Some(s.as_str()) != nonce) {
+                return NavDecision::Block;
+            }
             return match pair("code") {
                 Some(c) => NavDecision::Capture(Capture::Code(c)),
                 None => NavDecision::Block,
@@ -74,15 +94,26 @@ pub fn host_line(url: &str) -> Option<(String, bool)> {
     (host != BRIDGE_HOST).then(|| (host, u.scheme() == "https"))
 }
 
+/// Page helper script with this window's nonce filled in.
+pub fn with_nonce(script: &str, nonce: &str) -> String {
+    script.replace("__HEXN__", nonce)
+}
+
 /// The page the sign-in window opens first.
 pub fn login_url(store: Source) -> Option<String> {
+    login_url_n(store, "")
+}
+
+/// `state`: the window nonce (GOG).
+pub fn login_url_n(store: Source, state: &str) -> Option<String> {
     Some(match store {
         Source::Steam => "https://store.steampowered.com/login/".into(),
         Source::Epic => "https://www.epicgames.com/id/login?responseType=code".into(),
         Source::Gog => format!(
-            "https://auth.gog.com/auth?client_id={}&redirect_uri={}&response_type=code&layout=galaxy",
+            "https://auth.gog.com/auth?client_id={}&redirect_uri={}&response_type=code&layout=galaxy{}",
             crate::gog::CLIENT_ID,
-            urlencode(crate::gog::REDIRECT_URI)
+            urlencode(crate::gog::REDIRECT_URI),
+            if state.is_empty() { String::new() } else { format!("&state={}", urlencode(state)) }
         ),
         Source::Ea => "https://myaccount.ea.com/".into(),
         _ => return None,
@@ -147,6 +178,27 @@ mod tests {
         assert_eq!(decide(Source::Ea, "https://hex.invalid/capture?kind=ea"), NavDecision::Block);
     }
 
+
+    #[test]
+    fn captures_need_this_windows_nonce_and_https() {
+        let n = Some("N0NCE");
+        // a script of another page on an allowed host does not know the nonce
+        assert_eq!(decide_n(Source::Epic, "https://hex.invalid/capture?kind=epic&code=X", n), NavDecision::Block);
+        assert_eq!(decide_n(Source::Epic, "https://hex.invalid/capture?kind=epic&code=X&n=wrong", n), NavDecision::Block);
+        assert_eq!(decide_n(Source::Epic, "http://hex.invalid/capture?kind=epic&code=X&n=N0NCE", n), NavDecision::Block);
+        assert_eq!(decide_n(Source::Epic, "https://hex.invalid/capture?kind=epic&code=X&n=N0NCE", n), NavDecision::Capture(Capture::Code("X".into())));
+        assert_eq!(decide_n(Source::Ea, "https://hex.invalid/capture?kind=ea&token=T&n=N0NCE", n), NavDecision::Capture(Capture::Token("T".into())));
+        // with a nonce the Epic localhost redirect is not a capture
+        assert_eq!(decide_n(Source::Epic, "https://localhost/launcher/authorized?code=abc", n), NavDecision::Block);
+        // GOG: another sign-in's state is refused, ours passes
+        assert_eq!(decide_n(Source::Gog, "https://embed.gog.com/on_login_success?code=C&state=other", n), NavDecision::Block);
+        assert_eq!(decide_n(Source::Gog, "https://embed.gog.com/on_login_success?code=C&state=N0NCE", n), NavDecision::Capture(Capture::Code("C".into())));
+        // helper scripts get the nonce, the GOG url carries it as state
+        assert!(with_nonce(crate::epic::CODE_PAGE_SCRIPT, "N0NCE").contains("&n=N0NCE"));
+        assert!(!with_nonce(crate::ea::TOKEN_SNIFFER_SCRIPT, "N0NCE").contains("__HEXN__"));
+        assert!(login_url_n(Source::Gog, "N0NCE").unwrap().ends_with("&state=N0NCE"));
+        assert_eq!(decide_n(Source::Gog, &login_url_n(Source::Gog, "N0NCE").unwrap(), n), NavDecision::Allow);
+    }
     #[test]
     fn host_line_and_login_urls() {
         assert_eq!(host_line("https://login.gog.com/x?y"), Some(("login.gog.com".into(), true)));

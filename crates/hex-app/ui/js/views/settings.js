@@ -68,7 +68,8 @@ export function mountSettings(root) {
       for (const a of sortAccounts(state.accounts)) {
         const m = accountModel(a);
         rows.push({ key: 'acc-' + a.source, kind: 'account', lead: a.source, label: m.name + (m.beta ? ' (' + t('acc.beta') + ')' : ''),
-          desc: m.status + (m.sub ? '  ·  ' + m.sub : ''), run: () => accountMenu(a, m) });
+          desc: m.status + (m.sub ? '  ·  ' + m.sub : ''), run: () => accountMenu(a, m),
+          menu: m.actions.length > 1, value: m.actions.length > 1 ? '' : m.actions[0].label });
       }
       return rows;
     },
@@ -126,9 +127,10 @@ export function mountSettings(root) {
   /** Enter on an account row: one action runs at once, several open a small menu (sign in / out, refresh, launcher). */
   function accountMenu(a, m) {
     const all = m.actions;
-    if (all.length === 1) { runAccountAction(a, all[0].id); return; }
     const el = els.get('acc-' + a.source);
-    openMenu(el, all.map((x) => ({ label: x.label, run: () => runAccountAction(a, x.id) })));
+    // a row with one action shows that action as its value instead of a chevron, so Enter never surprises
+    if (all.length === 1) { runAccountAction(a, all[0].id, el); return; }
+    openMenu(el, all.map((x) => ({ label: x.label, run: () => runAccountAction(a, x.id, el) })));
   }
 
   // ---- rendering
@@ -156,7 +158,7 @@ export function mountSettings(root) {
     el.querySelector('.sw').hidden = r.kind !== 'toggle';
     el.querySelector('.sw').classList.toggle('on', !!r.on);
     el.querySelector('.st-ck').hidden = !(r.kind === 'radio' && r.on);
-    el.querySelector('.st-go').hidden = r.kind !== 'nav' && r.kind !== 'account';
+    el.querySelector('.st-go').hidden = r.kind !== 'nav' && !(r.kind === 'account' && r.menu);
     const bar = el.querySelector('.st-bar'); bar.hidden = r.bar == null;
     if (r.bar != null) bar.firstChild.style.transform = `scaleX(${r.bar})`;
     el.setAttribute('aria-checked', r.kind === 'toggle' || r.kind === 'radio' ? String(!!r.on) : '');

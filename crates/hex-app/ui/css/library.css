@@ -31,7 +31,10 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
   line-height: 1.12; overflow: hidden; word-break: break-word; }
 .lface .ph span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .lring { position: absolute; inset: calc(-8 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92); border-radius: calc(32 * var(--u)); opacity: 0; transition: opacity 160ms ease; pointer-events: none; }
-.dl { position: absolute; right: calc(12 * var(--u)); bottom: calc(12 * var(--u)); width: calc(48 * var(--u)); height: calc(48 * var(--u)); border-radius: 50%; background: rgba(0, 0, 0, .55);
+/* not installed: the art is dimmed and the download badge hangs off the tile's corner instead of covering the art */
+.lcell.ni .lface > img, .lcell.ni .lface .ph { filter: saturate(.5) brightness(.62); transition: filter 200ms ease; }
+.lcell.ni.focus .lface > img, .lcell.ni.focus .lface .ph { filter: saturate(.85) brightness(.9); }
+.dl { position: absolute; right: calc(-10 * var(--u)); bottom: calc(-10 * var(--u)); width: calc(48 * var(--u)); height: calc(48 * var(--u)); border-radius: 50%; background: #10151f; border: calc(3 * var(--u)) solid rgba(255, 255, 255, .85);
   display: grid; place-items: center; }
 .dl .ico { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
 .lname { position: absolute; left: calc(24 * var(--u)); top: calc(316 * var(--u)); width: calc(262 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 300; line-height: 1.12;

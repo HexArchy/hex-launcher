@@ -64,8 +64,8 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub fn install(app: AppHandle, id: String) -> CmdResult<()> {
-    crate::accounts::install_game_impl(&app, &id).map_err(err)
+pub fn install(app: AppHandle, id: String) -> CmdResult<String> {
+    crate::accounts::install_game_impl(&app, &id).map(String::from).map_err(err)
 }
 
 #[tauri::command]

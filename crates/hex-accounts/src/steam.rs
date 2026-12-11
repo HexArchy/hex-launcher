@@ -4,7 +4,7 @@
 //! The real credential is the WebView profile folder; the stored token is a cache of it (a day or so).
 use crate::error::{AccError, Result};
 use crate::http::Http;
-use crate::util::{jwt_exp, percent_decode, urlencode};
+use crate::util::{jwt_exp, percent_decode, urlencode, Owned};
 use crate::vault::Credential;
 use hex_core::{ScannedGame, Source};
 use std::collections::BTreeMap;
@@ -122,7 +122,7 @@ impl Default for Retry {
 }
 
 /// Owned games of the signed-in account. `known_names` (appid -> title from the local scan) is used only by the userdata fallback.
-pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u32, String>, retry: &Retry) -> Result<Vec<ScannedGame>> {
+pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u32, String>, retry: &Retry) -> Result<Owned> {
     let (Some(token), Some(id)) = (cred.access_token.as_deref(), cred.user_id.as_deref()) else { return Err(AccError::Auth("no steam token".into())) };
     if cred.expires_at.is_some_and(|e| e <= crate::util::now_unix() + 30) {
         return Err(AccError::NeedsSession);
@@ -142,7 +142,9 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u3
         match r.status {
             200 => {
                 let apps = parse_owned_games(&r.body)?;
-                return Ok(apps.iter().filter_map(|a| a.name.as_deref().filter(|n| !is_tool_appid(a.appid) && !hex_sources::is_non_game_name(n)).map(|n| to_scanned(a, n))).collect());
+                // `{"response":{}}` (private profile, or Steam hiccup) is not proof of an empty library
+                let games: Vec<ScannedGame> = apps.iter().filter_map(|a| a.name.as_deref().filter(|n| !is_tool_appid(a.appid) && !hex_sources::is_non_game_name(n)).map(|n| to_scanned(a, n))).collect();
+                return Ok(if apps.is_empty() { Owned::partial(games) } else { Owned::full(games) });
             }
             401 | 403 => return Err(AccError::NeedsSession),
             429 => continue,
@@ -174,7 +176,8 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u3
             out.push(to_scanned(&OwnedApp { appid, name: Some(n.clone()), playtime_secs: 0 }, &n));
         }
     }
-    Ok(out)
+    // appids only, names from the local scan + a few lookups, no playtime: never a basis for removing games
+    Ok(Owned::partial(out))
 }
 
 /// Display name of a signed-in account: the local client's persona for that steamid, else the public profile.
@@ -254,6 +257,7 @@ mod tests {
         assert!(!ids.contains(&"steam:480".to_string()), "Spacewar is a tool");
         assert!(games.iter().all(|g| !g.installed));
         assert_eq!(games.iter().find(|g| g.native_id == "570").unwrap().playtime_secs, 7200);
+        assert!(games.complete);
         // the token travelled only to api.steampowered.com
         assert!(http.log.lock().unwrap().iter().all(|u| u.starts_with("https://api.steampowered.com/")));
     }
@@ -291,6 +295,7 @@ mod tests {
         let games = fetch_owned(&http, &cred(4_000_000_000), &known, &Retry { attempts: 1, pause: Duration::ZERO }).unwrap();
         let titles: Vec<_> = games.iter().map(|g| g.title.as_str()).collect();
         assert_eq!(titles, vec!["Dota 2", "Counter-Strike 2"]);
+        assert!(!games.complete, "the userdata fallback is a degraded answer: the library must not shrink to it");
         let bodies = http.bodies.lock().unwrap();
         assert!(bodies.iter().any(|b| b.starts_with("Cookie=steamLoginSecure=76561198000000001%7C%7C")));
     }

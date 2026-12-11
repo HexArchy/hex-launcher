@@ -9,6 +9,9 @@ import { renderGrid, setFocusCell, COLS } from './grid.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites']];
 const SORTS = ['recent', 'name', 'time', 'size'];
+/** "All owned" only exists once there is something besides the installed games (a signed-in store, an import); before that it would be a copy of the first tab. */
+const hasAll = () => state.games.some((g) => !g.installed);
+const visibleSegments = () => SEGMENTS.filter(([k]) => k !== 'all' || hasAll());
 const EMPTY = { installed: 'lib.emptyInstalled', all: 'lib.emptyAll', favorites: 'lib.emptyFav' };
 
 export function mountLibrary(root) {
@@ -44,6 +47,8 @@ export function mountLibrary(root) {
   }
   function paintFocus(scroll) { setFocusCell(grid, state.libFocusId, scroll); }
   function paintHead() {
+    if (state.segment === 'all' && !hasAll() && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
+    segBtns.forEach((b) => { b.hidden = b.dataset.k === 'all' && !hasAll(); });
     segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
     sortV.textContent = t('sort.' + state.sort);
     launV.textContent = state.launcher ? sourceShort(state.launcher) : t('lib.allLaunchers');
@@ -98,7 +103,7 @@ export function mountLibrary(root) {
       }
     },
     cycleSegment(d) {
-      const keys = SEGMENTS.map((s) => s[0]);
+      const keys = visibleSegments().map((s) => s[0]);
       const k = keys[(keys.indexOf(state.segment) + d + keys.length) % keys.length];
       set({ segment: k, libFocusId: null }); persistView();
     },

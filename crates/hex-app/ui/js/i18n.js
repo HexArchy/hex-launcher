@@ -54,7 +54,7 @@ const ru = {
   'set.lib.refresh': 'Обновить библиотеку сейчас', 'set.lib.scanning': 'Сканирую...',
   'set.setup.run': 'Пройти настройку заново', 'set.setup.hint': 'Язык, лаунчеры, картинки и окно. Игры и данные не удаляются.',
   // toast / actions
-  'toast.playFail': 'Не удалось запустить «{t}»', 'toast.installOpen': 'Открываю установку «{t}»', 'toast.installFail': 'Не удалось открыть установку «{t}»',
+  'toast.playFail': 'Не удалось запустить «{t}»', 'toast.installOpen': 'Открываю установку «{t}»', 'toast.installLauncher': 'Лаунчер открыт: установите «{t}» там', 'toast.installFail': 'Не удалось открыть установку «{t}»',
   'toast.launcherFail': 'Не удалось открыть {app}', 'toast.folderFail': 'Папка игры недоступна', 'toast.favFail': 'Не удалось изменить избранное',
   'toast.hidden': '«{t}» скрыта из библиотеки', 'toast.unhidden': '«{t}» снова видна', 'toast.hideFail': 'Не удалось изменить видимость',
   'notice.restored': 'Файл данных «{f}» был повреждён и восстановлен из резервной копии. Повреждённая копия сохранена рядом.', 'notice.reset': 'Файл данных «{f}» был повреждён и начат заново. Повреждённая копия сохранена рядом (.corrupt).',
@@ -105,9 +105,13 @@ const ru = {
   'acc.syncing': 'Вошли как {name}, обновляю список...', 'acc.expired': 'Нужно войти снова', 'acc.expiredKeep': 'Игры остаются в библиотеке',
   'acc.unsupported': 'Игры видны, когда установлены', 'acc.local': 'в клиенте Steam: {name}',
   'acc.signIn': 'Войти', 'acc.signInAgain': 'Войти снова', 'acc.signOut': 'Выйти', 'acc.cancel': 'Отмена', 'acc.refresh': 'Обновить список',
-  'acc.openLauncher': 'Открыть лаунчер', 'acc.download': 'Скачать',
+  'acc.openLauncher': 'Открыть лаунчер', 'acc.download': 'Скачать лаунчер', 'acc.signOutOf': 'Выйти из {name}',
   'acc.err.timeout': 'Время ожидания входа вышло', 'acc.err.window': 'Не удалось открыть окно входа', 'acc.err.ea': 'EA пока не отдал список игр (бета). Попробуйте позже',
   'acc.err.sync': 'Не удалось обновить список игр', 'acc.err.other': 'Не удалось войти. Попробуйте ещё раз',
+  'acc.err.network': 'Нет связи с магазином. Список обновится позже', 'acc.err.rate': 'Магазин просит подождать. Попробуйте позже',
+  'acc.err.partial': 'Список получен не полностью, уже известные игры остались', 'acc.err.expired': 'Сеанс закончился, нужно войти снова',
+  'acc.err.signin': 'Магазин не принял вход. Попробуйте ещё раз',
+  'acc.err.locked': 'Выход не завершён: папка сеанса занята. Закройте окна магазина и попробуйте снова',
   'toast.signedIn': 'Вошли в {name}', 'toast.signedOut': 'Вышли из {name}', 'toast.accFail': 'Не удалось выполнить действие с аккаунтом', 'toast.downloadFail': 'Не удалось открыть страницу загрузки',
 };
 
@@ -155,7 +159,7 @@ const en = {
   'set.lib.rescan': 'Rescan library on start', 'set.lib.hidden': 'Show hidden games',
   'set.lib.refresh': 'Refresh library now', 'set.lib.scanning': 'Scanning...',
   'set.setup.run': 'Run the setup again', 'set.setup.hint': 'Language, launchers, pictures and window. Games and data are kept.',
-  'toast.playFail': 'Could not start "{t}"', 'toast.installOpen': 'Opening the installer for "{t}"', 'toast.installFail': 'Could not open the installer for "{t}"',
+  'toast.playFail': 'Could not start "{t}"', 'toast.installOpen': 'Opening the installer for "{t}"', 'toast.installLauncher': 'The launcher is open: install "{t}" from there', 'toast.installFail': 'Could not open the installer for "{t}"',
   'toast.launcherFail': 'Could not open {app}', 'toast.folderFail': 'The game folder is not available', 'toast.favFail': 'Could not change favourites',
   'toast.hidden': '"{t}" hidden from the library', 'toast.unhidden': '"{t}" is visible again', 'toast.hideFail': 'Could not change visibility',
   'notice.restored': 'The data file "{f}" was damaged and restored from its backup. The damaged copy was kept next to it.', 'notice.reset': 'The data file "{f}" was damaged and started afresh. The damaged copy was kept next to it (.corrupt).',
@@ -204,9 +208,13 @@ const en = {
   'acc.syncing': 'Signed in as {name}, updating the list...', 'acc.expired': 'Sign in again', 'acc.expiredKeep': 'Games stay in the library',
   'acc.unsupported': 'Games show up once installed', 'acc.local': 'in the Steam client: {name}',
   'acc.signIn': 'Sign in', 'acc.signInAgain': 'Sign in again', 'acc.signOut': 'Sign out', 'acc.cancel': 'Cancel', 'acc.refresh': 'Refresh the list',
-  'acc.openLauncher': 'Open launcher', 'acc.download': 'Download',
+  'acc.openLauncher': 'Open launcher', 'acc.download': 'Download the launcher', 'acc.signOutOf': 'Sign out of {name}',
   'acc.err.timeout': 'Sign-in took too long and was stopped', 'acc.err.window': 'Could not open the sign-in window', 'acc.err.ea': 'EA did not return the game list (beta). Try again later',
   'acc.err.sync': 'Could not update the game list', 'acc.err.other': 'Could not sign in. Please try again',
+  'acc.err.network': 'Cannot reach the store. The list will update later', 'acc.err.rate': 'The store asks to wait. Try again later',
+  'acc.err.partial': 'The list came in only partly; the games already known were kept', 'acc.err.expired': 'The session ended, sign in again',
+  'acc.err.signin': 'The store did not accept the sign-in. Please try again',
+  'acc.err.locked': 'Sign-out is not finished: the session folder is in use. Close the store windows and try again',
   'toast.signedIn': 'Signed in to {name}', 'toast.signedOut': 'Signed out of {name}', 'toast.accFail': 'The account action failed', 'toast.downloadFail': 'Could not open the download page',
 };
 

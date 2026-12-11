@@ -55,12 +55,6 @@ fn emit_card(app: &AppHandle, s: Source) -> AccountInfo {
     c
 }
 
-/// Open an https page in the default browser (the launch service only accepts protocol URIs, https is one).
-fn open_external(app: &AppHandle, url: &str) {
-    let state = app.state::<AppState>();
-    let _ = state.launch.run_untracked(&LaunchCmd::uri(url));
-}
-
 // ------------------------------------------------------------------------------------------------
 // the web window
 
@@ -77,13 +71,55 @@ struct WebRun {
     closed: Arc<AtomicBool>,
 }
 
+/// A fresh secret for one sign-in window (32 hex digits from the OS-seeded hasher; no extra crate).
+fn new_nonce() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = String::new();
+    for i in 0..2u64 {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(i ^ std::process::id() as u64);
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
+fn app_is_ru(app: &AppHandle) -> bool {
+    let lang = app.state::<AppState>().store.lock().map(|st| st.settings().language).unwrap_or_default();
+    lang == "ru" || (lang != "en" && crate::setup::system_language() == "ru")
+}
+
+/// A foreign page was refused inside the sign-in window (social sign-in goes to Google, Apple...): the code could never come
+/// back from the user's own browser, so nothing is opened there. The window says so instead of waiting 15 minutes silently.
+fn show_external_hint(app: &AppHandle, label: &str, url: &str) {
+    let host = nav::host_line(url).map(|(h, _)| h).unwrap_or_default();
+    let ru = app_is_ru(app);
+    let text = if ru {
+        format!("Вход через сторонний сайт ({host}) здесь недоступен. Войдите по e-mail и паролю или по QR-коду на странице магазина.")
+    } else {
+        format!("Signing in through another site ({host}) is not possible here. Use e-mail and password or the QR code on the store's page.")
+    };
+    let js = format!(
+        "(function(){{var d=document.getElementById('hex-hint');if(!d){{d=document.createElement('div');d.id='hex-hint';d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#1a1a22;color:#fff;font:14px/1.4 Segoe UI,sans-serif;padding:10px 14px;border-bottom:2px solid #f5a623';(document.body||document.documentElement).appendChild(d);}}d.textContent={};}})();",
+        serde_json::to_string(&text).unwrap_or_default()
+    );
+    let (app2, label2) = (app.clone(), label.to_string());
+    // not on the navigation callback's own stack
+    std::thread::spawn(move || {
+        if let Some(w) = app2.get_webview_window(&label2) {
+            let _ = w.eval(js);
+        }
+    });
+}
+
 /// Window on the store's own page with its own WebView2 profile. `visible=false` is the background session refresh.
-fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool) -> Result<WebRun, String> {
+/// `nonce`: this window's secret (page helpers append it; GOG gets it as `state`).
+fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, nonce: &str) -> Result<WebRun, String> {
     let profile = accounts(app).profile_dir(s);
     std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
     let capture: Arc<Mutex<Option<Capture>>> = Arc::new(Mutex::new(None));
     let closed = Arc::new(AtomicBool::new(false));
-    let (cap2, app2) = (capture.clone(), app.clone());
+    let (cap2, app2, label2, nonce2) = (capture.clone(), app.clone(), label.to_string(), nonce.to_string());
     let parsed: tauri::Url = url.parse().map_err(|_| "bad login url".to_string())?;
     let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
         .title(window_title(app, s, url))
@@ -93,7 +129,7 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool) -
         .visible(visible)
         .focused(visible)
         .data_directory(profile)
-        .on_navigation(move |u| match nav::decide(s, u.as_str()) {
+        .on_navigation(move |u| match nav::decide_n(s, u.as_str(), Some(&nonce2)) {
             NavDecision::Allow => true,
             NavDecision::Capture(c) => {
                 *lock(&cap2) = Some(c);
@@ -101,29 +137,29 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool) -
             }
             NavDecision::External => {
                 if visible {
-                    open_external(&app2, u.as_str());
+                    show_external_hint(&app2, &label2, u.as_str());
                 }
                 false
             }
             NavDecision::Block => false,
         });
-    let (app3, my_label) = (app.clone(), label.to_string());
+    let (app3, my_label, nonce3) = (app.clone(), label.to_string(), nonce.to_string());
     b = b.on_new_window(move |u, _| {
-        // pop-ups never get their own window: store pages load in place, anything else goes to the browser
-        match nav::decide(s, u.as_str()) {
+        // pop-ups never get their own window: store pages load in place; anything else is refused (never the user's browser)
+        match nav::decide_n(s, u.as_str(), Some(&nonce3)) {
             NavDecision::Allow => {
                 if let Some(w) = app3.get_webview_window(&my_label) {
                     let _ = w.navigate(u);
                 }
             }
-            NavDecision::External => open_external(&app3, u.as_str()),
+            NavDecision::External if visible => show_external_hint(&app3, &my_label, u.as_str()),
             _ => {}
         }
         tauri::webview::NewWindowResponse::Deny
     });
     match s {
-        Source::Epic => b = b.initialization_script(hex_accounts::epic::CODE_PAGE_SCRIPT),
-        Source::Ea => b = b.initialization_script(hex_accounts::ea::TOKEN_SNIFFER_SCRIPT),
+        Source::Epic => b = b.initialization_script(nav::with_nonce(hex_accounts::epic::CODE_PAGE_SCRIPT, nonce)),
+        Source::Ea => b = b.initialization_script(nav::with_nonce(hex_accounts::ea::TOKEN_SNIFFER_SCRIPT, nonce)),
         _ => {}
     }
     let win = b.build().map_err(|e| e.to_string())?;
@@ -162,7 +198,7 @@ fn current_host(win: &WebviewWindow) -> Option<String> {
 }
 
 /// Waits until the window yields something. `interactive`: a user is signing in (long timeout, title follows the page).
-fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, interactive: bool) -> Outcome {
+fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, interactive: bool, stale: &dyn Fn() -> bool) -> Outcome {
     let started = Instant::now();
     let limit = if interactive { SIGNIN_TIMEOUT } else { BG_TIMEOUT };
     let mut last_title_url = String::new();
@@ -177,7 +213,7 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
                 Capture::Token(t) => Outcome::Credential(hex_accounts::ea::credential_from_token(&t)),
             };
         }
-        if cancel.load(Ordering::SeqCst) {
+        if cancel.load(Ordering::SeqCst) || stale() {
             return Outcome::Cancelled;
         }
         if run.closed.load(Ordering::SeqCst) {
@@ -240,22 +276,66 @@ fn close_web(run: &WebRun) {
 // ------------------------------------------------------------------------------------------------
 // sign in / sync / sign out
 
+/// Background window label of one store (two stores may refresh at once; one store never twice: `sync_lock`).
+fn bg_label(s: Source) -> String {
+    format!("signin-bg-{}", s.as_str())
+}
+
+/// Result of re-reading the session in the hidden window.
+enum Refresh {
+    Done,
+    /// The store loaded and there is no session in the profile: the user really has to sign in again.
+    NoSession,
+    /// The store could not be reached (offline, VPN, outage) or the window could not be built: says nothing about the account.
+    Offline,
+    /// Signed out while this ran.
+    Stale,
+}
+
+/// A plain TCP connect to the store's web host: tells "offline" from "signed out" (nothing is sent).
+fn store_reachable(s: Source) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let host = match s {
+        Source::Steam => "store.steampowered.com",
+        Source::Ea => "myaccount.ea.com",
+        _ => return true,
+    };
+    (host, 443).to_socket_addrs().ok().is_some_and(|mut a| a.any(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(5)).is_ok()))
+}
+
 /// Re-reads the cached key from the store's own WebView profile (Steam cookie, EA token) in a hidden window.
-fn refresh_session(app: &AppHandle, s: Source) -> bool {
-    if !matches!(s, Source::Steam | Source::Ea) || !accounts(app).profile_dir(s).exists() {
-        return false;
+fn refresh_session(app: &AppHandle, s: Source, epoch: u64) -> Refresh {
+    let acc = accounts(app);
+    if !matches!(s, Source::Steam | Source::Ea) || !acc.profile_dir(s).exists() {
+        return Refresh::NoSession;
     }
     let url = match s {
         Source::Steam => "https://store.steampowered.com/".to_string(),
         _ => "https://myaccount.ea.com/".to_string(),
     };
-    let Ok(run) = open_web(app, s, &url, "signin-bg", false) else { return false };
+    let label = bg_label(s);
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.destroy(); // a leftover of an earlier run would hold the profile and the label
+    }
+    let Ok(run) = open_web(app, s, &url, &label, false, &new_nonce()) else { return Refresh::Offline };
     let cancel = AtomicBool::new(false);
-    let out = wait_outcome(app, s, &run, &cancel, false);
+    let a2 = acc.clone();
+    let out = wait_outcome(app, s, &run, &cancel, false, &move || a2.epoch(s) != epoch);
     close_web(&run);
     match out {
-        Outcome::Credential(c) => accounts(app).store_credential(s, c).is_ok(),
-        _ => false,
+        Outcome::Credential(c) => match acc.store_credential_at(s, c, Some(epoch)) {
+            Ok(()) => Refresh::Done,
+            Err(AccError::Cancelled) => Refresh::Stale,
+            Err(_) => Refresh::Offline,
+        },
+        Outcome::Cancelled => Refresh::Stale,
+        Outcome::Failed(_) | Outcome::Code(_) => {
+            if store_reachable(s) {
+                Refresh::NoSession
+            } else {
+                Refresh::Offline
+            }
+        }
     }
 }
 
@@ -270,15 +350,30 @@ fn steam_known_names(app: &AppHandle) -> BTreeMap<u32, String> {
 }
 
 /// Fetch the owned games with the stored key (refreshing it first) and merge them into the library. Blocking.
+/// One sync per store at a time (a second request while one runs just returns the card); sign-out waits for it and then
+/// clears what it may have stored.
 pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let acc = accounts(app);
     if acc.credential(s).is_none() {
         return Ok(card(app, s));
     }
-    let prev = acc.info(s, true, None).state;
+    let gate = acc.sync_lock(s);
+    let _guard = match gate.try_lock() {
+        Ok(g) => g,
+        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return Ok(card(app, s)),
+    };
+    let epoch = acc.epoch(s);
     acc.set_busy(s, Some(AccountState::Syncing));
     emit_card(app, s);
-    let http = UreqHttp::new(s).map_err(|e| e.to_string())?;
+    let http = match UreqHttp::new(s) {
+        Ok(h) => h,
+        Err(e) => {
+            acc.set_busy(s, None);
+            emit_card(app, s);
+            return Err(e.to_string());
+        }
+    };
     let hints = SyncHints {
         steam_known_names: if s == Source::Steam { steam_known_names(app) } else { BTreeMap::new() },
         steam_local: steam_root(app)
@@ -288,29 +383,56 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
     };
     let mut res = acc.sync(s, &http, &hints);
     if matches!(res, Err(AccError::NeedsSession)) {
-        res = if refresh_session(app, s) { acc.sync(s, &http, &hints) } else { Err(AccError::NeedsSession) };
-        if matches!(res, Err(AccError::NeedsSession)) {
-            acc.note_failure(s, "session expired", true);
+        match refresh_session(app, s, epoch) {
+            Refresh::Done => {
+                res = acc.sync(s, &http, &hints);
+                if matches!(res, Err(AccError::NeedsSession)) {
+                    acc.note_failure(s, "session-expired", true);
+                }
+            }
+            Refresh::NoSession => acc.note_failure(s, "session-expired", true),
+            Refresh::Offline => {
+                // not the account's fault: stays signed in, the card says the store could not be reached
+                acc.note_soft_failure(s, "network");
+                res = Err(AccError::Network("store not reachable".into()));
+            }
+            Refresh::Stale => res = Err(AccError::Cancelled),
         }
     }
     acc.set_busy(s, None);
     match res {
-        Ok(out) => {
+        // checked under the sync lock: a sign-out bumps the epoch first and only then waits for this lock
+        Ok(out) if acc.epoch(s) == epoch => {
             let state = app.state::<AppState>();
             if let Ok(mut st) = state.store.lock() {
-                let _ = st.set_owned(s, out.games);
+                let _ = if out.complete { st.set_owned(s, out.games) } else { st.merge_owned(s, out.games) };
             }
             let _ = crate::commands::emit_library_changed(app);
         }
-        Err(e) => eprintln!("[hex] account sync {} failed: {e}", s.as_str()),
+        Ok(_) | Err(AccError::Cancelled) => {}
+        Err(e) => eprintln!("[hex] account sync {} failed: {}", s.as_str(), e.code()),
     }
-    let _ = prev;
     Ok(emit_card(app, s))
+}
+
+/// Why a sign-in could not finish, as a card code. A rejected code or key is "sign-in-failed", not "session expired".
+fn signin_code(e: &AccError) -> String {
+    match e {
+        AccError::Auth(_) => "sign-in-failed".into(),
+        e => e.code().to_string(),
+    }
 }
 
 fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let acc = accounts(app);
-    let url = Accounts::login_url(s).ok_or("unsupported: this store has no sign-in")?;
+    // a profile left behind by an earlier sign-out would sign the old account straight back in
+    if !acc.purge_stale_profile(s) {
+        acc.note_failure(s, "profile-locked", false);
+        return Ok(emit_card(app, s));
+    }
+    let epoch = acc.epoch(s);
+    let nonce = new_nonce();
+    let url = nav::login_url_n(s, &nonce).ok_or("unsupported: this store has no sign-in")?;
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let state = app.state::<AppState>();
@@ -323,7 +445,7 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let release = |app: &AppHandle| *lock(&app.state::<AppState>().signin) = None;
     acc.set_busy(s, Some(AccountState::SigningIn));
     emit_card(app, s);
-    let run = match open_web(app, s, &url, SIGNIN_LABEL, true) {
+    let run = match open_web(app, s, &url, SIGNIN_LABEL, true, &nonce) {
         Ok(r) => r,
         Err(e) => {
             acc.set_busy(s, None);
@@ -333,29 +455,39 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
             return Err(format!("could not open the sign-in window: {e}"));
         }
     };
-    let out = wait_outcome(app, s, &run, &cancel, true);
+    let a2 = acc.clone();
+    let out = wait_outcome(app, s, &run, &cancel, true, &move || a2.epoch(s) != epoch);
     close_web(&run);
     release(app);
-    let stored = match out {
-        Outcome::Credential(c) => acc.store_credential(s, c).map_err(|e| e.to_string()),
+    let stored: Result<(), AccError> = match out {
+        Outcome::Credential(c) => acc.store_credential_at(s, c, Some(epoch)),
         Outcome::Code(code) => match UreqHttp::new(s) {
-            Ok(http) => acc.complete_with_code(s, &code, &http).map_err(|e| e.to_string()),
-            Err(e) => Err(e.to_string()),
+            Ok(http) => acc.complete_with_code_at(s, &code, &http, Some(epoch)),
+            Err(e) => Err(e),
         },
         Outcome::Cancelled => {
             acc.set_busy(s, None);
             return Ok(emit_card(app, s));
         }
-        Outcome::Failed(why) => Err(why.to_string()),
+        Outcome::Failed(why) => {
+            acc.set_busy(s, None);
+            acc.note_failure(s, why, false);
+            return Ok(emit_card(app, s));
+        }
     };
     match stored {
         Ok(()) => {
             acc.set_busy(s, None);
             sync_blocking(app, s)
         }
+        // signed out while the window was open: nothing was stored
+        Err(AccError::Cancelled) => {
+            acc.set_busy(s, None);
+            Ok(emit_card(app, s))
+        }
         Err(e) => {
             acc.set_busy(s, None);
-            acc.note_failure(s, &e, false);
+            acc.note_failure(s, &signin_code(&e), false);
             Ok(emit_card(app, s))
         }
     }
@@ -410,14 +542,34 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
                 slot.cancel.store(true, Ordering::SeqCst);
             }
         }
+        // so would the hidden refresh window
+        if let Some(w) = app.get_webview_window(&bg_label(s)) {
+            let _ = w.destroy();
+        }
         let acc = accounts(&app);
-        let removed = acc.sign_out(s);
+        // 1. the key and card go and the sign-out generation moves on: a running sync or sign-in stores nothing from now on
+        let old = acc.sign_out_keys(s);
+        // Epic: end the access token on the server too (best effort, in the background, never logged)
+        if let (Ok(Some(c)), Source::Epic) = (&old, s) {
+            let c = c.clone();
+            std::thread::spawn(move || {
+                if let Ok(http) = UreqHttp::new(Source::Epic) {
+                    hex_accounts::epic::revoke(&http, &c);
+                }
+            });
+        }
+        // 2. wait for a running sync of this store to notice and finish, then drop what it (or an earlier sync) put in the library
+        let gate = acc.sync_lock(s);
+        let _guard = gate.lock().unwrap_or_else(|e| e.into_inner());
         if let Ok(mut st) = app.state::<AppState>().store.lock() {
             let _ = st.clear_owned(s);
         }
         let _ = crate::commands::emit_library_changed(&app);
-        if let Err(e) = removed {
-            acc.note_failure(s, &e.to_string(), false);
+        // 3. the session itself (WebView profile)
+        let removed = acc.remove_profile(s);
+        if removed.is_err() || old.is_err() {
+            // still there: the next sign-in refuses to start on it and says why
+            acc.note_failure(s, "profile-locked", false);
         }
         Ok(emit_card(&app, s))
     })
@@ -432,21 +584,27 @@ pub fn open_store_download(app: AppHandle, source: Source) -> Result<(), String>
 }
 
 /// Opens the store launcher's install dialog for a game (owned or not). `id` is the id of one exact copy.
-pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<(), String> {
+/// Answers "installer" (the install dialog was asked for) or "launcher" (this store has no install link: only its launcher
+/// was opened, the user installs from there), so the UI never claims more than happened.
+pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, String> {
     let state = app.state::<AppState>();
     let game = state.store.lock().map_err(|e| e.to_string())?.game(id).ok_or("unknown game")?;
-    let cmd = match hex_accounts::urls::install_cmd(game.source, game.native_id()) {
-        Some(c) => c,
+    let (cmd, kind) = match hex_accounts::urls::install_cmd(game.source, game.native_id()) {
+        Some(c) => (c, "installer"),
         None => {
             let src = state.sources.iter().find(|x| x.id() == game.source).ok_or("no adapter for this launcher")?;
-            src.install_cmd(&game).or_else(|_| src.open_launcher_cmd()).map_err(|e| e.to_string())?
+            match src.install_cmd(&game) {
+                Ok(c) => (c, "installer"),
+                Err(_) => (src.open_launcher_cmd().map_err(|e| e.to_string())?, "launcher"),
+            }
         }
     };
-    state.launch.run_untracked(&cmd).map_err(|e| e.to_string())
+    state.launch.run_untracked(&cmd).map_err(|e| e.to_string())?;
+    Ok(kind)
 }
 
 #[tauri::command]
-pub fn install_game(app: AppHandle, id: String) -> Result<(), String> {
+pub fn install_game(app: AppHandle, id: String) -> Result<&'static str, String> {
     install_game_impl(&app, &id)
 }
 
@@ -457,6 +615,12 @@ pub fn start_background_sync(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
+        // a failed sign-out may have left a session folder behind: clean it before it can sign anybody in
+        for s in hex_accounts::card_sources() {
+            if hex_accounts::can_sign_in(s) {
+                let _ = accounts(&app).purge_stale_profile(s);
+            }
+        }
         std::thread::sleep(Duration::from_secs(6));
         for s in hex_accounts::card_sources() {
             if hex_accounts::can_sign_in(s) && accounts(&app).credential(s).is_some() {
@@ -476,7 +640,7 @@ pub fn probe_from_env(app: &AppHandle) {
         for name in list.split(',') {
             let Some(s) = Source::ALL.iter().copied().find(|s| s.as_str() == name.trim()) else { continue };
             let Some(url) = Accounts::login_url(s) else { continue };
-            match open_web(&app, s, &url, SIGNIN_LABEL, false) {
+            match open_web(&app, s, &url, SIGNIN_LABEL, false, "probe") {
                 Ok(run) => {
                     std::thread::sleep(Duration::from_secs(14));
                     let now = run.win.url().map(|u| nav::host_line(u.as_str()).map(|(h, https)| format!("{h} https={https} path={}", u.path())).unwrap_or_default());
@@ -486,7 +650,7 @@ pub fn probe_from_env(app: &AppHandle) {
                     std::thread::sleep(Duration::from_secs(3));
                     eprintln!("[probe] {} after foreign navigation: host={:?}", s.as_str(), current_host(&run.win));
                     let kind = if s == Source::Ea { "ea&token=PROBE" } else { "epic&code=PROBE" };
-                    let _ = run.win.eval(format!("location.href='https://hex.invalid/capture?kind={kind}'"));
+                    let _ = run.win.eval(format!("location.href='https://hex.invalid/capture?kind={kind}&n=probe'"));
                     std::thread::sleep(Duration::from_secs(2));
                     eprintln!("[probe] {} bridge captured={} (expected {})", s.as_str(), lock(&run.capture).is_some(), matches!(s, Source::Epic | Source::Ea));
                     close_web(&run);

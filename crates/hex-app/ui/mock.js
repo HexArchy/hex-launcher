@@ -162,8 +162,8 @@ const ACC_SRC = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft'];
 let accounts = ACC_MODE === 'none' ? [] : ACC_SRC.map((s) => {
   if (ACC_MODE === 'in') return ['steam', 'epic', 'ea', 'gog'].includes(s) ? SIGNED(s) : ACC_BASE(s);
   if (ACC_MODE === 'busy') return s === 'steam' ? ACC_BASE(s, { state: 'signingIn' }) : s === 'gog' ? SIGNED(s, { state: 'syncing' }) : s === 'epic' ? SIGNED(s) : ACC_BASE(s);
-  if (ACC_MODE === 'err') return s === 'steam' ? ACC_BASE(s, { error: 'sign-in-timeout' }) : s === 'epic' ? ACC_BASE(s, { error: 'window-failed' }) : s === 'ea' ? ACC_BASE(s, { error: 'ea-site-changed' }) : s === 'gog' ? SIGNED(s, { state: 'expired' }) : ACC_BASE(s);
-  if (ACC_MODE === 'mixed') return s === 'steam' ? SIGNED(s) : s === 'gog' ? SIGNED(s, { state: 'expired' }) : ACC_BASE(s);
+  if (ACC_MODE === 'err') return s === 'steam' ? ACC_BASE(s, { error: 'sign-in-timeout' }) : s === 'epic' ? ACC_BASE(s, { error: 'window-failed' }) : s === 'ea' ? SIGNED(s, { error: 'ea-site-changed' }) : s === 'gog' ? SIGNED(s, { state: 'expired' }) : ACC_BASE(s);
+  if (ACC_MODE === 'mixed') return s === 'steam' ? SIGNED(s, { error: 'sync-partial' }) : s === 'gog' ? SIGNED(s, { state: 'expired' }) : ACC_BASE(s);
   return ACC_BASE(s);
 });
 let signRun = 0;
@@ -189,7 +189,7 @@ const commands = {
       emit('library-changed', library());
     }, 6000);
   },
-  install: async ({ id }) => { if (!find(id)) throw 'unknown game'; },
+  install: async ({ id }) => { const g = find(id); if (!g) throw 'unknown game'; return ['ea', 'ubisoft', 'riot', 'battlenet'].includes(g.source) ? 'launcher' : 'installer'; },
   get_accounts: () => accounts.map((a) => ({ ...a })),
   sign_in: async ({ source }) => {
     const a = accOf(source); if (!a.canSignIn) throw 'unsupported';

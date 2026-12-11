@@ -51,7 +51,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `get_library` | none | `LibraryPayload` |
 | `refresh` | none | `LibraryPayload` (rescans all launchers off the UI thread, emits `library-changed`) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
-| `install` | `{id}` | `null` (opens the launcher install dialog) |
+| `install` | `{id}` | `"installer"` (the store's install dialog was requested) or `"launcher"` (no install link for this store: only its launcher was opened) |
 | `open_launcher` | `{source}` | `null` |
 | `open_folder` | `{id}` | `null` (Explorer on `installDir`) |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
@@ -311,7 +311,7 @@ Implemented in the new crate `hex-accounts` (DPAPI storage, per-store clients, p
 | `sign_out` | `{source}` | `AccountInfo` (deletes the stored token AND the store's WebView profile folder, drops owned-only games of that store, emits `account-changed` + `library-changed`) |
 | `sync_account` | `{source}` | `AccountInfo` (re-fetches owned games with the stored token; refreshes the token first; emits `account-changed`, `library-changed`; expired token -> `state:"expired"`, owned games stay in the library) |
 | `open_store_download` | `{source}` | `null` (official download page in the default browser) |
-| `install_game` | `{id}` | `null` (opens the store launcher's install URI for that game; also fine for games that are only owned; `install` remains as an alias) |
+| `install_game` | `{id}` | `"installer"`/`"launcher"` as for `install` (opens the store launcher's install URI for that game; also fine for games that are only owned; `install` remains as an alias) |
 
 Event `account-changed`: payload `AccountInfo` (every state change, also during sync).
 
@@ -346,8 +346,11 @@ Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<ap
 
 * `<data>\accounts.dat`: JSON of tokens encrypted with Windows DPAPI (CurrentUser). Metadata for the cards and the owned lists are kept in `<data>\accounts-cache.json`
   (no secrets: display name, count, last sync, owned game ids/titles). Tokens never go to logs, `library.json` or any host except that store's own API hosts.
-* Login window: only the store's hosts may be loaded in it; any other navigation opens in the default browser and is cancelled. The host line and lock of the
-  window title come from the real current URL. Epic/GOG authorization codes are captured in `on_navigation` and the navigation is cancelled.
+* Login window: only the store's hosts may be loaded in it; any other navigation is cancelled and the window shows a hint (it never opens the default browser: a code could not come back from there; social sign-in on Epic/GOG is therefore not offered, e-mail/password and QR work). The host line and lock of the
+  window title come from the real current URL. Captures (page-helper bridge, GOG redirect) are https-only and carry a per-window nonce (`n=`; GOG: `state`), so a script of another page on an allowed host cannot hand Hex a foreign code.
+* Sign-out generation (`Accounts::epoch`): `sign_out_keys` bumps it under the vault lock; a running sync or sign-in window stores nothing afterwards (`Cancelled`). One sync per store (`sync_lock`); sign-out waits for it, then clears the owned layer and removes the profile. If the profile folder cannot be removed the card says so and the next sign-in refuses to start on it (`purge_stale_profile`, also run at start). Epic's access token is also ended on the server (best effort).
+* Degraded fetches (`Owned.complete == false`: Steam userdata fallback, failed Epic catalog chunks, GOG lookups, EA paging cut, empty list) are merged with `Store::merge_owned` (add/update only), never `set_owned`. Layer merge takes the larger playtime / last_played.
+* Card errors are short codes (`AccError::code`: network, rate-limited, ea-site-changed, sync-failed, sync-partial, session-expired, profile-locked, ...); the UI shows them on every state. Steam/EA `NeedsSession` only marks the account expired when the store was reachable and the profile has no session; offline is a soft `network` note.
 * Steam and EA keep their real credential in the WebView profile; `sign_out` deletes that folder. Expired -> `state:"expired"`, library keeps owned games.
 * Tests use fixtures and mocks only; no real sign-in is ever made by the build or by tests.
 

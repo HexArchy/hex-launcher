@@ -7,7 +7,7 @@ use hex_core::{AccountInfo, AccountState, ScannedGame, Source};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Stores that can sign in (Riot, Battle.net and Ubisoft have no usable library API: see docs/ACCOUNTS-RESEARCH.md).
 pub fn can_sign_in(s: Source) -> bool {
@@ -50,6 +50,8 @@ pub struct SyncHints {
 
 pub struct SyncOutcome {
     pub games: Vec<ScannedGame>,
+    /// false = a degraded answer (fallback, failed chunks, early end of paging, empty list): the library may only add games.
+    pub complete: bool,
     pub display_name: Option<String>,
 }
 
@@ -58,12 +60,23 @@ pub struct Accounts {
     vault: Mutex<Vault>,
     cache: Mutex<CacheFile>,
     busy: Mutex<BTreeMap<Source, AccountState>>,
+    /// Bumped by every sign-out: work that started before it must not store anything afterwards.
+    epochs: Mutex<BTreeMap<Source, u64>>,
+    /// One sync (or sign-out cleanup) of a store at a time: a rotating refresh token must not be spent twice.
+    locks: Mutex<BTreeMap<Source, Arc<Mutex<()>>>>,
 }
 
 impl Accounts {
     pub fn open(root: &Path) -> Accounts {
         let cache: CacheFile = std::fs::read(root.join("accounts-cache.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Accounts { root: root.to_path_buf(), vault: Mutex::new(Vault::open(&root.join("accounts.dat"))), cache: Mutex::new(cache), busy: Mutex::new(BTreeMap::new()) }
+        Accounts {
+            root: root.to_path_buf(),
+            vault: Mutex::new(Vault::open(&root.join("accounts.dat"))),
+            cache: Mutex::new(cache),
+            busy: Mutex::new(BTreeMap::new()),
+            epochs: Mutex::new(BTreeMap::new()),
+            locks: Mutex::new(BTreeMap::new()),
+        }
     }
 
     /// `<data>\webview\accounts\<store>`: the store's own WebView2 profile (cookies, local storage).
@@ -83,6 +96,26 @@ impl Accounts {
         let r = f(c.stores.entry(s.as_str().to_string()).or_default());
         self.save_cache(&c);
         r
+    }
+
+    /// Current sign-out generation of a store (see `epochs`).
+    pub fn epoch(&self, s: Source) -> u64 {
+        self.epochs.lock().unwrap_or_else(|e| e.into_inner()).get(&s).copied().unwrap_or(0)
+    }
+
+    /// The per-store lock that serialises syncs and the sign-out cleanup.
+    pub fn sync_lock(&self, s: Source) -> Arc<Mutex<()>> {
+        self.locks.lock().unwrap_or_else(|e| e.into_inner()).entry(s).or_default().clone()
+    }
+
+    /// Put a key into the vault unless the store was signed out since `epoch` was read. Checked under the vault lock, and
+    /// `sign_out_keys` bumps the epoch under the same lock, so a late write can never revive a signed-out account.
+    fn put_checked(&self, s: Source, c: Credential, epoch: Option<u64>) -> Result<()> {
+        let mut v = self.vault.lock().unwrap_or_else(|e| e.into_inner());
+        if epoch.is_some_and(|e| e != self.epoch(s)) {
+            return Err(AccError::Cancelled);
+        }
+        v.put(s, c)
     }
 
     pub fn credential(&self, s: Source) -> Option<Credential> {
@@ -130,11 +163,16 @@ impl Accounts {
 
     /// A sign-in finished: keep the credential, clear old errors.
     pub fn store_credential(&self, s: Source, c: Credential) -> Result<()> {
+        self.store_credential_at(s, c, None)
+    }
+
+    /// Like `store_credential`, but refused (`Cancelled`) when the store was signed out after `epoch` was read.
+    pub fn store_credential_at(&self, s: Source, c: Credential, epoch: Option<u64>) -> Result<()> {
         if !can_sign_in(s) {
             return Err(AccError::Unsupported("this store has no sign-in"));
         }
         let name = c.display_name.clone();
-        self.vault.lock().unwrap_or_else(|e| e.into_inner()).put(s, c)?;
+        self.put_checked(s, c, epoch)?;
         self.meta_mut(s, |m| {
             m.expired = false;
             m.error = None;
@@ -145,7 +183,8 @@ impl Accounts {
         Ok(())
     }
 
-    /// Remember a failure for the card (English diagnostic, no secrets). `expired` flips the card to "нужно войти снова".
+    /// Remember a failure for the card: a short code (`AccError::code`, or one of the app's own), no secrets.
+    /// `expired` flips the card to "нужно войти снова".
     pub fn note_failure(&self, s: Source, msg: &str, expired: bool) {
         self.meta_mut(s, |m| {
             m.error = Some(msg.to_string());
@@ -155,8 +194,17 @@ impl Accounts {
         });
     }
 
+    /// A failure that is not the account's fault (offline, VPN, store outage): shown on the card, the account stays signed in.
+    pub fn note_soft_failure(&self, s: Source, msg: &str) {
+        self.note_failure(s, msg, false);
+    }
+
     /// Epic / GOG: authorization code -> credential (with the account name) -> stored.
     pub fn complete_with_code(&self, s: Source, code: &str, http: &dyn Http) -> Result<()> {
+        self.complete_with_code_at(s, code, http, None)
+    }
+
+    pub fn complete_with_code_at(&self, s: Source, code: &str, http: &dyn Http, epoch: Option<u64>) -> Result<()> {
         let mut c = match s {
             Source::Epic => epic::exchange_code(http, code)?,
             Source::Gog => gog::exchange_code(http, code)?,
@@ -165,67 +213,88 @@ impl Accounts {
         if s == Source::Gog {
             c.display_name = gog::display_name(http, &c);
         }
-        self.store_credential(s, c)
+        self.store_credential_at(s, c, epoch)
     }
 
     /// Refresh the key if needed, fetch the owned games, update the card. Steam and EA return `NeedsSession` when the cached
     /// token is dead: the app then re-reads it from the store's WebView profile (`store_credential`) and calls this once more.
+    /// `Cancelled`: the store was signed out meanwhile, nothing was stored. The caller holds `sync_lock(s)`.
     pub fn sync(&self, s: Source, http: &dyn Http, hints: &SyncHints) -> Result<SyncOutcome> {
-        let res = self.sync_inner(s, http, hints);
+        let epoch = self.epoch(s);
+        let mut res = self.sync_inner(s, http, hints, epoch);
+        // an empty list is no proof of an empty library (private profile, hiccup): never a reason to remove games
+        if let Ok(o) = &mut res {
+            if o.games.is_empty() {
+                o.complete = false;
+            }
+        }
+        // signed out while this ran: the card and the caches stay as sign-out left them
+        if self.epoch(s) != epoch {
+            return Err(AccError::Cancelled);
+        }
         match &res {
             Ok(o) => {
                 let n = o.games.len() as u32;
-                let name = o.display_name.clone();
+                let (name, complete) = (o.display_name.clone(), o.complete);
                 self.meta_mut(s, |m| {
-                    m.owned_count = Some(n);
+                    // a degraded answer never lowers the count: the library keeps the games it has
+                    m.owned_count = Some(if complete { n } else { m.owned_count.unwrap_or(0).max(n) });
                     m.last_sync = Some(crate::util::now_unix());
                     m.expired = false;
-                    m.error = None;
+                    m.error = if complete { None } else { Some("sync-partial".to_string()) };
                     if name.is_some() {
                         m.display_name = name;
                     }
                 });
             }
-            Err(AccError::Auth(m)) => self.note_failure(s, m, true),
-            Err(AccError::NeedsSession) => {} // the app decides: retry with a fresh session or `note_failure(.., true)`
-            Err(e) => self.note_failure(s, &e.to_string(), false),
+            Err(e @ AccError::Auth(_)) => self.note_failure(s, e.code(), true),
+            Err(AccError::NeedsSession | AccError::Cancelled) => {} // the app decides: retry with a fresh session or `note_failure(.., true)`
+            Err(e) => self.note_failure(s, e.code(), false),
         }
         res
     }
 
-    fn sync_inner(&self, s: Source, http: &dyn Http, hints: &SyncHints) -> Result<SyncOutcome> {
+    fn sync_inner(&self, s: Source, http: &dyn Http, hints: &SyncHints, epoch: u64) -> Result<SyncOutcome> {
         let cred = self.credential(s).ok_or_else(|| AccError::Auth("not signed in".into()))?;
         match s {
             Source::Steam => {
-                let games = steam::fetch_owned(http, &cred, &hints.steam_known_names, &steam::Retry::default())?;
+                let o = steam::fetch_owned(http, &cred, &hints.steam_known_names, &steam::Retry::default())?;
                 let name = cred.user_id.as_deref().and_then(|id| steam::display_name(http, id, &hints.steam_local));
-                Ok(SyncOutcome { games, display_name: name })
+                Ok(SyncOutcome { games: o.games, complete: o.complete, display_name: name })
             }
             Source::Epic => {
                 let fresh = epic::ensure_fresh(http, &cred)?;
                 if fresh != cred {
-                    self.vault.lock().unwrap_or_else(|e| e.into_inner()).put(s, fresh.clone())?;
+                    self.put_checked(s, fresh.clone(), Some(epoch))?;
                 }
                 let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).epic_catalog.clone();
                 let r = epic::fetch_owned(http, &fresh, &mut cache);
-                self.update_cache(|c| c.epic_catalog = cache);
-                Ok(SyncOutcome { games: r?, display_name: fresh.display_name })
+                if self.epoch(s) == epoch {
+                    self.update_cache(|c| c.epic_catalog = cache);
+                }
+                let o = r?;
+                Ok(SyncOutcome { games: o.games, complete: o.complete, display_name: fresh.display_name })
             }
             Source::Gog => {
-                let fresh = gog::ensure_fresh(http, &cred)?;
-                let mut fresh = fresh;
+                let mut fresh = gog::ensure_fresh(http, &cred)?;
                 if fresh.display_name.is_none() {
                     fresh.display_name = gog::display_name(http, &fresh);
                 }
                 if fresh != cred {
-                    self.vault.lock().unwrap_or_else(|e| e.into_inner()).put(s, fresh.clone())?;
+                    self.put_checked(s, fresh.clone(), Some(epoch))?;
                 }
                 let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).gog_products.clone();
                 let r = gog::fetch_owned(http, &fresh, &mut cache);
-                self.update_cache(|c| c.gog_products = cache);
-                Ok(SyncOutcome { games: r?, display_name: fresh.display_name })
+                if self.epoch(s) == epoch {
+                    self.update_cache(|c| c.gog_products = cache);
+                }
+                let o = r?;
+                Ok(SyncOutcome { games: o.games, complete: o.complete, display_name: fresh.display_name })
             }
-            Source::Ea => Ok(SyncOutcome { games: crate::ea::fetch_owned(http, &cred)?, display_name: None }),
+            Source::Ea => {
+                let o = crate::ea::fetch_owned(http, &cred)?;
+                Ok(SyncOutcome { games: o.games, complete: o.complete, display_name: None })
+            }
             _ => Err(AccError::Unsupported("this store has no account")),
         }
     }
@@ -236,13 +305,33 @@ impl Accounts {
         self.save_cache(&c);
     }
 
-    /// "Выйти": the key is deleted, the card forgotten and the store's WebView profile folder removed (that profile IS the
-    /// session for Steam and EA). The folder may be locked for a moment by a closing WebView2: a few retries. The app removes
-    /// the store's owned games from the library.
-    pub fn sign_out(&self, s: Source) -> Result<()> {
-        self.vault.lock().unwrap_or_else(|e| e.into_inner()).remove(s)?;
-        self.meta_mut(s, |m| *m = StoreMeta::default());
+    /// First half of "Выйти": bumps the sign-out generation (so a running sync or sign-in stores nothing any more), deletes the
+    /// key, forgets the card and this store's name caches. Returns the key that was stored (for the server-side revoke).
+    pub fn sign_out_keys(&self, s: Source) -> Result<Option<Credential>> {
+        let old = {
+            let mut v = self.vault.lock().unwrap_or_else(|e| e.into_inner());
+            *self.epochs.lock().unwrap_or_else(|e| e.into_inner()).entry(s).or_insert(0) += 1;
+            let old = v.get(s);
+            v.remove(s)?;
+            old
+        };
+        let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        c.stores.insert(s.as_str().to_string(), StoreMeta::default());
+        match s {
+            Source::Epic => c.epic_catalog.clear(),
+            Source::Gog => c.gog_products.clear(),
+            _ => {}
+        }
+        self.save_cache(&c);
+        drop(c);
         self.set_busy(s, None);
+        Ok(old)
+    }
+
+    /// Second half: remove the store's WebView profile folder (that profile IS the session for Steam and EA). The folder may be
+    /// locked for a moment by a closing WebView2: a few retries. `Err` = still there; the next sign-in refuses to start on it
+    /// (`purge_stale_profile`), so the old session can never sign the old account back in.
+    pub fn remove_profile(&self, s: Source) -> Result<()> {
         let dir = self.profile_dir(s);
         let mut last = None;
         for i in 0..8 {
@@ -256,6 +345,21 @@ impl Accounts {
             }
         }
         Err(AccError::Io(format!("profile folder not removed: {}", last.map(|e| e.kind().to_string()).unwrap_or_default())))
+    }
+
+    /// For a store that has no key: make sure no profile of an earlier account is left (a failed sign-out, a crash).
+    /// `true` = clean. Called before a sign-in window opens and at start.
+    pub fn purge_stale_profile(&self, s: Source) -> bool {
+        if self.credential(s).is_some() || !self.profile_dir(s).exists() {
+            return true;
+        }
+        self.remove_profile(s).is_ok()
+    }
+
+    /// "Выйти", both halves in one go (tests, simple callers).
+    pub fn sign_out(&self, s: Source) -> Result<()> {
+        self.sign_out_keys(s)?;
+        self.remove_profile(s)
     }
 
     pub fn download_url(s: Source) -> Option<&'static str> {
@@ -389,6 +493,102 @@ mod tests {
         assert_eq!(acc.info(Source::Steam, true, Some("Рыцарь".into())).local_name.as_deref(), Some("Рыцарь"));
         acc.note_failure(Source::Steam, "session expired", true);
         assert_eq!(acc.info(Source::Steam, true, None).state, AccountState::Expired);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sign_out_during_a_sync_stores_nothing_and_blocks_a_late_sign_in() {
+        let d = tmp("race");
+        let acc = Accounts::open(&d);
+        let http = epic_http();
+        acc.complete_with_code(Source::Epic, "CODE", &http).unwrap();
+        let before = acc.epoch(Source::Epic);
+        // a sign-in window that already produced its key, then the user signs out
+        let late = acc.credential(Source::Epic).unwrap();
+        acc.sign_out_keys(Source::Epic).unwrap();
+        assert_eq!(acc.epoch(Source::Epic), before + 1);
+        assert!(matches!(acc.store_credential_at(Source::Epic, late.clone(), Some(before)), Err(AccError::Cancelled)));
+        assert!(acc.credential(Source::Epic).is_none(), "a key that arrived after sign-out must not come back");
+        // a plain sign-in (no epoch) still works
+        acc.store_credential(Source::Epic, late).unwrap();
+        assert!(acc.credential(Source::Epic).is_some());
+        // sync that was overtaken by a sign-out: Cancelled, the card stays signed out, caches stay empty
+        let c = acc.credential(Source::Epic).unwrap();
+        let mut expired = c.clone();
+        expired.expires_at = Some(5);
+        acc.store_credential(Source::Epic, expired).unwrap();
+        struct SignOutOnFirstCall<'a>(&'a Accounts, MockHttp);
+        impl Http for SignOutOnFirstCall<'_> {
+            fn get(&self, u: &str, h: &[(&str, &str)]) -> Result<crate::http::Resp> {
+                let _ = self.0.sign_out_keys(Source::Epic);
+                self.1.get(u, h)
+            }
+            fn post_form(&self, u: &str, h: &[(&str, &str)], f: &[(&str, &str)]) -> Result<crate::http::Resp> {
+                self.1.post_form(u, h, f)
+            }
+            fn post_json(&self, u: &str, h: &[(&str, &str)], b: &str) -> Result<crate::http::Resp> {
+                self.1.post_json(u, h, b)
+            }
+            fn delete(&self, u: &str, h: &[(&str, &str)]) -> Result<crate::http::Resp> {
+                self.1.delete(u, h)
+            }
+        }
+        let racing = SignOutOnFirstCall(&acc, epic_http());
+        assert!(matches!(acc.sync(Source::Epic, &racing, &SyncHints::default()), Err(AccError::Cancelled)));
+        assert!(acc.credential(Source::Epic).is_none(), "the refreshed key was not written back");
+        let card = acc.info(Source::Epic, true, None);
+        assert_eq!((card.state, card.owned_count, card.error), (AccountState::SignedOut, None, None));
+        assert!(!std::fs::read_to_string(d.join("accounts-cache.json")).unwrap_or_default().contains("Rocket League"), "name caches stay empty after sign-out");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn degraded_answers_are_marked_incomplete_and_failures_have_codes() {
+        let d = tmp("partial");
+        let acc = Accounts::open(&d);
+        // Epic: the catalog answers 500 -> games missing -> incomplete, card keeps the count and says so
+        let h = MockHttp::default();
+        h.on("https://account-public-service-prod03.ol.epicgames.com/", 200, include_str!("../tests/fixtures/epic_token.json"))
+            .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=", 200, include_str!("../tests/fixtures/epic_library_page2.json"))
+            .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items", 200, include_str!("../tests/fixtures/epic_library_page1.json"))
+            .on("https://catalog-public-service-prod06.ol.epicgames.com/", 500, "");
+        acc.complete_with_code(Source::Epic, "CODE", &h).unwrap();
+        let out = acc.sync(Source::Epic, &h, &SyncHints::default()).unwrap();
+        assert!(!out.complete);
+        assert_eq!(acc.info(Source::Epic, true, None).error.as_deref(), Some("sync-partial"));
+        // a full answer clears it
+        let ok = epic_http();
+        assert!(acc.sync(Source::Epic, &ok, &SyncHints::default()).unwrap().complete);
+        assert_eq!(acc.info(Source::Epic, true, None).error, None);
+        // network failure -> code, still signed in
+        let down = MockHttp::default();
+        let mut c = acc.credential(Source::Epic).unwrap();
+        c.expires_at = Some(i64::MAX / 2);
+        acc.store_credential(Source::Epic, c).unwrap();
+        assert!(acc.sync(Source::Epic, &down, &SyncHints::default()).is_err());
+        let card = acc.info(Source::Epic, true, None);
+        assert_eq!((card.state, card.error.as_deref()), (AccountState::SignedIn, Some("network")));
+        assert_eq!(AccError::Parse("ea-site-changed".into()).code(), "ea-site-changed");
+        assert_eq!(AccError::Parse("ea-site-changed: graphql error".into()).code(), "ea-site-changed");
+        assert_eq!(AccError::RateLimited.code(), "rate-limited");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_leftover_profile_is_purged_when_there_is_no_key() {
+        let d = tmp("purge");
+        let acc = Accounts::open(&d);
+        let p = acc.profile_dir(Source::Steam).join("EBWebView");
+        std::fs::create_dir_all(&p).unwrap();
+        std::fs::write(p.join("Cookies"), b"old session").unwrap();
+        assert!(acc.purge_stale_profile(Source::Steam));
+        assert!(!acc.profile_dir(Source::Steam).exists());
+        // with a key the profile IS the session: untouched
+        let c = steam::credential_from_cookie("76561198000000001%7C%7Ceyj.e30.sig").unwrap();
+        acc.store_credential(Source::Steam, c).unwrap();
+        std::fs::create_dir_all(&p).unwrap();
+        assert!(acc.purge_stale_profile(Source::Steam));
+        assert!(p.exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 }
