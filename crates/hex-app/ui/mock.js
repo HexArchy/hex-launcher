@@ -95,7 +95,7 @@ if (location.hash.includes('many')) {
 
 // Optional local-only real art (gitignored). Missing file => generated SVG art stays.
 try {
-  const { art: local } = await import("./mock-local.js");
+  const { art: local } = await import("../ui-dev/mock-local.js");
   let p = 0;
   games.forEach((g, i) => {
     if (!RAW[i][9] || p >= local.length) return;
@@ -104,11 +104,11 @@ try {
   });
 } catch { /* no local art */ }
 
-// Design-time (#...real): the real library dumped by hex-store's dump_library example (gitignored mock-real.json), art via file:// URLs.
+// Design-time (#...real): the real library dumped by hex-store's dump_library example (gitignored ui-dev/mock-real.json), art via file:// URLs.
 let realLaunchers = null;
 if (location.hash.includes('real')) {
   try {
-    const j = await (await fetch('mock-real.json')).json();
+    const j = await (await fetch("../ui-dev/mock-real.json")).json();
     const fu = (p) => (p ? 'file:///' + encodeURI(p.replace(/\\/g, '/')) : null);
     games.length = 0;
     for (const g of j.games) games.push({ ...g, cover: fu(g.cover), hero: fu(g.hero), logo: fu(g.logo), icon: null, heroes: (g.heroes || []).map((x) => ({ ...x, path: fu(x.path) })) });
@@ -175,6 +175,7 @@ const commands = {
   get_settings: () => ({ ...settings }),
   set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
   get_components: () => [{ ...comp }],
+  get_data_notices: () => [],
   get_environment: () => ({ version: '0.1.0', systemLanguage: location.hash.includes('sys=ru') ? 'ru' : location.hash.includes('sys=en') ? 'en' : (navigator.language || 'en').startsWith('ru') ? 'ru' : 'en',
     vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length }),
   detect_launchers: async () => {

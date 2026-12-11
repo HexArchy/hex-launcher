@@ -6,7 +6,7 @@ import { imgUrl } from '../ipc.js';
 const CORS = location.protocol !== 'file:';   // design-time file:// previews cannot use CORS
 
 // ---------------------------------------------------------------- analysis cache
-const LS_KEY = 'hex.art.v2';
+const LS_KEY = 'hex.art.v3';
 let store = {};
 try { store = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch { store = {}; }
 let saveT = 0;
@@ -59,8 +59,17 @@ export function analyze(img, key) {
     const e = Math.abs(lum[i] - lum[i - 1]) + Math.abs(lum[i] - lum[i - w]);
     cols[x] += e; rows[y] += e;
   }
+  let mean = 0;
+  for (let i = 0; i < lum.length; i++) mean += lum[i];
+  mean /= lum.length;
+  let vr = 0;
+  for (let i = 0; i < lum.length; i++) vr += (lum[i] - mean) ** 2;
+  const sd = Math.sqrt(vr / lum.length);
+  let strong = 0;
+  for (let y = 1; y < hh; y++) for (let x = 1; x < w; x++) { const i = y * w + x; if (Math.abs(lum[i] - lum[i - 1]) + Math.abs(lum[i] - lum[i - w]) > 24) strong++; }
+  const detail = strong / (w * hh);
   const norm = (a) => { const m = Math.max(...a) || 1; return a.map((v) => r2(v / m)); };
-  const out = { tint, p: [norm(cols), norm(rows)] };
+  const out = { tint, p: [norm(cols), norm(rows)], sd: r2(sd), detail: r2(detail) };
   remember(key, out);
   return out;
 }
@@ -167,6 +176,10 @@ export function fillFace(face, game, { lazy = true } = {}) {
       const a = analyze(img, 'c:' + src);
       img.style.objectPosition = `50% ${a ? focusPos(a.p[1], ar, 30) : 30}%`;
     }
+    // a cover that says nothing (blank, or a lone glyph on flat colour) must not hide which game this is
+    const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
+    if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { face.textContent = ''; face.append(placeholder(game.title)); return; }
+    if (a && a.detail < 0.06) face.append(h('span', { class: 'cap' }, game.title));
     img.classList.add('fade-in');
   }, { once: true });
   img.src = src;

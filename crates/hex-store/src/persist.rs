@@ -15,6 +15,7 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
+    keep_backup(path);
     let tmp = path.with_extension("json.tmp");
     {
         let mut f = fs::File::create(&tmp)?;
@@ -23,6 +24,22 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
     }
     fs::rename(&tmp, path)?;
     Ok(())
+}
+
+/// Path of the previous-good copy: `library.json` -> `library.json.bak`.
+pub fn backup_path(path: &Path) -> std::path::PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".bak");
+    path.with_file_name(name)
+}
+
+/// Before a file is replaced, keep the version being replaced as `<name>.bak` - but only when that version is itself readable JSON,
+/// so a truncated file can never overwrite the last good backup. Best effort: a failed backup never blocks the save.
+fn keep_backup(path: &Path) {
+    let Ok(bytes) = fs::read(path) else { return };
+    if serde_json::from_slice::<serde::de::IgnoredAny>(&bytes).is_ok() {
+        let _ = fs::write(backup_path(path), &bytes);
+    }
 }
 
 /// Read a versioned file. Missing file -> `Ok(None)`. Newer schema -> error (never overwrite it).
@@ -54,8 +71,18 @@ pub fn read_json_lenient<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>,
             let mut name = path.file_name().unwrap_or_default().to_os_string();
             name.push(format!(".corrupt-{stamp}"));
             let aside = path.with_file_name(name);
-            fs::rename(path, &aside)?;
-            Ok((None, Some(format!("{} was unreadable ({e}); moved to {}", path.display(), aside.display()))))
+            // keep the damaged file for manual recovery; if it cannot be moved, copy it and drop the original so it is not read again
+            if fs::rename(path, &aside).is_err() {
+                fs::copy(path, &aside)?;
+                fs::remove_file(path)?;
+            }
+            // the previous good version, if there is one
+            let bak = backup_path(path);
+            if let Ok(Some(v)) = read_json::<T>(&bak) {
+                fs::copy(&bak, path)?;
+                return Ok((Some(v), Some(format!("restored-from-backup: {} was unreadable ({e}); the previous version was restored, the damaged file is kept as {}", path.display(), aside.display()))));
+            }
+            Ok((None, Some(format!("reset: {} was unreadable ({e}); moved to {}", path.display(), aside.display()))))
         }
         Err(e) => Err(e),
     }
@@ -89,5 +116,34 @@ mod tests {
         fs::write(&p, r#"{"schemaVersion":999,"a":1}"#).unwrap();
         assert!(matches!(read_json::<T>(&p), Err(StoreError::NewerSchema { .. })));
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn damaged_file_is_restored_from_the_previous_good_copy() {
+        let d = tmp("backup");
+        let p = d.join("x.json");
+        write_json_atomic(&p, &T { a: 1 }).unwrap();
+        write_json_atomic(&p, &T { a: 2 }).unwrap(); // .bak now holds a=1
+        assert_eq!(read_json::<T>(&backup_path(&p)).unwrap(), Some(T { a: 1 }));
+        fs::write(&p, b"{\"a\": 3").unwrap(); // truncated
+        write_json_atomic_raw_guard(&p);
+        let (v, w) = read_json_lenient::<T>(&p).unwrap();
+        assert_eq!(v, Some(T { a: 1 }));
+        assert!(w.unwrap().starts_with("restored-from-backup"));
+        assert_eq!(read_json::<T>(&p).unwrap(), Some(T { a: 1 }), "the file on disk is good again");
+        assert!(fs::read_dir(&d).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains(".corrupt-")));
+        // no backup at all: reset with a warning
+        let q = d.join("y.json");
+        fs::write(&q, b"nope").unwrap();
+        let (v, w) = read_json_lenient::<T>(&q).unwrap();
+        assert!(v.is_none() && w.unwrap().starts_with("reset"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// A save over a damaged file must not poison the backup.
+    fn write_json_atomic_raw_guard(p: &Path) {
+        let before = fs::read(backup_path(p)).unwrap();
+        keep_backup(p);
+        assert_eq!(fs::read(backup_path(p)).unwrap(), before);
     }
 }

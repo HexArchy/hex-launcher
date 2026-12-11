@@ -46,6 +46,7 @@ export const api = {
   removeComponent: (id) => call('remove_component', { id }),
   cancelComponent: (id) => call('cancel_component', { id }),
   getEnvironment: () => call('get_environment'),
+  getDataNotices: () => call('get_data_notices').catch(() => []),
   detectLaunchers: () => call('detect_launchers'),
   startPreparation: () => call('start_preparation'),
   getPrepareState: () => call('get_prepare_state'),

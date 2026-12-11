@@ -12,7 +12,7 @@ use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
 
 fn main() {
-    tauri::Builder::default()
+    let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -22,7 +22,13 @@ fn main() {
         }))
         .register_uri_scheme_protocol("heximg", images::handle)
         .setup(|app| {
-            let state = AppState::init(app.handle().clone())?;
+            let state = match AppState::init(app.handle().clone()) {
+                Ok(s) => s,
+                Err(e) => {
+                    setup::fatal_error(&e.to_string(), &hex_store::Paths::default_root());
+                    std::process::exit(1);
+                }
+            };
             setup::heal_autostart();
             app.manage(state);
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the data root.
@@ -78,7 +84,11 @@ fn main() {
             commands::cancel_component,
             commands::start_preparation,
             commands::get_prepare_state,
+            commands::get_data_notices,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Hex Launcher");
+        .run(tauri::generate_context!());
+    if let Err(e) = result {
+        setup::fatal_error(&e.to_string(), &hex_store::Paths::default_root());
+        std::process::exit(1);
+    }
 }

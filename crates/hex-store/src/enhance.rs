@@ -345,6 +345,8 @@ fn engine_absent_done(lz: &Path, engine: &dyn Fn() -> Option<Box<dyn Engine>>) -
 pub struct ArtService {
     cx: Ctx,
     state: Mutex<(bool, bool)>, // (running, rerun)
+    /// Set by `stop_and_wait`, cleared by `resume`: while held, `kick()` is a no-op so nothing clears the stop flag or starts an engine.
+    held: AtomicBool,
     on_change: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -358,6 +360,7 @@ impl ArtService {
         Arc::new(ArtService {
             cx: Ctx { store, components, paused, stop: Arc::new(AtomicBool::new(false)), pause_poll: Duration::from_secs(3) },
             state: Mutex::new((false, false)),
+            held: AtomicBool::new(false),
             on_change,
         })
     }
@@ -377,6 +380,9 @@ impl ArtService {
 
     /// Start a pass in the background, or make the running one repeat once it ends.
     pub fn kick(self: &Arc<Self>) {
+        if self.held.load(Ordering::SeqCst) {
+            return;
+        }
         self.cx.stop.store(false, Ordering::Relaxed);
         {
             let Ok(mut s) = self.state.lock() else { return };
@@ -404,11 +410,18 @@ impl ArtService {
 
     /// Stop the running pass (killing a running engine) and wait for it, e.g. before the component folder is deleted.
     pub fn stop_and_wait(&self, timeout: Duration) {
+        self.held.store(true, Ordering::SeqCst);
         self.cx.stop.store(true, Ordering::Relaxed);
         let t0 = std::time::Instant::now();
         while self.is_running() && t0.elapsed() < timeout {
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// Undo [`ArtService::stop_and_wait`] and start a pass again.
+    pub fn resume(self: &Arc<Self>) {
+        self.held.store(false, Ordering::SeqCst);
+        self.kick();
     }
 }
 

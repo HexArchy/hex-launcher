@@ -212,36 +212,83 @@ fn import_games(store: &mut Store, games: Vec<PGame>, opts: &ImportOptions) -> R
     Ok(rep)
 }
 
-/// Import from `path`: either an export JSON file, or a Playnite data directory (default
-/// `%APPDATA%\Playnite`), for which `tools/export-playnite.ps1` is run first (it reads copies of the
-/// `.db` files). The script is looked up in `HEX_EXPORT_SCRIPT`, then `tools\` next to / above the executable,
-/// then `tools\` in the current directory.
+/// Import from `path`: either an export JSON file, or the Playnite install found on this PC, for which
+/// `tools/export-playnite.ps1` is run first (it reads copies of the `.db` files). The script is only looked up next to the
+/// executable (the installed layout) or, for a development build under a `target` folder, in the repository's `tools`.
 pub fn import_playnite(store: &mut Store, playnite_dir: &Path) -> Result<ImportReport, StoreError> {
     if playnite_dir.is_file() {
         return import_export_file(store, playnite_dir, &ImportOptions::default());
     }
-    let out = run_export(playnite_dir)?;
+    let loc = locate_at(playnite_dir).ok_or_else(|| StoreError::Other("no Playnite library at that path".into()))?;
+    let out = run_export(&loc, &store.paths().root.join("tmp"))?;
     let r = import_export_file(store, &out, &ImportOptions::default());
     let _ = std::fs::remove_file(&out);
     r
 }
 
-/// Where Playnite keeps its data on this PC (`%APPDATA%\Playnite`), if its library exists.
-pub fn default_data_dir() -> Option<PathBuf> {
-    let d = PathBuf::from(std::env::var_os("APPDATA")?).join("Playnite");
-    d.join("library").join("games.db").is_file().then_some(d)
+/// A Playnite install: its data folder (has `library\games.db`) and the folder with `LiteDB.dll`.
+/// They are the same folder in a portable install.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Location {
+    pub data: PathBuf,
+    pub app: PathBuf,
+}
+
+fn has_library(dir: &Path) -> bool {
+    dir.join("library").join("games.db").is_file()
+}
+
+/// Pure part of [`locate`]: `extra_app_dirs` are install folders found elsewhere (override, running Playnite), then the usual ones.
+fn locate_in(extra_app_dirs: &[PathBuf], appdata: Option<&Path>, local: Option<&Path>, program_files: &[PathBuf]) -> Option<Location> {
+    let mut apps: Vec<PathBuf> = extra_app_dirs.to_vec();
+    apps.extend(local.map(|l| l.join("Playnite")));
+    apps.extend(program_files.iter().map(|p| p.join("Playnite")));
+    let roaming = appdata.map(|a| a.join("Playnite")).filter(|d| has_library(d));
+    apps.into_iter().filter(|a| a.join("LiteDB.dll").is_file()).find_map(|app| {
+        // portable installs keep `library` next to the executable; normal ones in %APPDATA%
+        let data = if has_library(&app) { Some(app.clone()) } else { roaming.clone() };
+        data.map(|data| Location { data, app })
+    })
+}
+
+/// Find Playnite on this PC: `HEX_PLAYNITE_DIR` (install folder), the folder of a running Playnite (covers portable and
+/// custom locations), `%LOCALAPPDATA%\Playnite`, `%ProgramFiles%\Playnite`. File checks and one process-name listing only.
+pub fn locate() -> Option<Location> {
+    let mut extra: Vec<PathBuf> = Vec::new();
+    extra.extend(std::env::var_os("HEX_PLAYNITE_DIR").map(PathBuf::from));
+    for p in crate::procs::ProcessSource::snapshot(&crate::procs::SystemProcesses) {
+        if p.name.to_ascii_lowercase().starts_with("playnite.") {
+            if let Some(dir) = p.image.as_deref().and_then(Path::parent) {
+                extra.push(dir.to_path_buf());
+            }
+        }
+    }
+    let var = |n: &str| std::env::var_os(n).map(PathBuf::from);
+    let pf: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"].iter().filter_map(|n| var(n)).collect();
+    locate_in(&extra, var("APPDATA").as_deref(), var("LOCALAPPDATA").as_deref(), &pf)
+}
+
+/// A folder the user (or a previous detection) gave: either a data folder or an install folder.
+fn locate_at(dir: &Path) -> Option<Location> {
+    let found = locate();
+    match found {
+        Some(l) if l.data == dir || l.app == dir => Some(l),
+        _ if has_library(dir) && dir.join("LiteDB.dll").is_file() => Some(Location { data: dir.to_path_buf(), app: dir.to_path_buf() }),
+        other => other.filter(|_| has_library(dir)).map(|l| Location { data: dir.to_path_buf(), ..l }),
+    }
 }
 
 /// Can a Playnite library be imported here? `(found, data dir, reason)`; reason is `ok`, `no-playnite`, `no-exporter` or `no-powershell`.
-/// File existence checks only: nothing is started or read.
 pub fn detect() -> (bool, Option<PathBuf>, &'static str) {
-    let Some(dir) = default_data_dir() else { return (false, None, "no-playnite") };
-    let dll = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join("Playnite").join("LiteDB.dll");
-    if !dll.is_file() {
-        return (false, Some(dir), "no-playnite");
-    }
+    let (loc, reason) = detect_location();
+    (reason == "ok", loc.map(|l| l.data), reason)
+}
+
+/// Like [`detect`] but returns the whole [`Location`]. File existence checks only: nothing is started or read.
+pub fn detect_location() -> (Option<Location>, &'static str) {
+    let Some(loc) = locate() else { return (None, "no-playnite") };
     if find_script().is_none() {
-        return (false, Some(dir), "no-exporter");
+        return (Some(loc), "no-exporter");
     }
     let ps = std::env::var_os("SystemRoot")
         .map(PathBuf::from)
@@ -251,19 +298,22 @@ pub fn detect() -> (bool, Option<PathBuf>, &'static str) {
         .join("v1.0")
         .join("powershell.exe");
     if !ps.is_file() {
-        return (false, Some(dir), "no-powershell");
+        return (Some(loc), "no-powershell");
     }
-    (true, Some(dir), "ok")
+    (Some(loc), "ok")
 }
 
-/// Run `tools/export-playnite.ps1` on `playnite_dir` (it works on copies of the databases) and return the JSON file it wrote
-/// (the caller removes it). Takes no store lock, so the app runs it outside of one.
-pub fn run_export(playnite_dir: &Path) -> Result<PathBuf, StoreError> {
+/// Run `tools/export-playnite.ps1` on a Playnite install (it works on copies of the databases) and return the JSON file it wrote
+/// inside `scratch` (the app's own folder, never the shared temp directory; the caller removes the file). Takes no store lock.
+pub fn run_export(loc: &Location, scratch: &Path) -> Result<PathBuf, StoreError> {
     let script = find_script().ok_or_else(|| StoreError::Other("tools/export-playnite.ps1 not found".into()))?;
-    let out = std::env::temp_dir().join(format!("hex-playnite-export-{}.json", std::process::id()));
+    std::fs::create_dir_all(scratch)?;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let out = scratch.join(format!("playnite-export-{}-{nanos}.json", std::process::id()));
+    let _ = std::fs::remove_file(&out);
     let mut cmd = std::process::Command::new("powershell.exe");
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script);
-    cmd.arg("-Out").arg(&out).arg("-PlayniteData").arg(playnite_dir);
+    cmd.arg("-Out").arg(&out).arg("-PlayniteData").arg(&loc.data).arg("-PlayniteApp").arg(&loc.app);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -279,18 +329,23 @@ pub fn run_export(playnite_dir: &Path) -> Result<PathBuf, StoreError> {
     Ok(out)
 }
 
+/// Where the bundled script may be, for an executable at `exe`: `<exe dir>\tools` (installed layout) and, when the exe sits in a
+/// cargo `target` folder (development), `<repo>\tools`. Never the current directory, never an arbitrary parent.
+fn script_candidates(exe: &Path) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Some(dir) = exe.parent() {
+        v.push(dir.join("tools").join("export-playnite.ps1"));
+        if let Some(target) = dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == "target")) {
+            if let Some(repo) = target.parent() {
+                v.push(repo.join("tools").join("export-playnite.ps1"));
+            }
+        }
+    }
+    v
+}
+
 fn find_script() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("HEX_EXPORT_SCRIPT").map(PathBuf::from).filter(|p| p.is_file()) {
-        return Some(p);
-    }
-    let mut starts: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        starts.extend(exe.ancestors().skip(1).take(6).map(Path::to_path_buf));
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        starts.push(cwd);
-    }
-    starts.into_iter().map(|d| d.join("tools").join("export-playnite.ps1")).find(|p| p.is_file())
+    script_candidates(&std::env::current_exe().ok()?).into_iter().find(|p| p.is_file())
 }
 
 #[cfg(test)]
@@ -413,5 +468,56 @@ mod tests {
         assert!(import_export_file(&mut st, &f, &ImportOptions::default()).is_err());
         assert!(import_export_file(&mut st, &d.join("missing.json"), &ImportOptions::default()).is_err());
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod locate_tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hex-test-pnloc-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn lib(dir: &Path) {
+        std::fs::create_dir_all(dir.join("library")).unwrap();
+        std::fs::write(dir.join("library").join("games.db"), b"x").unwrap();
+    }
+
+    #[test]
+    fn finds_portable_and_normal_installs() {
+        let d = tmp("a");
+        // portable: everything in one folder, found through a running process / override
+        let port = d.join("Tools").join("PlayniteLite");
+        lib(&port);
+        std::fs::write(port.join("LiteDB.dll"), b"x").unwrap();
+        let l = locate_in(&[port.clone()], None, None, &[]).unwrap();
+        assert_eq!((l.data, l.app), (port.clone(), port.clone()));
+        // normal: app in LocalAppData, data in Roaming
+        let local = d.join("Local");
+        let roaming = d.join("Roaming");
+        std::fs::create_dir_all(local.join("Playnite")).unwrap();
+        std::fs::write(local.join("Playnite").join("LiteDB.dll"), b"x").unwrap();
+        lib(&roaming.join("Playnite"));
+        let l = locate_in(&[], Some(&roaming), Some(&local), &[]).unwrap();
+        assert_eq!((l.data, l.app), (roaming.join("Playnite"), local.join("Playnite")));
+        // nothing there
+        assert!(locate_in(&[], Some(&d.join("none")), Some(&d.join("none")), &[]).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn script_is_only_looked_up_beside_the_exe_or_in_the_dev_repo() {
+        let c = script_candidates(Path::new(r"C:\Apps\Hex\hex-launcher.exe"));
+        assert_eq!(c, vec![PathBuf::from(r"C:\Apps\Hex\tools\export-playnite.ps1")]);
+        let c = script_candidates(Path::new(r"C:\dev\hex\target\release\hex-launcher.exe"));
+        assert!(c.contains(&PathBuf::from(r"C:\dev\hex\tools\export-playnite.ps1")));
+        assert_eq!(c.len(), 2);
+        // a Downloads folder with a foreign tools dir is never searched
+        let c = script_candidates(Path::new(r"C:\Users\x\Downloads\Hex\hex-launcher.exe"));
+        assert_eq!(c.len(), 1);
     }
 }

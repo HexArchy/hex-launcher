@@ -47,6 +47,20 @@ pub fn url_allowed(url: &str) -> bool {
     !host.contains(['@', ':']) && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
 }
 
+enum Hop {
+    Body(Vec<u8>),
+    Redirect(String),
+}
+
+/// Absolute `Location` as is; a path-only one is resolved against the origin of the current URL.
+fn resolve_location(current: &str, loc: &str) -> String {
+    if loc.starts_with("/") && !loc.starts_with("//") {
+        let origin_end = current.find("//").map(|i| i + 2).and_then(|s| current[s..].find('/').map(|e| s + e)).unwrap_or(current.len());
+        return format!("{}{}", &current[..origin_end], loc);
+    }
+    loc.to_string()
+}
+
 pub struct HttpFetcher {
     agent: ureq::Agent,
 }
@@ -58,6 +72,7 @@ impl HttpFetcher {
             .tls_connector(Arc::new(tls))
             .timeout_connect(Duration::from_secs(10))
             .timeout(Duration::from_secs(45))
+            .redirects(0)
             .user_agent("HexLauncher/0.1 (local art cache)")
             .build();
         Ok(HttpFetcher { agent })
@@ -77,13 +92,34 @@ impl Fetcher for HttpFetcher {
 }
 
 impl HttpFetcher {
+    /// Redirects are followed by hand (at most 3) and every hop must pass [`url_allowed`]: a CDN that answers 302 elsewhere is never contacted.
     fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+        let mut current = url.to_string();
+        for _ in 0..4 {
+            match self.fetch_once(&current)? {
+                Hop::Body(b) => return Ok(b),
+                Hop::Redirect(next) => {
+                    if !url_allowed(&next) {
+                        return Err(FetchError::NotFound);
+                    }
+                    current = next;
+                }
+            }
+        }
+        Err(FetchError::Net("too many redirects".into()))
+    }
+
+    fn fetch_once(&self, url: &str) -> Result<Hop, FetchError> {
         match self.agent.get(url).call() {
             Ok(r) => {
                 let mut buf = Vec::new();
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;
-                Ok(buf)
+                Ok(Hop::Body(buf))
             }
+            Err(ureq::Error::Status(code, r)) if matches!(code, 301 | 302 | 303 | 307 | 308) => match r.header("Location") {
+                Some(l) => Ok(Hop::Redirect(resolve_location(url, l))),
+                None => Err(FetchError::Net(format!("http {code} without location"))),
+            },
             Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403 | 404 | 410) => Err(FetchError::NotFound),
             Err(ureq::Error::Status(code, _)) => Err(FetchError::Net(format!("http {code}"))),
             Err(e) => Err(FetchError::Net(e.to_string())),
@@ -755,5 +791,18 @@ mod tests {
         assert_eq!(rep.new_misses, 0);
         assert!(store.lock().unwrap().art_failed_at("1:hero").is_none());
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod redirect_tests {
+    use super::*;
+
+    #[test]
+    fn location_is_resolved_and_only_steam_hosts_pass() {
+        assert_eq!(resolve_location("https://shared.akamai.steamstatic.com/a/b.jpg", "/c/d.jpg"), "https://shared.akamai.steamstatic.com/c/d.jpg");
+        assert_eq!(resolve_location("https://x.steamstatic.com/a", "https://evil.example/x"), "https://evil.example/x");
+        assert!(!url_allowed(&resolve_location("https://x.steamstatic.com/a", "//evil.example/x")));
+        assert!(!url_allowed("http://cdn.steamstatic.com/x"));
     }
 }

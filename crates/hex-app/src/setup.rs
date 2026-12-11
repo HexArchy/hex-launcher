@@ -20,6 +20,27 @@ pub fn system_language() -> &'static str {
     "en"
 }
 
+/// A start-up failure the user must hear about: the release build has no console, so without this the process would just vanish.
+/// Shows a native message box (text in the system language) and returns; the caller exits.
+pub fn fatal_error(detail: &str, data_dir: &Path) {
+    let ru = system_language() == "ru";
+    let (title, body) = if ru {
+        ("Hex Launcher", format!("Hex Launcher не удалось запуститься.\n\n{detail}\n\nПапка данных: {}\nФайлы в ней не изменены. Если данные записаны более новой версией, установите её; иначе сообщите об ошибке вместе с этим текстом.", data_dir.display()))
+    } else {
+        ("Hex Launcher", format!("Hex Launcher could not start.\n\n{detail}\n\nData folder: {}\nNothing in it was changed. If the data was written by a newer version, install that version; otherwise report the problem together with this text.", data_dir.display()))
+    };
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND};
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), wide(&body).as_ptr(), wide(title).as_ptr(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+        }
+    }
+    #[cfg(not(windows))]
+    eprintln!("{title}: {body}");
+}
+
 /// The Vulkan loader is present (the optional AI enhancer needs it).
 pub fn vulkan_present() -> bool {
     let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
@@ -81,11 +102,34 @@ pub fn set_autostart(on: bool) -> bool {
     autostart_enabled()
 }
 
-/// Re-point an existing entry at the current exe (the app was moved or upgraded). Does nothing when autostart is off.
+/// The exe path inside a Run value written by [`run_command`] (`"C:\\x\\hex-launcher.exe" --autostart`).
+pub fn exe_in_run_value(value: &str) -> Option<PathBuf> {
+    let v = value.trim();
+    let path = if let Some(rest) = v.strip_prefix('"') { rest.split('"').next()? } else { v.split(" --").next()?.trim() };
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
+/// Should the Run entry be rewritten to `current`? Only when the program it names is gone (the app was moved or reinstalled elsewhere).
+/// A copy that merely runs from somewhere else (a portable copy, a development build) must never steal the entry of a working install.
+pub fn needs_heal(stored: &str, current: &Path, exists: impl Fn(&Path) -> bool) -> bool {
+    match exe_in_run_value(stored) {
+        Some(p) => p != current && !exists(&p),
+        None => true,
+    }
+}
+
+/// Repair a stale autostart entry (see [`needs_heal`]). Does nothing when autostart is off.
 pub fn heal_autostart() {
     #[cfg(windows)]
-    if autostart_enabled() {
-        set_autostart(true);
+    {
+        use winreg::{enums::*, RegKey};
+        let Ok(current) = std::env::current_exe() else { return };
+        let stored = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_READ).and_then(|k| k.get_value::<String, _>(RUN_VALUE));
+        if let Ok(stored) = stored {
+            if !stored.trim().is_empty() && needs_heal(&stored, &current, |p| p.is_file()) {
+                set_autostart(true);
+            }
+        }
     }
 }
 
@@ -96,6 +140,17 @@ mod tests {
     #[test]
     fn run_command_is_quoted() {
         assert_eq!(run_command(Path::new(r"C:\Program Files\Hex Launcher\hex-launcher.exe")), "\"C:\\Program Files\\Hex Launcher\\hex-launcher.exe\" --autostart");
+    }
+
+    #[test]
+    fn autostart_is_only_repaired_when_its_target_is_gone() {
+        let cur = Path::new(r"C:\Apps\Hex\hex-launcher.exe");
+        let installed = "\"C:\\Users\\u\\AppData\\Local\\Hex Launcher\\hex-launcher.exe\" --autostart";
+        assert_eq!(exe_in_run_value(installed).unwrap(), PathBuf::from(r"C:\Users\u\AppData\Local\Hex Launcher\hex-launcher.exe"));
+        assert!(!needs_heal(installed, cur, |_| true), "installed copy still exists: leave it alone");
+        assert!(needs_heal(installed, cur, |_| false), "installed copy is gone: repair");
+        assert!(!needs_heal(&run_command(cur), cur, |_| false), "already points at us");
+        assert_eq!(exe_in_run_value(r"C:\a\b.exe --autostart").unwrap(), PathBuf::from(r"C:\a\b.exe"));
     }
 
     #[test]

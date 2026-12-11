@@ -247,7 +247,7 @@ Input: mouse (click focuses, double click plays, wheel over the row moves focus,
 Screens (`ui/js/views`): Home (launcher text tabs, tile row, title line, logo + Play, info card), Game page (slides up), Library (PS5 Game Library grid),
 Search and Settings overlays. `ui/js/parts` holds shared pieces (top bar, menu, toast, game block, info card).
 Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understands a URL hash for screenshots, e.g. `#home/steam/4`, `#page/all/1`, `#library/all/3`, `#search/ap`,
-`#settings`, optional `&keys=ArrowRight.Enter` to replay keys and `/many` for 245 games. `mock-local.js` (gitignored) points the mock at real art from the Steam library cache.
+`#settings`, optional `&keys=ArrowRight.Enter` to replay keys and `/many` for 245 games. `ui-dev/mock-local.js` (gitignored, outside the embedded `ui/`) points the mock at real art from the Steam library cache.
 
 ## Status of stubs
 
@@ -284,7 +284,7 @@ Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understan
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size/position is restored otherwise.
 - Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage, key `hex.art.v2`).
 - Design-time aids: env `HEX_ROUTE` (open `index.html#<route>`), `HEX_WINDOW=WxH` (fixed size, separate `webview-dev` profile, nothing remembered), `HEX_DRY_RUN`, `HEX_NO_ART`. Hash routes: `home/<tab>/<i>`, `page/...`, `library/...`, `search/<text>`, `settings`, `wizard`; flags `&static`, `&real`, `&keys=`, `lang=en`.
-- `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy to `ui/mock-real.json` (gitignored) for browser previews with `&real`.
+- `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.
 
 ## Installer notes (verified 0.1.0)
 
@@ -335,7 +335,7 @@ interface AccountInfo {
 (files on this PC). An owned-only game has `installed:false, owned:true`; a local scan and an account entry for the same game are ONE entry through the existing
 merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only; `installedCount` stays installed only.
 UI filter "Только установленные / Все купленные" = `game.installed` vs everything (`Settings.segment` `installed|all` already exists; owned-only games appear in `all`).
-Owned-only games have no `installDir`; `play` on them rejects ("not installed"), the UI shows "Установить" -> `install_game`.
+Owned-only games have no `installDir`; the UI shows "Установить" -> `install_game` instead of "Играть" (`play` itself is unchanged and is not meant for them).
 
 Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<appid>`, `com.epicgames.launcher://apps/<appName>?action=install`,
 `goggalaxy://openGameView/<id>`, EA / Ubisoft / Riot / Battle.net: open the launcher. Download pages: `store.steampowered.com/about`, `store.epicgames.com/download`,

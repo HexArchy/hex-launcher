@@ -208,7 +208,7 @@ pub async fn remove_component(app: AppHandle, id: String) -> CmdResult<Component
         // a running upscaler holds the folder open: stop the pass first, then let it continue without the engine
         state.art.stop_and_wait(std::time::Duration::from_secs(10));
         let info = state.components.remove();
-        state.art.kick();
+        state.art.resume();
         let info = info?;
         let _ = app.emit(EVENT_COMPONENT_PROGRESS, info.clone());
         Ok::<_, String>(info)
@@ -280,11 +280,12 @@ pub fn detect_playnite() -> PlayniteInfo {
 pub async fn import_playnite(app: AppHandle) -> CmdResult<PlayniteImportReport> {
     let handle = app.clone();
     let rep = tauri::async_runtime::spawn_blocking(move || {
-        let (found, dir, reason) = hex_store::playnite::detect();
-        let dir = dir.filter(|_| found).ok_or_else(|| format!("playnite not importable: {reason}"))?;
+        let (loc, reason) = hex_store::playnite::detect_location();
+        let loc = loc.filter(|_| reason == "ok").ok_or_else(|| format!("playnite not importable: {reason}"))?;
         // the slow PowerShell export runs WITHOUT the store lock
-        let export = hex_store::playnite::run_export(&dir).map_err(err)?;
         let state = handle.state::<AppState>();
+        let scratch = state.store.lock().map_err(err)?.paths().root.join("tmp");
+        let export = hex_store::playnite::run_export(&loc, &scratch).map_err(err)?;
         let r = {
             let mut st = state.store.lock().map_err(err)?;
             hex_store::playnite::import_export_file(&mut st, &export, &hex_store::playnite::ImportOptions::default())
@@ -324,4 +325,32 @@ pub fn start_preparation(app: AppHandle) -> PrepareState {
 #[tauri::command]
 pub fn get_prepare_state(app: AppHandle) -> PrepareState {
     crate::prepare::current(&app)
+}
+
+/// Problems found while the data files were opened (a damaged file that was restored from its backup, or reset).
+/// `kind` is `restored` or `reset`; `file` is the file name only, so the UI can show a plain sentence.
+#[derive(serde::Serialize)]
+pub struct DataNotice {
+    pub kind: String,
+    pub file: String,
+}
+
+#[tauri::command]
+pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>> {
+    let st = state.store.lock().map_err(err)?;
+    Ok(st
+        .open_warnings()
+        .iter()
+        .map(|w| {
+            let kind = if w.starts_with("restored-from-backup") { "restored" } else { "reset" };
+            // "<kind>: <path> was unreadable ..."
+            let file = w
+                .split_once(": ")
+                .map(|(_, rest)| rest.split(" was unreadable").next().unwrap_or(rest))
+                .and_then(|p| std::path::Path::new(p).file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            DataNotice { kind: kind.into(), file }
+        })
+        .collect())
 }

@@ -2,6 +2,7 @@
 import { api, isTauri } from './ipc.js';
 import { state, set, setLibrary, subscribe, isOnboarded } from './state.js';
 import { bindBackendEvents, refresh, loadComponents } from './actions.js';
+import { toast } from './parts/toast.js';
 import { setLang, setSystemLang, t } from './i18n.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
@@ -54,6 +55,7 @@ async function boot() {
     if (keys.has('maximized')) renderWin();
   });
   syncScreen(); syncMotion();
+  api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
   loadComponents();
 

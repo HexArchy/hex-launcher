@@ -272,8 +272,7 @@ impl Components {
                 return Err(CANCELLED.into());
             }
             let dest = self.dir();
-            let _ = std::fs::remove_dir_all(&dest);
-            std::fs::rename(&root, &dest).map_err(|e| format!("cannot move into place: {e}"))?;
+            move_into_place(&root, &dest, std::time::Duration::from_millis(500))?;
             Ok(())
         })();
         let _ = std::fs::remove_dir_all(&scratch);
@@ -299,6 +298,49 @@ impl Components {
         }
         Ok(self.info())
     }
+}
+
+/// Antivirus scanners often hold freshly unpacked executables for a moment: retry the swap a few times (pause `pause` between tries),
+/// and as the last resort copy the tree instead of renaming it, so a finished download is never thrown away for a locked file.
+fn move_into_place(root: &Path, dest: &Path, pause: std::time::Duration) -> Result<(), String> {
+    let mut last = String::new();
+    for attempt in 0..5 {
+        if attempt > 0 {
+            std::thread::sleep(pause);
+        }
+        if dest.exists() {
+            if let Err(e) = std::fs::remove_dir_all(dest) {
+                last = format!("cannot clear old folder: {e}");
+                continue;
+            }
+        }
+        match std::fs::rename(root, dest) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = format!("cannot move into place: {e}"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(dest);
+    match copy_tree(root, dest) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(dest);
+            Err(format!("{last}; copy fallback failed: {e}"))
+        }
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let target = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_tree(&e.path(), &target)?;
+        } else {
+            std::fs::copy(e.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 /// Folder inside `out` that holds `exe`: `out` itself or its only sub-folder.
@@ -528,6 +570,31 @@ mod cancel_tests {
         // retry is allowed
         assert!(c.start_install(|_| {}).is_ok());
         c.cancel();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod move_tests {
+    use super::*;
+
+    #[test]
+    fn move_into_place_replaces_an_old_folder_and_the_copy_fallback_works() {
+        let d = std::env::temp_dir().join(format!("hex-test-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (src, dest) = (d.join("src"), d.join("dest"));
+        std::fs::create_dir_all(src.join("sub")).unwrap();
+        std::fs::write(src.join("a.exe"), b"new").unwrap();
+        std::fs::write(src.join("sub").join("b.bin"), b"b").unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::write(dest.join("old.txt"), b"old").unwrap();
+        move_into_place(&src, &dest, std::time::Duration::from_millis(1)).unwrap();
+        assert_eq!(std::fs::read(dest.join("a.exe")).unwrap(), b"new");
+        assert!(!dest.join("old.txt").exists());
+        // the copy fallback on its own
+        let copy = d.join("copy");
+        copy_tree(&dest, &copy).unwrap();
+        assert_eq!(std::fs::read(copy.join("sub").join("b.bin")).unwrap(), b"b");
         let _ = std::fs::remove_dir_all(&d);
     }
 }
