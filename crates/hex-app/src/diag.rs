@@ -131,10 +131,17 @@ pub fn environment_report() -> String {
     }
     let av = run_hidden(
         "powershell.exe",
-        &["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct).displayName -join ', '"],
+        &["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { $_.displayName + '|' + $_.productState }"],
     );
-    out.push(format!("antivirus: {}", av.trim()));
-    let third: Vec<&str> = av.trim().split(", ").filter(|n| !n.is_empty() && !n.contains("Defender")).collect();
+    // productState bits 12..15 = 1: real-time protection on. A product removed badly stays listed but off.
+    let products: Vec<(String, bool)> = av
+        .lines()
+        .filter_map(|l| l.trim().rsplit_once('|'))
+        .map(|(n, s)| (n.trim().to_string(), s.trim().parse::<u32>().map(|v| (v >> 12) & 0xF == 1).unwrap_or(false)))
+        .collect();
+    out.push(format!("antivirus: {}", products.iter().map(|(n, on)| format!("{n} ({})", if *on { "on" } else { "off" })).collect::<Vec<_>>().join(", ")));
+    out.push(format!("registry blocks (IFEO): {:?}", crate::webview_block::find()));
+    let third: Vec<&str> = products.iter().filter(|(n, on)| *on && !n.is_empty() && !n.contains("Defender")).map(|(n, _)| n.as_str()).collect();
     let mut dedup: Vec<&str> = Vec::new();
     for n in third {
         if !dedup.contains(&n) {

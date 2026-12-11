@@ -59,6 +59,12 @@ fn message_box(body: &str, flags: u32) -> i32 {
     }
 }
 
+/// A yes/no question in a native box (the web window does not exist yet).
+pub fn ask_yes_no(body: &str) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONWARNING, MB_YESNO};
+    message_box(body, MB_YESNO | MB_ICONWARNING) == IDYES
+}
+
 /// The system WebView2 does not start: ask to download Microsoft's Fixed Version runtime.
 pub fn ask_webview_download(detail: &str) -> bool {
     crate::diag::set_busy(true); // the question may stay open for a while; set back by the caller

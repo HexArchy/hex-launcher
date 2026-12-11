@@ -4,6 +4,7 @@
 mod accounts;
 mod commands;
 mod diag;
+mod webview_block;
 mod webview_rt;
 mod images;
 mod prepare;
@@ -45,6 +46,12 @@ fn main() {
                 cfg.url = tauri::WebviewUrl::App(format!("index.html#{route}").into());
             }
             diag::step("creating window (WebView2)");
+            // a registry block on msedgewebview2.exe (debloat tools) breaks every way below: offer to lift it first
+            let blocks = webview_block::find();
+            if !blocks.is_empty() {
+                diag::step(&format!("IFEO blocks found: {blocks:?}"));
+                webview_block::offer_fix(&blocks);
+            }
             diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
             let dev = std::env::var_os("HEX_ROUTE").is_some() || std::env::var_os("HEX_WINDOW").is_some();
             let profile = root.join(if dev { "webview-dev" } else { "webview" });
