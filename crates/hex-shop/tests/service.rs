@@ -242,3 +242,115 @@ fn only_one_background_pass_at_a_time() {
     assert!(ran >= 1);
     let _ = std::fs::remove_dir_all(d);
 }
+
+// ---- catalogue ---------------------------------------------------------------------------------------------------------------
+
+fn cat_net() -> Arc<FakeHttp> {
+    Arc::new(
+        FakeHttp::new()
+            .with_contains("IStoreQueryService", fx("steam_query.json"))
+            .with_contains("GetTagList", fx("steam_taglist.json"))
+            .with_contains("featuredcategories", fx("steam_featured.json"))
+            .with_contains("IStoreBrowseService", fx("steam_items.json"))
+            .with_contains("filters=basic,demos", fx("steam_related.json"))
+            .with_contains("cbr.ru", fx("cbr_xml_daily.xml")),
+    )
+}
+
+#[test]
+fn catalogue_page_items_ownership_and_ignore_list() {
+    let (s, d) = svc("cat", cat_net());
+    let p = s.catalog(&CatalogQuery::default(), &nothing()).unwrap();
+    let titles: Vec<&str> = p.items.iter().map(|i| i.item.title.as_str()).collect();
+    assert_eq!(titles, ["Baldur's Gate 3", "ASTRONEER", "Dota 2", "Voxel Mines", "Hollow Knight"]);
+    assert!(!p.offline && p.total == 6 && !p.has_more);
+    let bg3 = &p.items[0];
+    assert_eq!((bg3.item.key.as_str(), bg3.score, bg3.item.price.as_ref().map(|p| p.rub)), ("steam:1086940", Some(96), Some(Some(199900))));
+    let astro = &p.items[1];
+    assert_eq!(astro.item.price.as_ref().map(|p| (p.discount_percent, p.initial.clone().map(|m| m.minor))), Some((90, Some(110000))));
+    assert!(p.items[2].item.free && p.items[2].item.price.is_none());
+    assert!(p.items[3].coming_soon && p.items[3].item.price.is_none() && !p.items[3].item.free);
+    // owned games can be hidden; the flag on the tile is always right
+    let owned = Owned::new(vec![OwnedRef { id: "steam:361420".into(), title: "ASTRONEER".into(), installed: true }]);
+    let q = CatalogQuery { hide_owned: true, ..Default::default() };
+    assert_eq!(s.catalog(&q, &owned).unwrap().items.len(), 4);
+    let all = s.catalog(&CatalogQuery::default(), &owned).unwrap();
+    assert!(all.items[1].item.ownership.owned);
+    // "не интересует"
+    s.set_ignored("steam:570", true).unwrap();
+    assert!(s.set_ignored("epic:x", true).is_err());
+    let hidden = s.catalog(&CatalogQuery::default(), &nothing()).unwrap();
+    assert!(hidden.items.iter().all(|i| i.item.key != "steam:570"));
+    let shown = s.catalog(&CatalogQuery { hide_ignored: false, ..Default::default() }, &nothing()).unwrap();
+    assert!(shown.items.iter().any(|i| i.item.key == "steam:570" && i.ignored));
+    assert_eq!(s.ignored(), vec!["steam:570".to_string()]);
+    s.set_ignored("steam:570", false).unwrap();
+    assert!(s.ignored().is_empty());
+    // price sort orders the loaded page: free first, unreleased last
+    let by_price = s.catalog(&CatalogQuery { sort: CatalogSort::Price, ..Default::default() }, &nothing()).unwrap();
+    let t: Vec<&str> = by_price.items.iter().map(|i| i.item.title.as_str()).collect();
+    assert_eq!(t, ["Dota 2", "ASTRONEER", "Hollow Knight", "Baldur's Gate 3", "Voxel Mines"]);
+    // bad arguments are errors, not panics
+    assert!(s.catalog(&CatalogQuery { lang: "xx".into(), ..Default::default() }, &nothing()).is_err());
+    assert!(s.catalog(&CatalogQuery { tags: (1..40).collect(), ..Default::default() }, &nothing()).is_err());
+    assert!(s.catalog(&CatalogQuery { min_discount: 101, ..Default::default() }, &nothing()).is_err());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn catalogue_meta_front_and_offline() {
+    let (s, d) = svc("catmeta", cat_net());
+    let m = s.catalog_meta("ru").unwrap();
+    assert_eq!(m.currency, "RUB");
+    assert_eq!(m.price_steps[0], 300);
+    let ids: Vec<u32> = m.genres.iter().map(|g| g.id).collect();
+    assert_eq!(ids, [19, 21, 122, 9, 492, 1667], "curated order, only what the list has");
+    assert!(m.tags.iter().all(|t| t.id != 12095), "adult tags are never offered");
+    assert!(m.tags.windows(2).all(|w| w[0].name.to_lowercase() <= w[1].name.to_lowercase()));
+    assert!(s.catalog_meta("de").is_err());
+    let f = s.store_front("ru", &nothing(), true).unwrap();
+    assert_eq!(f.top_sellers.len(), 2, "the Prime Status upgrade (type 4) is not a game");
+    assert!(f.top_sellers[0].item.free);
+    assert_eq!(f.top_sellers[1].item.price.as_ref().map(|p| p.discount_percent), Some(40));
+    assert!(f.coming_soon[0].coming_soon && f.coming_soon[0].item.price.is_none());
+    assert_eq!(f.genres.len(), 6);
+    assert!(!f.offline);
+    // second call: cache only
+    let calls = s.store_front("ru", &nothing(), false).unwrap();
+    assert_eq!(calls.top_sellers.len(), 2);
+    // nothing reachable and nothing cached: empty and marked offline
+    let (s2, d2) = svc("catoff", Arc::new(FakeHttp::new()));
+    let f2 = s2.store_front("ru", &nothing(), true).unwrap();
+    assert!(f2.offline && f2.top_sellers.is_empty());
+    let c2 = s2.catalog(&CatalogQuery::default(), &nothing()).unwrap();
+    assert!(c2.offline && c2.items.is_empty() && !c2.has_more);
+    assert!(s2.catalog_meta("ru").unwrap().offline);
+    let _ = std::fs::remove_dir_all(d);
+    let _ = std::fs::remove_dir_all(d2);
+}
+
+#[test]
+fn store_page_info_and_related_games() {
+    let (s, d) = svc("catpage", cat_net());
+    let p = s.game_page_lang("steam:1245620", None, "ru", &nothing()).unwrap();
+    let info = p.info.expect("facts from GetItems");
+    assert_eq!(info.score, Some(93));
+    assert_eq!(info.score_label.as_deref(), Some("Очень положительные"));
+    assert_eq!(info.deck, 3);
+    assert_eq!(info.controller.as_deref(), Some("full"));
+    assert_eq!(info.genres, ["Ролевая игра", "Экшен"]);
+    assert!(info.ru.interface && info.ru.subtitles && !info.ru.voice);
+    assert_eq!(info.languages[0], "Русский", "Russian first");
+    assert_eq!(info.language_count, 4, "unknown ids are counted but not named");
+    assert_eq!(info.release_at, Some(1645747200));
+    assert_eq!(info.developers, ["FromSoftware, Inc."]);
+    let r = s.related("steam:1245620", "ru", &nothing()).unwrap();
+    assert_eq!(r.dlc.len(), 1);
+    assert_eq!(r.dlc[0].title, "ELDEN RING Shadow of the Erdtree");
+    assert_eq!(r.dlc[0].price.as_ref().map(|p| p.rub), Some(Some(239900)));
+    let demo = r.demo.expect("demo");
+    assert!(demo.free && demo.key == "steam:3730120");
+    assert!(!r.similar.is_empty() && r.similar.iter().all(|c| c.item.key != "steam:1245620"));
+    assert!(s.related("epic:x", "ru", &nothing()).is_err());
+    let _ = std::fs::remove_dir_all(d);
+}

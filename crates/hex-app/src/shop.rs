@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use hex_core::{LaunchCmd, Source};
-use hex_shop::{DropReport, FreeGame, ImportResult, Deal, Owned, OwnedRef, ShopSettings, StoreHome, StoreItem, StorePage, WishItem};
+use hex_shop::{CatalogMeta, CatalogPage, CatalogQuery, Deal, DropReport, FreeGame, ImportResult, Owned, OwnedRef, Related, ShopSettings, StoreFront, StoreHome, StoreItem, StorePage, WishItem};
 use serde::Serialize;
 use std::sync::Arc;
 use std::time::Duration;
@@ -108,8 +108,39 @@ pub async fn shop_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreIte
 }
 
 #[tauri::command]
-pub async fn shop_page(app: AppHandle, key: String, title: Option<String>) -> CmdResult<StorePage> {
-    blocking(move || shop(&app).game_page(&key, title.as_deref(), &owned_snapshot(&app))).await?
+pub async fn shop_page(app: AppHandle, key: String, title: Option<String>, lang: Option<String>) -> CmdResult<StorePage> {
+    let lang = lang.unwrap_or_else(|| "ru".into());
+    blocking(move || shop(&app).game_page_lang(&key, title.as_deref(), &lang, &owned_snapshot(&app))).await?
+}
+
+/// One page of the catalogue (filters, sort, paging by `start`). The filters are validated: bad values are an `Err`.
+#[tauri::command]
+pub async fn shop_catalog(app: AppHandle, query: CatalogQuery) -> CmdResult<CatalogPage> {
+    blocking(move || shop(&app).catalog(&query, &owned_snapshot(&app))).await?
+}
+
+/// Genres, tags and price steps for the filter sheet.
+#[tauri::command]
+pub async fn shop_catalog_meta(app: AppHandle, lang: String) -> CmdResult<CatalogMeta> {
+    blocking(move || shop(&app).catalog_meta(&lang)).await?
+}
+
+/// Rows of the catalogue front (top sellers, new, coming soon, genres).
+#[tauri::command]
+pub async fn shop_front(app: AppHandle, lang: String) -> CmdResult<StoreFront> {
+    blocking(move || shop(&app).store_front(&lang, &owned_snapshot(&app), true)).await?
+}
+
+/// DLC, demo and similar games of a store game (second screen).
+#[tauri::command]
+pub async fn shop_related(app: AppHandle, key: String, lang: String) -> CmdResult<Related> {
+    blocking(move || shop(&app).related(&key, &lang, &owned_snapshot(&app))).await?
+}
+
+/// "Не интересует" on / off for a Steam game.
+#[tauri::command]
+pub async fn shop_ignore(app: AppHandle, key: String, on: bool) -> CmdResult<()> {
+    blocking(move || shop(&app).set_ignored(&key, on)).await?
 }
 
 #[tauri::command]

@@ -1,15 +1,18 @@
 // Store tab: hero (cheaper wishlist game / yearly low / free game), sub-tabs Желаемое · Бесплатно · Скидки, tiles.
 // Focus: top bar <-> hero button <-> sub-tabs (zones, driven by input.js) <-> content (rows of cells, driven here).
-import { h, enter } from '../dom.js';
+import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe } from '../state.js';
 import { t } from '../i18n.js';
 import { createStoreCard, fillStoreFace, storeArt } from '../parts/storecard.js';
 import { priceLine, dateText } from '../parts/priceline.js';
 import { openMenu } from '../parts/menu.js';
+import { toast } from '../parts/toast.js';
 import { STORE_COLS } from './grid.js';
+import { cat, loadFront, openGrid, backToFront, loadMore, setSort, resetFilters, applyQuery, filtersCount, summary, ignoreItem, loadMeta, defaultQuery, SORTS } from '../catalog.js';
+import { openFilters, updateFiltersMeta } from '../parts/filtersheet.js';
 import { loadStore, openStorePage, openExternal, toggleWish, importSteamWishlist, setBackdrop, steamUrl, markSeen } from '../shop.js';
 
-const SUBS = [['wishlist', 'store.wishlist'], ['free', 'store.free'], ['deals', 'store.deals']];
+const SUBS = [['wishlist', 'store.wishlist'], ['free', 'store.free'], ['deals', 'store.deals'], ['catalog', 'store.catalog']];
 const VERDICT_RANK = { atLow: 0, goodPrice: 1, normal: 2, unknown: 3 };
 
 const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
@@ -40,11 +43,14 @@ export function mountStore(root) {
   const cur = () => (cells[fr] && cells[fr][fc]) || null;
 
   // ---- content builders
-  function itemMenu(item) {
+  function itemMenu(item, ignorable = false) {
     const rows = [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title) }];
-    if (!(item.ownership && item.ownership.owned)) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: () => toggleWish(item.key, item.title, item.inWishlist) });
+    const owned = item.ownership && item.ownership.owned;
+    if (!owned) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist); } });
     const u = steamUrl(item.key);
     if (u) rows.push({ label: t('store.menu.web'), run: () => openExternal(u) });
+    // "не интересует" lives in the same menu (Steam games that are not in the library)
+    if (ignorable && u && !owned) rows.push({ label: item.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: async () => { if (await ignoreItem(item.key, !item.ignored)) toast(t(item.ignored ? 'store.unignored' : 'store.ignored')); } });
     return rows;
   }
   function itemCell(item, opts) {
@@ -85,11 +91,98 @@ export function mountStore(root) {
     return { el, row: btns.map((el2, i) => ({ el: el2, activate: buttons[i].run })) };
   }
 
+  // ---- catalogue tab: rows on the front, a filtered grid after "Все" / a genre / the filters
+  function catCell(item) {
+    const soon = item.comingSoon ? (item.releaseAt ? t('cat.soonDate', { date: dateText(item.releaseAt) }) : t('sp.soon')) : null;
+    const badge = item.score != null && !item.comingSoon ? t('det.positive', { p: item.score }) : item.ignored ? t('cat.ignoredNote') : null;
+    return { el: createStoreCard(item, { soon, badge }), item, activate: () => openStorePage(item.key, item.title), menu: () => itemMenu(item, true) };
+  }
+  const pill = (cls, ...kids) => h('button', { class: cls, type: 'button', tabindex: '-1' }, ...kids);
+  function skeletons(n) { return Array.from({ length: n }, () => h('span', { class: 'scard skel', 'aria-hidden': 'true' }, h('span', { class: 'sfwrap' }, h('span', { class: 'sface' })), h('span', { class: 'sname' }), h('span', { class: 'smeta' }))); }
+
+  function renderFront() {
+    const f = cat.front;
+    if (!f) {
+      if (cat.frontFailed) {
+        const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
+        list.append(e.el); cells = [e.row];
+      } else {
+        list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.topSellers')), h('div', { class: 'crow-items' }, skeletons(4))));
+      }
+      return;
+    }
+    const sections = [['cat.topSellers', f.topSellers, { sort: 'popular' }], ['cat.new', f.newReleases, { sort: 'new' }], ['cat.soon', f.comingSoon, { comingSoon: true, releasedOnly: false }]];
+    for (const [title, items, patch] of sections) {
+      if (!items || !items.length) continue;
+      const row = items.map(catCell);
+      const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
+      row.push({ el: all, activate: () => openGrid(patch) });
+      list.append(h('section', { class: 'crow' }, h('h3', null, t(title)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
+      cells.push(row);
+    }
+    const genres = (f.genres || []).map((g) => ({ el: pill('cgenre', g.name), activate: () => openGrid({ tags: [g.id] }) }));
+    if (genres.length) {
+      const wrap = h('div', { class: 'cgenres' }, genres.map((g) => g.el));
+      list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.genres')), wrap));
+      for (let i = 0; i < genres.length; i += 6) cells.push(genres.slice(i, i + 6));
+    }
+    if (!cells.length) {
+      const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
+      list.append(e.el); cells = [e.row];
+    }
+  }
+
+  function sortMenu(anchor) {
+    openMenu(anchor, SORTS.map((s) => ({ label: (cat.query.sort === s ? '✓  ' : '\u2003  ') + t('cat.sort.' + s), run: () => setSort(s) })));
+  }
+
+  function openSheet() {
+    openFilters(cat.mode === 'grid' ? cat.query : defaultQuery(), cat.meta, (q) => applyQuery(q));
+    loadMeta().then((m) => m && updateFiltersMeta(m));
+  }
+
+  function renderGrid() {
+    const n = filtersCount();
+    const filtersBtn = pill('cbtn', t('cat.filters'), n ? h('i', { class: 'cbtn-n' }, String(n)) : null);
+    const sortBtn = pill('cbtn', t('cat.sortBy', { s: t('cat.sort.' + cat.query.sort) }), ico('chevron', 'down'));
+    const toolRow = [{ el: filtersBtn, activate: openSheet }, { el: sortBtn, activate: () => sortMenu(sortBtn) }];
+    const tool = h('div', { class: 'ctool' }, filtersBtn, sortBtn);
+    if (n) {
+      const reset = pill('cbtn ghost', t('cat.reset'), h('b', null, '\u00d7'));
+      tool.append(reset);
+      toolRow.push({ el: reset, activate: resetFilters });
+    }
+    const sum = summary();
+    if (sum) tool.append(h('span', { class: 'csum' }, sum));
+    list.append(tool);
+    cells.push(toolRow);
+    if (cat.items.length) {
+      const cs = cat.items.map(catCell);
+      list.append(...cs.map((c) => c.el));
+      cells.push(...chunk(cs, STORE_COLS));
+      if (cat.hasMore) {
+        const more = pill('cbtn cmore', cat.loading ? t('cat.loadingMore') : t('cat.more'));
+        list.append(h('div', { class: 'cmore-row' }, more));
+        cells.push([{ el: more, activate: loadMore }]);
+      }
+    } else if (cat.loading || !cat.loaded) {
+      list.append(...skeletons(8));
+    } else if (cat.offline) {
+      const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => openGrid(cat.query) }]);
+      list.append(e.el); cells.push(e.row);
+    } else {
+      const e = emptyBlock(t('cat.empty'), t('cat.emptyHint'), n ? [{ label: t('cat.reset'), run: resetFilters }] : [{ label: t('cat.back'), run: backToFront }]);
+      list.append(e.el); cells.push(e.row);
+    }
+  }
+
+  function renderCatalog() { if (cat.mode === 'front') renderFront(); else renderGrid(); }
+
   // ---- render
   function renderHero() {
     const home = state.store;
     const hr = home && home.hero;
-    hero.hidden = !hr;
+    hero.hidden = !hr || state.storeTab === 'catalog';
     heroAction = null; heroItem = null;
     if (!hr) return;
     const free = hr.kind === 'freeGame';
@@ -116,11 +209,13 @@ export function mountStore(root) {
     const home = state.store;
     const tab = state.storeTab;
     cells = [];
-    list.className = 'sbody ' + tab;
+    list.className = 'sbody ' + tab + (tab === 'catalog' ? ' ' + cat.mode : '');
     list.replaceChildren();
-    note.hidden = !(home && home.offline);
-    if (!home) { list.append(h('div', { class: 'sempty' }, h('b', null, t('store.loading')))); return; }
-    if (tab === 'wishlist') {
+    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && home.offline);
+    if (!home && tab !== 'catalog') { list.append(h('div', { class: 'sempty' }, h('b', null, t('store.loading')))); return; }
+    if (tab === 'catalog') {
+      renderCatalog();
+    } else if (tab === 'wishlist') {
       const items = sortWish(home.wishlist || []);
       if (!items.length) {
         const buttons = [];
@@ -182,7 +277,7 @@ export function mountStore(root) {
     renderHero();
     renderBody();
     paint(false);
-    const sig = state.storeTab;
+    const sig = state.storeTab + (state.storeTab === 'catalog' ? cat.mode : '');
     if (animate || sig !== shownSig) enter([...list.children].slice(0, 12), 0);
     shownSig = sig;
   }
@@ -191,6 +286,7 @@ export function mountStore(root) {
     if (k === state.storeTab) return;
     focusKey = null;
     set({ storeTab: k });
+    if (k === 'catalog') loadFront();
   }
 
   function move(r, c) {
@@ -199,12 +295,15 @@ export function mountStore(root) {
     c = Math.max(0, Math.min(cells[r].length - 1, c));
     fr = r; fc = c;
     paint(true);
+    // the grid reads the next page before the user reaches the end
+    if (state.storeTab === 'catalog' && cat.mode === 'grid' && cat.hasMore && !cat.loading && r >= cells.length - 2) loadMore();
   }
 
   subscribe((keys) => {
-    if (keys.has('storeTab') || keys.has('store') || keys.has('libVer')) render(keys.has('storeTab'));
+    if (keys.has('storeTab') || keys.has('store') || keys.has('libVer') || keys.has('catVer')) render(keys.has('storeTab'));
     if (keys.has('screen') && state.screen === 'store') {
       markSeen();
+      if (state.storeTab === 'catalog') loadFront();
       loadStore();
       paint(false);
     }
@@ -229,7 +328,10 @@ export function mountStore(root) {
         case 'last': move(cells.length - 1, 0); return true;
         case 'accept': { const c = cur(); c && c.activate && c.activate(); return true; }
         case 'menu': { const c = cur(); const m = c && c.menu && c.menu(); if (m) openMenu(c.el, m); return true; }
-        case 'back': set({ screen: 'home' }); return true;
+        case 'back':
+          if (state.storeTab === 'catalog' && cat.mode === 'grid') { focusKey = null; backToFront(); return true; }
+          set({ screen: 'home' }); return true;
+        case 'filters': if (state.storeTab !== 'catalog') return false; openSheet(); return true;
         default: return false;
       }
     },

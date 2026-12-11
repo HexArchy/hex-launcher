@@ -2,6 +2,8 @@
 // Design-time flags in the URL hash: #shopempty (empty wishlist), #offline, #plati-none, #nosteam, #badge, #shopstale.
 // Money is integer minor units; `rub` is minor units of RUB too.
 
+import { TAGS, GENRES, EXTRA, ATTR, COMING, tagName, hasFlag } from './mockcatalog.js';
+
 const H = location.hash;
 const flag = (f) => H.includes(f);
 const MIN = 60, DAY = 86400;
@@ -15,7 +17,7 @@ const POOL = [
   [1623730, 'Palworld', 1299, null], [1332010, 'Stray', 1299, 1599], [949230, 'Cities: Skylines II', 1999, 3499],
   [1030300, 'Hollow Knight: Silksong', 999, null], [1174180, 'Red Dead Redemption 2', 1799, 3599], [271590, 'Grand Theft Auto V', 999, 1999],
   [1938090, 'Call of Duty', 3999, null], [892970, 'Valheim', 599, null],
-].map(([appid, title, now, was], i) => ({ appid, key: 'steam:' + appid, title, now, was, i }));
+].concat(EXTRA).map(([appid, title, now, was], i) => ({ appid, key: 'steam:' + appid, title, now, was, i }));
 const byKey = (key) => POOL.find((p) => p.key === key);
 
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9а-я]+/g, ' ').trim();
@@ -89,8 +91,9 @@ export function makeShopCommands({ games, art, emit, NOW }) {
 
   // ---- store page
   const REG = [['TR', 'TRY', 0.52, 'TR'], ['AR', 'ARS', 38, 'AR'], ['US', 'USD', 0.0155, 'US'], ['KZ', 'KZT', 8.1, 'KZ']];
-  function page(key, titleHint) {
-    const p = byKey(key) || { key, title: titleHint || key, appid: null, now: 2999, was: null, i: 9, generic: true };
+  function page(key, titleHint, lang = 'ru') {
+    const soon = COMING.find((c) => 'steam:' + c[0] === key);
+    const p = byKey(key) || (soon ? { key, title: soon[1], appid: soon[0], now: 2999, was: null, i: 5, generic: true } : { key, title: titleHint || key, appid: null, now: 2999, was: null, i: 9, generic: true });
     const own = ownership(key, p.title);
     const stale = flag('shopstale');
     const mk = (r, extra = {}) => ({ ...price(r, null), ...extra });
@@ -122,9 +125,92 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       ownership: own, inWishlist: wish.has(key),
       best: own.owned ? null : best, steam, low: lowR && w && verdict !== 'unknown' ? rubM(lowR) : null, verdict,
       plati: { offers: offers.filter((o) => o.buyable || !settings.hideRiskySellers), hiddenCount: 3, note: flag('plati-none') ? 'noData' : 'ok' },
-      official, regions, ratesDate: '12.12.2026', settings: { ...settings },
+      official, regions, ratesDate: '12.12.2026', settings: { ...settings }, info: flag('noinfo') ? null : info(p, lang),
     };
   }
+
+  // ---- catalogue
+  const ignored = new Set();
+  const pageSize = 24;
+  const DAYS = (id) => { const a = ATTR[id]; return a ? a[4] : 400; };
+  const scoreOf = (id) => (ATTR[id] ? ATTR[id][0] : null);
+  const reviewCount = (p) => (ATTR[p.appid] ? 2000 + ((p.appid * 7919) % 900000) : 0);
+  const releaseAt = (p) => NOW - DAYS(p.appid) * DAY;
+  const isFree = (p) => p.now === 0;
+  const label = (s, lang) => {
+    const L = lang === 'en'
+      ? ['Overwhelmingly Positive', 'Very Positive', 'Mostly Positive', 'Mixed', 'Mostly Negative']
+      : ['Крайне положительные', 'Очень положительные', 'В основном положительные', 'Смешанные', 'В основном отрицательные'];
+    return s >= 95 ? L[0] : s >= 80 ? L[1] : s >= 70 ? L[2] : s >= 40 ? L[3] : L[4];
+  };
+  function catItem(p) {
+    const it = storeItem(p);
+    if (isFree(p)) { it.price = null; it.free = true; }
+    return { ...it, score: scoreOf(p.appid), releaseAt: releaseAt(p), comingSoon: false, ignored: ignored.has(p.key) };
+  }
+  function comingItem([appid, title, days], n) {
+    const key = 'steam:' + appid;
+    return { key, title, image: art(920, 430, n + 4, title), hero: art(1920, 1080, n + 4, title), steamAppId: appid, price: null, free: false,
+      ownership: { owned: false, gameId: null, installed: false }, inWishlist: wish.has(key), score: null, releaseAt: NOW + days * DAY, comingSoon: true, ignored: ignored.has(key) };
+  }
+  const popular = () => [...POOL].sort((a, b) => (isFree(b) - isFree(a) * 0.5) - 0 || reviewCount(b) - reviewCount(a));
+  const discountOf = (p) => (p.was && p.was > p.now ? Math.round((1 - p.now / p.was) * 100) : 0);
+  function catalog(q) {
+    let list = POOL.filter((p) => ATTR[p.appid]);
+    const a = (p) => ATTR[p.appid];
+    list = list.filter((p) => {
+      if (q.tags.some((t) => !a(p)[1].includes(t))) return false;
+      if (q.freeToPlay && !isFree(p)) return false;
+      if (q.maxPrice != null && !isFree(p) && p.now * 100 > q.maxPrice) return false;
+      if (discountOf(p) < q.minDiscount || (q.sort === 'discount' && !discountOf(p))) return false;
+      if (q.minRating && !(a(p)[0] >= q.minRating)) return false;
+      if (q.ru === 'interface' && !hasFlag(a(p), 'i')) return false;
+      if (q.ru === 'voice' && !hasFlag(a(p), 'v')) return false;
+      if (q.ru === 'subtitles' && !hasFlag(a(p), 's')) return false;
+      if (q.deck === 'verified' && a(p)[3] < 3) return false;
+      if (q.deck === 'playable' && a(p)[3] < 2) return false;
+      if (q.controller && !hasFlag(a(p), 'g')) return false;
+      if (q.hideOwned && ownership(p.key, p.title).owned) return false;
+      if (q.hideIgnored && ignored.has(p.key)) return false;
+      return true;
+    });
+    const by = { popular: (x, y) => reviewCount(y) - reviewCount(x), new: (x, y) => releaseAt(y) - releaseAt(x), discount: (x, y) => discountOf(y) - discountOf(x) || reviewCount(y) - reviewCount(x),
+      rating: (x, y) => a(y)[0] - a(x)[0] || reviewCount(y) - reviewCount(x), price: (x, y) => reviewCount(y) - reviewCount(x) };
+    list.sort(by[q.sort] || by.popular);
+    let coming = [];
+    if (q.comingSoon) coming = COMING.map(comingItem).filter((c) => q.tags.length === 0 || false);
+    const start = Math.max(0, q.start | 0);
+    const slice = q.comingSoon ? coming : list.slice(start, start + pageSize).map(catItem);
+    if (q.sort === 'price' && !q.comingSoon) slice.sort((x, y) => (x.free ? 0 : x.price.rub) - (y.free ? 0 : y.price.rub));
+    const total = q.comingSoon ? coming.length : list.length;
+    return { items: flag('catempty') ? [] : slice, nextStart: start + pageSize, hasMore: !flag('catempty') && !q.comingSoon && start + pageSize < total, total: flag('catempty') ? 0 : total, offline: false, stale: flag('shopstale') };
+  }
+  function info(p, lang) {
+    const a = ATTR[p.appid];
+    const coming = COMING.find((c) => c[0] === p.appid);
+    const tags = a ? a[1] : [19, 21];
+    return {
+      genres: tags.filter((t) => GENRES.includes(t)).slice(0, 4).map((t) => tagName(t, lang)),
+      tags: tags.filter((t) => !GENRES.includes(t)).slice(0, 6).map((t) => tagName(t, lang)),
+      score: a ? a[0] : null, scoreLabel: a ? label(a[0], lang) : null, scoreCount: a ? reviewCount(p) : 0,
+      releaseAt: coming ? NOW + coming[2] * DAY : releaseAt(p), releaseText: null, comingSoon: !!coming,
+      ru: { interface: !a || hasFlag(a, 'i'), voice: hasFlag(a, 'v'), subtitles: !a || hasFlag(a, 's') },
+      languages: lang === 'en' ? ['Russian', 'English', 'German', 'French', 'Spanish', 'Japanese', 'Korean', 'Polish'] : ['Русский', 'Английский', 'Немецкий', 'Французский', 'Испанский', 'Японский', 'Корейский', 'Польский'],
+      languageCount: 14, deck: a ? a[3] : 0, controller: hasFlag(a, 'g') ? 'full' : a ? 'partial' : null,
+      developers: ['Mock Studio'], publishers: ['Mock Publishing'],
+    };
+  }
+  function related(key) {
+    const p = byKey(key);
+    const a = p && ATTR[p.appid];
+    const mk = (suffix, title, now, was, n) => storeItem({ appid: p.appid * 100 + suffix, key: 'steam:' + (p.appid * 100 + suffix), title, now, was, i: p.i + n });
+    const dlc = p ? [mk(1, p.title + ': Расширение', 1299, 1599, 1), mk(2, p.title + ': Саундтрек', 399, null, 2), mk(3, p.title + ': Набор карт', 599, null, 3)] : [];
+    const demo = p && p.appid % 2 === 1 ? { ...mk(9, p.title + ' Demo', 0, null, 4), price: null, free: true } : null;
+    const tag = a ? a[1][0] : 19;
+    const similar = POOL.filter((x) => x.key !== key && ATTR[x.appid] && ATTR[x.appid][1].includes(tag)).sort((x, y) => reviewCount(y) - reviewCount(x)).slice(0, 10).map(catItem);
+    return { dlc, demo, similar, offline: flag('catoffline') };
+  }
+  const cLang = (l) => (l === 'en' ? 'en' : 'ru');
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const changed = (what) => emit('shop-changed', { what });
@@ -139,7 +225,28 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       if (q.length < 2) return [];
       return POOL.filter((p) => norm(p.title).includes(q)).slice(0, 12).map(storeItem);
     },
-    shop_page: async ({ key, title }) => { await sleep(350); return page(key, title); },
+    shop_page: async ({ key, title, lang }) => { await sleep(350); return page(key, title, cLang(lang)); },
+    shop_catalog: async ({ query }) => {
+      await sleep(flag('catslow') ? 1800 : 300);
+      if (flag('catoffline')) return { items: [], nextStart: 0, hasMore: false, total: 0, offline: true, stale: false };
+      return catalog(query);
+    },
+    shop_catalog_meta: async ({ lang }) => {
+      await sleep(120);
+      const l = cLang(lang);
+      const tag = (t) => ({ id: t[0], name: l === 'en' ? t[2] : t[1] });
+      return { genres: GENRES.map((id) => tag(TAGS.find((t) => t[0] === id))), tags: TAGS.map(tag).sort((a, b) => a.name.localeCompare(b.name, l)), currency: 'RUB', priceSteps: [300, 500, 1000, 2000, 3500], offline: flag('catoffline') };
+    },
+    shop_front: async ({ lang }) => {
+      await sleep(250);
+      const l = cLang(lang);
+      const tag = (t) => ({ id: t[0], name: l === 'en' ? t[2] : t[1] });
+      if (flag('catoffline')) return { topSellers: [], newReleases: [], comingSoon: [], genres: [], updatedAt: 0, offline: true };
+      return { topSellers: popular().filter((p) => ATTR[p.appid]).slice(0, 10).map(catItem), newReleases: [...POOL].filter((p) => ATTR[p.appid]).sort((x, y) => releaseAt(y) - releaseAt(x)).slice(0, 10).map(catItem),
+        comingSoon: COMING.map(comingItem), genres: GENRES.slice(0, 12).map((id) => tag(TAGS.find((t) => t[0] === id))), updatedAt: NOW - age, offline: false };
+    },
+    shop_related: async ({ key }) => { await sleep(400); return related(key); },
+    shop_ignore: async ({ key, on }) => { if (on) ignored.add(key); else ignored.delete(key); },
     shop_wishlist: async () => [...wish.keys()].map(byKey).filter(Boolean).map(wishItem),
     shop_wishlist_add: async ({ key, title }) => {
       const p = byKey(key) || { key, title, appid: +(key.split(':')[1]) || null, now: 2999, was: null, i: 9 };
@@ -163,4 +270,11 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     shop_badge: async () => badge,
     shop_mark_seen: async () => { badge = false; },
   };
+}
+
+/** Title of a store game for the details screen mock (any steam:<appid>). */
+export function mockStoreTitle(key) {
+  const p = POOL.find((x) => x.key === key);
+  const c = COMING.find((x) => 'steam:' + x[0] === key);
+  return p ? p.title : c ? c[1] : 'Игра Steam';
 }

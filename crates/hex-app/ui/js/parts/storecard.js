@@ -40,9 +40,10 @@ export function storeArt(src, title, { ring = true, owned = false } = {}) {
  * One tile. `item` is a StoreItem; `price` overrides item.price (a wishlist item's priceNow), `badge` is an optional short text
  * (verdict, end date) shown under the price. Returns the <button>; `dataset.key` = item.key.
  */
-export function createStoreCard(item, { price, badge } = {}) {
+export function createStoreCard(item, { price, badge, soon } = {}) {
   const owned = !!(item.ownership && item.ownership.owned);
-  const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, t('store.owned')) : priceLine(price !== undefined ? price : item.price, { free: item.free }));
+  const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, t('store.owned'))
+    : soon ? h('span', { class: 'sowned' }, soon) : priceLine(price !== undefined ? price : item.price, { free: item.free }));
   return h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', dataset: { key: item.key }, 'aria-label': item.title },
     storeArt(item.image || item.hero, item.title, { owned }), h('span', { class: 'sname' }, item.title), meta, badge ? h('span', { class: 'sbadge' }, badge) : null);
 }

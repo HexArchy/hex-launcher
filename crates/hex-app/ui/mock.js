@@ -3,7 +3,7 @@
 // 30 fake games, deterministic. cover/hero are inline SVG data URIs for some games and null for
 // others, so the UI must handle both (null => generated gradient tile).
 
-import { makeShopCommands } from './mockshop.js';
+import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -149,6 +149,8 @@ function library() {
 }
 
 const find = (id) => games.find((g) => g.id === id);
+// a store game that is not in the library (steam:<appid>): the details screen only needs an id and a title
+const storeGame = (id) => (/^steam:\d+$/.test(id) ? { id, title: mockStoreTitle(id), source: 'steam', installed: false } : undefined);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- accounts (design-time states): #...&acc=mixed (default) | out | in | busy | err | none
@@ -187,7 +189,7 @@ function mockDetails(g) {
   if (!g) throw 'unknown game';
   if (location.hash.includes('detfail')) throw 'network error';
   if (location.hash.includes('nodata') || g.source === 'custom') return { appid: null, hasData: false, shortDescription: '', about: [], developers: [], publishers: [], releaseDate: '', genres: [], movies: [], screenshots: [], sizeBytes: null };
-  const i = games.indexOf(g);
+  const i = Math.max(0, games.indexOf(g));
   return {
     appid: 1, hasData: true,
     shortDescription: 'Короткое описание игры «' + g.title + '»: приключение, в котором важен каждый выбор.',
@@ -243,8 +245,8 @@ const commands = {
   game_process_count: async ({ id }) => (runs.has(id) ? 1 : 0),
   open_external: async () => {},
   get_store_size: async ({ id }) => { const g = find(id); return g && !g.installed && g.source !== 'custom' ? Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3) : null; },
-  get_game_details: async ({ id }) => { await sleep(500); return mockDetails(find(id)); },
-  get_game_reviews: async ({ id }) => { await sleep(900); return mockReviews(find(id)); },
+  get_game_details: async ({ id }) => { await sleep(500); return mockDetails(find(id) || storeGame(id)); },
+  get_game_reviews: async ({ id }) => { await sleep(900); return mockReviews(find(id) || storeGame(id)); },
   install: async ({ id }) => { const g = find(id); if (!g) throw 'unknown game'; return ['ea', 'ubisoft', 'riot', 'battlenet'].includes(g.source) ? 'launcher' : 'installer'; },
   get_accounts: () => accounts.map((a) => ({ ...a })),
   sign_in: async ({ source }) => {

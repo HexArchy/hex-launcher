@@ -1,5 +1,6 @@
 //! Data providers. Every provider degrades to "no data" (empty result), never to an error.
 
+pub mod catalog;
 pub mod cbr;
 pub mod epic;
 pub mod gog;

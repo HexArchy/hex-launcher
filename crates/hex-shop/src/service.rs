@@ -76,22 +76,22 @@ impl ShopService {
         self.fixed_now.store(now, Ordering::SeqCst);
     }
 
-    fn now(&self) -> i64 {
+    pub(crate) fn now(&self) -> i64 {
         match self.fixed_now.load(Ordering::SeqCst) {
             0 => now_unix(),
             n => n,
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Wishlist> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Wishlist> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn save(&self, w: &Wishlist) {
+    pub(crate) fn save(&self, w: &Wishlist) {
         w.save(&self.wl_path);
     }
 
-    fn with_ctx<R>(&self, network: bool, f: impl FnOnce(&Ctx) -> R) -> R {
+    pub(crate) fn with_ctx<R>(&self, network: bool, f: impl FnOnce(&Ctx) -> R) -> R {
         let settings = self.settings();
         let now = self.now();
         let probe = Ctx { http: &*self.http, cache: &self.cache, now, rates: None, settings: &settings };
@@ -222,7 +222,7 @@ impl ShopService {
     }
 
     /// Same as `steam_item` but with a known wishlist flag (avoids re-locking inside loops that already hold a snapshot).
-    fn steam_item_nolock(&self, ctx: &Ctx, appid: u32, title: &str, price: Option<Price>, owned: &Owned, in_wishlist: bool) -> StoreItem {
+    pub(crate) fn steam_item_nolock(&self, ctx: &Ctx, appid: u32, title: &str, price: Option<Price>, owned: &Owned, in_wishlist: bool) -> StoreItem {
         let key = format!("steam:{appid}");
         StoreItem {
             ownership: owned.check(&key, title),
@@ -404,6 +404,11 @@ impl ShopService {
     // ---- public: game page ---------------------------------------------------------------------------------------------
 
     pub fn game_page(&self, key: &str, title_hint: Option<&str>, owned: &Owned) -> Result<StorePage, String> {
+        self.game_page_lang(key, title_hint, "ru", owned)
+    }
+
+    pub fn game_page_lang(&self, key: &str, title_hint: Option<&str>, lang: &str, owned: &Owned) -> Result<StorePage, String> {
+        let lang = if lang == "en" { "en" } else { "ru" };
         if !valid_key(key) {
             return Err("bad store key".into());
         }
@@ -494,6 +499,7 @@ impl ShopService {
                 regions,
                 rates_date: ctx.rates.map(|r| r.date.clone()).filter(|d| !d.is_empty()),
                 settings: ctx.settings.clone(),
+                info: appid.and_then(|id| crate::providers::catalog::game_info(ctx, id, &region, lang, true).value).map(|g| self.build_info(ctx, &g, lang)),
             }
         }))
     }
@@ -536,6 +542,7 @@ impl ShopService {
             let region = ctx.settings.region.clone();
             let free = self.free_inner(ctx, owned, true);
             let specials = steam::specials(ctx, &region, true);
+            self.prefetch_catalog(ctx);
             let _ = self.wish_items(ctx, owned, true);
             let ok = ctx.rates.is_some_and(|r| ctx.now - r.fetched_at < crate::cache::TTL_RATES) || specials.value.is_some() && !specials.stale;
             self.offline.store(!ok && free.is_empty(), Ordering::SeqCst);
@@ -555,11 +562,11 @@ fn free_args(ctx: &Ctx) -> (String, &'static str) {
     (country(region), lang)
 }
 
-fn buyable_price(region: &str, p: &Price) -> bool {
+pub(crate) fn buyable_price(region: &str, p: &Price) -> bool {
     expected_currency(region).is_some_and(|c| c == p.money.currency)
 }
 
-fn empty_item(_ctx: &Ctx) -> StoreItem {
+pub(crate) fn empty_item(_ctx: &Ctx) -> StoreItem {
     StoreItem {
         key: String::new(),
         title: String::new(),

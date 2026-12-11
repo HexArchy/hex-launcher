@@ -224,6 +224,8 @@ pub struct StorePage {
     pub regions: Vec<RegionPrice>,
     pub rates_date: Option<String>,
     pub settings: ShopSettings,
+    /// Genres, tags, score, date, languages, Deck (None when Steam gave nothing).
+    pub info: Option<GameInfo>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -319,4 +321,185 @@ impl Owned {
             None => Ownership::default(),
         }
     }
+}
+
+// ---- catalogue (Steam IStoreQueryService, no key) ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CatalogSort {
+    #[default]
+    Popular,
+    New,
+    Discount,
+    Rating,
+    /// The service cannot sort by price: this orders each loaded page by price (cheapest first).
+    Price,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RuLang {
+    #[default]
+    Any,
+    Interface,
+    Voice,
+    Subtitles,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeckFilter {
+    #[default]
+    Any,
+    /// Verified or playable.
+    Playable,
+    Verified,
+}
+
+/// Everything the "Фильтры" sheet can set. `max_price` is in minor units of the region's currency.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CatalogQuery {
+    pub sort: CatalogSort,
+    /// Raw offset into the service's list (a page's `next_start`).
+    pub start: u32,
+    pub tags: Vec<u32>,
+    pub max_price: Option<i64>,
+    pub min_discount: u32,
+    pub min_rating: u32,
+    pub released_only: bool,
+    /// Only unreleased games ("Скоро выйдут").
+    pub coming_soon: bool,
+    pub free_to_play: bool,
+    pub ru: RuLang,
+    pub deck: DeckFilter,
+    /// Full controller support.
+    pub controller: bool,
+    pub hide_owned: bool,
+    pub hide_ignored: bool,
+    /// `ru` | `en`
+    pub lang: String,
+}
+
+impl Default for CatalogQuery {
+    fn default() -> Self {
+        CatalogQuery {
+            sort: CatalogSort::Popular,
+            start: 0,
+            tags: vec![],
+            max_price: None,
+            min_discount: 0,
+            min_rating: 0,
+            released_only: true,
+            coming_soon: false,
+            free_to_play: false,
+            ru: RuLang::Any,
+            deck: DeckFilter::Any,
+            controller: false,
+            hide_owned: false,
+            hide_ignored: true,
+            lang: "ru".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tag {
+    pub id: u32,
+    pub name: String,
+}
+
+/// A tile of the catalogue: a store item plus what the tile / filters need.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogItem {
+    #[serde(flatten)]
+    pub item: StoreItem,
+    /// Share of positive reviews, 0..100.
+    pub score: Option<u32>,
+    pub release_at: Option<i64>,
+    pub coming_soon: bool,
+    pub ignored: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogPage {
+    pub items: Vec<CatalogItem>,
+    /// Pass as `start` to get the next page.
+    pub next_start: u32,
+    pub has_more: bool,
+    pub total: u64,
+    /// The service did not answer and nothing was cached.
+    pub offline: bool,
+    pub stale: bool,
+}
+
+/// Lists for the filter sheet: genres (a short curated set), all tags, and price steps for the region's currency.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogMeta {
+    pub genres: Vec<Tag>,
+    pub tags: Vec<Tag>,
+    pub currency: String,
+    /// Price caps offered in the sheet, in major units (500 = 500 ₽).
+    pub price_steps: Vec<i64>,
+    pub offline: bool,
+}
+
+/// Rows on the front of the catalogue tab.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreFront {
+    pub top_sellers: Vec<CatalogItem>,
+    pub new_releases: Vec<CatalogItem>,
+    pub coming_soon: Vec<CatalogItem>,
+    pub genres: Vec<Tag>,
+    pub updated_at: i64,
+    pub offline: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuSupport {
+    pub interface: bool,
+    pub voice: bool,
+    pub subtitles: bool,
+}
+
+/// Facts shown on the store game page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameInfo {
+    pub genres: Vec<String>,
+    pub tags: Vec<String>,
+    pub score: Option<u32>,
+    pub score_label: Option<String>,
+    pub score_count: u64,
+    pub release_at: Option<i64>,
+    /// "Скоро выйдет" or a custom message when there is no date.
+    pub release_text: Option<String>,
+    pub coming_soon: bool,
+    pub ru: RuSupport,
+    /// Names of the interface languages (max 12).
+    pub languages: Vec<String>,
+    pub language_count: u32,
+    /// 0 unknown, 1 unsupported, 2 playable, 3 verified.
+    pub deck: u8,
+    /// `full` | `partial` | `None`
+    pub controller: Option<String>,
+    pub developers: Vec<String>,
+    pub publishers: Vec<String>,
+}
+
+/// Second-screen extras of a store game.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Related {
+    pub dlc: Vec<StoreItem>,
+    pub demo: Option<StoreItem>,
+    pub similar: Vec<CatalogItem>,
+    pub offline: bool,
 }

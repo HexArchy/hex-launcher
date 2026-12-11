@@ -44,6 +44,8 @@ pub struct Wishlist {
     /// Free games (keys) the user has already seen.
     pub seen_free: Vec<String>,
     pub last_check_at: i64,
+    /// "Не интересует": store keys the user hid from the catalogue.
+    pub ignored: Vec<String>,
     /// The stored file could not be read: never written in this session.
     #[serde(skip)]
     pub read_only: bool,
@@ -97,6 +99,26 @@ impl Wishlist {
             return false;
         }
         self.items.push(WishEntry { key: key.into(), title: title.into(), added_at: now, history: BTreeMap::new() });
+        true
+    }
+
+    pub fn is_ignored(&self, key: &str) -> bool {
+        self.ignored.iter().any(|k| k == key)
+    }
+
+    /// "Не интересует" on / off; `false` when nothing changed. The list is capped (oldest dropped).
+    pub fn set_ignored(&mut self, key: &str, on: bool) -> bool {
+        let had = self.is_ignored(key);
+        if on && !had {
+            self.ignored.push(key.into());
+            if self.ignored.len() > 2000 {
+                self.ignored.remove(0);
+            }
+        } else if !on && had {
+            self.ignored.retain(|k| k != key);
+        } else {
+            return false;
+        }
         true
     }
 

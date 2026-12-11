@@ -8,7 +8,10 @@ import { t } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace } from '../parts/storecard.js';
 import { priceLine, moneyText, ageText } from '../parts/priceline.js';
-import { openExternal, toggleWish, setBackdrop } from '../shop.js';
+import { openExternal, toggleWish, setBackdrop, openStorePage } from '../shop.js';
+import { createDetails } from './details.js';
+import { lang } from '../i18n.js';
+import { dateText } from '../parts/priceline.js';
 
 const TYPE_KEY = { key: 'store.typeKey', gift: 'store.typeGift', official: 'store.typeOfficial' };
 const STORE_NAME = { gog: 'GOG', epic: 'Epic Games Store', ea: 'EA', ubisoft: 'Ubisoft Store', xbox: 'Xbox' };
@@ -19,10 +22,16 @@ export function mountStorePage(root) {
   const title = h('h1', { class: 'sptitle' });
   const desc = h('p', { class: 'spdesc' });
   const wish = h('button', { class: 'spwish more ringable', type: 'button', onclick: () => doWish() });
-  const left = h('div', { class: 'spleft' }, art, title, desc, wish);
+  const facts = h('div', { class: 'spfacts' });
+  const chips = h('div', { class: 'spchips' });
+  const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, wish);
   const blocks = h('div', { class: 'spblocks' });
   const right = h('div', { class: 'spright' }, blocks);
-  root.append(left, right);
+  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('sp.hint'), onclick: () => openDetails() }, ico('chevron'));
+  const det = createDetails({ onUp: () => closeDetails(), onOpenItem: (it) => { closeDetails(); openStorePage(it.key, it.title); } });
+  root.append(left, right, peek, det.el);
+  const app = document.getElementById('app');
+  let inDetails = false;
 
   let page = null, token = 0, regOpen = false;
   let rows = [];             // focusable rows of the right column: { el, activate }
@@ -153,6 +162,52 @@ export function mountStorePage(root) {
     paintFocus(false);
   }
 
+  // ---- facts (from page.info: genres, score, date, languages, Deck, controller)
+  const DECK_KEY = ['sp.deck.0', 'sp.deck.1', 'sp.deck.2', 'sp.deck.3'];
+  function paintInfo() {
+    const i = page && page.info;
+    facts.replaceChildren(); chips.replaceChildren();
+    facts.hidden = chips.hidden = !i;
+    desc.classList.toggle('short', !!i);
+    if (!i) return;
+    const line = (...bits) => { const b = bits.filter(Boolean); return b.length ? h('p', { class: 'spfact' }, b.join('  ·  ')) : null; };
+    const date = i.comingSoon ? (i.releaseAt ? t('sp.soonOn', { date: dateText(i.releaseAt) }) : t('sp.soon')) : i.releaseAt ? t('sp.released', { date: dateText(i.releaseAt) }) : null;
+    const nf = new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US');
+    const score = i.score != null ? t('sp.score', { label: i.scoreLabel || t('det.reviews'), p: i.score, n: nf.format(i.scoreCount) }) : i.comingSoon ? null : t('sp.noScore');
+    const ru = i.ru.interface || i.ru.voice || i.ru.subtitles
+      ? t('sp.ru') + ': ' + [i.ru.interface && t('sp.ruI'), i.ru.voice && t('sp.ruV'), i.ru.subtitles && t('sp.ruS')].filter(Boolean).join(', ') : t('sp.ruNone');
+    const deck = i.deck ? t('sp.deck', { s: t(DECK_KEY[i.deck]) }) : null;
+    const pad = i.controller ? t(i.controller === 'full' ? 'sp.pad.full' : 'sp.pad.partial') : null;
+    facts.append(...[line(date, score), line(ru, deck), line(pad, i.languageCount ? t('sp.langs', { n: i.languageCount }) : null)].filter(Boolean));
+    const names = [...i.genres, ...i.tags.filter((x) => !i.genres.includes(x))].slice(0, 6);
+    chips.append(...names.map((n) => chip(n)));
+  }
+
+  // ---- second screen (the shared details view: about, trailers, screenshots, reviews + add-ons, demo, similar games)
+  let relToken = 0;
+  async function openDetails() {
+    if (inDetails || !page || state.screen !== 'storepage') return;
+    inDetails = true;
+    root.classList.add('det');
+    app.dataset.details = '1';
+    rows.forEach((r) => r.el.classList.remove('is-focus'));
+    wish.classList.remove('is-focus');
+    det.setExtras(null);
+    det.open({ id: page.key });
+    const my = ++relToken, key = page.key;
+    try { const rel = await api.shopRelated(key, lang()); if (my === relToken) det.setExtras(rel); }
+    catch (e) { console.error(e); if (my === relToken) det.setExtras(null, true); }
+  }
+  function closeDetails() {
+    if (!inDetails) return;
+    inDetails = false;
+    relToken++;
+    root.classList.remove('det');
+    delete app.dataset.details;
+    det.reset();
+    paintFocus(false);
+  }
+
   function paintHeader() {
     const name = (page && page.title) || state.storePageTitle || '';
     title.textContent = name;
@@ -189,18 +244,20 @@ export function mountStorePage(root) {
     if (!key) return;
     const my = ++token;
     page = null; loadingFailed = false; regOpen = false; lastRight = 0;
-    paintHeader(); build(0);
+    closeDetails();
+    paintHeader(); paintInfo(); build(0);
     let p = null;
-    try { p = await api.shopPage(key, state.storePageTitle); } catch (e) { console.error(e); }
+    try { p = await api.shopPage(key, state.storePageTitle, lang()); } catch (e) { console.error(e); }
     if (my !== token) return;
     page = p; loadingFailed = !p;
-    paintHeader();
+    paintHeader(); paintInfo();
     build(0);
     if (p) setBackdrop({ key: p.key, hero: p.hero || p.image, image: p.image });
     if (state.screen === 'storepage') enter([...blocks.children].slice(0, 6), 0);
   }
 
   subscribe((keys) => {
+    if (keys.has('screen') && state.screen !== 'storepage') closeDetails();
     if (keys.has('storePageKey') || (keys.has('screen') && state.screen === 'storepage')) {
       if (state.screen === 'storepage' && (keys.has('storePageKey') || !page || page.key !== state.storePageKey)) load();
     }
@@ -208,11 +265,22 @@ export function mountStorePage(root) {
 
   return {
     open: load,
-    atTop: () => right.scrollTop <= 2,
+    inDetails: () => inDetails,
+    atBottom: () => right.scrollTop + right.clientHeight >= right.scrollHeight - 4,
+    atTop: () => !inDetails && right.scrollTop <= 2,
+    wheel(dir) { if (inDetails) return det.command(dir > 0 ? 'down' : 'up'); if (dir > 0 && right.scrollTop + right.clientHeight >= right.scrollHeight - 4) openDetails(); return true; },
     command(cmd) {
+      if (inDetails) {
+        if (cmd === 'back') { if (!det.command('back')) closeDetails(); return true; }
+        return det.command(cmd) || true;
+      }
       switch (cmd) {
         case 'up': if (f > 0) focusRow(f - 1); return true;
-        case 'down': if (f === -1) focusRow(lastRight); else focusRow(f + 1); return true;
+        case 'down':
+          if (f === -1) { if (rows.length) focusRow(lastRight); else openDetails(); }
+          else if (f >= rows.length - 1) openDetails();      // past the last row: the second screen
+          else focusRow(f + 1);
+          return true;
         case 'left': if (!wish.hidden) focusRow(-1); return true;
         case 'right': if (f === -1 && rows.length) focusRow(Math.min(lastRight, rows.length - 1)); return true;
         case 'first': focusRow(rows.length ? 0 : -1); return true;

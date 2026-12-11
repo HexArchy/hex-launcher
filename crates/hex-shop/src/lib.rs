@@ -2,6 +2,7 @@
 //! a local wishlist with price history. Blocking code with a disk cache; every failure degrades to "no data".
 
 pub mod cache;
+pub mod catalog_service;
 pub mod money;
 pub mod net;
 pub mod offers;

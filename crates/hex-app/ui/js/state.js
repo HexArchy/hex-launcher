@@ -23,6 +23,7 @@ export const state = {
   storePageTitle: null,// title hint for that page while it loads
   storeFrom: 'store',  // screen Esc on the store page returns to
   store: null,         // StoreHome from shop_home
+  catVer: 0,           // bumped whenever the catalogue state (js/catalog.js) changes
   storeBadge: false,   // dot on the Store tab: a wishlist game got cheaper / a new free game
   shopSettings: null,  // ShopSettings (region, ...)
   backdrop: null,      // art of the focused store item: { id, hero, cover } (see shop.js)

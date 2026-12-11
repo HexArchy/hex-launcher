@@ -5,6 +5,8 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { t, lang, locale } from '../i18n.js';
 import { toast } from '../parts/toast.js';
+import { storeArt } from '../parts/storecard.js';
+import { priceLine } from '../parts/priceline.js';
 
 export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
@@ -19,11 +21,13 @@ function once(kind, id, fn) {
 
 let muted = false;   // the trailer player remembers the choice
 
-export function createDetails({ onUp }) {
+export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['about', 'trailers', 'shots', 'reviews'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['about', 'trailers', 'shots', 'reviews', 'dlc', 'demo', 'similar'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
-  const content = h('div', { class: 'pcontent' }, note, ...secs.map((s) => s.el));
+  const extraNote = h('div', { class: 'pnote small' });
+  extraNote.hidden = true;
+  const content = h('div', { class: 'pcontent' }, note, ...secs.map((s) => s.el), extraNote);
   const scroller = h('div', { class: 'pscroll' }, content);
   const viewer = createViewer();
   const el = h('div', { class: 'pdet' }, scroller, viewer.el);
@@ -139,6 +143,30 @@ export function createDetails({ onUp }) {
     s.el.append(...parts);
   }
 
+
+  // Store games only: add-ons, the demo and similar games (StoreItem lists from shop_related), shown as tiles after the reviews.
+  const EXTRA_TITLE = { dlc: 'rel.dlc', demo: 'rel.demo', similar: 'rel.similar' };
+  function fillExtra(key, items) {
+    const s = by[key];
+    s.el.textContent = '';
+    s.btns = [];
+    if (!items || !items.length) return;
+    const row = h('div', { class: 'prow' });
+    for (const it of items) {
+      const owned = it.ownership && it.ownership.owned;
+      const b = card('pstore', storeArt(it.image || it.hero, it.title, { owned }), h('span', { class: 'pstitle' }, it.title),
+        h('span', { class: 'psprice' }, owned ? t('store.owned') : priceLine(it.price, { free: it.free })));
+      row.append(register(s, b, () => onOpenItem && onOpenItem(it)));
+    }
+    s.el.append(heading(t(EXTRA_TITLE[key])), row);
+  }
+  /** `rel` = { dlc, demo, similar, offline } or null while loading; `failed` when the call itself failed. */
+  function setExtras(rel, failed = false) {
+    for (const k of ['dlc', 'demo', 'similar']) fillExtra(k, rel ? rel[k] : []);
+    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !['dlc', 'demo', 'similar'].some((k) => rel[k] && rel[k].length) ? t('rel.none') : '';
+    extraNote.hidden = !extraNote.textContent;
+    refocus();
+  }
   const setNote = (txt) => { note.textContent = txt || ''; note.hidden = !txt; };
 
   // after rows were (re)built: keep the focus where it was, or take the first row
@@ -150,7 +178,7 @@ export function createDetails({ onUp }) {
 
   async function load(game) {
     const my = ++token;
-    secs.forEach((s) => { s.el.textContent = ''; s.btns = []; });
+    secs.forEach((s) => { if (!['dlc', 'demo', 'similar'].includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
     pos = null;
     setNote(t('det.loading'));
     let d;
@@ -197,7 +225,7 @@ export function createDetails({ onUp }) {
       default: return false;
     }
   }
-  return { el, open, reset, command, get active() { return active; } };
+  return { el, open, reset, command, setExtras, get active() { return active; } };
 }
 
 // -------------------------------------------------------------------- full-size viewer (trailer player / screenshot)

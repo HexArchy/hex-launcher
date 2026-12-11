@@ -2,6 +2,7 @@
 import { api } from './ipc.js';
 import { state, set } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu } from './parts/menu.js';
+import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { toggleFullscreen } from './parts/topbar.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
@@ -44,7 +45,9 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   }
 
   function dispatch(cmd) {
+    if (isSheetOpen()) return sheetCommand(cmd);        // the catalogue filters sheet sits above everything
     if (isMenuOpen()) return menuCommand(cmd);
+    if (cmd === 'filters') { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
@@ -76,7 +79,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
 
   const KEYS = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'first', End: 'last',
-    PageUp: 'pageLeft', PageDown: 'pageRight', Enter: 'accept', Escape: 'back', ContextMenu: 'menu',
+    PageUp: 'pageLeft', PageDown: 'pageRight', Enter: 'accept', Escape: 'back', ContextMenu: 'menu', F2: 'filters',
   };
 
   window.addEventListener('keydown', (e) => {
@@ -98,7 +101,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
       if (dispatch(cmd)) e.preventDefault();
       return;
     }
-    if (e.key.length === 1 && e.key !== ' ' && !isMenuOpen() && !state.overlay) {   // typing anywhere = search
+    if (e.key.length === 1 && e.key !== ' ' && !isMenuOpen() && !isSheetOpen() && !state.overlay) {   // typing anywhere = search
       e.preventDefault();
       v.search.open(e.key);
     }
@@ -116,7 +119,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   // wheel: Home row (upper part) moves focus by one tile; lower part of Home: down opens the game page; the page: down opens the details, up goes back
   let wheelAcc = 0, wheelAt = 0;
   window.addEventListener('wheel', (e) => {
-    if (isMenuOpen()) { return; }
+    if (isMenuOpen() || isSheetOpen()) { return; }
     if (state.overlay) return;
     const now = performance.now();
     if (now - wheelAt > 250) wheelAcc = 0;
@@ -134,6 +137,8 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
       v.page.wheel(dir);
     } else if (state.screen === 'storepage') {
       if (dir < 0 && v.storepage.atTop()) set({ screen: state.storeFrom || 'store' });
+      else if (dir > 0 && v.storepage.atBottom()) v.storepage.wheel(1);
+      else if (v.storepage.inDetails()) v.storepage.wheel(dir);
     }
   }, { passive: true });
   window.addEventListener('blur', closeMenu);
@@ -145,7 +150,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
 function mountGamepad(dispatch, root) {
   let raf = 0;
   const held = {};
-  const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 4: 'prevTab', 5: 'nextTab', 9: 'settings' };
+  const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 9: 'settings' };
 
   function poll(t) {
     const pads = (navigator.getGamepads && navigator.getGamepads()) || [];

@@ -62,11 +62,11 @@ pub fn hero_image(appid: u32) -> String {
     format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appid}/library_hero.jpg")
 }
 
-fn num(v: &Value) -> Option<i64> {
+pub fn num(v: &Value) -> Option<i64> {
     v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
 }
 
-fn raw_from(v: &Value, fin_key: &str) -> Option<Raw> {
+pub fn raw_from(v: &Value, fin_key: &str) -> Option<Raw> {
     let currency = v.get("currency")?.as_str()?.to_ascii_uppercase();
     let fin = num(v.get(fin_key)?)?;
     let initial = v.get("initial").or_else(|| v.get("original_price")).and_then(num).unwrap_or(fin);

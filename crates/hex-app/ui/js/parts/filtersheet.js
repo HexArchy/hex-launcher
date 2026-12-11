@@ -1,0 +1,228 @@
+// The one "Фильтры" sheet of the catalogue: a panel that slides in from the right. Rows are choices (left / right or accept cycle them),
+// toggles, the tag picker (a second view of the same sheet) and the Reset / Show buttons. Back applies and closes: it never traps.
+import { h, ico } from '../dom.js';
+import { t } from '../i18n.js';
+import { moneyText } from './priceline.js';
+import { defaultQuery, DISCOUNTS, RATINGS } from '../catalog.js';
+
+let el = null, open = false;
+let draft = null, meta = null, onApply = null, start = null;
+let view = 'main';           // main | tags
+let rows = [], f = 0;        // main view rows, focused row
+let tagCells = [], tf = 0;   // tag picker cells, focused cell
+const COLS = 3;
+
+export const isSheetOpen = () => open;
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const cycle = (list, cur, d) => list[(Math.max(0, list.findIndex((x) => same(x, cur))) + d + list.length) % list.length];
+
+const RELEASES = [['released', 'sheet.relReleased'], ['soon', 'sheet.relSoon'], ['any', 'sheet.relAny']];
+const releaseOf = (q) => (q.comingSoon ? 'soon' : q.releasedOnly ? 'released' : 'any');
+const RU = [['any', 'sheet.ruAny'], ['interface', 'sheet.ruInterface'], ['voice', 'sheet.ruVoice'], ['subtitles', 'sheet.ruSubs']];
+const DECK = [['any', 'sheet.deckAny'], ['playable', 'sheet.deckPlayable'], ['verified', 'sheet.deckVerified']];
+
+function buildRows() {
+  const cur = (meta && meta.currency) || 'RUB';
+  const prices = [null, ...((meta && meta.priceSteps) || [300, 500, 1000, 2000, 3500]).map((n) => n * 100)];
+  const tagName = (id) => { const x = meta && (meta.tags.find((y) => y.id === id) || meta.genres.find((y) => y.id === id)); return x ? x.name : '#' + id; };
+  const choice = (id, label, list, get, set, text) => ({ id, label, kind: 'choice',
+    value: () => text(get()), step: (d) => set(cycle(list, get(), d)) });
+  const toggle = (id, label, key) => ({ id, label, kind: 'toggle', value: () => t(draft[key] ? 'sheet.on' : 'sheet.off'), on: () => draft[key], flip: () => { draft[key] = !draft[key]; } });
+  return [
+    { id: 'tags', label: t('sheet.tags'), kind: 'tags', value: () => (!draft.tags.length ? t('sheet.tagsAny') : draft.tags.length <= 2 ? draft.tags.map(tagName).join(', ') : t('sheet.tagsN', { n: draft.tags.length })) },
+    choice('release', t('sheet.release'), RELEASES.map((r) => r[0]), () => releaseOf(draft),
+      (v) => { draft.comingSoon = v === 'soon'; draft.releasedOnly = v === 'released'; }, (v) => t(RELEASES.find((r) => r[0] === v)[1])),
+    choice('price', t('sheet.price'), prices, () => draft.maxPrice, (v) => { draft.maxPrice = v; },
+      (v) => (v == null ? t('sheet.priceAny') : t('sheet.priceTo', { price: moneyText({ minor: v, currency: cur }) }))),
+    choice('disc', t('sheet.discount'), DISCOUNTS, () => draft.minDiscount, (v) => { draft.minDiscount = v; }, (v) => (v ? t('sheet.discFrom', { n: v }) : t('sheet.discAny'))),
+    choice('rating', t('sheet.rating'), RATINGS, () => draft.minRating, (v) => { draft.minRating = v; }, (v) => (v ? t('sheet.ratingFrom', { n: v }) : t('sheet.ratingAny'))),
+    choice('ru', t('sheet.ru'), RU.map((r) => r[0]), () => draft.ru, (v) => { draft.ru = v; }, (v) => t(RU.find((r) => r[0] === v)[1])),
+    choice('deck', t('sheet.deck'), DECK.map((r) => r[0]), () => draft.deck, (v) => { draft.deck = v; }, (v) => t(DECK.find((r) => r[0] === v)[1])),
+    toggle('free', t('sheet.free'), 'freeToPlay'),
+    toggle('pad', t('sheet.pad'), 'controller'),
+    toggle('owned', t('sheet.hideOwned'), 'hideOwned'),
+    toggle('ign', t('sheet.hideIgnored'), 'hideIgnored'),
+    { id: 'buttons', kind: 'buttons', sel: 1 },
+  ];
+}
+
+function ensureEl() {
+  if (el) return el;
+  el = h('div', { class: 'fsheet', id: 'fsheet', hidden: true, role: 'dialog', 'aria-label': t('sheet.title') });
+  el.addEventListener('pointerdown', (e) => { if (e.target === el) close(true); });
+  document.getElementById('app').append(el);
+  return el;
+}
+
+// ---- main view
+
+function drawMain() {
+  view = 'main';
+  rows = buildRows();
+  const list = h('div', { class: 'fs-rows' });
+  rows.forEach((r, i) => {
+    let node;
+    if (r.kind === 'buttons') {
+      const reset = h('button', { class: 'fs-btn', type: 'button', tabindex: '-1', onclick: () => { r.sel = 0; f = i; doReset(); } }, t('sheet.reset'));
+      const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true) }, t('sheet.show'));
+      node = h('div', { class: 'fs-row buttons' }, reset, show);
+      r.btns = [reset, show];
+    } else {
+      const val = h('span', { class: 'fs-val' });
+      const prev = h('span', { class: 'fs-arrow', onclick: (e) => { e.stopPropagation(); f = i; r.step(-1); refresh(); } }, ico('chevron'));
+      const next = h('span', { class: 'fs-arrow right', onclick: (e) => { e.stopPropagation(); f = i; r.step(1); refresh(); } }, ico('chevron'));
+      node = h('button', { class: 'fs-row ' + r.kind, type: 'button', tabindex: '-1', dataset: { id: r.id }, onclick: () => { f = i; activate(); } },
+        h('span', { class: 'fs-label' }, r.label),
+        h('span', { class: 'fs-right' }, r.kind === 'choice' ? prev : null, val, r.kind === 'choice' ? next : null, r.kind === 'tags' ? ico('chevron', 'go') : null));
+      r.val = val;
+      if (r.kind === 'toggle') r.node = node;
+    }
+    node.addEventListener('pointerenter', () => { if (f !== i) { f = i; paintMain(); } });
+    r.node = node;
+    list.append(node);
+  });
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.title')), list, h('p', { class: 'fs-hint' }, t('sheet.hint'))));
+  refresh();
+}
+
+function refresh() {
+  rows.forEach((r) => {
+    if (r.val) r.val.textContent = r.value();
+    if (r.kind === 'toggle') r.node.classList.toggle('is-on', !!r.on());
+  });
+  paintMain();
+}
+
+function paintMain() {
+  rows.forEach((r, i) => {
+    r.node.classList.toggle('focus', i === f);
+    if (r.kind === 'buttons') r.btns.forEach((b, j) => b.classList.toggle('sel', i === f && j === r.sel));
+  });
+  const r = rows[f];
+  r && r.node.scrollIntoView({ block: 'nearest' });
+}
+
+function activate() {
+  const r = rows[f];
+  if (!r) return;
+  if (r.kind === 'choice') { r.step(1); refresh(); }
+  else if (r.kind === 'toggle') { r.flip(); refresh(); }
+  else if (r.kind === 'tags') drawTags();
+  else if (r.kind === 'buttons') { if (r.sel === 0) doReset(); else close(true); }
+}
+
+function doReset() {
+  const keep = { sort: draft.sort, lang: draft.lang };
+  Object.assign(draft, defaultQuery(), keep);
+  refresh();
+}
+
+// ---- tag picker (second view): genres first, then every tag
+
+function drawTags() {
+  view = 'tags';
+  const genres = (meta && meta.genres) || [];
+  const gid = new Set(genres.map((g) => g.id));
+  const all = [...genres, ...((meta && meta.tags) || []).filter((x) => !gid.has(x.id))];
+  const grid = h('div', { class: 'fs-tags' });
+  tagCells = all.map((tg) => {
+    const b = h('button', { class: 'fs-tag', type: 'button', tabindex: '-1', dataset: { id: tg.id } }, tg.name);
+    b.classList.toggle('is-on', draft.tags.includes(tg.id));
+    b.addEventListener('click', () => { tf = tagCells.findIndex((c) => c.b === b); toggleTag(); });
+    b.addEventListener('pointerenter', () => { const n = tagCells.findIndex((c) => c.b === b); if (n !== tf) { tf = n; paintTags(); } });
+    grid.append(b);
+    return { b, id: tg.id };
+  });
+  const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => { drawMain(); } }, t('sheet.back'));
+  const empty = !all.length ? h('p', { class: 'fs-hint' }, t('sheet.metaFail')) : null;
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.tags')), h('p', { class: 'fs-hint top' }, t('sheet.tagsHint')), empty, grid, done));
+  tagCells.push({ b: done, id: null });
+  tf = Math.max(0, tagCells.findIndex((c) => c.id != null && draft.tags.includes(c.id)));
+  paintTags();
+}
+
+function toggleTag() {
+  const c = tagCells[tf];
+  if (!c) return;
+  if (c.id == null) { drawMain(); return; }
+  draft.tags = draft.tags.includes(c.id) ? draft.tags.filter((x) => x !== c.id) : [...draft.tags, c.id];
+  c.b.classList.toggle('is-on', draft.tags.includes(c.id));
+}
+
+function paintTags() {
+  tagCells.forEach((c, i) => c.b.classList.toggle('focus', i === tf));
+  const c = tagCells[tf];
+  c && c.b.scrollIntoView({ block: 'nearest' });
+}
+
+// ---- open / close / input
+
+/** `query` is copied; `onapply(query)` runs on close when something changed. */
+export function openFilters(query, metaData, apply) {
+  draft = JSON.parse(JSON.stringify(query));
+  start = JSON.parse(JSON.stringify(query));
+  meta = metaData; onApply = apply; f = 0;
+  ensureEl();
+  drawMain();
+  el.hidden = false;
+  open = true;
+  requestAnimationFrame(() => el.classList.add('shown'));
+}
+
+/** Give the sheet new metadata that arrived after it opened (genres load late). */
+export function updateFiltersMeta(metaData) {
+  if (!open) return;
+  meta = metaData;
+  if (view === 'main') { const keep = f; drawMain(); f = keep; paintMain(); }
+}
+
+export function closeFilters() { close(false); }
+
+function close(applyIt) {
+  if (!open) return;
+  open = false;
+  el.classList.remove('shown');
+  const changed = !same(draft, start);
+  const cb = onApply, q = draft;
+  setTimeout(() => { if (!open) el.hidden = true; }, 220);
+  if (applyIt !== false && changed && cb) cb(q);
+}
+
+export function sheetCommand(cmd) {
+  if (view === 'tags') {
+    const n = tagCells.length;
+    switch (cmd) {
+      case 'left': tf = Math.max(0, tf - 1); break;
+      case 'right': tf = Math.min(n - 1, tf + 1); break;
+      case 'up': tf = tf === n - 1 ? Math.max(0, n - 2) : Math.max(0, tf - COLS); break;
+      case 'down': tf = tf + COLS >= n - 1 ? n - 1 : tf + COLS; break;
+      case 'pageLeft': tf = Math.max(0, tf - COLS * 5); break;
+      case 'pageRight': tf = Math.min(n - 1, tf + COLS * 5); break;
+      case 'first': tf = 0; break;
+      case 'last': tf = n - 1; break;
+      case 'accept': toggleTag(); return true;
+      case 'back': case 'filters': drawMain(); return true;
+      default: return true;
+    }
+    paintTags();
+    return true;
+  }
+  const r = rows[f];
+  switch (cmd) {
+    case 'up': f = Math.max(0, f - 1); paintMain(); break;
+    case 'down': f = Math.min(rows.length - 1, f + 1); paintMain(); break;
+    case 'first': f = 0; paintMain(); break;
+    case 'last': f = rows.length - 1; paintMain(); break;
+    case 'left': case 'right':
+      if (r.kind === 'choice') { r.step(cmd === 'left' ? -1 : 1); refresh(); }
+      else if (r.kind === 'buttons') { r.sel = cmd === 'left' ? 0 : 1; paintMain(); }
+      else if (r.kind === 'toggle') { r.flip(); refresh(); }
+      else if (r.kind === 'tags' && cmd === 'right') drawTags();
+      break;
+    case 'accept': activate(); break;
+    case 'back': case 'filters': close(true); break;
+    default: break;
+  }
+  return true;
+}

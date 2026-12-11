@@ -1,5 +1,7 @@
-// Design-time only (mock backend): #home/<index>, #page/<index>, #library/<segment>, #store/<wishlist|free|deals>, #storepage/<steam:appid>, #search/<text>, #settings.
+// Design-time only (mock backend): #home/<index>, #page/<index>, #library/<segment>, #store/<wishlist|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings.
 import { state, set, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
+import { cat, openGrid, loadFront } from './catalog.js';
+import { openFilters } from './parts/filtersheet.js';
 
 export function applyHash() {
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
@@ -12,7 +14,9 @@ export function applyHash() {
     set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB });
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
   } else if (view === 'store') {
-    set({ storeTab: ['wishlist', 'free', 'deals'].includes(a) ? a : 'wishlist', screen: 'store' });
+    set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
+    if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid({ tags: [19] }); else loadFront(); }
+    if (a === 'catalog' && b === 'sheet') setTimeout(() => openFilters(JSON.parse(JSON.stringify(cat.query)), cat.meta, () => {}), 900);
   } else if (view === 'storepage') {
     set({ storePageKey: a || 'steam:1245620', storePageTitle: null, storeFrom: 'store', screen: 'storepage' });
   } else if (view === 'library') {
