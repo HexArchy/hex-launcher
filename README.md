@@ -7,8 +7,8 @@
 **Все ваши игры на одном экране, как на консоли.**
 Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft
 
-[![Скачать](https://img.shields.io/github/v/release/HexArchy/hex-launcher?label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C&style=for-the-badge&color=ffffff&labelColor=111418)](https://github.com/HexArchy/hex-launcher/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/HexArchy/hex-launcher/total?style=for-the-badge&color=2a2f3a&labelColor=111418)](https://github.com/HexArchy/hex-launcher/releases)
+[![Скачать для Windows](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-%D0%B4%D0%BB%D1%8F%20Windows-ffffff?style=for-the-badge&logo=windows&logoColor=111418&labelColor=e8e8e8&color=ffffff)](https://github.com/HexArchy/hex-launcher/releases/latest)
+[![Release](https://img.shields.io/github/v/release/HexArchy/hex-launcher?style=for-the-badge&color=2a2f3a&labelColor=111418&cacheSeconds=600)](https://github.com/HexArchy/hex-launcher/releases)
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0a5bd9?style=for-the-badge&labelColor=111418)
 ![Rust + Tauri](https://img.shields.io/badge/Rust%20%2B%20Tauri%202-e8343a?style=for-the-badge&labelColor=111418)
 
