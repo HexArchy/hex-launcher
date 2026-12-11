@@ -105,13 +105,17 @@ export function focusPos(profile, frac, dflt = 50, lo = 0, hi = 100) {
 }
 
 // ---------------------------------------------------------------- hero choice
-/** Pick the art that needs the least enlargement for this window (device px). Key art beats screenshots while <= 1.8x. */
+/** Pick the art that needs the least enlargement for this window (device px). Key art beats screenshots while <= 2.5x. */
 export function pickHero(game, vw = innerWidth * devicePixelRatio, vh = innerHeight * devicePixelRatio) {
   const list = (game.heroes && game.heroes.length ? game.heroes : (game.hero ? [{ path: game.hero, width: 0, height: 0, kind: 'hero' }] : []));
   if (!list.length) return null;
   const up = (c) => (c.width && c.height ? Math.max(vw / c.width, vh / c.height) : 1);
-  const scored = list.map((c, i) => ({ c, i, up: up(c), shot: c.kind === 'screenshot' }));
-  const good = scored.filter((s) => !s.shot && s.up <= 1.8);
+  let scored = list.map((c, i) => ({ c, i, up: up(c), shot: c.kind === 'screenshot', made: c.kind === 'upscaled' || c.kind === 'lanczos' }));
+  // an upscaled copy (AI or Lanczos) looks smeared, painterly on photo-like art: the original wins while it needs
+  // at most 2.5x (a 1920x620 Steam hero on a 1440p screen); the copy is only for art stretched further
+  const orig = scored.filter((s) => !s.shot && !s.made);
+  if (orig.length && Math.min(...orig.map((s) => s.up)) <= 2.5) scored = scored.filter((s) => !s.made);
+  const good = scored.filter((s) => !s.shot && s.up <= 2.5);
   const pool = good.length ? good : scored;
   // below 1.3x the difference is not visible: then the original order (quality ranking of the backend) decides
   pool.sort((a, b) => (Math.max(1.3, a.up) - Math.max(1.3, b.up)) || (a.i - b.i));
@@ -174,8 +178,9 @@ export function fillFace(face, game, { lazy = true } = {}) {
     const ar = img.naturalWidth / img.naturalHeight;
     const box = face.getBoundingClientRect();
     const boxAr = box.height > 0 ? box.width / box.height : 1;
-    if (boxAr > ar * 1.15) {
-      // a portrait cover in a wider tile (home row: square): show all of it, its own blurred copy fills the sides
+    if (boxAr > ar * 1.15 || ar > boxAr * 1.6) {
+      // a cover whose shape is far from its tile (portrait cover in a square home tile, or a wide Steam header in a
+      // portrait library tile): show all of it, its own blurred copy fills the rest
       face.classList.add('fit');
       const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
       bg.src = src;

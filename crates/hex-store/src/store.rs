@@ -12,6 +12,26 @@ use std::sync::{Arc, Mutex};
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
 
+/// Whether `cover` is Steam's generated stand-in (its `header` pasted on a smeared canvas). Only Steam games are
+/// checked (the caller passes the header of the game's Steam `librarycache` folder); each file is decoded once per
+/// run (keyed by path, size and modification time).
+fn is_steam_stand_in(cover: &Path, header: &Path) -> bool {
+    use std::sync::OnceLock;
+    type Key = (PathBuf, PathBuf, u64, Option<std::time::SystemTime>);
+    static SEEN: OnceLock<Mutex<HashMap<Key, bool>>> = OnceLock::new();
+    let Ok(meta) = std::fs::metadata(cover) else { return false };
+    let key = (cover.to_path_buf(), header.to_path_buf(), meta.len(), meta.modified().ok());
+    let seen = SEEN.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(&v) = seen.lock().ok().as_ref().and_then(|m| m.get(&key)) {
+        return v;
+    }
+    let v = crate::images::is_steam_placeholder_cover_with(cover, Some(header));
+    if let Ok(mut m) = seen.lock() {
+        m.insert(key, v);
+    }
+    v
+}
+
 pub fn now_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -172,8 +192,22 @@ impl Store {
 
     fn effective_base(&self, id: &str) -> Option<ScannedGame> {
         // layers, strongest first: live scan, account (owned), Playnite import; each fills what the stronger one lacks
-        let mut layers = [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten();
+        let all: Vec<&ScannedGame> = [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten().collect();
+        let mut layers = all.iter().copied();
         let mut g = layers.next()?.clone();
+        // Steam's generated stand-in cover (its header pasted on a smeared canvas, also copied as is into other
+        // layers) gives way to real art from any layer; when every cover is one, the header itself is the cover.
+        let header = all
+            .iter()
+            .filter_map(|l| l.cover.as_deref())
+            .find(|c| c.to_string_lossy().to_ascii_lowercase().contains("librarycache"))
+            .and_then(crate::images::steam_header_beside);
+        if let Some(h) = header.as_deref() {
+            let covers: Vec<&PathBuf> = all.iter().filter_map(|l| l.cover.as_ref()).collect();
+            if covers.first().is_some_and(|c| is_steam_stand_in(c, h)) {
+                g.cover = Some(covers.iter().find(|c| !is_steam_stand_in(c, h)).map(|c| (*c).clone()).unwrap_or_else(|| h.to_path_buf()));
+            }
+        }
         for i in layers {
             g.cover = g.cover.or_else(|| i.cover.clone());
             g.hero = g.hero.or_else(|| i.hero.clone());

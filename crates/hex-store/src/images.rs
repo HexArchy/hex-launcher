@@ -118,3 +118,131 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 }
+
+/// Steam's own stand-in for a game without portrait art is its wide header pasted into a 600x900 canvas, with
+/// the rows above and below smeared. Real cover art never contains the header picture as it is, so: scale the
+/// header to the cover's width and look for it in the cover. Returns the smallest mean difference (0..255).
+pub fn header_match(cover: &image::DynamicImage, header: &image::DynamicImage) -> f32 {
+    const W: u32 = 60;
+    let ch = ((W as u64 * cover.height() as u64) / cover.width().max(1) as u64).max(1) as u32;
+    let hh = ((W as u64 * header.height() as u64) / header.width().max(1) as u64).max(1) as u32;
+    if hh >= ch {
+        return 255.0;
+    }
+    let c = cover.resize_exact(W, ch, FilterType::Triangle).to_rgb8();
+    let h = header.resize_exact(W, hh, FilterType::Triangle).to_rgb8();
+    let mut best = 255f32;
+    for off in 0..=(ch - hh) {
+        let mut sum = 0u64;
+        for y in 0..hh {
+            for x in 0..W {
+                let (a, b) = (c.get_pixel(x, y + off).0, h.get_pixel(x, y).0);
+                sum += (0..3).map(|i| (a[i] as i32 - b[i] as i32).unsigned_abs() as u64).sum::<u64>();
+            }
+        }
+        best = best.min(sum as f32 / (W * hh * 3) as f32);
+    }
+    best
+}
+
+/// The `header.jpg` next to a Steam library cover (same folder, or one of its hash-named sub folders).
+pub fn steam_header_beside(cover: &Path) -> Option<PathBuf> {
+    // header.jpg, or a localised header_<language>.jpg, flat in the app folder or in one of its hash-named sub folders
+    let is_header = |p: &Path| p.is_file() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| { let n = n.to_ascii_lowercase(); n == "header.jpg" || (n.starts_with("header_") && n.ends_with(".jpg")) });
+    let dir = cover.parent()?;
+    let mut dirs = vec![dir.to_path_buf()];
+    if let Some(app) = dir.parent().filter(|a| a.file_name().is_some_and(|n| n.to_string_lossy().chars().all(|c| c.is_ascii_digit()))) {
+        dirs.push(app.to_path_buf());
+    }
+    for d in dirs {
+        let Ok(rd) = fs::read_dir(&d) else { continue };
+        let mut found: Vec<PathBuf> = Vec::new();
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if let Ok(sub) = fs::read_dir(&p) { found.extend(sub.flatten().map(|s| s.path()).filter(|s| is_header(s))); }
+            } else if is_header(&p) {
+                found.push(p);
+            }
+        }
+        found.sort();
+        if let Some(h) = found.into_iter().next() { return Some(h); }
+    }
+    None
+}
+
+fn decode(path: &Path) -> Option<image::DynamicImage> {
+    ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()
+}
+
+/// Header match score of a cover against a Steam header picture (see [`header_match`]); None when either does not decode or the cover is not portrait.
+pub fn placeholder_score_with(cover: &Path, header: &Path) -> Option<f32> {
+    let (c, h) = (decode(cover)?, decode(header)?);
+    (c.height() > c.width()).then(|| header_match(&c, &h))
+}
+
+/// [`placeholder_score_with`] against the header next to a Steam library cover.
+pub fn placeholder_score(cover: &Path) -> Option<f32> {
+    placeholder_score_with(cover, &steam_header_beside(cover)?)
+}
+
+/// True when `cover` is Steam's generated stand-in (its header pasted onto a smeared canvas): checked against
+/// `header` when given, else against the header next to the cover.
+pub fn is_steam_placeholder_cover_with(cover: &Path, header: Option<&Path>) -> bool {
+    match header {
+        Some(h) => placeholder_score_with(cover, h),
+        None => placeholder_score(cover),
+    }
+    .is_some_and(|s| s < PLACEHOLDER_MAX_SCORE)
+}
+
+pub fn is_steam_placeholder_cover(cover: &Path) -> bool {
+    is_steam_placeholder_cover_with(cover, None)
+}
+
+const PLACEHOLDER_MAX_SCORE: f32 = 15.0;
+
+#[cfg(test)]
+mod placeholder_tests {
+    use super::*;
+    use image::{DynamicImage, Rgb, RgbImage};
+
+    fn header() -> RgbImage {
+        RgbImage::from_fn(460, 215, |x, y| Rgb([(x * 255 / 460) as u8, (y * 255 / 215) as u8, ((x ^ y) & 0xff) as u8]))
+    }
+
+    #[test]
+    fn steam_stand_in_is_found_and_real_art_is_not() {
+        let hd = header();
+        // Steam's stand-in: the header scaled to 600 wide in the middle, its edge rows smeared above and below
+        let scaled = image::imageops::resize(&hd, 600, 280, FilterType::Triangle);
+        let mut stand_in = RgbImage::new(600, 900);
+        for y in 0..900u32 {
+            for x in 0..600u32 {
+                let sy = y.saturating_sub(300).min(279);
+                stand_in.put_pixel(x, y, *scaled.get_pixel(x, sy));
+            }
+        }
+        let real = RgbImage::from_fn(600, 900, |x, y| Rgb([((x * y) % 251) as u8, (y / 4) as u8, (x / 3) as u8]));
+        let h = DynamicImage::ImageRgb8(hd);
+        assert!(header_match(&DynamicImage::ImageRgb8(stand_in), &h) < PLACEHOLDER_MAX_SCORE);
+        assert!(header_match(&DynamicImage::ImageRgb8(real), &h) > PLACEHOLDER_MAX_SCORE);
+    }
+
+    #[test]
+    fn header_is_found_beside_flat_and_nested_covers() {
+        let d = std::env::temp_dir().join(format!("hex-ph-{}", std::process::id()));
+        let flat = d.join("111");
+        fs::create_dir_all(&flat).unwrap();
+        fs::write(flat.join("library_600x900.jpg"), b"x").unwrap();
+        fs::write(flat.join("header_russian.jpg"), b"x").unwrap();
+        assert_eq!(steam_header_beside(&flat.join("library_600x900.jpg")), Some(flat.join("header_russian.jpg")));
+        let nested = d.join("222");
+        fs::create_dir_all(nested.join("aa")).unwrap();
+        fs::create_dir_all(nested.join("bb")).unwrap();
+        fs::write(nested.join("aa").join("library_600x900.jpg"), b"x").unwrap();
+        fs::write(nested.join("bb").join("header.jpg"), b"x").unwrap();
+        assert_eq!(steam_header_beside(&nested.join("aa").join("library_600x900.jpg")), Some(nested.join("bb").join("header.jpg")));
+        let _ = fs::remove_dir_all(&d);
+    }
+}
