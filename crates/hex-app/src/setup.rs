@@ -41,6 +41,31 @@ pub fn fatal_error(detail: &str, data_dir: &Path) {
     eprintln!("{title}: {body}");
 }
 
+/// Microsoft's page with the WebView2 Runtime installer (Evergreen bootstrapper).
+pub const WEBVIEW2_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
+
+/// WebView2 refused every profile folder: explain and offer Microsoft's WebView2 page.
+pub fn webview_error(detail: &str) {
+    let ru = system_language() == "ru";
+    let log = crate::diag::log_dir().join("startup.log");
+    let body = if ru {
+        format!("Hex Launcher не смог открыть окно: компонент Windows «Microsoft Edge WebView2» не запустился.\n\n{detail}\n\nЧто помогает:\n1. Перезагрузить ПК (часто WebView2 как раз обновлялся).\n2. Переустановить WebView2 Runtime с сайта Microsoft (кнопка «Да»).\n3. Не запускать Hex Launcher от имени администратора.\n4. Если стоит антивирус, разрешить msedgewebview2.exe.\n\nЖурнал: {}\n\nОткрыть страницу WebView2 у Microsoft?", log.display())
+    } else {
+        format!("Hex Launcher could not open its window: the Windows component \"Microsoft Edge WebView2\" did not start.\n\n{detail}\n\nWhat helps:\n1. Restart the PC (WebView2 is often in the middle of an update).\n2. Reinstall the WebView2 Runtime from Microsoft (button \"Yes\").\n3. Do not run Hex Launcher as administrator.\n4. If an antivirus is installed, allow msedgewebview2.exe.\n\nLog: {}\n\nOpen Microsoft's WebView2 page?", log.display())
+    };
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_SETFOREGROUND, MB_YESNO};
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let r = unsafe { MessageBoxW(std::ptr::null_mut(), wide(&body).as_ptr(), wide("Hex Launcher").as_ptr(), MB_YESNO | MB_ICONERROR | MB_SETFOREGROUND) };
+        if r == IDYES {
+            let _ = std::process::Command::new("explorer.exe").arg(WEBVIEW2_URL).spawn();
+        }
+    }
+    #[cfg(not(windows))]
+    eprintln!("{body}");
+}
+
 /// The Vulkan loader is present (the optional AI enhancer needs it).
 pub fn vulkan_present() -> bool {
     let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
