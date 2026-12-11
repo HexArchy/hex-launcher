@@ -57,16 +57,25 @@ fn main() {
                     diag::step(&format!("using downloaded WebView2 {}", webview_rt::VERSION));
                 }
             }
-            // WebView2 can refuse a profile folder (0x80080005 seen on a friend's PC). Try the data root, the same after a
-            // pause, a folder under %LOCALAPPDATA%, WebView2's own default.
-            let attempt = |dirs: &[Option<std::path::PathBuf>]| -> (Option<tauri::WebviewWindow>, String) {
+            // WebView2 can refuse to start (0x80080005 on a friend's PC, with both the system and the downloaded
+            // runtime). Ways around it, in order: the data-root profile; the same after a pause (runtime update);
+            // a profile on a path with only Latin letters (Cyrillic user names); WebView2's default; the Latin path
+            // without the Chromium sandbox (it cannot start under the built-in Administrator or with UAC switched off).
+            // The way that worked is remembered in <data>\webview-mode.txt and tried first next time.
+            type Way = (Option<std::path::PathBuf>, bool);
+            let attempt = |ways: &[Way]| -> (Option<(tauri::WebviewWindow, Way)>, String) {
                 let mut last_err = String::new();
-                for (i, dir) in dirs.iter().enumerate() {
+                for (i, (dir, no_sandbox)) in ways.iter().enumerate() {
                     if let Some(old) = app.get_webview_window("main") {
                         let _ = old.destroy();
                     }
                     if i == 1 {
                         std::thread::sleep(std::time::Duration::from_millis(1500));
+                    }
+                    if std::env::var_os("HEX_WEBVIEW_FORCE_FAIL").is_some() && std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_none() {
+                        last_err = "forced failure (test)".into();
+                        diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
+                        continue;
                     }
                     let mut b = match WebviewWindowBuilder::from_config(app.handle(), &cfg) {
                         Ok(b) => b,
@@ -76,32 +85,54 @@ fn main() {
                         let _ = std::fs::create_dir_all(d);
                         b = b.data_directory(d.clone());
                     }
+                    if *no_sandbox {
+                        b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --no-sandbox");
+                    }
                     match b.build() {
                         Ok(w) => {
-                            diag::step(&format!("window created, profile {dir:?}"));
-                            return (Some(w), String::new());
+                            diag::step(&format!("window created, profile {dir:?}, no-sandbox {no_sandbox}"));
+                            return (Some((w, (dir.clone(), *no_sandbox))), String::new());
                         }
                         Err(e) => {
                             last_err = e.to_string();
-                            diag::step(&format!("window failed with profile {dir:?}: {last_err}"));
+                            diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
                         }
                     }
                 }
                 (None, last_err)
             };
-            let mut dirs: Vec<Option<std::path::PathBuf>> = vec![Some(profile.clone()), Some(profile.clone())];
-            if let Some(la) = std::env::var_os("LOCALAPPDATA") {
-                dirs.push(Some(std::path::PathBuf::from(la).join("Hex Launcher").join("WebView2")));
+            let latin = webview_rt::latin_profile_dir(dev);
+            let mode_file = root.join("webview-mode.txt");
+            let mut ways: Vec<Way> = Vec::new();
+            if let Ok(m) = std::fs::read_to_string(&mode_file) {
+                let (d, ns) = m.trim().split_once('|').unwrap_or((m.trim(), "0"));
+                ways.push(((!d.is_empty()).then(|| std::path::PathBuf::from(d)), ns == "1"));
             }
-            dirs.push(None);
-            let (mut built, mut last_err) = attempt(&dirs);
+            ways.push((Some(profile.clone()), false));
+            ways.push((Some(profile.clone()), false));
+            if let Some(l) = &latin {
+                ways.push((Some(l.clone()), false));
+            }
+            ways.push((None, false));
+            let (mut built, mut last_err) = attempt(&ways);
+            if built.is_none() {
+                let report = diag::environment_report();
+                last_err = format!("{last_err}\n\n{report}");
+                let ns: Vec<Way> = vec![(latin.clone().or(Some(profile.join("nosandbox"))), true)];
+                let (b, e) = attempt(&ns);
+                if b.is_some() {
+                    built = b;
+                } else {
+                    last_err = format!("{e}\n\n{report}");
+                }
+            }
             if built.is_none() && !using_fixed {
-                // The system runtime does not start: use Microsoft's Fixed Version runtime (downloaded once, on request).
+                // Last resort: Microsoft's Fixed Version runtime (downloaded once, on request, with a progress window).
                 let dir = match webview_rt::fixed_dir() {
                     Some(d) => Some(d),
                     None if setup::ask_webview_download(&last_err) => {
                         diag::set_busy(true);
-                        let r = webview_rt::install(&|s| diag::step(s));
+                        let r = webview_rt::install_with_progress();
                         diag::set_busy(false);
                         match r {
                             Ok(d) => Some(d),
@@ -117,19 +148,21 @@ fn main() {
                 if let Some(d) = dir {
                     webview_rt::activate(&d);
                     diag::step(&format!("retrying with downloaded WebView2 {}", webview_rt::VERSION));
-                    let (b2, e2) = attempt(&[Some(profile.join("fixed"))]);
+                    let fixed_dir = latin.clone().map(|l| l.join("fixed")).unwrap_or_else(|| profile.join("fixed"));
+                    let (b2, e2) = attempt(&[(Some(fixed_dir.clone()), false), (Some(fixed_dir), true)]);
                     if b2.is_some() {
                         webview_rt::remember_preferred();
                     } else {
-                        last_err = e2;
+                        last_err = format!("{e2}\n\n{}", last_err.split_once("\n\n").map(|x| x.1).unwrap_or(""));
                     }
                     built = b2;
                 }
             }
-            let Some(win) = built else {
+            let Some((win, way)) = built else {
                 setup::webview_error(&last_err);
                 std::process::exit(1);
             };
+            if !dev { let _ = std::fs::write(&mode_file, format!("{}|{}", way.0.as_ref().map(|p| p.display().to_string()).unwrap_or_default(), if way.1 { 1 } else { 0 })); }
             let fixed = std::env::var("HEX_WINDOW").ok().and_then(|v| {
                 let (w, h) = v.split_once('x')?;
                 Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))

@@ -88,6 +88,52 @@ fn report_hint() -> String {
     format!("Журнал / log: {}", log_file().display())
 }
 
+fn run_hidden(exe: &str, args: &[&str]) -> String {
+    let mut c = std::process::Command::new(exe);
+    c.args(args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    c.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_else(|e| format!("({e})"))
+}
+
+/// Facts about this PC that are known to stop WebView2 (written once, when the window cannot be created).
+pub fn environment_report() -> String {
+    let mut out = Vec::new();
+    let user = run_hidden("whoami.exe", &["/user", "/fo", "csv", "/nh"]);
+    let builtin_admin = user.trim().trim_matches('"').ends_with("-500\"") || user.contains("-500\"");
+    out.push(format!("user: {} (built-in Administrator: {builtin_admin})", user.trim()));
+    let groups = run_hidden("whoami.exe", &["/groups", "/fo", "csv", "/nh"]);
+    let level = groups.lines().filter_map(|l| l.split(',').map(|c| c.trim_matches('"')).find(|c| c.starts_with("S-1-16-"))).next().map(|s| match s { "S-1-16-8192" => "medium".to_string(), "S-1-16-12288" => "HIGH (elevated)".to_string(), "S-1-16-16384" => "SYSTEM".to_string(), o => o.to_string() }).unwrap_or_default();
+    out.push(format!("integrity: {level}"));
+    #[cfg(windows)]
+    {
+        let k = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+        if let Ok(p) = k.open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System") {
+            let lua: u32 = p.get_value("EnableLUA").unwrap_or(1);
+            out.push(format!("UAC EnableLUA: {lua}"));
+        }
+        if let Ok(p) = k.open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") {
+            let b: String = p.get_value("CurrentBuild").unwrap_or_default();
+            let n: String = p.get_value("ProductName").unwrap_or_default();
+            out.push(format!("windows: {n} build {b}"));
+        }
+    }
+    let av = run_hidden(
+        "powershell.exe",
+        &["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct).displayName -join ', '"],
+    );
+    out.push(format!("antivirus: {}", av.trim()));
+    out.push(format!("exe: {:?}", std::env::current_exe().ok()));
+    let s = out.join("\n");
+    for l in &out {
+        append(&format!("env {l}"));
+    }
+    s
+}
+
 pub fn step(s: &str) {
     if let Ok(mut l) = LAST.lock() {
         *l = s.to_string();

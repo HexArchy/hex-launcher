@@ -37,18 +37,20 @@ pub fn activate(dir: &std::path::Path) {
     std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir);
 }
 
-/// Downloads, verifies and unpacks the runtime (blocking, minutes). `log` receives progress lines.
-pub fn install(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
+fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     let b = base();
+    set_phase(if ru() { "Скачивание…" } else { "Downloading…" });
     std::fs::create_dir_all(&b).map_err(|e| e.to_string())?;
     let cab = b.join("runtime.cab.part");
     let mut last = 0u64;
     HttpDownloader.download(URL, &cab, MAX_BYTES, &mut |got, total| {
+        GOT.store(got, Ordering::SeqCst);
+        TOTAL.store(total.unwrap_or(0), Ordering::SeqCst);
         if got >= last + 50 * 1024 * 1024 {
             last = got;
             log(&format!("WebView2 download {} / {} MB", got >> 20, total.map(|t| t >> 20).unwrap_or(0)));
         }
-        true
+        !CANCEL.load(Ordering::SeqCst)
     })?;
     let sum = sha256_hex(&cab).map_err(|e| e.to_string())?;
     if sum != SHA256 {
@@ -56,6 +58,8 @@ pub fn install(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
         return Err(format!("WebView2 file check failed (sha256 {sum})"));
     }
     log("WebView2 download verified, unpacking");
+    set_phase(if ru() { "Распаковка (около минуты)…" } else { "Unpacking (about a minute)…" });
+    TOTAL.store(0, Ordering::SeqCst);
     let out = std::process::Command::new("expand.exe")
         .arg(&cab)
         .arg("-F:*")
@@ -92,5 +96,126 @@ impl NoWindow for std::process::Command {
             self.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
         self
+    }
+}
+
+/// A profile folder whose path has only Latin letters, for PCs with a non-Latin user name:
+/// `%ProgramData%\HexLauncher\<user SID>\webview`, readable only by this user. `None` when the data root is plain already.
+pub fn latin_profile_dir(dev: bool) -> Option<PathBuf> {
+    let root = hex_store::Paths::default_root();
+    if root.to_string_lossy().is_ascii() {
+        return None;
+    }
+    let pd = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+    if !pd.to_string_lossy().is_ascii() {
+        return None;
+    }
+    let sid = std::process::Command::new("whoami.exe")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .creation_flags_no_window()
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().rsplit(',').next().map(|s| s.trim_matches('"').to_string()))
+        .filter(|s| s.starts_with("S-1-") && s.is_ascii())?;
+    let user_dir = pd.join("HexLauncher").join(&sid);
+    if !user_dir.is_dir() {
+        std::fs::create_dir_all(&user_dir).ok()?;
+        // only this user and SYSTEM
+        let _ = std::process::Command::new("icacls.exe")
+            .arg(&user_dir)
+            .args(["/inheritance:r", "/grant:r", &format!("*{sid}:(OI)(CI)F"), "*S-1-5-18:(OI)(CI)F", "/Q"])
+            .creation_flags_no_window()
+            .output();
+    }
+    Some(user_dir.join(if dev { "webview-dev" } else { "webview" }))
+}
+
+// ---- download with a native progress window (the web window cannot be shown yet) ----
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+
+static GOT: AtomicU64 = AtomicU64::new(0);
+static TOTAL: AtomicU64 = AtomicU64::new(0);
+static FINISHED: AtomicBool = AtomicBool::new(false);
+static CANCEL: AtomicBool = AtomicBool::new(false);
+static PHASE: Mutex<String> = Mutex::new(String::new());
+
+fn ru() -> bool {
+    crate::setup::system_language() == "ru"
+}
+
+fn set_phase(s: &str) {
+    if let Ok(mut p) = PHASE.lock() {
+        *p = s.to_string();
+    }
+}
+
+/// Runs [`install_inner`] on a worker thread while a Windows progress dialog with "Cancel" is shown.
+pub fn install_with_progress() -> Result<PathBuf, String> {
+    GOT.store(0, Ordering::SeqCst);
+    TOTAL.store(0, Ordering::SeqCst);
+    FINISHED.store(false, Ordering::SeqCst);
+    CANCEL.store(false, Ordering::SeqCst);
+    set_phase(if ru() { "Подключение к серверу Microsoft…" } else { "Connecting to Microsoft's server…" });
+    let worker = std::thread::spawn(|| {
+        let r = install_inner(&|s| crate::diag::step(s));
+        FINISHED.store(true, Ordering::SeqCst);
+        r
+    });
+    show_progress_dialog();
+    if !FINISHED.load(Ordering::SeqCst) {
+        CANCEL.store(true, Ordering::SeqCst);
+    }
+    worker.join().unwrap_or_else(|_| Err("download thread failed".into()))
+}
+
+#[cfg(windows)]
+fn show_progress_dialog() {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows_sys::Win32::UI::Controls::*;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SendMessageW, IDCANCEL};
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    unsafe extern "system" fn cb(hwnd: HWND, msg: u32, _w: WPARAM, _l: LPARAM, _d: isize) -> i32 {
+        let msg = msg as i32;
+        if msg == TDN_CREATED || msg == TDN_TIMER {
+            if FINISHED.load(Ordering::SeqCst) {
+                SendMessageW(hwnd, TDM_CLICK_BUTTON as u32, IDCANCEL as usize, 0);
+                return 0;
+            }
+            let (got, total) = (GOT.load(Ordering::SeqCst), TOTAL.load(Ordering::SeqCst));
+            let pct = if total > 0 { (got * 100 / total).min(100) } else { 0 };
+            SendMessageW(hwnd, TDM_SET_PROGRESS_BAR_POS as u32, pct as usize, 0);
+            let phase = PHASE.lock().map(|p| p.clone()).unwrap_or_default();
+            let text = if total > 0 && got < total { format!("{phase}\n{} / {} {}", got >> 20, total >> 20, if ru() { "МБ" } else { "MB" }) } else { phase };
+            let w: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+            SendMessageW(hwnd, TDM_SET_ELEMENT_TEXT as u32, TDE_CONTENT as usize, w.as_ptr() as isize);
+        }
+        if msg == TDN_BUTTON_CLICKED && !FINISHED.load(Ordering::SeqCst) {
+            CANCEL.store(true, Ordering::SeqCst);
+        }
+        0
+    }
+    let title = wide("Hex Launcher");
+    let main = wide(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" });
+    let content = wide(" \n ");
+    let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
+    cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
+    cfg.dwFlags = TDF_SHOW_PROGRESS_BAR | TDF_CALLBACK_TIMER;
+    cfg.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    cfg.pszWindowTitle = title.as_ptr();
+    cfg.pszMainInstruction = main.as_ptr();
+    cfg.pszContent = content.as_ptr();
+    cfg.pfCallback = Some(cb);
+    cfg.cxWidth = 280;
+    unsafe {
+        TaskDialogIndirect(&cfg, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+    }
+}
+
+#[cfg(not(windows))]
+fn show_progress_dialog() {
+    while !FINISHED.load(Ordering::SeqCst) {
+        std::thread::sleep(std::time::Duration::from_millis(200));
     }
 }

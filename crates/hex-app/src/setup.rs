@@ -62,6 +62,9 @@ fn message_box(body: &str, flags: u32) -> i32 {
 /// The system WebView2 does not start: ask to download Microsoft's Fixed Version runtime.
 pub fn ask_webview_download(detail: &str) -> bool {
     crate::diag::set_busy(true); // the question may stay open for a while; set back by the caller
+    if std::env::var_os("HEX_WEBVIEW_AUTO_DOWNLOAD").is_some() {
+        return true; // test hook: answer yes without a question
+    }
     use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONWARNING, MB_YESNO};
     let mb = crate::webview_rt::DOWNLOAD_MB;
     let body = if system_language() == "ru" {
