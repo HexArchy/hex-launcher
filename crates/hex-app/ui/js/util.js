@@ -55,3 +55,13 @@ export function debounce(fn, ms) {
 
 export const pad2 = (n) => String(n).padStart(2, '0');
 export const clockText = (d = new Date()) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+/** Backend errors are English diagnostics; the user gets one plain sentence in the UI language. */
+export function plainError(e) {
+  const s = String(e && e.message || e || '').toLowerCase();
+  if (/checksum|sha-?256|hash|mismatch|corrupt/.test(s)) return t('err.checksum');
+  if (/dns|offline|network|connect|resolve|timed? ?out|unreachable|os error 1100|no route|internet/.test(s)) return t('err.offline');
+  if (/403|404|50\d|refused|blocked|tls|ssl|certificate|proxy|status/.test(s)) return t('err.blocked');
+  if (/space|disk|permission|denied|access is denied|read-only|os error (3|5|112)\b/.test(s)) return t('err.disk');
+  return t('err.other');
+}

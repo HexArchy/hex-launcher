@@ -1,0 +1,95 @@
+//! The wizard's last step: scan every enabled launcher, then fetch Steam art, reporting `prepare-progress`.
+//! Runs on its own thread, can be left running in the background, and is idempotent while running.
+
+use crate::state::AppState;
+use hex_core::{PreparePhase, PrepareState, EVENT_PREPARE_PROGRESS};
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager};
+
+const MIN_GAP: Duration = Duration::from_millis(200);
+
+pub fn current(app: &AppHandle) -> PrepareState {
+    app.state::<AppState>().prepare.lock().map(|s| s.clone()).unwrap_or_else(|_| PrepareState::idle())
+}
+
+fn publish(app: &AppHandle, next: PrepareState, force: bool) {
+    let state = app.state::<AppState>();
+    if let Ok(mut s) = state.prepare.lock() {
+        *s = next.clone();
+    }
+    if let Ok(mut last) = state.prepare_emit.lock() {
+        if !force && last.elapsed() < MIN_GAP {
+            return;
+        }
+        *last = Instant::now();
+    }
+    let _ = app.emit(EVENT_PREPARE_PROGRESS, next);
+}
+
+/// Start (or join) the preparation. Returns the state right now.
+pub fn start(app: &AppHandle) -> PrepareState {
+    let state = app.state::<AppState>();
+    if state.prepare_running.swap(true, Ordering::SeqCst) {
+        return current(app);
+    }
+    let first = PrepareState { phase: PreparePhase::Scanning, ..PrepareState::idle() };
+    publish(app, first.clone(), true);
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        run(&handle);
+        handle.state::<AppState>().prepare_running.store(false, Ordering::SeqCst);
+    });
+    first
+}
+
+fn run(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let settings = state.store.lock().map(|s| s.settings()).unwrap_or_default();
+
+    // 1. scan every enabled launcher, one at a time so the UI can name it
+    let enabled: Vec<&dyn hex_core::LibrarySource> =
+        state.sources.iter().map(|b| b.as_ref()).filter(|s| !settings.disabled_sources.contains(&s.id())).collect();
+    let total = enabled.len() as u32;
+    let mut reports = Vec::new();
+    for (i, s) in enabled.iter().enumerate() {
+        publish(
+            app,
+            PrepareState { phase: PreparePhase::Scanning, done: i as u32, total, label: Some(s.id().display_name().to_string()), offline: false, error: None },
+            false,
+        );
+        reports.push(hex_sources::scan_one(*s));
+    }
+    let scan_error = match state.store.lock() {
+        Ok(mut st) => st.apply_scan(reports).err().map(|e| e.to_string()),
+        Err(_) => Some("store lock".into()),
+    };
+    let _ = crate::commands::emit_library_changed(app);
+    if let Some(e) = scan_error {
+        publish(app, PrepareState { phase: PreparePhase::Done, done: total, total, label: None, offline: false, error: Some(e) }, true);
+        return;
+    }
+
+    // 2. art from the Steam image CDN (opt-out), then the enhancer
+    let mut offline = false;
+    if settings.download_art && std::env::var("HEX_NO_ART").as_deref() != Ok("1") && !crate::state::ART_STARTED.swap(true, Ordering::SeqCst) {
+        publish(app, PrepareState { phase: PreparePhase::Art, done: 0, total: 0, label: None, offline: false, error: None }, true);
+        let root = hex_store::steamart::steam_root_from(&state.sources);
+        let (h1, h2) = (app.clone(), app.clone());
+        let pass = hex_store::steamart::spawn_pass_progress(
+            state.store.clone(),
+            root,
+            move || {
+                let _ = crate::commands::emit_library_changed(&h1);
+            },
+            move |done, total, label, off| {
+                publish(&h2, PrepareState { phase: PreparePhase::Art, done, total, label, offline: off, error: None }, false);
+            },
+        );
+        if let Ok(rep) = pass.join() {
+            offline = rep.aborted_offline;
+        }
+        state.art.kick();
+    }
+    publish(app, PrepareState { phase: PreparePhase::Done, done: total, total, label: None, offline, error: None }, true);
+}

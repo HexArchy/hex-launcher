@@ -90,7 +90,29 @@ pub fn win_path(s: &str) -> PathBuf {
 
 /// `%ProgramData%` with a sane fallback.
 pub fn program_data() -> PathBuf {
-    std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+    std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| env_dir("ProgramData", "ProgramData"))
+}
+
+fn env_dir(name: &str, tail: &str) -> PathBuf {
+    std::env::var_os(name).map(PathBuf::from).unwrap_or_else(|| {
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        PathBuf::from(format!("{drive}\\")).join(tail)
+    })
+}
+
+/// `%ProgramFiles%` (falls back to `<system drive>\Program Files`).
+pub fn program_files() -> PathBuf {
+    env_dir("ProgramFiles", "Program Files")
+}
+
+/// `%ProgramFiles(x86)%` (falls back to `<system drive>\Program Files (x86)`).
+pub fn program_files_x86() -> PathBuf {
+    env_dir("ProgramFiles(x86)", "Program Files (x86)")
+}
+
+/// `<system drive>\` (where launchers like Riot default to).
+pub fn system_drive_root() -> PathBuf {
+    PathBuf::from(format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())))
 }
 
 /// Read at most the last `max` bytes of a file as lossy UTF-8.

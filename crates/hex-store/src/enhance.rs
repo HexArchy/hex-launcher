@@ -13,7 +13,7 @@
 use crate::components::Components;
 use crate::heroes::{self, KIND_AI};
 use crate::images::dir_name;
-use crate::steamart::{appid_for, art_dir};
+use crate::steamart::{appid_for, art_dir, steam_titles};
 use crate::store::{now_unix, ArtSet, SharedStore};
 use image::{imageops::FilterType, DynamicImage, RgbImage};
 use std::collections::BTreeMap;
@@ -124,9 +124,10 @@ fn plan(store: &SharedStore) -> Vec<Group> {
     let Ok(st) = store.lock() else { return Vec::new() };
     let covers = st.paths().covers();
     let mut by: BTreeMap<String, Group> = BTreeMap::new();
+    let titles = steam_titles(&st);
     for id in st.copy_ids() {
         let title = st.title_of(&id).unwrap_or_default();
-        let dir = match appid_for(&id, &title) {
+        let dir = match appid_for(&id, &title, &titles) {
             Some(a) => art_dir(&covers, a),
             None => covers.join(dir_name(&id)),
         };
@@ -456,7 +457,7 @@ mod tests {
 
     struct NoDl;
     impl Downloader for NoDl {
-        fn download(&self, _: &str, _: &Path, _: u64, _: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+        fn download(&self, _: &str, _: &Path, _: u64, _: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
             Err("no".into())
         }
     }

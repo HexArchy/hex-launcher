@@ -1,13 +1,18 @@
 //! Thin Tauri commands. Contract: docs/ARCHITECTURE.md. All errors are returned as strings.
 
 use crate::state::AppState;
-use hex_core::{ComponentInfo, LibraryPayload, Settings, Source, EVENT_COMPONENT_PROGRESS, EVENT_LIBRARY_CHANGED};
+use hex_core::{
+    ComponentInfo, Environment, LauncherDetection, LibraryPayload, PlayniteImportReport, PlayniteInfo, PrepareState, Settings, Source,
+    EVENT_COMPONENT_PROGRESS, EVENT_LIBRARY_CHANGED,
+};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 type CmdResult<T> = Result<T, String>;
 
 fn err<E: std::fmt::Display>(e: E) -> String {
-    e.to_string()
+    let s = e.to_string();
+    eprintln!("[hex] command error: {s}");
+    s
 }
 
 pub fn emit_library_changed(app: &AppHandle) -> CmdResult<()> {
@@ -29,7 +34,8 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
-        let reports = hex_sources::scan_all(&state.sources);
+        let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
+        let reports: Vec<_> = state.sources.iter().filter(|s| !disabled.contains(&s.id())).map(|s| hex_sources::scan_one(s.as_ref())).collect();
         let mut st = state.store.lock().map_err(err)?;
         st.apply_scan(reports).map_err(err)?;
         Ok::<_, String>(st.library())
@@ -96,22 +102,34 @@ pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden
 
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
-    Ok(state.store.lock().map_err(err)?.settings())
+    let mut s = state.store.lock().map_err(err)?.settings();
+    s.autostart = crate::setup::autostart_enabled();
+    Ok(s)
 }
 
 #[tauri::command]
 pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
-    let (before, after) = {
+    let (before, mut after) = {
         let mut st = state.store.lock().map_err(err)?;
         let before = st.settings();
-        let after = st.set_settings(settings).map_err(err)?;
+        let mut after = st.set_settings(settings).map_err(err)?;
+        // the registry is the truth for autostart: apply the request, report what really happened
+        let real = crate::setup::set_autostart(after.autostart);
+        if real != after.autostart {
+            after.autostart = real;
+            after = st.set_settings(after).map_err(err)?;
+        }
         (before, after)
     };
+    after.autostart = crate::setup::autostart_enabled();
     if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
     }
-    if (!before.download_art || !before.setup_done) && after.download_art && after.setup_done {
-        crate::state::start_art_pass(&app); // switched on later (setup wizard or settings): fetch now
+    if !before.setup_done && after.setup_done {
+        // the wizard finished: scan and fetch art now (idempotent with `start_preparation`)
+        crate::prepare::start(&app);
+    } else if !before.download_art && after.download_art && after.setup_done {
+        crate::state::start_art_pass(&app); // switched on later in settings: fetch now
     }
     Ok(after)
 }
@@ -197,4 +215,113 @@ pub async fn remove_component(app: AppHandle, id: String) -> CmdResult<Component
     })
     .await
     .map_err(err)?
+}
+
+#[tauri::command]
+pub fn get_environment(state: State<'_, AppState>) -> CmdResult<Environment> {
+    let st = state.store.lock().map_err(err)?;
+    let installed = st.games().iter().filter(|g| g.installed).count() as u32;
+    Ok(crate::setup::environment(&st.paths().root, installed))
+}
+
+/// Real scan of every launcher (stored), reported per launcher for the wizard. Seconds on a big library.
+#[tauri::command]
+pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection>> {
+    let handle = app.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<AppState>();
+        let reports: Vec<_> = state.sources.iter().map(|s| hex_sources::scan_one(s.as_ref())).collect();
+        let mut st = state.store.lock().map_err(err)?;
+        let facts: Vec<(Source, bool, Option<String>)> = reports
+            .iter()
+            .map(|r| {
+                let e = match &r.result {
+                    Err(hex_core::SourceError::NotInstalled) | Ok(_) => None,
+                    Err(e) => Some(e.to_string()),
+                };
+                (r.source, r.info.installed, e)
+            })
+            .collect();
+        st.apply_scan(reports).map_err(err)?;
+        let counts = st.source_counts();
+        let disabled = st.settings().disabled_sources;
+        Ok::<_, String>(
+            facts
+                .into_iter()
+                .map(|(source, installed, error)| {
+                    let (game_count, installed_count) = counts.get(&source).copied().unwrap_or((0, 0));
+                    LauncherDetection {
+                        source,
+                        name: source.display_name().to_string(),
+                        installed,
+                        game_count,
+                        installed_count,
+                        enabled: !disabled.contains(&source),
+                        error,
+                    }
+                })
+                .collect::<Vec<_>>(),
+        )
+    })
+    .await
+    .map_err(err)??;
+    let _ = emit_library_changed(&app);
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn detect_playnite() -> PlayniteInfo {
+    let (found, dir, reason) = hex_store::playnite::detect();
+    PlayniteInfo { found, data_dir: dir.map(|d| d.to_string_lossy().into_owned()), reason: reason.to_string() }
+}
+
+/// Import games, playtime and covers from Playnite (read-only; works on copies of its files).
+#[tauri::command]
+pub async fn import_playnite(app: AppHandle) -> CmdResult<PlayniteImportReport> {
+    let handle = app.clone();
+    let rep = tauri::async_runtime::spawn_blocking(move || {
+        let (found, dir, reason) = hex_store::playnite::detect();
+        let dir = dir.filter(|_| found).ok_or_else(|| format!("playnite not importable: {reason}"))?;
+        // the slow PowerShell export runs WITHOUT the store lock
+        let export = hex_store::playnite::run_export(&dir).map_err(err)?;
+        let state = handle.state::<AppState>();
+        let r = {
+            let mut st = state.store.lock().map_err(err)?;
+            hex_store::playnite::import_export_file(&mut st, &export, &hex_store::playnite::ImportOptions::default())
+        };
+        let _ = std::fs::remove_file(&export);
+        let r = r.map_err(err)?;
+        Ok::<_, String>(PlayniteImportReport {
+            imported: r.imported,
+            matched: r.matched,
+            unmatched: r.unmatched,
+            duplicates: r.duplicates,
+            images_copied: r.images_copied + r.images_resized + r.images_cached,
+            images_failed: r.images_failed,
+        })
+    })
+    .await
+    .map_err(err)??;
+    let _ = emit_library_changed(&app);
+    Ok(rep)
+}
+
+#[tauri::command]
+pub fn cancel_component(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<ComponentInfo> {
+    check_component(&id)?;
+    state.components.cancel();
+    // the worker thread publishes the final `absent` state itself; answer with the current one right away
+    let info = state.components.info();
+    let _ = app.emit(EVENT_COMPONENT_PROGRESS, info.clone());
+    Ok(info)
+}
+
+#[tauri::command]
+pub fn start_preparation(app: AppHandle) -> PrepareState {
+    crate::prepare::start(&app)
+}
+
+#[tauri::command]
+pub fn get_prepare_state(app: AppHandle) -> PrepareState {
+    crate::prepare::current(&app)
 }

@@ -81,6 +81,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
     if (e.key === 'Tab') { root.classList.add('kbd'); return; }
+    if (e.key === ' ' && (state.overlay === 'wizard' || state.overlay === 'settings')) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
     const cmd = KEYS[e.key];
     if (cmd) {
       root.classList.add('kbd');

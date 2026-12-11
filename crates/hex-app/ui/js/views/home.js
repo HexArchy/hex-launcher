@@ -80,7 +80,9 @@ export function mountHome(root) {
   function rebuild(animated) {
     buildEntries();
     // keep focus when still present, else the first game (or the library tile when the tab is empty)
-    if (!entries.some((e) => e.id === state.focusId)) {
+    // the library was still empty when focus was first placed (first run): move to the first game once there is one
+    const stale = state.focusId === SPECIAL_LIB && !state.lastGameId && entries.some((e) => e.game);
+    if (stale || !entries.some((e) => e.id === state.focusId)) {
       const e = entries[1] && entries[1].game ? entries[1] : entries[entries.length - 1];
       set({ focusId: e.id, ...(e.game ? { lastGameId: e.id } : {}) });
     }

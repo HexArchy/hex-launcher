@@ -18,7 +18,7 @@ impl UbisoftSource {
 
     fn exe() -> Option<PathBuf> {
         let from_handler = reg::protocol_command("uplay").and_then(|c| exe_from_command(&c));
-        let default = PathBuf::from(r"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe");
+        let default = crate::util::program_files_x86().join("Ubisoft").join("Ubisoft Game Launcher").join("UbisoftConnect.exe");
         let from_un = reg::uninstall_entries()
             .into_iter()
             .find(|u| u.key == "Uplay")

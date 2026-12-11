@@ -28,13 +28,14 @@ impl EpicSource {
     }
     fn exe(&self) -> Option<PathBuf> {
         let from_handler = reg::protocol_command("com.epicgames.launcher").and_then(|c| exe_from_command(&c));
-        let defaults = [
-            r"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe",
-            r"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win32\EpicGamesLauncher.exe",
-            r"C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe",
-            r"C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win32\EpicGamesLauncher.exe",
-        ];
-        from_handler.into_iter().chain(defaults.iter().map(PathBuf::from)).find(|p| p.is_file())
+        let tail = ["Epic Games", "Launcher", "Portal", "Binaries"];
+        let mut defaults: Vec<PathBuf> = Vec::new();
+        for pf in [crate::util::program_files_x86(), crate::util::program_files()] {
+            for arch in ["Win64", "Win32"] {
+                defaults.push(tail.iter().fold(pf.clone(), |p, t| p.join(t)).join(arch).join("EpicGamesLauncher.exe"));
+            }
+        }
+        from_handler.into_iter().chain(defaults).find(|p| p.is_file())
     }
 }
 

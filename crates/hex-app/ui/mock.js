@@ -119,25 +119,30 @@ if (location.hash.includes('real')) {
 let settings = {
   view: 'home', segment: 'installed', sort: 'recent', launcher: null,
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
-  aiUpscale: false, setupDone: !location.hash.includes('wizard'), language: location.hash.includes('lang=en') ? 'en' : 'ru', downloadArt: true,
+  aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
+  language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, autostart: false, disabledSources: [],
 };
 let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0, error: null, sizeBytes: 47000000 };
 
+let compRun = 0;
+let prepState = { phase: 'idle', done: 0, total: 0, label: null, offline: false, error: null };
 const listeners = new Map(); // event -> Set<fn>
 function emit(event, payload) {
   (listeners.get(event) || []).forEach((fn) => fn({ event, payload }));
 }
 
 function library() {
+  const off = settings.disabledSources || [];
+  const all = games.filter((g) => !off.includes(g.source));
   if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers) };
   const launchers = ORDER.map((s) => {
-    const mine = games.filter((g) => g.source === s && !g.hidden);
+    const mine = all.filter((g) => g.source === s && !g.hidden);
     return {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
   }).filter((l) => l.source !== 'custom' || l.gameCount > 0);
-  return { games: structuredClone(games), launchers };
+  return { games: structuredClone(all), launchers };
 }
 
 const find = (id) => games.find((g) => g.id === id);
@@ -145,7 +150,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const commands = {
   get_library: () => library(),
-  refresh: async () => { await sleep(400); const l = library(); emit('library-changed', l); return l; },
+  refresh: async () => {
+    await sleep(400); const l = library(); emit('library-changed', l);
+    return l;
+  },
   play: async ({ id }) => {
     const g = find(id);
     if (!g || !g.installed) throw 'game is not installed';
@@ -165,15 +173,50 @@ const commands = {
   set_favorite: async ({ id, favorite }) => { const g = find(id); if (!g) throw 'unknown game'; g.favorite = favorite; emit('library-changed', library()); },
   set_hidden: async ({ id, hidden }) => { const g = find(id); if (!g) throw 'unknown game'; g.hidden = hidden; emit('library-changed', library()); },
   get_settings: () => ({ ...settings }),
-  set_settings: ({ settings: s }) => { settings = { ...settings, ...s }; return { ...settings }; },
+  set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
   get_components: () => [{ ...comp }],
+  get_environment: () => ({ version: '0.1.0', systemLanguage: location.hash.includes('sys=ru') ? 'ru' : location.hash.includes('sys=en') ? 'en' : (navigator.language || 'en').startsWith('ru') ? 'ru' : 'en',
+    vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length }),
+  detect_launchers: async () => {
+    await sleep(location.hash.includes('slowscan') ? 60000 : 900);
+    const l = library(); emit('library-changed', l);
+    return ORDER.filter((s) => s !== 'custom').map((s) => { const x = l.launchers.find((q) => q.source === s) || { gameCount: 0, installedCount: 0 };
+      return { source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s], gameCount: x.gameCount, installedCount: x.installedCount, enabled: !settings.disabledSources.includes(s), error: null }; });
+  },
+  start_preparation: async () => {
+    // design-time: &prep=slow keeps it in the art phase, &prep=offline reports no network
+    const slow = location.hash.includes('prep=slow'), offline = location.hash.includes('prep=offline');
+    const send = (p) => { prepState = { label: null, offline, error: null, ...p }; emit('prepare-progress', { ...prepState }); };
+    send({ phase: 'scanning', done: 0, total: 0, label: 'Steam' });
+    setTimeout(() => send({ phase: 'scanning', done: 3, total: 7, label: 'Epic Games' }), 600);
+    setTimeout(() => {
+      const total = 40; let d = 0;
+      const tk = () => { d += 2; if (d >= total && !slow) return send({ phase: 'done', done: total, total }); send({ phase: 'art', done: Math.min(d, slow ? 14 : total), total }); if (!slow || d < 14) setTimeout(tk, 250); };
+      tk();
+    }, 1200);
+    return { ...prepState };
+  },
+  get_prepare_state: () => ({ ...prepState }),
   install_component: async () => {
-    comp = { ...comp, state: 'downloading', progress: 0 };
-    const tick = () => { comp.progress = Math.min(1, comp.progress + 0.1); if (comp.progress >= 1) comp.state = 'ready'; emit('component-progress', { ...comp }); if (comp.state === 'downloading') setTimeout(tick, 300); };
+    // design-time: #...&dl=fail (network error after 40%), #...&dl=slow
+    const hash = location.hash, fail = hash.includes('dl=fail'), step = hash.includes('dl=slow') ? 0.02 : 0.08;
+    const my = ++compRun;
+    comp = { ...comp, state: 'downloading', progress: 0, error: null };
+    const tick = () => {
+      if (my !== compRun || comp.state !== 'downloading') return;
+      comp.progress = Math.min(1, comp.progress + step);
+      if (fail && comp.progress >= 0.4) { comp = { ...comp, state: 'failed', error: 'request failed: dns error: no such host (os error 11001)' }; }
+      else if (comp.progress >= 1) comp.state = 'ready';
+      emit('component-progress', { ...comp });
+      if (comp.state === 'downloading') setTimeout(tick, 300);
+    };
     setTimeout(tick, 300);
     return { ...comp };
   },
-  remove_component: async () => { comp = { ...comp, state: 'absent', progress: 0 }; emit('component-progress', { ...comp }); return { ...comp }; },
+  cancel_component: async () => { compRun++; comp = { ...comp, state: 'absent', progress: 0, error: null }; emit('component-progress', { ...comp }); return { ...comp }; },
+  remove_component: async () => { compRun++; comp = { ...comp, state: 'absent', progress: 0 }; emit('component-progress', { ...comp }); return { ...comp }; },
+  detect_playnite: async () => (location.hash.includes('noplaynite') ? { found: false, path: null, gameCount: 0 } : { found: true, path: 'Playnite', gameCount: 187 }),
+  import_playnite: async () => { await sleep(1400); if (location.hash.includes('pnfail')) throw 'playnite database is locked'; return { imported: 187 }; },
   window_minimize: async () => {},
   window_toggle_maximize: async () => false,
   window_close: async () => {},

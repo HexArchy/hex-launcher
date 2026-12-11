@@ -1,11 +1,12 @@
-use hex_core::{GameStateEvent, Session, EVENT_GAME_STATE};
-use hex_sources::all_sources;
+use hex_core::{GameStateEvent, PrepareState, Session, Source, EVENT_GAME_STATE};
+use hex_sources::{all_sources_with, SourceOptions};
 use hex_store::procs::{ProcInfo, ProcessSource};
 use hex_store::components::Components;
 use hex_store::enhance::ArtService;
 use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 pub struct AppState {
@@ -14,7 +15,14 @@ pub struct AppState {
     pub components: Arc<Components>,
     pub art: Arc<ArtService>,
     pub sources: Vec<Box<dyn hex_core::LibrarySource>>,
+    /// State of the wizard's "preparing" step (see `prepare.rs`).
+    pub prepare: Mutex<PrepareState>,
+    pub prepare_running: AtomicBool,
+    pub prepare_emit: Mutex<Instant>,
 }
+
+/// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
+pub static ART_STARTED: AtomicBool = AtomicBool::new(false);
 
 struct Sink {
     app: AppHandle,
@@ -69,7 +77,20 @@ impl AppState {
                 let _ = crate::commands::emit_library_changed(&a2);
             }),
         );
-        Ok(AppState { store, launch, components, art, sources: all_sources() })
+        let root = store.lock().map_err(|_| "store lock")?.paths().root.clone();
+        let offers = root.join("ea-offers.json");
+        seed_ea_offers(&store, &offers);
+        let sources = all_sources_with(&SourceOptions { ea_offer_cache: Some(offers) });
+        Ok(AppState {
+            store,
+            launch,
+            components,
+            art,
+            sources,
+            prepare: Mutex::new(PrepareState::idle()),
+            prepare_running: AtomicBool::new(false),
+            prepare_emit: Mutex::new(Instant::now()),
+        })
     }
 }
 
@@ -87,8 +108,7 @@ pub fn start_art_pass(app: &AppHandle) {
             return;
         }
     }
-    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    if state.prepare_running.load(std::sync::atomic::Ordering::SeqCst) || ART_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
     let root = hex_store::steamart::steam_root_from(&state.sources);
@@ -102,4 +122,22 @@ pub fn start_art_pass(app: &AppHandle) {
         let _ = pass.join();
         art.kick();
     });
+}
+
+/// Offer ids the library already knows (from earlier scans) become cached evidence, so an EA game keeps its id even if the EA app's logs
+/// were trimmed. Derived from this PC's own data only.
+fn seed_ea_offers(store: &Arc<Mutex<Store>>, cache: &std::path::Path) {
+    let Ok(st) = store.lock() else { return };
+    let pairs: Vec<(String, String)> = st
+        .copy_ids()
+        .into_iter()
+        .filter_map(|id| {
+            let native = id.strip_prefix(&format!("{}:", Source::Ea.as_str()))?.to_string();
+            native.starts_with("Origin.OFR.").then(|| (native, hex_sources::util::slugify(&st.title_of(&id).unwrap_or_default())))
+        })
+        .collect();
+    drop(st);
+    if !pairs.is_empty() {
+        hex_sources::ea::remember_offers(cache, &pairs);
+    }
 }

@@ -13,6 +13,7 @@ export const state = {
     view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
+    autostart: false, disabledSources: [],
   },
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home | page | library
@@ -31,6 +32,9 @@ export const state = {
   maximized: false,
   fullscreen: false,
   overlay: null,       // null | search | settings | wizard
+  prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
+  env: null,           // Environment from get_environment
+  scanFailed: false,
 };
 
 const subs = new Set();
@@ -72,16 +76,16 @@ export const SORTS = {
   size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0) || cmpName(a, b),
 };
 
-const shown = (g) => !g.hidden || state.settings.showHidden;
+const shown = (g) => launcherOn(g.source) && (!g.hidden || state.settings.showHidden);
 
 /** Launchers that have games (and so get a tab), in launcher-bar order. */
 export function tabLaunchers() {
-  return state.launchers.filter((l) => l.gameCount > 0);
+  return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
 /** Home row: games of the tab, installed by last played; all of them only if none is installed. */
 export function homeGames() {
-  const list = state.games.filter((g) => !g.hidden && (!state.tab || g.source === state.tab));
+  const list = state.games.filter((g) => !g.hidden && launcherOn(g.source) && (!state.tab || g.source === state.tab));
   const inst = list.filter((g) => g.installed);
   return (inst.length ? inst : list).sort(cmpRecent);
 }
@@ -114,3 +118,11 @@ const persist = debounce(() => {
   api.setSettings(currentSettings()).then((v) => { state.settings = v; }).catch(() => {});
 }, 600);
 export function persistView() { persist(); }
+
+// ---- launchers the user switched off (wizard / settings) and the first-run flag
+
+/** The backend writes `setupDone`; `onboarded` is accepted as an alias on read. */
+export const isOnboarded = (s = state.settings) => (s.setupDone ?? s.onboarded) === true;
+export const launcherOn = (source) => !(state.settings.disabledSources || []).includes(source);
+/** A launcher counts as found when it is detected or already has games. */
+export const launcherFound = (l) => !!l && (l.installed || l.gameCount > 0);

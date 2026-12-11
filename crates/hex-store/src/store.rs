@@ -116,10 +116,21 @@ impl Store {
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
         let (lib, w1) = persist::read_json_lenient::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_lenient::<SettingsFile>(&paths.settings())?;
+        let lib = lib.unwrap_or_default();
+        let had_setup_key = std::fs::read_to_string(paths.settings())
+            .map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\""))
+            .unwrap_or(false);
+        let mut settings = settings.map(|f| f.settings.clamped());
+        // Migration: data from before the wizard existed (a library, settings without the flag) counts as set up.
+        if let Some(s) = settings.as_mut() {
+            if !had_setup_key && !lib.scanned.is_empty() {
+                s.setup_done = true;
+            }
+        }
         Ok(Store {
             paths,
-            lib: lib.unwrap_or_default(),
-            settings: settings.map(|f| f.settings.clamped()).unwrap_or_default(),
+            lib,
+            settings: settings.unwrap_or_default(),
             errors: HashMap::new(),
             warnings: w1.into_iter().chain(w2).collect(),
         })
@@ -226,12 +237,30 @@ impl Store {
     }
 
     /// Every individual copy (one per launcher id), unfolded.
-    fn all_copies(&self) -> Vec<Game> {
+    fn all_copies_raw(&self) -> Vec<Game> {
         let ids: BTreeSet<&String> = self.lib.scanned.keys().chain(self.lib.imported.keys()).collect();
         ids.into_iter()
             .filter(|id| self.lib.scanned.contains_key(*id) || !self.lib.imported.get(*id).is_some_and(|i| Self::is_junk_import(&i.title)))
             .filter_map(|id| self.merged(id))
             .collect()
+    }
+
+    /// Copies of enabled launchers (what the library shows).
+    fn all_copies(&self) -> Vec<Game> {
+        let mut v = self.all_copies_raw();
+        v.retain(|g| !self.settings.disabled_sources.contains(&g.source));
+        v
+    }
+
+    /// `(games, installed)` per launcher, hidden games excluded, INCLUDING switched-off launchers (for the setup wizard).
+    pub fn source_counts(&self) -> BTreeMap<Source, (u32, u32)> {
+        let mut m: BTreeMap<Source, (u32, u32)> = BTreeMap::new();
+        for g in self.all_copies_raw().into_iter().filter(|g| !g.hidden) {
+            let e = m.entry(g.source).or_default();
+            e.0 += 1;
+            e.1 += u32::from(g.installed);
+        }
+        m
     }
 
     /// Fold copies by normalised title. Each group is sorted best-first.
@@ -653,6 +682,57 @@ mod tests {
         }
         assert_eq!(st.lock().unwrap().game("steam:1").unwrap().playtime_secs, 80);
         assert!(Store::open(Paths::new(&d)).unwrap().game("steam:1").is_some(), "file valid after concurrent writes");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod setup_tests {
+    use super::*;
+    use hex_core::LauncherInfo;
+    use hex_sources::ScanReport;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hex-test-setup-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn scan(src: Source, id: &str) -> ScanReport {
+        ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: Ok(vec![ScannedGame::new(src, id, id, true)]) }
+    }
+
+    #[test]
+    fn existing_data_skips_the_wizard_but_new_data_gets_it() {
+        let d = tmp("migrate");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        assert!(!st.settings().setup_done, "fresh install: wizard");
+        st.apply_scan(vec![scan(Source::Steam, "1")]).unwrap();
+        // an old settings.json written before the wizard existed (no flag at all)
+        std::fs::write(d.join("settings.json"), r#"{"schemaVersion":1,"settings":{"coverSize":200,"aiUpscale":true}}"#).unwrap();
+        let st = Store::open(Paths::new(&d)).unwrap();
+        assert!(st.settings().setup_done, "library exists, flag missing: treated as set up");
+        assert!(st.settings().ai_upscale);
+        // an explicit false (user re-runs the wizard) is respected
+        std::fs::write(d.join("settings.json"), r#"{"schemaVersion":1,"settings":{"setupDone":false}}"#).unwrap();
+        assert!(!Store::open(Paths::new(&d)).unwrap().settings().setup_done);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn switched_off_launcher_is_hidden_but_counted_for_the_wizard() {
+        let d = tmp("disabled");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.apply_scan(vec![scan(Source::Steam, "1"), scan(Source::Epic, "2")]).unwrap();
+        assert_eq!(st.games().len(), 2);
+        let mut s = st.settings();
+        s.disabled_sources = vec![Source::Epic];
+        st.set_settings(s).unwrap();
+        let ids: Vec<_> = st.games().into_iter().map(|g| g.id).collect();
+        assert_eq!(ids, vec!["steam:1"]);
+        assert_eq!(st.source_counts()[&Source::Epic], (1, 1), "still countable so the toggle can show the number");
+        assert_eq!(st.library().launchers.iter().find(|l| l.source == Source::Epic).map(|l| l.game_count), Some(0));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

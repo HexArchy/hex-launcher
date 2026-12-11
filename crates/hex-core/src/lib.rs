@@ -13,7 +13,8 @@ mod source;
 pub use art::{ComponentInfo, ComponentState, HeroArt};
 pub use game::{Game, GameId, ScannedGame, Session, UserState};
 pub use ipc::{
-    summarize_launchers, GameRunState, GameStateEvent, LauncherSummary, LibraryPayload,
+    summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport,
+    PlayniteInfo, PreparePhase, PrepareState, EVENT_PREPARE_PROGRESS,
     EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED,
 };
 pub use launch::LaunchCmd;

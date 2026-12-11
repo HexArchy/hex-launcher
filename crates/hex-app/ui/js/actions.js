@@ -1,5 +1,5 @@
 // User-level actions: call the backend, update optimistic state, report errors in Russian.
-import { api, onGameState, onLibraryChanged, onComponentProgress } from './ipc.js';
+import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress } from './ipc.js';
 import { state, set, setLibrary, gameById, currentSettings } from './state.js';
 import { toast } from './parts/toast.js';
 import { sourceApp } from './util.js';
@@ -57,13 +57,14 @@ export async function setHidden(id, hidden) {
 export async function refresh({ silent = false } = {}) {
   if (state.refreshing) return;
   set({ refreshing: true });
-  try { setLibrary(await api.refresh()); if (!silent) toast(t('toast.refreshed')); }
-  catch (e) { console.error(e); toast(t('toast.refreshFail')); }
+  try { setLibrary(await api.refresh()); if (!silent) toast(t('toast.refreshed')); return true; }
+  catch (e) { console.error(e); if (!silent) toast(t('toast.refreshFail')); return false; }
   finally { set({ refreshing: false }); }
 }
 
 /** Patch one or more settings and persist the full object. */
 export async function patchSettings(patch) {
+  if ('onboarded' in patch) { const { onboarded, ...rest } = patch; patch = { ...rest, setupDone: onboarded }; }
   try { state.settings = await api.setSettings(currentSettings(patch)); set({ settings: { ...state.settings } }); }
   catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
@@ -84,6 +85,7 @@ export async function removeComponent(id) {
 
 export function bindBackendEvents() {
   onLibraryChanged((p) => setLibrary(p));
+  onPrepareProgress((p) => set({ prepare: p }));
   onComponentProgress((c) => {
     const was = state.components[c.id];
     set({ components: { ...state.components, [c.id]: c } });
@@ -95,4 +97,24 @@ export function bindBackendEvents() {
     if (st === 'stopped') delete r[id]; else r[id] = st;
     set({ running: r });
   });
+}
+
+/** Stop a running component download (falls back to remove_component, which also stops it). */
+export async function cancelComponent(id) {
+  try { const c = await api.cancelComponent(id); set({ components: { ...state.components, [id]: c } }); }
+  catch { try { const c = await api.removeComponent(id); set({ components: { ...state.components, [id]: c } }); } catch (e) { console.error(e); } }
+}
+
+/** Show or hide one launcher everywhere (home tabs, library, search). */
+export async function setLauncherEnabled(source, on) {
+  const off = new Set(state.settings.disabledSources || []);
+  if (on) off.delete(source); else off.add(source);
+  if (!on && state.tab === source) set({ tab: null });
+  await patchSettings({ disabledSources: [...off] });
+}
+
+/** Windows autostart is a setting; the backend writes the per-user Run entry. */
+export async function setAutostart(on) {
+  await patchSettings({ autostart: !!on });
+  if (on && !state.settings.autostart) toast(t('toast.autostartFail'));   // the backend reports the real state
 }

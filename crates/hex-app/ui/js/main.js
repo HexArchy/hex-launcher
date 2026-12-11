@@ -1,8 +1,8 @@
 // Bootstrap: load settings + library, mount the views, wire screens.
 import { api, isTauri } from './ipc.js';
-import { state, set, setLibrary, subscribe } from './state.js';
+import { state, set, setLibrary, subscribe, isOnboarded } from './state.js';
 import { bindBackendEvents, refresh, loadComponents } from './actions.js';
-import { setLang, t } from './i18n.js';
+import { setLang, setSystemLang, t } from './i18n.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
 import { mountWinctl } from './parts/winctl.js';
@@ -17,7 +17,8 @@ import { mountInput } from './input.js';
 const $ = (id) => document.getElementById(id);
 
 async function boot() {
-  const [settings, lib] = await Promise.all([api.getSettings(), api.getLibrary()]);
+  const [settings, lib, env] = await Promise.all([api.getSettings(), api.getLibrary(), api.getEnvironment().catch(() => null)]);
+  if (env) { state.env = env; setSystemLang(env.systemLanguage); }
   setLang(settings.language);
   state.settings = settings;
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen });
@@ -61,9 +62,9 @@ async function boot() {
     const hs = await import('./hashstate.js');
     typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
   } else if (settings.view === 'library') set({ screen: 'library' });
-  if (!settings.setupDone && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch (a design-time route skips it)
+  if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch (a design-time route skips it)
   if (typed != null) search.open(typed);
-  if (settings.rescanOnStart && isTauri && settings.setupDone) refresh({ silent: true });
+  if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
 }
 
 boot().catch((e) => {

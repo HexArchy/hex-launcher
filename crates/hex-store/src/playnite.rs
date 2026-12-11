@@ -20,9 +20,6 @@ pub const PLUGIN_STEAM: &str = "cb91dfc9-b977-43bf-8e70-55f46e410fab";
 pub const PLUGIN_EPIC: &str = "00000002-dbd1-46c6-b5d0-b1ba559d10e4";
 pub const PLUGIN_GOG: &str = "aebe8b7c-6dc3-4a66-af31-e7375c6b5e9e";
 
-/// Where the setup keeps hand-made VALORANT art (Playnite has none for it).
-pub const DEFAULT_ART_DIR: &str = "C:\\ProgramData\\pc-setup\\playnite-assets";
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImportReport {
     /// Playnite games that a live launcher scan already knows (by id or title).
@@ -44,7 +41,7 @@ pub struct ImportReport {
 
 #[derive(Debug, Clone)]
 pub struct ImportOptions {
-    /// Folder with `valorant-cover.jpg` / `valorant-background.png`; `None` disables the fallback.
+    /// Optional folder with hand-made art named `<slug>-cover.jpg` / `<slug>-background.png` (slug of the game title) for games Playnite has no art for. Default: none.
     pub art_dir: Option<PathBuf>,
     /// Longest side limits (w, h) for backgrounds and covers.
     pub hero_max: (u32, u32),
@@ -53,7 +50,7 @@ pub struct ImportOptions {
 
 impl Default for ImportOptions {
     fn default() -> Self {
-        ImportOptions { art_dir: Some(PathBuf::from(DEFAULT_ART_DIR)), hero_max: (2560, 1440), cover_max: (1200, 1800) }
+        ImportOptions { art_dir: None, hero_max: (2560, 1440), cover_max: (1200, 1800) }
     }
 }
 
@@ -113,7 +110,8 @@ fn map_source(g: &PGame) -> (Source, String) {
         (PLUGIN_STEAM, Some(id)) => (Source::Steam, id),
         (PLUGIN_EPIC, Some(id)) => (Source::Epic, id),
         (PLUGIN_GOG, Some(id)) => (Source::Gog, id),
-        _ if title == "valorant" || dir.contains("riot games") => (Source::Riot, "valorant".to_string()),
+        // Riot titles live under a "Riot Games" folder and have no Playnite plugin: native id = slug of the title ("valorant")
+        _ if dir.contains("riot games") && !title.is_empty() => (Source::Riot, hex_sources::util::slugify(&title)),
         _ => (Source::Custom, nz(&g.id).unwrap_or(nz(&g.title).unwrap_or("unknown")).to_string()),
     }
 }
@@ -158,12 +156,14 @@ fn import_games(store: &mut Store, games: Vec<PGame>, opts: &ImportOptions) -> R
 
         let (mut cover, mut hero) = (nz(&g.cover).map(PathBuf::from), nz(&g.background).map(PathBuf::from));
         let icon = nz(&g.icon).map(PathBuf::from);
-        if id == "riot:valorant" {
-            if let Some(art) = &opts.art_dir {
-                let pick = |cur: Option<PathBuf>, name: &str| cur.filter(|p| p.is_file()).or_else(|| Some(art.join(name)).filter(|p| p.is_file()));
-                cover = pick(cover, "valorant-cover.jpg");
-                hero = pick(hero, "valorant-background.png");
-            }
+        if let Some(art) = &opts.art_dir {
+            let slug = hex_sources::util::slugify(nz(&g.title).unwrap_or_default());
+            let pick = |cur: Option<PathBuf>, name: String| match cur {
+                Some(p) if p.is_file() => Some(p),
+                other => Some(art.join(name)).filter(|p| p.is_file()).or(other),
+            };
+            cover = pick(cover, format!("{slug}-cover.jpg"));
+            hero = pick(hero, format!("{slug}-background.png"));
         }
         let put = |src_path: Option<PathBuf>, stem: &str, max: (u32, u32), rep: &mut ImportReport| -> Option<PathBuf> {
             let p = src_path?;
@@ -220,6 +220,45 @@ pub fn import_playnite(store: &mut Store, playnite_dir: &Path) -> Result<ImportR
     if playnite_dir.is_file() {
         return import_export_file(store, playnite_dir, &ImportOptions::default());
     }
+    let out = run_export(playnite_dir)?;
+    let r = import_export_file(store, &out, &ImportOptions::default());
+    let _ = std::fs::remove_file(&out);
+    r
+}
+
+/// Where Playnite keeps its data on this PC (`%APPDATA%\Playnite`), if its library exists.
+pub fn default_data_dir() -> Option<PathBuf> {
+    let d = PathBuf::from(std::env::var_os("APPDATA")?).join("Playnite");
+    d.join("library").join("games.db").is_file().then_some(d)
+}
+
+/// Can a Playnite library be imported here? `(found, data dir, reason)`; reason is `ok`, `no-playnite`, `no-exporter` or `no-powershell`.
+/// File existence checks only: nothing is started or read.
+pub fn detect() -> (bool, Option<PathBuf>, &'static str) {
+    let Some(dir) = default_data_dir() else { return (false, None, "no-playnite") };
+    let dll = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join("Playnite").join("LiteDB.dll");
+    if !dll.is_file() {
+        return (false, Some(dir), "no-playnite");
+    }
+    if find_script().is_none() {
+        return (false, Some(dir), "no-exporter");
+    }
+    let ps = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe");
+    if !ps.is_file() {
+        return (false, Some(dir), "no-powershell");
+    }
+    (true, Some(dir), "ok")
+}
+
+/// Run `tools/export-playnite.ps1` on `playnite_dir` (it works on copies of the databases) and return the JSON file it wrote
+/// (the caller removes it). Takes no store lock, so the app runs it outside of one.
+pub fn run_export(playnite_dir: &Path) -> Result<PathBuf, StoreError> {
     let script = find_script().ok_or_else(|| StoreError::Other("tools/export-playnite.ps1 not found".into()))?;
     let out = std::env::temp_dir().join(format!("hex-playnite-export-{}.json", std::process::id()));
     let mut cmd = std::process::Command::new("powershell.exe");
@@ -237,9 +276,7 @@ pub fn import_playnite(store: &mut Store, playnite_dir: &Path) -> Result<ImportR
             String::from_utf8_lossy(&o.stderr).trim()
         )));
     }
-    let r = import_export_file(store, &out, &ImportOptions::default());
-    let _ = std::fs::remove_file(&out);
-    r
+    Ok(out)
 }
 
 fn find_script() -> Option<PathBuf> {

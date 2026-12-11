@@ -4,18 +4,15 @@
 //!   the game folders under `machine.ini` -> `machine.downloadinplacedir`, and the registry references inside installerdata;
 //! * `__Installer\installerdata.xml`: game title, content id, launcher exe and the main exe;
 //! * offer id (`Origin.OFR.50.0002694`) needed by the `origin2://` protocol: taken from the EA app logs
-//!   (`"offer_id":"...","slug":"apex-legends"` pairs, matched to the title by slug), with a small built-in table as fallback.
+//!   (`"offer_id":"...","slug":"apex-legends"` pairs, matched to the title by slug) and remembered in a cache file next to the library.
 //!
 //! Nothing is executed and no EA account data is read.
 
 use crate::reg::{self, Hive, Uninstall};
-use crate::util::{exe_from_command, normalize_title, program_data, read_tail_lossy, read_text, slugify, win_path};
+use crate::util::{exe_from_command, program_data, read_tail_lossy, read_text, slugify, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-
-/// Offer ids known from EA logs on this machine, keyed by `normalize_title`. Used only when the logs rotated away.
-const KNOWN_OFFERS: [(&str, &str); 1] = [("apex legends", "Origin.OFR.50.0002694")];
 
 const LOG_TAIL: u64 = 24 * 1024 * 1024;
 
@@ -103,14 +100,49 @@ pub fn find_offers_in_log(text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// Pick the offer id for a title: log evidence by slug first, then the built-in table.
+/// Pick the offer id for a title from local evidence (log pairs `(offer, slug)`: current logs and the remembered cache).
+/// No built-in table: the id of a game on a friend's PC comes from that PC.
 pub fn offer_for_title(title: &str, offers: &[(String, String)]) -> Option<String> {
     let slug = slugify(title);
-    if let Some((o, _)) = offers.iter().find(|(_, s)| *s == slug) {
-        return Some(o.clone());
+    offers.iter().find(|(_, s)| *s == slug).map(|(o, _)| o.clone())
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct OfferCache {
+    /// `[offer id, slug]` pairs seen in EA logs on this PC.
+    offers: Vec<(String, String)>,
+}
+
+fn read_cache(path: &std::path::Path) -> Vec<(String, String)> {
+    let Ok(t) = std::fs::read_to_string(path) else { return Vec::new() };
+    let c: OfferCache = serde_json::from_str(t.trim_start_matches('\u{feff}')).unwrap_or_default();
+    c.offers
+        .into_iter()
+        .filter(|(o, s)| o.starts_with("Origin.OFR.") && o.len() <= 40 && !s.is_empty() && s.len() <= 120)
+        .collect()
+}
+
+/// Merge `(offer id, slug)` pairs into the cache file (`<data root>\ea-offers.json`): remembered evidence survives log rotation, so a
+/// game's id never changes just because the EA app trimmed its logs. Best effort, errors are ignored.
+pub fn remember_offers(path: &std::path::Path, pairs: &[(String, String)]) {
+    let mut all = read_cache(path);
+    let before = all.len();
+    for p in pairs {
+        if !all.contains(p) {
+            all.push(p.clone());
+        }
     }
-    let key = normalize_title(title);
-    KNOWN_OFFERS.iter().find(|(t, _)| *t == key).map(|(_, o)| (*o).to_string())
+    if all.len() == before && path.is_file() {
+        return;
+    }
+    all.sort();
+    all.dedup();
+    if let Ok(json) = serde_json::to_string_pretty(&OfferCache { offers: all }) {
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, json).is_ok() && std::fs::rename(&tmp, path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -122,15 +154,21 @@ struct Found {
 #[derive(Debug, Default, Clone)]
 pub struct EaSource {
     program_data: Option<PathBuf>,
+    offer_cache: Option<PathBuf>,
 }
 
 impl EaSource {
     pub fn new() -> Self {
-        Self { program_data: None }
+        Self { program_data: None, offer_cache: None }
     }
     /// Test override of `%ProgramData%` (registry is still read).
     pub fn with_program_data(p: impl Into<PathBuf>) -> Self {
-        Self { program_data: Some(p.into()) }
+        Self { program_data: Some(p.into()), offer_cache: None }
+    }
+    /// Remember offer ids found in the logs in this file and use what it already holds.
+    pub fn with_offer_cache(mut self, path: impl Into<PathBuf>) -> Self {
+        self.offer_cache = Some(path.into());
+        self
     }
     fn ea_dir(&self) -> PathBuf {
         self.program_data.clone().unwrap_or_else(program_data).join("EA Desktop")
@@ -140,8 +178,8 @@ impl EaSource {
         let handler = reg::protocol_command("origin2").and_then(|c| exe_from_command(&c));
         let sibling = handler.as_ref().and_then(|h| h.parent().map(|d| d.join("EADesktop.exe")));
         let defaults = [
-            PathBuf::from(r"C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe"),
-            PathBuf::from(r"C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EALauncher.exe"),
+            crate::util::program_files().join("Electronic Arts").join("EA Desktop").join("EA Desktop").join("EADesktop.exe"),
+            crate::util::program_files().join("Electronic Arts").join("EA Desktop").join("EA Desktop").join("EALauncher.exe"),
         ];
         sibling.into_iter().chain(handler).chain(defaults).find(|p| p.is_file())
     }
@@ -158,7 +196,7 @@ impl EaSource {
             }
         }
         // machine.ini: machine.downloadinplacedir=C:\Program Files\EA Games\
-        let mut roots = vec![PathBuf::from(r"C:\Program Files\EA Games")];
+        let mut roots = vec![crate::util::program_files().join("EA Games")];
         if let Ok(ini) = read_text(&self.ea_dir().join("machine.ini")) {
             for line in ini.lines() {
                 if let Some(v) = line.trim().strip_prefix("machine.downloadinplacedir=") {
@@ -220,6 +258,14 @@ impl EaSource {
         }
         out.sort();
         out.dedup();
+        if let Some(c) = &self.offer_cache {
+            if !out.is_empty() {
+                remember_offers(c, &out);
+            }
+            out.extend(read_cache(c));
+            out.sort();
+            out.dedup();
+        }
         out
     }
 }
@@ -326,8 +372,8 @@ mod tests {
         assert_eq!(o.len(), 2);
         assert_eq!(offer_for_title("Apex Legends", &o).as_deref(), Some("Origin.OFR.50.0002694"));
         assert_eq!(offer_for_title("Battlefield 2042", &o).as_deref(), Some("Origin.OFR.50.0001234"));
-        // fallback table when logs have nothing
-        assert_eq!(offer_for_title("APEX Legends\u{2122}", &[]).as_deref(), Some("Origin.OFR.50.0002694"));
+        // no built-in table: without evidence there is no offer id
+        assert_eq!(offer_for_title("Apex Legends", &[]), None);
         assert_eq!(offer_for_title("Unknown Game", &o), None);
     }
 
@@ -342,5 +388,31 @@ mod tests {
         assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/download?offerId=Origin.OFR.50.0002694"));
         let no_offer = Game::merge(ScannedGame::new(Source::Ea, "zzz-not-installed", "Z", true), &UserState::default());
         assert!(s.launch_cmd(&no_offer).is_err());
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn offers_survive_log_rotation() {
+        let d = std::env::temp_dir().join(format!("hex-test-ea-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("EA Desktop").join("Logs")).unwrap();
+        let cache = d.join("ea-offers.json");
+        let log = d.join("EA Desktop").join("Logs").join("a.log");
+        std::fs::write(&log, r#""offer_id":"Origin.OFR.50.0000001","slug":"some-game","x":1"#).unwrap();
+        let s = EaSource::with_program_data(&d).with_offer_cache(&cache);
+        assert_eq!(offer_for_title("Some Game", &s.read_offers()).as_deref(), Some("Origin.OFR.50.0000001"));
+        std::fs::remove_file(&log).unwrap(); // logs rotated away
+        assert_eq!(offer_for_title("Some Game", &s.read_offers()).as_deref(), Some("Origin.OFR.50.0000001"));
+        // seeding from ids the library already knows
+        remember_offers(&cache, &[("Origin.OFR.50.0000002".into(), "other-game".into())]);
+        assert_eq!(offer_for_title("Other Game", &s.read_offers()).as_deref(), Some("Origin.OFR.50.0000002"));
+        // junk in the cache is ignored
+        std::fs::write(&cache, r#"{"offers":[["evil","x"],["Origin.OFR.1","ok"]]}"#).unwrap();
+        assert_eq!(read_cache(&cache), vec![("Origin.OFR.1".to_string(), "ok".to_string())]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

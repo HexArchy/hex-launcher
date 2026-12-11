@@ -106,3 +106,82 @@ mod tests {
         assert_eq!(v["source"], "battlenet");
     }
 }
+
+/// Event with the progress of the "preparing" step (scan, art), payload [`PrepareState`].
+pub const EVENT_PREPARE_PROGRESS: &str = "prepare-progress";
+
+/// Facts about this PC and this install that the setup wizard needs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Environment {
+    pub version: String,
+    /// `ru` when the Windows UI language is Russian, else `en`.
+    pub system_language: String,
+    /// `vulkan-1.dll` is present (the optional AI enhancer needs it).
+    pub vulkan: bool,
+    pub data_dir: String,
+    /// Data lives next to the executable.
+    pub portable: bool,
+    pub installed_game_count: u32,
+}
+
+/// One launcher as the wizard shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LauncherDetection {
+    pub source: Source,
+    pub name: String,
+    pub installed: bool,
+    pub game_count: u32,
+    pub installed_count: u32,
+    pub enabled: bool,
+    pub error: Option<String>,
+}
+
+/// Is a Playnite library importable on this PC (`reason`: `ok`, `no-playnite`, `no-exporter`, `no-powershell`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayniteInfo {
+    pub found: bool,
+    pub data_dir: Option<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayniteImportReport {
+    pub imported: u32,
+    pub matched: u32,
+    pub unmatched: u32,
+    pub duplicates: u32,
+    pub images_copied: u32,
+    pub images_failed: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PreparePhase {
+    Idle,
+    Scanning,
+    Art,
+    Done,
+}
+
+/// Progress of the wizard's last step (`get_prepare_state`, event `prepare-progress`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrepareState {
+    pub phase: PreparePhase,
+    pub done: u32,
+    /// 0 = unknown.
+    pub total: u32,
+    pub label: Option<String>,
+    pub offline: bool,
+    pub error: Option<String>,
+}
+
+impl PrepareState {
+    pub fn idle() -> Self {
+        PrepareState { phase: PreparePhase::Idle, done: 0, total: 0, label: None, offline: false, error: None }
+    }
+}

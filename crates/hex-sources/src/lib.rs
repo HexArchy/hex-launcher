@@ -40,6 +40,30 @@ pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
     ]
 }
 
+/// Per-install settings for the adapters (all optional).
+#[derive(Debug, Clone, Default)]
+pub struct SourceOptions {
+    /// File remembering EA offer ids found in the EA app's logs (`<data root>\ea-offers.json`).
+    pub ea_offer_cache: Option<std::path::PathBuf>,
+}
+
+/// [`all_sources`] with options.
+pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
+    let ea = match &opts.ea_offer_cache {
+        Some(p) => EaSource::new().with_offer_cache(p.clone()),
+        None => EaSource::new(),
+    };
+    vec![
+        Box::new(SteamSource::new()),
+        Box::new(EpicSource::new()),
+        Box::new(ea),
+        Box::new(RiotSource::new()),
+        Box::new(GogSource::new()),
+        Box::new(BattleNetSource::new()),
+        Box::new(UbisoftSource::new()),
+    ]
+}
+
 /// Outcome of probing and scanning one source.
 #[derive(Debug, Clone)]
 pub struct ScanReport {
@@ -48,19 +72,18 @@ pub struct ScanReport {
     pub result: Result<Vec<ScannedGame>, SourceError>,
 }
 
+/// Probe and scan one source, isolating failures: an `Err` or even a panic becomes the report's `result`.
+pub fn scan_one(s: &dyn LibrarySource) -> ScanReport {
+    let source = s.id();
+    let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
+    let result = catch_unwind(AssertUnwindSafe(|| s.scan())).unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into())));
+    ScanReport { source, info, result }
+}
+
 /// Probe and scan every source, isolating failures: an `Err` or even a panic in one adapter becomes
 /// that source's `result` and never affects the others.
 pub fn scan_all(sources: &[Box<dyn LibrarySource>]) -> Vec<ScanReport> {
-    sources
-        .iter()
-        .map(|s| {
-            let source = s.id();
-            let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
-            let result = catch_unwind(AssertUnwindSafe(|| s.scan()))
-                .unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into())));
-            ScanReport { source, info, result }
-        })
-        .collect()
+    sources.iter().map(|s| scan_one(s.as_ref())).collect()
 }
 
 #[cfg(test)]

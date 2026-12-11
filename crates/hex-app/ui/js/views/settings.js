@@ -1,76 +1,188 @@
-// Settings: simple full-screen list, PS5 style.
-import { h } from '../dom.js';
+// Settings: PS5-style full-screen list. Root = categories, each opens a page of rows (toggle / radio / action / note).
+// Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
+import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
-import { patchSettings, refresh, installComponent, removeComponent } from '../actions.js';
+import { state, set, subscribe, launcherFound } from '../state.js';
+import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart } from '../actions.js';
 import { toggleFullscreen } from '../parts/topbar.js';
-import { t } from '../i18n.js';
+import { launcherMark } from '../parts/launchermark.js';
+import { sourceName, plainError } from '../util.js';
+import { t, plural } from '../i18n.js';
 
 const AI = 'realesrgan';
+const KNOWN = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet'];
 const LANGS = ['auto', 'ru', 'en'];
-const langName = (l) => (l === 'auto' ? t('set.lang.auto') : l === 'ru' ? 'Русский' : 'English');
+const langName = (l) => (l === 'auto' ? t('set.lang.auto') : l === 'ru' ? 'Русский' : 'English');   // endonyms stay as they are
 
 export function mountSettings(root) {
+  const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => goBack() }, ico('back'));
+  const title = h('h1', { class: 'st-title' }, t('set.title'));
   const list = h('div', { class: 'st-list', role: 'list' });
-  root.append(h('h1', { class: 'st-title' }, t('set.title')), list);
-  let fi = 0, rows = [];
+  root.append(back, title, list);
 
-  const toggle = (label, key) => ({ label, kind: 'toggle', get: () => !!state.settings[key], run: () => patchSettings({ [key]: !state.settings[key] }) });
-  const defs = () => {
-    const c = state.components[AI];
-    const ai = !c || c.state === 'absent'
-      ? { label: t('set.aiInstall'), kind: 'action', text: () => (c && c.sizeBytes ? `${Math.round(c.sizeBytes / 1048576)} ${t('size.mb')}` : ''), run: () => installComponent(AI) }
-      : c.state === 'downloading'
-        ? { label: t('set.ai'), kind: 'action', text: () => t('set.downloading', { p: Math.round(c.progress * 100) }), run: () => {} }
-        : c.state === 'failed'
-          ? { label: t('set.aiInstall'), kind: 'action', text: () => t('set.failed', { e: c.error || '?' }), run: () => installComponent(AI) }
-          : toggle(t('set.ai'), 'aiUpscale');
-    const out = [
-      { label: t('set.language'), kind: 'action', text: () => langName(state.settings.language || 'auto'),
-        run: () => { const cur = LANGS.indexOf(state.settings.language || 'auto'); patchSettings({ language: LANGS[(cur + 1) % LANGS.length] }).then(() => location.reload()); } },
-      { label: t('set.fullscreen'), kind: 'toggle', get: () => state.fullscreen, run: () => toggleFullscreen() },
-      toggle(t('set.rescan'), 'rescanOnStart'),
-      toggle(t('set.hidden'), 'showHidden'),
-      toggle(t('set.motion'), 'reduceMotion'),
-      toggle(t('set.art'), 'downloadArt'),
-      ai,
-    ];
-    if (c && c.state === 'ready') out.push({ label: t('set.remove'), kind: 'action', text: () => '', run: () => removeComponent(AI) });
-    out.push(
-      { label: t('set.refresh'), kind: 'action', text: () => (state.refreshing ? t('set.scanning') : ''), run: () => refresh() },
-      { label: t('set.wizard'), kind: 'action', text: () => t('set.wizardRun'), run: () => set({ overlay: 'wizard' }) },
-      { label: t('set.close'), kind: 'action', text: () => '', run: () => api.windowClose().catch(() => {}) },
-    );
-    return out;
+  let page = null, fi = 0, rootFi = 0, sig = '', scanning = false;
+  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); } catch (e) { console.error(e); } scanning = false; render(); };
+  const els = new Map();   // key -> element of the current page
+
+  const onComp = () => state.components[AI] || null;
+  const goBack = () => { if (page) { page = null; fi = rootFi; render(true); } else set({ overlay: null }); };
+  const open = (p) => { rootFi = fi; page = p; fi = 0; render(true); };
+
+  // ---- page definitions
+  const pages = {
+    root: () => [
+      nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
+      nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
+      nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
+      nav('window', 'set.cat.window', 'set.cat.windowHint'),
+      nav('library', 'set.cat.library', 'set.cat.libraryHint'),
+      nav('setup', 'set.cat.setup', 'set.cat.setupHint'),
+      { key: 'quit', kind: 'action', label: t('set.cat.quit'), run: () => api.windowClose().catch(() => {}) },
+      ...(state.env ? [{ key: 'about', kind: 'info', quiet: true, label: t('set.about', { v: state.env.version }) + (state.env.dataDir ? '  ·  ' + t('set.dataDir', { dir: state.env.dataDir }) : '') }] : []),
+    ],
+
+    launchers: () => {
+      const map = new Map(state.launchers.map((l) => [l.source, l]));
+      const all = [...KNOWN, ...state.launchers.map((l) => l.source).filter((s) => !KNOWN.includes(s))];
+      const found = all.filter((s) => s !== 'custom' && launcherFound(map.get(s)));
+      const missing = KNOWN.filter((s) => !found.includes(s)).map(sourceName);
+      const off = new Set(state.settings.disabledSources || []);
+      const rows = [{ key: 'intro', kind: 'info', label: t('set.l.intro') }];
+      if (!found.length) rows.push({ key: 'none', kind: 'info', label: t('set.l.none') });
+      for (const s of found) {
+        const n = map.get(s).gameCount;
+        rows.push({ key: 'l-' + s, kind: 'toggle', lead: s, label: sourceName(s), desc: off.has(s) ? t('wz.l.off') : n > 0 ? t('set.l.games', { n, w: plural('u.game', n) }) : t('set.l.noGames'),
+          on: !off.has(s), run: () => setLauncherEnabled(s, off.has(s)) });
+      }
+      if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
+      rows.push({ key: 'rescan', kind: 'action', label: t('set.l.rescan'), value: scanning ? t('set.lib.scanning') : '', run: rescan });
+      return rows;
+    },
+
+    pictures: () => {
+      const c = onComp(), s = state.settings;
+      const busy = c && c.state === 'downloading', ready = c && c.state === 'ready', failed = c && c.state === 'failed';
+      const mb = c && c.sizeBytes ? Math.round(c.sizeBytes / 1048576) : 45;
+      const aiOn = !!(s.aiUpscale && ready) || !!busy;
+      const noVulkan = !!(state.env && state.env.vulkan === false);
+      const rows = [
+        { key: 'steam', kind: 'toggle', label: t('set.p.steam'), desc: t('set.p.steamHint'), on: s.downloadArt !== false, run: () => patchSettings({ downloadArt: !(s.downloadArt !== false) }) },
+        { key: 'ai', kind: 'toggle', label: t('set.p.ai'), desc: noVulkan ? t('set.p.noVulkan') : t('set.p.aiHint'), on: aiOn && !noVulkan,
+          run: () => {
+            if (noVulkan) return;
+            if (busy) cancelComponent(AI);
+            else if (aiOn) patchSettings({ aiUpscale: false });
+            else if (ready) patchSettings({ aiUpscale: true });
+            else installComponent(AI);
+          } },
+        { key: 'facts', kind: 'info', quiet: true, label: t('set.p.compFacts', { mb }) },
+      ];
+      const status = busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : ready ? t('set.p.ready') : failed ? t('set.p.failed') : t('set.p.absent');
+      rows.push({ key: 'comp', kind: 'status', label: t('set.p.comp'), value: status, bar: busy ? c.progress : null,
+        desc: failed ? plainError(c.error) : null,
+        run: () => (busy ? cancelComponent(AI) : failed ? installComponent(AI) : ready ? removeComponent(AI) : installComponent(AI)) });
+      rows.push({ key: 'act', kind: 'action', label: busy ? t('set.p.cancel') : failed ? t('set.p.retry') : ready ? t('set.p.remove') : t('set.p.install'),
+        desc: ready ? t('set.p.removeHint') : null, run: () => (busy ? cancelComponent(AI) : failed ? installComponent(AI) : ready ? removeComponent(AI) : installComponent(AI)) });
+      return rows;
+    },
+
+    language: () => [
+      ...LANGS.map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), on: (state.settings.language || 'auto') === l,
+        run: () => { if ((state.settings.language || 'auto') !== l) patchSettings({ language: l }).then(() => location.reload()); } })),
+      { key: 'note', kind: 'info', quiet: true, label: t('set.lang.note') },
+    ],
+
+    window: () => [
+      { key: 'fs', kind: 'toggle', label: t('set.w.fullscreen'), desc: t('set.w.fullscreenHint'), on: !!state.fullscreen, run: () => toggleFullscreen() },
+      { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
+      { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
+    ],
+
+    library: () => [
+      { key: 'rescan', kind: 'toggle', label: t('set.lib.rescan'), on: !!state.settings.rescanOnStart, run: () => patchSettings({ rescanOnStart: !state.settings.rescanOnStart }) },
+      { key: 'hidden', kind: 'toggle', label: t('set.lib.hidden'), on: !!state.settings.showHidden, run: () => patchSettings({ showHidden: !state.settings.showHidden }) },
+      { key: 'refresh', kind: 'action', label: t('set.lib.refresh'), value: state.refreshing ? t('set.lib.scanning') : '', run: () => refresh() },
+    ],
+
+    setup: () => [
+      { key: 'run', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard' }) },
+    ],
   };
+  function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
 
-  function render() {
-    list.textContent = '';
-    rows = defs();
-    fi = Math.min(fi, rows.length - 1);
-    rows.forEach((r, i) => {
-      const val = r.kind === 'toggle' ? (r.get() ? t('set.on') : t('set.off')) : r.text();
-      list.append(h('button', { class: 'st-row' + (i === fi ? ' on' : ''), type: 'button', role: 'listitem',
-        onpointerenter: () => { fi = i; paintOn(); }, onclick: () => { fi = i; r.run(); } },
-      h('span', { class: 'st-l' }, r.label), h('span', { class: 'st-v' + (r.kind === 'toggle' && r.get() ? ' yes' : '') }, val)));
-    });
+  // ---- rendering
+  const focusable = (r) => r.kind !== 'info' && r.kind !== 'status';
+  let rows = [], fIdx = [];   // rows of the page; indexes of the focusable ones
+
+  function build(r) {
+    const el = h('button', { class: 'st-row ringable', type: 'button', role: 'listitem' },
+      h('span', { class: 'st-lead' }), h('span', { class: 'st-tx' }, h('span', { class: 'st-l' }), h('span', { class: 'st-d' })),
+      h('span', { class: 'st-v' }), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }, ico('chevron')),
+      h('span', { class: 'st-bar' }, h('i')));
+    el.addEventListener('click', () => { const i = fIdx.findIndex((x) => rows[x].key === el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rows.find((x) => x.key === el.dataset.key); rr && rr.run && rr.run(); });
+    el.addEventListener('pointerenter', () => { const i = fIdx.findIndex((x) => rows[x].key === el.dataset.key); if (i >= 0) { fi = i; paint(); } });
+    return el;
   }
-  function paintOn() { [...list.children].forEach((b, i) => b.classList.toggle('on', i === fi)); }
+  function fill(el, r) {
+    el.dataset.key = r.key;
+    el.dataset.kind = r.kind;
+    el.querySelector('.st-l').textContent = r.label || '';
+    const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
+    const lead = el.querySelector('.st-lead');
+    if (r.lead && lead.dataset.src !== r.lead) { lead.replaceChildren(launcherMark(r.lead)); lead.dataset.src = r.lead; }
+    lead.hidden = !r.lead;
+    const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
+    el.querySelector('.sw').hidden = r.kind !== 'toggle';
+    el.querySelector('.sw').classList.toggle('on', !!r.on);
+    el.querySelector('.st-ck').hidden = !(r.kind === 'radio' && r.on);
+    el.querySelector('.st-go').hidden = r.kind !== 'nav';
+    const bar = el.querySelector('.st-bar'); bar.hidden = r.bar == null;
+    if (r.bar != null) bar.firstChild.style.transform = `scaleX(${r.bar})`;
+    el.setAttribute('aria-checked', r.kind === 'toggle' || r.kind === 'radio' ? String(!!r.on) : '');
+    if (r.kind === 'toggle') el.setAttribute('role', 'switch'); else el.setAttribute('role', 'listitem');
+  }
+
+  function render(animate = false) {
+    const key = page || 'root';
+    rows = pages[key]();
+    fIdx = rows.map((r, i) => (focusable(r) ? i : -1)).filter((i) => i >= 0);
+    fi = Math.max(0, Math.min(fi, fIdx.length - 1));
+    const nsig = key + ':' + rows.map((r) => r.key).join(',');
+    const same = nsig === sig;
+    sig = nsig;
+    title.textContent = page ? t('set.cat.' + page) : t('set.title');
+    back.setAttribute('aria-label', page ? t('set.back') : t('set.back'));
+    const nodes = rows.map((r) => {
+      let el = same ? els.get(r.key) : null;
+      if (!el) { el = r.kind === 'info' ? h('p', { class: 'st-info' }) : build(r); }
+      if (r.kind === 'info') { el.textContent = r.label; el.classList.toggle('quiet', !!r.quiet); el.dataset.key = r.key; } else fill(el, r);
+      return [r.key, el];
+    });
+    if (!same) { els.clear(); nodes.forEach(([k, e]) => els.set(k, e)); list.replaceChildren(...nodes.map(([, e]) => e)); if (animate) enter(nodes.map(([, e]) => e)); }
+    paint();
+  }
+  function paint() {
+    const cur = fIdx[fi];
+    rows.forEach((r, i) => { const el = els.get(r.key); if (el && focusable(r)) el.classList.toggle('on', i === cur); });
+  }
 
   subscribe((keys) => {
     if (keys.has('overlay')) {
       const on = state.overlay === 'settings';
       root.hidden = !on;
-      if (on) { fi = 0; render(); requestAnimationFrame(() => root.classList.add('shown')); } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components'))) render();
+      if (on) { page = null; fi = 0; sig = ''; render(true); requestAnimationFrame(() => root.classList.add('shown')); } else root.classList.remove('shown');
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer'))) render();
   });
 
   return {
     command(cmd) {
-      if (cmd === 'up') { fi = (fi + rows.length - 1) % rows.length; paintOn(); }
-      else if (cmd === 'down') { fi = (fi + 1) % rows.length; paintOn(); }
-      else if (cmd === 'accept') rows[fi].run();
-      else if (cmd === 'back' || cmd === 'settings') set({ overlay: null });
+      if (cmd === 'up') { fi = (fi + fIdx.length - 1) % fIdx.length; paint(); }
+      else if (cmd === 'down') { fi = (fi + 1) % fIdx.length; paint(); }
+      else if (cmd === 'first') { fi = 0; paint(); }
+      else if (cmd === 'last') { fi = fIdx.length - 1; paint(); }
+      else if (cmd === 'accept') { const r = rows[fIdx[fi]]; r && r.run && r.run(); }
+      else if (cmd === 'back') goBack();
+      else if (cmd === 'settings') set({ overlay: null });
       return true;
     },
   };

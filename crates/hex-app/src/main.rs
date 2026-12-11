@@ -3,6 +3,8 @@
 
 mod commands;
 mod images;
+mod prepare;
+mod setup;
 mod state;
 mod winstate;
 
@@ -21,6 +23,7 @@ fn main() {
         .register_uri_scheme_protocol("heximg", images::handle)
         .setup(|app| {
             let state = AppState::init(app.handle().clone())?;
+            setup::heal_autostart();
             app.manage(state);
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the data root.
             let root = app.state::<AppState>().store.lock().map(|s| s.paths().root.clone()).unwrap_or_default();
@@ -68,6 +71,13 @@ fn main() {
             commands::get_components,
             commands::install_component,
             commands::remove_component,
+            commands::get_environment,
+            commands::detect_launchers,
+            commands::detect_playnite,
+            commands::import_playnite,
+            commands::cancel_component,
+            commands::start_preparation,
+            commands::get_prepare_state,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Hex Launcher");

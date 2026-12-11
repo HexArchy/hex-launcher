@@ -43,13 +43,16 @@ pub const REALESRGAN: Spec = Spec {
 
 /// Fetches `url` into `dest`, reporting `(bytes so far, total if known)`.
 pub trait Downloader: Send + Sync {
-    fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String>;
+    fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String>;
 }
+
+/// Error text a [`Downloader`] returns when its progress callback asked to stop.
+pub const CANCELLED: &str = "cancelled";
 
 pub struct HttpDownloader;
 
 impl Downloader for HttpDownloader {
-    fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+    fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
         let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
         let agent = ureq::AgentBuilder::new()
             .tls_connector(Arc::new(tls))
@@ -77,7 +80,11 @@ impl Downloader for HttpDownloader {
                 return Err("download is larger than allowed".into());
             }
             f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-            progress(got, total);
+            if !progress(got, total) {
+                drop(f);
+                let _ = std::fs::remove_file(dest);
+                return Err(CANCELLED.into());
+            }
         }
         f.sync_all().map_err(|e| e.to_string())
     }
@@ -95,6 +102,7 @@ pub struct Components {
     spec: Spec,
     downloader: Arc<dyn Downloader>,
     rt: Mutex<Runtime>,
+    cancel: std::sync::atomic::AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -122,7 +130,7 @@ impl Components {
     }
 
     pub fn with(tools: PathBuf, spec: Spec, downloader: Arc<dyn Downloader>) -> Arc<Components> {
-        Arc::new(Components { tools, spec, downloader, rt: Mutex::new(Runtime::default()) })
+        Arc::new(Components { tools, spec, downloader, rt: Mutex::new(Runtime::default()), cancel: std::sync::atomic::AtomicBool::new(false) })
     }
 
     pub fn dir(&self) -> PathBuf {
@@ -164,6 +172,12 @@ impl Components {
         }
     }
 
+    /// Ask a running install to stop (checked on every downloaded chunk and before the files are moved into place). The state
+    /// becomes `absent`, partial files are removed. A no-op when nothing is installing.
+    pub fn cancel(&self) {
+        self.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub fn id(&self) -> &str {
         self.spec.id
     }
@@ -180,6 +194,7 @@ impl Components {
             }
             rt.busy = true;
             rt.failed = None;
+            self.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
             rt.progress = 0.0;
         }
         let me = self.clone();
@@ -192,6 +207,7 @@ impl Components {
                 rt.busy = false;
                 match res {
                     Ok(()) => rt.failed = None,
+                    Err(e) if e == CANCELLED => rt.failed = None,
                     Err(e) => rt.failed = Some(e),
                 }
             }
@@ -236,7 +252,11 @@ impl Components {
                 if let Some(t) = total.filter(|t| *t > 0) {
                     self.set_progress(0.85 * got as f32 / t as f32, notify);
                 }
+                !self.cancel.load(std::sync::atomic::Ordering::Relaxed)
             })?;
+            if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(CANCELLED.into());
+            }
             let digest = sha256_hex(&zip_path).map_err(|e| e.to_string())?;
             if !digest.eq_ignore_ascii_case(self.spec.sha256) {
                 return Err(format!("checksum mismatch (got {digest})"));
@@ -247,6 +267,9 @@ impl Components {
             let root = find_root(&out, self.spec.exe).ok_or("archive has no executable")?;
             if !self.spec.required.iter().all(|f| root.join(f).is_file()) {
                 return Err("archive is missing required files".into());
+            }
+            if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(CANCELLED.into());
             }
             let dest = self.dir();
             let _ = std::fs::remove_dir_all(&dest);
@@ -359,7 +382,7 @@ mod tests {
 
     struct Copy(PathBuf);
     impl Downloader for Copy {
-        fn download(&self, _: &str, dest: &Path, _: u64, p: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+        fn download(&self, _: &str, dest: &Path, _: u64, p: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
             let n = std::fs::copy(&self.0, dest).map_err(|e| e.to_string())?;
             p(n / 2, Some(n));
             p(n, Some(n));
@@ -460,6 +483,51 @@ mod tests {
         let z3 = d.join("big.zip");
         make_zip(&z3, &[("a.bin", &vec![0u8; 100_000])]);
         assert!(safe_unzip(&z3, &d.join("o3"), 1000, &mut |_| {}).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod cancel_tests {
+    use super::*;
+
+    struct Slow;
+    impl Downloader for Slow {
+        fn download(&self, _: &str, dest: &Path, _: u64, p: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
+            std::fs::write(dest, b"x").map_err(|e| e.to_string())?;
+            for i in 0..2000u64 {
+                if !p(i, Some(2000)) {
+                    return Err(CANCELLED.into());
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn cancel_ends_absent_and_retry_possible() {
+        let d = std::env::temp_dir().join(format!("hex-test-cancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let spec = Spec { id: "x", version: "1", url: "", sha256: "", exe: "x.exe", required: &["x.exe"], max_download: 10, max_unpacked: 10 };
+        let c = Components::with(d.clone(), spec, Arc::new(Slow));
+        c.start_install(|_| {}).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        c.cancel();
+        for _ in 0..200 {
+            if c.info().state != ComponentState::Downloading {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let i = c.info();
+        assert_eq!(i.state, ComponentState::Absent);
+        assert!(i.error.is_none());
+        assert!(!d.join(".download").exists());
+        // retry is allowed
+        assert!(c.start_install(|_| {}).is_ok());
+        c.cancel();
         let _ = std::fs::remove_dir_all(&d);
     }
 }

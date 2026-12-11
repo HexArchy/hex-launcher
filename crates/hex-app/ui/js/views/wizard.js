@@ -1,133 +1,341 @@
-// First-run setup wizard (also reachable from Settings): language, found launchers, art download, optional AI component, done.
-import { h } from '../dom.js';
-import { state, set, subscribe } from '../state.js';
-import { patchSettings, refresh, installComponent, loadComponents } from '../actions.js';
-import { sourceName } from '../util.js';
-import { t, plural, setLang, lang } from '../i18n.js';
+// First-run setup wizard (also reachable from Settings). One decision per screen, every step can be skipped or gone back from:
+// welcome + language, launchers, Playnite import (only when found), picture quality, window, preparing.
+import { h, ico, enter } from '../dom.js';
+import { api } from '../ipc.js';
+import { state, set, subscribe, isOnboarded } from '../state.js';
+import { patchSettings, installComponent, cancelComponent, loadComponents } from '../actions.js';
+import { toast } from '../parts/toast.js';
+import { toggleFullscreen } from '../parts/topbar.js';
+import { launcherMark } from '../parts/launchermark.js';
+import { sourceName, plainError } from '../util.js';
+import { t, plural, setLang, lang, resolveLang } from '../i18n.js';
 
 const AI = 'realesrgan';
 const KNOWN = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet'];
-const STEPS = ['welcome', 'launchers', 'art', 'ai', 'done'];
-const LANG_OPTS = [['ru', 'Русский'], ['en', 'English']];
+const LANG_OPTS = [['ru', 'Русский'], ['en', 'English']];   // endonyms: never translated
+const NS = 'http://www.w3.org/2000/svg';
+
+function svg(inner, view = '0 0 100 100', cls = '') {
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', view); if (cls) s.setAttribute('class', cls);
+  s.setAttribute('aria-hidden', 'true'); s.innerHTML = inner;
+  return s;
+}
+const hexMark = () => svg('<path d="M50 6 88 28v44L50 94 12 72V28Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>', '0 0 100 100', 'wz-mark');
 
 export function mountWizard(root) {
-  let step = 0, fi = 0;
-  const bootLang = lang();
-  const draft = { language: 'auto', downloadArt: true };
+  const bg = h('div', { class: 'wz-bg', 'aria-hidden': 'true' }, h('i', { class: 'a' }), h('i', { class: 'b' }));
   const body = h('div', { class: 'wz-body' });
-  root.append(body);
+  const hint = h('div', { class: 'wz-hint' });
+  root.append(bg, body, hint);
 
-  const btn = (label, { primary = false, on, cls = '', disabled = false } = {}) =>
-    h('button', { class: `wz-btn ringable ${primary ? 'primary' : ''} ${cls}`, type: 'button', onclick: on, disabled }, label);
-  const opt = (label, selected, on) => h('button', { class: 'wz-opt ringable' + (selected ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(selected), onclick: on },
-    h('span', { class: 'dot' }), h('span', { class: 'lbl' }, label));
+  let order = [], step = 'welcome', bootLang = lang(), nav = [], fr = 0, fc = 0;
+  let playnite = null;                           // null = unknown, else PlayniteInfo
+  let det = null, detBusy = false;               // LauncherDetection[] from detect_launchers (a real scan)
+  let pn = { phase: 'idle', n: 0 };              // idle | busy | done | fail
+  let prepStarted = false;
+  let aiNote = null;                             // 'cancelled' after the user stopped a download
+  const draft = { language: null, disabled: new Set(), downloadArt: true, ai: false, fullscreen: false, autostart: false };
+  let lastSig = '';
 
-  const go = (d) => { step = Math.max(0, Math.min(STEPS.length - 1, step + d)); fi = -1; render(); };
+  const rebuildOrder = () => { order = ['welcome', 'launchers', ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window', 'prepare']; };
+  const idx = () => order.indexOf(step);
+  const go = (to, animate = true) => { step = to; render(animate); if (to === 'prepare') startPrepare(); };
+  const next = () => go(order[Math.min(order.length - 1, idx() + 1)]);
+  const prev = () => { if (idx() > 0) go(order[idx() - 1]); };
+  const comp = () => state.components[AI] || null;
 
-  function finish() {
-    const changed = draft.language !== 'auto' && draft.language !== bootLang;
-    patchSettings({ setupDone: true, downloadArt: draft.downloadArt, language: draft.language === 'auto' ? state.settings.language : draft.language })
-      .then(() => { set({ overlay: null }); if (changed) location.reload(); });
-  }
+  // ---- building blocks: every focusable carries .wz-f, data-r (row for arrow navigation) and data-k (stable key)
+  const btn = (label, { primary = false, on, r = 'foot', k, cls = '' } = {}) =>
+    h('button', { class: `wz-btn wz-f ringable${primary ? ' primary' : ''}${cls ? ' ' + cls : ''}`, type: 'button', 'data-r': r, 'data-k': k || label, onclick: on }, label);
+  const sw = (on) => h('span', { class: 'sw' + (on ? ' on' : '') }, h('i'));
+  const switchRow = ({ k, label, hintText, on, onToggle, lead, r, disabled = false }) => {
+    const row = h('button', { class: 'wz-sw wz-f ringable' + (disabled ? ' dis' : ''), type: 'button', role: 'switch', 'aria-disabled': disabled ? 'true' : null, 'aria-checked': String(!!on), 'data-r': r || k, 'data-k': k,
+      onclick: () => { if (disabled) return; const v = row.getAttribute('aria-checked') !== 'true'; row.setAttribute('aria-checked', String(v)); row.querySelector('.sw').classList.toggle('on', v); onToggle(v); } },
+    lead || null,
+    h('span', { class: 'tx' }, h('span', { class: 'l' }, label), hintText ? h('span', { class: 'd' }, hintText) : null),
+    sw(on));
+    return row;
+  };
+  const note = (text, cls = '') => h('p', { class: 'wz-note ' + cls }, text);
+  const bar = (key, p, ind = false) => h('div', { class: 'wz-bar' + (ind ? ' ind' : ''), 'data-bar': key }, h('i', { style: `transform: scaleX(${Math.max(0, Math.min(1, p))})` }));
+  const backBtn = () => btn(t('wz.back'), { on: prev, k: 'back' });
+  const nextBtn = () => btn(t('wz.next'), { primary: true, on: next, k: 'next' });
 
-  const hexMark = () => {
-    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    s.setAttribute('viewBox', '0 0 100 100'); s.setAttribute('class', 'wz-mark');
-    s.innerHTML = '<path d="M50 6 88 28v44L50 94 12 72V28Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>';
-    return s;
+  // ---- steps: each returns { title, text?, mark?, body: [], foot: [] }
+  const steps = {
+    welcome() {
+      const cur = draft.language || lang();
+      return {
+        mark: true, title: t('wz.w.title'), text: t('wz.w.text'),
+        body: [h('div', { class: 'wz-sub' }, t('wz.w.lang')),
+          h('div', { class: 'wz-langs', role: 'radiogroup' }, LANG_OPTS.map(([k, name]) => h('button', {
+            class: 'wz-lang wz-f ringable' + (cur === k ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(cur === k), 'data-r': 'lang', 'data-k': 'lang-' + k,
+            onclick: () => { draft.language = k; setLang(k); render(false); },
+          }, h('span', null, name), cur === k ? ico('check') : null)))],
+        foot: [btn(t('wz.skipAll'), { on: () => go('prepare'), cls: 'quiet', k: 'skipall' }), nextBtn()],
+      };
+    },
+
+    launchers() {
+      const list = (det || []).filter((l) => l.source !== 'custom');
+      const foundL = list.filter((l) => l.installed || l.gameCount > 0);
+      const found = foundL.map((l) => l.source);
+      const missing = list.filter((l) => !found.includes(l.source)).map((l) => sourceName(l.source));
+      const scanning = detBusy && !found.length;
+      const rows = foundL.map((l, i) => {
+        const s = l.source;
+        const sub = l.error ? plainError(l.error) : l.gameCount > 0 ? t('wz.l.games', { n: l.gameCount, w: plural('u.game', l.gameCount) }) : t('wz.l.noGames');
+        return switchRow({ k: 'l-' + s, r: 'g' + (i >> 1), label: sourceName(s), hintText: sub, on: !draft.disabled.has(s), lead: launcherMark(s),
+          onToggle: (v) => { if (v) draft.disabled.delete(s); else draft.disabled.add(s); } });
+      });
+      return {
+        title: t('wz.l.title'), text: t('wz.l.text'),
+        body: [
+          scanning ? note(t('wz.l.scanning')) : null,
+          !scanning && !found.length ? note(t('wz.l.none')) : null,
+          rows.length ? h('div', { class: 'wz-rows' + (rows.length > 3 ? ' two' : '') }, rows) : null,
+          !scanning && missing.length && found.length ? note(t('wz.l.missing', { list: missing.join(', ') }), 'quiet') : null,
+        ],
+        foot: [backBtn(), !found.length && !scanning ? btn(t('wz.l.rescan'), { on: detect, k: 'rescan' }) : null, nextBtn()],
+      };
+    },
+
+    playnite() {
+      const done = pn.phase === 'done', busy = pn.phase === 'busy', fail = pn.phase === 'fail';
+      const info = done ? t('wz.p.done', { n: pn.n }) : busy ? t('wz.p.busy') : fail ? t('wz.p.fail') : t('wz.p.safe');
+      return {
+        title: t('wz.p.title'), text: t('wz.p.text'),
+        body: [
+          h('ul', { class: 'wz-ul' }, ['wz.p.games', 'wz.p.time', 'wz.p.covers'].map((k) => h('li', null, ico('check'), t(k)))),
+          note(info, fail ? 'warn' : ''),
+          busy ? bar('pn', 0, true) : null,
+        ],
+        foot: done ? [backBtn(), nextBtn()]
+          : [backBtn(), btn(t('wz.p.skip'), { on: next, k: 'skip', cls: 'quiet' }), btn(fail ? t('wz.p.retry') : t('wz.p.do'), { primary: true, on: doImport, k: 'import' })],
+      };
+    },
+
+    quality() {
+      const c = comp();
+      const busy = c && c.state === 'downloading', ready = c && c.state === 'ready', failed = c && c.state === 'failed';
+      const mb = c && c.sizeBytes ? Math.round(c.sizeBytes / 1048576) : 45;
+      const noVulkan = !!(state.env && state.env.vulkan === false);
+      let status = null;
+      if (draft.ai && !noVulkan) {
+        if (busy) status = h('div', { class: 'wz-status' }, bar('ai', c.progress), h('div', { class: 'wz-line' }, h('span', { 'data-pct': 'ai' }, t('wz.q.busy', { p: Math.round(c.progress * 100) })),
+          btn(t('wz.q.cancel'), { on: () => { draft.ai = false; aiNote = 'cancelled'; cancelComponent(AI); render(false); }, r: 'ai', k: 'cancel', cls: 'small' })));
+        else if (ready) status = h('div', { class: 'wz-status ok' }, h('div', { class: 'wz-line' }, h('span', null, ico('check'), t('wz.q.ready'))));
+        else if (failed) status = h('div', { class: 'wz-status bad' }, h('div', { class: 'wz-line' }, h('span', null, t('wz.q.failed') + ' ' + plainError(c.error)),
+          btn(t('wz.q.retry'), { on: () => installComponent(AI), r: 'ai', k: 'retry', cls: 'small' })));
+      } else if (aiNote === 'cancelled') status = h('div', { class: 'wz-status' }, h('div', { class: 'wz-line' }, h('span', null, t('wz.q.cancelled'))));
+      return {
+        title: t('wz.q.title'), text: t('wz.q.text'),
+        body: [h('div', { class: 'wz-rows' },
+          switchRow({ k: 'steam', label: t('wz.q.steam'), hintText: t('wz.q.steamHint'), on: draft.downloadArt, onToggle: (v) => { draft.downloadArt = v; } }),
+          switchRow({ k: 'ai', label: t('wz.q.ai'), hintText: noVulkan ? t('wz.q.noVulkan') : t('wz.q.aiHint', { mb }), on: draft.ai && !noVulkan, disabled: noVulkan,
+            onToggle: (v) => {
+              draft.ai = v; aiNote = null;
+              const cc = comp();
+              if (v && !(cc && cc.state === 'ready')) installComponent(AI);
+              else if (!v && cc && cc.state === 'downloading') { aiNote = 'cancelled'; cancelComponent(AI); }
+              render(false);
+            } }),
+          status)],
+        foot: [backBtn(), nextBtn()],
+      };
+    },
+
+    window() {
+      const tile = (full) => h('button', { class: 'wz-tile wz-f ringable' + (draft.fullscreen === full ? ' sel' : ''), type: 'button', role: 'radio', 'aria-checked': String(draft.fullscreen === full),
+        'data-r': 'mode', 'data-k': full ? 'full' : 'window', onclick: () => { draft.fullscreen = full; render(false); } },
+      svg(full ? '<rect x="4" y="4" width="152" height="92" rx="8" fill="rgba(255,255,255,.9)"/><rect x="18" y="62" width="70" height="8" rx="4" fill="rgba(0,0,0,.35)"/><rect x="18" y="76" width="44" height="6" rx="3" fill="rgba(0,0,0,.2)"/>'
+        : '<rect x="4" y="4" width="152" height="92" rx="8" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/><rect x="30" y="20" width="100" height="62" rx="7" fill="rgba(255,255,255,.9)"/><rect x="30" y="20" width="100" height="10" rx="5" fill="rgba(0,0,0,.28)"/>', '0 0 160 100', 'pic'),
+      h('span', { class: 'n' }, t(full ? 'wz.win.full' : 'wz.win.window'), draft.fullscreen === full ? ico('check') : null),
+      h('span', { class: 'd' }, t(full ? 'wz.win.fullHint' : 'wz.win.windowHint')));
+      return {
+        title: t('wz.win.title'), text: t('wz.win.text'),
+        body: [h('div', { class: 'wz-tiles', role: 'radiogroup' }, tile(true), tile(false)),
+          h('div', { class: 'wz-rows' }, switchRow({ k: 'auto', label: t('wz.win.auto'), hintText: t('wz.win.autoHint'), on: draft.autostart, onToggle: (v) => { draft.autostart = v; } }))],
+        foot: [backBtn(), nextBtn()],
+      };
+    },
+
+    prepare() {
+      const p = state.prepare || { phase: 'idle', done: 0, total: 0, label: null, offline: false, error: null };
+      const ready = p.phase === 'done';
+      const games = state.games.filter((g) => !g.hidden).length;
+      const scanning = p.phase === 'idle' || p.phase === 'scanning';
+      const artOn = state.settings.downloadArt;
+      const scanRow = h('div', { class: 'wz-prog' }, h('div', { class: 'l' }, t('wz.r.scan')),
+        bar('scan', scanning ? (p.phase === 'scanning' && p.total > 0 ? p.done / p.total : 0) : 1, scanning && !(p.phase === 'scanning' && p.total > 0)),
+        h('div', { class: 'v', 'data-pct': 'scan' }, scanning ? (p.label || '') : t('wz.r.found', { n: games })));
+      const artDet = p.phase === 'art' && p.total > 0;
+      const artRow = h('div', { class: 'wz-prog' }, h('div', { class: 'l' }, t('wz.r.art')),
+        bar('art', ready ? 1 : artDet ? p.done / p.total : 0, artOn && p.phase === 'art' && !artDet),
+        h('div', { class: 'v', 'data-pct': 'art' }, !artOn ? t('wz.r.artOff') : (artDet || (ready && p.total > 0)) ? t('wz.r.artN', { done: p.done, total: p.total }) : ''));
+      return {
+        mark: true, title: ready ? t('wz.r.doneTitle') : t('wz.r.title'), text: ready ? t('wz.r.doneText') : t('wz.r.text'),
+        body: [h('div', { class: 'wz-progs' }, scanRow, artRow),
+          p.offline ? note(t('wz.r.offline'), 'quiet') : null,
+          p.error ? note(t('wz.r.error', { e: plainError(p.error) }), 'warn') : null],
+        foot: [btn(ready ? t('wz.r.open') : t('wz.r.bg'), { primary: true, on: finish, k: 'finish' })],
+      };
+    },
   };
 
-  function content(name) {
-    switch (name) {
-      case 'welcome':
-        return {
-          title: t('wz.welcome'), text: t('wz.welcomeText'), mark: true,
-          extra: h('div', { class: 'wz-group' }, h('div', { class: 'wz-sub' }, t('wz.language')),
-            LANG_OPTS.map(([k, label]) => opt(label, lang() === k, () => { draft.language = k; setLang(k); render(); }))),
-        };
-      case 'launchers': {
-        const found = new Map(state.launchers.map((l) => [l.source, l]));
-        const rows = [...KNOWN.filter((s) => found.has(s)), ...state.launchers.map((l) => l.source).filter((s) => !KNOWN.includes(s)), ...KNOWN.filter((s) => !found.has(s))];
-        return {
-          title: t('wz.found'), text: t('wz.foundText'),
-          extra: h('div', { class: 'wz-list' }, rows.map((s) => {
-            const l = found.get(s);
-            const status = !l ? (state.refreshing ? t('wz.scanning') : t('wz.notFound'))
-              : l.gameCount > 0 ? t('wz.foundN', { n: l.gameCount, games: plural('u.game', l.gameCount) }) : t('wz.foundNone');
-            return h('div', { class: 'wz-li' + (l ? '' : ' off') }, h('span', { class: 'n' }, sourceName(s)), h('span', { class: 'v' }, status));
-          }), h('div', { class: 'wz-note' }, t('wz.foundNote'))),
-        };
-      }
-      case 'art':
-        return {
-          title: t('wz.art'), text: t('wz.artText'),
-          extra: h('div', { class: 'wz-group' },
-            opt(t('wz.artYes'), draft.downloadArt, () => { draft.downloadArt = true; render(); }),
-            opt(t('wz.artNo'), !draft.downloadArt, () => { draft.downloadArt = false; render(); })),
-        };
-      case 'ai': {
-        const c = state.components[AI];
-        const mb = c && c.sizeBytes ? Math.round(c.sizeBytes / 1048576) : 46;
-        const busy = c && c.state === 'downloading';
-        const ready = c && c.state === 'ready';
-        const failed = c && c.state === 'failed';
-        const bar = h('div', { class: 'wz-bar' + (busy ? ' on' : '') }, h('i', { style: `transform: scaleX(${busy ? c.progress : ready ? 1 : 0})` }));
-        const status = busy ? t('wz.aiBusy', { p: Math.round(c.progress * 100) }) : ready ? t('wz.aiReady') : failed ? t('wz.aiFail', { e: c.error || '?' }) : t('wz.aiWithout');
-        return {
-          title: t('wz.ai'), text: t('wz.aiText', { mb }),
-          extra: h('div', { class: 'wz-group' }, bar, h('div', { class: 'wz-status' }, status)),
-          actions: ready || busy ? [] : [btn(failed ? t('wz.aiRetry') : t('wz.aiInstall'), { primary: true, on: () => installComponent(AI) })],
-          nextLabel: ready ? t('wz.next') : t('wz.skip'), nextPrimary: ready,
-        };
-      }
-      default:
-        return { title: t('wz.done'), text: t('wz.doneText'), mark: true, extra: draft.downloadArt ? h('div', { class: 'wz-note' }, t('wz.doneArt')) : null, last: true };
+  // ---- actions
+  async function detect() {
+    if (detBusy) return;
+    detBusy = true; render(false);
+    try { det = await api.detectLaunchers(); }
+    catch (e) { console.error(e); det = det || []; }
+    detBusy = false;
+    if (step === 'launchers' && state.overlay === 'wizard') render(false);
+  }
+
+  async function doImport() {
+    if (pn.phase === 'busy') return;
+    pn = { phase: 'busy', n: 0 }; render(false);
+    try { const r = await api.importPlaynite(); pn = { phase: 'done', n: (r && r.imported) || 0 }; }
+    catch (e) { console.error(e); pn = { phase: 'fail', n: 0 }; }
+    if (step === 'playnite') render(false);
+  }
+
+  async function commit() {
+    const c = comp();
+    const patchObj = {
+      setupDone: true, downloadArt: draft.downloadArt, startFullscreen: draft.fullscreen, autostart: draft.autostart,
+      disabledSources: [...draft.disabled], aiUpscale: !!(draft.ai && c && c.state === 'ready'),
+    };
+    if (draft.language) patchObj.language = draft.language;
+    await patchSettings(patchObj);
+    if (draft.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
+    if (draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
+  }
+
+  async function startPrepare() {
+    if (prepStarted) return;
+    prepStarted = true;
+    set({ prepare: null });
+    await commit();
+    try { const p = await api.startPreparation(); if (p && !(state.prepare && state.prepare.phase === 'done')) set({ prepare: p }); }
+    catch (e) { console.error(e); set({ prepare: { phase: 'done', done: 0, total: 0, label: null, offline: false, error: String(e) } }); }
+  }
+
+  function finish() {
+    set({ overlay: null });
+    if (lang() !== bootLang) location.reload();
+  }
+
+  // ---- rendering
+  function render(animate = true) {
+    if (!order.includes(step)) step = 'welcome';
+    const keyBefore = nav[fr] && nav[fr][fc] ? nav[fr][fc].dataset.k : null;
+    const c = steps[step]();
+    const kids = [
+      h('div', { class: 'wz-step' }, t('wz.step', { i: idx() + 1, n: order.length })),
+      c.mark ? hexMark() : null,
+      h('h1', { class: 'wz-title' }, c.title),
+      c.text ? h('p', { class: 'wz-text' }, c.text) : null,
+      ...(c.body || []),
+      h('div', { class: 'wz-foot' }, ...(c.foot || [])),
+    ].filter(Boolean);
+    body.replaceChildren(...kids);
+    hint.textContent = t('wz.hint');
+    collect(keyBefore, animate);
+    if (animate) enter(kids);
+    lastSig = sig();
+  }
+
+  function collect(keepKey, animate) {
+    const groups = new Map();
+    for (const el of body.querySelectorAll('.wz-f')) {
+      const r = el.dataset.r || 'foot';
+      if (!groups.has(r)) groups.set(r, []);
+      groups.get(r).push(el);
+    }
+    const foot = groups.get('foot'); groups.delete('foot');   // the footer row is always last
+    nav = [...groups.values(), ...(foot ? [foot] : [])];
+    nav.forEach((row, r) => row.forEach((el, c) => { el.onpointerenter = () => { fr = r; fc = c; paint(); }; }));
+    let found = false;
+    if (!animate && keepKey) nav.forEach((row, r) => row.forEach((el, c) => { if (el.dataset.k === keepKey) { fr = r; fc = c; found = true; } }));
+    if (!found) { fr = Math.max(0, nav.length - 1); const row = nav[fr] || []; fc = Math.max(0, row.findIndex((e) => e.classList.contains('primary'))); }
+    paint();
+  }
+  function paint() {
+    const on = document.documentElement.classList.contains('kbd');
+    nav.forEach((row, r) => row.forEach((el, c) => el.classList.toggle('is-focus', on && r === fr && c === fc)));
+  }
+
+  /** What changes the structure of the current step; progress ticks only patch bars in place. */
+  function sig() {
+    const c = comp(), p = state.prepare;
+    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang()].join('|');
+  }
+  function patch() {
+    if (sig() !== lastSig) { render(false); return; }
+    const c = comp();
+    const barEl = body.querySelector('[data-bar="ai"] i');
+    if (barEl && c) barEl.style.transform = `scaleX(${c.progress})`;
+    const pct = body.querySelector('[data-pct="ai"]');
+    if (pct && c) pct.textContent = t('wz.q.busy', { p: Math.round(c.progress * 100) });
+    const p = state.prepare;
+    if (step === 'prepare' && p && p.total > 0) {
+      const which = p.phase === 'art' ? 'art' : p.phase === 'scanning' ? 'scan' : null;
+      const fill = which && body.querySelector(`[data-bar="${which}"] i`);
+      if (fill) fill.style.transform = `scaleX(${p.done / p.total})`;
+      const v = which === 'art' && body.querySelector('[data-pct="art"]');
+      if (v) v.textContent = t('wz.r.artN', { done: p.done, total: p.total });
+      const lb = which === 'scan' && body.querySelector('[data-pct="scan"]');
+      if (lb) lb.textContent = p.label || '';
     }
   }
 
-  function render() {
-    const name = STEPS[step];
-    const c = content(name);
-    const left = step > 0 ? [btn(t('wz.back'), { on: () => go(-1) })] : [];
-    const nextLabel = c.last ? t('wz.start') : (c.nextLabel || t('wz.next'));
-    const nextPrimary = c.last || c.nextPrimary !== undefined ? (c.last || c.nextPrimary) : !(c.actions && c.actions.length);
-    const next = btn(nextLabel, { primary: nextPrimary, on: c.last ? finish : () => go(1) });
-    const foot = h('div', { class: 'wz-foot' }, left, c.actions || [], next);
-    body.replaceChildren(...[
-      h('div', { class: 'wz-step' }, t('wz.step', { i: step + 1, n: STEPS.length })),
-      c.mark ? hexMark() : null,
-      h('h1', { class: 'wz-title' }, c.title),
-      h('p', { class: 'wz-text' }, c.text),
-      c.extra, foot].filter(Boolean));
-    const items = focusables();
-    if (fi < 0 || fi >= items.length) fi = items.indexOf(foot.querySelector('.primary')) >= 0 ? items.indexOf(foot.querySelector('.primary')) : items.length - 1;
-    paint();
+  function open() {
+    const s = state.settings;
+    bootLang = lang();
+    draft.language = null; draft.disabled = new Set(s.disabledSources || []); draft.downloadArt = s.downloadArt !== false;
+    draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
+    pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false;
+    playnite = null; step = 'welcome'; rebuildOrder(); fr = fc = 0;
+    set({ prepare: null });
+    loadComponents().then(() => { const c = comp(); if (c && (c.state === 'ready' || c.state === 'downloading')) draft.ai = true; if (step === 'quality') render(false); });
+    api.detectPlaynite()
+      .then((p) => { playnite = p && p.found ? p : { found: false }; rebuildOrder(); if (state.overlay === 'wizard') render(false); })
+      .catch(() => { playnite = { found: false }; });
+    render(true);
+    detect();
+    requestAnimationFrame(() => root.classList.add('shown'));
   }
-  const focusables = () => [...body.querySelectorAll('.wz-btn:not([disabled]), .wz-opt')];
-  function paint() { focusables().forEach((b, i) => b.classList.toggle('is-focus', i === fi && document.documentElement.classList.contains('kbd'))); }
 
   subscribe((keys) => {
     if (keys.has('overlay')) {
       const on = state.overlay === 'wizard';
       root.hidden = !on;
-      if (on) {
-        step = 0; fi = -1; draft.language = 'auto'; draft.downloadArt = state.settings.downloadArt !== false;
-        loadComponents(); refresh({ silent: true });
-        render();
-        requestAnimationFrame(() => root.classList.add('shown'));
-      } else root.classList.remove('shown');
-    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('refreshing') || keys.has('components'))) {
-      const keep = fi; render(); fi = keep; paint();
+      if (on) open(); else root.classList.remove('shown');
+    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare'))) {
+      patch();
     }
   });
 
   return {
     command(cmd) {
-      const items = focusables();
-      if (cmd === 'left' || cmd === 'up') fi = Math.max(0, fi - 1);
-      else if (cmd === 'right' || cmd === 'down') fi = Math.min(items.length - 1, fi + 1);
-      else if (cmd === 'accept') { items[fi] && items[fi].click(); return true; }
-      else if (cmd === 'back') { if (step > 0) go(-1); return true; }
+      const row = nav[fr] || [];
+      if (cmd === 'left') fc = Math.max(0, fc - 1);
+      else if (cmd === 'right') fc = Math.min(row.length - 1, fc + 1);
+      else if (cmd === 'up' || cmd === 'down') {
+        const to = Math.max(0, Math.min(nav.length - 1, fr + (cmd === 'up' ? -1 : 1)));
+        if (to !== fr) {
+          fr = to;
+          fc = fr === nav.length - 1 ? Math.max(0, nav[fr].findIndex((e) => e.classList.contains('primary'))) : Math.min(fc, nav[fr].length - 1);
+        }
+      } else if (cmd === 'accept') { const el = row[fc]; if (el) el.click(); return true; }
+      else if (cmd === 'back') {
+        if (step === 'prepare') return true;
+        if (idx() > 0) prev(); else if (isOnboarded()) set({ overlay: null });
+        return true;
+      }
       paint();
       return true;
     },

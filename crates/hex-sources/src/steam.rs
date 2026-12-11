@@ -10,7 +10,9 @@ use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-const DEFAULT_ROOT: &str = r"C:\Program Files (x86)\Steam";
+fn default_root() -> PathBuf {
+    crate::util::program_files_x86().join("Steam")
+}
 
 /// Never shown: Steamworks redistributables, runtimes and other non-games that have manifests.
 const NON_GAME_IDS: [u32; 13] = [
@@ -75,7 +77,7 @@ impl SteamSource {
                 cands.push(win_path(&p));
             }
         }
-        cands.push(PathBuf::from(DEFAULT_ROOT));
+        cands.push(default_root());
         cands.into_iter().find(|p| p.join("steam.exe").is_file() || p.join("steamapps").is_dir())
     }
 }

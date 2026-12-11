@@ -1,6 +1,6 @@
 # Hex Launcher architecture and contracts
 
-Hex Launcher is a game launcher for one Windows 11 PC (Rust, Tauri 2, static HTML/CSS/ES-module UI). All UI text is Russian.
+Hex Launcher is a game launcher for Windows 10/11 (Rust, Tauri 2, static HTML/CSS/ES-module UI), installed by friends on their own PCs. UI text: Russian and English through one i18n module.
 `src/` and `dotnet/` in the repo root are leftovers of an abandoned Playnite fork: ignored by git, never build there.
 
 ## Workspace
@@ -92,6 +92,68 @@ Events (Tauri `listen`):
 `ui/api.js` is the only place that calls `window.__TAURI__`; everything else uses `api.*`, `onLibraryChanged`, `onGameState`, `imgUrl`.
 When `window.__TAURI__` is absent it uses `ui/mock.js` (same commands and shapes, 30 fake games, simulated play).
 
+
+## Distribution backend (wizard, setup, installer) - contract
+
+Hex Launcher is installed by other people on their own Windows 10/11 PCs. Nothing may depend on one machine: no fixed drive, user name or game id. A launcher that
+is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.js` (ru, en); the backend only returns data and English diagnostics.
+
+### Settings added (hex-core `Settings`, camelCase, every field optional on read)
+
+| field | default | meaning |
+|---|---|---|
+| `setupDone` | false | the first-run wizard was completed or skipped. THE flag the brief calls "onboarded" (JSON key `onboarded` is also accepted on read, written as `setupDone`). Migration: an existing library without the key is treated as done, `downloadArt` = true |
+| `autostart` | false | start with Windows (`HKCU\...\Run`, value `Hex Launcher`, `"<exe>" --autostart`). `set_settings` applies it; the returned `Settings.autostart` is the REAL state (false if the registry write failed). `--autostart` start = no focus steal is not needed, the window just opens |
+| `disabledLaunchers` | [] | launchers the user switched off in the wizard / settings. Their games disappear from `Game` list and counts, they are not scanned; the launcher stays in `launchers[]` with `installed` as detected and `gameCount` 0 |
+| `language`, `downloadArt`, `aiUpscale`, `startFullscreen` | | as before. Wizard step "Window": `startFullscreen`; `window_set_fullscreen` also persists it |
+
+### Commands added
+
+| command | args | returns |
+|---|---|---|
+| `get_environment` | none | `Environment` |
+| `detect_launchers` | none | `LauncherDetection[]` (async: runs a real scan of every adapter, stores the result, emits `library-changed`; seconds on a big library) |
+| `detect_playnite` | none | `PlayniteInfo` (cheap, file checks only) |
+| `import_playnite` | none | `PlayniteImportReport` (async; needs `PlayniteInfo.found`; emits `library-changed`; rejects with an English string on failure) |
+| `cancel_component` | `{id}` | `ComponentInfo` (stops a running download as soon as the next data chunk arrives, state becomes `absent`, partial files are deleted). Retry = `install_component` again |
+| `start_preparation` | none | `PrepareState` (returns at once; does scan -> Steam art -> enhancer in the background, idempotent while running) |
+| `get_prepare_state` | none | `PrepareState` (to resync after the wizard was closed and reopened) |
+
+```ts
+interface Environment { version:string /*"0.1.0"*/; systemLanguage:"ru"|"en" /*from Windows UI language, en when not Russian*/;
+  vulkan:boolean /*vulkan-1.dll present: the AI enhancer can run*/; dataDir:string; portable:boolean /*data lives next to the exe*/; installedGameCount:number }
+interface LauncherDetection { source:Source; name:string; installed:boolean /*launcher found on this PC*/; gameCount:number; installedCount:number; enabled:boolean /*not in disabledLaunchers*/; error:string|null }
+interface PlayniteInfo { found:boolean; dataDir:string|null; reason:"ok"|"no-playnite"|"no-exporter"|"no-powershell" }
+interface PlayniteImportReport { imported:number; matched:number; unmatched:number; duplicates:number; imagesCopied:number; imagesFailed:number }
+interface PrepareState { phase:"idle"|"scanning"|"art"|"done"; done:number; total:number /*units of the current phase; total 0 = unknown*/;
+  label:string|null /*launcher name or game title being processed*/; offline:boolean /*art downloads could not reach the network*/; error:string|null }
+```
+
+`detect_launchers` returns one entry per adapter in `Source::ALL` order (no `custom`). The UI shows `installed` ones with logo, `gameCount` and a toggle that writes
+`disabledLaunchers` through `set_settings`; the rest quietly as "not found". `PlayniteInfo.found` is true only when Playnite's `library\games.db` AND its `LiteDB.dll` exist and
+`tools\export-playnite.ps1` (shipped next to the exe) and `powershell.exe` are present. Playnite is only ever read (copies of its files).
+
+Events added: `prepare-progress` (payload `PrepareState`, at most about 5 per second). `component-progress` already carries real download progress (0..1) for the 45 MB archive;
+`failed` with `error` is e.g. offline, checksum mismatch or no disk space: the UI turns `error` into plain Russian/English and offers Retry.
+The wizard flow the backend supports: `get_environment` -> (language) -> `detect_launchers` -> `detect_playnite` / `import_playnite` -> `install_component` / `cancel_component`
+-> `set_settings{startFullscreen, autostart, ...}` -> `set_settings{setupDone:true}` + `start_preparation`. Nothing is written to the PC outside the data root except the autostart
+registry value (and what the installer does).
+
+### Portability rules (audit result)
+
+* No machine path in code: the VALORANT art folder is gone (`ImportOptions.art_dir` defaults to `None`); Playnite folders come from `%APPDATA%` / `%LOCALAPPDATA%`; Steam, Epic, EA, Riot,
+  GOG, Ubisoft, Battle.net are found through registry and well-known per-user locations on every PC.
+* EA offer ids come only from local evidence: the EA app logs on that PC, remembered in `<data root>\ea-offers.json` (so rotated logs do not change a game's id). No built-in table.
+  Steam art for Apex-like cross-store games is chosen by title match, not by a fixed id table.
+* Data root: `HEX_DATA`, else `<exe dir>\data` if it exists, else `%USERPROFILE%\.hex-launcher` (unchanged, existing data survives upgrades and reinstalls; the installer never touches it).
+
+### Installer
+
+`cargo tauri build --bundles nsis` (tauri-cli installed with `cargo install tauri-cli --root target/tools`), config `crates/hex-app/tauri.conf.json` + `crates/hex-app/installer/`:
+per-user NSIS (`installMode: currentUser`, no admin), languages Russian + English, start-menu shortcut always, desktop shortcut optional (MUI finish-page checkbox), WebView2 bootstrapper
+download when missing, upgrade in place over an older version, uninstaller asks whether to remove user data (default: keep; asks only about `%USERPROFILE%\.hex-launcher`, deletes nothing else).
+`tools\export-playnite.ps1` and `THIRD-PARTY-NOTICES.txt` are installed next to the exe. Output copied to `dist\HexLauncher-Setup-0.1.0.exe`. The installer is NOT signed (README says so).
+
 ## Images
 
 Game image fields are absolute file paths. The UI converts them with `imgUrl(path)` to `http://heximg.localhost/<encodeURIComponent(path)>`
@@ -146,7 +208,7 @@ needs the least enlargement (never more than about 1.8x in device pixels when so
 Enhancer (`hex_store::enhance`, one background thread, started by the app after the Steam pass and whenever `aiUpscale` or the component changes):
 for every game whose widest original key art is under 2560 px wide AND under 1240 px tall, installed games first, one job at a time:
 * component ready and `Settings.aiUpscale`: `realesrgan-ncnn-vulkan -n realesrgan-x4plus -s 4` (below-normal priority, no window), result resized to at most
-  5120 px wide, JPEG q90 -> `art-hero-ai.jpg` (Back 4 Blood 1920x620 -> 5120x1653, about 10 s on an RX 9070 XT);
+  5120 px wide, JPEG q90 -> `art-hero-ai.jpg` (Back 4 Blood 1920x620 -> 5120x1653, about 10 s on a current GPU);
 * otherwise Lanczos3 x2 (at most 3840 px wide) with a mild unsharp mask -> `art-hero-lz.jpg`, replaced later by the AI result.
 It waits while any game is launching or running (`LaunchService::any_active`) and kills a running engine for that (the job is retried). A failure is remembered 30 days
 (`ai:<folder>`, `lz:<folder>` in `art_failed`). `ArtService::{kick, stop_and_wait}` control it; `cargo run --release -p hex-store --example enhance_art -- [data-root] [--enable]`
@@ -210,9 +272,86 @@ Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understan
 
 - UI is plain ES modules in `crates/hex-app/ui`. `api.js` is the only Tauri touchpoint (falls back to `mock.js` in a plain browser).
 - All strings go through `js/i18n.js` (ru, en; `settings.language` = auto/ru/en, change reloads the page).
-- Settings added: `setupDone`, `language`, `downloadArt`. The background art pass starts only when `downloadArt && setupDone`.
-- First run (`!setupDone`) shows the setup wizard (`views/wizard.js`): language, found launchers, art download choice, optional Real-ESRGAN component, done. It can be re-run from Settings.
+- Settings used by the UI: `setupDone`, `language`, `downloadArt`, `autostart`, `disabledSources`. The background art pass starts only when `downloadArt && setupDone`.
+- First run (`!setupDone`) shows the setup wizard (`views/wizard.js`), six steps, each skippable and reversible: 1 welcome + language (default = `Environment.systemLanguage`), 2 launchers
+  (`detect_launchers`: logo tile, game count, toggle -> `disabledSources`; absent ones in one quiet line), 3 Playnite import (only when `detect_playnite.found`), 4 picture quality
+  (Steam art toggle, opt-in Real-ESRGAN with real progress, cancel, retry, plain-language errors, Vulkan warning from `Environment.vulkan`), 5 window (fullscreen / window, autostart),
+  6 preparing (`start_preparation`, progress from `prepare-progress`; can be left running). Everything is committed in one `set_settings` when step 6 starts. Re-run from Settings.
+- Settings (`views/settings.js`): categories Launchers, Pictures, Language, Window and startup, Library, Setup wizard; rows are updated in place (switches animate, focus survives live progress).
+- UI-only assumptions on the backend contract: none beyond "Distribution backend" above. `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
+- Design-time flags for the mock: `dl=fail|slow` (component download), `prep=slow|offline`, `noplaynite`, `pnfail`, `novulkan`, `sys=ru|en`, `lang=ru|en`; keys can walk the wizard (`keys=Enter.Enter...`).
+- `i18n.js` has `i18nGaps()` (dev check: both languages must have the same keys) and `setSystemLang()` (Windows language from `get_environment`).
 - Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size/position is restored otherwise.
 - Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage, key `hex.art.v2`).
 - Design-time aids: env `HEX_ROUTE` (open `index.html#<route>`), `HEX_WINDOW=WxH` (fixed size, separate `webview-dev` profile, nothing remembered), `HEX_DRY_RUN`, `HEX_NO_ART`. Hash routes: `home/<tab>/<i>`, `page/...`, `library/...`, `search/<text>`, `settings`, `wizard`; flags `&static`, `&real`, `&keys=`, `lang=en`.
 - `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy to `ui/mock-real.json` (gitignored) for browser previews with `&real`.
+
+## Installer notes (verified 0.1.0)
+
+* Build: `powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1` (stages `ui/` WITHOUT `mock-real.json` / `mock-local.js` into `target\ui-dist`, remaps the build
+  user's folder out of the binary, runs `cargo tauri build --bundles nsis`, writes `dist\HexLauncher-Setup-0.1.0.exe` and `dist\SHA256SUMS.txt`). `tools\gen-notices.ps1` regenerates `THIRD-PARTY-NOTICES.txt`.
+* Installed layout: `hex-launcher.exe`, `uninstall.exe`, `THIRD-PARTY-NOTICES.txt`, `tools\export-playnite.ps1`. Language follows Windows (English fallback), no language prompt.
+* Silent install (`/S`, `/D=<dir>` last) also creates the desktop shortcut (Tauri behaviour); `/NS` skips shortcuts. Interactive installs ask on the finish page, unchecked by default.
+* Uninstall (`/S` keeps all data). Data folder `%USERPROFILE%\.hex-launcher` is deleted only with the "delete my data" box or `/DELETEAPPDATA`, never on upgrade.
+
+## Accounts (sign-in wizard, owned games) - IPC contract
+
+Goal: games that are bought but not installed show up in the library. Sign-in happens ONLY on the store's own page, in a separate Tauri window of Hex Launcher
+(label `signin`, own WebView2 profile `<data>\webview\accounts\<store>`). Hex never sees a password. Research and endpoints: `docs/ACCOUNTS-RESEARCH.md`.
+Implemented in the new crate `hex-accounts` (DPAPI storage, per-store clients, parsers); the window and commands live in `hex-app/src/accounts.rs`.
+
+### Commands
+
+| command | args | returns |
+|---|---|---|
+| `get_accounts` | none | `AccountInfo[]` (one per source in `Source::ALL` order, no `custom`; cheap: reads stored metadata, file checks, `loginusers.vdf`; no network) |
+| `sign_in` | `{source}` | `AccountInfo` (opens the login window and resolves when it closed: signed in, cancelled, closed by the user or failed; failure/cancel keeps the previous state and sets `error` on failure). Emits `account-changed` with `state:"signingIn"` at start. After success it syncs the owned games and emits `library-changed`. Rejects with an English string only for programming errors (`unsupported`, unknown source, another sign-in already open) |
+| `cancel_sign_in` | none | `null` (closes the login window; the pending `sign_in` resolves with the unchanged `AccountInfo`) |
+| `sign_out` | `{source}` | `AccountInfo` (deletes the stored token AND the store's WebView profile folder, drops owned-only games of that store, emits `account-changed` + `library-changed`) |
+| `sync_account` | `{source}` | `AccountInfo` (re-fetches owned games with the stored token; refreshes the token first; emits `account-changed`, `library-changed`; expired token -> `state:"expired"`, owned games stay in the library) |
+| `open_store_download` | `{source}` | `null` (official download page in the default browser) |
+| `install_game` | `{id}` | `null` (opens the store launcher's install URI for that game; also fine for games that are only owned; `install` remains as an alias) |
+
+Event `account-changed`: payload `AccountInfo` (every state change, also during sync).
+
+```ts
+type AccountState = "signedOut"|"signingIn"|"signedIn"|"syncing"|"expired"|"unsupported";
+interface AccountInfo {
+  source: Source;              // never "custom"
+  name: string;                // launcher display name
+  launcherInstalled: boolean;  // launcher found on this PC (card shows "Открыть лаунчер" vs "Скачать")
+  canSignIn: boolean;          // false for riot, battlenet, ubisoft (state "unsupported": the card says "игры видны, когда установлены")
+  beta: boolean;               // true for ea
+  state: AccountState;
+  displayName: string|null;    // "Вошли как <displayName>"
+  ownedCount: number|null;     // N игр, null until the first sync
+  lastSync: number|null;       // unix seconds
+  localName: string|null;      // steam only: PersonaName from the Steam client's loginusers.vdf ("в клиенте Steam: <name>"), no sign-in needed
+  error: string|null;          // short English diagnostic of the last failed sign-in/sync (UI shows its own text); null when ok
+}
+```
+
+`Game` gets one more wire field `owned: boolean` (always present): true when the game is installed OR an account says it is bought. `installed` keeps its meaning
+(files on this PC). An owned-only game has `installed:false, owned:true`; a local scan and an account entry for the same game are ONE entry through the existing
+merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only; `installedCount` stays installed only.
+UI filter "Только установленные / Все купленные" = `game.installed` vs everything (`Settings.segment` `installed|all` already exists; owned-only games appear in `all`).
+Owned-only games have no `installDir`; `play` on them rejects ("not installed"), the UI shows "Установить" -> `install_game`.
+
+Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<appid>`, `com.epicgames.launcher://apps/<appName>?action=install`,
+`goggalaxy://openGameView/<id>`, EA / Ubisoft / Riot / Battle.net: open the launcher. Download pages: `store.steampowered.com/about`, `store.epicgames.com/download`,
+`gog.com/galaxy`, `ea.com/ea-app`, `ubisoft.com/en-us/ubisoft-connect`, `download.battle.net`, `playvalorant.com`.
+
+### Storage and safety
+
+* `<data>\accounts.dat`: JSON of tokens encrypted with Windows DPAPI (CurrentUser). Metadata for the cards and the owned lists are kept in `<data>\accounts-cache.json`
+  (no secrets: display name, count, last sync, owned game ids/titles). Tokens never go to logs, `library.json` or any host except that store's own API hosts.
+* Login window: only the store's hosts may be loaded in it; any other navigation opens in the default browser and is cancelled. The host line and lock of the
+  window title come from the real current URL. Epic/GOG authorization codes are captured in `on_navigation` and the navigation is cancelled.
+* Steam and EA keep their real credential in the WebView profile; `sign_out` deletes that folder. Expired -> `state:"expired"`, library keeps owned games.
+* Tests use fixtures and mocks only; no real sign-in is ever made by the build or by tests.
+
+### Wire name of the switched-off launchers (verified in the real app)
+
+The backend serialises the list as `disabledLaunchers` (alias `disabledSources` on read only). serde treats the alias as the same field, so a settings
+object holding both keys is rejected as a duplicate and `set_settings` fails. The UI keeps `disabledSources` internally and `ui/api.js` converts at the
+boundary (`toBackend` / `fromBackend`): exactly one key goes out, and the reply is folded back. Never send both.

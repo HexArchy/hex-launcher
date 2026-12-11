@@ -22,7 +22,7 @@ impl BattleNetSource {
             .find(|u| u.key == "Battle.net")
             .and_then(|u| u.location)
             .map(|l| win_path(&l).join("Battle.net.exe"));
-        let default = PathBuf::from(r"C:\Program Files (x86)\Battle.net\Battle.net.exe");
+        let default = crate::util::program_files_x86().join("Battle.net").join("Battle.net.exe");
         from_handler.into_iter().chain(from_un).chain([default]).find(|p| p.is_file())
     }
 }

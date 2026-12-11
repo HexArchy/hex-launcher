@@ -19,7 +19,7 @@ export function applyHash() {
     const g = list[+b || 0];
     set({ screen: 'library', libFocusId: g ? g.id : null });
   } else if (view === 'search') set({ overlay: 'search' });
-  else if (view === 'settings') set({ overlay: 'settings' });
+  else if (view === 'settings') set({ overlay: 'settings' });   // pages: add &keys=ArrowDown.Enter
   else if (view === 'wizard') set({ overlay: 'wizard' });
   return view === 'search' ? a || '' : null;
 }

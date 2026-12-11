@@ -7,7 +7,7 @@
 //!
 //! Polite by design: one pass per start, at most 4 requests in flight, a pause after every request, misses (404,
 //! not an image) are remembered for 30 days, a dead network ends the pass early without remembering anything.
-//! Only the app id appears in a URL. Apex Legends (any launcher) uses the Steam art of app 1172470.
+//! Only the app id appears in a URL. The same title on another launcher uses the art of the Steam copy.
 
 use crate::images::{cache_image, dir_name};
 use crate::store::{ArtSet, SharedStore};
@@ -20,7 +20,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const HOSTS: [&str; 2] = ["shared.steamstatic.com", "cdn.cloudflare.steamstatic.com"];
-pub const APEX_APPID: u32 = 1172470;
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 const MAX_BYTES: u64 = 25 * 1024 * 1024;
 
@@ -155,15 +154,28 @@ const KINDS: [Kind; 3] = [
     },
 ];
 
-/// Which Steam app supplies the art for a library entry (`None`: leave its art alone, e.g. VALORANT).
-pub fn appid_for(id: &str, title: &str) -> Option<u32> {
+/// Normalised title -> Steam app id for every Steam copy in the store. A copy of the same title from another launcher
+/// (Epic, EA, ...) borrows that Steam app's art.
+pub fn steam_titles(st: &crate::Store) -> BTreeMap<String, u32> {
+    let mut m = BTreeMap::new();
+    for id in st.copy_ids() {
+        if let Some(n) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) {
+            let key = hex_sources::normalize_title(&st.title_of(&id).unwrap_or_default());
+            if !key.is_empty() {
+                m.entry(key).or_insert(n);
+            }
+        }
+    }
+    m
+}
+
+/// Which Steam app supplies the art for a library entry (`None`: leave its art alone). Steam copies use their own app id,
+/// copies from other launchers the Steam app with the same normalised title when the library has one.
+pub fn appid_for(id: &str, title: &str, steam: &BTreeMap<String, u32>) -> Option<u32> {
     if let Some(n) = id.strip_prefix("steam:") {
         return n.parse::<u32>().ok().filter(|n| *n > 0);
     }
-    if id.starts_with("riot:") {
-        return None;
-    }
-    (hex_sources::normalize_title(title) == "apex legends").then_some(APEX_APPID)
+    steam.get(&hex_sources::normalize_title(title)).copied()
 }
 
 pub fn art_dir(covers: &Path, appid: u32) -> PathBuf {
@@ -410,8 +422,9 @@ fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Re
     saved == 0 && cx.offline.load(Ordering::Relaxed) == 0
 }
 
-/// Run one pass over every Steam game (and Apex) of the store. Blocks; use [`spawn_pass`] from the app.
-/// `on_change` is called after every ~20 finished apps and at the end (after the store was updated and saved).
+/// Progress callback of [`run_pass_progress`]: `(apps done, apps total, title just finished, network looks offline)`.
+pub type StepFn<'a> = &'a (dyn Fn(u32, u32, Option<String>, bool) + Sync);
+
 pub fn run_pass(
     store: &SharedStore,
     steam_root: Option<PathBuf>,
@@ -419,13 +432,27 @@ pub fn run_pass(
     opts: &Options,
     on_change: &(dyn Fn() + Sync),
 ) -> Report {
+    run_pass_progress(store, steam_root, fetcher, opts, on_change, &|_, _, _, _| {})
+}
+
+/// Run one pass over every Steam game (and same-title copies on other launchers) of the store. Blocks; use [`spawn_pass`] from the app.
+/// `on_change` is called after every ~20 finished apps and at the end (after the store was updated and saved); `on_step` after every app.
+pub fn run_pass_progress(
+    store: &SharedStore,
+    steam_root: Option<PathBuf>,
+    fetcher: Arc<dyn Fetcher>,
+    opts: &Options,
+    on_change: &(dyn Fn() + Sync),
+    on_step: StepFn,
+) -> Report {
     // plan (short lock)
     let (covers, plan, failed): (PathBuf, BTreeMap<u32, Vec<String>>, BTreeSet<String>) = {
         let Ok(st) = store.lock() else { return Report::default() };
         let mut plan: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+        let titles = steam_titles(&st);
         for id in st.copy_ids() {
             let title = st.title_of(&id).unwrap_or_default();
-            if let Some(a) = appid_for(&id, &title) {
+            if let Some(a) = appid_for(&id, &title, &titles) {
                 plan.entry(a).or_default().push(id);
             }
         }
@@ -456,6 +483,7 @@ pub fn run_pass(
                 let Some((appid, ids)) = apps.get(i) else { break };
                 let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline };
                 let dir = art_dir(&covers, *appid);
+                let title_of_first = ids.first().and_then(|i| store.lock().ok().and_then(|st| st.title_of(i)));
                 let mut rep = Report::default();
                 let mut art = ArtSet::default();
                 let mut misses = Vec::new();
@@ -500,7 +528,9 @@ pub fn run_pass(
                     t.low_or_missing += rep.low_or_missing;
                     t.new_misses += rep.new_misses;
                 }
-                if done.fetch_add(1, Ordering::Relaxed) % 20 == 19 {
+                let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
+                on_step(finished as u32, apps.len() as u32, title_of_first.clone(), offline.load(Ordering::Relaxed) >= 3);
+                if finished % 20 == 0 {
                     if let Ok(st) = store.lock() {
                         let _ = st.save();
                     }
@@ -517,6 +547,19 @@ pub fn run_pass(
     let mut r = total.into_inner().unwrap_or_default();
     r.aborted_offline = stop.load(Ordering::Relaxed);
     r
+}
+
+/// [`spawn_pass`] with a progress callback (see [`StepFn`]).
+pub fn spawn_pass_progress(
+    store: SharedStore,
+    steam_root: Option<PathBuf>,
+    on_change: impl Fn() + Send + Sync + 'static,
+    on_step: impl Fn(u32, u32, Option<String>, bool) + Send + Sync + 'static,
+) -> std::thread::JoinHandle<Report> {
+    std::thread::spawn(move || {
+        let Ok(f) = HttpFetcher::new() else { return Report { aborted_offline: true, ..Report::default() } };
+        run_pass_progress(&store, steam_root, Arc::new(f), &Options::default(), &on_change, &on_step)
+    })
 }
 
 /// Same as [`run_pass`] on a background thread (the app's call).
@@ -540,6 +583,7 @@ pub fn steam_root_from(sources: &[Box<dyn hex_core::LibrarySource>]) -> Option<P
 #[cfg(test)]
 mod tests {
     use super::*;
+    const APEX_APPID: u32 = 1172470;
     use crate::{Paths, Store};
     use hex_core::ScannedGame;
     use std::sync::Mutex;
@@ -572,12 +616,13 @@ mod tests {
 
     #[test]
     fn appid_mapping() {
-        assert_eq!(appid_for("steam:578080", "PUBG"), Some(578080));
-        assert_eq!(appid_for("ea:Origin.OFR.50.0001", "Apex Legends"), Some(APEX_APPID));
-        assert_eq!(appid_for("epic:x", "APEX LEGENDS™"), Some(APEX_APPID));
-        assert_eq!(appid_for("riot:valorant", "VALORANT"), None);
-        assert_eq!(appid_for("epic:y", "Hades II"), None);
-        assert_eq!(appid_for("steam:abc", "x"), None);
+        let t: BTreeMap<String, u32> = [("apex legends".to_string(), APEX_APPID)].into();
+        assert_eq!(appid_for("steam:578080", "PUBG", &t), Some(578080));
+        assert_eq!(appid_for("ea:Origin.OFR.50.0001", "Apex Legends", &t), Some(APEX_APPID));
+        assert_eq!(appid_for("epic:x", "APEX LEGENDS™", &t), Some(APEX_APPID));
+        assert_eq!(appid_for("riot:valorant", "VALORANT", &t), None);
+        assert_eq!(appid_for("epic:y", "Hades II", &t), None);
+        assert_eq!(appid_for("steam:abc", "x", &t), None);
     }
 
     #[test]
@@ -602,6 +647,7 @@ mod tests {
             ScannedGame::new(Source::Steam, "10", "Ten", false),
             ScannedGame::new(Source::Steam, "20", "Twenty", false),
             ScannedGame::new(Source::Ea, "apex", "Apex Legends", false),
+            ScannedGame::new(Source::Steam, "1172470", "Apex Legends", false),
             ScannedGame::new(Source::Riot, "valorant", "VALORANT", false),
         ]);
         let store: SharedStore = Arc::new(Mutex::new(st));

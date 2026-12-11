@@ -5,3 +5,4 @@
 /crates/hex-app/gen/
 /crates/hex-app/ui/mock-local.js
 /crates/hex-app/ui/mock-real.json
+/dist

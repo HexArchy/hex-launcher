@@ -20,6 +20,11 @@ async function getBackend() {
 
 const call = async (cmd, args) => (await getBackend()).invoke(cmd, args);
 
+// The backend names the switched-off launchers `disabledLaunchers`; the UI calls the same list `disabledSources`.
+// Send exactly one of the two keys (serde rejects the pair as a duplicate field) and fold the answer back.
+const fromBackend = (s) => { if (!s) return s; const { disabledLaunchers, ...rest } = s; return { ...rest, disabledSources: disabledLaunchers || rest.disabledSources || [] }; };
+const toBackend = (s) => { const { disabledSources, disabledLaunchers, ...rest } = s; return { ...rest, disabledLaunchers: disabledSources || disabledLaunchers || [] }; };
+
 export const api = {
   getLibrary: () => call('get_library'),
   refresh: () => call('refresh'),
@@ -29,8 +34,8 @@ export const api = {
   openFolder: (id) => call('open_folder', { id }),
   setFavorite: (id, favorite) => call('set_favorite', { id, favorite }),
   setHidden: (id, hidden) => call('set_hidden', { id, hidden }),
-  getSettings: () => call('get_settings'),
-  setSettings: (settings) => call('set_settings', { settings }),
+  getSettings: async () => fromBackend(await call('get_settings')),
+  setSettings: async (settings) => fromBackend(await call('set_settings', { settings: toBackend(settings) })),
   windowMinimize: () => call('window_minimize'),
   windowToggleMaximize: () => call('window_toggle_maximize'),
   windowClose: () => call('window_close'),
@@ -39,6 +44,13 @@ export const api = {
   getComponents: () => call('get_components'),
   installComponent: (id) => call('install_component', { id }),
   removeComponent: (id) => call('remove_component', { id }),
+  cancelComponent: (id) => call('cancel_component', { id }),
+  getEnvironment: () => call('get_environment'),
+  detectLaunchers: () => call('detect_launchers'),
+  startPreparation: () => call('start_preparation'),
+  getPrepareState: () => call('get_prepare_state'),
+  detectPlaynite: () => call('detect_playnite'),
+  importPlaynite: () => call('import_playnite'),
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
@@ -63,4 +75,9 @@ export function imgUrl(path) {
 /** Subscribe to `component-progress` (payload: ComponentInfo). Returns Promise<unlisten>. */
 export async function onComponentProgress(fn) {
   return (await getBackend()).listen('component-progress', (e) => fn(e.payload));
+}
+
+/** Subscribe to `prepare-progress` (payload: PrepareState) while the first scan and the art pass run. */
+export async function onPrepareProgress(fn) {
+  return (await getBackend()).listen('prepare-progress', (e) => fn(e.payload));
 }
