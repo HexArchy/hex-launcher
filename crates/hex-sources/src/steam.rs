@@ -295,13 +295,9 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
         }
     }
 
-    // Owned but not installed: Steam keeps library art or playtime for them.
-    let candidates: BTreeSet<u32> = d
-        .art_ids
-        .iter()
-        .copied()
-        .chain(d.local.iter().filter(|(_, (p, l))| *p > 0 || *l > 0).map(|(id, _)| *id))
-        .collect();
+    // Not installed but played on this PC (playtime in localconfig). The art cache alone is no sign of ownership: Steam
+    // also keeps art of games only seen in the store. A signed-in account replaces this guess (see the store).
+    let candidates: BTreeSet<u32> = d.local.iter().filter(|(_, (p, l))| *p > 0 || *l > 0).map(|(id, _)| *id).collect();
     for id in candidates {
         if out.contains_key(&id) || NON_GAME_IDS.contains(&id) {
             continue;

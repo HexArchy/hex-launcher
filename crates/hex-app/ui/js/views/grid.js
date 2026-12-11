@@ -1,4 +1,4 @@
-// Square-tile grid shared by Library and Search: hovered / focused tile scales 1.08 with the white ring and shows its name.
+// Portrait (2:3, like store covers) tile grid shared by Library and Search: hovered / focused tile scales 1.08 with the white ring and shows its name.
 import { h, ico } from '../dom.js';
 import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';

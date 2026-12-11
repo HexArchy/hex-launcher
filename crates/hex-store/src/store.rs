@@ -239,11 +239,24 @@ impl Store {
             || n.contains("soundtrack")
     }
 
+    /// A not-installed game the local scan guessed (Steam keeps art and playtime of games seen in the store, played on
+    /// another account of this PC, free weekends, family sharing) that the signed-in account of that launcher does not own.
+    /// The account list is authoritative once it exists.
+    fn is_unowned_leftover(&self, id: &str) -> bool {
+        let Some(s) = self.lib.scanned.get(id) else { return false };
+        if s.installed || self.lib.owned.contains_key(id) || self.lib.imported.contains_key(id) {
+            return false;
+        }
+        let prefix = format!("{}:", s.source.as_str());
+        self.lib.owned.keys().any(|k| k.starts_with(&prefix))
+    }
+
     /// Every individual copy (one per launcher id), unfolded.
     fn all_copies_raw(&self) -> Vec<Game> {
         let ids: BTreeSet<&String> = self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).collect();
         ids.into_iter()
             .filter(|id| self.lib.scanned.contains_key(*id) || self.lib.owned.contains_key(*id) || !self.lib.imported.get(*id).is_some_and(|i| Self::is_junk_import(&i.title)))
+            .filter(|id| !self.is_unowned_leftover(id))
             .filter_map(|id| self.merged(id))
             .collect()
     }
