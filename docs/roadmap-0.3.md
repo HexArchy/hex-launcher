@@ -1,0 +1,57 @@
+# 0.3 roadmap (working notes for the build agents)
+
+Owner's rules: do everything below, but **do not overload the UI**. Calm PS5-like screens; new options live in menus, sheets and second screens, not as walls of chips or extra buttons.
+
+## UI rules (apply to every change)
+- One primary row of controls per screen at most. Filters live in a single "Фильтры" sheet/panel opened by one control (and Select/View on the gamepad); the screen shows only a short summary of active filters ("Экшен · до 500 ₽ · ×") with one way to reset.
+- Secondary actions go into the existing "…" / X menu, not new buttons.
+- Data-heavy extras (PCGamingWiki, stats, price history, similar games) go on a second screen reached by "down", like the game details screen.
+- Same look as what exists: white/grey only, current fonts/radii/focus rings, design units `--u` on a 2560×1440 canvas.
+- Readable from a sofa: nothing meaningful under 28u.
+- Art always fills its tile (crop around the logo/most detailed part). Never blurred side bars or letterboxing inside tiles; the only exception is a wide header in a portrait tile.
+- Every screen works with mouse, keyboard and gamepad; no focus traps; Back always leaves; empty/loading/error states have one clear action.
+- Every string in ru and en (ui/js/i18n.js). Every new backend command mirrored in ui/mock.js with realistic data.
+- No API keys or logins are needed for anything shipped by default. Anything that needs a key (Steam Web API) is optional, off by default, the user types the key in settings; never test with a real key.
+- Public no-key endpoints only; cache on disk; be gentle (rate limit, backoff), work offline from cache.
+
+## Store
+- Catalogue tab ("Каталог") on IStoreQueryService/Query (no key): grid with paging, sort (popular, new, discount, price, rating — map the undocumented `sort` numbers once and keep them as constants), filters: genre/tags (IStoreService/GetTagList, populartags), price cap, min discount, rating, released only, free-to-play, Russian interface / voice / subtitles, Steam Deck verified/playable, controller support, hide owned, hide "не интересует".
+- Rows on the store front: Топ продаж, Новинки, Скоро выйдут (featuredcategories), genre rows that open the catalogue pre-filtered.
+- Store game page: genres/tags, review score, release date, languages, Deck status, then a second screen with description, trailers, screenshots, reviews (reuse the library details screen), DLC, demo, similar games (Query by the game's top tags).
+- Deals: sort + min discount. Free: tell "free forever" from "free this week".
+- Wishlist: import by Steam profile link (public wishlist, no login), "+ в желаемое" from the tile menu, target price ("ждать ≤ N ₽"), price history chart, notification when hit.
+- "Не интересует" and recently viewed (local).
+- Loading skeletons, "updated N min ago", Retry on errors.
+- After the user comes back to the window, refresh free games and ownership. Epic links use the launcher deep link when the Epic launcher is installed.
+- Epic catalogue (graphql searchStore, unofficial — feature-flag and fail quietly) and GOG catalogue (catalog.gog.com) as extra sources in the catalogue/price comparison.
+- Sale calendar (static list, easy to update), hardware check (this PC vs pc_requirements).
+
+## Shell / input
+- Button hint bar at the bottom (context aware, shows gamepad glyphs or keys by last input; small and quiet).
+- LB/RB = top tabs always; LT/RT = page up/down; Select/View = filters; right stick = scroll.
+- B/Esc on Home: small dialog Свернуть / Закрыть.
+- On-screen keyboard for gamepad text input (search, profile link, target price).
+- UI scale: lower bound for small windows + setting "Размер интерфейса".
+- Readability pass: meaningful text ≥ 28u.
+
+## Library / Home
+- Library grid: reuse nodes / virtualize (1500+ games smooth).
+- Filters (genre — from Steam appdetails genres, cached; status; text), one reset; segment "Скрытые"; useful empty states with an action.
+- Collections (user lists), status Играю / Пройдено / В планах / Брошено.
+- Home sections: Продолжить, Избранное, Недавно добавленные, Куплено — не установлено (keep the home row calm: sections, not more tiles at once).
+- Recommendations "похоже на то, во что вы играли" (Query by tags of most played).
+
+## Game page / data
+- Launch options (arguments, pick exe), Verify files, Uninstall via launcher URIs (steam://validate, steam://uninstall, etc. per launcher where supported).
+- Play sessions log (start/stop) → stats screen: today/week/month, top games, per-day chart; "year in review".
+- PCGamingWiki (Cargo API, by Steam appid): save locations, cloud saves, HDR, ultrawide, controller; shown on the details screen.
+- Steam screenshots gallery (userdata/<id>/760/remote/<appid>/screenshots).
+- HowLongToBeat (unofficial; feature-flag, fail quietly).
+- Achievements and friends activity: only with the optional Steam Web API key or public profile XML; hidden when not configured.
+
+## System
+- Notification centre (wishlist price hit, new free game, new game found, update available) + optional Windows toast.
+- Tray mode / start minimised, "open in big-screen mode by default".
+- Settings: clear store/art cache (with size), export diagnostics, export/import settings + wishlist, themes/accent + custom wallpaper.
+- Auto HDR / display mode per game (Windows DisplayConfig; opt-in per game, always restore on exit).
+- Profiles (several users on one PC) — local only.
