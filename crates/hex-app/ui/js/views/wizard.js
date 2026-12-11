@@ -3,7 +3,8 @@
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded } from '../state.js';
-import { patchSettings, installComponent, cancelComponent, loadComponents } from '../actions.js';
+import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts } from '../actions.js';
+import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
 import { toast } from '../parts/toast.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
@@ -38,7 +39,7 @@ export function mountWizard(root) {
   const draft = { language: null, disabled: new Set(), downloadArt: true, ai: false, fullscreen: false, autostart: false };
   let lastSig = '';
 
-  const rebuildOrder = () => { order = ['welcome', 'launchers', ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window', 'prepare']; };
+  const rebuildOrder = () => { order = ['welcome', 'launchers', ...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window', 'prepare']; };
   const idx = () => order.indexOf(step);
   const go = (to, animate = true) => { step = to; render(animate); if (to === 'prepare') startPrepare(); };
   const next = () => go(order[Math.min(order.length - 1, idx() + 1)]);
@@ -98,6 +99,30 @@ export function mountWizard(root) {
           !scanning && missing.length && found.length ? note(t('wz.l.missing', { list: missing.join(', ') }), 'quiet') : null,
         ],
         foot: [backBtn(), !found.length && !scanning ? btn(t('wz.l.rescan'), { on: detect, k: 'rescan' }) : null, nextBtn()],
+      };
+    },
+
+    accounts() {
+      const list = sortAccounts(state.accounts.filter((a) => !draft.disabled.has(a.source)));
+      const card = (a, i) => {
+        const m = accountModel(a);
+        const main = m.actions.find((x) => x.role === 'main');
+        const extra = main && main.role === 'main' && m.actions.find((x) => x.role === 'launcher' && x.id === 'download' && main.id !== 'download');
+        const mk = (x, k, quiet) => btn(x.label, { on: () => runAccountAction(a, x.id), r: 'a' + (i >> 1), k: `a-${a.source}-${k}`, cls: 'small tiny' + (quiet ? ' quiet' : '') });
+        return h('div', { class: 'wz-acc' + (m.tone ? ' ' + m.tone : '') },
+          launcherMark(a.source),
+          h('span', { class: 'tx' },
+            h('span', { class: 'n' }, m.name, m.beta ? h('em', { class: 'beta' }, t('acc.beta')) : null),
+            h('span', { class: 's' }, m.tone === 'ok' ? ico('check') : null, m.status),
+            m.sub ? h('span', { class: 's2' }, m.sub) : null),
+          h('span', { class: 'acts' }, main ? mk(main, 'main', main.id === 'signout') : null, extra ? mk(extra, 'aux', true) : null));
+      };
+      return {
+        title: t('wz.a.title'), text: t('wz.a.text'), wide: true,
+        body: [
+          list.length ? h('div', { class: 'wz-accs' }, list.map(card)) : note(t('acc.none'), 'quiet'),
+          h('p', { class: 'wz-priv' }, ico('lock'), t('acc.privacy'))],
+        foot: [backBtn(), btn(t('wz.skip'), { on: next, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
     },
 
@@ -230,6 +255,7 @@ export function mountWizard(root) {
 
   // ---- rendering
   function render(animate = true) {
+    rebuildOrder();
     if (!order.includes(step)) step = 'welcome';
     const keyBefore = nav[fr] && nav[fr][fc] ? nav[fr][fc].dataset.k : null;
     const c = steps[step]();
@@ -237,7 +263,7 @@ export function mountWizard(root) {
       h('div', { class: 'wz-step' }, t('wz.step', { i: idx() + 1, n: order.length })),
       c.mark ? hexMark() : null,
       h('h1', { class: 'wz-title' }, c.title),
-      c.text ? h('p', { class: 'wz-text' }, c.text) : null,
+      c.text ? h('p', { class: 'wz-text' + (c.wide ? ' wide' : '') }, c.text) : null,
       ...(c.body || []),
       h('div', { class: 'wz-foot' }, ...(c.foot || [])),
     ].filter(Boolean);
@@ -271,7 +297,7 @@ export function mountWizard(root) {
   /** What changes the structure of the current step; progress ticks only patch bars in place. */
   function sig() {
     const c = comp(), p = state.prepare;
-    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang()].join('|');
+    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) : ''].join('|');
   }
   function patch() {
     if (sig() !== lastSig) { render(false); return; }
@@ -300,6 +326,7 @@ export function mountWizard(root) {
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false;
     playnite = null; step = 'welcome'; rebuildOrder(); fr = fc = 0;
     set({ prepare: null });
+    loadAccounts();
     loadComponents().then(() => { const c = comp(); if (c && (c.state === 'ready' || c.state === 'downloading')) draft.ai = true; if (step === 'quality') render(false); });
     api.detectPlaynite()
       .then((p) => { playnite = p && p.found ? p : { found: false }; rebuildOrder(); if (state.overlay === 'wizard') render(false); })
@@ -314,7 +341,7 @@ export function mountWizard(root) {
       const on = state.overlay === 'wizard';
       root.hidden = !on;
       if (on) open(); else root.classList.remove('shown');
-    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare'))) {
+    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts'))) {
       patch();
     }
   });

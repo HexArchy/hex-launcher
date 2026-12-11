@@ -35,6 +35,7 @@ export const state = {
   prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
   env: null,           // Environment from get_environment
   scanFailed: false,
+  accounts: [],        // AccountInfo[] from get_accounts / account-changed
 };
 
 const subs = new Set();

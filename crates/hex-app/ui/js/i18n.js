@@ -23,7 +23,7 @@ const ru = {
   'menu.page': 'Страница игры', 'menu.fav': 'В избранное', 'menu.unfav': 'Убрать из избранного', 'menu.folder': 'Открыть папку игры',
   'menu.hide': 'Скрыть из библиотеки', 'menu.show': 'Показать в библиотеке', 'menu.openApp': 'Открыть {app}',
   // library
-  'lib.title': 'Библиотека игр', 'lib.installed': 'Установленные', 'lib.all': 'Все игры', 'lib.favorites': 'Избранное',
+  'lib.title': 'Библиотека игр', 'lib.installed': 'Только установленные', 'lib.all': 'Все купленные', 'lib.favorites': 'Избранное',
   'lib.sort': 'Сортировка', 'lib.launcher': 'Лаунчер', 'lib.allLaunchers': 'Все',
   'sort.recent': 'Недавние', 'sort.name': 'По названию', 'sort.time': 'По времени в игре', 'sort.size': 'По размеру',
   'lib.emptyInstalled': 'Установленных игр пока нет', 'lib.emptyAll': 'Игр не найдено', 'lib.emptyFav': 'В избранном пока ничего нет',
@@ -69,7 +69,7 @@ const ru = {
   'wz.hint': 'Стрелки: выбор. Enter: подтвердить. Esc: назад.',
   'wz.w.title': 'Добро пожаловать', 'wz.w.text': 'Hex Launcher собирает игры из всех ваших лаунчеров на одном экране. Настройка займёт минуту, любой шаг можно пропустить.',
   'wz.w.lang': 'Язык интерфейса',
-  'wz.l.title': 'Ваши лаунчеры', 'wz.l.text': 'Hex Launcher только читает списки игр. Он ничего не запускает без вашей команды и не просит входить в аккаунты.',
+  'wz.l.title': 'Ваши лаунчеры', 'wz.l.text': 'Hex Launcher читает списки игр и ничего не запускает без вашей команды. Войти в аккаунты можно на следующем шаге, по желанию.',
   'wz.l.scanning': 'Ищу лаунчеры...', 'wz.l.games': '{n} {w}', 'wz.l.noGames': 'игр пока нет',
   'wz.l.missing': 'Не найдены на этом компьютере: {list}.', 'wz.l.none': 'Ни одного лаунчера не нашлось. Установите любой и нажмите «Найти заново».',
   'wz.l.rescan': 'Найти заново', 'wz.l.on': 'Показывать', 'wz.l.off': 'Скрыто',
@@ -96,6 +96,19 @@ const ru = {
   'err.checksum': 'Файл скачался повреждённым и был отброшен. Попробуйте ещё раз.',
   'err.disk': 'Не хватает места на диске или нет доступа к папке.',
   'err.other': 'Что-то пошло не так. Попробуйте ещё раз.',
+  // accounts
+  'set.cat.accounts': 'Аккаунты', 'set.cat.accountsHint': 'Вход в магазины и купленные игры',
+  'wz.a.title': 'Аккаунты', 'wz.a.text': 'Войдите в магазины, чтобы видеть и купленные, но не установленные игры. Всё по желанию.',
+  'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа, зашифрованный Windows, на этом ПК.',
+  'acc.none': 'Список аккаунтов сейчас недоступен.', 'acc.beta': 'бета',
+  'acc.out': 'Не вошли', 'acc.signingIn': 'Жду вход в окне магазина...', 'acc.in': 'Вошли как {name}', 'acc.inN': 'Вошли как {name}, {n} {w}',
+  'acc.syncing': 'Вошли как {name}, обновляю список...', 'acc.expired': 'Нужно войти снова', 'acc.expiredKeep': 'Игры остаются в библиотеке',
+  'acc.unsupported': 'Игры видны, когда установлены', 'acc.local': 'в клиенте Steam: {name}',
+  'acc.signIn': 'Войти', 'acc.signInAgain': 'Войти снова', 'acc.signOut': 'Выйти', 'acc.cancel': 'Отмена', 'acc.refresh': 'Обновить список',
+  'acc.openLauncher': 'Открыть лаунчер', 'acc.download': 'Скачать',
+  'acc.err.timeout': 'Время ожидания входа вышло', 'acc.err.window': 'Не удалось открыть окно входа', 'acc.err.ea': 'EA пока не отдал список игр (бета). Попробуйте позже',
+  'acc.err.sync': 'Не удалось обновить список игр', 'acc.err.other': 'Не удалось войти. Попробуйте ещё раз',
+  'toast.signedIn': 'Вошли в {name}', 'toast.signedOut': 'Вышли из {name}', 'toast.accFail': 'Не удалось выполнить действие с аккаунтом', 'toast.downloadFail': 'Не удалось открыть страницу загрузки',
 };
 
 const en = {
@@ -114,7 +127,7 @@ const en = {
   'size.gb': 'GB', 'size.mb': 'MB',
   'menu.page': 'Game page', 'menu.fav': 'Add to favourites', 'menu.unfav': 'Remove from favourites', 'menu.folder': 'Open game folder',
   'menu.hide': 'Hide from library', 'menu.show': 'Show in library', 'menu.openApp': 'Open {app}',
-  'lib.title': 'Game Library', 'lib.installed': 'Installed', 'lib.all': 'All games', 'lib.favorites': 'Favourites',
+  'lib.title': 'Game Library', 'lib.installed': 'Installed only', 'lib.all': 'All owned', 'lib.favorites': 'Favourites',
   'lib.sort': 'Sort', 'lib.launcher': 'Launcher', 'lib.allLaunchers': 'All',
   'sort.recent': 'Recent', 'sort.name': 'By name', 'sort.time': 'By time played', 'sort.size': 'By size',
   'lib.emptyInstalled': 'No installed games yet', 'lib.emptyAll': 'No games found', 'lib.emptyFav': 'No favourites yet',
@@ -155,7 +168,7 @@ const en = {
   'wz.hint': 'Arrows: choose. Enter: confirm. Esc: back.',
   'wz.w.title': 'Welcome', 'wz.w.text': 'Hex Launcher puts the games from all your launchers on one screen. Setup takes a minute and every step can be skipped.',
   'wz.w.lang': 'Interface language',
-  'wz.l.title': 'Your launchers', 'wz.l.text': 'Hex Launcher only reads game lists. It starts nothing without your command and never asks you to sign in.',
+  'wz.l.title': 'Your launchers', 'wz.l.text': 'Hex Launcher reads game lists and starts nothing without your command. You can sign in to your accounts on the next step, if you like.',
   'wz.l.scanning': 'Looking for launchers...', 'wz.l.games': '{n} {w}', 'wz.l.noGames': 'no games yet',
   'wz.l.missing': 'Not found on this computer: {list}.', 'wz.l.none': 'No launchers found. Install any of them and choose "Look again".',
   'wz.l.rescan': 'Look again', 'wz.l.on': 'Shown', 'wz.l.off': 'Hidden',
@@ -182,6 +195,19 @@ const en = {
   'err.checksum': 'The file arrived damaged and was discarded. Please try again.',
   'err.disk': 'Not enough disk space, or the folder is not accessible.',
   'err.other': 'Something went wrong. Please try again.',
+  // accounts
+  'set.cat.accounts': 'Accounts', 'set.cat.accountsHint': 'Store sign-in and purchased games',
+  'wz.a.title': 'Accounts', 'wz.a.text': 'Sign in to your stores to also see games you bought but have not installed. All optional.',
+  'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, encrypted by Windows, on this PC.',
+  'acc.none': 'The account list is not available right now.', 'acc.beta': 'beta',
+  'acc.out': 'Not signed in', 'acc.signingIn': 'Waiting for sign-in in the store window...', 'acc.in': 'Signed in as {name}', 'acc.inN': 'Signed in as {name}, {n} {w}',
+  'acc.syncing': 'Signed in as {name}, updating the list...', 'acc.expired': 'Sign in again', 'acc.expiredKeep': 'Games stay in the library',
+  'acc.unsupported': 'Games show up once installed', 'acc.local': 'in the Steam client: {name}',
+  'acc.signIn': 'Sign in', 'acc.signInAgain': 'Sign in again', 'acc.signOut': 'Sign out', 'acc.cancel': 'Cancel', 'acc.refresh': 'Refresh the list',
+  'acc.openLauncher': 'Open launcher', 'acc.download': 'Download',
+  'acc.err.timeout': 'Sign-in took too long and was stopped', 'acc.err.window': 'Could not open the sign-in window', 'acc.err.ea': 'EA did not return the game list (beta). Try again later',
+  'acc.err.sync': 'Could not update the game list', 'acc.err.other': 'Could not sign in. Please try again',
+  'toast.signedIn': 'Signed in to {name}', 'toast.signedOut': 'Signed out of {name}', 'toast.accFail': 'The account action failed', 'toast.downloadFail': 'Could not open the download page',
 };
 
 const DICTS = { ru, en };

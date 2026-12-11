@@ -1,8 +1,8 @@
 // User-level actions: call the backend, update optimistic state, report errors in Russian.
-import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress } from './ipc.js';
+import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { state, set, setLibrary, gameById, currentSettings } from './state.js';
 import { toast } from './parts/toast.js';
-import { sourceApp } from './util.js';
+import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
@@ -86,6 +86,7 @@ export async function removeComponent(id) {
 export function bindBackendEvents() {
   onLibraryChanged((p) => setLibrary(p));
   onPrepareProgress((p) => set({ prepare: p }));
+  onAccountChanged((a) => putAccount(a));
   onComponentProgress((c) => {
     const was = state.components[c.id];
     set({ components: { ...state.components, [c.id]: c } });
@@ -117,4 +118,38 @@ export async function setLauncherEnabled(source, on) {
 export async function setAutostart(on) {
   await patchSettings({ autostart: !!on });
   if (on && !state.settings.autostart) toast(t('toast.autostartFail'));   // the backend reports the real state
+}
+
+// ---- store accounts (sign-in happens in the backend's own window on the store's site; the UI only shows state)
+
+function putAccount(a) {
+  if (!a || !a.source) return;
+  const has = state.accounts.some((x) => x.source === a.source);
+  set({ accounts: has ? state.accounts.map((x) => (x.source === a.source ? a : x)) : [...state.accounts, a] });
+}
+
+export async function loadAccounts() {
+  try { set({ accounts: (await api.getAccounts()) || [] }); } catch (e) { console.error(e); }
+}
+
+/** Opens the store's login window and resolves when it is closed (signed in, cancelled or failed). */
+export async function accountSignIn(source) {
+  const cur = state.accounts.find((a) => a.source === source);
+  if (cur) putAccount({ ...cur, state: 'signingIn', error: null });
+  try {
+    const a = await api.signIn(source);
+    putAccount(a);
+    if (a && a.state === 'signedIn' && !(cur && cur.state === 'signedIn')) toast(t('toast.signedIn', { name: sourceName(source) }));
+  } catch (e) { console.error(e); if (cur) putAccount(cur); toast(t('toast.accFail')); }
+}
+export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }
+export async function accountSignOut(source) {
+  try { putAccount(await api.signOut(source)); toast(t('toast.signedOut', { name: sourceName(source) })); }
+  catch (e) { console.error(e); toast(t('toast.accFail')); }
+}
+export async function accountSync(source) {
+  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); toast(t('toast.accFail')); }
+}
+export async function openDownload(source) {
+  try { await api.openStoreDownload(source); } catch (e) { console.error(e); toast(t('toast.downloadFail')); }
 }

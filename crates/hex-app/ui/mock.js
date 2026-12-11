@@ -82,6 +82,7 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   favorite,
   hidden,
   exeHint: installed ? `${native}.exe` : null,
+  owned: true,
 }));
 
 // Design-time stress (#...many): grow to ~245 games like the real library.
@@ -148,6 +149,27 @@ function library() {
 const find = (id) => games.find((g) => g.id === id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ---- accounts (design-time states): #...&acc=mixed (default) | out | in | busy | err | none
+const ACC_MODE = (/acc=(\w+)/.exec(location.hash) || [])[1] || 'mixed';
+const ACC_BASE = (source, over = {}) => ({
+  source, name: SOURCE_NAMES[source], launcherInstalled: ACC_MODE === 'nolaunch' ? false : LAUNCHER_INSTALLED[source], canSignIn: ['steam', 'epic', 'ea', 'gog'].includes(source), beta: source === 'ea',
+  state: ['steam', 'epic', 'ea', 'gog'].includes(source) ? 'signedOut' : 'unsupported', displayName: null, ownedCount: null, lastSync: null, localName: source === 'steam' ? 'Hexagon' : null, error: null, ...over,
+});
+const NAMES = { steam: 'hexplayer', epic: 'Hex_Player', ea: 'HexPlayer88', gog: 'hexplayer' };
+const COUNTS = { steam: 214, epic: 38, ea: 9, gog: 61 };
+const SIGNED = (s, over = {}) => ACC_BASE(s, { state: 'signedIn', displayName: NAMES[s], ownedCount: COUNTS[s], lastSync: NOW - 600, ...over });
+const ACC_SRC = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft'];
+let accounts = ACC_MODE === 'none' ? [] : ACC_SRC.map((s) => {
+  if (ACC_MODE === 'in') return ['steam', 'epic', 'ea', 'gog'].includes(s) ? SIGNED(s) : ACC_BASE(s);
+  if (ACC_MODE === 'busy') return s === 'steam' ? ACC_BASE(s, { state: 'signingIn' }) : s === 'gog' ? SIGNED(s, { state: 'syncing' }) : s === 'epic' ? SIGNED(s) : ACC_BASE(s);
+  if (ACC_MODE === 'err') return s === 'steam' ? ACC_BASE(s, { error: 'sign-in-timeout' }) : s === 'epic' ? ACC_BASE(s, { error: 'window-failed' }) : s === 'ea' ? ACC_BASE(s, { error: 'ea-site-changed' }) : s === 'gog' ? SIGNED(s, { state: 'expired' }) : ACC_BASE(s);
+  if (ACC_MODE === 'mixed') return s === 'steam' ? SIGNED(s) : s === 'gog' ? SIGNED(s, { state: 'expired' }) : ACC_BASE(s);
+  return ACC_BASE(s);
+});
+let signRun = 0;
+const setAcc = (source, over) => { accounts = accounts.map((a) => (a.source === source ? { ...a, ...over } : a)); const a = accounts.find((x) => x.source === source); emit('account-changed', { ...a }); return { ...a }; };
+const accOf = (source) => { const a = accounts.find((x) => x.source === source); if (!a) throw 'unknown source'; return a; };
+
 const commands = {
   get_library: () => library(),
   refresh: async () => {
@@ -168,6 +190,19 @@ const commands = {
     }, 6000);
   },
   install: async ({ id }) => { if (!find(id)) throw 'unknown game'; },
+  get_accounts: () => accounts.map((a) => ({ ...a })),
+  sign_in: async ({ source }) => {
+    const a = accOf(source); if (!a.canSignIn) throw 'unsupported';
+    const my = ++signRun; setAcc(source, { state: 'signingIn', error: null });
+    await sleep(location.hash.includes('slowsign') ? 60000 : 2200);
+    if (my !== signRun) return { ...accOf(source) };
+    if (location.hash.includes('signfail')) return setAcc(source, { state: 'signedOut', error: 'window-failed' });
+    return setAcc(source, { state: 'signedIn', displayName: NAMES[source], ownedCount: COUNTS[source], lastSync: Math.floor(Date.now() / 1000), error: null });
+  },
+  cancel_sign_in: async () => { signRun++; accounts.filter((a) => a.state === 'signingIn').forEach((a) => setAcc(a.source, { state: 'signedOut' })); return null; },
+  sign_out: async ({ source }) => { accOf(source); signRun++; return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null }); },
+  sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
+  open_store_download: async ({ source }) => { accOf(source); },
   open_launcher: async ({ source }) => { if (!SOURCE_NAMES[source]) throw 'unknown source'; },
   open_folder: async ({ id }) => { if (!find(id)?.installDir) throw 'game has no install folder'; },
   set_favorite: async ({ id, favorite }) => { const g = find(id); if (!g) throw 'unknown game'; g.favorite = favorite; emit('library-changed', library()); },

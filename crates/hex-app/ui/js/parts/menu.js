@@ -3,7 +3,7 @@ import { h } from '../dom.js';
 import { state } from '../state.js';
 import { sourceApp } from '../util.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, openFolder, setHidden, openLauncher } from '../actions.js';
+import { toggleFavorite, openFolder, setHidden, openLauncher, install } from '../actions.js';
 
 let items = [], idx = 0, open = false, onClose = null;
 const root = () => document.getElementById('menu');
@@ -70,6 +70,7 @@ export function menuCommand(cmd) {
 export function gameMenuItems(g, { page } = {}) {
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
+  if (!g.installed) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });

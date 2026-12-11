@@ -3,7 +3,9 @@
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, launcherFound } from '../state.js';
-import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart } from '../actions.js';
+import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts } from '../actions.js';
+import { accountModel, runAccountAction, sortAccounts } from '../parts/accounts.js';
+import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { sourceName, plainError } from '../util.js';
@@ -32,6 +34,7 @@ export function mountSettings(root) {
   const pages = {
     root: () => [
       nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
+      nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
@@ -56,6 +59,17 @@ export function mountSettings(root) {
       }
       if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
       rows.push({ key: 'rescan', kind: 'action', label: t('set.l.rescan'), value: scanning ? t('set.lib.scanning') : '', run: rescan });
+      return rows;
+    },
+
+    accounts: () => {
+      const rows = [{ key: 'intro', kind: 'info', label: t('acc.privacy') }];
+      if (!state.accounts.length) rows.push({ key: 'none', kind: 'info', quiet: true, label: t('acc.none') });
+      for (const a of sortAccounts(state.accounts)) {
+        const m = accountModel(a);
+        rows.push({ key: 'acc-' + a.source, kind: 'account', lead: a.source, label: m.name + (m.beta ? ' (' + t('acc.beta') + ')' : ''),
+          desc: m.status + (m.sub ? '  ·  ' + m.sub : ''), run: () => accountMenu(a, m) });
+      }
       return rows;
     },
 
@@ -109,6 +123,13 @@ export function mountSettings(root) {
     ],
   };
   function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
+  /** Enter on an account row: one action runs at once, several open a small menu (sign in / out, refresh, launcher). */
+  function accountMenu(a, m) {
+    const all = m.actions;
+    if (all.length === 1) { runAccountAction(a, all[0].id); return; }
+    const el = els.get('acc-' + a.source);
+    openMenu(el, all.map((x) => ({ label: x.label, run: () => runAccountAction(a, x.id) })));
+  }
 
   // ---- rendering
   const focusable = (r) => r.kind !== 'info' && r.kind !== 'status';
@@ -135,7 +156,7 @@ export function mountSettings(root) {
     el.querySelector('.sw').hidden = r.kind !== 'toggle';
     el.querySelector('.sw').classList.toggle('on', !!r.on);
     el.querySelector('.st-ck').hidden = !(r.kind === 'radio' && r.on);
-    el.querySelector('.st-go').hidden = r.kind !== 'nav';
+    el.querySelector('.st-go').hidden = r.kind !== 'nav' && r.kind !== 'account';
     const bar = el.querySelector('.st-bar'); bar.hidden = r.bar == null;
     if (r.bar != null) bar.firstChild.style.transform = `scaleX(${r.bar})`;
     el.setAttribute('aria-checked', r.kind === 'toggle' || r.kind === 'radio' ? String(!!r.on) : '');
@@ -170,8 +191,8 @@ export function mountSettings(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'settings';
       root.hidden = !on;
-      if (on) { page = null; fi = 0; sig = ''; render(true); requestAnimationFrame(() => root.classList.add('shown')); } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer'))) render();
+      if (on) { page = null; fi = 0; sig = ''; loadAccounts(); render(true); requestAnimationFrame(() => root.classList.add('shown')); } else root.classList.remove('shown');
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts'))) render();
   });
 
   return {

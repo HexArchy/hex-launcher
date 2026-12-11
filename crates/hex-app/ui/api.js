@@ -52,6 +52,12 @@ export const api = {
   getPrepareState: () => call('get_prepare_state'),
   detectPlaynite: () => call('detect_playnite'),
   importPlaynite: () => call('import_playnite'),
+  getAccounts: () => call('get_accounts'),
+  signIn: (source) => call('sign_in', { source }),
+  cancelSignIn: () => call('cancel_sign_in'),
+  signOut: (source) => call('sign_out', { source }),
+  syncAccount: (source) => call('sync_account', { source }),
+  openStoreDownload: (source) => call('open_store_download', { source }),
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
@@ -81,4 +87,9 @@ export async function onComponentProgress(fn) {
 /** Subscribe to `prepare-progress` (payload: PrepareState) while the first scan and the art pass run. */
 export async function onPrepareProgress(fn) {
   return (await getBackend()).listen('prepare-progress', (e) => fn(e.payload));
+}
+
+/** Subscribe to `account-changed` (payload: AccountInfo) on every sign-in / sync state change. */
+export async function onAccountChanged(fn) {
+  return (await getBackend()).listen('account-changed', (e) => fn(e.payload));
 }
