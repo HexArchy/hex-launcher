@@ -1789,6 +1789,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hex-perf"
+version = "0.2.1"
+dependencies = [
+ "serde_json",
+ "tungstenite",
+]
+
+[[package]]
 name = "hex-platform"
 version = "0.2.1"
 dependencies = [

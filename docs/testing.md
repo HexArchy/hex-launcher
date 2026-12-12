@@ -99,3 +99,31 @@ These are real and are left failing on purpose (fix them in the UI, do not allow
 - `store.kbd`: in the empty wishlist the button "Импорт по ссылке" keeps `is-focus` while the focus moves to the tabs: two focus rings at once.
 - `ui/js/hashstate.js`: the bare flag `&manage` does nothing (`flag()` returns `''`, which is falsy); `&manage=1` works, flows.toml uses that.
 - Warnings only: very long titles end with an ellipsis in the search/stats lists.
+
+## Performance harness (`hex-perf`)
+
+`crates/hex-perf` drives the same selftest build as `hex-e2e` (off-screen, never activated, own data folder) and measures it: frame pacing, long tasks,
+input-to-next-frame latency, layout / style / script time, JS heap, DOM nodes, listeners, timers, running animations, and the Windows counters of the app
+and every WebView2 process it owns (RSS, private bytes, GPU dedicated / shared memory, CPU). Budgets and numbers: `docs/performance.md`.
+
+```
+cargo build --release -p hex-app --target-dir <dir>/selftest     # with TAURI_CONFIG='{"identifier":"local.hex.selftest.perf"}'
+cargo run --release -p hex-perf -- [scenario ...] [--data <folder with a real library>] [--label name] [--compare results-old.json] [--trace]
+```
+
+Scenarios: `lint` (static CSS check: what is animated, `will-change`, `backdrop-filter`), `start-cold`, `start-warm`, `home-keys`, `home-pad`, `home-rows`,
+`library-scroll`, `game-page`, `store`, `screens` (trophies, stats, settings), `overlays`, `trailer` (built-in player on a real Steam trailer; needs network),
+`idle-visible`, `idle-visible-nopad`, `idle-hidden` (window hidden like in the tray), `idle-anim` (which infinite animations cost CPU), `soak` (default 20 minutes,
+`--soak-min`). No scenario names = everything but `soak`.
+
+* `--data <dir>`: a data folder with a real library (only `library.json`, settings and the small caches are copied; art paths are read in place, nothing is written
+  there). Without it `tests/e2e/fixture` is multiplied into `--games` (150) fake games without art.
+* `--trace` records a Chrome trace per scenario and reports forced layouts and layout thrash (a script task that forces layout more than once).
+* Results: `<target>/perf-report/results-<label>.json` and `summary-<label>.md`; `--compare` adds a before / after table. `--strict` makes a broken budget exit 1
+  (CI does not: the job only reports).
+* The refresh rate is measured from `requestAnimationFrame` at the start (an off-screen window reports the real rate of the monitor it sits on); budgets scale with it.
+* The harness never captures the screen, stops only the process it started, and deletes only `%LOCALAPPDATA%\<identifier>\EBWebView` of its own selftest
+  identifier (cold start).
+
+CI: `.github/workflows/perf.yml` (windows-latest, manual and weekly, `continue-on-error`): builds the selftest exe, runs the scenarios with a 30 s idle window and uploads
+the summaries. A hosted runner has no GPU, so only the trend counts there.
