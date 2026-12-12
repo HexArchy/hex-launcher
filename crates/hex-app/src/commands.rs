@@ -115,8 +115,12 @@ fn source_of<'a>(state: &'a AppState, s: Source) -> CmdResult<&'a dyn hex_core::
 
 #[tauri::command]
 pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    let game = state.store.lock().map_err(err)?.game(&id).ok_or("unknown game")?;
-    let mut cmd = source_of(&state, game.source)?.launch_cmd(&game).map_err(err)?;
+    play_impl(&state, &id)
+}
+
+pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
+    let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
+    let mut cmd = source_of(state, game.source)?.launch_cmd(&game).map_err(err)?;
     if let Some(o) = state.launch_opts.get(&game.id) {
         cmd = crate::launchopts::apply(cmd, &game, &o);
     }

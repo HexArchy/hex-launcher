@@ -8,6 +8,7 @@ import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
 import { makeFriendsCommands } from './mockfriends.js';
 import { makeTrophyCommands } from './mocktrophies.js';
+import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -232,6 +233,7 @@ const commands = {
   ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
   ...makeFriendsCommands({ emit }),
   ...makeTrophyCommands({ games, find, NOW }),
+  ...makeSteamCommands({ games, find, emit }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);
@@ -357,6 +359,8 @@ const commands = {
     else if (document.fullscreenElement) document.exitFullscreen();
   },
 };
+
+setSteamPlay((id) => commands.play({ id }));
 
 export async function mockInvoke(cmd, args = {}) {
   const fn = commands[cmd];

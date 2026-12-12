@@ -9,6 +9,7 @@ mod display;
 mod extras;
 mod friends;
 mod trophies;
+mod steamswitch;
 mod launchopts;
 mod stats;
 mod notify;
@@ -381,6 +382,9 @@ fn main() {
             extras::get_achievements,
             trophies::get_trophies,
             trophies::trophies_overview,
+            steamswitch::steam_accounts,
+            steamswitch::steam_game_owner,
+            steamswitch::steam_switch,
             extras::get_friends,
             extras::get_extras_settings,
             extras::set_extras_settings,

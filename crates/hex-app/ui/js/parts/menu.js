@@ -7,6 +7,7 @@ import { t } from '../i18n.js';
 import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, launchOptionsMenu, verifyGame, uninstallGame, canManage } from '../actions.js';
 import { STATUSES } from '../state.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
+import { canSwitchSteam, steamActive, steamAccountItems } from '../steam.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -143,6 +144,7 @@ export function gameMenuItems(g, { page, onPage } = {}) {
   if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
   list.push({ label: t('menu.status'), run: () => openSub(statusItems(g), t('menu.status')) });
+  if (g.source === 'steam' && canSwitchSteam()) list.push({ label: t('sw.menu', { name: (steamActive() || {}).name || '—' }), run: () => openSub(steamAccountItems({ play: null }), t('sw.title')) });
   list.push({ label: t('menu.collections'), run: () => openSub(collectionItems(g), t('menu.collections')) });
   if (g.installed && state.display) list.push({ label: t('menu.display'), run: () => displayMenu(g) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });

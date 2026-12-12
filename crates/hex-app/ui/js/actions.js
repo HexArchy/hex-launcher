@@ -7,6 +7,7 @@ import { openMenu, openSub } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 import { askText } from './parts/ask.js';
+import { steamPlayGate } from './steam.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
@@ -14,6 +15,8 @@ export async function play(id) {
   const g = gameById(id);
   if (!g) return;
   if (!g.installed) return install(id);
+  if (state.running[id]) return;
+  if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offer to switch first
   if (state.running[id]) return;
   set({ running: { ...state.running, [id]: 'launching' } });
   try {

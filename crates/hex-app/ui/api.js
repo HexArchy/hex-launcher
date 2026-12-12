@@ -34,7 +34,11 @@ const stripMarks = (v) => {
 const FMOCK = typeof location !== 'undefined' && /[&#]fmock(?=&|$)/.test(location.hash);
 // design-time: #...&tmock shows the trophies from mockextras.js inside the real app (a clean data folder has no signed-in Steam account)
 const TMOCK = typeof location !== 'undefined' && /[&#]tmock(?=&|$)/.test(location.hash);
+// design-time: #...&smock shows the Steam account switcher from mocksteam.js inside the real app (a switch is never run for real that way)
+const SMOCK_RE = /[&#]smock(?=&|$)/;   // read live: a design-time route sets the hash after the page loaded
+const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.hash);
 const call = async (cmd, args) => {
+  if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && TMOCK && (cmd === 'get_trophies' || cmd === 'trophies_overview')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && FMOCK && cmd.startsWith('friends_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   const r = await (await getBackend()).invoke(cmd, args);
@@ -156,6 +160,10 @@ export const api = {
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
   getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
+  // Steam account switcher (accounts Steam remembers on this PC; never a password)
+  steamAccounts: () => call('steam_accounts'),
+  steamGameOwner: (id) => call('steam_game_owner', { id }).catch(() => null),
+  steamSwitch: (steamId, playId) => call('steam_switch', { steamId, playId: playId || null }),
   // trophies: Steam achievements the PS5 way (one game / the whole library)
   getTrophies: (id, lang) => call('get_trophies', { id, lang }).catch(() => null),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
@@ -246,4 +254,10 @@ export async function onTrophiesChanged(fn) {
 /** Subscribe to `big-screen` (payload: { launch }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
 export async function onBigScreen(fn) {
   return (await getBackend()).listen('big-screen', (e) => fn(e.payload));
+}
+
+/** Subscribe to `steam-accounts-changed` (payload: the same object as `steam_accounts`): after a switch and when Steam has signed the account in. */
+export async function onSteamAccountsChanged(fn) {
+  if (isTauri && smock()) return (await import('./mock.js')).mockListen('steam-accounts-changed', fn);
+  return (await getBackend()).listen('steam-accounts-changed', (e) => fn(e.payload));
 }

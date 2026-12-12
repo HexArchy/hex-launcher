@@ -56,6 +56,9 @@ export const state = {
   friends: { enabled: false, inGame: 0, online: 0 },   // friends panel: the numbers on the top-bar icon (friends_count)
   friendsCfg: null,    // FriendsConfig from friends_get_config (switches per platform, Xbox sign-in)
   trophyVer: 0,        // bumped when trophy answers change (a session ended, the library scan moved): the page line, details and overview ask again
+  steamAcc: null,      // SteamAccountsView from steam_accounts / steam-accounts-changed (accounts Steam remembers on this PC)
+  steamVer: 0,         // bumped when the signed-in Steam account changed: owners on game pages are asked again
+  steamBusy: false,    // a Steam switch is running
   wizardStart: null,   // design-time: the wizard step to open first (#wizard/friends)
 };
 

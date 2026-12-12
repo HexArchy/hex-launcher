@@ -16,6 +16,7 @@ pub mod hosts;
 pub mod http;
 pub mod nav;
 pub mod steam;
+pub mod steamswitch;
 pub mod trophies;
 pub mod urls;
 pub mod util;

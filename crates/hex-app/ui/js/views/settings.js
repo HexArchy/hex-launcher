@@ -19,6 +19,7 @@ import { openStats } from './stats.js';
 import { loadFriendsCfg, setFriendsCfg, xboxSignIn, xboxCancel, xboxSignOut, platformName } from '../friends.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
+import { loadSteamAccounts, steamList, steamActive, avatarEl, openSteamAccountMenu } from '../steam.js';
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
@@ -44,6 +45,7 @@ export function mountSettings(root) {
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
     notifications: () => loadNotes(),
     friends: () => loadFriendsCfg(),
+    accounts: () => loadSteamAccounts(true),
     extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); } render(); },
     pictures: async () => { try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
   };
@@ -102,6 +104,10 @@ export function mountSettings(root) {
         rows.push({ key: 'acc-' + a.source, kind: 'account', lead: a.source, label: m.name + (m.beta ? ' (' + t('acc.beta') + ')' : ''),
           desc: m.status + (m.sub ? '  ·  ' + m.sub : ''), run: () => accountMenu(a, m),
           menu: m.actions.length > 1, value: m.actions.length > 1 ? '' : m.actions[0].label });
+        if (a.source === 'steam' && steamList().length) {
+          const cur = steamActive(), many = steamList().length > 1;
+          rows.push({ key: 'steam-sw', kind: 'action', avatar: cur || steamList()[0], label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '', chev: many, run: () => openSteamAccountMenu(els.get('steam-sw')) });
+        }
       }
       return rows;
     },
@@ -375,8 +381,9 @@ export function mountSettings(root) {
     el.querySelector('.st-l').textContent = r.label || '';
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
-    if (r.lead && lead.dataset.src !== r.lead) { lead.replaceChildren(launcherMark(r.lead)); lead.dataset.src = r.lead; }
-    lead.hidden = !r.lead;
+    const leadKey = r.lead || (r.avatar ? "av:" + r.avatar.steamId + ":" + (r.avatar.avatar ? r.avatar.avatar.length : 0) : "");
+    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
+    lead.hidden = !leadKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
     el.querySelector('.sw').hidden = r.kind !== 'toggle';
     el.querySelector('.sw').classList.toggle('on', !!r.on);
@@ -424,7 +431,7 @@ export function mountSettings(root) {
         if (want && pages[want]) open(want);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('friendsCfg') || keys.has('shopSettings') || keys.has('notes'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('shopSettings') || keys.has('notes'))) render();
   });
 
   return {

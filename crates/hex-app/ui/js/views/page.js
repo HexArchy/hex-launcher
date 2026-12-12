@@ -11,6 +11,7 @@ import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
+import { ownerOf, forgetOwners, avatarEl, steamList, loadSteamAccounts } from '../steam.js';
 
 export function mountPage(root) {
   const app = document.getElementById('app');
@@ -32,6 +33,9 @@ export function mountPage(root) {
   // one compact trophy line under the details: the cup, "23/50 · 46%", a thin bar; hidden when the game has no trophies for this account
   const tline = h('div', { class: 'ptro', hidden: true });
   sec.append(tline);
+  // quiet line when an installed Steam game belongs to another account than the signed-in one
+  const pown = h('div', { class: 'pown', hidden: true });
+  sec.append(pown);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   const det = createDetails({ onUp: () => closeDetails() });
@@ -89,6 +93,20 @@ export function mountPage(root) {
     });
   }
 
+  let ownFor = null;
+  function fillOwner(g) {
+    if (ownFor !== g.id) pown.hidden = true;
+    ownFor = g.id;
+    if (g.source !== 'steam' || !g.installed) { pown.hidden = true; return; }
+    (steamList().length ? Promise.resolve() : loadSteamAccounts()).then(() => ownerOf(g.id)).then((o) => {
+      if (ownFor !== g.id) return;
+      const acc = o && !o.active ? steamList().find((a) => a.steamId === o.steamId) : null;
+      pown.hidden = !acc;
+      if (!acc) return;
+      pown.replaceChildren(avatarEl(acc), h('span', null, t('sw.owner', { name: acc.name })));
+    });
+  }
+
   let shown = null;
   function fill() {
     const g = gameById(state.pageId);
@@ -108,10 +126,12 @@ export function mountPage(root) {
     v.launcher.textContent = sourceName(g.source);
     v.folder.textContent = g.installDir || t('info.notInstalled');
     fillTro(g);
+    fillOwner(g);
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
+    if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('screen')) {
       if (state.screen === 'page') { closeDetails(); setFocus(0); fill(); } else closeDetails();

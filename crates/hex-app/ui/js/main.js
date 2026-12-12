@@ -19,6 +19,7 @@ import { mountSettings } from './views/settings.js';
 import { mountStats } from './views/stats.js';
 import { mountTrophies } from './views/trophies.js';
 import { bindTrophyEvents } from './trophies.js';
+import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountWizard } from './views/wizard.js';
 import { mountFriends } from './views/friends.js';
 import { bindFriendsEvents } from './friends.js';
@@ -84,6 +85,8 @@ async function boot() {
   bindShopEvents();
   bindFriendsEvents();
   bindTrophyEvents();
+  bindSteamEvents();
+  loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
   loadGenres();   // what is already cached on disk; the fetch of the rest starts when the Library opens
   loadComponents();
