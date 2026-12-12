@@ -23,7 +23,7 @@ development monitor, 16.7 ms on a 60 Hz one). The app must never cap itself to 6
 | total RSS, app + all WebView2 processes, Home with a 250 game library | below 700 MB | `idle-*`, start |
 | GPU dedicated memory of the same processes | below 400 MB | `idle-*` |
 | pictures | decoded at most 1.4x wider than the slot they fill (the backend serves display-size copies, `?w=`) | `snapshot.oversize` |
-| video | the player frees `<video>`, MSE buffers and fetches on close; RSS after close within 120 MB of before | `trailer` |
+| video | the player frees `<video>`, MSE buffers and fetches on close; a second open and close adds at most 60 MB (the first trailer of a session leaves up to 260 MB of Chromium's own media stack behind, see "Trailer") | `trailer` |
 | trailers | never call the external opener by themselves | `trailer` (spies on `open_external`) |
 | background work while a game runs | none (store refresh, friends, art, updater wait) | code audit, see below |
 
@@ -85,12 +85,41 @@ stops (0 frames/s). `hints.js` polled 4 times a second; it observes the DOM now 
 Caps: RSS 700 MB, GPU dedicated 400 MB measured at idle (the 440 MB peaks are the hero art of the library scenario: 5000 px heroes decoded for a 1920 px
 window; the display-size copies (`?w=`) cut what is decoded, the peak is dominated by the GPU's texture cache, which the browser sizes itself).
 
+### Home tile row (tile moves, art-less tiles)
+
+Found with `--trace` (178 Hz development monitor, 150 games without art, `--cores 2`): p95 frame 17-18 ms, max 64 ms, input p95 34-46 ms on `home-keys` /
+`home-pad`; 20 games or 4 tiles were fine. Every frame of a tile slide had a 3-5 ms `UpdateLayoutTree` (style recalculation of 50-140 elements, 1900 of
+them in a 10 s run = 7.9 s of main thread). Cause: the row set a new `transform` on all 38 tiles at every focus move, so 38 CSS transitions ran at once (6600
+tile animations in a run). It was **not** the placeholder text: hiding `.ph`, the faces, the ring, the shadow, the mask or `contain` changed nothing, switching
+the tile transition off fixed it.
+
+Fix (`views/row.js`, `css/home.css`): tiles sit at `index * pitch + role offset` (before / focused / after) inside one `.track`; the track is the only element
+that slides (`-focus * pitch`), a move animates the track and the two tiles that change role. End positions are the same as before. Placeholder tiles are now as cheap as
+art tiles because nothing re-styles them while the row slides.
+
+| 150 games, 2 cores, 178 Hz | p95 frame | max frame | input p95 |
+|---|---|---|---|
+| home-keys before -> after | 18.0 -> 6.1 ms (refresh 5.6) | 64 -> 7 ms | 37 -> 7 ms |
+| home-pad before -> after | 17.1 -> 6.1 ms | 29 -> 7 ms | 34 -> 12 ms |
+
+Final run (238 Hz, p95 4.3 ms = one refresh): home-keys / home-pad p95 4.3 ms, max 4-5 ms (full cores) and 29 / 8 ms (2 cores), input p95 5 / 8-9 ms; with art
+(`HEX_PERF_ART=<folder of pictures>`, every game gets a picture as square / cover / hero) 4.3 ms, input 6 / 9 ms. The first tile move after the page loaded still
+costs one GPU task of about 65 ms in about half of the runs (the GPU process stalls, 4 ms of CPU, nothing in the page); the harness warms it up before measuring
+(`HEX_PERF_COLD=1` measures it).
+
 ### Trailer
 
-The built-in player plays Steam trailers now (DASH through MSE, `parseMpd` + `dashplay.js`; Steam stopped serving mp4/webm, WebView2 cannot play HLS)
-and YouTube trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is only the explicit "Open in browser" button. `trailer` checks that
-`open_external` is never called. After close the process stays 130 MB above the start (decoder and media cache of the renderer, released later by
-Chromium); the soak run shows whether it keeps growing.
+The built-in player plays Steam trailers (DASH through MSE, `parseMpd` + `dashplay.js`; Steam stopped serving mp4/webm, WebView2 cannot play HLS) and YouTube
+trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is only the explicit "Open in browser" button. `trailer` checks that `open_external` is never called.
+
+* Opening the viewer no longer forces a layout (the stage height is computed, not read from `clientHeight`; the script task that forced layout twice is gone) and the
+  manifest, the first segments and the decoder start 350 ms after the poster is painted.
+* One frame of 75-92 ms remains at the first video frame of a session: the GPU process initialises its video path (`FinishPaintRenderPass`, one GPU task, CPU
+  time small). It is not tied to anything the page does: a second trailer in the same session has no such frame (max 13 ms), and drawing a tiny canvas stream first
+  did not take it away. It now falls on a still poster instead of the open animation. Not removable from the page.
+* Close: `destroy()` stops and removes the source buffers, ends the MediaSource, clears `src`, `load()`s and revokes the object URL. After the first trailer the process
+  stays about 195 MB above the start (492 -> 686 MB; was 280 MB): decoders, media cache and the GPU video path of Chromium, which it keeps. A second cycle adds 10 MB, so
+  the player itself does not leak (`rss_closed_2nd_mb`).
 
 ## Background mode, threads, weak PCs
 
@@ -112,7 +141,7 @@ Chromium); the soak run shows whether it keeps growing.
 * `input.js` polls the gamepad on a permanent `requestAnimationFrame` loop while a pad is connected: 5.8 % of one core idle at 240 Hz (and it should stop on `html.quiet`). Poll slowly
   (e.g. every 33 ms) while no button or stick moved for a few seconds. Focus / input code, left to the navigation agent.
 * Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.
-* The 88 ms frame when a trailer starts (decoder creation) is not removed.
+* The 75-92 ms GPU task at the first video frame of a session is not removable from the page (see "Trailer"); `game-page` shows a similar single 60-70 ms frame in some full-core runs (first page open after the library scroll), not on 2 cores.
 * What only the owner can confirm: real display pacing on 144 / 165 Hz or VRR monitors, VRAM in Task Manager with the real library, rumble / haptics
   transitions (no pad hardware in the harness), tray behaviour on the installed build.
 
@@ -121,3 +150,5 @@ Chromium); the soak run shows whether it keeps growing.
 DOM nodes 2738 -> 2740 after the warm-up (cycle 4), then flat; listeners flat (315-319); JS heap 3.3 -> 3.4 MB; live timers 2; GPU memory -7.5 %. RSS
 518 -> 546 MB (+5.3 %): it rises during the first ten cycles (image and decoder caches fill) and sits at 540-550 MB afterwards, so the check reports it at the
 5 % edge; a 20 minute run (`--soak-min 20`) is the CI default.
+
+Soak of 10 minutes after the row and trailer changes (28 cycles, 150 games): JS heap 3.0 -> 3.2 MB (+0.3 MB), DOM nodes -15.8 % (the first cycles are the warm-up), listeners flat (233), RSS +3.1 % (489 -> 491 MB), GPU memory +0.3 %, timers flat.

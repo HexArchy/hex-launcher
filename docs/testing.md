@@ -142,6 +142,7 @@ Scenarios: `lint` (static CSS check: what is animated, `will-change`, `backdrop-
 * `--data <dir>`: a data folder with a real library (only `library.json`, settings and the small caches are copied; art paths are read in place, nothing is written
   there). Without it `tests/e2e/fixture` is multiplied into `--games` (150) fake games without art.
 * `--trace` records a Chrome trace per scenario and reports forced layouts and layout thrash (a script task that forces layout more than once).
+* Environment switches: `HEX_PERF_TRACE_DIR=<dir>` writes the raw trace of every `--trace` scenario there; `HEX_PERF_ART=<folder with png/jpg>` gives every fake game one of those pictures as square art, cover and hero (art tiles instead of text placeholders); `HEX_PERF_COLD=1` skips the warm-up move before `home-keys` (measures the one-off GPU stall of the first tile move); `HEX_PERF_CSS=<css>` injects a style sheet after load (what does a rule cost).
 * Results: `<target>/perf-report/results-<label>.json` and `summary-<label>.md`; `--compare` adds a before / after table. `--strict` makes a broken budget exit 1
   (CI does not: the job only reports).
 * The refresh rate is measured from `requestAnimationFrame` at the start (an off-screen window reports the real rate of the monitor it sits on); budgets scale with it.
