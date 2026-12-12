@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "hex-dev": {
+      "type": "stdio",
+      "command": "cargo",
+      "args": ["run", "-q", "-p", "hex-mcp-dev"],
+      "env": {
+        "HEX_MCP_TARGET_DIR": "${HEX_MCP_TARGET_DIR:-target/mcp-selftest}"
+      }
+    }
+  }
+}

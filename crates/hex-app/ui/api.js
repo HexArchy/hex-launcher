@@ -192,6 +192,14 @@ export const api = {
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
   artCandidates: (id, query, auto) => call('art_candidates', { id, query: query || null, auto: !!auto }),
   setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
+  // MCP for AI assistants (Settings): switch, config snippets, revoke, audit log, the answer to "start this game?"
+  mcpGet: () => call('mcp_get'),
+  mcpSetEnabled: (enabled) => call('mcp_set_enabled', { enabled: !!enabled }),
+  mcpRevoke: () => call('mcp_revoke'),
+  mcpForgetClients: () => call('mcp_forget_clients'),
+  mcpAudit: (limit) => call('mcp_audit', { limit: limit || 50 }),
+  mcpAuditClear: () => call('mcp_audit_clear'),
+  mcpAnswer: (id, decision) => call('mcp_answer', { id, decision }),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
   // addons (docs/addons.md): packages, permissions, the call gate, themes
@@ -310,4 +318,12 @@ export async function onSteamAccountsChanged(fn) {
 /** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
 export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+/** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
+export async function onMcpConfirm(fn) {
+  return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */
+export async function onMcpChanged(fn) {
+  return (await getBackend()).listen('mcp-changed', (e) => fn(e.payload));
 }

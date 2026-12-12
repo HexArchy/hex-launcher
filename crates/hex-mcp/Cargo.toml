@@ -1,0 +1,22 @@
+[package]
+name = "hex-mcp"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Hex Launcher MCP server for AI assistants: read-mostly tools, per-install token, confirmation, rate limit, audit"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rmcp = { version = "3.13", default-features = false, features = ["server", "macros"] }
+tokio = { version = "1", features = ["rt", "macros", "io-util", "io-std", "net", "time", "sync"] }
+getrandom = "0.3"
+hmac = "0.12"
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+rmcp = { version = "3.13", default-features = false, features = ["server", "macros", "client"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "net", "time", "sync"] }

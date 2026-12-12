@@ -22,7 +22,7 @@ struct Changed {
     what: &'static str,
 }
 
-fn shop(app: &AppHandle) -> Arc<hex_shop::ShopService> {
+pub(crate) fn shop(app: &AppHandle) -> Arc<hex_shop::ShopService> {
     app.state::<AppState>().shop.clone()
 }
 

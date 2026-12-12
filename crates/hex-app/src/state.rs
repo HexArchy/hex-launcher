@@ -38,6 +38,8 @@ pub struct AppState {
     pub friends: crate::friends::Friends,
     /// Addons (shared by all profiles): packages, state, storage, the call gate (crate `hex-addons`).
     pub addons: Arc<hex_addons::AddonHost>,
+    /// MCP for AI assistants: off by default (see `mcp.rs`, docs/mcp.md). Lives in the base data root, shared by profiles.
+    pub mcp: Arc<crate::mcp::Mcp>,
 }
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
@@ -163,6 +165,7 @@ impl AppState {
             extras: crate::extras::Cfg::open(&root, accounts.clone()),
             friends: crate::friends::Friends::open(&root),
             addons: Arc::new(hex_addons::AddonHost::open(&base.join("addons"))),
+            mcp: Arc::new(crate::mcp::Mcp::open(&base)),
         })
     }
 }

@@ -26,6 +26,7 @@ import { mountManage } from './views/manage.js';
 import { mountArtPick } from './views/artpick.js';
 import { mountCustomDrop } from './custom.js';
 import { bindFriendsEvents } from './friends.js';
+import { bindMcpEvents } from './mcp.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
 import { setUiScale } from './scale.js';
@@ -93,6 +94,7 @@ async function boot() {
   bindBackendEvents();
   bindShopEvents();
   bindFriendsEvents();
+  bindMcpEvents();
   bindTrophyEvents();
   bindSteamEvents();
   loadSteamAccounts();

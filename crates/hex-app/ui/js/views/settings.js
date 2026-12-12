@@ -1,7 +1,7 @@
 // Settings: PS5-style full-screen list. Root = categories, each opens a page of rows (toggle / radio / action / note).
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
-import { api } from '../ipc.js';
+import { api, onMcpChanged } from '../ipc.js';
 import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow } from '../state.js';
 import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts } from '../actions.js';
 import { accountRows } from '../parts/accplat.js';
@@ -45,7 +45,7 @@ export function mountSettings(root) {
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { themes: [], activeTheme: null, cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null };
+  const data = { themes: [], activeTheme: null, cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, mcp: null, mcpLog: [] };
   const load = {
     gamepad: async () => { try { data.pads = await api.hapticStatus(); } catch (e) { data.pads = []; } render(); },
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
@@ -57,7 +57,11 @@ export function mountSettings(root) {
     extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); } render(); },
     addons: () => loadAddons(),
     pictures: async () => { try { data.themes = await api.addonsThemes(); data.activeTheme = await api.addonsActiveTheme(); } catch (e) { console.error(e); } try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
+    mcp: async () => { try { data.mcp = await api.mcpGet(); } catch (e) { console.error(e); } render(); },
+    mcplog: async () => { try { data.mcpLog = await api.mcpAudit(60); } catch (e) { console.error(e); } render(); },
   };
+  // the assistant side changed something (a call was logged, "always allow" was stored): refresh the page that shows it
+  onMcpChanged(() => { if (state.overlay === 'settings' && (page === 'mcp' || page === 'mcplog')) load[page](); });
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: doLabel, run }, { label: t('ask.cancel'), run: () => {} }], { title });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
@@ -74,6 +78,7 @@ export function mountSettings(root) {
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
       nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
+      nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint'),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
       { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
@@ -280,6 +285,29 @@ export function mountSettings(root) {
 
     addons: () => ap.list(),
     addon: () => ap.detail(),
+    // AI assistants (MCP): one switch, one copy-able setup, the log, and a way to cut everyone off. Details: docs/mcp.md
+    mcp: () => {
+      const m = data.mcp;
+      const rows = [{ key: 'intro', kind: 'info', label: t('set.mcp.intro') }];
+      if (!m) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
+      rows.push({ key: 'master', kind: 'toggle', label: t('set.mcp.master'), desc: m.error ? t('set.mcp.err', { e: m.error }) : m.enabled ? t('set.mcp.on') : t('set.mcp.off'), on: m.enabled, run: () => mcpSet({ enable: !m.enabled }) });
+      if (m.enabled) {
+        rows.push({ key: 'copy', kind: 'action', chev: true, label: t('set.mcp.copy'), desc: t('set.mcp.copyHint'), run: () => mcpCopyMenu(m) });
+        rows.push({ key: 'log', kind: 'nav', label: t('set.mcp.log'), desc: t('set.mcp.logHint'), run: () => open('mcplog') });
+        if (m.trusted.length) rows.push({ key: 'forget', kind: 'action', label: t('set.mcp.forget'), desc: t('set.mcp.trusted', { names: m.trusted.join(', ') }), run: () => mcpSet({ forget: true }) });
+        rows.push({ key: 'revoke', kind: 'action', label: t('set.mcp.revoke'), desc: t('set.mcp.revokeHint'), run: () => confirm(rl.el('revoke'), t('set.mcp.revokeAsk'), t('set.mcp.revokeDo'), () => mcpSet({ revoke: true })) });
+      }
+      rows.push({ key: 'note', kind: 'info', quiet: true, label: t('set.mcp.note', { v: m.protocol }) });
+      return rows;
+    },
+
+    mcplog: () => {
+      const rows = [];
+      if (!data.mcpLog.length) rows.push({ key: 'none', kind: 'info', label: t('set.mcp.logEmpty') });
+      data.mcpLog.forEach((e, i) => rows.push({ key: 'e-' + i, kind: 'info', label: t('mcp.t.' + e.tool) === 'mcp.t.' + e.tool ? e.tool : t('mcp.t.' + e.tool), desc: noteAge({ at: e.at }) + ' · ' + e.client + (e.note ? ' · ' + e.note : ''), value: e.tool.startsWith('mcp_') || e.tool === 'revoke' ? '' : t('mcp.o.' + e.outcome) }));
+      if (data.mcpLog.length) rows.push({ key: 'clear', kind: 'action', label: t('set.mcp.logClear'), run: () => confirm(rl.el('clear'), t('set.mcp.logClearAsk'), t('set.mcp.logClear'), async () => { try { await api.mcpAuditClear(); data.mcpLog = []; } catch (e) { console.error(e); } render(); }) });
+      return rows;
+    },
 
     setup: () => [
       { key: 'run', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard' }) },
@@ -403,6 +431,25 @@ export function mountSettings(root) {
     try { data.activeTheme = await api.addonsSetTheme(th.addon, th.id); applyAddonTheme(data.activeTheme); } catch (e) { console.error(e); toast(t('addon.saveFail')); }
     render();
   }
+  // ---- AI assistants (MCP)
+  async function mcpSet({ enable, revoke, forget }) {
+    try {
+      data.mcp = enable != null ? await api.mcpSetEnabled(enable) : revoke ? await api.mcpRevoke() : await api.mcpForgetClients();
+      if (revoke) toast(t('set.mcp.revoked'), 6000);
+    } catch (e) { console.error(e); toast(t('toast.saveFail')); }
+    render();
+  }
+  function mcpCopyMenu(m) {
+    const copy = async (text) => {
+      try { await navigator.clipboard.writeText(text); toast(t('set.mcp.copied')); } catch (e) { console.error(e); toast(t('set.mcp.copyFail')); }
+    };
+    openMenu(rl.el('copy'), [
+      { label: t('set.mcp.cd'), run: () => copy(m.claudeDesktop) },
+      { label: t('set.mcp.cc'), run: () => copy(m.claudeCode) },
+      { label: t('set.mcp.other'), run: () => copy(m.generic) },
+    ], { title: t('set.mcp.copy') });
+  }
+
   // ---- system helpers
   const mark = (on, label) => (on ? '✓  ' : '   ') + label;
   const profileName = (p) => p.name || t('prof.main');
