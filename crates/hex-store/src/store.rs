@@ -959,6 +959,11 @@ impl ImageIndex {
         Self::art_paths(a, &mut set);
     }
 
+    /// Where display-size copies of big pictures are cached (`images::thumbnail`).
+    pub fn thumbs_dir(&self) -> PathBuf {
+        self.covers.with_file_name("thumbs")
+    }
+
     pub fn allowed(&self, path: &Path) -> bool {
         let ok_ext = path
             .extension()

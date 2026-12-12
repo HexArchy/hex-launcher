@@ -5,7 +5,7 @@ import { imgUrl } from '../ipc.js';
 import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, loadImg, analyze, focusPos } from '../parts/art.js';
+import { pickHero, loadImg, analyze, focusPos, devW } from '../parts/art.js';
 import { defaultTint } from '../theme.js';
 
 
@@ -18,7 +18,7 @@ export function mountBackground(root) {
   const wallpaper = () => state.settings.wallpaper || null;
   function syncWall() {
     const w = wallpaper();
-    wall.style.backgroundImage = w ? `url("${imgUrl(w)}")` : '';
+    wall.style.backgroundImage = w ? `url("${imgUrl(w, devW())}")` : '';
     document.documentElement.toggleAttribute('data-wall', !!w);
   }
 
@@ -36,9 +36,9 @@ export function mountBackground(root) {
 
   async function show(game) {
     const path = game ? pickHero(game) : null;
-    const heroSrc = imgUrl(path);
-    const coverSrc = game ? imgUrl(game.cover) : null;
-    const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square)}|${state.screen === "store" || state.screen === "storepage"}|${innerWidth}` : '';
+    const heroSrc = imgUrl(path, devW());
+    const coverSrc = game ? imgUrl(game.cover, devW(0.35)) : null;
+    const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square, devW())}|${state.screen === "store" || state.screen === "storepage"}|${innerWidth}` : '';
     if (k === key) return;
     key = k;
     const my = ++gen;
@@ -57,8 +57,8 @@ export function mountBackground(root) {
     };
     const fallback = async () => {
       const onStore = state.screen === 'store' || state.screen === 'storepage';   // store art has no portrait cover: no floating tile on the store screens
-      const art = !onStore && game ? (imgUrl(game.square) || coverSrc) : null;
-      const floatSrc = !onStore ? (coverSrc || imgUrl(game && game.square)) : null;
+      const art = !onStore && game ? (imgUrl(game.square, devW()) || coverSrc) : null;
+      const floatSrc = !onStore ? (coverSrc || imgUrl(game && game.square, devW(0.35))) : null;
       let tint = null;
       if (art) {
         // no hero: a full-screen dimmed backdrop composed from the square or library art, so the screen never looks empty

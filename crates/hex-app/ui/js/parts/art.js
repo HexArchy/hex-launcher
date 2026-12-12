@@ -2,6 +2,7 @@
 // Everything is computed from the pictures themselves (small canvas), cached in memory and localStorage. No per-game tables.
 import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
+import { unitPx } from '../scale.js';
 
 const CORS = location.protocol !== 'file:';   // design-time file:// previews cannot use CORS
 
@@ -122,6 +123,11 @@ export function pickHero(game, vw = innerWidth * devicePixelRatio, vh = innerHei
   return pool[0].c.path;
 }
 
+/** Device pixels for the heximg width hint (the backend serves a copy that size, not the 3-5 megapixel original): `frac` of the window width. */
+export const devW = (frac = 1) => Math.round(innerWidth * (window.devicePixelRatio || 1) * frac);
+/** Device pixels of a library / home tile face (241u wide) with headroom for the focus zoom; `k` times that for art that is cropped to fit. */
+export const tileW = (k = 1) => Math.round(241 * unitPx() * (window.devicePixelRatio || 1) * 1.25 * k);
+
 // ---------------------------------------------------------------- loading
 export function loadImg(src) {
   return new Promise((res, rej) => {
@@ -170,10 +176,10 @@ const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title)
 /** Art candidates of a game for a tile, best first. A wide hero (or any art that is not the tile's own shape) is composed by cropping, never shown as a text tile. */
 function candidates(game, square) {
   if (!game) return [];
-  const sq = game.square ? { src: imgUrl(game.square), kind: 'square' } : null;
-  const cv = game.cover ? { src: imgUrl(game.cover), kind: 'cover' } : null;
+  const sq = game.square ? { src: imgUrl(game.square, tileW()), kind: 'square' } : null;
+  const cv = game.cover ? { src: imgUrl(game.cover, tileW()), kind: 'cover' } : null;
   const hp = game.hero || (game.heroes && game.heroes[0] && game.heroes[0].path) || null;
-  const hr = hp ? { src: imgUrl(hp), kind: 'hero' } : null;
+  const hr = hp ? { src: imgUrl(hp, tileW(3)), kind: 'hero' } : null;
   // a home tile (square) uses the square art (key art with the logo); the library keeps the cover, then the square art, then the hero
   return (square ? [sq, cv, hr] : [cv, sq, hr]).filter((c) => c && c.src);
 }
