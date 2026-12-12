@@ -69,6 +69,10 @@ pub struct Settings {
     pub big_screen: bool,
     /// Open big-screen mode (fullscreen, Home) when a game pad is plugged in. Off by default.
     pub big_screen_on_pad: bool,
+    /// Gamepad vibration for the interface: "off", "soft", "normal" or "strong".
+    pub vibration: String,
+    /// DualSense / DualShock 4 light bar and player LED: "keep" (do not touch), "dim" (dim white) or "off".
+    pub light_bar: String,
     /// Colour theme: "dark", "graphite" or "black".
     pub theme: String,
     /// Accent of focus rings and switches: one of ACCENTS.
@@ -110,6 +114,8 @@ impl Default for Settings {
             start_minimized: false,
             big_screen: false,
             big_screen_on_pad: false,
+            vibration: "soft".into(),
+            light_bar: "keep".into(),
             theme: "dark".into(),
             accent: "white".into(),
             wallpaper: None,
@@ -136,6 +142,12 @@ impl Settings {
         self.disabled_sources.dedup();
         if !matches!(self.language.as_str(), "auto" | "ru" | "en") {
             self.language = "auto".into();
+        }
+        if !matches!(self.vibration.as_str(), "off" | "soft" | "normal" | "strong") {
+            self.vibration = "soft".into();
+        }
+        if !matches!(self.light_bar.as_str(), "keep" | "dim" | "off") {
+            self.light_bar = "keep".into();
         }
         if !Self::THEMES.contains(&self.theme.as_str()) {
             self.theme = "dark".into();
@@ -177,7 +189,7 @@ mod tests {
     #[test]
     fn wire_keys() {
         let v = serde_json::to_value(Settings::default()).unwrap();
-        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers", "uiScale", "tray", "startMinimized", "bigScreen", "bigScreenOnPad", "theme", "accent"] {
+        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers", "uiScale", "tray", "startMinimized", "bigScreen", "bigScreenOnPad", "vibration", "lightBar", "theme", "accent"] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }
@@ -243,5 +255,21 @@ mod home_rows_tests {
         let s = s.clamped();
         assert_eq!(s.home_rows, vec![HomeRowPref { id: "favorites".into(), on: false }, HomeRowPref { id: "col:Coop".into(), on: true }]);
         assert!(serde_json::to_value(&s).unwrap().get("homeRows").is_some());
+    }
+}
+
+#[cfg(test)]
+mod haptics_tests {
+    use super::*;
+
+    #[test]
+    fn vibration_defaults_and_clamp() {
+        let s = Settings::default();
+        assert_eq!((s.vibration.as_str(), s.light_bar.as_str()), ("soft", "keep"));
+        let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
+        assert_eq!(old.vibration, "soft");
+        let bad = Settings { vibration: "loud".into(), light_bar: "red".into(), ..Default::default() }.clamped();
+        assert_eq!((bad.vibration.as_str(), bad.light_bar.as_str()), ("soft", "keep"));
+        assert_eq!(Settings { vibration: "off".into(), ..Default::default() }.clamped().vibration, "off");
     }
 }

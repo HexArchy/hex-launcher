@@ -651,7 +651,7 @@ fn connected_pads() -> u32 {
 
 /// Another app (a running game, a stream) is fullscreen in the foreground: a new pad must not pull Hex Launcher over it.
 #[cfg(windows)]
-fn foreign_fullscreen() -> bool {
+pub(crate) fn foreign_fullscreen() -> bool {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;

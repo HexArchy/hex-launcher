@@ -83,6 +83,7 @@ struct Sink {
 impl LaunchSink for Sink {
     fn state(&self, event: GameStateEvent) {
         crate::sysmod::on_game_state(&self.app, &event.id, event.state);
+        crate::haptics::on_game_state(&event.id, event.state);
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }
     fn session(&self, game_id: &str, session: Session) {
