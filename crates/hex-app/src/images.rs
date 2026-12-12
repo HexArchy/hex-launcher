@@ -67,22 +67,31 @@ fn wanted_width(query: Option<&str>) -> Option<u32> {
 
 /// At most this many pictures are decoded and shrunk at once: a library with hundreds of big covers must not run every core, or hold
 /// hundreds of megabytes of decoded pixels, while the user scrolls.
-const MAX_RESIZES: usize = 2;
+fn max_resizes() -> usize {
+    // spread over the cores, leaving two for the UI and the system; one while the launcher is in the background (a game may be running)
+    if crate::background::is_background() {
+        return 1;
+    }
+    std::thread::available_parallelism().map(|n| n.get().saturating_sub(2)).unwrap_or(2).clamp(1, 6)
+}
 static RESIZING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
 
 struct Slot;
 impl Slot {
     fn take() -> Slot {
         let mut n = RESIZING.0.lock().unwrap_or_else(|e| e.into_inner());
-        while *n >= MAX_RESIZES {
+        while *n >= max_resizes() {
             n = RESIZING.1.wait(n).unwrap_or_else(|e| e.into_inner());
         }
         *n += 1;
+        // decoding runs on the lowest thread priority: it must not take a core from a game or from the page
+        crate::background::thread_priority(true);
         Slot
     }
 }
 impl Drop for Slot {
     fn drop(&mut self) {
+        crate::background::thread_priority(false);
         *RESIZING.0.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
         RESIZING.1.notify_one();
     }

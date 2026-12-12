@@ -328,8 +328,8 @@ pub fn start_background(app: &AppHandle) {
         loop {
             let st = app.state::<AppState>();
             let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(std::sync::atomic::Ordering::SeqCst);
-            // a running game keeps the network and the CPU to itself: the pass waits and looks again in 5 minutes
-            let playing = st.launch.any_active();
+            // a running game (or a hidden window) keeps the network and the CPU to itself: the pass waits and looks again in 5 minutes
+            let playing = st.launch.any_active() || crate::background::is_background();
             if ready && !playing {
                 run_refresh(&app);
             }

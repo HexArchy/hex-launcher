@@ -159,3 +159,19 @@ pub fn hide_window(pid: u32) -> Res<()> {
         Err(format!("could not hide the window: {s}").into())
     }
 }
+
+/// Weak PC: the app and every process below it run on the first `n` cores only.
+pub fn limit_cores(pid: u32, n: u32) -> Res<()> {
+    let mask: u64 = (1u64 << n.min(63)) - 1;
+    let ps = format!(
+        "$all=Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId; $ids=@({pid}); $i=0; while($i -lt $ids.Count){{ $p=$ids[$i]; $all | Where-Object {{ $_.ParentProcessId -eq $p }} | ForEach-Object {{ $ids += $_.ProcessId }}; $i++ }}; foreach($id in $ids){{ try {{ (Get-Process -Id $id).ProcessorAffinity = [IntPtr]{mask} }} catch {{}} }}"
+    );
+    Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &ps]).stderr(Stdio::null()).output()?;
+    Ok(())
+}
+
+/// Priority class of the app process ("Normal", "BelowNormal", ...).
+pub fn priority_class(pid: u32) -> String {
+    let out = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &format!("(Get-Process -Id {pid}).PriorityClass")]).stderr(Stdio::null()).output();
+    out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+}

@@ -37,6 +37,7 @@ struct Opts {
     window: (u32, u32),
     list: bool,
     keep: bool,
+    cores: u32,
     reps: usize,
 }
 
@@ -62,6 +63,7 @@ fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
         window: (1920, 1080),
         list: false,
         keep: false,
+        cores: 0,
         reps: 1,
     };
     let _ = root;
@@ -89,9 +91,10 @@ fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
             "--strict" => o.strict = true,
             "--list" => o.list = true,
             "--keep" => o.keep = true,
+            "--cores" => o.cores = val("--cores")?.parse()?,
             "--reps" => o.reps = val("--reps")?.parse::<usize>()?.max(1),
             "-h" | "--help" => {
-                println!("hex-perf [scenario ...] [--exe PATH] [--data DIR] [--out DIR] [--label NAME] [--compare results.json] [--trace] [--strict] [--keep] [--reps N]\n  [--soak-min N] [--idle-secs N] [--games N] [--port N] [--window WxH] [--trailer-url URL] [--list]\nscenarios: {}\n(default: all but soak; `all` adds soak)", ALL.join(" "));
+                println!("hex-perf [scenario ...] [--exe PATH] [--data DIR] [--out DIR] [--label NAME] [--compare results.json] [--trace] [--strict] [--keep] [--cores N] [--reps N]\n  [--soak-min N] [--idle-secs N] [--games N] [--port N] [--window WxH] [--trailer-url URL] [--list]\nscenarios: {}\n(default: all but soak; `all` adds soak)", ALL.join(" "));
                 std::process::exit(0);
             }
             n if !n.starts_with('-') => o.names.push(n.to_string()),
@@ -213,6 +216,13 @@ impl Env<'_> {
         let probe = run.cdp.eval(&format!("__perf.idleProbe({})", secs * 1000))?;
         let b = app::sample(app.pid)?;
         let vis = run.cdp.eval("document.visibilityState")?;
+        if hidden {
+            let prio = app::priority_class(app.pid);
+            r.notes.push(format!("priority class while hidden: {prio}"));
+            if prio != "BelowNormal" {
+                r.warns.push(format!("background mode: priority class is {prio}, expected BelowNormal"));
+            }
+        }
         let pct = app::cpu_pct(&a, &b);
         r.set("cpu_pct", pct);
         r.set("secs", secs as f64);
@@ -416,6 +426,10 @@ fn real_main() -> Res<i32> {
                         let (app, port) = env.launch(true, false)?;
                         let mut run = Run::connect(port, app.pid, o.trace, true)?;
                         run.go("home/0", 1500)?;
+                        if o.cores > 0 {
+                            app::limit_cores(app.pid, o.cores)?; // weak PC: the same budgets on N cores
+                            env_info["cores"] = o.cores.into();
+                        }
                         run.cdp.pump(1500)?;
                         let hz = run.cdp.eval("__perf.refresh(120)")?;
                         refresh_ms = hz["refreshMs"].as_f64().unwrap_or(16.67);

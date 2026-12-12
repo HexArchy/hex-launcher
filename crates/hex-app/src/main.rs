@@ -18,6 +18,7 @@ mod stats;
 mod mcp;
 mod notify;
 mod profiles;
+mod background;
 mod sysmod;
 mod updater;
 mod vibepollo;
@@ -302,6 +303,7 @@ fn main() {
             }
             // a display change left behind by a crash is given back before anything else
             sysmod::restore_display();
+            background::start(app.handle());
             let mut start_hidden = false;
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
