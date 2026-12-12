@@ -44,7 +44,8 @@ export const state = {
   maximized: false,
   fullscreen: false,
   launchBig: false,    // started with --big-screen (Vibepollo / a shortcut): Back on Home offers to leave the mode
-  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | manage
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | manage | artpick
+  artPickId: null,     // the game of the "Картинки игры" screen
   manageId: null,      // the game of the "Управление игрой" screen
   prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
   env: null,           // Environment from get_environment

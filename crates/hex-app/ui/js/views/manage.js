@@ -13,6 +13,8 @@ import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
 import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
+import { openArtPick } from './artpick.js';
+import { renameGame, changeGameFile, removeGame } from '../custom.js';
 
 export const openManage = (id) => set({ manageId: id, overlay: 'manage' });
 
@@ -27,11 +29,13 @@ export function mountManage(root) {
   const rl = createRows(list);
 
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
+  let cinfo = null;                                        // custom game: its file (null until loaded)
   const leave = () => set({ overlay: null });
   const game = () => gameById(state.manageId);
 
   async function loadInfo(g) {
-    info = null; infoFailed = false; infoFor = g.id;
+    info = null; infoFailed = false; infoFor = g.id; cinfo = null;
+    if (g.source === 'custom') api.getCustomInfo(g.id).then((r) => { if (infoFor === g.id) { cinfo = r; if (state.overlay === 'manage') render(); } });
     if (!g.installed) return;
     try { const r = await api.getLaunchOptions(g.id); if (infoFor === g.id) info = r; }
     catch (e) { console.error(e); if (infoFor === g.id) infoFailed = true; }
@@ -59,14 +63,37 @@ export function mountManage(root) {
     openMenu(el, displayItems(g, () => openMenu(el, allModeItems(g), { title: t('disp.title') })), { title: t('disp.title') + (cur ? ': ' + cur : '') });
   }
 
+  const own = (g) => g.source === 'custom' || g.source === 'hydra';   // started by its own file: no other exe to pick
+  const fileName = (p) => String(p || '').split(/[\\/]/).pop();
+  async function rename(g) {
+    const v = await askText({ title: t('cg.name'), hint: t('cg.nameHint'), placeholder: g.title, okLabel: t('lo.save'), maxLength: 120, value: g.title });
+    if (v != null && v.trim() && v.trim() !== g.title) renameGame(g.id, v.trim());
+  }
+  async function changeFile(g) {
+    let p = null;
+    try { p = await api.pickGameFile(t('cg.pickTitle'), t('cg.pickFilter')); } catch (e) { console.error(e); }
+    if (p) { await changeGameFile(g.id, p); cinfo = await api.getCustomInfo(g.id); render(); }
+  }
+  function removeAsk(g) {
+    openMenu(rl.el('cremove'), [{ label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }, { label: t('cg.removeNo'), run: () => {} }], { title: t('cg.removeAsk', { title: short(g.title, 36) }) });
+  }
+
   function rowsOf(g) {
     const rows = [];
     const head = (key, label) => rows.push({ key: 'h-' + key, kind: 'head', label });
+    if (own(g)) {
+      head('game', t('cg.sec'));
+      if (g.source === 'custom') {
+        rows.push({ key: 'cname', kind: 'action', chev: true, label: t('cg.name'), value: short(g.title, 34), run: () => rename(g) });
+        rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
+      }
+      rows.push({ key: 'art', kind: 'action', chev: true, label: t('cg.art'), desc: t('cg.artHint'), run: () => openArtPick(g.id) });
+    }
     if (g.installed) {
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
-        rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+        if (!own(g)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
         if (info.args || info.exe) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null }) });
       } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('fr.loading') });
     }
@@ -80,12 +107,16 @@ export function mountManage(root) {
       rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
     }
-    head('files', t('mg.files'));
+    if (g.source !== 'custom') head('files', t('mg.files'));
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
-    rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+    if (g.source !== 'custom') rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (canManage(g)) {
       head('remove', t('mg.remove'));
       rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
+    }
+    if (g.source === 'custom') {
+      head('remove', t('mg.remove'));
+      rows.push({ key: 'cremove', kind: 'action', label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) });
     }
     return rows;
   }

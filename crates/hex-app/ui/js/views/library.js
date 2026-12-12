@@ -6,6 +6,7 @@ import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
+import { addGameFlow } from '../custom.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
@@ -26,7 +27,8 @@ export function mountLibrary(root) {
   const dropReset = h('button', { class: 'cbtn ghost cchip', type: 'button', 'aria-label': t('lib.reset'), title: t('lib.reset'), onclick: () => resetAll() }, chipT, h('b', null, '×'));
   const sortLbl = h('span');
   const dropSort = h('button', { class: 'cbtn', type: 'button', onclick: (e) => openSort(e.currentTarget) }, sortLbl, ico('chevron', 'down'));
-  const head = h('div', { class: 'lib-head', id: 'lib-head' }, h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort));
+  const dropMore = h('button', { class: 'cbtn cbtn-more', type: 'button', 'aria-label': t('lib.more'), title: t('lib.more'), onclick: (e) => openMore(e.currentTarget) }, ico('dots'));
+  const head = h('div', { class: 'lib-head', id: 'lib-head' }, h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort, dropMore));
   const grid = h('div', { class: 'lib-grid' });
   const empty = h('div', { class: 'lib-empty', hidden: true });
   const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
@@ -40,6 +42,11 @@ export function mountLibrary(root) {
 
   function openSort(anchor) {
     openMenu(anchor, SORTS.map((k) => ({ label: t('sort.' + k), run: () => { set({ sort: k }); persistView(); } })));
+  }
+
+  // the "…" of the library: things that are not about the list itself
+  function openMore(anchor) {
+    openMenu(anchor, [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);

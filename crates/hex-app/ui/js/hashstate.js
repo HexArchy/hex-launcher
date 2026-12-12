@@ -39,10 +39,12 @@ export function applyHash() {
     if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: lf, libFocusId: null }));
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // #library/all&sheet
     if (flag('manage') && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // #library/all/0&manage
+    if (flag('artpick') != null && g) setTimeout(() => import('./views/artpick.js').then((m) => m.openArtPick(g.id)), 1100);   // #library/all/0&artpick: the "Картинки игры" screen
+    if (flag('addgame') != null) setTimeout(() => import('./custom.js').then((m) => m.addGameFlow()), 900);   // #library&addgame: the picker, then the picture lookup (mock: add &apmulti for the pick screen)
     if (flag('scrollrow')) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 476 * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<notifications|pictures|window|profiles|data|...>; or add &keys=ArrowDown.Enter
-  else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings]; add &keys=ArrowRight for the year in review
+  else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings]; add &month=2026-11 for another month, &keys=ArrowRight for the months page
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (mock: add &tmock inside the real app; flags: notroacct, troempty, tscan, notrophy)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/friends opens that step
   else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock[&keys=...]: the panel from the mock (also: #friends/sheet shows the same with the offline group open)

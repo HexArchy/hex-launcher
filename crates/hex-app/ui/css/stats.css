@@ -57,3 +57,9 @@
 .stt-tab .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin-left: calc(12 * var(--u)); vertical-align: middle; }
 .stt-tiles.four { margin-bottom: calc(48 * var(--u)); }
 .stt-tiles .stt-l { white-space: nowrap; }
+.stt-tab.stt-pick { width: calc(84 * var(--u)); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.stt-tab.stt-pick .ico { margin: 0; width: calc(36 * var(--u)); height: calc(36 * var(--u)); }
+.stt-tab.stt-pick.next .ico { transform: scaleX(-1); }
+.stt-tab.stt-pick.dim { opacity: .38; }
+.stt-monthname { align-self: center; min-width: calc(330 * var(--u)); text-align: center; font-size: calc(36 * var(--u)); font-weight: 600; white-space: nowrap; }
+.stt-tab.stt-pick:first-of-type { margin-left: calc(40 * var(--u)); }

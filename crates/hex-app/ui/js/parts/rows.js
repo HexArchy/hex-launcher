@@ -32,8 +32,8 @@ export function createRows(list) {
     el.querySelector('.st-l').textContent = r.label || '';
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
-    const leadKey = r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
-    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
+    const leadKey = r.thumb ? 'img:' + r.thumb : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
+    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? h('img', { class: 'st-thumb', src: r.thumb, alt: '' }) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
     el.querySelector('.sw').hidden = r.kind !== 'toggle';

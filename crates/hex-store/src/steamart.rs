@@ -190,8 +190,12 @@ const KINDS: [Kind; 3] = [
     },
 ];
 
+/// Key prefix of the explicit game -> app links inside the map [`steam_titles`] returns (never a normalised title: those have no control characters).
+const LINK_PREFIX: char = '\u{1}';
+
 /// Normalised title -> Steam app id for every Steam copy in the store. A copy of the same title from another launcher
-/// (Epic, EA, ...) borrows that Steam app's art.
+/// (Epic, EA, ...) borrows that Steam app's art. Games linked to an app by hand or by title lookup (custom and Hydra games)
+/// are added as `\u{1}<game id>` entries, see [`appid_for`].
 pub fn steam_titles(st: &crate::Store) -> BTreeMap<String, u32> {
     let mut m = BTreeMap::new();
     for id in st.copy_ids() {
@@ -202,14 +206,24 @@ pub fn steam_titles(st: &crate::Store) -> BTreeMap<String, u32> {
             }
         }
     }
+    for (id, a) in st.art_links() {
+        m.insert(format!("{LINK_PREFIX}{id}"), *a);
+    }
     m
 }
 
 /// Which Steam app supplies the art for a library entry (`None`: leave its art alone). Steam copies use their own app id,
-/// copies from other launchers the Steam app with the same normalised title when the library has one.
+/// linked games (by hand or by title) their link, Hydra's Steam-shop games the app id inside their id, copies from other launchers the Steam app
+/// with the same normalised title when the library has one.
 pub fn appid_for(id: &str, title: &str, steam: &BTreeMap<String, u32>) -> Option<u32> {
     if let Some(n) = id.strip_prefix("steam:") {
         return n.parse::<u32>().ok().filter(|n| *n > 0);
+    }
+    if let Some(a) = steam.get(&format!("{LINK_PREFIX}{id}")) {
+        return Some(*a);
+    }
+    if let Some(n) = id.strip_prefix("hydra:").and_then(hex_sources::hydra::steam_appid) {
+        return Some(n);
     }
     steam.get(&hex_sources::normalize_title(title)).copied()
 }
@@ -699,6 +713,7 @@ pub fn spawn_pass_progress(
 ) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let Ok(f) = HttpFetcher::new() else { return Report { aborted_offline: true, ..Report::default() } };
+        let _ = crate::artlink::auto_link_pass(&store, &f, Duration::from_millis(250));
         run_pass_progress(&store, steam_root, Arc::new(f), &Options::default(), &on_change, &on_step)
     })
 }
@@ -711,6 +726,7 @@ pub fn spawn_pass(
 ) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let Ok(f) = HttpFetcher::new() else { return Report::default() };
+        let _ = crate::artlink::auto_link_pass(&store, &f, Duration::from_millis(250));
         run_pass(&store, steam_root, Arc::new(f), &Options::default(), &on_change)
     })
 }

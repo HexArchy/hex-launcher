@@ -9,18 +9,19 @@ import { makeExtraCommands } from './mockextras.js';
 import { makeFriendsCommands } from './mockfriends.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
+import { makeCustomCommands } from './mockcustom.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', custom: 'Свои',
 };
 // Launcher-bar order (matches Source::ALL in hex-core).
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
 // Launchers "installed" on the mock PC.
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, custom: true };
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -70,6 +71,8 @@ const RAW = [
   ['battlenet', 'ow2', 'Overwatch 2', true, 55, 880, 7, false, false, true],
   ['battlenet', 'd4', 'Diablo IV', false, 90, 64, 180, false, false, true],
   ['battlenet', 'wow', 'World of Warcraft: The War Within With A Very Long Title For Layout Tests', true, 100, 1500, 12, false, false, false],
+  ['hydra', 'steam:367520', 'Hollow Knight', true, 9, 41, 9, false, false, true],
+  ['hydra', 'steam:1145360', 'Hades', true, 15, 63, 21, false, false, true],
   ['custom', 'c1', 'Minecraft (TLauncher)', true, 1, 320, 4, false, false, false],
 ];
 
@@ -160,7 +163,7 @@ function library() {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
-  }).filter((l) => l.source !== 'custom' || l.gameCount > 0);
+  }).filter((l) => (l.source !== 'custom' && l.source !== 'hydra') || l.gameCount > 0);
   return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 
@@ -234,6 +237,7 @@ const commands = {
   ...makeFriendsCommands({ emit }),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeSteamCommands({ games, find, emit }),
+  ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

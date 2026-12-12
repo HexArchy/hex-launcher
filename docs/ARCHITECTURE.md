@@ -419,3 +419,22 @@ Quick switching between the Steam accounts remembered on this PC; no password is
 Logic and tests: `hex-accounts/src/steamswitch.rs` (loginusers.vdf parse/edit that keeps formatting, avatars from `config/avatarcache`, game owner from `appmanifest_*.acf` `LastOwner`, the switch itself). Registry and processes sit behind the `SteamEnv` trait (real one in `hex-app/src/steamswitch.rs`, which refuses to write/shut down/start anything under `cargo test`; tests use a fake Steam folder and fake registry).
 Switch order: ask Steam to exit (`steam.exe -shutdown`, wait up to 45 s; on timeout nothing is changed) -> `.bak` + edit `MostRecent` in loginusers.vdf -> `AutoLoginUser` + `RememberPassword=1` -> start Steam (`-silent` if it ran silent). A failure after the shutdown still restarts Steam. Refused while a Steam game launched by Hex is running.
 Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playId?)`; event `steam-accounts-changed`. UI: `ui/js/steam.js` (Settings > Accounts row, "..." menu item, owner line on the game page, "switch and play?" before Play on another account's game). Mock: `ui/mocksteam.js` (`&smock` inside the real app; flags nosteam, steamone, steamlogin, steamfail, steamrun).
+
+## Hydra, custom games, monthly stats
+
+* **Hydra** (`hex-sources/src/hydra.rs`, `Source::Hydra`): read-only. The library lives in a LevelDB (`%APPDATA%\hydralauncher\hydra-db`, or
+  `hydralauncher-native\hydra-db` for the native rewrite; the newer one wins). The scan copies the folder (without `LOCK`) to a scratch dir and
+  reads the copy with `rusty-leveldb`, so Hydra can stay open and its data is never written. Keys `!games!<shop>:<objectId>`, JSON values;
+  only games with an existing `executablePath` and no `isDeleted` are imported. The id is `hydra:<shop>:<objectId>` (`hydra:steam:123` also
+  gives the Steam appid for art). A stamp (file count, bytes, newest mtime) skips the re-read when nothing changed. Launch = the exe itself
+  (cwd = its folder) with the normal session tracking. No install button. The row appears only when Hydra is installed or has games;
+  `disabled_sources` switches it off like the others.
+* **Custom games** (`hex-store/src/custom.rs`, `hex-app/src/customgames.rs`): `.exe`, `.lnk` and `.url` (protocol links only) are added from the
+  library "…" menu (Win32 file picker) or by dropping files on the window (`custom-drop` event). Ids are `custom:<hash of the target>`. The title
+  comes from the exe's version info, else the folder. Args reuse `launch_opts`. Commands: `pick_game_file`, `add_custom_game`,
+  `update_custom_game`, `remove_custom_game`, `get_custom_info`, `art_candidates`, `set_art_link`. The mock has the same set (`mockcustom.js`).
+* **Pictures by title** (`hex-store/src/artlink.rs`): a game without a Steam id is searched on `store.steampowered.com/api/storesearch`. An exact
+  normalised-title match is linked automatically (`art_links`, key `\u{1}<appid>` in the title map); otherwise the "Картинки игры" screen offers
+  the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
+* **Stats**: `get_stats(tzOffsetMin, month?)` returns `monthly` (a `MonthView` for `YYYY-MM`, default the current month) and `months` (months
+  with data plus the current one, newest first). The year-in-review parts are gone.

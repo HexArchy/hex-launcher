@@ -155,7 +155,7 @@ export const api = {
   setLaunchOptions: (id, args, exe) => call('set_launch_options', { id, args, exe: exe || null }),
   gameVerify: (id) => call('game_verify', { id }),
   gameUninstall: (id) => call('game_uninstall', { id }),
-  getStats: (year) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), year: year || null }),
+  getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
   getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
@@ -180,6 +180,14 @@ export const api = {
   friendsXboxSignIn: () => call('friends_xbox_sign_in'),
   friendsXboxCancel: () => call('friends_xbox_cancel'),
   friendsXboxSignOut: () => call('friends_xbox_sign_out'),
+  // custom ("сторонние") games and the picture lookup by title
+  pickGameFile: (title, filter) => call('pick_game_file', { title, filter }),
+  addCustomGame: (path) => call('add_custom_game', { path }),
+  updateCustomGame: (id, title, path) => call('update_custom_game', { id, title: title ?? null, path: path || null }),
+  removeCustomGame: (id) => call('remove_custom_game', { id }),
+  getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
+  artCandidates: (id, query, auto) => call('art_candidates', { id, query: query || null, auto: !!auto }),
+  setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
 };
@@ -261,4 +269,9 @@ export async function onBigScreen(fn) {
 export async function onSteamAccountsChanged(fn) {
   if (isTauri && smock()) return (await import('./mock.js')).mockListen('steam-accounts-changed', fn);
   return (await getBackend()).listen('steam-accounts-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
+export async function onCustomDrop(fn) {
+  return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
 }

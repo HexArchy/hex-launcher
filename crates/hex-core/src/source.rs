@@ -13,12 +13,13 @@ pub enum Source {
     Gog,
     Ubisoft,
     BattleNet,
+    Hydra,
     Custom,
 }
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 8] = [
+    pub const ALL: [Source; 9] = [
         Source::Steam,
         Source::Epic,
         Source::Ea,
@@ -26,6 +27,7 @@ impl Source {
         Source::Gog,
         Source::BattleNet,
         Source::Ubisoft,
+        Source::Hydra,
         Source::Custom,
     ];
 
@@ -39,6 +41,7 @@ impl Source {
             Source::Gog => "gog",
             Source::Ubisoft => "ubisoft",
             Source::BattleNet => "battlenet",
+            Source::Hydra => "hydra",
             Source::Custom => "custom",
         }
     }
@@ -57,6 +60,7 @@ impl Source {
             Source::Gog => "GOG",
             Source::Ubisoft => "Ubisoft",
             Source::BattleNet => "Battle.net",
+            Source::Hydra => "Hydra",
             Source::Custom => "Свои",
         }
     }

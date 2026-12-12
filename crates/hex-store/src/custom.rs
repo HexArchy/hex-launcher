@@ -1,0 +1,393 @@
+//! Custom ("сторонние") games: a game the user adds by hand from an `.exe`, a Windows shortcut (`.lnk`) or an Internet
+//! shortcut (`.url`). Pure helpers here (shortcut parsing, title guess); the store keeps the result (`Store::add_custom`).
+//!
+//! Nothing is executed or modified here. A `.lnk` is only read (target, arguments, working folder); a `.url` file only gives its
+//! `URL=` line, which must be a protocol link (`steam://rungameid/..`), never a web page or a file path.
+
+use hex_core::LaunchCmd;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// How a custom game starts. Persisted with the game (`library.json`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomDef {
+    /// `exe` (spawn the file) or `uri` (hand a protocol link to the shell).
+    pub kind: String,
+    /// The `.exe` path, or the protocol link.
+    pub target: String,
+    /// Working folder; None = the exe's folder.
+    pub cwd: Option<String>,
+    /// Arguments that came with a `.lnk` (the user's own arguments live in the launch options, see `launchopts`).
+    pub args: Vec<String>,
+    /// The file the user picked (an `.exe`, `.lnk` or `.url`), for the edit screen.
+    pub source_file: String,
+}
+
+impl CustomDef {
+    pub fn is_exe(&self) -> bool {
+        self.kind == "exe"
+    }
+    pub fn launch_cmd(&self) -> LaunchCmd {
+        if self.is_exe() {
+            LaunchCmd::Exe { exe: self.target.clone(), args: self.args.clone(), cwd: self.cwd.clone() }
+        } else {
+            LaunchCmd::Uri { uri: self.target.clone() }
+        }
+    }
+}
+
+/// What a picked file turned out to be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolved {
+    pub def: CustomDef,
+    /// Name for the title guess when the file has no version info (file or shortcut name).
+    pub name_hint: String,
+}
+
+fn stem(p: &Path) -> String {
+    p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Reads the picked file. `exe_exists` is injected for tests.
+pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<Resolved, String> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let source_file = path.to_string_lossy().into_owned();
+    match ext.as_str() {
+        "exe" => {
+            if !exe_exists(path) {
+                return Err("file not found".into());
+            }
+            let cwd = path.parent().map(|p| p.to_string_lossy().into_owned());
+            Ok(Resolved { def: CustomDef { kind: "exe".into(), target: source_file.clone(), cwd, args: vec![], source_file }, name_hint: stem(path) })
+        }
+        "lnk" => {
+            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+            let l = parse_lnk(&bytes).ok_or("cannot read the shortcut")?;
+            let base = path.parent().unwrap_or(Path::new(""));
+            let target = match (&l.target, &l.relative) {
+                (Some(t), _) if !t.is_empty() => PathBuf::from(expand_env(t)),
+                (_, Some(r)) if !r.is_empty() => base.join(expand_env(r)),
+                _ => return Err("the shortcut has no file target".into()),
+            };
+            if !target.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+                return Err("the shortcut does not point to a program".into());
+            }
+            if !exe_exists(&target) {
+                return Err("the shortcut's program was not found".into());
+            }
+            let cwd = l.working_dir.as_deref().filter(|d| !d.is_empty()).map(expand_env).or_else(|| target.parent().map(|p| p.to_string_lossy().into_owned()));
+            let args = split_args(&l.arguments.unwrap_or_default());
+            Ok(Resolved { def: CustomDef { kind: "exe".into(), target: target.to_string_lossy().into_owned(), cwd, args, source_file }, name_hint: stem(path) })
+        }
+        "url" => {
+            let text = std::fs::read_to_string(path).or_else(|_| std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned())).map_err(|e| e.to_string())?;
+            let uri = parse_url_file(&text).ok_or("the link is not a game link")?;
+            Ok(Resolved { def: CustomDef { kind: "uri".into(), target: uri, cwd: None, args: vec![], source_file }, name_hint: stem(path) })
+        }
+        _ => Err("pick an .exe, a shortcut (.lnk) or an Internet shortcut (.url)".into()),
+    }
+}
+
+fn split_args(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let (mut cur, mut quoted, mut any) = (String::new(), false, false);
+    for c in s.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                any = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if any {
+                    out.push(std::mem::take(&mut cur));
+                    any = false;
+                }
+            }
+            c => {
+                cur.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        out.push(cur);
+    }
+    out
+}
+
+fn expand_env(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find('%') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        match after.find('%') {
+            Some(j) if j > 0 => match std::env::var(&after[..j]) {
+                Ok(v) => {
+                    out.push_str(&v);
+                    rest = &after[j + 1..];
+                }
+                Err(_) => {
+                    out.push('%');
+                    rest = after;
+                }
+            },
+            _ => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `URL=` of an Internet shortcut when it is a protocol link the launch service would accept (not `http(s)`, not `file`).
+pub fn parse_url_file(text: &str) -> Option<String> {
+    let uri = text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case("url")).map(|(_, v)| v.trim())?;
+    let (scheme, rest) = uri.split_once("://")?;
+    let ok = !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) && !rest.is_empty();
+    let lower = scheme.to_ascii_lowercase();
+    (ok && !matches!(lower.as_str(), "http" | "https" | "file" | "ftp") && !uri.chars().any(|c| c.is_control())).then(|| uri.to_string())
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Lnk {
+    pub target: Option<String>,
+    pub relative: Option<String>,
+    pub working_dir: Option<String>,
+    pub arguments: Option<String>,
+}
+
+fn u16_at(b: &[u8], i: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(b.get(i..i + 2)?.try_into().ok()?))
+}
+fn u32_at(b: &[u8], i: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?))
+}
+fn cstr(b: &[u8], i: usize, wide: bool) -> Option<String> {
+    let s = b.get(i..)?;
+    if wide {
+        let units: Vec<u16> = s.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
+        String::from_utf16(&units).ok()
+    } else {
+        let end = s.iter().position(|c| *c == 0).unwrap_or(s.len());
+        Some(s[..end].iter().map(|&c| c as char).collect())
+    }
+}
+
+/// [MS-SHLLINK]: header, optional ID list, optional LinkInfo (local base path), then the string data.
+pub fn parse_lnk(b: &[u8]) -> Option<Lnk> {
+    if u32_at(b, 0)? != 0x4C || b.len() < 0x4C {
+        return None;
+    }
+    let flags = u32_at(b, 0x14)?;
+    let unicode = flags & 0x80 != 0;
+    let mut pos = 0x4C;
+    if flags & 0x1 != 0 {
+        pos += 2 + u16_at(b, pos)? as usize;
+    }
+    let mut out = Lnk::default();
+    if flags & 0x2 != 0 {
+        let info = pos;
+        let size = u32_at(b, info)? as usize;
+        let header = u32_at(b, info + 4)? as usize;
+        let lflags = u32_at(b, info + 8)?;
+        if lflags & 1 != 0 {
+            let base_off = u32_at(b, info + 16)? as usize;
+            let suffix_off = u32_at(b, info + 24)? as usize;
+            let (base, suffix) = if header >= 0x24 && u32_at(b, info + 28)? != 0 {
+                (cstr(b, info + u32_at(b, info + 28)? as usize, true), cstr(b, info + u32_at(b, info + 32)? as usize, true))
+            } else {
+                (cstr(b, info + base_off, false), cstr(b, info + suffix_off, false))
+            };
+            let base = base?;
+            let suffix = suffix.unwrap_or_default();
+            out.target = Some(if suffix.is_empty() { base } else { format!("{}{}", base.trim_end_matches('\\').to_string() + "\\", suffix.trim_start_matches('\\')) });
+        }
+        pos = info + size;
+    }
+    let string = |present: bool, pos: &mut usize| -> Option<Option<String>> {
+        if !present {
+            return Some(None);
+        }
+        let n = u16_at(b, *pos)? as usize;
+        *pos += 2;
+        let (bytes, wide) = if unicode { (n * 2, true) } else { (n, false) };
+        let raw = b.get(*pos..*pos + bytes)?;
+        *pos += bytes;
+        Some(Some(if wide {
+            String::from_utf16(&raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()).ok()?
+        } else {
+            raw.iter().map(|&c| c as char).collect()
+        }))
+    };
+    let _name = string(flags & 0x4 != 0, &mut pos)?;
+    out.relative = string(flags & 0x8 != 0, &mut pos)?;
+    out.working_dir = string(flags & 0x10 != 0, &mut pos)?;
+    out.arguments = string(flags & 0x20 != 0, &mut pos)?;
+    Some(out)
+}
+
+const GENERIC_PRODUCTS: [&str; 14] = [
+    "unity", "unreal", "unreal engine", "microsoft windows", "windows", "microsoft", "electron", "godot engine", "game", "application", "setup", "launcher", "nwjs", "chromium",
+];
+const GENERIC_DIRS: [&str; 22] = [
+    "bin", "bin32", "bin64", "binaries", "win64", "win32", "x64", "x86", "game", "games", "release", "debug", "app", "build", "client", "program files", "program files (x86)", "downloads", "desktop",
+    "common", "steamapps", "windowsnoeditor",
+];
+
+fn usable(s: &str) -> bool {
+    let t = s.trim();
+    let l = t.to_lowercase();
+    t.chars().count() >= 2 && !GENERIC_PRODUCTS.contains(&l.as_str()) && !l.starts_with("unity ") && !l.starts_with("unreal ") && t.chars().any(|c| c.is_alphabetic())
+}
+
+/// "ShooterGame-Win64-Shipping" / "my_game" -> "Shooter Game Win64 Shipping" / "my game".
+fn clean_stem(s: &str) -> String {
+    let mut out = String::new();
+    let mut prev: Option<char> = None;
+    for c in s.chars() {
+        if c == '_' || c == '-' || c == '.' {
+            out.push(' ');
+        } else {
+            if prev.is_some_and(|p| p.is_lowercase()) && c.is_uppercase() {
+                out.push(' ');
+            }
+            out.push(c);
+        }
+        prev = Some(c);
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Best title for a game started by `exe`: the file's product name, else its description, else the folder it lives in
+/// (skipping folders like `bin` / `Win64`), else the file name (or the shortcut name when `name_hint` is given).
+pub fn guess_title(product: Option<&str>, description: Option<&str>, exe: &Path, name_hint: &str) -> String {
+    for c in [product, description].into_iter().flatten() {
+        if usable(c) {
+            return c.trim().to_string();
+        }
+    }
+    let mut dir = exe.parent();
+    for _ in 0..3 {
+        let Some(d) = dir else { break };
+        let name = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if !name.is_empty() && !GENERIC_DIRS.contains(&name.to_lowercase().as_str()) && usable(&name) {
+            return name;
+        }
+        dir = d.parent();
+    }
+    let s = clean_stem(name_hint);
+    if s.is_empty() {
+        stem(exe)
+    } else {
+        s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A shortcut built by hand: ID list absent, LinkInfo with a local base path, unicode string data.
+    fn lnk(target: &str, work: &str, args: &str, unicode_info: bool) -> Vec<u8> {
+        let mut b = vec![0u8; 0x4C];
+        b[0] = 0x4C;
+        let flags: u32 = 0x2 | 0x10 | 0x20 | 0x80;
+        b[0x14..0x18].copy_from_slice(&flags.to_le_bytes());
+        // LinkInfo
+        let (dir, file) = target.rsplit_once('\\').unwrap();
+        let base = format!("{dir}\0");
+        let suffix = format!("{file}\0");
+        let header: u32 = if unicode_info { 0x24 } else { 0x1C };
+        let mut info = vec![0u8; header as usize];
+        info[4..8].copy_from_slice(&header.to_le_bytes());
+        info[8..12].copy_from_slice(&1u32.to_le_bytes());
+        let mut body: Vec<u8> = Vec::new();
+        let base_off = header as usize;
+        body.extend(base.as_bytes());
+        let suffix_off = header as usize + body.len();
+        body.extend(suffix.as_bytes());
+        info[16..20].copy_from_slice(&(base_off as u32).to_le_bytes());
+        info[24..28].copy_from_slice(&(suffix_off as u32).to_le_bytes());
+        if unicode_info {
+            let ub_off = header as usize + body.len();
+            let w = |s: &str| s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect::<Vec<u8>>();
+            body.extend(w(&base));
+            let us_off = header as usize + body.len();
+            body.extend(w(&suffix));
+            info[28..32].copy_from_slice(&(ub_off as u32).to_le_bytes());
+            info[32..36].copy_from_slice(&(us_off as u32).to_le_bytes());
+        }
+        info.extend(body);
+        let total = info.len() as u32;
+        info[0..4].copy_from_slice(&total.to_le_bytes());
+        b.extend(info);
+        for s in [work, args] {
+            let u: Vec<u16> = s.encode_utf16().collect();
+            b.extend((u.len() as u16).to_le_bytes());
+            b.extend(u.iter().flat_map(|c| c.to_le_bytes()));
+        }
+        b
+    }
+
+    #[test]
+    fn shortcut_target_arguments_and_folder() {
+        for unicode_info in [false, true] {
+            let l = parse_lnk(&lnk(r"D:\Games\Hades\Hades.exe", r"D:\Games\Hades", r#"-windowed "my save""#, unicode_info)).unwrap();
+            assert_eq!(l.target.as_deref(), Some(r"D:\Games\Hades\Hades.exe"));
+            assert_eq!(l.working_dir.as_deref(), Some(r"D:\Games\Hades"));
+            assert_eq!(split_args(l.arguments.as_deref().unwrap()), vec!["-windowed", "my save"]);
+        }
+        assert!(parse_lnk(b"short").is_none());
+        let mut bad = lnk(r"D:\a.exe", "", "", false);
+        bad.truncate(bad.len() - 3);
+        assert!(parse_lnk(&bad).is_none(), "a cut file is refused, not guessed");
+    }
+
+    #[test]
+    fn internet_shortcut_only_gives_protocol_links() {
+        assert_eq!(parse_url_file("[InternetShortcut]\r\nURL=steam://rungameid/1145360\r\nIconFile=x.ico\r\n").as_deref(), Some("steam://rungameid/1145360"));
+        assert_eq!(parse_url_file("[InternetShortcut]\nurl = com.epicgames.launcher://apps/x?action=launch").as_deref(), Some("com.epicgames.launcher://apps/x?action=launch"));
+        assert_eq!(parse_url_file("[InternetShortcut]\nURL=https://example.com/game"), None);
+        assert_eq!(parse_url_file("[InternetShortcut]\nURL=file:///C:/Windows/notepad.exe"), None);
+        assert_eq!(parse_url_file("[InternetShortcut]\nURL=C:\\Windows\\notepad.exe"), None);
+        assert_eq!(parse_url_file("nothing"), None);
+    }
+
+    #[test]
+    fn title_guess() {
+        let exe = Path::new(r"D:\Games\Hades II\Ship\Hades2.exe");
+        assert_eq!(guess_title(Some("Hades II"), Some("Hades II"), exe, "Hades2"), "Hades II");
+        assert_eq!(guess_title(Some("Unity"), Some("Game"), exe, "Hades2"), "Ship", "generic product names are not titles");
+        assert_eq!(guess_title(None, None, Path::new(r"D:\Games\Celeste\Win64\Celeste.exe"), "Celeste"), "Celeste", "bin-like folders are skipped");
+        assert_eq!(guess_title(None, None, Path::new(r"C:\Downloads\ShooterGame_Win64.exe"), "ShooterGame_Win64"), "Shooter Game Win64");
+        assert_eq!(guess_title(Some("  "), None, Path::new(r"E:\x.exe"), ""), "x");
+    }
+
+    #[test]
+    fn resolving_files() {
+        let dir = std::env::temp_dir().join(format!("hex-custom-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("game.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        let r = resolve_file(&exe, |p| p.is_file()).unwrap();
+        assert!(r.def.is_exe() && r.def.cwd.as_deref() == Some(dir.to_string_lossy().as_ref()));
+        assert!(matches!(r.def.launch_cmd(), LaunchCmd::Exe { .. }));
+        assert!(resolve_file(&dir.join("missing.exe"), |p| p.is_file()).is_err());
+        assert!(resolve_file(&dir.join("notes.txt"), |_| true).is_err());
+        let url = dir.join("Hades.url");
+        std::fs::write(&url, "[InternetShortcut]\r\nURL=steam://rungameid/1145360\r\n").unwrap();
+        let u = resolve_file(&url, |_| false).unwrap();
+        assert_eq!((u.def.kind.as_str(), u.name_hint.as_str()), ("uri", "Hades"));
+        assert_eq!(u.def.launch_cmd(), LaunchCmd::Uri { uri: "steam://rungameid/1145360".into() });
+        let l = dir.join("Game.lnk");
+        std::fs::write(&l, lnk(&exe.to_string_lossy(), &dir.to_string_lossy(), "-a -b", false)).unwrap();
+        let r = resolve_file(&l, |p| p.is_file()).unwrap();
+        assert_eq!((r.def.target.as_str(), r.def.args.clone()), (exe.to_string_lossy().as_ref(), vec!["-a".to_string(), "-b".to_string()]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
