@@ -178,11 +178,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ACC_MODE = (/acc=(\w+)/.exec(location.hash) || [])[1] || 'mixed';
 const ACC_BASE = (source, over = {}) => ({
   source, name: SOURCE_NAMES[source], launcherInstalled: ACC_MODE === 'nolaunch' ? false : LAUNCHER_INSTALLED[source], canSignIn: ['steam', 'epic', 'ea', 'gog'].includes(source), beta: source === 'ea',
-  state: ['steam', 'epic', 'ea', 'gog'].includes(source) ? 'signedOut' : 'unsupported', displayName: null, ownedCount: null, lastSync: null, localName: source === 'steam' ? 'Hexagon' : null, error: null, ...over,
+  state: ['steam', 'epic', 'ea', 'gog'].includes(source) ? 'signedOut' : 'unsupported', displayName: null, ownedCount: null, lastSync: null, localName: source === 'steam' ? 'Hexagon' : null, error: null, accountId: null, ...over,
 });
 const NAMES = { steam: 'hexplayer', epic: 'Hex_Player', ea: 'HexPlayer88', gog: 'hexplayer' };
 const COUNTS = { steam: 214, epic: 38, ea: 9, gog: 61 };
-const SIGNED = (s, over = {}) => ACC_BASE(s, { state: 'signedIn', displayName: NAMES[s], ownedCount: COUNTS[s], lastSync: NOW - 600, ...over });
+const IDS = { steam: '76561198000000001', epic: '8a1b2c3d4e5f60718293a4b5c6d7e8f9', ea: null, gog: '48628349107654321' };   // the Steam id is the first account of mocksteam.js: the two are one person
+const SIGNED = (s, over = {}) => ACC_BASE(s, { state: 'signedIn', displayName: NAMES[s], ownedCount: COUNTS[s], lastSync: NOW - 600, accountId: IDS[s], ...over });
 const ACC_SRC = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft'];
 let accounts = ACC_MODE === 'none' ? [] : ACC_SRC.map((s) => {
   if (ACC_MODE === 'in') return ['steam', 'epic', 'ea', 'gog'].includes(s) ? SIGNED(s) : ACC_BASE(s);
@@ -286,10 +287,10 @@ const commands = {
     if (my !== signRun) return { ...accOf(source) };
     if (location.hash.includes('signfail')) return setAcc(source, { state: 'signedOut', error: 'window-failed' });
     commands.friends_mock_connect({ source, on: true });
-    return setAcc(source, { state: 'signedIn', displayName: NAMES[source], ownedCount: COUNTS[source], lastSync: Math.floor(Date.now() / 1000), error: null });
+    return setAcc(source, { state: 'signedIn', displayName: NAMES[source], ownedCount: COUNTS[source], lastSync: Math.floor(Date.now() / 1000), error: null, accountId: IDS[source] });
   },
   cancel_sign_in: async () => { signRun++; accounts.filter((a) => a.state === 'signingIn').forEach((a) => setAcc(a.source, { state: 'signedOut' })); return null; },
-  sign_out: async ({ source }) => { accOf(source); signRun++; commands.friends_mock_connect({ source, on: false }); return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null }); },
+  sign_out: async ({ source }) => { accOf(source); signRun++; commands.friends_mock_connect({ source, on: false }); return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null, accountId: null }); },
   sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
   open_store_download: async ({ source }) => { accOf(source); },
   open_launcher: async ({ source }) => { if (!SOURCE_NAMES[source]) throw 'unknown source'; },

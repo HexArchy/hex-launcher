@@ -381,6 +381,7 @@ const ru = {
   // Settings > Accounts
   'acc.games': '{n} {w}', 'acc.gamesPc': '{n} {w} на этом ПК', 'acc.inShort': 'Вошли', 'acc.syncShort': 'Обновляю список...', 'acc.xboxSub': 'Друзья и профиль Xbox',
   'acc.count': '{n} {w}', 'acc.activeIs': 'активный: {name}', 'acc.active': 'Активный', 'u.account': 'аккаунт|аккаунта|аккаунтов',
+  'acc.gamesBoth': '{n} {w}  ·  {p} на этом ПК', 'acc.onPc': 'Клиент Steam на этом ПК', 'acc.reLoginStore': 'Вход в магазин нужен для списка купленных игр',
   'acc.add': 'Добавить аккаунт', 'acc.makeActive': 'Сделать активным', 'acc.reLogin': 'Войти заново', 'acc.store': 'Вход в магазин', 'acc.remove': 'Удалить',
   'acc.removeAsk': 'Выйти из {name} и убрать аккаунт из Hex? Игры в библиотеке останутся', 'acc.removeSteamAsk': 'Убрать {name} из списка Steam на этом ПК? Сам аккаунт останется',
   'acc.replaceAsk': 'В {app} уже вошли как {name}. Новый вход заменит этот аккаунт', 'acc.replaceDo': 'Войти другим аккаунтом',
@@ -803,6 +804,7 @@ const en = {
   // Settings > Accounts
   'acc.games': '{n} {w}', 'acc.gamesPc': '{n} {w} on this PC', 'acc.inShort': 'Signed in', 'acc.syncShort': 'Updating the list...', 'acc.xboxSub': 'Xbox friends and profile',
   'acc.count': '{n} {w}', 'acc.activeIs': 'active: {name}', 'acc.active': 'Active', 'u.account': 'account|accounts|accounts',
+  'acc.gamesBoth': '{n} {w}  ·  {p} on this PC', 'acc.onPc': 'Steam client on this PC', 'acc.reLoginStore': 'The store sign-in gives the list of purchased games',
   'acc.add': 'Add account', 'acc.makeActive': 'Make active', 'acc.reLogin': 'Sign in again', 'acc.store': 'Store sign-in', 'acc.remove': 'Remove',
   'acc.removeAsk': 'Sign out of {name} and remove the account from Hex? Games stay in the library', 'acc.removeSteamAsk': 'Remove {name} from the Steam list on this PC? The account itself stays',
   'acc.replaceAsk': 'Already signed in to {app} as {name}. A new sign-in replaces this account', 'acc.replaceDo': 'Sign in with another account',

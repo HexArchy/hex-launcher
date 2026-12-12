@@ -191,6 +191,7 @@ impl Accounts {
             last_sync: if signed { meta.last_sync } else { None },
             local_name: if s == Source::Steam { local_name } else { None },
             error: meta.error,
+            account_id: if signed { self.credential(s).and_then(|c| c.user_id).filter(|id| !id.is_empty()) } else { None },
         }
     }
 
@@ -443,6 +444,8 @@ mod tests {
         assert_eq!(card.display_name.as_deref(), Some("Knight"));
         assert_eq!(card.owned_count, Some(2));
         assert!(card.last_sync.is_some() && card.local_name.is_none() && card.error.is_none());
+        assert_eq!(card.account_id.as_deref(), Some("8a1b2c3d4e5f60718293a4b5c6d7e8f9"), "the card carries the store account id (the UI merges same accounts by it)");
+        assert!(acc.info(Source::Gog, true, None).account_id.is_none(), "signed out: no id");
 
         // the card survives a restart, the key too
         let acc2 = Accounts::open(&d);

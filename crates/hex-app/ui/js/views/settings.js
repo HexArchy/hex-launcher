@@ -4,7 +4,7 @@ import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
 import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow } from '../state.js';
 import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts } from '../actions.js';
-import { accountRows } from '../parts/accplat.js';
+import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { createRows } from '../parts/rows.js';
@@ -39,7 +39,7 @@ export function mountSettings(root) {
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, title, list);
 
-  let page = null, rootFi = 0, scanning = false, accOpen = null, homeMove = null;
+  let page = null, rootFi = 0, scanning = false, accOpen = null, homeMove = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
@@ -66,7 +66,7 @@ export function mountSettings(root) {
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { homeMove = null; if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const goBack = () => { homeMove = null; if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
   const open = (p) => { if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // ---- page definitions
@@ -117,7 +117,14 @@ export function mountSettings(root) {
     accounts: () => accountRows(accOpen, {
       toggle: (p) => { accOpen = accOpen === p ? null : p; render(); rl.focusKey('plat-' + p); },
       anchor: (k) => rl.el(k),
+      account: (p, acc) => { accFi = rl.fi; accDetail = { p, id: acc.id }; page = 'account'; rl.fi = 0; render(true); },
     }),
+
+    account: () => {
+      const acc = accDetail && platformAccounts(accDetail.p).find((a) => a.id === accDetail.id);
+      if (!acc) return [{ key: 'gone', kind: 'info', label: t('addon.removed') }];
+      return accountDetailRows(accDetail.p, acc, { anchor: (k) => rl.el(k), done: () => { if (page === 'account') goBack(); } });
+    },
 
     friends: () => {
       const c = state.friendsCfg;
@@ -511,9 +518,11 @@ export function mountSettings(root) {
 
   // ---- rendering
   function render(animate = false) {
-    const key = page || 'root';
     if (page === 'addon' && ap.isGone()) { page = 'addons'; rl.fi = addonsFi; }
-    title.textContent = page === 'addon' ? ap.title() : page ? t('set.cat.' + page) : t('set.title');
+    const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
+    if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
+    const key = page || 'root';
+    title.textContent = page === 'addon' ? ap.title() : page === 'account' ? accNow.name : page ? t('set.cat.' + page) : t('set.title');
     rl.render(pages[key](), { scope: key, animate });
   }
 

@@ -305,7 +305,7 @@ Implemented in the new crate `hex-accounts` (DPAPI storage, per-store clients, p
 
 | command | args | returns |
 |---|---|---|
-| `get_accounts` | none | `AccountInfo[]` (one per source in `Source::ALL` order, no `custom`; cheap: reads stored metadata, file checks, `loginusers.vdf`; no network) |
+| `get_accounts` | none | `AccountInfo[]` (one per source in `Source::ALL` order, no `custom`; each card carries `accountId` (SteamID64 / Epic account id / GOG user id of the stored sign-in, null when signed out or unknown; the UI merges it with the Steam client login of the same SteamID64); cheap: reads stored metadata, file checks, `loginusers.vdf`; no network) |
 | `sign_in` | `{source}` | `AccountInfo` (opens the login window and resolves when it closed: signed in, cancelled, closed by the user or failed; failure/cancel keeps the previous state and sets `error` on failure). Emits `account-changed` with `state:"signingIn"` at start. After success it syncs the owned games and emits `library-changed`. Rejects with an English string only for programming errors (`unsupported`, unknown source, another sign-in already open) |
 | `cancel_sign_in` | none | `null` (closes the login window; the pending `sign_in` resolves with the unchanged `AccountInfo`) |
 | `sign_out` | `{source}` | `AccountInfo` (deletes the stored token AND the store's WebView profile folder, drops owned-only games of that store, emits `account-changed` + `library-changed`) |

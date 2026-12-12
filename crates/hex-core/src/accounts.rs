@@ -32,4 +32,8 @@ pub struct AccountInfo {
     pub local_name: Option<String>,
     /// Short English diagnostic of the last failed sign-in or sync.
     pub error: Option<String>,
+    /// Who is signed in, as the store knows them: SteamID64, Epic account id, GOG user id (EA: none). The UI merges the Steam client login
+    /// (`steam_accounts`, same SteamID64) and the store sign-in into one account with it. Not a secret, never a token.
+    #[serde(default)]
+    pub account_id: Option<String>,
 }
