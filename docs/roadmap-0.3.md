@@ -56,3 +56,7 @@ Owner's rules: do everything below, but **do not overload the UI**. Calm PS5-lik
 - Settings: clear store/art cache (with size), export diagnostics, export/import settings + wishlist, themes/accent + custom wallpaper.
 - Auto HDR / display mode per game (Windows DisplayConfig; opt-in per game, always restore on exit).
 - Profiles (several users on one PC) — local only.
+
+## Owner feedback (must do, 2026-12-12)
+- Game page "…" menu is too long (10+ rows, words don't fit). Keep it to ~5 short items (Избранное, Статус/Коллекции, Открыть папку, Скрыть, "Управление игрой…"); everything else (launch options, verify, uninstall, display per game, Steam account) moves to a separate calm full screen "Управление игрой" with sections — no submenus with ▸ in the popup.
+- Accounts: Settings > Аккаунты becomes a proper screen like PS5: a list of platforms (Steam, EA/Origin, Epic, GOG, Ubisoft, Battle.net, Xbox…). Select a platform → it expands to its accounts (avatar, name, "N игр" under each) + "Добавить аккаунт". Select an account → actions: Сделать активным (switch), Войти заново (re-login), Удалить. Adding = the normal sign-in flow. Steam multi-account switching lives here, not as a flat list in menus.
