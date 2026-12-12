@@ -224,6 +224,34 @@ impl ShopService {
     }
 
     /// Same as `steam_item` but with a known wishlist flag (avoids re-locking inside loops that already hold a snapshot).
+    /// Items that came without a price: the price from the shared Steam price cache (the one the store page shows), else, for a game
+    /// that is not out yet, its release state ("coming soon" / date) so the tile never claims there is no price in the region.
+    pub(crate) fn fill_unpriced(&self, ctx: &Ctx, items: &mut [StoreItem], network: bool) {
+        let region = ctx.settings.region.clone();
+        let ids: Vec<u32> = items.iter().filter(|i| i.price.is_none() && !i.free).filter_map(|i| i.steam_app_id).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let prices = steam::prices(ctx, &ids, &region, network);
+        for it in items.iter_mut().filter(|i| i.price.is_none() && !i.free) {
+            let Some(c) = it.steam_app_id.and_then(|id| prices.get(&id)) else { continue };
+            if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()) {
+                it.price = Some(steam::to_price(raw, ctx, c.fetched_at, c.stale));
+            }
+        }
+        let rest: Vec<u32> = items.iter().filter(|i| i.price.is_none() && !i.free).filter_map(|i| i.steam_app_id).collect();
+        if rest.is_empty() {
+            return;
+        }
+        let rel = steam::releases(ctx, &rest, &region, network);
+        for it in items.iter_mut().filter(|i| i.price.is_none() && !i.free) {
+            if let Some(r) = it.steam_app_id.and_then(|id| rel.get(&id)) {
+                it.coming_soon = r.coming_soon;
+                it.release_at = r.release_at;
+            }
+        }
+    }
+
     pub(crate) fn steam_item_nolock(&self, ctx: &Ctx, appid: u32, title: &str, price: Option<Price>, owned: &Owned, in_wishlist: bool) -> StoreItem {
         let key = format!("steam:{appid}");
         StoreItem {
@@ -333,13 +361,20 @@ impl ShopService {
             let (at, stale) = (found.fetched_at, found.stale);
             let hits = found.value.unwrap_or_default();
             let wl = self.lock().clone();
-            hits.iter()
+            let mut items: Vec<StoreItem> = hits
+                .iter()
                 .take(12)
                 .map(|h| {
                     let price = h.price.as_ref().map(|r| steam::to_price(r, ctx, at, stale));
-                    self.steam_item_nolock(ctx, h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)))
+                    let mut it = self.steam_item_nolock(ctx, h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)));
+                    if let Some(img) = &h.image {
+                        it.hero = Some(img.clone());
+                    }
+                    it
                 })
-                .collect()
+                .collect();
+            self.fill_unpriced(ctx, &mut items, true);
+            items
         })
     }
 
@@ -595,6 +630,8 @@ pub(crate) fn empty_item(_ctx: &Ctx) -> StoreItem {
         free: false,
         ownership: Ownership::default(),
         in_wishlist: false,
+        coming_soon: false,
+        release_at: None,
     }
 }
 

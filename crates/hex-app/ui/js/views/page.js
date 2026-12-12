@@ -6,7 +6,7 @@ import { play, quitGame } from '../actions.js';
 import { api } from '../ipc.js';
 import { sourceName, fmtPlaytime, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t } from '../i18n.js';
-import { faceEl } from '../parts/art.js';
+import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
@@ -80,7 +80,7 @@ export function mountPage(root) {
     shown = g.id;
     title.textContent = g.title;
     tile.textContent = '';
-    tile.append(faceEl(g, 'pface'));
+    tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));   // the same square art as the Home tile
     block.update(g, { animate });
     quit.hidden = !state.running[g.id];
     if (quit.hidden && fi > 1) setFocus(1);

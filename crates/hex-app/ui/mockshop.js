@@ -16,7 +16,7 @@ const POOL = [
   [2358720, 'Black Myth: Wukong', 3399, null], [934700, 'Dead Island 2', 1599, 3199], [1868140, 'Dave the Diver', 799, 1099],
   [1623730, 'Palworld', 1299, null], [1332010, 'Stray', 1299, 1599], [949230, 'Cities: Skylines II', 1999, 3499],
   [1030300, 'Hollow Knight: Silksong', 999, null], [1174180, 'Red Dead Redemption 2', 1799, 3599], [271590, 'Grand Theft Auto V', 999, 1999],
-  [1938090, 'Call of Duty', 3999, null], [892970, 'Valheim', 599, null],
+  [1938090, 'Call of Duty', 3999, null], [892970, 'Valheim', 599, null], [5660540, 'Ведьмак 4', null, null],
 ].concat(EXTRA).map(([appid, title, now, was], i) => ({ appid, key: 'steam:' + appid, title, now, was, i }));
 const byKey = (key) => POOL.find((p) => p.key === key);
 
@@ -47,8 +47,10 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   }
 
   function storeItem(p) {
-    return { key: p.key, title: p.title, image: art(920, 430, p.i + 2, p.title), hero: art(1920, 1080, p.i + 2, p.title), steamAppId: p.appid,
-      price: price(p.now, p.was), free: false, ownership: ownership(p.key, p.title), inWishlist: wish.has(p.key) };
+    const soon = p.now == null;   // unreleased: no price, a release date instead
+    return { key: p.key, title: p.title, image: art(920, 430, p.i + 2, p.title), hero: soon ? 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5660540/c57cdc54a94c4239aea62eff2f288e95ccb2adcd/capsule_231x87_alt_assets_0_russian.jpg' : art(1920, 1080, p.i + 2, p.title), steamAppId: p.appid,
+      price: soon ? null : price(p.now, p.was), free: false, ownership: ownership(p.key, p.title), inWishlist: wish.has(p.key),
+      comingSoon: soon, releaseAt: soon ? NOW + 400 * DAY : null };
   }
   function wishItem(p) {
     const w = wish.get(p.key);
@@ -310,8 +312,8 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       await sleep(500);
       if (!key.startsWith('steam:') || flag('nohw')) return null;
       const low = flag('lowram');
-      return { pc: { ramGb: low ? 8 : 32, cpu: 'AMD Ryzen 7 5800X 8-Core Processor', gpu: 'NVIDIA GeForce RTX 3070', vramGb: 8 },
-        min: { ramGb: 12, storageGb: 60, cpu: 'Intel Core i5-8400 or AMD Ryzen 3 3300X', gpu: 'NVIDIA GeForce GTX 1060 3 GB' }, rec: { ramGb: 16, storageGb: 60, cpu: 'Intel Core i7-8700K', gpu: 'NVIDIA GeForce GTX 1070' },
+      return { pc: { ramGb: low ? 8 : 32, cpu: 'AMD Ryzen 7 5800X 8-Core Processor', gpu: 'NVIDIA GeForce RTX 3070', vramGb: 8, freeGb: flag('nofree') ? null : 184 },
+        min: { ramGb: 12, storageGb: 60, cpu: 'INTEL CORE I5-8400 or AMD RYZEN 3 3300X', gpu: 'NVIDIA GEFORCE GTX 1060 3 GB' }, rec: { ramGb: 16, storageGb: 60, cpu: 'Intel Core i7-8700K', gpu: 'NVIDIA GeForce GTX 1070' },
         verdict: low ? 'lowRam' : 'ok' };
     },
     shop_get_settings: async () => ({ ...settings }),

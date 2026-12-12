@@ -145,14 +145,15 @@ export function mountStorePage(root) {
     if (!hw) return null;
     const { pc, min, rec, verdict } = hw;
     const need = min.ramGb || rec.ramGb;
-    const line = (label, mine, theirs) => (mine || theirs) ? h('div', { class: 'shw' }, h('b', null, label), h('span', null, mine ? t('store.hwYou', { v: mine }) : t('store.hwUnknown')), h('span', { class: 'sdim' }, theirs ? t('store.hwNeed', { v: theirs }) : '')) : null;
+    // optional: a line whose own value is unknown is left out of the row instead of saying "unknown"
+    const line = (label, mine, theirs, hideUnknown) => (mine || theirs) ? h('div', { class: 'shw' }, h('b', null, label), h('span', null, mine ? t('store.hwYou', { v: mine }) : hideUnknown ? '' : t('store.hwUnknown')), h('span', { class: 'sdim' }, theirs ? t('store.hwNeed', { v: theirs }) : '')) : null;
     const status = verdict === 'ok' ? t('store.hwOk') : verdict === 'lowRam' ? t('store.hwLow') : t('store.hwNoVerdict');
     const gb = (n) => (n ? t('store.hwGb', { n }) : null);
     return section(t('store.hwTitle'), h('p', { class: 'sinfo shw-v ' + verdict }, status),
       line(t('store.hwRam'), gb(pc.ramGb), gb(need)),
-      line(t('store.hwCpu'), pc.cpu, min.cpu || rec.cpu),
-      line(t('store.hwGpu'), pc.gpu ? pc.gpu + (pc.vramGb ? ' · ' + gb(pc.vramGb) : '') : null, min.gpu || rec.gpu),
-      min.storageGb || rec.storageGb ? line(t('store.hwDisk'), null, gb(min.storageGb || rec.storageGb)) : null);
+      line(t('store.hwCpu'), pc.cpu, niceReq(min.cpu || rec.cpu, lang() === 'ru')),
+      line(t('store.hwGpu'), pc.gpu ? pc.gpu + (pc.vramGb ? ' · ' + gb(pc.vramGb) : '') : null, niceReq(min.gpu || rec.gpu, lang() === 'ru')),
+      min.storageGb || rec.storageGb ? line(t('store.hwDisk'), gb(pc.freeGb), gb(min.storageGb || rec.storageGb), true) : null);
   }
 
   // owned game: plain text only, nothing to buy or open
@@ -401,3 +402,22 @@ export function mountStorePage(root) {
     },
   };
 }
+// Steam publishes some requirement lines in capitals ("INTEL CORE I5-8400 or AMD RYZEN 3 3300X"): tidy the case, and say "или" in Russian
+const REQ_UPPER = new Set(['AMD', 'NVIDIA', 'GPU', 'CPU', 'GTX', 'RTX', 'GT', 'RX', 'HD', 'UHD', 'APU', 'FX', 'XT', 'TI', 'SLI', 'DDR', 'DX', 'GB', 'MB', 'SSE', 'AVX', 'II', 'III', 'IV', 'VR', 'LE', 'SE', 'OR', 'AND']);
+const REQ_NAMES = { GEFORCE: 'GeForce', RADEON: 'Radeon', RYZEN: 'Ryzen', THREADRIPPER: 'Threadripper' };
+export function niceReq(text, ru) {
+  if (!text) return text;
+  let s = String(text).trim();
+  const letters = s.replace(/[^A-Za-z]/g, '');
+  if (letters.length > 5 && s.replace(/[^A-Z]/g, '').length / letters.length > 0.6) {
+    s = s.replace(/[A-Za-z][A-Za-z0-9]*/g, (w) => {
+      if (/\d/.test(w)) return /^I[3579]$/.test(w) ? w.toLowerCase() : w;
+      const u = w.toUpperCase();
+      if (REQ_NAMES[u]) return REQ_NAMES[u];
+      if (REQ_UPPER.has(u)) return u === 'OR' || u === 'AND' ? u.toLowerCase() : u;
+      return u[0] + u.slice(1).toLowerCase();
+    });
+  }
+  return ru ? s.replace(/(\s)or(\s)/gi, '$1или$2') : s;
+}
+

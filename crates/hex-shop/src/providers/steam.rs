@@ -34,6 +34,9 @@ pub struct SearchHit {
     pub id: u32,
     pub name: String,
     pub price: Option<Raw>,
+    /// Small capsule from the search answer: the only art Steam has for some unreleased games.
+    #[serde(default)]
+    pub image: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +112,7 @@ pub fn parse_storesearch(bytes: &[u8]) -> Vec<SearchHit> {
                         id: u32::try_from(num(i.get("id")?)?).ok()?,
                         name: i.get("name")?.as_str()?.to_string(),
                         price: i.get("price").and_then(|p| raw_from(p, "final")),
+                        image: i.get("tiny_image").and_then(Value::as_str).filter(|u| u.starts_with("https://shared.akamai.steamstatic.com/")).map(str::to_string),
                     })
                 })
                 .collect()
@@ -156,6 +160,64 @@ pub fn parse_getitems(bytes: &[u8]) -> Vec<(u32, Meta)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Release state of an app (for games Steam shows no price for).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Release {
+    pub coming_soon: bool,
+    pub release_at: Option<i64>,
+}
+
+pub fn parse_releases(bytes: &[u8]) -> Vec<(u32, Release)> {
+    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
+    v.pointer("/response/store_items")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|i| {
+                    let id = u32::try_from(num(i.get("appid").or_else(|| i.get("id"))?)?).ok()?;
+                    let coming_soon = i.pointer("/release/is_coming_soon").and_then(Value::as_bool).unwrap_or(false);
+                    let release_at = i.pointer("/release/steam_release_date").and_then(num).filter(|&t| t > 0);
+                    Some((id, Release { coming_soon, release_at }))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Release state by appid, cached like prices (6 h); with `network` the missing / stale ones are asked in one `GetItems` call per 100 ids.
+pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashMap<u32, Release> {
+    let mut out = HashMap::new();
+    let mut need = Vec::new();
+    for &id in appids {
+        let c: Cached<Release> = ctx.cache.get(&format!("steam-rel/{id}"), TTL_PRICE, ctx.now);
+        match c.value {
+            Some(r) if !c.stale || !network => {
+                out.insert(id, r);
+            }
+            _ => need.push(id),
+        }
+    }
+    if network {
+        need.sort_unstable();
+        need.dedup();
+        for chunk in need.chunks(100) {
+            let ids = chunk.iter().map(|i| format!("{{\"appid\":{i}}}")).collect::<Vec<_>>().join(",");
+            let json = format!(
+                "{{\"ids\":[{ids}],\"context\":{{\"language\":\"english\",\"country_code\":\"{}\"}},\"data_request\":{{\"include_release\":true}}}}",
+                crate::offers::country(region)
+            );
+            let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json));
+            let Ok(b) = ctx.http.get(&url) else { continue };
+            for (id, r) in parse_releases(&b) {
+                ctx.cache.put(&format!("steam-rel/{id}"), &r, ctx.now);
+                out.insert(id, r);
+            }
+        }
+    }
+    out
 }
 
 /// Wishlist appids; empty for a private or empty profile (`{"response":{}}`).
@@ -241,7 +303,7 @@ impl PriceProvider for SteamProvider {
 /// Steam store search in the region (`type == app` only). Cached 6 h by (cc, term).
 pub fn search(ctx: &Ctx, term: &str, region: &str, network: bool) -> Cached<Vec<SearchHit>> {
     let cc = steam_cc(region);
-    let key = format!("search/{}", hash_key(&format!("{cc}|{}", term.trim().to_lowercase())));
+    let key = format!("search2/{}", hash_key(&format!("{cc}|{}", term.trim().to_lowercase())));
     let c: Cached<Vec<SearchHit>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
     if !network || (c.value.is_some() && !c.stale) {
         return c;
@@ -251,7 +313,7 @@ pub fn search(ctx: &Ctx, term: &str, region: &str, network: bool) -> Cached<Vec<
         Ok(b) if serde_json::from_slice::<Value>(&b).is_ok() => {
             let hits = parse_storesearch(&b);
             ctx.cache.put(&key, &hits, ctx.now);
-            ctx.cache.prune("search", 200);
+            ctx.cache.prune("search2", 200);
             Cached { value: Some(hits), fetched_at: ctx.now, stale: false }
         }
         _ => c,
@@ -331,6 +393,16 @@ mod tests {
 
     fn fx(name: &str) -> Vec<u8> {
         std::fs::read(format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    }
+
+    #[test]
+    fn release_state_and_search_capsule_are_parsed() {
+        let r = parse_releases(br#"{"response":{"store_items":[{"appid":5,"release":{"is_coming_soon":true,"steam_release_date":1900000000}},{"appid":6,"release":{"steam_release_date":1}}]}}"#);
+        assert_eq!(r[0], (5, Release { coming_soon: true, release_at: Some(1900000000) }));
+        assert_eq!(r[1], (6, Release { coming_soon: false, release_at: Some(1) }));
+        let h = parse_storesearch(br#"{"items":[{"type":"app","id":9,"name":"X","tiny_image":"https://shared.akamai.steamstatic.com/a.jpg"},{"type":"app","id":10,"name":"Y","tiny_image":"https://evil.example/a.jpg"}]}"#);
+        assert_eq!(h[0].image.as_deref(), Some("https://shared.akamai.steamstatic.com/a.jpg"));
+        assert!(h[1].image.is_none());
     }
 
     #[test]

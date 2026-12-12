@@ -125,12 +125,15 @@ impl ShopService {
             (w.recent.clone(), w.clone())
         };
         self.with_ctx(false, |ctx| {
-            list.iter()
+            let mut items: Vec<StoreItem> = list
+                .iter()
                 .map(|r| match crate::service::steam_app_id(&r.key) {
                     Some(id) => self.steam_item_nolock(ctx, id, &r.title, None, owned, wl.contains(&r.key)),
                     None => StoreItem { key: r.key.clone(), title: r.title.clone(), ownership: owned.check(&r.key, &r.title), ..empty_item(ctx) },
                 })
-                .collect()
+                .collect();
+            self.fill_unpriced(ctx, &mut items, false);
+            items
         })
     }
 

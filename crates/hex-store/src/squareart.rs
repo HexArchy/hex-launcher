@@ -24,6 +24,8 @@ use std::time::Duration;
 
 pub const SIZE: u32 = 720;
 pub const COMPOSED: &str = "art-sq-c1.jpg";
+/// Composed square of a base-cover game (see `overrides`): store page background + logo without the update subtitle.
+pub const COMPOSED_BASE: &str = "art-sq-c2.jpg";
 pub const XBOX: &str = "art-sq-xbox.jpg";
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 const MAX_BYTES: u64 = 12 * 1024 * 1024;
@@ -405,15 +407,17 @@ pub(crate) fn decode(p: &Path) -> Option<DynamicImage> {
 }
 
 /// File name of the composed 2:3 library cover of a game on the `overrides` base-cover list.
-pub const BASE_COVER: &str = "art-cover-c1.jpg";
+pub const BASE_COVER: &str = "art-cover-c2.jpg";
 
 /// Composes (once) a portrait library cover from hero + logo in `dir`; returns its path, or None when there is no hero or logo.
-pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>) -> Option<PathBuf> {
+/// `logo_keep` < 1 keeps only that top share of the trimmed logo (drops an update subtitle).
+pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>, logo_keep: f32) -> Option<PathBuf> {
     let dest = dir.join(BASE_COVER);
     if dest.is_file() {
         return Some(dest);
     }
     let (hi, li) = (decode(hero?)?, decode(logo?)?);
+    let li = crop_logo(li, logo_keep)?;
     let img = compose_rect(&hi, &li, 800, 1200)?;
     save_jpeg(&img, &dest).ok()?;
     Some(dest)
@@ -454,6 +458,24 @@ struct Job {
     logo: Option<PathBuf>,
     /// On the override list: composed square only, never Xbox art.
     composed_only: bool,
+    /// Base-cover game: compose from the base background, keeping this top share of the logo.
+    base_keep: Option<f32>,
+}
+
+impl Job {
+    fn composed_name(&self) -> &'static str {
+        if self.base_keep.is_some() { COMPOSED_BASE } else { COMPOSED }
+    }
+}
+
+/// Keeps the top share `keep` of the trimmed logo (1.0: the logo as it is).
+fn crop_logo(li: DynamicImage, keep: f32) -> Option<DynamicImage> {
+    if keep >= 1.0 {
+        return Some(li);
+    }
+    let t = trim_logo(&li.to_rgba8())?;
+    let h = ((t.height() as f32 * keep.max(0.1)).round() as u32).clamp(1, t.height());
+    Some(DynamicImage::ImageRgba8(image::imageops::crop_imm(&t, 0, 0, t.width(), h).to_image()))
 }
 
 /// Original key art (not an upscaled copy, not a screenshot) of a game, best first.
@@ -484,7 +506,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
         }
         let steam_dir = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0).map(|n| art_dir(&covers, n));
         let g = st.game(&id);
-        let j = by.entry(key.clone()).or_insert_with(|| Job { key, title, ids: Vec::new(), installed: false, dir: covers.join(dir_name(&id)), hero: None, logo: None, composed_only: false });
+        let j = by.entry(key.clone()).or_insert_with(|| Job { key, title, ids: Vec::new(), installed: false, dir: covers.join(dir_name(&id)), hero: None, logo: None, composed_only: false, base_keep: None });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
                 j.dir = d;
@@ -503,20 +525,29 @@ fn plan(store: &SharedStore) -> Vec<Job> {
     }
     let mut v: Vec<Job> = by.into_values().collect();
     for j in &mut v {
-        j.composed_only = crate::overrides::composed_square_only(crate::overrides::appid_of(&j.ids), &j.title);
+        let appid = crate::overrides::appid_of(&j.ids);
+        j.composed_only = crate::overrides::composed_square_only(appid, &j.title);
+        if let Some(a) = appid.filter(|a| crate::overrides::base_cover(*a, &j.title)) {
+            let bg = j.dir.join("art-base-bg.jpg");
+            if bg.is_file() {
+                j.hero = Some(bg);
+                j.base_keep = Some(crate::overrides::logo_keep(a, &j.title));
+                j.composed_only = true;
+            }
+        }
     }
     v.sort_by(|a, b| b.installed.cmp(&a.installed).then(a.key.cmp(&b.key)));
     v
 }
 
-fn best_on_disk(dir: &Path, composed_only: bool) -> Option<PathBuf> {
-    let names: &[&str] = if composed_only { &[COMPOSED] } else { &[XBOX, COMPOSED] };
+fn best_on_disk(dir: &Path, composed_only: bool, composed: &str) -> Option<PathBuf> {
+    let names: &[&str] = if composed_only { &[composed] } else { &[XBOX, composed] };
     names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
 /// Point every copy's `ArtSet.square` at the best file on disk. Returns whether anything changed.
 fn apply(store: &SharedStore, job: &Job) -> bool {
-    let Some(best) = best_on_disk(&job.dir, job.composed_only) else { return false };
+    let Some(best) = best_on_disk(&job.dir, job.composed_only, job.composed_name()) else { return false };
     let Ok(mut st) = store.lock() else { return false };
     let mut changed = false;
     for id in &job.ids {
@@ -545,11 +576,11 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     // phase A: composed squares, local and fast
     let mut dirty = 0;
     for j in &jobs {
-        if !j.dir.join(COMPOSED).is_file() && (j.composed_only || !j.dir.join(XBOX).is_file()) {
+        if !j.dir.join(j.composed_name()).is_file() && (j.composed_only || !j.dir.join(XBOX).is_file()) {
             if let (Some(h), Some(l)) = (&j.hero, &j.logo) {
-                if let (Some(hi), Some(li)) = (decode(h), decode(l)) {
+                if let (Some(hi), Some(li)) = (decode(h), decode(l).and_then(|li| crop_logo(li, j.base_keep.unwrap_or(1.0)))) {
                     if let Some(img) = compose_square(&hi, &li, SIZE) {
-                        if save_jpeg(&img, &j.dir.join(COMPOSED)).is_ok() {
+                        if save_jpeg(&img, &j.dir.join(j.composed_name())).is_ok() {
                             rep.composed += 1;
                         }
                     }

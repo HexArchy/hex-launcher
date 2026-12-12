@@ -97,7 +97,8 @@ export function mountStore(root) {
     const card = h('button', { class: 'sfcard' + (g.state === 'now' ? '' : ' soon'), type: 'button', tabindex: '-1', 'aria-label': freeTitle(g) },
       face, h('span', { class: 'sftx' }, h('span', { class: 'sname' }, freeTitle(g)),
         h('span', { class: 'sfwhen' }, owned ? t('store.owned') : when.filter(Boolean).join(' · '))));
-    const item = { key: g.key, title: freeTitle(g), image: g.image, hero: g.image };
+    // a mystery game is only a promo picture (big shop logo): it never becomes the page background
+    const item = { key: g.key, title: freeTitle(g), image: g.mystery ? null : g.image, hero: g.mystery ? null : g.image };
     const row = [{ el: card, item, activate: () => g.url && openStorePage(g.key, freeTitle(g)),
       menu: () => (g.url ? [{ label: t('store.menu.epic'), run: () => openExternal(g.url) }] : null) }];
     const wrap = h('div', { class: 'sfrow' }, card);

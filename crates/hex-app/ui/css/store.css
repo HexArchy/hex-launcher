@@ -293,3 +293,6 @@ html.reduce-motion .scard.skel * { animation: none; }
 .sphead { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(66 * var(--u)); height: calc(114 * var(--u)); display: flex; align-items: center; z-index: 4; opacity: 0; pointer-events: none;
   font-size: calc(48 * var(--u)); font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); transition: opacity 360ms ease; }
 .storepage.det .sphead { opacity: 1; }
+
+/* store screens: an extra veil over the background art so captions under the tiles stay readable on any picture */
+[data-screen="store"] .bg-layer::after { content: ""; position: absolute; inset: 0; background: rgba(8, 11, 16, .38); pointer-events: none; }

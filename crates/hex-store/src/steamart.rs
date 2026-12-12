@@ -247,6 +247,23 @@ fn local_files(steam_root: Option<&Path>, appid: u32) -> BTreeMap<String, PathBu
     out
 }
 
+/// Store page background (`page_bg_raw`, base game scene) for a base-cover game; fetched once into `art-base-bg.jpg`.
+fn base_background(cx: &Ctx, appid: u32, dir: &Path) -> Option<PathBuf> {
+    let dest = dir.join("art-base-bg.jpg");
+    if dest.is_file() {
+        return Some(dest);
+    }
+    let bytes = fetch_any_host(cx.fetcher, appid, "page_bg_raw.jpg").ok()?;
+    std::thread::sleep(cx.delay);
+    let (w, ext) = sniff(&bytes)?;
+    if w < 800 || ext != "jpg" {
+        return None;
+    }
+    std::fs::create_dir_all(dir).ok()?;
+    write_atomic(&dest, &bytes).ok()?;
+    Some(dest)
+}
+
 fn fetch_any_host(f: &dyn Fetcher, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
     let mut last = FetchError::NotFound;
     for h in HOSTS {
@@ -542,8 +559,11 @@ pub fn run_pass_progress(
                         stop.store(true, Ordering::Relaxed);
                     }
                 }
-                if crate::overrides::base_cover(*appid, title_of_first.as_deref().unwrap_or("")) {
-                    if let Some(c) = crate::squareart::compose_base_cover(&dir, art.hero.as_deref(), art.logo.as_deref()) {
+                let title_for_override = title_of_first.as_deref().unwrap_or("");
+                if crate::overrides::base_cover(*appid, title_for_override) {
+                    let keep = crate::overrides::logo_keep(*appid, title_for_override);
+                    let bg = base_background(&cx, *appid, &dir);
+                    if let Some(c) = bg.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep)) {
                         art.cover = Some(c);
                     }
                 }

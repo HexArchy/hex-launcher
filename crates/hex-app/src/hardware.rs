@@ -107,6 +107,31 @@ fn read_pc() -> PcSpec {
     PcSpec::default()
 }
 
+/// Free space (whole GB, rounded down) on the drive of `path`, `None` when it cannot be read.
+#[cfg(windows)]
+fn free_gb_at(path: &std::path::Path) -> Option<u32> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut free: u64 = 0;
+    // SAFETY: `wide` is NUL-terminated and outlives the call; the other two out pointers may be null.
+    let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (ok != 0).then(|| (free / GIB) as u32).filter(|g| *g > 0)
+}
+
+#[cfg(not(windows))]
+fn free_gb_at(_: &std::path::Path) -> Option<u32> {
+    None
+}
+
+/// Free space where games go: the Steam folder's drive, else the system drive.
+fn install_drive_free_gb(app: &AppHandle) -> Option<u32> {
+    use tauri::Manager;
+    let steam = hex_store::steamart::steam_root_from(&app.state::<crate::state::AppState>().sources);
+    steam
+        .and_then(|p| free_gb_at(&p))
+        .or_else(|| std::env::var_os("SystemDrive").and_then(|d| free_gb_at(&std::path::PathBuf::from(format!("{}\\", d.to_string_lossy())))))
+}
+
 pub fn pc_spec() -> PcSpec {
     static PC: std::sync::OnceLock<PcSpec> = std::sync::OnceLock::new();
     PC.get_or_init(read_pc).clone()
@@ -123,7 +148,8 @@ fn check_blocking(app: &AppHandle, key: &str) -> Option<HardwareCheck> {
     if is_empty(&min) && is_empty(&rec) {
         return None;
     }
-    let pc = pc_spec();
+    let mut pc = pc_spec();
+    pc.free_gb = install_drive_free_gb(app);
     let verdict = verdict(&pc, if is_empty(&min) || (min.ram_gb.is_none() && rec.ram_gb.is_some()) { &rec } else { &min });
     Some(HardwareCheck { pc, min, rec, verdict })
 }

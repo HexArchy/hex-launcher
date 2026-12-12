@@ -85,6 +85,11 @@ pub struct StoreItem {
     pub free: bool,
     pub ownership: Ownership,
     pub in_wishlist: bool,
+    /// Not released yet (known only for items looked up for it: search hits and recent pages without a price).
+    #[serde(default)]
+    pub coming_soon: bool,
+    #[serde(default)]
+    pub release_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -252,6 +257,9 @@ pub struct PcSpec {
     pub cpu: Option<String>,
     pub gpu: Option<String>,
     pub vram_gb: Option<u32>,
+    /// Free space on the drive games install to (Steam library drive, else the system drive).
+    #[serde(default)]
+    pub free_gb: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
