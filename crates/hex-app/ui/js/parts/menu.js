@@ -1,16 +1,20 @@
 // Popup menu (glass list, white focused item). Keyboard: up/down/accept/back via command().
 import { h } from '../dom.js';
+import { unitPx } from '../scale.js';
 import { state } from '../state.js';
 import { sourceApp } from '../util.js';
+import { openManage } from '../views/manage.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, openFolder, setHidden, openLauncher, install } from '../actions.js';
+import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection } from '../actions.js';
+import { STATUSES } from '../state.js';
+import { reveal } from '../nav.js';
 
-let items = [], idx = 0, open = false, onClose = null;
+let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
 
-export function openMenu(anchor, list, { at, onclose } = {}) {
+export function openMenu(anchor, list, { at, onclose, title } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -18,24 +22,59 @@ export function openMenu(anchor, list, { at, onclose } = {}) {
   onClose = onclose || null;
   const el = root();
   el.textContent = '';
-  const box = h('div', { class: 'menu-list', role: 'menu' });
-  list.forEach((it, i) => box.append(h('button', {
-    class: 'menu-item' + (i === 0 ? ' on' : ''), type: 'button', role: 'menuitem',
-    onpointerenter: () => focus(i), onclick: () => { activate(i); },
-  }, it.label)));
+  const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' }, title) : null);
+  // check marks (check: true / false) live in their own column, so every label starts at the same x
+  const hasCheck = list.some((it) => it.check !== undefined);
+  list.forEach((it, i) => {
+    if (it.sep && i > 0) box.append(h('div', { class: 'menu-sep', role: 'separator' }));
+    box.append(h('button', {
+      class: 'menu-item' + (i === 0 ? ' on' : ''), type: 'button', role: it.check === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': it.check === undefined ? null : String(!!it.check),
+      onpointerenter: () => focus(i), onclick: () => { activate(i); },
+    }, hasCheck ? h('i', { class: 'menu-chk', 'aria-hidden': 'true' }, it.check ? '✓' : '') : null, h('span', { class: 'menu-lbl' }, it.label)));
+  });
   el.append(box);
   el.hidden = false;
   // position next to the anchor (or at a pointer position), clamped into the window
-  const bw = box.offsetWidth, bh = box.offsetHeight, W = innerWidth, H = innerHeight, m = 12;
+  // the bottom strip belongs to the hint bar: the menu ends at least 48u above it (a taller menu scrolls)
+  const W = innerWidth, m = 12;
+  let H = innerHeight - Math.round(150 * unitPx());
+  const info = state.screen === "page" && !state.overlay ? document.querySelector(".page") : null;
+  const sec = info ? info.querySelector(".psec") : null;
+  if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
+  const gart0 = info ? info.querySelector('.gart') : null;
+  let cap = H - 2 * m;
+  // a menu opened at a pointer left of the logo block's right edge starts below it, so it must fit under it
+  if (at && gart0 && at.x < gart0.getBoundingClientRect().right + m) cap = Math.min(cap, H - gart0.getBoundingClientRect().bottom - 2 * m);
+  box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), cap)) + 'px';
+  const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
-  if (at) { x = at.x; y = at.y; } else {
+  if (at) {
+    x = at.x; y = at.y;
+    // on the game page a menu never covers the logo / title block: it starts below it
+    const gart = info ? info.querySelector('.gart') : null;
+    if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
+  } else {
     const r = anchor.getBoundingClientRect();
     x = r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
+    // the "..." button sits under the big title: the menu opens to its right so it never covers the title
+    // (y never rises above the title block's bottom edge; if it does not fit there, below / above the button, whichever clears the title)
+    const art = anchor.classList.contains('more') && anchor.closest('.gblock') ? anchor.closest('.gblock').querySelector('.gart') : null;
+    if (anchor.classList.contains('more') && r.right + 18 + bw <= W - m) {
+      const floor = art ? art.getBoundingClientRect().bottom + m : m;
+      const ry = Math.max(r.bottom - bh, floor);
+      if (ry + bh <= H - m) { x = r.right + 18; y = ry; }
+      else if (r.bottom + 14 + bh <= H - m) { x = r.left; y = r.bottom + 14; }
+      else if (r.top - bh - 14 >= floor) { x = r.left; y = r.top - bh - 14; }
+      else { x = r.right + 18; y = ry; }
+    }
   }
-  x = Math.max(m, Math.min(W - bw - m, x));
+  // a menu hanging off a control stays inside the content edge (220u from the right), not on the screen border
+  const edge = at ? W - m : W - Math.round(220 * unitPx());
+  x = Math.max(m, Math.min(edge - bw, x));
   y = Math.max(m, Math.min(H - bh - m, y));
   box.style.transform = `translate(${x}px, ${y}px)`;
+  lastAt = { x, y };
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 
@@ -50,7 +89,7 @@ export function closeMenu() {
 
 function focus(i) {
   idx = i;
-  [...root().querySelectorAll('.menu-item')].forEach((b, j) => b.classList.toggle('on', j === i));
+  [...root().querySelectorAll('.menu-item')].forEach((b, j) => { b.classList.toggle('on', j === i); if (j === i) reveal(b); });
 }
 function activate(i = idx) {
   const it = items[i];
@@ -66,15 +105,54 @@ export function menuCommand(cmd) {
   return true;
 }
 
-/** Items for one game. */
+/** A second menu where the first one was (the first closes when an item runs). */
+export function openSub(list, title) {
+  let at = lastAt;
+  const more = state.screen === 'page' ? document.querySelector('.page .more') : null;
+  if (!at && more) { const r = more.getBoundingClientRect(); at = { x: r.right + 18, y: r.bottom }; }
+  openMenu(null, list, { at: at || { x: 200, y: 200 }, title });
+}
+
+
+function statusItems(g) {
+  return [...STATUSES.map((s) => ({ label: t('st.' + s), check: g.status === s, run: () => setStatus(g.id, g.status === s ? null : s) })),
+    ...(g.status ? [{ label: t('st.none'), check: false, run: () => setStatus(g.id, null) }] : [])];
+}
+
+function collectionItems(g) {
+  const mine = g.collections || [];
+  return [...state.collections.map((c) => ({ label: c, check: mine.includes(c), run: () => toggleCollection(g.id, c, !mine.includes(c)) })),
+    { label: t('coll.new'), run: () => newCollection(g.id) },
+    ...(state.collections.length ? [{ label: t('coll.delete'), run: () => openSub(state.collections.map((c) => ({ label: c, run: () => confirmRemove(c) })), t('coll.deleteTitle')) }] : [])];
+}
+
+function confirmRemove(name) {
+  openMenu(null, [{ label: t('coll.deleteDo'), run: () => removeCollection(name) }, { label: t('ask.cancel'), run: () => {} }],
+    { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
+}
+
+/** Status first, then the collections: one list, one picker. */
+function statusAndCollections(g) {
+  const st = statusItems(g), co = collectionItems(g);
+  if (co.length) co[0] = { ...co[0], sep: true };
+  return [...st, ...co];
+}
+
+/**
+ * The short "…" menu of one game: a few everyday rows. Launch options, file checks, uninstall, the per-game screen setting and the
+ * Steam account live on the calm "Управление игрой" screen (views/manage.js), which the last row opens.
+ */
 export function gameMenuItems(g, { page, onPage } = {}) {
+  if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // an addon's own tile: nothing else applies to it
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
+  if (state.running[g.id]) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
+  list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
-  list.push({ label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+  list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
   return list;
 }
 

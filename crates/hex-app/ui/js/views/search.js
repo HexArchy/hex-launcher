@@ -1,36 +1,157 @@
-// Search: full-screen dimmed overlay, big input line, results as square tiles.
+// Search: full-screen dimmed overlay, big input line, results as square tiles in two sections:
+// "В библиотеке" (games you have) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
 import { h, ico } from '../dom.js';
-import { state, set, subscribe, searchGames, gameById } from '../state.js';
+import { api } from '../ipc.js';
+import { state, set, subscribe, searchGames, gameById, recentlyPlayed } from '../state.js';
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
-import { renderGrid, setFocusCell, COLS } from './grid.js';
+import { debounce } from '../util.js';
+import { renderGrid, setFocusCell, COLS, STORE_COLS } from './grid.js';
+import { createStoreCard } from '../parts/storecard.js';
+import { openStorePage } from '../shop.js';
+import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
+import { unitPx } from '../scale.js';
+import { reveal } from '../nav.js';
 
 export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
   const bar = h('div', { class: 's-bar' }, ico('search'), input);
+  const hint = h('p', { class: 's-hint' }, t('search.hint'));
+  const libHead = h('h2', { class: 's-head', hidden: true }, t('search.inLibrary'));
   const grid = h('div', { class: 'lib-grid' });
+  const storeHead = h('h2', { class: 's-head', hidden: true }, t('search.inStore'));
+  const sgrid = h('div', { class: 'sgrid s-sgrid' });
+  const storeNote = h('div', { class: 's-note', hidden: true });
   const note = h('div', { class: 'lib-empty' });
-  const scroll = h('div', { class: 'lib-scroll s-scroll' }, grid, note);
+  const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, libHead, grid, storeHead, sgrid, storeNote, note);
   root.append(bar, scroll);
+  // The native caret sits flush against the last letter; this one is drawn a small gap further (measured on a hidden copy of the text).
+  const caret = h('i', { class: 's-caret', 'aria-hidden': 'true' });
+  const ruler = h('span', { class: 's-ruler', 'aria-hidden': 'true' });
+  bar.append(caret, ruler);
+  function placeCaret() {
+    const on = document.activeElement === input || (isOskOpen() && oskTarget() === input);
+    caret.hidden = !on || (input.selectionStart !== input.selectionEnd && document.activeElement === input);
+    if (caret.hidden) return;
+    ruler.textContent = input.value.slice(0, input.selectionStart == null ? input.value.length : input.selectionStart);
+    const gap = ruler.textContent && (input.selectionStart == null || input.selectionStart === input.value.length) ? 16 * unitPx() : 0;
+    caret.style.left = Math.max(0, input.offsetLeft + ruler.offsetWidth - input.scrollLeft + gap) + 'px';
+  }
+  ['input', 'keyup', 'click', 'focus', 'blur', 'scroll'].forEach((ev) => input.addEventListener(ev, () => requestAnimationFrame(placeCaret)));
+  document.addEventListener('selectionchange', () => { if (state.overlay === 'search') placeCaret(); });
+  new MutationObserver(() => requestAnimationFrame(placeCaret)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-  let list = [], fi = -1;   // fi = -1: input has the focus
 
-  function paint(scrollIt) { setFocusCell(grid, fi >= 0 && list[fi] ? list[fi].id : null, scrollIt); }
+  let libList = [], shopList = [];
+  let shopState = 'idle';          // idle | loading | done | hidden (no answer: the section stays out of the way)
+  let fi = -1;                     // index into libList ++ shopList; -1: the input has the focus
+  let ticket = 0;
+
+  let noneBtn = null;              // the one action of an empty result: open the store catalogue
+  const flat = () => (noneBtn ? [{ kind: 'act' }] : [...libList.map((g) => ({ kind: 'lib', id: g.id })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))]);
+  const sectionOf = (i) => (i < libList.length ? 0 : 1);
+  const bounds = (s) => (s === 0 ? [0, libList.length] : [libList.length, libList.length + shopList.length]);
+  const colsOf = (s) => (s === 0 ? COLS : STORE_COLS);
+
+  function paint(scrollIt) {
+    const cur = fi >= 0 ? flat()[fi] : null;
+    setFocusCell(grid, cur && cur.kind === 'lib' ? cur.id : null, !!scrollIt && !!cur && cur.kind === 'lib');
+    let target = null;
+    if (noneBtn) noneBtn.classList.toggle('is-focus', !!cur && cur.kind === 'act');
+    for (const c of sgrid.children) { const on = !!cur && cur.kind === 'store' && c.dataset.key === cur.id; c.classList.toggle('focus', on); if (on) target = c; }
+    if (target && scrollIt) reveal(target);
+  }
+
+  function renderLib() {
+    renderGrid(grid, libList);
+    libHead.hidden = !libList.length;
+    grid.hidden = !libList.length;
+  }
+  function renderShop() {
+    sgrid.replaceChildren(...shopList.map((s) => createStoreCard(s)));
+    const term = input.value.trim();
+    const show = term.length >= 2 && (shopState === 'loading' || shopState === 'done');
+    storeHead.hidden = !show;
+    sgrid.hidden = !shopList.length;
+    storeNote.hidden = !(show && !shopList.length);
+    storeNote.textContent = shopState === 'loading' ? t('search.storeLoading') : t('search.storeNone');
+    // nothing anywhere: one plain line
+    const term2 = input.value.trim();
+    const none = !!term2 && !libList.length && !shopList.length && shopState !== 'loading';
+    noneBtn = none ? h('button', { class: 'play ringable s-none-btn', type: 'button', tabindex: '-1', onclick: openCatalog }, t('search.openCatalog')) : null;
+    if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
+    note.replaceChildren(...(none ? [h('b', null, t('search.none')), h('span', null, t('search.noneHint')), noneBtn] : []));   // same look as the other empty states, plus the one way on
+    if (none) storeNote.hidden = true, storeHead.hidden = true;
+  }
+
   function run() {
     const q = input.value;
-    list = searchGames(q);
-    renderGrid(grid, list);
-    note.textContent = !q.trim() ? '' : list.length ? '' : t('search.none');
+    const empty = !q.trim();
+    libList = empty ? recentlyPlayed(8) : searchGames(q);   // nothing typed yet: the games you played last
+    hint.hidden = !empty;
+    libHead.textContent = t(empty ? 'search.recent' : 'search.inLibrary');
+    shopList = [];
+    renderLib();
+    const term = q.trim();
+    ticket++;
+    if (term.length >= 2) { shopState = 'loading'; askStore(term, ticket); } else shopState = 'idle';
+    renderShop();
     fi = -1; paint(false);
   }
+
+  const askStore = debounce(async (term, my) => {
+    if (my !== ticket) return;
+    let items = null;
+    try { items = await api.shopSearch(term); } catch { items = null; }
+    if (my !== ticket || state.overlay !== 'search') return;
+    if (!Array.isArray(items)) { shopState = 'hidden'; renderShop(); return; }
+    // an owned game appears in the library section (matched by store id / title in the backend), never as something to buy
+    const have = new Set(libList.map((g) => g.id));
+    for (const s of items) {
+      const gid = s.ownership && s.ownership.owned && s.ownership.gameId;
+      const g = gid && gameById(gid);
+      if (g && !have.has(g.id)) { libList = [...libList, g]; have.add(g.id); }
+    }
+    const keep = fi >= 0 ? flat()[fi] : null;
+    // owned and found in the library: shown there; owned but not matched: stays in the store section with its "In library" mark
+    shopList = items.filter((s) => !(s.ownership && s.ownership.owned && s.ownership.gameId && gameById(s.ownership.gameId)));
+    shopState = 'done';
+    renderLib(); renderShop();
+    if (keep) fi = flat().findIndex((x) => x.kind === keep.kind && x.id === keep.id);
+    paint(false);
+  }, 300);
+
+  function openCatalog() { set({ overlay: null, storeTab: 'catalog', screen: 'store' }); }
   function focusResult(i) {
-    if (!list.length) return;
-    fi = Math.max(0, Math.min(list.length - 1, i));
+    const n = flat().length;
+    if (!n) return;
+    fi = Math.max(0, Math.min(n - 1, i));
     input.blur();
     paint(true);
   }
   function focusInput() { fi = -1; paint(false); input.focus(); }
-  function openGame(id) { set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
+  const showKeys = (press) => openOsk(input, { press: press === true, ondone: () => { if (flat().length) focusResult(0); } });
+  function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
+  function openItem(x) { if (x.kind === 'act') openCatalog(); else if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title); }
+
+  function vertical(dir) {
+    const n = flat().length;
+    if (!n) return;
+    if (fi < 0) { focusResult(0); return; }
+    if (noneBtn) { if (dir < 0) focusInput(); return; }
+    const s = sectionOf(fi), [lo, hi] = bounds(s), cols = colsOf(s), col = (fi - lo) % cols;
+    if (dir > 0) {
+      if (fi + cols < hi) return focusResult(fi + cols);
+      if (s === 0 && shopList.length) return focusResult(libList.length + Math.min(col, shopList.length - 1));
+      return;
+    }
+    if (fi - cols >= lo) return focusResult(fi - cols);
+    if (s === 1 && libList.length) {
+      const last = Math.floor((libList.length - 1) / COLS) * COLS;
+      return focusResult(Math.min(libList.length - 1, last + col));
+    }
+    focusInput();
+  }
 
   input.addEventListener('input', run);
   input.addEventListener('keydown', (e) => {
@@ -38,29 +159,39 @@ export function mountSearch(root) {
     else if (e.key === 'Escape') { e.preventDefault(); set({ overlay: null }); }
     e.stopPropagation();
   });
-  grid.addEventListener('pointerover', (e) => { const c = e.target.closest('.lcell'); if (c) { fi = list.findIndex((g) => g.id === c.dataset.id); paint(false); } });
+  grid.addEventListener('pointerover', (e) => { const c = e.target.closest('.lcell'); if (c) { fi = libList.findIndex((g) => g.id === c.dataset.id); paint(false); } });
   grid.addEventListener('click', (e) => { const c = e.target.closest('.lcell'); if (c) openGame(c.dataset.id); });
   grid.addEventListener('dblclick', (e) => { const c = e.target.closest('.lcell'); if (c) { set({ overlay: null }); play(c.dataset.id); } });
+  sgrid.addEventListener('pointerover', (e) => { const c = e.target.closest('.scard'); if (c) { const i = shopList.findIndex((s) => s.key === c.dataset.key); if (i >= 0) { fi = libList.length + i; paint(false); } } });
+  sgrid.addEventListener('click', (e) => { const c = e.target.closest('.scard'); if (c) { const s = shopList.find((x) => x.key === c.dataset.key); s && openStorePage(s.key, s.title); } });
 
   subscribe((keys) => {
     if (!keys.has('overlay')) return;
     const on = state.overlay === 'search';
     root.hidden = !on;
-    if (on) { requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); }
-    else { root.classList.remove('shown'); input.value = ''; input.blur(); list = []; renderGrid(grid, []); }
+    if (on) { requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
+    else {
+      ticket++; closeOsk();
+      root.classList.remove('shown'); input.value = ''; input.blur(); libList = []; shopList = []; shopState = 'idle';
+      renderGrid(grid, []); libHead.hidden = true; hint.hidden = false; renderShop();
+    }
   });
 
   return {
     /** Open with an initial character (typing anywhere). */
     open(text = '') { set({ overlay: 'search' }); if (text) { input.value = text; run(); } },
     command(cmd) {
-      if (document.activeElement === input && cmd !== 'back') return false;
+      if (document.activeElement === input && cmd !== 'back') {
+        if (cmd === 'accept' && state.input === 'pad') { showKeys(true); return true; }
+        if (cmd === 'accept' || cmd === 'down') { focusResult(0); return true; }
+        return false;
+      }
       switch (cmd) {
         case 'left': focusResult(fi - 1); return true;
         case 'right': focusResult(fi + 1); return true;
-        case 'down': focusResult(fi + COLS); return true;
-        case 'up': if (fi >= COLS) focusResult(fi - COLS); else focusInput(); return true;
-        case 'accept': if (list[fi]) openGame(list[fi].id); return true;
+        case 'down': vertical(1); return true;
+        case 'up': vertical(-1); return true;
+        case 'accept': { const x = flat()[fi]; if (x) openItem(x); return true; }
         case 'back': set({ overlay: null }); return true;
         default: return true;
       }

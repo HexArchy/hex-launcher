@@ -1,0 +1,18 @@
+[package]
+name = "hex-shop"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+hex-core.workspace = true
+hex-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# Blocking HTTP over the Windows TLS stack (same as hex-store).
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
+native-tls = "0.2"
+
+[lints]
+workspace = true

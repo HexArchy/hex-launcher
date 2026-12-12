@@ -10,7 +10,7 @@ use hex_core::{ScannedGame, Source};
 
 /// Page where the token is observed after sign-in.
 pub const TOKEN_PAGE: &str = "https://www.ea.com/sales/deals";
-const GATEWAY: &str = "https://service-aggregation-layer.juno.ea.com/graphql";
+pub(crate) const GATEWAY: &str = "https://service-aggregation-layer.juno.ea.com/graphql";
 const OWNED_QUERY: &str = "getPreloadedOwnedGames";
 const OWNED_HASH: &str = "779f1cd1355699752e20c0b3877847f4e3010ef5de131c248e98f8eff84f0718";
 /// What the UI shows when the shape or hash is wrong.
@@ -40,22 +40,32 @@ pub fn parse_owned(json: &str) -> Result<(Vec<(String, String)>, Option<String>)
     if v.get("errors").and_then(|e| e.as_array()).is_some_and(|e| !e.is_empty()) && v.pointer("/data/me/ownedGameProducts").is_none() {
         let msg = v.pointer("/errors/0/message").and_then(|m| m.as_str()).unwrap_or("");
         let msg: String = msg.chars().take(300).collect();
-        return Err(if msg.contains("PersistedQueryNotFound") { AccError::Parse(format!("{CHANGED_MESSAGE}: {msg}")) } else { AccError::Parse(format!("{CHANGED_MESSAGE}: graphql error: {msg}")) });
+        return Err(if msg.contains("PersistedQueryNotFound") {
+            AccError::Parse(format!("{CHANGED_MESSAGE}: {msg}"))
+        } else {
+            AccError::Parse(format!("{CHANGED_MESSAGE}: graphql error: {msg}"))
+        });
     }
-    let owned = v.pointer("/data/me/ownedGameProducts").ok_or_else(|| AccError::Parse(format!("{CHANGED_MESSAGE}: unexpected answer: {}", json.chars().take(300).collect::<String>())))?;
+    let owned = v
+        .pointer("/data/me/ownedGameProducts")
+        .ok_or_else(|| AccError::Parse(format!("{CHANGED_MESSAGE}: unexpected answer: {}", json.chars().take(300).collect::<String>())))?;
     let items = owned.get("items").and_then(|i| i.as_array()).ok_or_else(changed)?;
     let out = items
         .iter()
         .filter_map(|it| {
             let p = it.get("product");
             let name = p.and_then(|p| p.get("name")).and_then(|n| n.as_str())?.trim().to_string();
-            let offer = it.get("originOfferId").and_then(|o| o.as_str()).filter(|o| !o.is_empty()).map(str::to_string).or_else(|| {
-                p.and_then(|p| p.get("id")).and_then(|i| i.as_str()).map(|i| format!("content-{i}"))
-            })?;
+            let offer = it
+                .get("originOfferId")
+                .and_then(|o| o.as_str())
+                .filter(|o| !o.is_empty())
+                .map(str::to_string)
+                .or_else(|| p.and_then(|p| p.get("id")).and_then(|i| i.as_str()).map(|i| format!("content-{i}")))?;
             (!name.is_empty()).then_some((offer, name))
         })
         .collect();
-    let next = owned.get("next").and_then(|n| n.as_str().map(str::to_string).or_else(|| n.as_u64().map(|x| x.to_string()))).filter(|n| !n.is_empty() && n != "0");
+    let next =
+        owned.get("next").and_then(|n| n.as_str().map(str::to_string).or_else(|| n.as_u64().map(|x| x.to_string()))).filter(|n| !n.is_empty() && n != "0");
     Ok((out, next))
 }
 
@@ -88,7 +98,8 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Owned> {
     }
     games.sort();
     games.dedup_by(|a, b| a.0 == b.0);
-    let games: Vec<ScannedGame> = games.into_iter().filter(|(_, t)| !hex_sources::is_non_game_name(t)).map(|(id, t)| ScannedGame::new(Source::Ea, id, t, false)).collect();
+    let games: Vec<ScannedGame> =
+        games.into_iter().filter(|(_, t)| !hex_sources::is_non_game_name(t)).map(|(id, t)| ScannedGame::new(Source::Ea, id, t, false)).collect();
     Ok(Owned { complete: complete && !games.is_empty(), games })
 }
 
@@ -114,7 +125,12 @@ mod tests {
 
     #[test]
     fn site_changes_give_the_beta_message() {
-        for body in [r#"{"errors":[{"message":"PersistedQueryNotFound"}]}"#, r#"{"data":{"me":{}}}"#, "<html>", r#"{"data":{"me":{"ownedGameProducts":{"items":"x"}}}}"#] {
+        for body in [
+            r#"{"errors":[{"message":"PersistedQueryNotFound"}]}"#,
+            r#"{"data":{"me":{}}}"#,
+            "<html>",
+            r#"{"data":{"me":{"ownedGameProducts":{"items":"x"}}}}"#,
+        ] {
             match parse_owned(body) {
                 Err(AccError::Parse(m)) => assert!(m.starts_with(CHANGED_MESSAGE), "{body}"),
                 other => panic!("{body}: {other:?}"),

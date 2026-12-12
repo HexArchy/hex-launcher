@@ -6,18 +6,22 @@
 //! Contract: docs/ARCHITECTURE.md ("Accounts").
 
 pub mod accounts;
-mod dpapi;
 pub mod ea;
 pub mod epic;
 pub mod error;
+pub mod friends;
 pub mod gog;
 pub mod hosts;
 pub mod http;
 pub mod nav;
+pub mod registry_vdf;
 pub mod steam;
+pub mod steamswitch;
+pub mod trophies;
 pub mod urls;
 pub mod util;
 pub mod vault;
+pub mod xbox;
 
 pub use accounts::{can_sign_in, card_sources, Accounts, SyncHints, SyncOutcome};
 pub use error::{AccError, Result};

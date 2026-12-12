@@ -1,0 +1,153 @@
+# Testing
+
+## Unit tests
+
+```
+cargo test --workspace
+```
+
+Pure Rust tests of every crate (including the helpers of the UI test harness). No window is opened.
+
+## UI end-to-end tests (`hex-e2e`)
+
+`crates/hex-e2e` starts the real app (the "selftest" build), drives it over the DevTools protocol of WebView2 and
+runs the same checks on every screen, so UI regressions show up without anyone looking at screenshots.
+
+```
+cargo run -p hex-e2e -- [--update-baseline] [--filter text]
+```
+
+What it does:
+
+- Uses `<target>/selftest/release/hex-launcher.exe` (built on demand with `--build`, identifier `local.hex.selftest.e2e`,
+  override with `--identifier`). Release build with `TAURI_CONFIG='{"identifier":"..."}'` as in the screenshot workflow.
+- Starts it with `HEX_OFFSCREEN=1` + `HEX_WINDOW=1920x1080`: the window sits far outside every monitor, has no taskbar button
+  and is never activated, so nobody is disturbed. `HEX_DATA` is a fresh copy of `tests/e2e/fixture` (ten fake games, setup done,
+  no rescan), `HEX_DRY_RUN`, `HEX_NO_ACCOUNTS`, `HEX_NO_ART`, `HEX_NO_UPDATE` and `HEX_NO_SHOP` are set: nothing is launched,
+  no account is touched, no key is used. The DevTools port is a free one picked per run.
+- These switches (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`)
+  are read only by debug builds and by builds whose identifier starts with `local.hex.selftest` (`crates/hex-app/src/devenv.rs`); a normal release
+  build ignores them (audit L10). A selftest build for any other tool must keep that identifier prefix.
+- The page gets a fixed clock (2026-12-12 12:00, ticking), `&static` (no animation) and a fixed viewport
+  (1920x1080, device scale 1), so screenshots are reproducible.
+- Gamepad variants (`&pad`) install a fake `navigator.getGamepads()`: buttons go through the real polling code of `input.js`.
+  Keyboard variants dispatch `keydown` events.
+- Only the process it started is stopped at the end.
+
+### Checks (run on every screen and every `check` step)
+
+| check | what it finds |
+| --- | --- |
+| `clip` | buttons, inputs, pills (`pill`, `chip`, `badge`, `capsule` classes) and focus rings cut by an `overflow` ancestor or the window. The ring is the `::after` box (position/size from the computed style) and every `[class*=ring]` child. Scroll containers are not treated as cuts, except for focus rings and the focused element. |
+| `text` | text whose glyph box is cut by a clipping ancestor or itself: sideways, and vertically more than 0.1 em (descenders cut by `line-height` / `overflow:hidden`). |
+| `ellipsis` | text truncated by `text-overflow: ellipsis` or `line-clamp` (warning: whether it is intended has to be decided by a human, see `[[allow]]`). |
+| `textsize` | text under 28u (warning, roadmap rule). |
+| `i18n` | raw keys on screen, unfilled `{placeholders}`, `undefined`/`NaN`, keys missing in ru or en (`i18nGaps`), English text in the Russian UI where a Russian string exists, Russian text in the English UI. |
+| `focus` | exactly one focused element (`document.activeElement`, `.focus`, `.is-focus`; a focused tile and its inner button count once); also after each arrow of the walk; the walk must move the focus (no trap) and every step is re-checked for a cut focus ring. |
+| `back` | `back = "home"`: up to four Back presses (Esc, or gamepad B) must return to Home with nothing open; `back = "menu"`: Back on Home opens the exit dialog and Back closes it. |
+| `console` | `console.error`, uncaught exceptions, failed resource loads. |
+| `visual` / `layout` | screenshot per case compared with the baseline by 8x8 blocks (a block counts when its mean difference is over 5/255; limit in percent of blocks: `visual_threshold`), plus the layout snapshot (rect of every button, heading and text element, tolerance `layout_tolerance_px`). |
+
+Every finding is `error`, `warn` or `info`. Errors fail the run (exit code 1); warnings fail it with `--strict`.
+
+
+### Reachability check (`reach`)
+
+Every screen with `[[screen]] reach = true` (the default; `reach-*` entries in `flows.toml` cover the routes that need data) is explored as a
+graph from its entry focus: the runner presses ArrowUp / Down / Left / Right (the `&pad` variant presses the fake gamepad's dpad) and
+records every focus it reaches. It then reports, with selectors:
+
+- controls (buttons, pills, cards, toggles, inputs, links, rows, items below the fold) that no key sequence reaches;
+- the start / end of a scroll container that is never shown (also when the content is moved by script), and the mouse wheel (`&kbd`) or the right
+  stick (`&pad`) not scrolling an overflowing container;
+- a focused element that is clipped by its scroll container or covered by the top bar, the hint bar or another layer;
+- dead ends, focus traps (a node that cannot get back to the rest of the screen) and two focus rings at once;
+- Back / Esc not closing an overlay.
+
+A key that leaves the screen for good (Up on a game page is Back) is avoided in a second run that loads the route again. `skip = ["reach"]`
+turns the check off for a screen; `"wheel"`, `"stick"` and `"reachback"` turn off single probes; a flow step `{ reach = true }` runs it
+inside a flow. True exceptions (mouse-only twins of a key, carousels that are moved by script) go into `[[allow]]` with `check = "reach"`.
+
+Store, friends, accounts, trophies and addons have no data in a clean e2e profile. A route can ask for the mock of a command group inside the
+real app: `#store/deals&mock=shop`, `&mock=accounts.steam.friends`, `&mock=trophies`, `&mock=mcp`, `&mock=addons`, or `&mock=all`
+(`MOCK_GROUPS` in `ui/api.js`). The rest of the app (library, settings) stays real.
+
+The navigation engine itself lives in `ui/js/nav.js` (`reveal`, `edgeScroll`, `snapshot`); screens call `reveal(el)` instead of `scrollIntoView`.
+### Flows file
+
+`tests/e2e/flows.toml` lists `[[screen]]` entries (route from `ui/js/hashstate.js`, languages, `&kbd`/`&pad` variants,
+`wait_for`, `back`, `skip` of single checks, `visual = false` for screens with live data) and `[[flow]]` entries with steps:
+`key` (`ArrowDown`, `Enter`, `Escape`, `ctrl+k`; pad variants press the matching pad button), `click`, `wait`, `gone`,
+`expect`, `screen`, `focused`, `sleep`, `check`, `shot`. A failing step aborts that flow.
+
+Intended exceptions are listed with a reason, never silently skipped:
+
+```toml
+[[allow]]
+check = "ellipsis"
+selector = ".tile .name"
+screen = "home"          # optional
+why = "long titles are cut by design"
+```
+
+### Baseline and report
+
+- `tests/e2e/baseline/<case>.png` and `<case>.layout.json` are committed. After an intended UI change run
+  `cargo run -p hex-e2e -- --update-baseline [--filter ...]`, look at the pictures, commit them.
+- `--visual strict|warn|off` decides what a picture/layout difference does (default strict).
+- The report is `<target>/e2e-report/index.html` (baseline | actual | changed blocks in red, side by side) and `report.json`.
+
+### Options
+
+`--filter <text>` (repeatable), `--update-baseline`, `--visual`, `--strict`, `--exe`, `--build`, `--no-build`, `--flows`,
+`--baseline`, `--out`, `--window WxH`, `--identifier`, `--port`, `--list`.
+
+### CI
+
+`.github/workflows/ui-tests.yml` (windows-latest, on pull requests): unit tests, selftest build, e2e with `--visual warn`
+(fonts and anti-aliasing of the runner differ from the developer PC the baseline was made on), report uploaded as the
+`ui-report` artifact.
+
+### Writing UI that passes
+
+Keep focus rings inside their clipping ancestors (padding on the row, not on the tile), give text with `overflow:hidden`
+a line-height of at least 1.25 em, put every string into `i18n.js` in both languages, and give new screens a route in
+`hashstate.js` plus an entry in `flows.toml`.
+
+### Open findings of the first run (2026-12-12)
+
+These are real and are left failing on purpose (fix them in the UI, do not allow-list them):
+
+- `page.*`: on a game without art the title in the placeholder tile (`.ptile .ph`) is wider than the tile and cut (~5 px on the right).
+- `store.kbd`: in the empty wishlist the button "Импорт по ссылке" keeps `is-focus` while the focus moves to the tabs: two focus rings at once.
+- `ui/js/hashstate.js`: the bare flag `&manage` does nothing (`flag()` returns `''`, which is falsy); `&manage=1` works, flows.toml uses that.
+- Warnings only: very long titles end with an ellipsis in the search/stats lists.
+
+## Performance harness (`hex-perf`)
+
+`crates/hex-perf` drives the same selftest build as `hex-e2e` (off-screen, never activated, own data folder) and measures it: frame pacing, long tasks,
+input-to-next-frame latency, layout / style / script time, JS heap, DOM nodes, listeners, timers, running animations, and the Windows counters of the app
+and every WebView2 process it owns (RSS, private bytes, GPU dedicated / shared memory, CPU). Budgets and numbers: `docs/performance.md`.
+
+```
+cargo build --release -p hex-app --target-dir <dir>/selftest     # with TAURI_CONFIG='{"identifier":"local.hex.selftest.perf"}'
+cargo run --release -p hex-perf -- [scenario ...] [--data <folder with a real library>] [--label name] [--compare results-old.json] [--trace]
+```
+
+Scenarios: `lint` (static CSS check: what is animated, `will-change`, `backdrop-filter`), `start-cold`, `start-warm`, `home-keys`, `home-pad`, `home-rows`,
+`library-scroll`, `game-page`, `store`, `screens` (trophies, stats, settings), `overlays`, `trailer` (built-in player on a real Steam trailer; needs network),
+`idle-visible`, `idle-visible-nopad`, `idle-hidden` (window hidden like in the tray), `idle-anim` (which infinite animations cost CPU), `soak` (default 20 minutes,
+`--soak-min`). No scenario names = everything but `soak`.
+
+* `--data <dir>`: a data folder with a real library (only `library.json`, settings and the small caches are copied; art paths are read in place, nothing is written
+  there). Without it `tests/e2e/fixture` is multiplied into `--games` (150) fake games without art.
+* `--trace` records a Chrome trace per scenario and reports forced layouts and layout thrash (a script task that forces layout more than once).
+* Environment switches: `HEX_PERF_TRACE_DIR=<dir>` writes the raw trace of every `--trace` scenario there; `HEX_PERF_ART=<folder with png/jpg>` gives every fake game one of those pictures as square art, cover and hero (art tiles instead of text placeholders); `HEX_PERF_COLD=1` skips the warm-up move before `home-keys` (measures the one-off GPU stall of the first tile move); `HEX_PERF_CSS=<css>` injects a style sheet after load (what does a rule cost).
+* Results: `<target>/perf-report/results-<label>.json` and `summary-<label>.md`; `--compare` adds a before / after table. `--strict` makes a broken budget exit 1
+  (CI does not: the job only reports).
+* The refresh rate is measured from `requestAnimationFrame` at the start (an off-screen window reports the real rate of the monitor it sits on); budgets scale with it.
+* The harness never captures the screen, stops only the process it started, and deletes only `%LOCALAPPDATA%\<identifier>\EBWebView` of its own selftest
+  identifier (cold start).
+
+CI: `.github/workflows/perf.yml` (windows-latest, manual and weekly, `continue-on-error`): builds the selftest exe, runs the scenarios with a 30 s idle window and uploads
+the summaries. A hosted runner has no GPU, so only the trend counts there.

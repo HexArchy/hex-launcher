@@ -1,9 +1,23 @@
 /* Popup menu */
 .menu { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
-.menu-list { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: calc(520 * var(--u)); padding: calc(14 * var(--u));
-  background: rgba(30, 32, 37, .96); border-radius: calc(30 * var(--u)); box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5);
-  opacity: 0; transition: opacity 160ms ease; }
-.menu-list.shown { opacity: 1; }
+.menu-list { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: calc(520 * var(--u)); max-width: calc(1400 * var(--u)); max-height: calc(900 * var(--u)); overflow-y: auto; padding: calc(16 * var(--u)); box-sizing: border-box;
+  background: rgb(30, 32, 37); border-radius: calc(30 * var(--u)); box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5);
+  opacity: 0; scale: .94; transform-origin: 0 0; transition: opacity var(--dur-fast) ease, scale var(--dur-fast) var(--ease-spring); }
+.menu-list.shown { opacity: 1; scale: 1; }
 .menu-item { display: block; width: 100%; padding: 0 calc(32 * var(--u)); height: calc(84 * var(--u)); line-height: calc(84 * var(--u)); border-radius: calc(22 * var(--u));
-  font-size: calc(34 * var(--u)); font-weight: 300; white-space: nowrap; }
+  font-size: calc(34 * var(--u)); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-item.on { background: #f2f2f2; color: #000; font-weight: 600; }
+.menu-title { padding: calc(18 * var(--u)) calc(32 * var(--u)) calc(14 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 400; max-width: calc(760 * var(--u)); line-height: 1.25; color: rgba(255, 255, 255, .92); }
+/* the check mark has its own column: every label starts at the same x, checked or not */
+.menu-item { display: flex; align-items: center; gap: calc(14 * var(--u)); }
+.menu-chk { flex: none; width: calc(36 * var(--u)); font-style: normal; text-align: center; }
+.menu-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu-sep { height: calc(2 * var(--u)); margin: calc(8 * var(--u)) calc(32 * var(--u)); background: rgba(255, 255, 255, .16); flex: none; }
+/* a taller list scrolls under a thin quiet bar (no native arrows) */
+.menu-list { overscroll-behavior: contain; }
+.menu-list::-webkit-scrollbar { width: calc(8 * var(--u)); }
+.menu-list::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.menu-list::-webkit-scrollbar-track { background: transparent; }
+.menu-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .28); border-radius: calc(4 * var(--u)); }
+/* a dialog dims the screen: the focus rings of what is behind it go quiet */
+html.ask-open .ringable::after { opacity: 0 !important; }

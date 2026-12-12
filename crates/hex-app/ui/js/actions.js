@@ -1,23 +1,37 @@
 // User-level actions: call the backend, update optimistic state, report errors in Russian.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
-import { state, set, setLibrary, gameById, currentSettings } from './state.js';
+import { unitPx } from './scale.js';
+import { state, set, setLibrary, gameById, savePatch } from './state.js';
 import { toast } from './parts/toast.js';
+import { openMenu } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
+import { askText } from './parts/ask.js';
+import { steamPlayGate } from './steam.js';
+import { buzz } from './haptics.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
 export async function play(id) {
+  if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }   // a tile or library game of an addon
   const g = gameById(id);
   if (!g) return;
   if (!g.installed) return install(id);
   if (state.running[id]) return;
+  if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offer to switch first
+  if (state.running[id]) return;
+  buzz('launch');
   set({ running: { ...state.running, [id]: 'launching' } });
   try {
+    const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;   // launch hooks of addons (docs/addons.md)
+    const hooks = !!ad && ad.hasLaunchHooks();
+    if (hooks) await ad.runLaunchHooks('before', g);
     await api.play(id);
+    if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
+
     const r = { ...state.running }; delete r[id]; set({ running: r });
-    if (!quiet(e)) { console.error(e); toast(t('toast.playFail', { t: g.title })); }
+    if (!quiet(e)) { console.error(e); buzz('error'); toast(t('toast.playFail', { t: g.title })); }
   }
 }
 
@@ -62,10 +76,11 @@ export async function refresh({ silent = false } = {}) {
   finally { set({ refreshing: false }); }
 }
 
-/** Patch one or more settings and persist the full object. */
+/** Patch one or more settings: only these fields are sent (the backend merges them). Shown at once, then replaced by the stored answer. */
 export async function patchSettings(patch) {
   if ('onboarded' in patch) { const { onboarded, ...rest } = patch; patch = { ...rest, setupDone: onboarded }; }
-  try { state.settings = await api.setSettings(currentSettings(patch)); set({ settings: { ...state.settings } }); }
+  set({ settings: { ...state.settings, ...patch } });
+  try { await savePatch(patch); }
   catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
@@ -110,7 +125,7 @@ export async function cancelComponent(id) {
 export async function setLauncherEnabled(source, on) {
   const off = new Set(state.settings.disabledSources || []);
   if (on) off.delete(source); else off.add(source);
-  if (!on && state.tab === source) set({ tab: null });
+  if (!on && state.launcher === source) set({ launcher: null });
   await patchSettings({ disabledSources: [...off] });
 }
 
@@ -152,4 +167,99 @@ export async function accountSync(source) {
 }
 export async function openDownload(source) {
   try { await api.openStoreDownload(source); } catch (e) { console.error(e); toast(t('toast.downloadFail')); }
+}
+
+// ---- quit a running game: polite close first, then (after 5 s and only on the user's say-so) force
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const quitting = new Set();
+
+export async function quitGame(id) {
+  const g = gameById(id);
+  if (!g || quitting.has(id) || !state.running[id]) return;
+  quitting.add(id);
+  try {
+    let n;
+    try { n = await api.quitGame(id, false); } catch (e) { console.error(e); toast(t('toast.quitFail')); return; }
+    let ask = false;
+    if (!n) {   // no visible window to ask: processes may still be there (background / windowless game)
+      let procs = 0;
+      try { procs = await api.gameProcessCount(id); } catch { /* treat as none */ }
+      if (!procs) { toast(t('toast.quitNothing')); return; }
+      ask = true;
+    }
+    for (let i = 0; i < 10 && !ask; i++) {     // 5 s
+      await sleep(500);
+      let left = 1;
+      try { left = await api.gameProcessCount(id); } catch { /* keep waiting */ }
+      if (!left || !state.running[id]) return;
+    }
+    openMenu(null, [
+      { label: t('quit.force'), run: () => forceQuit(id) },
+      { label: t('quit.wait'), run: () => {} },
+    ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask') });
+  } finally { quitting.delete(id); }
+}
+
+async function forceQuit(id) {
+  try {
+    await api.quitGame(id, true);
+    await sleep(1500);
+    if (state.running[id] && (await api.gameProcessCount(id).catch(() => 1)) > 0) toast(t('toast.quitStill'));
+  } catch (e) { console.error(e); toast(t('toast.quitFail')); }
+}
+
+// ---- play status and collections
+
+export async function setStatus(id, status) {
+  const g = gameById(id);
+  if (!g) return;
+  try { await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title })); }
+  catch (e) { console.error(e); toast(t('toast.collFail')); }
+}
+
+export async function toggleCollection(id, name, on) {
+  const g = gameById(id);
+  if (!g) return;
+  try { await api.setInCollection(id, name, on); toast(t(on ? 'toast.collAdd' : 'toast.collDel', { t: g.title, c: name })); }
+  catch (e) { console.error(e); toast(t('toast.collFail')); }
+}
+
+/** Ask for a name, create the collection and (when `id` is given) put that game into it. */
+export async function newCollection(id) {
+  const raw = await askText({ title: t('coll.newTitle'), hint: t('coll.newHint'), placeholder: t('coll.placeholder'), okLabel: t('coll.create'), maxLength: 40 });
+  if (!raw) return;
+  try {
+    const name = await api.createCollection(raw);
+    if (id) await api.setInCollection(id, name, true);
+    toast(t('toast.collNew', { c: name }));
+  } catch (e) { console.error(e); toast(t('toast.collFail')); }
+}
+
+export async function removeCollection(name) {
+  try { await api.deleteCollection(name); toast(t('toast.collRemoved', { c: name })); }
+  catch (e) { console.error(e); toast(t('toast.collFail')); }
+}
+
+// ---- launch options, verify files, uninstall (through the game's launcher)
+
+const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
+export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
+
+export async function verifyGame(id) {
+  const g = gameById(id);
+  if (!g) return;
+  try { await api.gameVerify(id); toast(g.source === 'steam' ? t('verify.steam', { t: g.title }) : t('verify.page', { t: g.title, app: sourceApp(g.source) })); }
+  catch (e) { console.error(e); toast(t('verify.fail')); }
+}
+
+export function uninstallGame(id, anchor) {
+  const g = gameById(id);
+  if (!g) return;
+  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g) }], { title: t('uninstall.ask', { t: g.title }) });
+}
+
+async function doUninstall(g) {
+  try { await api.gameUninstall(g.id); toast(g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
+  catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }

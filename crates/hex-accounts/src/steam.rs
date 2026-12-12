@@ -19,12 +19,7 @@ pub fn credential_from_cookie(value: &str) -> Option<Credential> {
     if id.len() < 15 || !id.bytes().all(|b| b.is_ascii_digit()) || jwt.split('.').count() != 3 {
         return None;
     }
-    Some(Credential {
-        access_token: Some(jwt.to_string()),
-        expires_at: jwt_exp(jwt),
-        user_id: Some(id.to_string()),
-        ..Default::default()
-    })
+    Some(Credential { access_token: Some(jwt.to_string()), expires_at: jwt_exp(jwt), user_id: Some(id.to_string()), ..Default::default() })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,9 +93,9 @@ pub fn local_persona(steam_root: &std::path::Path) -> Option<String> {
     m.values().find(|(_, recent)| *recent).or_else(|| m.values().next()).map(|(n, _)| n.clone())
 }
 
-/// Steamworks test app and redistributables: never games.
+/// Steamworks test app, redistributables and Wallpaper Engine (431960): never games.
 fn is_tool_appid(id: u32) -> bool {
-    matches!(id, 480 | 228980 | 250820 | 1493710)
+    matches!(id, 480 | 228980 | 250820 | 1493710 | 431960)
 }
 
 fn to_scanned(a: &OwnedApp, name: &str) -> ScannedGame {
@@ -143,7 +138,10 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u3
             200 => {
                 let apps = parse_owned_games(&r.body)?;
                 // `{"response":{}}` (private profile, or Steam hiccup) is not proof of an empty library
-                let games: Vec<ScannedGame> = apps.iter().filter_map(|a| a.name.as_deref().filter(|n| !is_tool_appid(a.appid) && !hex_sources::is_non_game_name(n)).map(|n| to_scanned(a, n))).collect();
+                let games: Vec<ScannedGame> = apps
+                    .iter()
+                    .filter_map(|a| a.name.as_deref().filter(|n| !is_tool_appid(a.appid) && !hex_sources::is_non_game_name(n)).map(|n| to_scanned(a, n)))
+                    .collect();
                 return Ok(if apps.is_empty() { Owned::partial(games) } else { Owned::full(games) });
             }
             401 | 403 => return Err(AccError::NeedsSession),
@@ -152,7 +150,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u3
         }
     }
     // fallback: appids from the store session
-    let cookie = format!("{COOKIE_NAME}={}%7C%7C{}", id, token);
+    let cookie = format!("{COOKIE_NAME}={id}%7C%7C{token}");
     let r = http.get("https://store.steampowered.com/dynamicstore/userdata/", &[("Cookie", &cookie)])?;
     if r.status != 200 {
         return if last == 429 { Err(AccError::RateLimited) } else { Err(AccError::Network(format!("steam http {last}/{}", r.status))) };
@@ -238,7 +236,7 @@ mod tests {
         let m = parse_loginusers(LOGINUSERS);
         assert_eq!(m.len(), 2);
         assert_eq!(m["76561198000000001"], ("Рыцарь".to_string(), true));
-        assert_eq!(m["76561198000000002"].1, false);
+        assert!(!m["76561198000000002"].1);
         let d = std::env::temp_dir().join(format!("hex-steam-{}", std::process::id()));
         std::fs::create_dir_all(d.join("config")).unwrap();
         std::fs::write(d.join("config").join("loginusers.vdf"), LOGINUSERS).unwrap();

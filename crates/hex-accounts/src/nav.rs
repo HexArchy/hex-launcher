@@ -147,17 +147,22 @@ mod tests {
 
     #[test]
     fn unsafe_schemes_are_blocked() {
-        for u in ["http://store.steampowered.com/", "file:///C:/Windows/win.ini", "javascript:alert(1)", "steam://open/main", "ftp://store.steampowered.com/x", "not a url", "data:text/html,hi"] {
+        for u in [
+            "http://store.steampowered.com/",
+            "file:///C:/Windows/win.ini",
+            "javascript:alert(1)",
+            "steam://open/main",
+            "ftp://store.steampowered.com/x",
+            "not a url",
+            "data:text/html,hi",
+        ] {
             assert_eq!(decide(Source::Steam, u), NavDecision::Block, "{u}");
         }
     }
 
     #[test]
     fn epic_and_gog_codes_are_captured_not_loaded() {
-        assert_eq!(
-            decide(Source::Epic, "https://localhost/launcher/authorized?code=abc123DEF"),
-            NavDecision::Capture(Capture::Code("abc123DEF".into()))
-        );
+        assert_eq!(decide(Source::Epic, "https://localhost/launcher/authorized?code=abc123DEF"), NavDecision::Capture(Capture::Code("abc123DEF".into())));
         assert_eq!(decide(Source::Epic, "https://localhost/launcher/authorized"), NavDecision::Block);
         assert_eq!(decide(Source::Epic, "https://localhost/other?code=x"), NavDecision::Block);
         assert_eq!(
@@ -170,18 +175,11 @@ mod tests {
 
     #[test]
     fn bridge_is_per_store() {
-        assert_eq!(
-            decide(Source::Ea, "https://hex.invalid/capture?kind=ea&token=T0K"),
-            NavDecision::Capture(Capture::Token("T0K".into()))
-        );
+        assert_eq!(decide(Source::Ea, "https://hex.invalid/capture?kind=ea&token=T0K"), NavDecision::Capture(Capture::Token("T0K".into())));
         assert_eq!(decide(Source::Epic, "https://hex.invalid/capture?kind=ea&token=T0K"), NavDecision::Block);
-        assert_eq!(
-            decide(Source::Epic, "https://hex.invalid/capture?kind=epic&code=C0DE"),
-            NavDecision::Capture(Capture::Code("C0DE".into()))
-        );
+        assert_eq!(decide(Source::Epic, "https://hex.invalid/capture?kind=epic&code=C0DE"), NavDecision::Capture(Capture::Code("C0DE".into())));
         assert_eq!(decide(Source::Ea, "https://hex.invalid/capture?kind=ea"), NavDecision::Block);
     }
-
 
     #[test]
     fn captures_need_this_windows_nonce_and_https() {

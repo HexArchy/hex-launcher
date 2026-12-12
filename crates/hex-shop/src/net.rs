@@ -1,0 +1,347 @@
+//! Blocking HTTP with a host allow-list of its own (hex-shop never widens `hex_store::steamart::url_allowed`).
+
+use std::collections::VecDeque;
+use std::io::Read;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NetError {
+    #[error("blocked host")]
+    Blocked,
+    #[error("not found")]
+    NotFound,
+    #[error("forbidden")]
+    Forbidden,
+    #[error("http status {0}")]
+    Status(u16),
+    #[error("network: {0}")]
+    Net(String),
+}
+
+pub trait Http: Send + Sync {
+    fn get(&self, url: &str) -> Result<Vec<u8>, NetError>;
+    /// POST a JSON body (extra headers allowed). Not every transport supports it: the default refuses.
+    fn post_json(&self, _url: &str, _headers: &[(&str, &str)], _body: &str) -> Result<Vec<u8>, NetError> {
+        Err(NetError::Blocked)
+    }
+}
+
+const HOSTS: [&str; 11] = [
+    "steamcommunity.com",
+    "store.epicgames.com",
+    "store.steampowered.com",
+    "api.steampowered.com",
+    "store-site-backend-static.ak.epicgames.com",
+    "www.cbr.ru",
+    "plati.market",
+    "plati.io",
+    "catalog.gog.com",
+    "www.pcgamingwiki.com",
+    "howlongtobeat.com",
+];
+
+/// https only, no credentials / odd ports / backslashes in the authority, host exactly one of [`HOSTS`] (or `*.steamstatic.com`).
+pub fn allowed(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    if url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\') {
+        return false;
+    }
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let auth = &rest[..end];
+    if auth.is_empty() || auth.contains('@') {
+        return false;
+    }
+    let host = match auth.rsplit_once(':') {
+        Some((h, "443")) => h,
+        Some(_) => return false,
+        None => auth,
+    };
+    let host = host.to_ascii_lowercase();
+    HOSTS.contains(&host.as_str()) || host.ends_with(".steamstatic.com") && host.len() > ".steamstatic.com".len()
+}
+
+fn host_of(url: &str) -> &str {
+    let rest = url.strip_prefix("https://").unwrap_or(url);
+    rest.split(['/', '?', '#', ':']).next().unwrap_or("")
+}
+
+fn is_steam(url: &str) -> bool {
+    matches!(host_of(url), "store.steampowered.com" | "api.steampowered.com")
+}
+
+/// Steam courtesy limit: at least `gap` between calls and `cap` calls per `window`. Over the cap the caller serves its cache only.
+pub struct RateGate {
+    gap: Duration,
+    cap: usize,
+    window: Duration,
+    log: Mutex<VecDeque<Instant>>,
+}
+
+impl RateGate {
+    pub fn new(gap: Duration, cap: usize, window: Duration) -> Self {
+        RateGate { gap, cap, window, log: Mutex::new(VecDeque::new()) }
+    }
+    pub fn steam() -> Self {
+        RateGate::new(Duration::from_millis(400), 150, Duration::from_secs(300))
+    }
+    /// Waits for the spacing and records the call; `false` when the window is full (no call must be made).
+    pub fn acquire(&self) -> bool {
+        let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        while log.front().is_some_and(|t| now.duration_since(*t) > self.window) {
+            log.pop_front();
+        }
+        if log.len() >= self.cap {
+            return false;
+        }
+        if let Some(last) = log.back() {
+            let since = now.duration_since(*last);
+            if since < self.gap {
+                std::thread::sleep(self.gap - since);
+            }
+        }
+        log.push_back(Instant::now());
+        true
+    }
+}
+
+pub struct UreqHttp {
+    agent: ureq::Agent,
+    steam: RateGate,
+}
+
+const MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+impl UreqHttp {
+    pub fn new() -> Result<Self, String> {
+        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+        let agent = ureq::AgentBuilder::new()
+            .tls_connector(std::sync::Arc::new(tls))
+            .timeout_connect(Duration::from_secs(10))
+            .timeout(Duration::from_secs(25))
+            .redirects(0)
+            .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION")))
+            .build();
+        Ok(UreqHttp { agent, steam: RateGate::steam() })
+    }
+
+    fn once(&self, url: &str) -> Result<Result<Vec<u8>, String>, NetError> {
+        if is_steam(url) && !self.steam.acquire() {
+            return Err(NetError::Net("steam rate cap reached".into()));
+        }
+        match self.agent.get(url).call() {
+            Ok(r) => {
+                let mut buf = Vec::new();
+                r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
+                Ok(Ok(buf))
+            }
+            Err(ureq::Error::Status(code, r)) if matches!(code, 301 | 302 | 303 | 307 | 308) => match r.header("Location") {
+                Some(l) => Ok(Err(resolve(url, l))),
+                None => Err(NetError::Status(code)),
+            },
+            Err(ureq::Error::Status(404 | 410, _)) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(400 | 403, _)) => Err(NetError::Forbidden),
+            Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
+            Err(e) => Err(NetError::Net(e.to_string())),
+        }
+    }
+}
+
+fn resolve(base: &str, loc: &str) -> String {
+    if loc.starts_with("https://") || loc.starts_with("http://") {
+        loc.to_string()
+    } else if let Some(p) = loc.strip_prefix('/') {
+        format!("https://{}/{p}", host_of(base))
+    } else {
+        String::new() // relative paths are not followed
+    }
+}
+
+impl Http for UreqHttp {
+    fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Vec<u8>, NetError> {
+        if !allowed(url) {
+            return Err(NetError::Blocked);
+        }
+        let mut req = self.agent.post(url).set("Content-Type", "application/json");
+        for (k, v) in headers {
+            req = req.set(k, v);
+        }
+        match req.send_string(body) {
+            Ok(r) => {
+                let mut buf = Vec::new();
+                r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
+                Ok(buf)
+            }
+            Err(ureq::Error::Status(404 | 410, _)) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(400 | 403, _)) => Err(NetError::Forbidden),
+            Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
+            Err(e) => Err(NetError::Net(e.to_string())),
+        }
+    }
+    fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
+        if !allowed(url) {
+            return Err(NetError::Blocked);
+        }
+        let mut cur = url.to_string();
+        for _ in 0..4 {
+            match self.once(&cur)? {
+                Ok(b) => return Ok(b),
+                Err(next) => {
+                    if !allowed(&next) {
+                        return Err(NetError::Blocked);
+                    }
+                    cur = next;
+                }
+            }
+        }
+        Err(NetError::Net("too many redirects".into()))
+    }
+}
+
+/// Percent-encode a query component (UTF-8).
+pub fn enc(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() * 2);
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+/// Test double: exact URL -> body; anything else is `NotFound`. Counts calls.
+#[derive(Default)]
+pub struct FakeHttp {
+    pub map: Mutex<std::collections::HashMap<String, Vec<u8>>>,
+    /// Substring routes, tried after the exact map (`set_contains` for an existing needle replaces its body in place).
+    pub routes: Mutex<Vec<(String, Vec<u8>)>>,
+    pub calls: Mutex<Vec<String>>,
+}
+
+impl FakeHttp {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with(self, url: &str, body: impl Into<Vec<u8>>) -> Self {
+        self.map.lock().unwrap().insert(url.to_string(), body.into());
+        self
+    }
+    pub fn set(&self, url: &str, body: impl Into<Vec<u8>>) {
+        self.map.lock().unwrap().insert(url.to_string(), body.into());
+    }
+    pub fn with_contains(self, needle: &str, body: impl Into<Vec<u8>>) -> Self {
+        self.set_contains(needle, body);
+        self
+    }
+    pub fn set_contains(&self, needle: &str, body: impl Into<Vec<u8>>) {
+        let mut r = self.routes.lock().unwrap();
+        match r.iter_mut().find(|(n, _)| n == needle) {
+            Some(e) => e.1 = body.into(),
+            None => r.push((needle.to_string(), body.into())),
+        }
+    }
+    pub fn count(&self) -> usize {
+        self.calls.lock().unwrap().len()
+    }
+}
+
+impl Http for FakeHttp {
+    fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
+        if !allowed(url) {
+            return Err(NetError::Blocked);
+        }
+        self.calls.lock().unwrap().push(url.to_string());
+        if let Some(b) = self.map.lock().unwrap().get(url) {
+            return Ok(b.clone());
+        }
+        let routes = self.routes.lock().unwrap();
+        routes.iter().find(|(n, _)| url.contains(n.as_str())).map(|(_, b)| b.clone()).ok_or(NetError::NotFound)
+    }
+}
+
+/// Failure memory: after a transport error (timeout, DNS, refused) a host is not asked again for a while, so one dead host
+/// (CBR, plati...) cannot add its connect timeout to every command. HTTP status errors do not count.
+pub struct Backoff {
+    inner: std::sync::Arc<dyn Http>,
+    failed: Mutex<std::collections::HashMap<String, Instant>>,
+}
+
+impl Backoff {
+    pub fn new(inner: std::sync::Arc<dyn Http>) -> Backoff {
+        Backoff { inner, failed: Mutex::new(Default::default()) }
+    }
+
+    fn pause(host: &str) -> Duration {
+        Duration::from_secs(if host == "www.cbr.ru" { 600 } else { 60 })
+    }
+}
+
+impl Http for Backoff {
+    fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
+        let host = url.strip_prefix("https://").unwrap_or(url).split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
+        if let Some(t) = self.failed.lock().unwrap_or_else(|e| e.into_inner()).get(&host) {
+            if t.elapsed() < Self::pause(&host) {
+                return Err(NetError::Net("host recently unreachable".into()));
+            }
+        }
+        let r = self.inner.get(url);
+        let mut f = self.failed.lock().unwrap_or_else(|e| e.into_inner());
+        match &r {
+            Err(NetError::Net(_)) => {
+                f.insert(host, Instant::now());
+            }
+            Ok(_) => {
+                f.remove(&host);
+            }
+            _ => {}
+        }
+        r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allow_list() {
+        assert!(allowed("https://store.steampowered.com/api/appdetails?appids=1"));
+        assert!(allowed("https://plati.market/api/search.ashx?query=x"));
+        assert!(allowed("https://shared.akamai.steamstatic.com/a.jpg"));
+        assert!(allowed("https://www.cbr.ru:443/scripts/XML_daily.asp"));
+        assert!(!allowed("http://plati.market/x"));
+        assert!(!allowed("https://plati.market@evil.com/x"));
+        assert!(!allowed("https://plati.market.evil.com/x"));
+        assert!(!allowed("https://evil.com/plati.market"));
+        assert!(!allowed("https://plati.market:8443/x"));
+        assert!(!allowed("https://plati.market\\@evil.com/"));
+        assert!(!allowed("https://steamstatic.com/x"));
+        assert!(!allowed("https://evilsteamstatic.com/x"));
+        assert!(!allowed("https://localhost/x"));
+        assert!(!allowed("file:///c:/x"));
+        assert!(!allowed(""));
+    }
+
+    #[test]
+    fn rate_gate_caps() {
+        let g = RateGate::new(Duration::from_millis(0), 3, Duration::from_secs(60));
+        assert!(g.acquire() && g.acquire() && g.acquire());
+        assert!(!g.acquire());
+    }
+
+    #[test]
+    fn encodes_utf8() {
+        assert_eq!(enc("Elden Ring"), "Elden%20Ring");
+        assert_eq!(enc("Метро"), "%D0%9C%D0%B5%D1%82%D1%80%D0%BE");
+    }
+
+    #[test]
+    fn redirect_targets_are_resolved_and_checked() {
+        assert_eq!(resolve("https://a.b/x", "/y"), "https://a.b/y");
+        assert!(!allowed(&resolve("https://plati.market/x", "https://evil.com/")));
+        assert_eq!(resolve("https://a.b/x", "y"), "");
+    }
+}

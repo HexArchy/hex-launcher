@@ -1,0 +1,613 @@
+# Screens and flows for `cargo run -p hex-e2e`. Routes are the hash routes of crates/hex-app/ui/js/hashstate.js.
+# Every screen is opened in each [defaults] language and variant ("" = mouse, "&kbd" = keyboard, "&pad" = gamepad:
+# the fake pad drives the real polling code in input.js), then checked: clipping, text cut / ellipsis / size (>= 28u),
+# focus (exactly one, arrows move it, no focus ring cut), i18n (raw keys, missing ru/en, wrong language), console errors,
+# and compared with tests/e2e/baseline (screenshot blocks + element rects).
+
+[defaults]
+langs = ["ru"]
+variants = ["", "&kbd", "&pad"]
+settle_ms = 700
+visual_threshold = 0.1       # percent of 8x8 blocks that may differ from the baseline
+layout_tolerance_px = 2
+layout_max_changed = 0
+
+# Findings that are intended by design. Each one needs a reason, everything else is a real finding.
+[[allow]]
+check = "i18n"
+selector = ".gl-key"
+why = "keyboard key caps carry the English key names (Enter, Esc, Menu)"
+
+[[allow]]
+check = "ellipsis"
+selector = ".ph"
+why = "the art placeholder shows the game title; very long titles are clamped on purpose"
+
+[[allow]]
+check = "clip"
+selector = ".row > .track > .tile"
+why = "the Home row slides under the window edge like the PS5 row; the focused tile is checked separately (focus ring check)"
+
+[[allow]]
+check = "text"
+selector = ".row > .track > .tile"
+why = "same: titles of tiles that peek in from the window edge"
+
+
+[[screen]]
+name = "home"
+route = "home/0"
+wait_for = ".tile"
+back = "menu"
+walk = ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowDown"]
+langs = ["ru", "en"]
+
+
+[[screen]]
+name = "home-lib"
+route = "home/all/lib"
+wait_for = ".tile"
+variants = ["&kbd"]
+
+
+[[screen]]
+name = "page"
+route = "page/0"
+wait_for = ".screen.active"
+back = "home"
+walk = ["ArrowRight", "ArrowLeft", "ArrowRight", "ArrowLeft"]
+langs = ["ru", "en"]
+
+
+[[screen]]
+name = "library"
+route = "library/all"
+wait_for = ".lcell"
+back = "home"
+
+
+[[screen]]
+name = "library-filters"
+route = "library/all&sheet"
+variants = ["&kbd"]
+wait_for = "#fsheet"
+skip = ["back"]
+
+
+[[screen]]
+name = "store"
+route = "store/wishlist"
+variants = ["&kbd"]
+visual = false          # live network data: only the structural checks run
+back = "home"
+
+
+[[screen]]
+name = "search"
+route = "search"
+variants = ["&kbd"]
+wait_for = "#search"
+back = "home"
+skip = ["walk"]
+
+
+[[screen]]
+name = "settings"
+route = "settings"
+wait_for = "#settings"
+back = "home"
+langs = ["ru", "en"]
+
+
+[[screen]]
+name = "settings-notifications"
+route = "settings/notifications"
+variants = ["&kbd"]
+wait_for = "#settings"
+back = "home"
+
+
+[[screen]]
+name = "settings-addons"
+route = "settings/addons"
+variants = ["&kbd"]
+wait_for = "#settings"
+back = "home"
+
+[[screen]]
+name = "settings-mcp"
+route = "settings/mcp"
+variants = ["&kbd"]
+wait_for = "#settings"
+back = "home"
+
+[[screen]]
+name = "stats"
+route = "stats"
+variants = ["&kbd"]
+wait_for = "#stats"
+back = "home"
+visual = false           # the numbers (today, 7 days, bars) are computed against the real date; the fixture sessions are dated 12 Dec 2026
+
+
+[[screen]]
+name = "trophies"
+route = "trophies"
+variants = ["&kbd"]
+wait_for = "#trophies"
+back = "home"
+
+
+[[screen]]
+name = "manage"
+route = "home/0&manage=1"
+variants = ["&kbd"]
+wait_for = "#manage"
+settle_ms = 2200
+back = "home"
+
+# Flows: a sequence of steps; `shot` compares with the baseline, `check` runs the checks on the state reached.
+
+[[flow]]
+name = "home-to-page-and-back"
+route = "home/0"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".tile" },
+  { key = "ContextMenu" },
+  { wait = "#menu .menu-item" },
+  { key = "Enter" },
+  { wait = "#page.active", screen = "page" },
+  { check = true },
+  { key = "Escape" },
+  { screen = "home" },
+]
+
+[[flow]]
+name = "settings-and-back"
+route = "home/0"
+variants = ["&kbd"]
+steps = [
+  { wait = ".tile" },
+  { key = "ctrl+," },
+  { wait = "#settings" },
+  { check = true },
+  { key = "Escape" },
+  { gone = "#settings", screen = "home" },
+]
+
+[[flow]]
+name = "search-and-back"
+route = "home/0"
+variants = ["&kbd"]
+steps = [
+  { wait = ".tile" },
+  { key = "ctrl+k" },
+  { wait = "#search" },
+  { check = true },
+  { key = "Escape" },
+  { gone = "#search", screen = "home" },
+]
+
+[[flow]]
+name = "home-to-library-and-back"
+route = "home/all/lib"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".tile" },
+  { key = "Enter" },
+  { wait = "#library.active", screen = "library" },
+  { check = true },
+  { key = "Escape" },
+  { screen = "home" },
+]
+
+[[flow]]
+name = "tabs-home-store-home"
+route = "home/0"
+variants = ["&kbd"]
+steps = [
+  { wait = ".tile" },
+  { key = "ctrl+ArrowRight" },
+  { wait = "#store.active", screen = "store" },
+  { key = "ctrl+ArrowLeft" },
+  { screen = "home" },
+]
+
+[[flow]]
+name = "page-details-and-back"
+route = "page/0&mock=shop"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".screen.active" },
+  { key = "ArrowDown" },
+  { sleep = 900 },
+  { check = true },
+  { key = "Escape" },
+  { sleep = 500 },
+  { key = "Escape" },
+  { screen = "home" },
+]
+
+# Trophy pictures: every card shows its icon (an <img> that failed to load removes itself, so a visible one is a loaded one).
+[[flow]]
+name = "trophy-icons-present"
+route = "trophies&tmock"
+variants = ["&kbd"]
+steps = [
+  { wait = "#trophies" },
+  { wait = "#trophies .ticon img" },
+  { expect = "#trophies .ticon img" },
+]
+
+# ---- reachability of every screen: graph search with the arrows / the fake gamepad (see docs/testing.md). Store, friends, accounts, trophies run on the UI mock (&mock=...).
+
+
+[[screen]]
+name = "reach-store-wishlist"
+route = "store/wishlist&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-store-free"
+route = "store/free&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-store-deals"
+route = "store/deals&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-store-catalog"
+route = "store/catalog&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-store-grid"
+route = "store/catalog/grid&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 2200
+
+[[screen]]
+name = "reach-storepage"
+route = "storepage/steam:1245620&mock=shop.steam"
+wait_for = "#storepage.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back", "wheel", "stick"]   # the store page is stepped by script: wheel / stick move the focus between the detail blocks, nothing scrolls on its own
+settle_ms = 2200
+
+[[screen]]
+name = "reach-friends"
+route = "friends&mock=friends"
+wait_for = "#friends"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-trophies-data"
+route = "trophies&mock=trophies"
+wait_for = "#trophies"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-stats-settings"
+route = "stats/settings"
+wait_for = "#stats"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-settings-launchers"
+route = "settings/launchers"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-accounts"
+route = "settings/accounts&mock=accounts.steam.friends"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-friends"
+route = "settings/friends&mock=friends"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-shop"
+route = "settings/shop&mock=shop"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-extras"
+route = "settings/extras"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-addons"
+route = "settings/addons&mock=addons"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-mcp"
+route = "settings/mcp&mock=mcp"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-notifications"
+route = "settings/notifications"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-pictures"
+route = "settings/pictures"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-language"
+route = "settings/language"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-window"
+route = "settings/window"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-home"
+route = "settings/home"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-gamepad"
+route = "settings/gamepad"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-library"
+route = "settings/library"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-profiles"
+route = "settings/profiles"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-data"
+route = "settings/data"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-setup"
+route = "settings/setup"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-library-installed"
+route = "library/installed"
+wait_for = ".lcell, .lib-empty, #library.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-library-all"
+route = "library/all"
+wait_for = ".lcell, .lib-empty, #library.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-library-favorites"
+route = "library/favorites"
+wait_for = ".lcell, .lib-empty, #library.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-library-hidden"
+route = "library/hidden"
+wait_for = ".lcell, .lib-empty, #library.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-wizard"
+route = "wizard"
+wait_for = "#wizard"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-page-manage"
+route = "home/0&manage=1"
+wait_for = "#manage"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 2200
+
+[[screen]]
+name = "reach-page-art"
+route = "library/all/0&artpick=1"
+wait_for = "#artpick"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back", "focus"]   # the pick list comes from the network: the first frames have only the search button, the reach run checks the focus
+settle_ms = 2200
+
+# ---- reach: true exceptions (mouse-only twins of keys, carousels moved by script)
+
+[[allow]]
+check = "reach"
+selector = ".gblock .play, .gblock .more, .peek, .hr-up"
+why = "mouse twins of Accept (play), the Menu key (more), Down (peek) and Up / Back from the row list (hr-up): the keys reach the same actions"
+
+[[allow]]
+check = "reach"
+selector = ".hr-view"
+why = "the Home rows are virtual: Left / Right moves the tiles with transform, so the scroll extents of the clipping box say nothing"
+
+[[allow]]
+check = "reach"
+selector = ".st-back"
+why = "mouse twin of the B button (the hint bar shows it); Esc / B goes back from every settings page"
+
+[[allow]]
+check = "reach"
+selector = "#winctl"
+why = "window chrome (minimise / maximise / close): not part of the in-app navigation"
+
+# ---- accounts: the Steam client login and the store sign-in of one SteamID are ONE account
+
+[[flow]]
+name = "accounts-steam-merged"
+route = "settings/accounts&mock=accounts.steam.friends"
+variants = ["&kbd"]
+langs = ["ru"]
+steps = [
+  { wait = "[data-key='plat-steam']" },
+  { click = "[data-key='plat-steam']" },
+  { wait = "[data-key='acc-steam-76561198000000001']" },
+  { gone = "[data-key='acc-steam-web']" },
+  { shot = "accounts-steam-merged" },
+  { key = "ArrowDown" },
+  { key = "Enter" },
+  { wait = "[data-key='act-relogin']" },
+  { expect = "[data-key='act-remove']" },
+  { shot = "accounts-steam-detail" },
+  { key = "Escape" },
+  { wait = "[data-key='acc-steam-76561198000000001']" },
+]
+
+[[allow]]
+check = "clip"
+selector = ".prow > .pshot"
+why = "the screenshot row of a game page slides under the window edge like the Home row; the focused card is brought fully into view"
+
+[[allow]]
+check = "reach"
+selector = ".pscroll"
+why = "the store page's detail block is stepped by script (Down at the bottom opens it, Up goes back); the details run of the same page reaches it"
+
+[[flow]]
+name = "store-deals-down-to-the-end"
+route = "store/deals&mock=shop"
+variants = ["&kbd"]
+langs = ["ru"]
+steps = [
+  { wait = ".sbody.deals .scard" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { shot = "store-deals-end" },
+  { check = true },
+]

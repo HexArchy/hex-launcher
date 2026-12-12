@@ -13,21 +13,14 @@ pub enum Source {
     Gog,
     Ubisoft,
     BattleNet,
+    Hydra,
     Custom,
 }
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 8] = [
-        Source::Steam,
-        Source::Epic,
-        Source::Ea,
-        Source::Riot,
-        Source::Gog,
-        Source::BattleNet,
-        Source::Ubisoft,
-        Source::Custom,
-    ];
+    pub const ALL: [Source; 9] =
+        [Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra, Source::Custom];
 
     /// Lowercase wire / id-prefix form.
     pub fn as_str(self) -> &'static str {
@@ -39,6 +32,7 @@ impl Source {
             Source::Gog => "gog",
             Source::Ubisoft => "ubisoft",
             Source::BattleNet => "battlenet",
+            Source::Hydra => "hydra",
             Source::Custom => "custom",
         }
     }
@@ -57,6 +51,7 @@ impl Source {
             Source::Gog => "GOG",
             Source::Ubisoft => "Ubisoft",
             Source::BattleNet => "Battle.net",
+            Source::Hydra => "Hydra",
             Source::Custom => "Свои",
         }
     }

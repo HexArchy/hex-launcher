@@ -25,6 +25,9 @@ pub struct LauncherSummary {
 pub struct LibraryPayload {
     pub games: Vec<Game>,
     pub launchers: Vec<LauncherSummary>,
+    /// User collection names (also the empty ones), in creation order.
+    #[serde(default)]
+    pub collections: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,7 +47,7 @@ pub struct GameStateEvent {
 }
 
 /// Build the launcher bar data. One entry per source that either was detected as installed or has
-/// games (Custom only when it has games), in `Source::ALL` order. Hidden games are not counted.
+/// games (Custom only when it has games, Hydra only when installed or imported), in `Source::ALL` order. Hidden games are not counted.
 pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) -> Vec<LauncherSummary> {
     Source::ALL
         .iter()
@@ -53,16 +56,10 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
             let game_count = mine.clone().count() as u32;
             let installed_count = mine.filter(|g| g.installed).count() as u32;
             let launcher_installed = detected.iter().any(|(s, i)| *s == src && i.installed);
-            if src == Source::Custom && game_count == 0 {
+            if (src == Source::Custom && game_count == 0) || (src == Source::Hydra && game_count == 0 && !launcher_installed) {
                 return None;
             }
-            Some(LauncherSummary {
-                source: src,
-                name: src.display_name().to_string(),
-                installed: launcher_installed,
-                game_count,
-                installed_count,
-            })
+            Some(LauncherSummary { source: src, name: src.display_name().to_string(), installed: launcher_installed, game_count, installed_count })
         })
         .collect()
 }
@@ -73,20 +70,13 @@ mod tests {
     use crate::{ScannedGame, UserState};
 
     fn g(src: Source, id: &str, inst: bool, hidden: bool) -> Game {
-        Game::merge(
-            ScannedGame::new(src, id, id, inst),
-            &UserState { hidden, ..Default::default() },
-        )
+        Game::merge(ScannedGame::new(src, id, id, inst), &UserState { hidden, ..Default::default() })
     }
 
     #[test]
     fn counts() {
-        let games = vec![
-            g(Source::Steam, "1", true, false),
-            g(Source::Steam, "2", false, false),
-            g(Source::Steam, "3", true, true),
-            g(Source::Epic, "a", true, false),
-        ];
+        let games =
+            vec![g(Source::Steam, "1", true, false), g(Source::Steam, "2", false, false), g(Source::Steam, "3", true, true), g(Source::Epic, "a", true, false)];
         let det = vec![(Source::Steam, LauncherInfo { installed: true, exe: None })];
         let s = summarize_launchers(&games, &det);
         assert_eq!(s.len(), 7);
@@ -94,6 +84,11 @@ mod tests {
         assert_eq!((s[0].game_count, s[0].installed_count, s[0].installed), (2, 1, true));
         assert_eq!((s[1].game_count, s[1].installed), (1, false));
         assert!(s.iter().all(|x| x.source != Source::Custom));
+        assert!(s.iter().all(|x| x.source != Source::Hydra), "Hydra stays out of the bar when it is not installed and has no games");
+        let det_h = vec![(Source::Hydra, LauncherInfo { installed: true, exe: None })];
+        assert!(summarize_launchers(&[], &det_h).iter().any(|x| x.source == Source::Hydra));
+        let imported = vec![g(Source::Hydra, "steam:1", true, false)];
+        assert!(summarize_launchers(&imported, &[]).iter().any(|x| x.source == Source::Hydra));
     }
 
     #[test]
@@ -124,6 +119,9 @@ pub struct Environment {
     /// Data lives next to the executable.
     pub portable: bool,
     pub installed_game_count: u32,
+    /// This session runs WebView2 without the Chromium sandbox (a last resort; never remembered, shown in Settings).
+    #[serde(default)]
+    pub sandbox_off: bool,
 }
 
 /// One launcher as the wizard shows it.

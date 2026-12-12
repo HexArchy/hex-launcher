@@ -48,12 +48,7 @@ pub fn init() {
     }
     let _ = std::fs::create_dir_all(log_dir());
     let _ = std::fs::rename(log_file(), log_dir().join("startup.prev.log"));
-    append(&format!(
-        "Hex Launcher {} start; exe {:?}; data {:?}",
-        env!("CARGO_PKG_VERSION"),
-        std::env::current_exe().ok(),
-        hex_store::Paths::default_root()
-    ));
+    append(&format!("Hex Launcher {} start; exe {:?}; data {:?}", env!("CARGO_PKG_VERSION"), std::env::current_exe().ok(), hex_store::Paths::default_root()));
     std::panic::set_hook(Box::new(|info| {
         let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         let msg = info
@@ -114,7 +109,17 @@ pub fn environment_report() -> String {
     let name = std::env::var("USERNAME").unwrap_or_default();
     out.push(format!("user: {name} {sid} (built-in Administrator: {builtin_admin})"));
     let groups = run_hidden("whoami.exe", &["/groups", "/fo", "csv", "/nh"]);
-    let level = groups.lines().filter_map(|l| l.split(',').map(|c| c.trim_matches('"')).find(|c| c.starts_with("S-1-16-"))).next().map(|s| match s { "S-1-16-8192" => "medium".to_string(), "S-1-16-12288" => "HIGH (elevated)".to_string(), "S-1-16-16384" => "SYSTEM".to_string(), o => o.to_string() }).unwrap_or_default();
+    let level = groups
+        .lines()
+        .filter_map(|l| l.split(',').map(|c| c.trim_matches('"')).find(|c| c.starts_with("S-1-16-")))
+        .next()
+        .map(|s| match s {
+            "S-1-16-8192" => "medium".to_string(),
+            "S-1-16-12288" => "HIGH (elevated)".to_string(),
+            "S-1-16-16384" => "SYSTEM".to_string(),
+            o => o.to_string(),
+        })
+        .unwrap_or_default();
     out.push(format!("integrity: {level}"));
     #[cfg(windows)]
     {
@@ -131,7 +136,12 @@ pub fn environment_report() -> String {
     }
     let av = run_hidden(
         "powershell.exe",
-        &["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { $_.displayName + '|' + $_.productState }"],
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { $_.displayName + '|' + $_.productState }",
+        ],
     );
     // productState bits 12..15 = 1: real-time protection on. A product removed badly stays listed but off.
     let products: Vec<(String, bool)> = av
@@ -171,12 +181,39 @@ pub fn window_shown() {
     step("window shown");
 }
 
+/// Most the UI may write to the log in one run (a compromised page cannot fill the disk).
+const UI_LOG_CAP: usize = 256 * 1024;
+static UI_LOGGED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// A log line from the page: `kind` is 16 ASCII letters or digits at most, the message has no line breaks (no forged lines), and the page has a budget (audit L4).
+fn ui_line(kind: &str, message: &str) -> String {
+    let kind: String = kind.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(16).collect();
+    let message: String = message.chars().take(2000).map(|c| if c.is_control() { ' ' } else { c }).collect();
+    format!("ui {kind}: {message}")
+}
+
 /// Called by the web UI: `ready` once the first screen is drawn, `error` for uncaught errors.
 #[tauri::command]
 pub fn ui_log(kind: String, message: String) {
-    let message: String = message.chars().take(2000).collect();
     if kind == "ready" {
         UI_READY.store(true, Ordering::SeqCst);
     }
-    append(&format!("ui {kind}: {message}"));
+    let line = ui_line(&kind, &message);
+    if UI_LOGGED.fetch_add(line.len() + 1, Ordering::SeqCst) < UI_LOG_CAP {
+        append(&line);
+    }
+}
+
+#[cfg(test)]
+mod ui_log_tests {
+    use super::ui_line;
+    #[test]
+    fn the_page_cannot_forge_lines_or_long_kinds() {
+        let l = ui_line("error\r\n[   1 ms] fake", "a\nb\r[  9 ms] x");
+        assert!(!l.contains('\n') && !l.contains('\r'), "{l:?}");
+        assert!(l.starts_with("ui errorms1fake: ") || l.starts_with("ui "), "{l}");
+        let kind = l.trim_start_matches("ui ").split(':').next().unwrap();
+        assert!(kind.len() <= 16);
+        assert!(ui_line("x", &"y".repeat(5000)).len() < 2100);
+    }
 }

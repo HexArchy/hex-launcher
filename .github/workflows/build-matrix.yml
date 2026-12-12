@@ -1,0 +1,66 @@
+# Manual only: unsigned installers / bundles of the current branch for trying the app on each OS.
+# Tests and lints are in ci.yml; signed release builds are in release.yml (tags only). Nothing here uses secrets.
+name: build-matrix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  bundle:
+    name: bundle (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis }
+          - { name: linux, os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, bundles: "appimage,deb,rpm" }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin, bundles: "app,dmg" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    # Linux and macOS builds wait for phase 2 of docs/platform.md; they must not block anyone.
+    continue-on-error: ${{ matrix.name != 'windows' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: bundle-${{ matrix.name }}
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf file gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - name: tauri-cli
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Stage UI without design-time files (same rule as tools/stage-ui.ps1)
+        shell: bash
+        run: |
+          rm -rf target/ui-dist && mkdir -p target/ui-dist
+          (cd crates/hex-app/ui && find . -type f ! -name mock-real.json ! -name mock-local.js -exec install -D {} ../../../target/ui-dist/{} \;)
+          echo '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}' > target/ci-config.json
+      - name: Build (unsigned)
+        shell: bash
+        working-directory: crates/hex-app
+        run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ../../target/ci-config.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ matrix.name }}
+          path: target/${{ matrix.target }}/release/bundle/**
+          if-no-files-found: warn
+          retention-days: 7

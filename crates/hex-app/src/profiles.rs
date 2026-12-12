@@ -1,0 +1,223 @@
+//! Local profiles: several people on one PC, each with their own library state, favourites, wishlist, settings, accounts and art
+//! folder. Nothing leaves the PC. The default profile keeps using the data root itself (so existing data needs no migration);
+//! others live in `<root>\profiles\<id>`. Shared on purpose: the WebView2 profile, optional components (`tools`), logs, backups and
+//! the window position. The list is `<root>\profiles.json`; switching writes the choice and restarts the app.
+
+use hex_store::persist;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const DEFAULT_ID: &str = "default";
+pub const MAX_PROFILES: usize = 8;
+pub const MAX_NAME: usize = 30;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    pub id: String,
+    /// Empty for the default profile: the UI shows its own localised "Main".
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProfilesFile {
+    pub active: String,
+    pub list: Vec<Profile>,
+}
+
+impl Default for ProfilesFile {
+    fn default() -> Self {
+        ProfilesFile { active: DEFAULT_ID.into(), list: vec![Profile { id: DEFAULT_ID.into(), name: String::new() }] }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileView {
+    pub id: String,
+    pub name: String,
+    pub active: bool,
+}
+
+fn file(base: &Path) -> PathBuf {
+    base.join("profiles.json")
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 24 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+}
+
+impl ProfilesFile {
+    /// Heals a hand-edited or damaged file: default profile always present, active one always exists, ids sane and unique.
+    fn healed(mut self) -> Self {
+        let mut seen = Vec::<String>::new();
+        self.list.retain(|p| {
+            valid_id(&p.id) && !seen.contains(&p.id) && {
+                seen.push(p.id.clone());
+                true
+            }
+        });
+        if !self.list.iter().any(|p| p.id == DEFAULT_ID) {
+            self.list.insert(0, Profile { id: DEFAULT_ID.into(), name: String::new() });
+        }
+        self.list.truncate(MAX_PROFILES);
+        if !self.list.iter().any(|p| p.id == self.active) {
+            self.active = DEFAULT_ID.into();
+        }
+        self
+    }
+}
+
+pub fn load(base: &Path) -> ProfilesFile {
+    match persist::read_json_lenient::<ProfilesFile>(&file(base)) {
+        Ok((Some(f), _)) => f.healed(),
+        _ => ProfilesFile::default(),
+    }
+}
+
+fn save(base: &Path, f: &ProfilesFile) -> Result<(), String> {
+    persist::write_json_atomic(&file(base), f).map_err(|e| e.to_string())
+}
+
+/// The data root of a profile.
+pub fn root_of(base: &Path, id: &str) -> PathBuf {
+    if id == DEFAULT_ID {
+        base.to_path_buf()
+    } else {
+        base.join("profiles").join(id)
+    }
+}
+
+/// Data root of the active profile (what the store opens).
+pub fn active_root(base: &Path) -> PathBuf {
+    let f = load(base);
+    root_of(base, &f.active)
+}
+
+pub fn view(base: &Path) -> Vec<ProfileView> {
+    let f = load(base);
+    f.list.iter().map(|p| ProfileView { id: p.id.clone(), name: p.name.clone(), active: p.id == f.active }).collect()
+}
+
+fn clean_name(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(MAX_NAME).collect()
+}
+
+/// Creates an empty profile (its folder is made when it is first opened). Returns its id.
+pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
+    let name = clean_name(name);
+    if name.is_empty() {
+        return Err("empty profile name".into());
+    }
+    let mut f = load(base);
+    if f.list.len() >= MAX_PROFILES {
+        return Err("too many profiles".into());
+    }
+    if f.list.iter().any(|p| p.name.to_lowercase() == name.to_lowercase()) {
+        return Err("a profile with this name exists".into());
+    }
+    let mut id = format!("p{now:x}");
+    let mut n = 0;
+    while f.list.iter().any(|p| p.id == id) {
+        n += 1;
+        id = format!("p{now:x}{n}");
+    }
+    f.list.push(Profile { id: id.clone(), name });
+    save(base, &f)?;
+    Ok(id)
+}
+
+/// Deletes a profile and its folder. The default and the active profile cannot be deleted.
+pub fn delete(base: &Path, id: &str) -> Result<(), String> {
+    let mut f = load(base);
+    if id == DEFAULT_ID {
+        return Err("the main profile cannot be deleted".into());
+    }
+    if id == f.active {
+        return Err("the active profile cannot be deleted".into());
+    }
+    if !f.list.iter().any(|p| p.id == id) {
+        return Err("unknown profile".into());
+    }
+    f.list.retain(|p| p.id != id);
+    save(base, &f)?;
+    let dir = root_of(base, id);
+    // only ever inside <base>\profiles
+    if valid_id(id) && dir.starts_with(base.join("profiles")) && dir.is_dir() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    Ok(())
+}
+
+/// Makes a profile the active one (takes effect after a restart).
+pub fn set_active(base: &Path, id: &str) -> Result<(), String> {
+    let mut f = load(base);
+    if !f.list.iter().any(|p| p.id == id) {
+        return Err("unknown profile".into());
+    }
+    f.active = id.to_string();
+    save(base, &f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hex-test-profiles-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn default_profile_uses_the_root_itself() {
+        let d = tmp("default");
+        assert_eq!(active_root(&d), d, "existing data needs no migration");
+        let v = view(&d);
+        assert_eq!(v.len(), 1);
+        assert!(v[0].active && v[0].id == DEFAULT_ID);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn create_switch_delete() {
+        let d = tmp("cycle");
+        let id = create(&d, "  Аня   Иванова ", 1_700_000_000).unwrap();
+        assert_eq!(view(&d).iter().find(|p| p.id == id).unwrap().name, "Аня Иванова");
+        assert!(create(&d, "аня иванова", 5).is_err(), "names are unique, case-insensitive");
+        assert!(create(&d, "   ", 5).is_err());
+        set_active(&d, &id).unwrap();
+        assert_eq!(active_root(&d), d.join("profiles").join(&id));
+        assert!(delete(&d, &id).is_err(), "not the active one");
+        assert!(delete(&d, DEFAULT_ID).is_err());
+        std::fs::create_dir_all(root_of(&d, &id)).unwrap();
+        std::fs::write(root_of(&d, &id).join("library.json"), "{}").unwrap();
+        set_active(&d, DEFAULT_ID).unwrap();
+        delete(&d, &id).unwrap();
+        assert!(!root_of(&d, &id).exists());
+        assert_eq!(view(&d).len(), 1);
+        assert!(set_active(&d, "nope").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn limit_and_healing() {
+        let d = tmp("limit");
+        for i in 0..(MAX_PROFILES - 1) {
+            create(&d, &format!("user {i}"), 1000 + i as i64).unwrap();
+        }
+        assert!(create(&d, "one more", 9999).is_err());
+        // a hand-edited file: no default, active points nowhere, bad and duplicate ids
+        std::fs::write(file(&d), r#"{"active":"ghost","list":[{"id":"../evil","name":"x"},{"id":"a1","name":"A"},{"id":"a1","name":"dup"}]}"#).unwrap();
+        let f = load(&d);
+        assert_eq!(f.active, DEFAULT_ID);
+        assert_eq!(f.list.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec![DEFAULT_ID, "a1"]);
+        assert_eq!(active_root(&d), d);
+        let _ = std::fs::remove_file(hex_store::persist::backup_path(&file(&d)));
+        std::fs::write(file(&d), "not json").unwrap();
+        assert_eq!(load(&d), ProfilesFile::default());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

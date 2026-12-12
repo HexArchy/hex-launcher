@@ -2,7 +2,6 @@
 import { api } from './ipc.js';
 import { normalize, debounce } from './util.js';
 
-export const SPECIAL_STORE = '#store';
 export const SPECIAL_LIB = '#lib';
 
 export const state = {
@@ -13,29 +12,71 @@ export const state = {
     view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
-    autostart: false, disabledSources: [],
+    autostart: false, disabledSources: [], uiScale: 100,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null,
+    homeRows: [],
   },
   components: {},      // id -> ComponentInfo
-  screen: 'home',      // home | page | library
+  screen: 'home',      // home (Games tab) | store | storepage | page | library
   pageFrom: 'home',    // where Esc on the game page returns to
   pageId: null,        // game shown on the game page
-  tab: null,           // home launcher tab: Source | null (= all)
-  focusId: null,       // focused tile on home: game id, SPECIAL_STORE or SPECIAL_LIB
+  storeTab: 'wishlist',// store sub-tab: wishlist | free | deals
+  storePageKey: null,  // store key (steam:<appid>) shown on the store game page
+  storePageTitle: null,// title hint for that page while it loads
+  storeFrom: 'store',  // screen Esc on the store page returns to
+  store: null,         // StoreHome from shop_home
+  catVer: 0,           // bumped whenever the catalogue state (js/catalog.js) changes
+  storeBadge: false,   // dot on the Store tab: a wishlist game got cheaper / a new free game
+  shopSettings: null,  // ShopSettings (region, ...)
+  backdrop: null,      // art of the focused store item: { id, hero, cover } (see shop.js)
+  focusId: null,       // focused tile on home: game id or SPECIAL_LIB
   lastGameId: null,    // last focused real game (keeps the background while a special tile is focused)
-  segment: 'installed',// library: installed | all | favorites
+  segment: 'installed',// library: installed | all | favorites | hidden
   sort: 'recent',      // library: recent | name | time | size
   launcher: null,      // library launcher filter: Source | null
   libFocusId: null,
+  libFilter: { genre: null, status: null, collection: null, text: '' },   // library filters (one sheet, one reset)
+  collections: [],     // user collection names
+  genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
+  homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
+  homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
+  recsVer: 0,          // bumped when the store recommendations for the Home row arrive
   running: {},         // id -> launching | running
   loading: true,
   refreshing: false,
   maximized: false,
   fullscreen: false,
-  overlay: null,       // null | search | settings | wizard
+  launchBig: false,    // started with --big-screen (Vibepollo / a shortcut): Back on Home offers to leave the mode
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | manage | artpick
+  artPickId: null,     // the game of the "Картинки игры" screen
+  manageId: null,      // the game of the "Управление игрой" screen
   prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
+  platform: null,      // PlatformInfo from platform_capabilities: what this OS can do (features.*); null until loaded = show everything
   env: null,           // Environment from get_environment
   scanFailed: false,
+  input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
   accounts: [],        // AccountInfo[] from get_accounts / account-changed
+  notes: { items: [], unread: 0 },   // notification centre (notes_list)
+  settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
+  display: null,       // DisplayInfo from display_info (null until loaded or when unavailable)
+  friends: { enabled: false, inGame: 0, online: 0 },   // friends panel: the numbers on the top-bar icon (friends_count)
+  steamKeySet: false,  // the optional Steam Web API key is stored (get_extras_settings); the key itself never comes back
+  friendsCfg: null,    // FriendsConfig from friends_get_config (switches per platform, Xbox sign-in)
+  trophyVer: 0,        // bumped when trophy answers change (a session ended, the library scan moved): the page line, details and overview ask again
+  steamAcc: null,      // SteamAccountsView from steam_accounts / steam-accounts-changed (accounts Steam remembers on this PC)
+  steamVer: 0,         // bumped when the signed-in Steam account changed: owners on game pages are asked again
+  steamBusy: false,    // a Steam switch is running
+  wizardStart: null,   // design-time: the wizard step to open first (#wizard/friends)
+  addons: [],          // AddonInfo[] from addons_list (js/addons.js)
+  addonVer: 0,         // bumped whenever the addon list changes
+  addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
+  addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
+  baseGames: [],       // the library as the backend sent it (built-in integrations)
+  providers: [],       // ProviderInfo[] from addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
+  overridden: [],      // integrations whose library an addon answers right now: their built-in games are left out of `games`
+  providerGames: [],   // games the overriding addons returned (Game-shaped, `addon.kind === 'provider'`)
+  artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
+
 };
 
 const subs = new Set();
@@ -60,8 +101,20 @@ export function set(patch) {
   }
 }
 
+/** The library the UI shows: the built-in games (minus those of an integration an addon answers for, with art from an art-only override),
+ *  the overriding addons' games, and the games of addon library sources. */
+export function composeGames(base = state.baseGames) {
+  const over = state.overridden, art = state.artOverrides;
+  const own = base.filter((g) => !over.includes(g.source)).map((g) => (art[g.id] ? { ...g, ...art[g.id] } : g));
+  return [...own, ...state.providerGames, ...state.addonGames];
+}
+
 export function setLibrary(payload) {
-  set({ games: payload.games, launchers: payload.launchers, libVer: state.libVer + 1, loading: false });
+
+  const collections = payload.collections || [];
+  const f = state.libFilter;
+  set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
+    ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...f, collection: null } } : {}) });
 }
 
 export const gameById = (id) => state.games.find((g) => g.id === id) || null;
@@ -79,25 +132,100 @@ export const SORTS = {
 
 const shown = (g) => launcherOn(g.source) && (!g.hidden || state.settings.showHidden);
 
-/** Launchers that have games (and so get a tab), in launcher-bar order. */
+/** Launchers that have games (the library "Source" chip), in launcher-bar order. */
 export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
-/** Home row: games of the tab, installed by last played; all of them only if none is installed. */
+const cmpAdded = (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpName(a, b);
+const NEW_DAYS = 60;
+const liveGames = () => state.games.filter((g) => !g.hidden && !g.addon && launcherOn(g.source));
+
+/** Home rows under the hero. Built-in ids; every user collection adds `col:<name>`. */
+export const HOME_ROWS = ['continue', 'favorites', 'recent', 'notInstalled', 'recs'];
+const ROW_ON = { continue: true, favorites: true, recent: true, notInstalled: false, recs: false };
+export const isColRow = (id) => id.startsWith('col:');
+/** An addon's home section (`addon:<id>:<section>`); its store deals live in the same map but are not Home rows. */
+export const isAddonRow = (id) => id.startsWith('addon:') && !id.includes(':store:');
+const addonRowIds = () => Object.keys(state.addonSections).filter(isAddonRow);
+
+export function homeRowGames(id) {
+  if (isAddonRow(id)) return ((state.addonSections[id] || {}).items || []).slice();   // an addon's own row
+  const list = liveGames();
+  if (id === 'favorites') return list.filter((g) => g.favorite).sort(cmpRecent);
+  if (id === 'recent') {
+    const since = Date.now() / 1000 - NEW_DAYS * 86400;
+    return list.filter((g) => g.addedAt && g.addedAt > since).sort(cmpAdded).slice(0, 30);
+  }
+  if (id === 'notInstalled') return list.filter((g) => !g.installed && g.owned !== false).sort((a, b) => b.playtimeSecs - a.playtimeSecs || cmpName(a, b)).slice(0, 60);
+  if (id === 'continue') return list.filter((g) => g.installed && g.lastPlayed).sort(cmpRecent).slice(0, 24);
+  if (isColRow(id)) { const c = id.slice(4); return list.filter((g) => (g.collections || []).includes(c)).sort(cmpRecent).slice(0, 60); }
+  return [];
+}
+
+/** Every row the user can switch on / off, in their order: [{ id, on }]. Saved choices first (rows that vanished, like a deleted collection, are dropped);
+ *  rows the user has not seen yet (a new collection) slot in after the row that precedes them by default, with their default switch. */
+export function homeRowConfig() {
+  const dflt = ['continue', 'favorites', 'recent', ...state.collections.map((c) => 'col:' + c), 'notInstalled', 'recs', ...addonRowIds()];
+  const known = new Set(dflt);
+  const saved = Array.isArray(state.settings.homeRows) ? state.settings.homeRows : [];
+  const out = [], seen = new Set();
+  for (const r of saved) if (r && known.has(r.id) && !seen.has(r.id)) { seen.add(r.id); out.push({ id: r.id, on: !!r.on }); }
+  dflt.forEach((id, k) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const at = out.reduce((a, r, i) => (dflt.indexOf(r.id) < k ? i + 1 : a), 0);
+    out.splice(at, 0, { id, on: ROW_ON[id] ?? true });
+  });
+  return out;
+}
+
+/** The rows that are on and have something to show. `recs` has no library games: it is filled from the store (see recs.js) and is listed when there is a genre to go on. */
+export function homeRows(recsReady = false) {
+  return homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id) })).filter((r) => (r.id === 'recs' ? recsReady : r.games.length));
+}
+
+/** Home top row: installed games, last played first (all games when nothing is installed). */
 export function homeGames() {
-  const list = state.games.filter((g) => !g.hidden && launcherOn(g.source) && (!state.tab || g.source === state.tab));
-  const inst = list.filter((g) => g.installed);
+  const list = liveGames(), inst = list.filter((g) => g.installed);
   return (inst.length ? inst : list).sort(cmpRecent);
 }
 
-/** Library list for the current segment / launcher filter / sort. */
+/** Games played most recently (independent of the chosen Home section); falls back to the default Home list when nothing was played. */
+export function recentlyPlayed(n = 8) {
+  const played = liveGames().filter((g) => g.lastPlayed).sort(cmpRecent);
+  return (played.length ? played : homeGames()).slice(0, n);
+}
+
+export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
+export const filtersActive = (f = state.libFilter) => f.genre != null || !!f.status || !!f.collection || !!f.text.trim();
+export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '' });
+
+/** Library list for the current segment / launcher / filters / sort. */
 export function libraryGames() {
-  const { segment, launcher, sort } = state;
+  const { segment, launcher, sort, libFilter: f } = state;
+  const q = normalize(f.text.trim());
   return state.games
-    .filter((g) => shown(g) && (!launcher || g.source === launcher)
-      && (segment !== 'installed' || g.installed) && (segment !== 'favorites' || g.favorite))
+    .filter((g) => {
+      if (!launcherOn(g.source) || (launcher && g.source !== launcher)) return false;
+      if (segment === 'hidden') { if (!g.hidden) return false; } else if (g.hidden && !state.settings.showHidden) return false;
+      if ((segment === 'installed' && !g.installed) || (segment === 'favorites' && !g.favorite)) return false;
+      if (f.status && g.status !== f.status) return false;
+      if (f.collection && !(g.collections || []).includes(f.collection)) return false;
+      if (f.genre != null && !(state.genres[g.id] || []).some((x) => x.id === f.genre)) return false;
+      return !q || normalize(g.title).includes(q);
+    })
     .sort(SORTS[sort] || cmpRecent);
+}
+
+/** Games hidden by the user (the "Скрытые" segment appears only when there are some). */
+export const hiddenCount = () => state.games.filter((g) => g.hidden && launcherOn(g.source)).length;
+
+/** Distinct genres known for the games of the library, by name: [{ id, name }]. */
+export function knownGenres() {
+  const m = new Map();
+  for (const l of Object.values(state.genres)) for (const x of l) if (!m.has(x.id)) m.set(x.id, x.name);
+  return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
 
 export function searchGames(query) {
@@ -110,14 +238,23 @@ export function launcherInfo(source) { return state.launchers.find((l) => l.sour
 
 // ---- persistence of view settings
 
-export function currentSettings(patch = {}) {
+/** Only the view fields: the rest of the settings is never sent from here, so it can not be overwritten with an old copy. */
+export function viewPatch() {
   const s = state;
-  return { ...s.settings, view: s.screen === 'library' ? 'library' : 'home', segment: s.segment, sort: s.sort, launcher: s.launcher, ...patch };
+  return { view: s.screen === 'library' ? 'library' : 'home', segment: s.segment, sort: s.sort, launcher: s.launcher };
 }
 
-const persist = debounce(() => {
-  api.setSettings(currentSettings()).then((v) => { state.settings = v; }).catch(() => {});
-}, 600);
+let settingsSeq = 0;
+/** Save a patch (only the fields given). The answer is the full stored settings; only the newest answer is applied, so replies
+ *  arriving out of order can not bring back an older state. Throws when the backend refuses. */
+export async function savePatch(patch) {
+  const seq = ++settingsSeq;
+  const v = await api.setSettings(patch);
+  if (seq === settingsSeq) set({ settings: { ...v } });
+  return v;
+}
+
+const persist = debounce(() => { savePatch(viewPatch()).catch(() => {}); }, 600);
 export function persistView() { persist(); }
 
 // ---- launchers the user switched off (wizard / settings) and the first-run flag
@@ -127,3 +264,9 @@ export const isOnboarded = (s = state.settings) => (s.setupDone ?? s.onboarded) 
 export const launcherOn = (source) => !(state.settings.disabledSources || []).includes(source);
 /** A launcher counts as found when it is detected or already has games. */
 export const launcherFound = (l) => !!l && (l.installed || l.gameCount > 0);
+
+/** Games of a launcher: the library's own count; before the library is loaded (first run), the scan's count. */
+export function launcherGameCount(source, scanned = 0) {
+  if (state.games.length) { const l = launcherInfo(source); return l ? l.gameCount : scanned || 0; }
+  return scanned || 0;
+}

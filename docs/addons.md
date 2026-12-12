@@ -1,0 +1,390 @@
+# Hex Launcher add-ons
+
+An add-on is a small package that adds one thing to Hex Launcher: a row on Home, an item in "Manage game" (Управление игрой), a list of
+games for the library, a colour theme, or a few settings. Add-ons are built to be shared: the format, the permission model and the
+registry index below are what a public marketplace will use later.
+
+Quiet by design: the user sees them in **Settings > Add-ons** (Дополнения) as one row each, with a switch and a "…" menu (details,
+permissions, remove). There is no store UI and no promotion inside the launcher.
+
+## Contents
+
+1. [Quick start](#quick-start)
+2. [Package and manifest](#package-and-manifest)
+3. [Permissions](#permissions)
+4. [Extension points](#extension-points)
+5. [The `hex` API](#the-hex-api)
+6. [Settings schema](#settings-schema)
+7. [Themes](#themes)
+8. [Replacing an integration](#replacing-an-integration)
+9. [Rich capabilities and the UI kit](#rich-capabilities-and-the-ui-kit)
+10. [Sandbox and limits](#sandbox-and-limits)
+11. [Security model](#security-model)
+12. [Installing, updating, the registry](#installing-updating-the-registry)
+13. [Testing](#testing)
+14. [Planned](#planned)
+
+## Quick start
+
+```
+my-addon/
+  hexaddon.json
+  main.js
+```
+
+`hexaddon.json`
+
+```json
+{
+  "id": "dev.example.hello",
+  "name": { "ru": "Привет", "en": "Hello" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "You",
+  "entry": "main.js",
+  "permissions": ["home.sections"],
+  "contributes": { "homeSections": [{ "id": "hi", "title": "Hello" }] }
+}
+```
+
+`main.js`
+
+```js
+hex.on('home.section', async () => ({ items: [{ id: 'a', title: 'Hello from an add-on' }] }));
+```
+
+Put the folder into `%USERPROFILE%\.hex-launcher\addons\` (Settings > Add-ons > "Open the add-ons folder"), or use Settings > Add-ons >
+"Install from a file or folder…". A new add-on starts **off** with nothing granted: open it, review the permissions, "Allow and turn on".
+
+Two complete samples live in [`examples/addons/`](../examples/addons): `random-game` (a Home row with code and settings) and
+`theme-dusk` (a theme, no code at all).
+
+## Package and manifest
+
+A package is a **folder** or a **`.hexaddon` file** (a zip with `hexaddon.json` at the top; a single top-level folder is accepted).
+
+Allowed files: `.js`, `.json`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.txt`, `.md`. Anything else (exe, dll, wasm, bat, ps1, lnk, svg, html)
+refuses the whole package: **add-ons carry no native code**. Limits: 200 files, 2 MB per file, 8 MB in total, entry script up to 512 KB,
+no `..` or absolute paths, no links. Files that start with `.` are ignored.
+
+`hexaddon.json` (unknown fields are an error, so typos are caught):
+
+| field | |
+|---|---|
+| `id` | reverse-dns, lower case, `a-z 0-9 -`, 2+ labels, up to 64: `dev.example.my-addon`. The folder name equals the id. |
+| `name` | string or `{ "ru": "...", "en": "..." }` (up to 48 characters). The UI falls back to `en`, then to any language. |
+| `version` | semantic version `1.2.3` or `1.2.3-beta.1`. |
+| `apiVersion` | the `hex` API version the add-on is written for. This build speaks `1`; a higher number is refused ("needs a newer Hex Launcher"). |
+| `author` | up to 64 characters. |
+| `description` | optional, string or per-language map, up to 240 characters. |
+| `icon` | optional, a png / jpg / webp inside the package. |
+| `entry` | the script. Required when the add-on contributes home sections, game actions or library sources. Themes and settings need no code. |
+| `permissions` | list, see below. Every contribution needs its own permission. |
+| `overrides` | optional, built-in integrations this add-on can replace (`["ea"]`); needs `override:<id>` and `contributes.provider`, see [Replacing an integration](#replacing-an-integration). |
+
+| `contributes` | what it adds, see below. |
+
+Strings shown to the user may always be a plain string or a per-language map.
+
+## Permissions
+
+Declared in the manifest, **shown to the user before the add-on is switched on, granted one by one and revocable at any time** (Settings >
+Add-ons > the add-on > Permissions). The gate reads the grants on every call, so a revoked permission stops working at once. A call with
+a permission that is declared but not granted fails with `denied`.
+
+| permission | risk | gives |
+|---|---|---|
+| `storage` | low | `hex.storage.*` (private key-value store, quotas) |
+| `notifications` | low | `hex.toast`, `hex.notify` |
+| `games.read` | medium | `hex.games.list` (titles of the library), the game passed to game actions, `game` references in tiles |
+| `home.sections` | low | rows on Home |
+| `game.actions` | low | items in "Manage game" |
+| `library.source` | low | games in the library |
+| `theme` | low | colour themes |
+| `launch.exe` | **high** | a library source / tile may name a program (`.exe`) to start, **only inside a folder you picked for that add-on**, with a confirmation on the first start. Never part of "Allow and turn on". |
+| `net:<host>` | medium | `hex.net.fetch` to this host over https, e.g. `net:api.example.com` or `net:*.example.com`. One entry per host. |
+| `override:<id>` | **high** | replace the built-in integration `<id>` (`steam`, `epic`, `ea`, `gog`, `ubisoft`, `battlenet`, `xbox`, `hydra`). One permission per integration. Never part of "Allow and turn on". See [Replacing an integration](#replacing-an-integration). |
+| `game.panels` | low | declarative panels on the game page |
+| `store.data` | low | store data sources (deals, prices) |
+| `metadata` | medium | metadata providers (also needs `games.read`: the game is handed over) |
+| `wallpapers` | low | wallpapers |
+| `launch.hooks` | medium | code before / after a game starts (short timeouts) |
+| `commands` | low | commands on the add-on's page |
+| `background` | medium | scheduled background tasks (at most one run per 15 minutes) |
+
+## Extension points
+
+### Home sections
+
+`contributes.homeSections: [{ "id": "random", "title": "..." }]`, permission `home.sections`, handler `home.section`.
+
+The row appears in the section picker on Home next to "Continue", "Favourites"... Handler input `{ section, lang }`, answer
+`{ items: [tile, ...] }` (or a bare array), up to 30 tiles:
+
+```js
+{ id: 'a', title: 'Text', subtitle: 'optional', art: 'img/a.png', launch: { url: 'https://example.com' }, game: 'steam:730' }
+```
+
+* `art`: an image inside the package, or a `data:image/png|jpeg|webp|gif;base64,...` url up to 150 KB. Other urls are dropped.
+* `launch`: `{ url }` (schemes `https`, `http`, `steam`, `com.epicgames.launcher`, `goggalaxy`, `uplay`, `battlenet`) or, with `launch.exe`,
+  `{ exe: 'C:\\Games\\x\\x.exe', args: ['-windowed'] }` (absolute drive path, no `..`, no `%`, no quotes). `args` is an **array**: each
+  entry is one argument, never split on spaces, never passed through a shell (up to 16, 200 characters each; a plain string is refused).
+  Links never start a game or pass arguments: `steam://` allows only `steam://store/<id>` and `steam://nav/...`; `steam://run/...`,
+  `rungameid`, `-applaunch` and the `//` argument form are refused for every scheme.
+* Programs (`launch.exe`): the user picks a **folder for the add-on** (add-on page > Program folders); only files inside it count (checked
+  again on the resolved path, so a link cannot leave it). Never Windows, System32, SysWOW64, WindowsApps, and never interpreters
+  (`cmd`, `powershell`, `pwsh`, `wscript`, `cscript`, `mshta`, `rundll32`, `regsvr32`, `msiexec`, `bash`, `wsl`). The **first start of
+  each (add-on, program)** shows the exact command and asks; the host remembers the yes.
+* `game`: the id of a real library game (needs `games.read`). Hex then shows that game with its own art and behaviour.
+* Without `launch` and `game`, activating the tile calls the handler `tile.activate` with `{ section, item }`. It may answer
+  `{ toast: 'text' }`, `{ launch: { url } }` or `{ play: '<library game id>' }` (needs `games.read`).
+
+### Game actions
+
+`contributes.gameActions: [{ "id": "notes", "title": "..." }]`, permission `game.actions`, handler `game.action`.
+
+One row per action in "Manage game", under the add-on's name. Input `{ action, game }`; `game` is `{ id, title, source, installed }` with
+`games.read`, otherwise only `{ id }`. Answer: `{ toast }`, `{ launch }` or `{ play }` as above.
+
+### Library sources
+
+`contributes.librarySources: [{ "id": "list", "title": "..." }]`, permission `library.source`, handler `library.games`.
+
+Input `{ source, lang }`, answer `{ items: [game, ...] }` up to 500. A game is a tile **with a required `launch`**. They appear in the
+library like custom games (activating one starts its launch target); they have no game page, favourites or play statistics.
+
+### Themes
+
+See [Themes](#themes). Permission `theme`. No code needed.
+
+### Settings page
+
+See [Settings schema](#settings-schema). No permission needed.
+
+### Notifications
+
+`hex.toast(text)` and `hex.notify(title, body)` (permission `notifications`) show one quiet line at the bottom of the window, always prefixed with
+the add-on's name. A burst of 3, then one per 10 seconds.
+
+## The `hex` API
+
+Add-on code runs in a Worker; the global `hex` is all it has. Every call returns a Promise and fails with an `Error` whose `code` is one of
+`denied`, `disabled`, `unknown_method`, `bad_params`, `rate_limited`, `quota`, `net_denied`, `not_found`, `failed`.
+
+| call | permission | |
+|---|---|---|
+| `hex.apiVersion` | | `1` |
+| `hex.info()` | | `{ apiVersion, version }` |
+| `hex.on(name, handler)` | | `home.section`, `game.action`, `library.games`, `tile.activate`, `provider.library`, `provider.launch`, `provider.art`, `provider.storeData`, `game.panel`, `store.data`, `metadata.get`, `launch.before`, `launch.after`, `command.run`, `task.run`. The handler may be async; it gets one object (with `lang`) and returns plain JSON. |
+| `hex.i18n.t(key, vars?)` | | text from the add-on's own language files in the UI language, see [Localisation](#localisation); `hex.i18n.lang` is the language |
+| `hex.settings.get()` | | current values of the declared settings (defaults filled in) |
+| `hex.storage.get(key)` | `storage` | value or `null` |
+| `hex.storage.set(key, value)` | `storage` | any JSON; keys `[A-Za-z0-9._:-]`, up to 64 characters |
+| `hex.storage.remove(key)` / `hex.storage.keys()` | `storage` | |
+| `hex.toast(text)` | `notifications` | |
+| `hex.notify(title, body?)` | `notifications` | |
+| `hex.games.list()` | `games.read` | `[{ id, title, source, installed }]` (hidden games left out) |
+| `hex.net.fetch(url, { method, headers, body })` | `net:<host>` | `{ status, ok, text, truncated, json() }` |
+
+Storage quotas per add-on: 128 keys, 32 KB per value, 256 KB in total. It is deleted with the add-on.
+
+`hex.net.fetch`: https only, port 443, no credentials in the url, the host must match a granted `net:` rule exactly (a leading `*.` matches
+sub-domains), never an IP address or a local name, and the name must not resolve to a private address. GET or POST; body up to 16 KB (POST
+only); headers limited to `Accept`, `Accept-Language`, `Content-Type`, `Authorization`, `X-Api-Key`, `If-None-Match`. **Redirects are not
+followed** (the 3xx answer is returned), the answer is cut at 512 KB, the request may take 12 s.
+
+Message protocol (for anyone building another host or a test harness): the host page talks to the sandbox frame with `postMessage`:
+
+```
+host  -> frame : { t: 'boot', code }                 start the worker with the add-on's script
+frame -> host  : { t: 'frame' } { t: 'ready' } { t: 'fatal', error }
+worker -> host : { t: 'call', id, method, params }   an add-on calling hex.*
+host -> worker : { t: 'reply', id, ok, value | error: { code, message } }
+host -> worker : { t: 'invoke', id, method, params } the host asking a handler
+worker -> host : { t: 'result', id, ok, value | error }
+```
+
+The host takes the add-on's identity from the frame the message came from, never from the message.
+
+## Settings schema
+
+`contributes.settings` is a list of fields that Hex draws on the add-on's page (no add-on HTML is ever shown):
+
+```json
+{ "key": "count", "type": "number", "label": "How many", "description": "optional", "min": 3, "max": 12, "default": 5 }
+{ "key": "installedOnly", "type": "toggle", "label": "Installed only", "default": true }
+{ "key": "mode", "type": "choice", "label": "Mode", "options": [{ "value": "a", "label": "A" }, { "value": "b", "label": { "ru": "Б", "en": "B" } }], "default": "a" }
+{ "key": "name", "type": "text", "label": "Name", "maxLength": 40 }
+```
+
+Keys: letters, digits, `_`, `-`, up to 32. At most 24 fields. Values are validated by the host on every change; the add-on reads them with
+`hex.settings.get()`.
+
+## Themes
+
+`contributes.themes: [{ "id": "dusk", "name": "...", "vars": { ... } }]`, permission `theme`. **CSS variables only.** The allowed names:
+
+| variable | value |
+|---|---|
+| `--bg-base`, `--bg-layer`, `--bg-plain`, `--bg-settings` | a colour `#rgb` or `#rrggbb` |
+| `--accent`, `--accent-ink`, `--tint` | three channels `R G B`, 0-255 (for example `255 205 170`) |
+
+Anything else (other names, `url(...)`, `;`, `{}`, other formats) makes the manifest invalid. The user picks an add-on theme in Settings >
+Pictures > Theme; picking a built-in theme switches it off.
+
+## Replacing an integration
+
+Every store integration of the launcher is a **provider**: Steam, Epic, EA, GOG, Ubisoft, Battle.net, Xbox, Hydra are registered with the
+capabilities they have (`library`, `launch`, `install`, `uninstall`, `signIn`, `art`, `friends`, `achievements`, `storeData`; the table
+lives in `crates/hex-addons/src/providers.rs`). An add-on can take over some of them when a built-in integration breaks (an "EA fix").
+
+```json
+{ "id": "dev.example.ea-fix", ..., "entry": "main.js",
+  "overrides": ["ea"],
+  "permissions": ["override:ea"],
+  "contributes": { "provider": { "capabilities": ["library", "launch", "art"] } } }
+```
+
+* The manifest is refused unless `overrides` lists known integrations, each has its `override:<id>` permission, `contributes.provider`
+  exists, and every declared capability is one the integration has **and** one add-ons can take over (see Planned).
+* **Nothing changes by installing it.** The user turns the add-on on, grants `override:ea` (high risk; "Allow and turn on" skips it) and then
+  switches the integration on: add-on page > "Replace EA with this add-on", or Settings > Add-ons > Integrations. Both show the warning
+  (the add-on will see your EA games and decide what starts) and ask. The backend refuses without that confirmation.
+* **Switching back**: the same row set to "Built-in" (`addons_clear_override`). Turning the add-on off, removing it, or revoking the
+  permission switches back at once; the host checks all of that on every call, not only when the user clicks.
+* **Fallback.** Each failure (error, bad answer, timeout over 5 s) is answered with the built-in code for that one call: a failing library
+  pass keeps the built-in games, a failing launch starts the built-in game with the same title. Three failures within ten minutes switch
+  the integration back for good; Settings shows why on the integration's row. A good answer resets the count.
+* **Handlers** (the host asks, the add-on answers; everything is sanitised by the host):
+  * `provider.library` `{ provider, lang }` -> `{ items: [{ id, title, installed?, subtitle?, art?: { cover, square, hero, logo, icon }, launch? }] }`
+    up to 1000 games, shown as that integration's games (they replace the built-in ones while the override is on).
+  * `provider.launch` `{ provider, game, lang }` -> `{ launch: { url } }`. The host opens it (same target rules as above); the add-on never starts anything.
+  * `provider.art` `{ provider, game: { id, title }, lang }` -> `{ cover, square, hero, logo }` (package images or small `data:` images). With `art` but not
+    `library` declared, the built-in games stay and gaps in their art are asked for (at most 60 games per pass).
+  * `provider.storeData` `{ provider, query, lang }` -> `{ items: [{ id, title, url?, art?, currency?, price?, regular? }] }`; the discount is computed by the host.
+* **Sign-in and tokens.** In API 1 an add-on provider has no sign-in of its own and never sees the built-in integration's tokens, cookies or
+  sessions: those stay in the host's vault. It talks to the store only through its own `net:` permissions. A sign-in flow through the
+  host's window is planned, see Planned.
+* A sample lives in `examples/addons/ea-fix` (mock data only, for developers).
+
+## Rich capabilities and the UI kit
+
+All of these need their own permission and an `entry` script; every answer is reduced to plain data by the host.
+
+| manifest (`contributes.`) | handler | what the user gets |
+|---|---|---|
+| `gamePanels: [{id, title}]` | `game.panel` `{ panel, game, action?, lang }` -> UI-kit tree | a block in "Manage game", with the add-on's name |
+| `storeSources: [{id, title, kind: "deals" \| "prices"}]` | `store.data` `{ source, lang }` -> `{ items }` | `deals`: a row on Home with price and discount (`-50% · 7.50 EUR`) |
+| `metadata: [{id, title}]` | `metadata.get` `{ provider, game, lang }` -> `{ description, developer, publisher, release, genres, art }` | developer, release, genres, a short description in "Manage game" |
+| `wallpapers: [{id, name, image}]` | none | entries in Settings > Pictures > Wallpaper (the image is copied into the wallpapers folder) |
+| `launchHooks: [{id, when: "before" \| "after", timeoutMs}]` | `launch.before` / `launch.after` `{ hook, game, lang }` -> `{ toast? }` | `timeoutMs` 100-3000 (default 1500); "before" hooks share 3 s in total and never block the start longer; failures are ignored (a slow one gets a strike) |
+| `commands: [{id, title}]` | `command.run` `{ command, lang }` -> `{ toast?, launch? }` | buttons on the add-on's page |
+| `tasks: [{id, everyMinutes}]` | `task.run` `{ task, lang }` | `everyMinutes` 15-1440. The **host** decides what is due (never more often than 15 min, none in the first minute, at most 2 per check); one timer exists only while an enabled add-on has tasks |
+| `locales: {ru: "locales/ru.json", en: ...}` | `hex.i18n.t` | see below |
+
+### UI kit
+
+A panel answer is `{ ui: node }` where a node is one of (anything else is dropped; at most 60 nodes, depth 3, texts up to 200 characters):
+
+```
+{ type: 'stack', children: [...] }  { type: 'heading', text }  { type: 'text', text, tone?: 'good'|'warn'|'bad' }
+{ type: 'row', label, value }       { type: 'badge', text, tone? }   { type: 'progress', value: 0..1, label? }
+{ type: 'image', src, alt? }        { type: 'button', id, label }    { type: 'divider' }
+```
+
+Hex draws the tree with its own rows (text only, no markup, no CSS). A `button` calls the same handler again with `{ action: id }` and the new
+tree replaces the old one.
+
+### Localisation
+
+`contributes.locales` maps a language to a JSON file of flat `"key": "text"` pairs (up to 300 keys, 64 KB per file; checked at install).
+`await hex.i18n.t('hello', { name })` fills `{name}` and returns the text for the UI language, else `en`, else any language that has the key,
+else the key. Manifest strings (`name`, `title`, ...) are `{ ru, en }` maps as before.
+
+## Sandbox and limits
+
+* **No native code.** Packages with executables or binary content are refused at install.
+* **Isolation.** The script runs in a Worker inside `<iframe sandbox="allow-scripts">` served from the `hexaddon://` protocol with its own
+  CSP (`default-src 'none'; connect-src 'none'; script-src 'self' blob:; worker-src blob:`). The frame has an opaque origin: no access to the
+  launcher's page, storage, cookies, or Tauri IPC. Network globals are also removed inside the worker. The only way out is `postMessage`
+  to the host, which checks the sender frame.
+* **Capabilities per call.** All `hex.*` calls go through one gate (`AddonHost::call` in `crates/hex-addons`): add-on exists and is on,
+  method known, permission declared **and** granted, rate limit, parameter shape, quota.
+* **Display data is data.** Tiles, games and results are reduced to plain text, an image from the package and a checked launch target.
+  The UI sets text with `textContent`; an add-on cannot inject markup, styles or scripts.
+* **Rate limits** (token buckets, per add-on): 20 calls/s (burst 40), 5 writes/s, notifications a burst of 3 then 1 per 10 s, 1 fetch per 2 s (burst 5).
+* **Timeouts and the UI.** The worker is a separate thread, so a busy loop cannot freeze the launcher. Every host request has a timeout
+  (5 s; start-up 6 s). On a timeout or a crash the frame is removed (killing the worker). Three such strikes within ten minutes
+  **switch the add-on off** and the add-on's row says why. An add-on that is off costs nothing: no frame, no worker, no timers.
+* **No filesystem.** An add-on sees only its own storage; the host reads only images from its package (served by `hexaddon://`).
+
+## Security model
+
+* **One gate.** Every `hex.*` call, every sanitiser and every launch passes the host in `crates/hex-addons`; the page (UI) is never trusted
+  to enforce anything. Permissions are read on every call; revoking takes effect at once.
+* **Declared, granted, narrow.** A manifest declares; the user grants one by one. "Allow and turn on" never grants `launch.exe` or
+  `override:<id>`. Programs run only inside a user-picked folder, after a confirmation, with separate arguments and never from system
+  folders or interpreters. Store links cannot start games or pass arguments.
+* **Overrides are explicit and reversible**: a permission, a warning with a confirmation, a one-click way back, automatic fallback.
+* **Tokens stay in the host.** Add-ons never receive credentials, cookies or sessions of built-in integrations. Results from an addon
+  provider are reduced to games, a link, pictures and store items.
+* **Display data is data.** Panels use a closed component set; texts are set as text.
+* **Sandbox frame**: `frame-src 'none'` inside the add-on frame; the launcher's own page may frame only `hexaddon` (both are tested).
+* **State file.** `addons/state.json` is written atomically (temp file, then rename, previous good copy kept as `state.json.bak`). If it is
+  damaged at start, the backup is restored and the app shows one quiet notice; the damaged file is kept as `state.json.corrupt`. Choices are never
+  silently reset.
+
+## Installing, updating, the registry
+
+Local install: a folder or a `.hexaddon` file, from Settings > Add-ons, or just drop a folder into the add-ons folder. Everything is
+checked **before** anything is written (paths, sizes, file types, manifest, entry). A sibling file `<name>.hexaddon.sha256` (the hash,
+first 64 hex characters) is verified when present. Re-installing an add-on is an update: grants are kept as far as the new manifest
+still declares them; new permissions need a new grant.
+
+### Registry index (marketplace-ready, hidden)
+
+Nothing in the UI talks to a registry yet. The contract is implemented and tested in `crates/hex-addons/src/registry.rs`, and the app
+exposes two commands behind a hidden flag (`HEX_ADDONS_REGISTRY=https://.../index.json`): `addons_check_updates` and `addons_update`.
+
+```json
+{
+  "format": 1,
+  "publishers": { "hexarchy": { "name": "HexArchy", "keys": ["<base64 ed25519 public key, 32 bytes>"] } },
+  "addons": [
+    { "id": "dev.example.thing", "name": "Thing", "publisher": "hexarchy",
+      "versions": [
+        { "version": "1.2.0", "apiVersion": 1, "url": "https://downloads.example.com/thing-1.2.0.hexaddon",
+          "sha256": "<64 hex>", "size": 12345, "signature": "<base64 ed25519, 64 bytes>" }
+      ] }
+  ]
+}
+```
+
+* Downloads are https only. `latest_compatible` picks the highest version whose `apiVersion` this Hex speaks (pre-releases only if
+  nothing else exists); `check_updates` compares with the installed versions.
+* The archive's **sha-256** must match (and `size`, when given).
+* The **signature** is ed25519 over the UTF-8 text `hexaddon/1\n<id>\n<version>\n<sha256 lower-case hex>`. It binds the archive to
+  this id and this version, so a validly signed old archive cannot be offered as a newer one or under another id. It must verify with
+  one of the publisher's listed keys, otherwise the package is refused. It counts as **verified** only when that key is also in Hex's
+  trusted set (`BUILTIN_TRUSTED_KEYS`, later also the user's own); the registry flow requires verified.
+* Install runs the same package checks as a local install.
+
+## Planned
+
+Not available in API 1 (the manifest refuses them instead of ignoring them):
+
+* Overriding `install`, `uninstall`, `friends`, `achievements` and **`signIn`** of a built-in integration. The design: the add-on declares
+  `signIn: { hosts: [...] }`; the host opens its own sign-in window restricted to those hosts, keeps the resulting tokens in its vault
+  and gives the add-on only scoped results (signed in or not, a display name) through a handler; the add-on never reads a token.
+* Applying `provider.storeData` and the art of `metadata.get` inside the built-in store screens and game art (today `storeData` is routed
+  and sanitised, and store sources show as Home rows; art from metadata providers is not applied yet).
+* Persisting the scheduled-task clock across restarts (it restarts with the app), a notification-centre entry for `hex.notify`.
+
+## Testing
+
+
+* `cargo test -p hex-addons`: manifest validation, permission gating, the message API (storage, notify, fetch rules), quotas, rate limits,
+  strikes, themes, settings schema, package safety (zip-slip, native code, sizes), signatures and index parsing, and that the bundled
+  examples are valid.
+* UI: `ui/mock.js` mirrors every `addons_*` command (`ui/mockaddons.js`) with three sample add-ons; design flags `#noaddons` (empty list)
+  and `#addonslow` (an add-on that never answers). Route `#settings/addons`.

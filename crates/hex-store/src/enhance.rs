@@ -12,7 +12,7 @@
 
 use crate::components::Components;
 use crate::heroes::{self, KIND_AI};
-use crate::images::dir_name;
+use crate::images::{dir_name, Limited};
 use crate::steamart::{appid_for, art_dir, steam_titles};
 use crate::store::{now_unix, ArtSet, SharedStore};
 use image::{imageops::FilterType, DynamicImage, RgbImage};
@@ -165,7 +165,7 @@ fn save_jpeg(img: &RgbImage, dest: &Path, quality: u8) -> std::io::Result<()> {
     {
         let f = BufWriter::new(std::fs::File::create(&tmp)?);
         let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, quality);
-        enc.encode_image(img).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        enc.encode_image(img).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     std::fs::rename(&tmp, dest)
 }
@@ -192,7 +192,13 @@ pub fn lanczos_enlarge(img: &DynamicImage) -> Option<RgbImage> {
 }
 
 fn do_lanczos(src: &Path, dest: &Path) -> Result<(), String> {
-    let img = image::ImageReader::open(src).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?.decode().map_err(|e| e.to_string())?;
+    let img = image::ImageReader::open(src)
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .lim()
+        .decode()
+        .map_err(|e| e.to_string())?;
     let out = lanczos_enlarge(&img).ok_or("nothing to enlarge")?;
     save_jpeg(&out, dest, 90).map_err(|e| e.to_string())
 }
@@ -209,6 +215,7 @@ fn do_ai(engine: &dyn Engine, src: &Path, dest: &Path, interrupt: &dyn Fn() -> b
             .map_err(|e| EngineError::Failed(e.to_string()))?
             .with_guessed_format()
             .map_err(|e| EngineError::Failed(e.to_string()))?
+            .lim()
             .decode()
             .map_err(|e| EngineError::Failed(e.to_string()))?;
         let mut rgb = img.to_rgb8();
@@ -265,9 +272,8 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
         }
         let ai_key = format!("ai:{}", g.key);
         let lz_key = format!("lz:{}", g.key);
-        let failed_recently = |k: &str| {
-            cx.store.lock().ok().and_then(|s| s.art_failed_at(k)).is_some_and(|t| now_unix() - t < RETRY_AFTER_SECS)
-        };
+        let failed_recently =
+            |k: &str| cx.store.lock().ok().and_then(|s| s.art_failed_at(k)).is_some_and(|t| hex_core::age_secs(now_unix(), t) < RETRY_AFTER_SECS);
         let mut produced = false;
         if let Some(eng) = engine() {
             if !failed_recently(&ai_key) {

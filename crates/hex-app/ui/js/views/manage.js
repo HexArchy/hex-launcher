@@ -1,0 +1,174 @@
+// "Управление игрой": a calm full screen with sections for the things the "…" menu used to carry (launch options, the screen
+// while playing, the Steam account, verify files, uninstall). Reached from the last row of the game menu (game page and library tile).
+// Mouse: rows and the back button. Keyboard / gamepad: up / down, Enter / A, Esc / B leaves. Menus it opens never trap the focus.
+import { h, ico } from '../dom.js';
+import { api } from '../ipc.js';
+import { state, set, subscribe, gameById } from '../state.js';
+import { t } from '../i18n.js';
+import { sourceApp } from '../util.js';
+import { createRows } from '../parts/rows.js';
+import { openMenu } from '../parts/menu.js';
+import { askText } from '../parts/ask.js';
+import { toast } from '../parts/toast.js';
+import { displayItems, allModeItems, prefText } from '../system.js';
+import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
+import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
+import { openArtPick } from './artpick.js';
+import { renameGame, changeGameFile, removeGame } from '../custom.js';
+import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
+
+export const openManage = (id) => set({ manageId: id, overlay: 'manage' });
+
+const short = (s, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
+
+export function mountManage(root) {
+  const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
+  const title = h('h1', { class: 'st-title' }, t('mg.title'));
+  const sub = h('p', { class: 'st-sub' });
+  const list = h('div', { class: 'st-list', role: 'list' });
+  root.append(back, title, sub, list);
+  const rl = createRows(list);
+
+  let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
+  let cinfo = null;                                        // custom game: its file (null until loaded)
+  let panels = [], panelsFor = null;   // addon panels and metadata for the game on the screen (docs/addons.md, UI kit)
+
+  async function loadPanels(g) {
+    panelsFor = g.id; panels = [];
+    const list = await gamePanels(g);
+    if (panelsFor === g.id) { panels = list; if (state.overlay === 'manage') render(); }
+  }
+
+  async function runPanel(entry, action) {
+    const next = await panelAction(entry, action);
+    panels = panels.map((p) => (p === entry ? next : p));
+    render();
+  }
+  const leave = () => set({ overlay: null });
+  const game = () => gameById(state.manageId);
+
+  async function loadInfo(g) {
+    info = null; infoFailed = false; infoFor = g.id; cinfo = null;
+    if (g.source === 'custom') api.getCustomInfo(g.id).then((r) => { if (infoFor === g.id) { cinfo = r; if (state.overlay === 'manage') render(); } });
+    if (!g.installed) return;
+    try { const r = await api.getLaunchOptions(g.id); if (infoFor === g.id) info = r; }
+    catch (e) { console.error(e); if (infoFor === g.id) infoFailed = true; }
+    if (state.overlay === 'manage') render();
+  }
+
+  async function saveLaunch(g, next) {
+    try { await api.setLaunchOptions(g.id, next.args, next.exe); info = next; toast(t('lo.saved')); }
+    catch (e) { console.error(e); toast(t('lo.fail')); }
+    render();
+  }
+  async function editArgs(g) {
+    const hint = t('lo.argsHint') + (info.exe || info.argsDirect ? '' : '  ' + t('lo.argsHintUri'));
+    const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args });
+    if (v != null) saveLaunch(g, { ...info, args: v });
+  }
+  function pickExe(g) {
+    if (!info.exes.length) { toast(t('lo.noExes')); return; }
+    openMenu(rl.el('exe'), [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
+      ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))], { title: t('lo.exeTitle') });
+  }
+  function displayMenu(g) {
+    const el = rl.el('disp');
+    const cur = prefText(g.id);
+    openMenu(el, displayItems(g, () => openMenu(el, allModeItems(g), { title: t('disp.title') })), { title: t('disp.title') + (cur ? ': ' + cur : '') });
+  }
+
+  const own = (g) => g.source === 'custom' || g.source === 'hydra';   // started by its own file: no other exe to pick
+  const fileName = (p) => String(p || '').split(/[\\/]/).pop();
+  async function rename(g) {
+    const v = await askText({ title: t('cg.name'), hint: t('cg.nameHint'), placeholder: g.title, okLabel: t('lo.save'), maxLength: 120, value: g.title });
+    if (v != null && v.trim() && v.trim() !== g.title) renameGame(g.id, v.trim());
+  }
+  async function changeFile(g) {
+    let p = null;
+    try { p = await api.pickGameFile(t('cg.pickTitle'), t('cg.pickFilter')); } catch (e) { console.error(e); }
+    if (p) { await changeGameFile(g.id, p); cinfo = await api.getCustomInfo(g.id); render(); }
+  }
+  function removeAsk(g) {
+    openMenu(rl.el('cremove'), [{ label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }, { label: t('cg.removeNo'), run: () => {} }], { title: t('cg.removeAsk', { title: short(g.title, 36) }) });
+  }
+
+  function rowsOf(g) {
+    const rows = [];
+    const head = (key, label) => rows.push({ key: 'h-' + key, kind: 'head', label });
+    if (own(g)) {
+      head('game', t('cg.sec'));
+      if (g.source === 'custom') {
+        rows.push({ key: 'cname', kind: 'action', chev: true, label: t('cg.name'), value: short(g.title, 34), run: () => rename(g) });
+        rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
+      }
+      rows.push({ key: 'art', kind: 'action', chev: true, label: t('cg.art'), desc: t('cg.artHint'), run: () => openArtPick(g.id) });
+    }
+    if (g.installed) {
+      head('launch', t('mg.launch'));
+      if (info) {
+        rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
+        if (!own(g)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+        if (info.args || info.exe) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null }) });
+      } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('fr.loading') });
+    }
+    if (g.installed && state.display) {
+      head('screen', t('mg.screen'));
+      rows.push({ key: 'disp', kind: 'action', chev: true, label: t('disp.title'), desc: t('mg.screenHint'), value: prefText(g.id) || t('disp.none'), run: () => displayMenu(g) });
+    }
+    if (g.source === 'steam' && steamList().length) {
+      head('account', t('mg.account'));
+      const cur = steamActive() || steamList()[0], many = canSwitchSteam();
+      rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
+        run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
+    }
+    const acts = gameActionRows();   // items add-ons put here (Settings > Add-ons)
+    if (acts.length) { head('addons', t('mg.addons')); for (const a of acts) rows.push({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) }); }
+    panels.forEach((p, i) => {
+      head('pn' + i, p.title + ' · ' + p.addonName);
+      rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
+    });
+    if (g.source !== 'custom') head('files', t('mg.files'));
+    if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
+    if (g.source !== 'custom') rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+    if (canManage(g)) {
+      head('remove', t('mg.remove'));
+      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
+    }
+    if (g.source === 'custom') {
+      head('remove', t('mg.remove'));
+      rows.push({ key: 'cremove', kind: 'action', label: t('cg.remove'), desc: t('cg.removeHint'), run: () => removeAsk(g) });
+    }
+    return rows;
+  }
+
+  function render(animate = false) {
+    const g = game();
+    if (!g) return;
+    sub.textContent = g.title;
+    rl.render(rowsOf(g), { scope: g.id, animate });
+  }
+
+  subscribe((keys) => {
+    if (keys.has('overlay')) {
+      const on = state.overlay === 'manage';
+      root.hidden = !on;
+      if (on && game()) {
+        rl.fi = 0; rl.reset();
+        loadInfo(game());
+        loadPanels(game());
+
+        render(true);
+        requestAnimationFrame(() => root.classList.add('shown'));
+      } else root.classList.remove('shown');
+    } else if (state.overlay === 'manage' && !game()) leave();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer'))) render();
+  });
+
+  return {
+    command(cmd) {
+      if (rl.command(cmd)) return true;
+      if (cmd === 'back' || cmd === 'settings') leave();
+      return true;
+    },
+  };
+}

@@ -1,6 +1,6 @@
 // Account cards: one pure model (text + actions per AccountInfo) shared by the wizard step and the Settings page.
 import { t, plural } from '../i18n.js';
-import { sourceName } from '../util.js';
+import { sourceName, byLauncherOrder } from '../util.js';
 import { accountSignIn, accountCancel, accountSignOut, accountSync, openDownload, openLauncher } from '../actions.js';
 import { openMenu } from './menu.js';
 
@@ -75,5 +75,5 @@ export function runAccountAction(a, id, anchor) {
 /** Structural signature of the account list (what changes the cards). */
 export const accountsSig = (list) => list.map((a) => [a.source, a.state, a.displayName, a.ownedCount, a.error, a.launcherInstalled, a.localName].join(':')).join('|');
 
-/** Stores you can sign in to come first, the "visible when installed" ones after them; launcher-bar order inside each group. */
-export const sortAccounts = (list) => [...list].sort((a, b) => (b.canSignIn ? 1 : 0) - (a.canSignIn ? 1 : 0));
+/** Launcher-bar order, the same as Settings > Launchers and the wizard. */
+export const sortAccounts = (list) => byLauncherOrder(list);

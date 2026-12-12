@@ -2,6 +2,7 @@
 // Everything is computed from the pictures themselves (small canvas), cached in memory and localStorage. No per-game tables.
 import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
+import { unitPx } from '../scale.js';
 
 const CORS = location.protocol !== 'file:';   // design-time file:// previews cannot use CORS
 
@@ -105,18 +106,27 @@ export function focusPos(profile, frac, dflt = 50, lo = 0, hi = 100) {
 }
 
 // ---------------------------------------------------------------- hero choice
-/** Pick the art that needs the least enlargement for this window (device px). Key art beats screenshots while <= 1.8x. */
+/** Pick the art that needs the least enlargement for this window (device px). Key art beats screenshots while <= 2.5x. */
 export function pickHero(game, vw = innerWidth * devicePixelRatio, vh = innerHeight * devicePixelRatio) {
   const list = (game.heroes && game.heroes.length ? game.heroes : (game.hero ? [{ path: game.hero, width: 0, height: 0, kind: 'hero' }] : []));
   if (!list.length) return null;
   const up = (c) => (c.width && c.height ? Math.max(vw / c.width, vh / c.height) : 1);
-  const scored = list.map((c, i) => ({ c, i, up: up(c), shot: c.kind === 'screenshot' }));
-  const good = scored.filter((s) => !s.shot && s.up <= 1.8);
+  let scored = list.map((c, i) => ({ c, i, up: up(c), shot: c.kind === 'screenshot', made: c.kind === 'upscaled' || c.kind === 'lanczos' }));
+  // an upscaled copy (AI or Lanczos) looks smeared, painterly on photo-like art: the original wins while it needs
+  // at most 2.5x (a 1920x620 Steam hero on a 1440p screen); the copy is only for art stretched further
+  const orig = scored.filter((s) => !s.shot && !s.made);
+  if (orig.length && Math.min(...orig.map((s) => s.up)) <= 2.5) scored = scored.filter((s) => !s.made);
+  const good = scored.filter((s) => !s.shot && s.up <= 2.5);
   const pool = good.length ? good : scored;
   // below 1.3x the difference is not visible: then the original order (quality ranking of the backend) decides
   pool.sort((a, b) => (Math.max(1.3, a.up) - Math.max(1.3, b.up)) || (a.i - b.i));
   return pool[0].c.path;
 }
+
+/** Device pixels for the heximg width hint (the backend serves a copy that size, not the 3-5 megapixel original): `frac` of the window width. */
+export const devW = (frac = 1) => Math.round(innerWidth * (window.devicePixelRatio || 1) * frac);
+/** Device pixels of a library / home tile face (241u wide) with headroom for the focus zoom; `k` times that for art that is cropped to fit. */
+export const tileW = (k = 1) => Math.round(241 * unitPx() * (window.devicePixelRatio || 1) * 1.25 * k);
 
 // ---------------------------------------------------------------- loading
 export function loadImg(src) {
@@ -163,35 +173,58 @@ export async function logoInfo(path) {
 // ---------------------------------------------------------------- tiles
 const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title));
 
-/** Fill `face` with the cover of `game` (or the placeholder). The crop keeps the most detailed part (logo) of a tall cover in view. */
-export function fillFace(face, game, { lazy = true } = {}) {
+/** Art candidates of a game for a tile, best first. A wide hero (or any art that is not the tile's own shape) is composed by cropping, never shown as a text tile. */
+function candidates(game, square) {
+  if (!game) return [];
+  const sq = game.square ? { src: imgUrl(game.square, tileW()), kind: 'square' } : null;
+  const cv = game.cover ? { src: imgUrl(game.cover, tileW()), kind: 'cover' } : null;
+  const hp = game.hero || (game.heroes && game.heroes[0] && game.heroes[0].path) || null;
+  const hr = hp ? { src: imgUrl(hp, tileW(3)), kind: 'hero' } : null;
+  // a home tile (square) uses the square art (key art with the logo); the library keeps the cover, then the square art, then the hero
+  return (square ? [sq, cv, hr] : [cv, sq, hr]).filter((c) => c && c.src);
+}
+
+/** Fill `face` with the square art (`square`) or the cover of `game` (or the placeholder). The crop keeps the most detailed part (logo) of a tall cover in view. */
+export function fillFace(face, game, { lazy = true, square = false } = {}) {
   face.textContent = '';
-  const src = game ? imgUrl(game.cover) : null;
-  if (!src) { face.append(placeholder(game ? game.title : '')); return face; }
-  const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
-  img.addEventListener('error', () => { face.textContent = ''; face.append(placeholder(game.title)); }, { once: true });
-  img.addEventListener('load', () => {
-    const ar = img.naturalWidth / img.naturalHeight;
-    const box = face.getBoundingClientRect();
-    const boxAr = box.height > 0 ? box.width / box.height : 1;
-    if (boxAr > ar * 1.15) {
-      // a portrait cover in a wider tile (home row: square): show all of it, its own blurred copy fills the sides
-      face.classList.add('fit');
-      const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
-      bg.src = src;
-      face.insertBefore(bg, img);
-    } else if (ar < 0.95) {
-      const a = analyze(img, 'c:' + src);
-      img.style.objectPosition = `50% ${a ? focusPos(a.p[1], ar, 30) : 30}%`;
-    }
-    // a cover that says nothing (blank, or a lone glyph on flat colour) must not hide which game this is
-    const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
-    if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { face.textContent = ''; face.append(placeholder(game.title)); return; }
-    if (a && a.detail < 0.06) face.append(h('span', { class: 'cap' }, game.title));
-    img.classList.add('fade-in');
-  }, { once: true });
-  img.src = src;
-  face.append(img);
+  const list = candidates(game, square);
+  const next = (i) => {
+    face.classList.remove('fit');
+    for (const el of [...face.children]) if (el.matches('img, .fit-bg, .cap, .ph')) el.remove();   // only the art: the caller's ring, source mark and download icon stay
+    if (i >= list.length) { face.prepend(placeholder(game ? game.title : '')); return; }
+    const { src, kind } = list[i];
+    const own = kind === 'square' && square;   // square art in a square tile is final: no crop analysis, no caption, no bars
+    const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
+    img.addEventListener('error', () => next(i + 1), { once: true });
+    img.addEventListener('load', () => {
+      if (own) { img.classList.add('fade-in'); return; }
+      const ar = img.naturalWidth / img.naturalHeight;
+      const box = face.getBoundingClientRect();
+      const boxAr = box.height > 0 ? box.width / box.height : 1;
+      const crop = kind !== 'cover' || ar < 0.95 || boxAr < 0.9;   // composed from other art: always fill the tile
+      if (kind === 'cover' && boxAr < 0.9 && ar > boxAr * 1.6) {
+        // only a wide Steam header in a portrait library tile is shown whole over its blurred copy; a portrait cover in a
+        // square home tile is cropped around its most detailed part (logo) instead: blurred side bars look broken
+        face.classList.add('fit');
+        const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
+        bg.src = src;
+        face.insertBefore(bg, img);
+      } else if (crop && Math.abs(ar - boxAr) > 0.02) {
+        // crop around the most detailed part (the logo): the window is the part of the picture the tile really shows
+        const a = analyze(img, 'c:' + src);
+        if (ar < boxAr) img.style.objectPosition = `50% ${a ? focusPos(a.p[1], ar / boxAr, 30) : 30}%`;
+        else img.style.objectPosition = `${a ? focusPos(a.p[0], boxAr / ar, 50) : 50}% ${kind === 'cover' ? 0 : 50}%`;
+      }
+      // a cover that says nothing (blank, or a lone glyph on flat colour) must not hide which game this is
+      const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
+      if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { next(i + 1); return; }
+      if (a && a.detail < 0.06) face.append(h('span', { class: 'cap' }, game.title));
+      img.classList.add('fade-in');
+    }, { once: true });
+    img.src = src;
+    face.prepend(img);   // under the caller's ring and marks
+  };
+  next(0);
   return face;
 }
 

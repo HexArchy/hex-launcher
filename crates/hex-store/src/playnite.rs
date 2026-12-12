@@ -62,6 +62,7 @@ struct Export {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[derive(Default)]
 struct PGame {
     id: Option<String>,
     title: Option<String>,
@@ -75,25 +76,6 @@ struct PGame {
     cover: Option<String>,
     background: Option<String>,
     icon: Option<String>,
-}
-
-impl Default for PGame {
-    fn default() -> Self {
-        PGame {
-            id: None,
-            title: None,
-            plugin_id: None,
-            game_id: None,
-            playtime_secs: 0,
-            last_played: None,
-            install_dir: None,
-            favorite: false,
-            hidden: false,
-            cover: None,
-            background: None,
-            icon: None,
-        }
-    }
 }
 
 fn nz(s: &Option<String>) -> Option<&str> {
@@ -290,13 +272,8 @@ pub fn detect_location() -> (Option<Location>, &'static str) {
     if find_script().is_none() {
         return (Some(loc), "no-exporter");
     }
-    let ps = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-        .join("System32")
-        .join("WindowsPowerShell")
-        .join("v1.0")
-        .join("powershell.exe");
+    let ps =
+        std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_default().join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe");
     if !ps.is_file() {
         return (Some(loc), "no-powershell");
     }
@@ -311,7 +288,7 @@ pub fn run_export(loc: &Location, scratch: &Path) -> Result<PathBuf, StoreError>
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
     let out = scratch.join(format!("playnite-export-{}-{nanos}.json", std::process::id()));
     let _ = std::fs::remove_file(&out);
-    let mut cmd = std::process::Command::new("powershell.exe");
+    let mut cmd = std::process::Command::new(crate::sysdir::powershell());
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script);
     cmd.arg("-Out").arg(&out).arg("-PlayniteData").arg(&loc.data).arg("-PlayniteApp").arg(&loc.app);
     #[cfg(windows)]
@@ -321,10 +298,7 @@ pub fn run_export(loc: &Location, scratch: &Path) -> Result<PathBuf, StoreError>
     }
     let o = cmd.output()?;
     if !o.status.success() {
-        return Err(StoreError::Other(format!(
-            "export script failed: {}",
-            String::from_utf8_lossy(&o.stderr).trim()
-        )));
+        return Err(StoreError::Other(format!("export script failed: {}", String::from_utf8_lossy(&o.stderr).trim())));
     }
     Ok(out)
 }
@@ -494,7 +468,7 @@ mod locate_tests {
         let port = d.join("Tools").join("PlayniteLite");
         lib(&port);
         std::fs::write(port.join("LiteDB.dll"), b"x").unwrap();
-        let l = locate_in(&[port.clone()], None, None, &[]).unwrap();
+        let l = locate_in(std::slice::from_ref(&port), None, None, &[]).unwrap();
         assert_eq!((l.data, l.app), (port.clone(), port.clone()));
         // normal: app in LocalAppData, data in Roaming
         let local = d.join("Local");
@@ -509,6 +483,7 @@ mod locate_tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(windows)] // the Playnite export is a Windows feature: its paths are Windows paths
     #[test]
     fn script_is_only_looked_up_beside_the_exe_or_in_the_dev_repo() {
         let c = script_candidates(Path::new(r"C:\Apps\Hex\hex-launcher.exe"));

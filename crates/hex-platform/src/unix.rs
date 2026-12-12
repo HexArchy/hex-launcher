@@ -1,0 +1,130 @@
+//! Shared by the Linux and macOS adapters: spawning, signals, disk space.
+
+use crate::error::{PlatformError, Result};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Runs a helper (`xdg-open`, `open`, `notify-send`) detached from our stdio and reaps it on a thread, so no zombie stays.
+pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<()> {
+    let mut child = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            PlatformError::NotFound(program.to_string())
+        } else {
+            e.into()
+        }
+    })?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// Runs a command and returns its stdout when it exits 0 within `timeout` (killed otherwise).
+pub(crate) fn run_capture(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
+    let mut child = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut out, &mut s).ok().map(|_| s)
+    });
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let text = reader.join().ok().flatten()?;
+                return status.success().then_some(text);
+            }
+            Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+/// Starts a game or tool in its own session (survives Hex quitting), stdio detached. Returns the pid.
+pub(crate) fn spawn_detached(exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
+    use std::os::unix::process::CommandExt;
+    let mut c = Command::new(exe);
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if let Some(d) = cwd {
+        c.current_dir(d);
+    }
+    // SAFETY: setsid is async-signal-safe and touches no Rust state between fork and exec.
+    unsafe {
+        c.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let mut child = c.spawn()?;
+    let pid = child.id();
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(pid)
+}
+
+/// Sends a signal to each pid, never to pid 0/1 or ourselves. Returns how many were delivered.
+pub(crate) fn signal(pids: &[u32], sig: libc::c_int) -> usize {
+    let me = std::process::id();
+    pids.iter()
+        .filter(|&&p| p > 1 && p != me && p <= i32::MAX as u32)
+        // SAFETY: plain syscall with a positive pid; no memory is passed.
+        .filter(|&&p| unsafe { libc::kill(p as libc::pid_t, sig) } == 0)
+        .count()
+}
+
+pub(crate) fn free_bytes(path: &Path) -> Result<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| PlatformError::Invalid("path with NUL".into()))?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is a valid C string and `st` a properly sized out-parameter.
+    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    #[allow(clippy::unnecessary_cast)]
+    Ok(st.f_bavail as u64 * st.f_frsize as u64)
+}
+
+/// `ru` when the locale says Russian, else `en` (LC_ALL > LC_MESSAGES > LANG > LANGUAGE).
+pub(crate) fn language_from_env(get: impl Fn(&str) -> Option<String>) -> &'static str {
+    let v = ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"].iter().find_map(|k| get(k).filter(|v| !v.is_empty() && v != "C" && v != "POSIX"));
+    match v {
+        Some(v) if v.to_ascii_lowercase().starts_with("ru") => "ru",
+        _ => "en",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locale_order() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|p| p.0 == k).map(|p| p.1.to_string());
+        assert_eq!(language_from_env(env(&[("LANG", "ru_RU.UTF-8")])), "ru");
+        assert_eq!(language_from_env(env(&[("LC_ALL", "en_US.UTF-8"), ("LANG", "ru_RU.UTF-8")])), "en");
+        assert_eq!(language_from_env(env(&[("LC_ALL", "C"), ("LANG", "ru_RU.UTF-8")])), "ru");
+        assert_eq!(language_from_env(env(&[])), "en");
+    }
+
+    #[test]
+    fn capture_and_signals_are_safe() {
+        assert_eq!(run_capture("sh", &["-c", "echo hi"], Duration::from_secs(5)).as_deref(), Some("hi\n"));
+        assert_eq!(run_capture("sh", &["-c", "exit 3"], Duration::from_secs(5)), None);
+        assert_eq!(run_capture("sh", &["-c", "sleep 5"], Duration::from_millis(200)), None);
+        assert_eq!(run_capture("definitely-not-a-program-hex", &[], Duration::from_secs(1)), None);
+        assert_eq!(signal(&[0, 1, std::process::id()], libc::SIGTERM), 0);
+        assert!(free_bytes(Path::new("/")).unwrap() > 0);
+    }
+
+    #[test]
+    fn spawned_child_can_be_terminated() {
+        let pid = spawn_detached(Path::new("/bin/sleep"), &["30".into()], None).unwrap();
+        assert_eq!(signal(&[pid], libc::SIGKILL), 1);
+    }
+}

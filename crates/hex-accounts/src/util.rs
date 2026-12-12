@@ -68,6 +68,31 @@ mod tests {
         assert_eq!(urlencode("a b&c"), "a%20b%26c");
         assert_eq!(redact_url("https://x.y/p?token=secret#f"), "https://x.y/p");
     }
+
+    #[test]
+    fn urls_with_secrets_are_redacted() {
+        for u in [
+            "https://auth.gog.com/token?client_id=1&client_secret=SECRET&grant_type=refresh_token&refresh_token=RT",
+            "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=SECRET&steamid=1",
+            "https://x.y/cb#access_token=SECRET",
+        ] {
+            let r = redact_url(u);
+            assert!(!r.contains("SECRET") && !r.contains("RT") && !r.contains('?') && !r.contains('#'), "{r}");
+        }
+    }
+
+    /// Logging a whole URL would put keys and tokens in the log (audit L7): `diag::step` lines must not interpolate one.
+    #[test]
+    fn no_log_line_prints_a_raw_url() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../hex-app/src");
+        for e in std::fs::read_dir(root).unwrap().flatten() {
+            let text = std::fs::read_to_string(e.path()).unwrap_or_default();
+            for (i, l) in text.lines().enumerate() {
+                let logs = l.contains("diag::step(") || l.contains("eprintln!(");
+                assert!(!(logs && (l.contains("{url}") || l.contains("{uri}") || l.contains("{url:"))), "{}:{}: {}", e.path().display(), i + 1, l.trim());
+            }
+        }
+    }
 }
 
 /// What a store's owned-games fetch produced. `complete=false` means some part was missing or degraded (a 429 fallback,

@@ -1,0 +1,11 @@
+/* Steam account switcher: round avatars (the picture fills the circle, or the first letter), the "Аккаунт" cell of the game page.
+   White / grey only, text >= 28u. */
+.swav { position: relative; flex: none; display: inline-grid; place-items: center; width: calc(68 * var(--u)); height: calc(68 * var(--u)); border-radius: 50%; overflow: hidden;
+  background: rgba(255, 255, 255, .16); font-size: calc(32 * var(--u)); font-weight: 600; }
+.swav img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.swav b { font-weight: 600; }
+.swav img ~ b { visibility: hidden; }
+/* the "Аккаунт" cell in the game page's details grid: same label / value scale as its neighbours; the avatar is 1em (only a real picture), a quiet second line when the game is on another account */
+.psec .k.own[hidden] { display: none; }
+.psec .k.own .oav { display: inline-block; width: 1em; height: 1em; margin-right: .4em; border-radius: 50%; object-fit: cover; vertical-align: -.16em; }
+.psec .k.own em { display: block; font-style: normal; font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1.3; white-space: nowrap; color: rgba(255, 255, 255, .6); text-shadow: var(--shadow-text); }

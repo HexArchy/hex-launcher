@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/HexArchy/hex-launcher/security/advisories/new
+    about: Do not open a public issue for security problems. See SECURITY.md.
+  - name: Addons documentation
+    url: https://github.com/HexArchy/hex-launcher/blob/master/docs/addons.md
+    about: Most things can be changed by an addon without forking.

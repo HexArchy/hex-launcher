@@ -6,7 +6,14 @@ fn main() {
     let st = Store::open(Paths::new(root)).expect("open");
     let s = st.settings();
     let games = st.games();
-    println!("games={} installed={} setupDone={} aiUpscale={} downloadArt={}", games.len(), games.iter().filter(|g| g.installed).count(), s.setup_done, s.ai_upscale, s.download_art);
+    println!(
+        "games={} installed={} setupDone={} aiUpscale={} downloadArt={}",
+        games.len(),
+        games.iter().filter(|g| g.installed).count(),
+        s.setup_done,
+        s.ai_upscale,
+        s.download_art
+    );
     println!("warnings={:?}", st.open_warnings());
     for g in games.iter().filter(|g| g.title.to_lowercase().contains("apex")) {
         println!("{} {} playtime={} installed={}", g.id, g.title, g.playtime_secs, g.installed);

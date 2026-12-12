@@ -22,9 +22,7 @@ pub fn normalize_title(title: &str) -> String {
     if words.len() > 1 && words[0] == "the" {
         words.remove(0);
     }
-    const EDITIONS: [&str; 9] = [
-        "edition", "standard", "deluxe", "definitive", "ultimate", "complete", "premium", "goty", "gold",
-    ];
+    const EDITIONS: [&str; 9] = ["edition", "standard", "deluxe", "definitive", "ultimate", "complete", "premium", "goty", "gold"];
     // Strip a trailing "<...> edition" group only when something meaningful remains.
     if words.len() > 2 && words.last() == Some(&"edition") {
         let mut cut = words.len() - 1;
@@ -76,23 +74,43 @@ pub fn split_args(s: &str) -> Vec<String> {
     out
 }
 
-/// `C:/Riot Games/x` -> `C:\Riot Games\x` (also trims trailing separators and quotes).
+/// A path string from a registry value, a launcher manifest or a config file.
+///
+/// Windows: `C:/Riot Games/x` -> `C:\Riot Games\x` (also trims trailing separators and quotes). Elsewhere the string is already a
+/// Unix path and is only trimmed: turning `/` into `\` there would break every path.
 pub fn win_path(s: &str) -> PathBuf {
-    let t = s.trim().trim_matches('"').replace('/', "\\");
-    let t = t.trim_end_matches('\\');
-    // keep "C:\" root intact
-    if t.len() == 2 && t.ends_with(':') {
-        PathBuf::from(format!("{t}\\"))
-    } else {
-        PathBuf::from(t)
+    #[cfg(windows)]
+    {
+        let t = s.trim().trim_matches('"').replace('/', "\\");
+        let t = t.trim_end_matches('\\');
+        // keep "C:\" root intact
+        if t.len() == 2 && t.ends_with(':') {
+            PathBuf::from(format!("{t}\\"))
+        } else {
+            PathBuf::from(t)
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let t = s.trim().trim_matches('"');
+        let t = if t.len() > 1 { t.trim_end_matches('/') } else { t };
+        PathBuf::from(if t.is_empty() { "/" } else { t })
     }
 }
 
-/// `%ProgramData%` with a sane fallback.
-pub fn program_data() -> PathBuf {
-    std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| env_dir("ProgramData", "ProgramData"))
+/// `%ProgramData%` with a sane fallback. `None` off Windows.
+pub fn program_data() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        Some(std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| env_dir("ProgramData", "ProgramData")))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
+#[cfg(windows)]
 fn env_dir(name: &str, tail: &str) -> PathBuf {
     std::env::var_os(name).map(PathBuf::from).unwrap_or_else(|| {
         let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
@@ -100,17 +118,61 @@ fn env_dir(name: &str, tail: &str) -> PathBuf {
     })
 }
 
-/// `%ProgramFiles%` (falls back to `<system drive>\Program Files`).
-pub fn program_files() -> PathBuf {
-    env_dir("ProgramFiles", "Program Files")
+/// `%ProgramFiles%` (falls back to `<system drive>\Program Files`). `None` off Windows.
+pub fn program_files() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        Some(env_dir("ProgramFiles", "Program Files"))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
-/// `%ProgramFiles(x86)%` (falls back to `<system drive>\Program Files (x86)`).
-pub fn program_files_x86() -> PathBuf {
-    env_dir("ProgramFiles(x86)", "Program Files (x86)")
+/// `%ProgramFiles(x86)%` (falls back to `<system drive>\Program Files (x86)`). `None` off Windows.
+pub fn program_files_x86() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        Some(env_dir("ProgramFiles(x86)", "Program Files (x86)"))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
-/// `<system drive>\` (where launchers like Riot default to).
+/// The user's home folder on Linux and macOS (`None` on Windows, where no source needs it).
+pub fn unix_home() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return None;
+    }
+    std::env::var_os("HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// The per-user config folder on Linux (`$XDG_CONFIG_HOME`, else `~/.config`) and macOS (`~/Library/Application Support`); `None` on Windows.
+pub fn unix_config_dir() -> Option<PathBuf> {
+    let home = unix_home()?;
+    if cfg!(target_os = "macos") {
+        return Some(home.join("Library").join("Application Support"));
+    }
+    Some(std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".config")))
+}
+
+/// Data folder of a store client on Linux / macOS: the first of hex-platform's candidates that holds one of the store's marker
+/// entries (so an empty leftover folder does not count). Always `None` on Windows, where the registry is the source of truth.
+pub fn unix_store_root(store: hex_platform::StoreId) -> Option<PathBuf> {
+    let home = unix_home()?;
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
+    let marks = hex_platform::stores::marker(store);
+    hex_platform::stores::candidates(store, hex_platform::Os::current(), &home, xdg.as_deref())
+        .into_iter()
+        .map(|(p, _)| p)
+        .find(|p| marks.is_empty() || marks.iter().any(|m| p.join(m).exists()))
+}
+
+/// `<system drive>\` (where launchers like Riot default to). Windows only.
+#[cfg(windows)]
 pub fn system_drive_root() -> PathBuf {
     PathBuf::from(format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())))
 }
@@ -188,7 +250,12 @@ mod tests {
     fn args_and_paths() {
         assert_eq!(split_args(r#"-a "b c" d"#), vec!["-a", "b c", "d"]);
         assert!(split_args("  ").is_empty());
-        assert_eq!(win_path("D:/Games/Other/Apex/"), PathBuf::from(r"D:\Games\Other\Apex"));
+        if cfg!(windows) {
+            assert_eq!(win_path("D:/Games/Other/Apex/"), PathBuf::from(r"D:\Games\Other\Apex"));
+        } else {
+            assert_eq!(win_path(" \"/games/Apex/\" "), PathBuf::from("/games/Apex"));
+            assert_eq!(win_path("/"), PathBuf::from("/"));
+        }
         assert_eq!(slugify("Apex  Legends!"), "apex-legends");
     }
 }

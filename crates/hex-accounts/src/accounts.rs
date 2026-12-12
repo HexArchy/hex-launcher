@@ -16,7 +16,7 @@ pub fn can_sign_in(s: Source) -> bool {
 
 /// The stores that get a card, in launcher-bar order.
 pub fn card_sources() -> Vec<Source> {
-    Source::ALL.iter().copied().filter(|s| *s != Source::Custom).collect()
+    Source::ALL.iter().copied().filter(|s| !matches!(s, Source::Custom | Source::Hydra)).collect()
 }
 
 /// No secrets here: what the cards show plus name caches.
@@ -68,10 +68,15 @@ pub struct Accounts {
 
 impl Accounts {
     pub fn open(root: &Path) -> Accounts {
+        Accounts::open_with(root, hex_platform::Platform::shared().sealer_arc())
+    }
+
+    /// Same, with an explicit sealer (tests use an in-memory one so they never touch the OS key store).
+    pub fn open_with(root: &Path, sealer: Arc<dyn hex_platform::Sealer>) -> Accounts {
         let cache: CacheFile = std::fs::read(root.join("accounts-cache.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         Accounts {
             root: root.to_path_buf(),
-            vault: Mutex::new(Vault::open(&root.join("accounts.dat"))),
+            vault: Mutex::new(Vault::open_with(&root.join("accounts.dat"), sealer)),
             cache: Mutex::new(cache),
             busy: Mutex::new(BTreeMap::new()),
             epochs: Mutex::new(BTreeMap::new()),
@@ -122,6 +127,39 @@ impl Accounts {
         self.vault.lock().unwrap_or_else(|e| e.into_inner()).get(s)
     }
 
+    /// Sign-ins that are not a library store (Xbox, for the friends panel).
+    pub fn named_credential(&self, key: &str) -> Option<Credential> {
+        self.vault.lock().unwrap_or_else(|e| e.into_inner()).get_key(key)
+    }
+
+    pub fn put_named(&self, key: &str, c: Credential) -> Result<()> {
+        self.vault.lock().unwrap_or_else(|e| e.into_inner()).put_key(key, c)
+    }
+
+    /// Stores a refreshed named sign-in only while it is still there: a sign-out that happened meanwhile stays a sign-out.
+    pub fn put_named_if_present(&self, key: &str, c: Credential) -> Result<()> {
+        let mut v = self.vault.lock().unwrap_or_else(|e| e.into_inner());
+        if v.get_key(key).is_none() {
+            return Err(AccError::Cancelled);
+        }
+        v.put_key(key, c)
+    }
+
+    pub fn remove_named(&self, key: &str) -> Result<()> {
+        self.vault.lock().unwrap_or_else(|e| e.into_inner()).remove_key(key)
+    }
+
+    /// Epic key with a fresh access token for a read-only call (friends): refreshed and stored when it has under 10 minutes left.
+    pub fn fresh_epic(&self, http: &dyn Http) -> Result<Credential> {
+        let cred = self.credential(Source::Epic).ok_or_else(|| AccError::Auth("not signed in".into()))?;
+        let epoch = self.epoch(Source::Epic);
+        let fresh = epic::ensure_fresh(http, &cred)?;
+        if fresh != cred {
+            self.put_checked(Source::Epic, fresh.clone(), Some(epoch))?;
+        }
+        Ok(fresh)
+    }
+
     /// Transient state while a window or a sync is running (not persisted). `None` clears it.
     pub fn set_busy(&self, s: Source, st: Option<AccountState>) {
         let mut b = self.busy.lock().unwrap_or_else(|e| e.into_inner());
@@ -158,6 +196,7 @@ impl Accounts {
             last_sync: if signed { meta.last_sync } else { None },
             local_name: if s == Source::Steam { local_name } else { None },
             error: meta.error,
+            account_id: if signed { self.credential(s).and_then(|c| c.user_id).filter(|id| !id.is_empty()) } else { None },
         }
     }
 
@@ -386,7 +425,11 @@ mod tests {
     fn epic_http() -> MockHttp {
         let h = MockHttp::default();
         h.on("https://account-public-service-prod03.ol.epicgames.com/", 200, include_str!("../tests/fixtures/epic_token.json"))
-            .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=", 200, include_str!("../tests/fixtures/epic_library_page2.json"))
+            .on(
+                "https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=",
+                200,
+                include_str!("../tests/fixtures/epic_library_page2.json"),
+            )
             .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items", 200, include_str!("../tests/fixtures/epic_library_page1.json"))
             .on("https://catalog-public-service-prod06.ol.epicgames.com/", 200, include_str!("../tests/fixtures/epic_catalog.json"));
         h
@@ -410,6 +453,12 @@ mod tests {
         assert_eq!(card.display_name.as_deref(), Some("Knight"));
         assert_eq!(card.owned_count, Some(2));
         assert!(card.last_sync.is_some() && card.local_name.is_none() && card.error.is_none());
+        assert_eq!(
+            card.account_id.as_deref(),
+            Some("8a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+            "the card carries the store account id (the UI merges same accounts by it)"
+        );
+        assert!(acc.info(Source::Gog, true, None).account_id.is_none(), "signed out: no id");
 
         // the card survives a restart, the key too
         let acc2 = Accounts::open(&d);
@@ -423,7 +472,11 @@ mod tests {
 
         // dead refresh token -> "нужно войти снова", key stays so the card can say so
         let dead = MockHttp::default();
-        dead.on("https://account-public-service-prod03.ol.epicgames.com/", 400, r#"{"errorCode":"errors.com.epicgames.account.auth_token.invalid_refresh_token"}"#);
+        dead.on(
+            "https://account-public-service-prod03.ol.epicgames.com/",
+            400,
+            r#"{"errorCode":"errors.com.epicgames.account.auth_token.invalid_refresh_token"}"#,
+        );
         let mut c = acc.credential(Source::Epic).unwrap();
         c.expires_at = Some(5);
         acc.store_credential(Source::Epic, c).unwrap();
@@ -549,7 +602,11 @@ mod tests {
         // Epic: the catalog answers 500 -> games missing -> incomplete, card keeps the count and says so
         let h = MockHttp::default();
         h.on("https://account-public-service-prod03.ol.epicgames.com/", 200, include_str!("../tests/fixtures/epic_token.json"))
-            .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=", 200, include_str!("../tests/fixtures/epic_library_page2.json"))
+            .on(
+                "https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=",
+                200,
+                include_str!("../tests/fixtures/epic_library_page2.json"),
+            )
             .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items", 200, include_str!("../tests/fixtures/epic_library_page1.json"))
             .on("https://catalog-public-service-prod06.ol.epicgames.com/", 500, "");
         acc.complete_with_code(Source::Epic, "CODE", &h).unwrap();

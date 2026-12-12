@@ -2,6 +2,9 @@ use crate::{HeroArt, Source};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// Play statuses a user can set (wire values).
+pub const STATUSES: [&str; 4] = ["playing", "done", "planned", "dropped"];
+
 /// Stable id string, `"<source>:<native id>"`.
 pub type GameId = String;
 
@@ -78,6 +81,12 @@ pub struct UserState {
     pub favorite: bool,
     #[serde(default)]
     pub hidden: bool,
+    /// Play status: one of `STATUSES` (None = not set).
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Names of the user collections this game is in.
+    #[serde(default)]
+    pub collections: Vec<String>,
     /// Playtime tracked by Hex Launcher itself (sum of sessions plus imported).
     #[serde(default)]
     pub playtime_secs: u64,
@@ -85,6 +94,9 @@ pub struct UserState {
     pub last_played: Option<i64>,
     #[serde(default)]
     pub sessions: Vec<Session>,
+    /// Fields of a newer build, kept and written back (see `Settings::extra`).
+    #[serde(flatten, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// The merged game record sent to the UI.
@@ -103,6 +115,9 @@ pub struct Game {
     pub playtime_secs: u64,
     pub last_played: Option<i64>,
     pub cover: Option<PathBuf>,
+    /// Square key art with the logo (Xbox box art, or composed from hero + logo) for the home-row tiles; the library keeps `cover`.
+    #[serde(default)]
+    pub square: Option<PathBuf>,
     pub hero: Option<PathBuf>,
     /// Every background candidate with its size, best first (`hero` is the first one). Empty when none is known.
     #[serde(default)]
@@ -111,6 +126,13 @@ pub struct Game {
     pub icon: Option<PathBuf>,
     pub favorite: bool,
     pub hidden: bool,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub collections: Vec<String>,
+    /// When the launcher first saw this game (unix s); None = unknown or it was already there.
+    #[serde(default)]
+    pub added_at: Option<i64>,
     pub exe_hint: Option<String>,
 }
 
@@ -131,12 +153,16 @@ impl Game {
                 (a, b) => a.or(b),
             },
             cover: scanned.cover,
+            square: None,
             hero: scanned.hero,
             heroes: Vec::new(),
             logo: scanned.logo,
             icon: scanned.icon,
             favorite: user.favorite,
             hidden: user.hidden,
+            status: user.status.clone(),
+            collections: user.collections.clone(),
+            added_at: None,
             exe_hint: scanned.exe_hint,
         }
     }
@@ -185,8 +211,7 @@ mod tests {
 
     #[test]
     fn scanned_minimal_json() {
-        let s: ScannedGame =
-            serde_json::from_str(r#"{"source":"gog","nativeId":"1","title":"T","installed":true}"#).unwrap();
+        let s: ScannedGame = serde_json::from_str(r#"{"source":"gog","nativeId":"1","title":"T","installed":true}"#).unwrap();
         assert_eq!(s.id(), "gog:1");
         assert_eq!(s.playtime_secs, 0);
     }

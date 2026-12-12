@@ -10,8 +10,15 @@ use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-fn default_root() -> PathBuf {
-    crate::util::program_files_x86().join("Steam")
+/// `%ProgramFiles(x86)%\Steam` (Windows only).
+fn default_root() -> Option<PathBuf> {
+    crate::util::program_files_x86().map(|p| p.join("Steam"))
+}
+
+/// The Steam client on Linux / macOS: the program or app bundle hex-platform knows for this OS (Windows uses `steam.exe` in the root).
+fn unix_client() -> Option<PathBuf> {
+    let home = crate::util::unix_home()?;
+    hex_platform::stores::clients(hex_platform::StoreId::Steam, hex_platform::Os::current(), &home).into_iter().map(|(p, _)| p).find(|p| p.exists())
 }
 
 /// Never shown: Steamworks redistributables, runtimes and other non-games that have manifests.
@@ -48,6 +55,7 @@ pub fn is_non_game_name(name: &str) -> bool {
         || n.ends_with(" sdk")
         || n.starts_with("source sdk")
         || n.starts_with("directx")
+        || n.starts_with("wallpaper engine")
 }
 
 #[derive(Debug, Default, Clone)]
@@ -68,6 +76,10 @@ impl SteamSource {
         if let Some(r) = &self.root {
             return Some(r.clone());
         }
+        // Linux / macOS: native, Flatpak or Snap folder that holds `steamapps` (hex-platform lists them, Steam Deck included)
+        if !cfg!(windows) {
+            return crate::util::unix_store_root(hex_platform::StoreId::Steam);
+        }
         let mut cands = Vec::new();
         if let Some(p) = reg::string(Hive::Cu, r"Software\Valve\Steam", "SteamPath") {
             cands.push(win_path(&p));
@@ -77,7 +89,7 @@ impl SteamSource {
                 cands.push(win_path(&p));
             }
         }
-        cands.push(default_root());
+        cands.extend(default_root());
         cands.into_iter().find(|p| p.join("steam.exe").is_file() || p.join("steamapps").is_dir())
     }
 }
@@ -176,9 +188,7 @@ pub fn find_art(dir: &Path) -> Art {
             }
         }
     }
-    let pick = |names: &[&str]| -> Option<PathBuf> {
-        names.iter().find_map(|n| files.iter().find(|(f, _)| f == n).map(|(_, p)| p.clone()))
-    };
+    let pick = |names: &[&str]| -> Option<PathBuf> { names.iter().find_map(|n| files.iter().find(|(f, _)| f == n).map(|(_, p)| p.clone())) };
     Art {
         cover: pick(&["library_600x900.jpg", "library_capsule.jpg", "library_600x900_2x.jpg", "library_capsule.png"]),
         hero: pick(&["library_hero.jpg", "library_hero.png", "library_header.jpg", "header.jpg"]),
@@ -336,10 +346,12 @@ impl LibrarySource for SteamSource {
     }
     fn detect(&self) -> LauncherInfo {
         match self.root() {
-            Some(r) => {
+            Some(r) if cfg!(windows) => {
                 let exe = r.join("steam.exe");
                 LauncherInfo { installed: exe.is_file(), exe: exe.is_file().then_some(exe) }
             }
+            // the folder with `steamapps` is the proof; the client program is only a nicety
+            Some(_) => LauncherInfo { installed: true, exe: unix_client() },
             None => LauncherInfo::default(),
         }
     }
@@ -375,10 +387,7 @@ mod tests {
 
     #[test]
     fn libraries() {
-        assert_eq!(
-            parse_library_folders(LIBS),
-            vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]
-        );
+        assert_eq!(parse_library_folders(LIBS), vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]);
         let old = "\"LibraryFolders\" { \"TimeNextStatsReport\" \"1\" \"1\" \"E:\\\\Games\" }";
         assert_eq!(parse_library_folders(old), vec![PathBuf::from(r"E:\Games")]);
         assert!(parse_library_folders("garbage {").is_empty());
@@ -409,14 +418,8 @@ mod tests {
     fn data() -> SteamData {
         let mut d = SteamData { root: PathBuf::from(r"Z:\nonexistent-steam"), ..Default::default() };
         let lib = PathBuf::from(r"Z:\nonexistent-lib");
-        let mk = |id, name: &str, flags| Manifest {
-            appid: id,
-            name: name.into(),
-            state_flags: flags,
-            install_dir: "x".into(),
-            size_on_disk: 10,
-            last_played: 5,
-        };
+        let mk =
+            |id, name: &str, flags| Manifest { appid: id, name: name.into(), state_flags: flags, install_dir: "x".into(), size_on_disk: 10, last_played: 5 };
         d.manifests.push((lib.clone(), mk(228980, "Steamworks Common Redistributables", 4)));
         d.manifests.push((lib.clone(), mk(1493710, "Proton Experimental", 4)));
         d.manifests.push((lib.clone(), mk(431960, "Wallpaper Engine", 4)));
@@ -454,7 +457,15 @@ mod tests {
 
     #[test]
     fn non_game_names() {
-        for n in ["Proton 9.0", "Steam Linux Runtime 3.0 (sniper)", "PUBG: Test Server", "Dune: Awakening Public Test Client", "SMITE - Public Test", "Foo Dedicated Server"] {
+        for n in [
+            "Wallpaper Engine",
+            "Proton 9.0",
+            "Steam Linux Runtime 3.0 (sniper)",
+            "PUBG: Test Server",
+            "Dune: Awakening Public Test Client",
+            "SMITE - Public Test",
+            "Foo Dedicated Server",
+        ] {
             assert!(is_non_game_name(n), "{n}");
         }
         for n in ["Counter-Strike 2", "Back 4 Blood Beta", "Test Drive Unlimited", "Protonwood"] {

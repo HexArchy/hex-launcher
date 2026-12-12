@@ -1,0 +1,24 @@
+{
+  "id": "dev.hex.theme-dusk",
+  "name": { "ru": "Сумерки", "en": "Dusk" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Hex Launcher",
+  "description": { "ru": "Тема с тёплым закатным фоном. Только цвета, кода нет.", "en": "A warm, dusky colour theme. Colours only, no code." },
+  "permissions": ["theme"],
+  "contributes": {
+    "themes": [
+      {
+        "id": "dusk",
+        "name": { "ru": "Сумерки", "en": "Dusk" },
+        "vars": {
+          "--bg-base": "#14101a",
+          "--bg-layer": "#191320",
+          "--bg-plain": "#201829",
+          "--bg-settings": "#120e18",
+          "--accent": "255 205 170"
+        }
+      }
+    ]
+  }
+}

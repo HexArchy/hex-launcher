@@ -1,0 +1,18 @@
+[package]
+name = "hex-perf"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Performance harness: drives the selftest build of Hex Launcher over the DevTools protocol and Windows process counters, checks the budgets of docs/performance.md"
+
+[[bin]]
+name = "hex-perf"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+# Plain ws:// client for the DevTools protocol (no TLS, no async runtime), same as hex-e2e.
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+
+[lints]
+workspace = true

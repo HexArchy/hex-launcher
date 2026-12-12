@@ -1,6 +1,6 @@
 //! hex-core: pure data types and contracts shared by every Hex Launcher crate.
 //!
-//! No IO lives here. Sources, store and app all depend on this crate; it depends on nothing but serde.
+//! No IO lives here. Sources, store and app all depend on this crate; it depends on nothing but serde (and serde_json for the `Value` of kept unknown fields).
 //! All wire types serialize to camelCase JSON (see `docs/ARCHITECTURE.md`).
 
 mod accounts;
@@ -13,15 +13,40 @@ mod source;
 
 pub use accounts::{AccountInfo, AccountState};
 pub use art::{ComponentInfo, ComponentState, HeroArt};
-pub use game::{Game, GameId, ScannedGame, Session, UserState};
+pub use game::{Game, GameId, ScannedGame, Session, UserState, STATUSES};
 pub use ipc::{
-    summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport,
-    PlayniteInfo, PreparePhase, PrepareState, EVENT_PREPARE_PROGRESS,
-    EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED,
+    summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport, PlayniteInfo,
+    PreparePhase, PrepareState, EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED, EVENT_PREPARE_PROGRESS,
 };
 pub use launch::LaunchCmd;
 pub use settings::{Segment, Settings, SortKey, View};
 pub use source::{LauncherInfo, LibrarySource, Source, SourceError};
 
+/// A stored timestamp may lie a little in the future (clock skew between runs); more than this and the clock was set back.
+pub const CLOCK_SKEW_SECS: i64 = 300;
+
+/// Seconds since `then`. A timestamp from the future (clock set back, wrong date at the time of writing) has no usable age: it
+/// counts as infinitely old, so caches built on it are refreshed and failure back-offs end, instead of lasting until the clock catches up.
+pub fn age_secs(now: i64, then: i64) -> i64 {
+    if then > now.saturating_add(CLOCK_SKEW_SECS) {
+        i64::MAX
+    } else {
+        now.saturating_sub(then).max(0)
+    }
+}
+
 /// Bumped when the on-disk schema or the IPC contract changes incompatibly.
 pub const SCHEMA_VERSION: u32 = 1;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn age_of_timestamps_with_a_wrong_clock() {
+        assert_eq!(age_secs(1000, 400), 600);
+        assert_eq!(age_secs(1000, 1000), 0);
+        assert_eq!(age_secs(1000, 1000 + CLOCK_SKEW_SECS), 0, "a little skew is fine");
+        assert_eq!(age_secs(1000, 1000 + CLOCK_SKEW_SECS + 1), i64::MAX, "from the future: infinitely old");
+    }
+}

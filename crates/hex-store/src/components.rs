@@ -162,14 +162,7 @@ impl Components {
         } else {
             (ComponentState::Absent, 0.0, None)
         };
-        ComponentInfo {
-            id: self.spec.id.to_string(),
-            version: self.spec.version.to_string(),
-            state,
-            progress,
-            error,
-            size_bytes: None,
-        }
+        ComponentInfo { id: self.spec.id.to_string(), version: self.spec.version.to_string(), state, progress, error, size_bytes: None }
     }
 
     /// Ask a running install to stop (checked on every downloaded chunk and before the files are moved into place). The state
@@ -368,12 +361,13 @@ pub fn safe_unzip(zip_path: &Path, out: &Path, max_total: u64, progress: &mut dy
     let n = ar.len();
     for i in 0..n {
         let mut e = ar.by_index(i).map_err(|e| e.to_string())?;
-        let rel = e.enclosed_name().ok_or_else(|| format!("unsafe path in archive: {}", e.name()))?;
+        let name = e.name().map_err(|e| e.to_string())?.into_owned();
+        let rel = e.enclosed_name().ok_or_else(|| format!("unsafe path in archive: {name}"))?;
         if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
-            return Err(format!("unsafe path in archive: {}", e.name()));
+            return Err(format!("unsafe path in archive: {name}"));
         }
         if e.is_symlink() {
-            return Err(format!("link in archive: {}", e.name()));
+            return Err(format!("link in archive: {name}"));
         }
         let dest = out.join(&rel);
         if !dest.starts_with(out) {
@@ -402,7 +396,6 @@ pub fn safe_unzip(zip_path: &Path, out: &Path, max_total: u64, progress: &mut dy
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as _;
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-test-comp-{}-{}", name, std::process::id()));

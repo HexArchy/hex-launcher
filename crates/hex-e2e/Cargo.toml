@@ -1,0 +1,22 @@
+[package]
+name = "hex-e2e"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "End-to-end UI test harness: drives the selftest build of Hex Launcher over the DevTools protocol"
+
+[[bin]]
+name = "hex-e2e"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml = "1"
+# Plain ws:// client for the DevTools protocol (no TLS, no async runtime).
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+png = "0.18"
+base64 = "0.22"
+
+[lints]
+workspace = true

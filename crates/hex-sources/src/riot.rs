@@ -19,11 +19,11 @@ impl RiotSource {
     pub fn with_program_data(p: impl Into<PathBuf>) -> Self {
         Self { program_data: Some(p.into()) }
     }
-    fn dir(&self) -> PathBuf {
-        self.program_data.clone().unwrap_or_else(program_data).join("Riot Games")
+    fn dir(&self) -> Option<PathBuf> {
+        self.program_data.clone().or_else(program_data).map(|p| p.join("Riot Games"))
     }
     fn client_exe(&self) -> Option<PathBuf> {
-        let json = read_text(&self.dir().join("RiotClientInstalls.json")).ok();
+        let json = self.dir().and_then(|d| read_text(&d.join("RiotClientInstalls.json")).ok());
         let from_json = json.as_deref().and_then(parse_client_installs);
         let from_reg = reg::uninstall_entries()
             .into_iter()
@@ -111,8 +111,7 @@ pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
 }
 
 fn args_for(native: &str) -> Result<Vec<String>, SourceError> {
-    let (product, patchline) =
-        native.rsplit_once('.').ok_or_else(|| SourceError::Other(format!("bad riot id: {native}")))?;
+    let (product, patchline) = native.rsplit_once('.').ok_or_else(|| SourceError::Other(format!("bad riot id: {native}")))?;
     Ok(vec![format!("--launch-product={product}"), format!("--launch-patchline={patchline}")])
 }
 
@@ -125,7 +124,7 @@ impl LibrarySource for RiotSource {
         LauncherInfo { installed: exe.is_some(), exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        let mut games = scan_metadata(&self.dir().join("Metadata"));
+        let mut games = self.dir().map(|d| scan_metadata(&d.join("Metadata"))).unwrap_or_default();
         // sizes: Riot writes an Uninstall entry per product ("Riot Game valorant.live", EstimatedSize in KB)
         let un = reg::uninstall_entries();
         for g in &mut games {
@@ -155,8 +154,13 @@ mod tests {
     #[test]
     fn client_json() {
         let j = r#"{"patchlines":{"KeystoneFoundationLiveWin":"C:/Riot Games/Riot Client/RiotClientServices.exe"},"rc_default":"C:/Riot Games/Riot Client/RiotClientServices.exe","rc_live":"C:/Riot Games/Riot Client/RiotClientServices.exe"}"#;
-        assert_eq!(parse_client_installs(j), Some(PathBuf::from(r"C:\Riot Games\Riot Client\RiotClientServices.exe")));
-        assert_eq!(parse_client_installs(r#"{"patchlines":{"x":"D:/r/c.exe"}}"#), Some(PathBuf::from(r"D:\r\c.exe")));
+        let (a, b) = if cfg!(windows) {
+            (r"C:\Riot Games\Riot Client\RiotClientServices.exe", r"D:\r\c.exe")
+        } else {
+            ("C:/Riot Games/Riot Client/RiotClientServices.exe", "D:/r/c.exe")
+        };
+        assert_eq!(parse_client_installs(j), Some(PathBuf::from(a)));
+        assert_eq!(parse_client_installs(r#"{"patchlines":{"x":"D:/r/c.exe"}}"#), Some(PathBuf::from(b)));
         assert_eq!(parse_client_installs("{"), None);
     }
 

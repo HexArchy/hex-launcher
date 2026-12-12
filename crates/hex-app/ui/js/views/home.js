@@ -1,13 +1,17 @@
-// Home: tile row, title line, logo + Play, info row. Focus lives in state.focusId (game id or a special tile).
+// Home: tile row, title line, logo + Play, info row (the hero). Down / the chevron / the wheel move to the list of rows below (homerows.js).
+// Focus of the hero lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game (the backdrop).
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, homeGames, SPECIAL_STORE, SPECIAL_LIB } from '../state.js';
-import { play, openLauncher } from '../actions.js';
-import { sourceShort, sourceApp } from '../util.js';
-import { t } from '../i18n.js';
+import { state, set, subscribe, homeGames, SPECIAL_LIB } from '../state.js';
+import { loadRecs, recommendedTags } from '../recs.js';
+import { loadGenres } from '../libfilter.js';
+import { play } from '../actions.js';
+import { t, plural } from '../i18n.js';
 import { createRow } from './row.js';
+import { createHomeRows } from './homerows.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
-import { openMenu, gameMenuItems, launcherMenuItems } from '../parts/menu.js';
+import { openMenu, gameMenuItems } from '../parts/menu.js';
+
 
 export function mountHome(root) {
   let entries = [];
@@ -18,21 +22,32 @@ export function mountHome(root) {
   });
   const badge = h('span', { class: 'badge' });
   const ttext = h('span', { class: 't' });
+  const libLine = h('div', { class: 'home-libline', hidden: true });
   const titleline = h('div', { class: 'titleline' }, badge, ttext);
   const block = createGameBlock({
     onPlay: (id) => play(id),
     onMore: (g, anchor) => openMenu(anchor, gameMenuItems(g, { page: () => openPage(g.id) })),
   });
   const card = createInfoCard();
-  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => { const g = entries[idx()]?.game; g && openPage(g.id); } }, ico('chevron'));
+  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')));
-  root.append(row.el, titleline, block.el, card.el, peek, empty);
+
+  // the list of rows under the hero
+  let heroId = null;   // the hero's focus while the rows are open
+  const rows = createHomeRows({
+    onActivate: (e) => { if (e.game) play(e.id); else openStore(e.item); },
+    onMenu: (g, o) => openMenu(o.anchor || null, gameMenuItems(g, { page: () => openPage(g.id) }), o.at ? { at: o.at } : {}),
+    onFocus: (e) => { if (e.game) set({ focusId: e.id, lastGameId: e.id }); },
+    onExit: () => showHero(),
+  });
+  const heroEls = [row.el, titleline, libLine, block.el, card.el, peek, empty];
+  root.append(row.el, titleline, libLine, block.el, card.el, peek, empty, rows.el);
+  rows.el.inert = true;
 
   const idx = () => Math.max(0, entries.findIndex((e) => e.id === state.focusId));
 
   function buildEntries() {
-    const games = homeGames();
-    entries = [{ id: SPECIAL_STORE }, ...games.map((g) => ({ id: g.id, game: g })), { id: SPECIAL_LIB }];
+    entries = [...homeGames().map((g) => ({ id: g.id, game: g })), { id: SPECIAL_LIB }];
   }
 
   function focusIndex(i) {
@@ -47,13 +62,39 @@ export function mountHome(root) {
     const e = entries[i];
     if (!e) return;
     if (e.id === SPECIAL_LIB) set({ screen: 'library' });
-    else if (e.id === SPECIAL_STORE) {
-      if (state.tab) openLauncher(state.tab);
-      else { const el = row.el.querySelector('.tile.focus'); el && openMenu(el, launcherMenuItems()); }
-    } else play(e.id);
+    else play(e.id);
   }
 
-  function openPage(id) { set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
+  function openPage(id) { if (String(id).startsWith('addon:')) return;   // an addon's tile has no game page
+    set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
+  function openStore(item) { set({ overlay: null, storePageKey: item.key, storePageTitle: item.title, storeFrom: 'home', screen: 'storepage' }); }
+
+  // ---- hero <-> rows
+  /** Show the list of rows (optionally on row `id`). False when no row has anything to show. */
+  function showRows(id) {
+    if (!rows.enter(id)) return false;
+    if (!state.homeRows) heroId = state.focusId;
+    set({ homeRows: true });
+    return true;
+  }
+  function showHero() {
+    if (!state.homeRows) return;
+    const back = entries.some((e) => e.id === heroId) ? { focusId: heroId, ...(heroId !== SPECIAL_LIB ? { lastGameId: heroId } : {}) } : {};
+    set({ homeRows: false, ...back });
+  }
+  /** Down from the hero: the rows, or (nothing to list) the game page like before. */
+  function down() {
+    if (showRows()) return true;
+    const e = entries[idx()];
+    if (e && e.game) openPage(e.id);
+    return true;
+  }
+  function paintMode() {
+    const on = state.homeRows;
+    root.classList.toggle('rows', on);
+    for (const e of heroEls) e.inert = on;
+    rows.el.inert = !on;
+  }
 
   let lastShown = null;
   function fillInfo() {
@@ -62,54 +103,75 @@ export function mountHome(root) {
     const animate = (g && g.id) !== lastShown;
     lastShown = g ? g.id : (e && e.id);
     block.el.classList.toggle('off', !g);
+    libLine.hidden = !!g || !(e && e.id === SPECIAL_LIB);
     card.el.classList.toggle('off', !g);
-    peek.classList.toggle('off', !g);
-    badge.hidden = !g;
+    peek.classList.toggle('off', !g || !!g.addon);
+    badge.hidden = !(g && g.status);   // where a game comes from does not matter on Home; its play status does
+    if (g && g.status) badge.textContent = t('st.' + g.status);
     if (g) {
       block.update(g, { animate }); card.update(g, { animate });
-      badge.textContent = sourceShort(g.source);
       ttext.textContent = g.title;
     } else if (e && e.id === SPECIAL_LIB) {
       ttext.textContent = t('home.libraryTitle');
-    } else ttext.textContent = state.tab ? t('home.openApp', { app: sourceApp(state.tab) }) : t('home.launchers');
+      const n = state.games.length;
+      libLine.textContent = t('home.libLine', { n, w: plural('u.game', n) });
+    }
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);
   }
 
-  let swapTimer = 0;
-  function rebuild(animated) {
+  function rebuild() {
     buildEntries();
     // keep focus when still present, else the first game (or the library tile when the tab is empty)
     // the library was still empty when focus was first placed (first run): move to the first game once there is one
     const stale = state.focusId === SPECIAL_LIB && !state.lastGameId && entries.some((e) => e.game);
-    if (stale || !entries.some((e) => e.id === state.focusId)) {
-      const e = entries[1] && entries[1].game ? entries[1] : entries[entries.length - 1];
-      set({ focusId: e.id, ...(e.game ? { lastGameId: e.id } : {}) });
+    const mine = state.homeRows ? heroId : state.focusId;
+    if (stale || !entries.some((e) => e.id === mine)) {
+      const e = entries[0] && entries[0].game ? entries[0] : entries[entries.length - 1];
+      if (state.homeRows) heroId = e.id; else set({ focusId: e.id, ...(e.game ? { lastGameId: e.id } : {}) });
     }
-    const apply = () => { row.setEntries(entries, idx(), { keep: !animated }); fillInfo(); };
-    if (!animated) return apply();
-    row.el.classList.add('swap');
-    clearTimeout(swapTimer);
-    swapTimer = setTimeout(() => { apply(); requestAnimationFrame(() => row.el.classList.remove('swap')); }, 140);
+    row.setEntries(entries, idx(), { keep: true });
+    fillInfo();
+  }
+
+  /** The recommendations row asks the store only while it is switched on and there are genres to go on. */
+  function wantRecs() {
+    const on = (state.settings.homeRows || []).some((r) => r.id === 'recs' && r.on);
+    if (!on) return;
+    loadGenres().then(() => { if (recommendedTags().length) loadRecs(); });
+  }
+  function refreshRows() {
+    wantRecs();
+    const n = rows.refresh();
+    if (!n && state.homeRows) showHero();
   }
 
   subscribe((keys) => {
-    if (keys.has('tab')) {
-      const g = homeGames()[0];
-      set({ focusId: g ? g.id : SPECIAL_LIB, ...(g ? { lastGameId: g.id } : {}) });
-      rebuild(true);
-    } else if (keys.has('libVer') || keys.has('overlay')) {
-      if (keys.has('libVer')) rebuild(false);
-    } else if (keys.has('focusId')) {
+    if (keys.has('homeJump') && state.homeJump) {
+      const j = state.homeJump === 'first' ? null : state.homeJump;
+      set({ homeJump: null });
+      if (state.screen === 'home') showRows(j);
+    }
+    if (keys.has('homeRows')) paintMode();
+    if (keys.has('libVer') || keys.has('settings') || keys.has('recsVer') || keys.has('addonSections') || keys.has('homeRows')) refreshRows();
+    if (state.homeRows) {
+      if (keys.has('libVer')) rebuild();
+      return;
+    }
+    if (keys.has('libVer')) rebuild();
+    else if (keys.has('focusId') || keys.has('homeRows')) {
       row.layout(idx());
       fillInfo();
     }
     if (keys.has('running')) fillInfo();
   });
-  rebuild(false);
+  paintMode();
+  rebuild();
+  refreshRows();
 
   return {
     command(cmd) {
+      if (state.homeRows) return rows.command(cmd);
       const i = idx();
       switch (cmd) {
         case 'left': focusIndex(i - 1); return true;
@@ -119,13 +181,13 @@ export function mountHome(root) {
         case 'first': focusIndex(0); return true;
         case 'last': focusIndex(entries.length - 1); return true;
         case 'accept': activate(i); return true;
-        case 'down': { const e = entries[i]; if (e && e.game) openPage(e.id); return true; }
+        case 'down': return down();
         case 'menu': { const g = entries[i] && entries[i].game; if (g) openMenu(block.more, gameMenuItems(g, { page: () => openPage(g.id) })); return true; }
         default: return false;
       }
     },
-    wheel(dir) { const i = idx(); focusIndex(i + dir); },
+    wheel(dir, e) { if (state.homeRows) rows.wheel(dir, e); else focusIndex(idx() + dir); },
     openPage,
-    focusedGame: () => entries[idx()] && entries[idx()].game || null,
+    focusedGame: () => (state.homeRows ? rows.focusedGame() : entries[idx()] && entries[idx()].game) || null,
   };
 }

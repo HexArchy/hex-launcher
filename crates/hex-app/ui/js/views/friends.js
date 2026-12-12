@@ -1,0 +1,250 @@
+// Friends panel (PS5 Game Base style): a right-side panel with one merged list. "В игре" (game art + title), "В сети", "Не в сети" (collapsed).
+// Enter / click on a friend opens a small menu (Написать, Профиль, Открыть игру, Это тот же человек...). There is no chat here: "Написать" opens the
+// platform's own client. Refreshes when it opens and every 2.5 minutes while it is open. Up / down walk the rows, B / Esc closes.
+import { h, ico, enter } from '../dom.js';
+import { api, imgUrl, onFriendsChanged } from '../ipc.js';
+import { state, set, subscribe } from '../state.js';
+import { t } from '../i18n.js';
+import { fmtLastPlayed } from '../util.js';
+import { toast } from '../parts/toast.js';
+import { openMenu, openSub } from '../parts/menu.js';
+import { launcherMark } from '../parts/launchermark.js';
+import { ownedGameFor, gameArtSources, platformName, loadFriendsCfg } from '../friends.js';
+import { reveal } from '../nav.js';
+
+const EVERY = 150000;
+const LINE = { expired: 'fr.line.expired', network: 'fr.line.network', rate: 'fr.line.rate', error: 'fr.line.error', 'xbox-no-account': 'fr.line.noAccount', 'xbox-child': 'fr.line.child', 'xbox-denied': 'fr.line.denied', 'key-private': 'fr.line.keyPrivate' };
+
+export function mountFriends(root) {
+  const scrim = h('div', { class: 'fr-scrim', onclick: () => close() });
+  const title = h('h1', { class: 'fr-title' }, t('fr.title'));
+  const sub = h('p', { class: 'fr-sub' });
+  const more = h('button', { class: 'fr-more ringable', type: 'button', 'aria-label': t('fr.more'), onclick: () => moreMenu() }, ico('dots'));
+  const head = h('div', { class: 'fr-head' }, h('div', { class: 'fr-ht' }, title, sub), more);
+  const lines = h('div', { class: 'fr-lines' });
+  const list = h('div', { class: 'fr-scroll', role: 'list' });
+  const panel = h('aside', { class: 'fr-panel', role: 'dialog', 'aria-label': t('fr.title') }, head, lines, list);
+  root.append(scrim, panel);
+
+  let data = null, loading = false, failed = false, offOpen = false, fi = 0, timer = 0, ticket = 0;
+  let rows = [];   // focusable: [{ el, run, menu, person }]; rows[0] is the "…" button
+
+  const close = () => set({ overlay: null });
+
+  async function load(refresh) {
+    const my = ++ticket;
+    loading = !data;
+    if (loading) render();
+    try {
+      const v = await api.friendsGet(refresh);
+      if (my !== ticket) return;
+      data = v; failed = false;
+    } catch (e) { console.error(e); if (my !== ticket) return; failed = true; }
+    loading = false;
+    render();
+  }
+
+  // ---- pieces
+  const initials = (n) => (String(n).trim().match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+  function avatar(p) {
+    const el = h('span', { class: 'fr-av' }, h('span', { class: 'fr-ini' }, initials(p.name)));
+    if (p.avatar) {
+      const img = h('img', { alt: '', draggable: 'false', referrerpolicy: 'no-referrer', decoding: 'async' });
+      img.addEventListener('load', () => el.prepend(img), { once: true });
+      img.src = p.avatar;
+    }
+    el.append(h('i', { class: 'fr-dot ' + (p.game ? 'ing' : p.state) }));   // the dot says what the line under the name says: in game, online, away, offline
+    return el;
+  }
+  const marks = (p) => h('span', { class: 'fr-marks', 'aria-label': p.accounts.map((a) => platformName(a.platform)).join(', ') }, p.accounts.map((a) => launcherMark(a.platform)));
+  const stateText = (p) => t('fr.st.' + p.state);
+
+  /** Wide art that always fills its tile; the platform mark when nothing loads. */
+  function artTile(p) {
+    const srcs = gameArtSources(p.game, imgUrl);
+    const el = h('span', { class: 'fr-art', 'aria-hidden': 'true' });
+    const fallback = () => { el.replaceChildren(h('span', { class: 'fr-art-ph' }, launcherMark(p.gamePlatform || p.accounts[0].platform))); };
+    const next = (i) => {
+      if (i >= srcs.length) { fallback(); return; }
+      const img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
+      img.addEventListener('error', () => next(i + 1), { once: true });
+      img.addEventListener('load', () => { if (img.naturalWidth < 24) next(i + 1); else { el.replaceChildren(img); img.classList.add('fade-in'); } }, { once: true });
+      img.src = srcs[i];
+    };
+    next(0);
+    return el;
+  }
+
+  function personRow(p, inGame) {
+    const idx = rows.length;
+    const el = h('button', { class: 'fr-row ringable' + (inGame ? ' ing' : ''), type: 'button', role: 'listitem', dataset: { key: p.key } },
+      avatar(p),
+      h('span', { class: 'fr-tx' },
+        h('span', { class: 'fr-n' }, h('span', { class: 'fr-nm' }, p.name), marks(p)),
+        h('span', { class: 'fr-s' + (inGame ? ' game' : '') }, inGame ? p.game.title : stateText(p))),
+      inGame ? artTile(p) : null);
+    el.addEventListener('click', () => { fi = idx; paint(); personMenu(p, el); });
+    el.addEventListener('pointerenter', () => { fi = idx; paint(); });
+    rows.push({ el, run: () => personMenu(p, el), menu: () => personMenu(p, el), person: p });
+    return el;
+  }
+
+  function section(label, n, children, { toggle = false } = {}) {
+    const text = `${label} · ${n}`;
+    if (!toggle) return h('section', { class: 'fr-sec' }, h('h2', { class: 'fr-h' }, text), children());
+    const idx = rows.length;
+    const hd = h('button', { class: 'fr-h fr-toggle ringable' + (offOpen ? ' open' : ''), type: 'button', 'aria-expanded': String(offOpen),
+      onclick: () => { offOpen = !offOpen; fi = idx; render(); } }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
+    hd.addEventListener('pointerenter', () => { fi = idx; paint(); });
+    rows.push({ el: hd, run: () => { offOpen = !offOpen; fi = idx; render(); } });
+    return h('section', { class: 'fr-sec' }, hd, offOpen ? children() : null);   // the rows of a folded list are not built: Down must not walk into hidden rows
+  }
+
+  /** One clear action for the empty / failed states. */
+  function action(label, run) {
+    const idx = rows.length;
+    const el = h('button', { class: 'cbtn ringable fr-act', type: 'button', onclick: run }, label);
+    el.addEventListener('pointerenter', () => { fi = idx; paint(); });
+    rows.push({ el, run });
+    return el;
+  }
+  const message = (head, text, btn) => h('div', { class: 'fr-msg' }, h('p', { class: 'fr-mh' }, head), text ? h('p', { class: 'fr-mt' }, text) : null, btn || null);
+
+  function platformLines(v) {
+    const out = [];
+    for (const p of v.platforms) {
+      if (p.platform === 'ea') continue;   // beta: a failed read stays quiet, the list just keeps what it had
+      const name = platformName(p.platform);
+      if (LINE[p.state]) out.push(t(LINE[p.state], { p: name }));
+      else if (p.note === 'noPresence') out.push(t('fr.line.noPresence', { p: name }));
+      else if (p.note === 'local') out.push(t('fr.line.local', { p: name }));
+    }
+    return out;
+  }
+
+  const connectedAny = () => { const c = state.friendsCfg; return !c || c.platforms.some((p) => p.connected && p.on); };
+
+  function render() {
+    const keepKey = rows[fi] && rows[fi].person ? rows[fi].person.key : null;
+    rows = [{ el: more, run: () => moreMenu() }];
+    const v = data;
+    sub.textContent = v && v.updatedAt ? t('fr.updated', { when: fmtLastPlayed(v.updatedAt) }) : '';
+    lines.replaceChildren(...(v && v.enabled ? platformLines(v).map((s) => h('p', { class: 'fr-line' }, s)) : []));
+    const kids = [];
+    if (loading) kids.push(message(t('fr.loading'), ''));
+    else if (failed && !v) kids.push(message(t('fr.failed'), t('fr.failedHint'), action(t('fr.retry'), () => load(true))));
+    else if (!v || !v.enabled) kids.push(message(t('fr.off'), t('fr.offHint'), action(t('fr.open.settings'), openSettings)));
+    else if (!connectedAny()) kids.push(message(t('fr.noAcc'), t('fr.noAccHint'), action(t('fr.open.settings'), openSettings)));
+    else if (!v.people.length) kids.push(message(t('fr.none'), t('fr.noneHint'), action(t('fr.refresh'), () => load(true))));
+    else {
+      const ing = v.people.filter((p) => p.game);
+      const up = v.people.filter((p) => !p.game && (p.state === 'online' || p.state === 'away'));
+      const down = v.people.filter((p) => !p.game && !(p.state === 'online' || p.state === 'away'));
+      if (ing.length) kids.push(section(t('fr.inGame'), ing.length, () => h('div', { class: 'fr-items' }, ing.map((p) => personRow(p, true)))));
+      if (up.length) kids.push(section(t('fr.online'), up.length, () => h('div', { class: 'fr-items' }, up.map((p) => personRow(p, false)))));
+      if (down.length) kids.push(section(t('fr.offline'), down.length, () => h('div', { class: 'fr-items' }, down.map((p) => personRow(p, false))), { toggle: true }));
+    }
+    const top = list.scrollTop;
+    list.replaceChildren(...kids);
+    list.scrollTop = top;
+    const at = keepKey ? rows.findIndex((r) => r.person && r.person.key === keepKey) : -1;
+    fi = at >= 0 ? at : Math.min(fi, rows.length - 1);
+    paint();
+  }
+
+  function paint() {
+    rows.forEach((r, i) => { r.el.classList.toggle('on', i === fi); r.el.classList.toggle('is-focus', i === fi && document.documentElement.classList.contains('kbd')); });
+    const el = rows[fi] && rows[fi].el;
+    if (el && el !== more) reveal(el);
+  }
+
+  // ---- menus
+  function openSettings() { set({ overlay: 'settings', settingsPage: 'friends' }); }
+
+  function moreMenu() {
+    openMenu(more, [
+      { label: t('fr.refresh'), run: () => load(true) },
+      { label: t('fr.open.settings'), run: openSettings },
+      { label: t('fr.open.accounts'), run: () => set({ overlay: 'settings', settingsPage: 'accounts' }) },
+    ], { title: t('fr.title') });
+  }
+
+  async function open(a, action) {
+    try { await api.friendsOpen(a.platform, a.id, action); }
+    catch (e) { console.error(e); toast(t('fr.openFail')); }
+  }
+
+  /** One account: acts at once; several accounts: a small menu to pick the platform. */
+  function pick(p, action, label) {
+    const can = p.accounts.filter((a) => (action === 'chat' ? a.canChat : a.canProfile));
+    if (!can.length) return null;
+    if (can.length === 1) return { label, run: () => open(can[0], action) };
+    return { label, run: () => openSub(can.map((a) => ({ label: platformName(a.platform) + (a.name !== p.name ? ' · ' + a.name : ''), run: () => open(a, action) })), label) };
+  }
+
+  function sameMenu(p) {
+    const others = (data ? data.people : []).filter((x) => x.key !== p.key).sort((a, b) => a.name.localeCompare(b.name, 'ru', { sensitivity: 'base' }));
+    if (!others.length) { toast(t('fr.noOthers')); return; }
+    openSub(others.map((x) => ({
+      label: x.name + '  ·  ' + x.accounts.map((a) => platformName(a.platform)).join(', '),
+      run: async () => {
+        try { await api.friendsLink(p.key, x.key); toast(t('fr.linked', { a: p.name, b: x.name })); await load(false); }
+        catch (e) { console.error(e); toast(t('toast.saveFail')); }
+      },
+    })), t('fr.same.title', { name: p.name }));
+  }
+
+  function personMenu(p, anchor) {
+    const items = [];
+    const chat = pick(p, 'chat', t('fr.write'));
+    if (chat) items.push(chat);
+    const prof = pick(p, 'profile', t('fr.profile'));
+    if (prof) items.push(prof);
+    const g = p.game ? ownedGameFor(p.game) : null;
+    if (g) items.push({ label: t('fr.openGame'), run: () => set({ overlay: null, pageId: g.id, pageFrom: 'home', screen: 'page' }) });
+    items.push({ label: t('fr.same'), run: () => sameMenu(p), sep: true });
+    if (p.accounts.length > 1) {
+      items.push({ label: t('fr.apart'), run: async () => { try { await api.friendsUnlink(p.key); await load(false); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } });
+    }
+    openMenu(anchor, items, { title: p.name + (p.game ? ' · ' + p.game.title : '') });
+  }
+
+  // ---- life cycle
+  function onOpen() {
+    data = null; failed = false; offOpen = false; fi = 0; rows = [{ el: more, run: () => moreMenu() }];
+    loadFriendsCfg();
+    render();
+    load(false).then(() => { if (state.overlay !== 'friends') return; fi = rows.length > 1 ? 1 : 0; paint(); load(true); });
+    clearInterval(timer);
+    timer = setInterval(() => { if (state.overlay === 'friends') load(true); }, EVERY);
+    requestAnimationFrame(() => root.classList.add('shown'));
+    enter([panel]);
+  }
+  function onClose() { clearInterval(timer); timer = 0; ticket++; root.classList.remove('shown'); }
+
+  onFriendsChanged(() => { if (state.overlay === 'friends') load(false); });
+  subscribe((keys) => {
+    if (keys.has('overlay')) {
+      const on = state.overlay === 'friends';
+      root.hidden = !on;
+      if (on) onOpen(); else onClose();
+    } else if (state.overlay === 'friends' && (keys.has('friendsCfg') || keys.has('libVer'))) {
+      render();
+    }
+  });
+
+  return {
+    command(cmd) {
+      if (cmd === 'up') { fi = Math.max(0, fi - 1); paint(); }
+      else if (cmd === 'down') { fi = Math.min(rows.length - 1, fi + 1); paint(); }
+      else if (cmd === 'first') { fi = 0; paint(); }
+      else if (cmd === 'last') { fi = rows.length - 1; paint(); }
+      else if (cmd === 'pageLeft') { fi = Math.max(0, fi - 5); paint(); }
+      else if (cmd === 'pageRight') { fi = Math.min(rows.length - 1, fi + 5); paint(); }
+      else if (cmd === 'accept') { const r = rows[fi]; r && r.run && r.run(); }
+      else if (cmd === 'menu') { const r = rows[fi]; if (r && r.menu) r.menu(); else moreMenu(); }
+      else if (cmd === 'back' || cmd === 'settings') close();
+      return true;
+    },
+  };
+}

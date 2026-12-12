@@ -2,23 +2,28 @@
 import { h, ico } from '../dom.js';
 import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';
+import { launcherMark } from '../parts/launchermark.js';
+import { reveal } from '../nav.js';
 
 export const COLS = 8;
+export const STORE_COLS = 4;   // store tiles: wide Steam-banner cells
 
-export function cellFor(game) {
+export function cellFor(game, { showSource = false } = {}) {
   const face = h('span', { class: 'lface' });
   fillFace(face, game);
   face.append(h('span', { class: 'lring' }));
+  if (showSource) face.append(launcherMark(game.source, 'src'));   // small source mark: Library only
   if (!game.installed) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
   return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', dataset: { id: game.id }, 'aria-label': game.title },
     face, h('span', { class: 'lname' }, game.title));
 }
 
 /** Render `games` into `grid`, reusing nothing (lists are small enough; images are lazy). */
-export function renderGrid(grid, games) {
+export function renderGrid(grid, games, opts) {
   const frag = document.createDocumentFragment();
-  for (const g of games) frag.append(cellFor(g));
+  for (const g of games) frag.append(cellFor(g, opts));
   grid.replaceChildren(frag);
+  trimEditionCut(grid);
 }
 
 export function setFocusCell(grid, id, scroll) {
@@ -28,6 +33,49 @@ export function setFocusCell(grid, id, scroll) {
     c.classList.toggle('focus', on);
     if (on) target = c;
   }
-  if (target && scroll) target.scrollIntoView({ block: 'nearest' });
+  if (target && scroll) reveal(target);
   return target;
 }
+
+/** A clamped title that would be cut right after the edition dash ("Name —…") shows "Name…" instead. Covers library (.lname) and store (.sname) titles.
+ *  Reads first, writes after: one layout for the whole batch (an interleaved read / write pair per title forced a layout each). Titles that fit are
+ *  remembered until the next resize, so a scroll step only measures the tiles it just created. */
+let fits = new WeakSet();
+function trimMany(els) {
+  const todo = [];
+  for (const el of els) {
+    if (!el.isConnected || !el.clientHeight || fits.has(el)) continue;   // not attached / not laid out yet / measured already
+    const full = el.dataset.full || el.textContent;
+    if (el.scrollHeight <= el.clientHeight + 1) { fits.add(el); continue; }
+    const m = /^(.+?)\s+[—–-]\s+/.exec(full);
+    if (m) todo.push([el, full, m[1]]); else fits.add(el);
+  }
+  for (const [el, full, short] of todo) {
+    el.dataset.full = full;
+    el.textContent = short + '…';
+    el.title = full;
+    fits.add(el);
+  }
+}
+const trimEl = (el) => trimMany([el]);
+
+export function trimEditionCut(root) {
+  // two frames: the nodes are attached and laid out by then
+  requestAnimationFrame(() => requestAnimationFrame(() => trimMany(root.querySelectorAll('.lname, .sname'))));
+}
+
+/** Trim one freshly built tile (store card) once it is in the page. */
+export function trimTile(tile) {
+  requestAnimationFrame(() => requestAnimationFrame(() => { const el = tile.querySelector('.sname'); if (el) trimEl(el); }));
+}
+
+// Window / UI scale change: restore full titles and measure again.
+let rt = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(rt);
+  rt = setTimeout(() => {
+    for (const el of document.querySelectorAll("[data-full]")) { el.textContent = el.dataset.full; delete el.dataset.full; el.removeAttribute("title"); }
+    fits = new WeakSet();
+    trimEditionCut(document);
+  }, 150);
+});

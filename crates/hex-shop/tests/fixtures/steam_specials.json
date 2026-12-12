@@ -1,0 +1,5 @@
+{"specials":{"id":"cat_specials","name":"Скидки","items":[
+{"id":361420,"type":0,"name":"ASTRONEER","discounted":true,"discount_percent":90,"original_price":110000,"final_price":11000,"currency":"RUB","large_capsule_image":"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/361420/capsule_616x353.jpg","discount_expiration":1797530400},
+{"id":108600,"type":0,"name":"Project Zomboid","discounted":true,"discount_percent":40,"original_price":105000,"final_price":63000,"currency":"RUB","discount_expiration":1797271200},
+{"id":10,"type":0,"name":"Not on sale","discounted":false,"discount_percent":0,"original_price":10000,"final_price":10000,"currency":"RUB"}
+]},"top_sellers":{"items":[]}}

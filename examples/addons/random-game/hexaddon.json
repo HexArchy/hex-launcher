@@ -1,0 +1,19 @@
+{
+  "id": "dev.hex.random-game",
+  "name": { "ru": "Случайная игра", "en": "Random game" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Hex Launcher",
+  "description": { "ru": "Ряд на главном экране: несколько случайных игр из библиотеки", "en": "A row on Home: a few random games from your library" },
+  "entry": "main.js",
+  "permissions": ["home.sections", "games.read", "storage"],
+  "contributes": {
+    "homeSections": [
+      { "id": "random", "title": { "ru": "Случайные", "en": "Random" } }
+    ],
+    "settings": [
+      { "key": "count", "type": "number", "label": { "ru": "Сколько игр показывать", "en": "How many games to show" }, "min": 3, "max": 12, "default": 5 },
+      { "key": "installedOnly", "type": "toggle", "label": { "ru": "Только установленные", "en": "Installed only" }, "default": true }
+    ]
+  }
+}

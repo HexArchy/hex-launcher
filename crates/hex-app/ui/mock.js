@@ -3,17 +3,27 @@
 // 30 fake games, deterministic. cover/hero are inline SVG data URIs for some games and null for
 // others, so the UI must handle both (null => generated gradient tile).
 
+import { makeShopCommands, mockStoreTitle } from './mockshop.js';
+import { makeSysCommands } from './mocksys.js';
+import { makeExtraCommands } from './mockextras.js';
+import { makeFriendsCommands } from './mockfriends.js';
+import { makeMcpCommands } from './mockmcp.js';
+import { makeTrophyCommands } from './mocktrophies.js';
+import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
+import { makeCustomCommands } from './mockcustom.js';
+import { makeAddonCommands } from './mockaddons.js';
+
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', custom: 'Свои',
 };
 // Launcher-bar order (matches Source::ALL in hex-core).
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'custom'];
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
 // Launchers "installed" on the mock PC.
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, custom: true };
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -63,6 +73,8 @@ const RAW = [
   ['battlenet', 'ow2', 'Overwatch 2', true, 55, 880, 7, false, false, true],
   ['battlenet', 'd4', 'Diablo IV', false, 90, 64, 180, false, false, true],
   ['battlenet', 'wow', 'World of Warcraft: The War Within With A Very Long Title For Layout Tests', true, 100, 1500, 12, false, false, false],
+  ['hydra', 'steam:367520', 'Hollow Knight', true, 9, 41, 9, false, false, true],
+  ['hydra', 'steam:1145360', 'Hades', true, 15, 63, 21, false, false, true],
   ['custom', 'c1', 'Minecraft (TLauncher)', true, 1, 320, 4, false, false, false],
 ];
 
@@ -83,12 +95,22 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   hidden,
   exeHint: installed ? `${native}.exe` : null,
   owned: true,
+  status: null,
+  collections: [],
+  addedAt: i % 7 === 3 ? Math.floor(NOW - (i % 5 + 1) * 3 * D) : null,   // a few "recently added"
 }));
 
+// Steam store genre ids (appdetails) per game, deterministic; the real ones come from the backend's cache.
+const GENRE_NAMES = { 1: ['Action', 'Экшены'], 2: ['Strategy', 'Стратегии'], 3: ['RPG', 'Ролевые игры'], 4: ['Casual', 'Казуальные игры'], 9: ['Racing', 'Гонки'], 18: ['Sports', 'Спортивные игры'], 23: ['Indie', 'Инди'], 25: ['Adventure', 'Приключенческие игры'], 28: ['Simulation', 'Симуляторы'] };
+const GENRE_IDS = Object.keys(GENRE_NAMES).map(Number);
+const mockGenres = (g, i) => [GENRE_IDS[i % GENRE_IDS.length], GENRE_IDS[(i * 3 + 1) % GENRE_IDS.length]].filter((x, k, a) => a.indexOf(x) === k);
+let collections = location.hash.includes('colls') ? ['Кооператив', 'На вечер'] : [];
+if (collections.length) { games[0].collections = ['Кооператив']; games[2].collections = ['Кооператив', 'На вечер']; games[1].status = 'playing'; games[3].status = 'done'; games[4].status = 'planned'; }
+
 // Design-time stress (#...many): grow to ~245 games like the real library.
-if (location.hash.includes('many')) {
+if (location.hash.includes('many') || location.hash.includes('huge')) {
   const base = [...games];
-  for (let i = 0; games.length < 245; i++) {
+  for (let i = 0; games.length < (location.hash.includes('huge') ? 1800 : 245); i++) {
     const b = base[i % base.length];
     games.push({ ...b, id: `${b.id}-x${i}`, title: `${b.title} ${Math.floor(i / base.length) + 2}`, lastPlayed: b.lastPlayed ? b.lastPlayed - (i + 1) * 3600 : null });
   }
@@ -121,7 +143,8 @@ let settings = {
   view: 'home', segment: 'installed', sort: 'recent', launcher: null,
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
-  language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, autostart: false, disabledSources: [],
+  language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, autostart: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100,
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [],
 };
 let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0, error: null, sizeBytes: 47000000 };
 
@@ -135,29 +158,32 @@ function emit(event, payload) {
 function library() {
   const off = settings.disabledSources || [];
   const all = games.filter((g) => !off.includes(g.source));
-  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers) };
+  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers), collections: [...collections] };
   const launchers = ORDER.map((s) => {
     const mine = all.filter((g) => g.source === s && !g.hidden);
     return {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
-  }).filter((l) => l.source !== 'custom' || l.gameCount > 0);
-  return { games: structuredClone(all), launchers };
+  }).filter((l) => (l.source !== 'custom' && l.source !== 'hydra') || l.gameCount > 0);
+  return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 
 const find = (id) => games.find((g) => g.id === id);
+// a store game that is not in the library (steam:<appid>): the details screen only needs an id and a title
+const storeGame = (id) => (/^steam:\d+$/.test(id) ? { id, title: mockStoreTitle(id), source: 'steam', installed: false } : undefined);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- accounts (design-time states): #...&acc=mixed (default) | out | in | busy | err | none
 const ACC_MODE = (/acc=(\w+)/.exec(location.hash) || [])[1] || 'mixed';
 const ACC_BASE = (source, over = {}) => ({
   source, name: SOURCE_NAMES[source], launcherInstalled: ACC_MODE === 'nolaunch' ? false : LAUNCHER_INSTALLED[source], canSignIn: ['steam', 'epic', 'ea', 'gog'].includes(source), beta: source === 'ea',
-  state: ['steam', 'epic', 'ea', 'gog'].includes(source) ? 'signedOut' : 'unsupported', displayName: null, ownedCount: null, lastSync: null, localName: source === 'steam' ? 'Hexagon' : null, error: null, ...over,
+  state: ['steam', 'epic', 'ea', 'gog'].includes(source) ? 'signedOut' : 'unsupported', displayName: null, ownedCount: null, lastSync: null, localName: source === 'steam' ? 'Hexagon' : null, error: null, accountId: null, ...over,
 });
 const NAMES = { steam: 'hexplayer', epic: 'Hex_Player', ea: 'HexPlayer88', gog: 'hexplayer' };
 const COUNTS = { steam: 214, epic: 38, ea: 9, gog: 61 };
-const SIGNED = (s, over = {}) => ACC_BASE(s, { state: 'signedIn', displayName: NAMES[s], ownedCount: COUNTS[s], lastSync: NOW - 600, ...over });
+const IDS = { steam: '76561198000000001', epic: '8a1b2c3d4e5f60718293a4b5c6d7e8f9', ea: null, gog: '48628349107654321' };   // the Steam id is the first account of mocksteam.js: the two are one person
+const SIGNED = (s, over = {}) => ACC_BASE(s, { state: 'signedIn', displayName: NAMES[s], ownedCount: COUNTS[s], lastSync: NOW - 600, accountId: IDS[s], ...over });
 const ACC_SRC = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft'];
 let accounts = ACC_MODE === 'none' ? [] : ACC_SRC.map((s) => {
   if (ACC_MODE === 'in') return ['steam', 'epic', 'ea', 'gog'].includes(s) ? SIGNED(s) : ACC_BASE(s);
@@ -170,7 +196,53 @@ let signRun = 0;
 const setAcc = (source, over) => { accounts = accounts.map((a) => (a.source === source ? { ...a, ...over } : a)); const a = accounts.find((x) => x.source === source); emit('account-changed', { ...a }); return { ...a }; };
 const accOf = (source) => { const a = accounts.find((x) => x.source === source); if (!a) throw 'unknown source'; return a; };
 
+const runs = new Map();   // id -> stop timer of a mock running game
+
+// Steam store data of the details screen. #...&nodata = "no Steam data", #...&detfail = request error.
+const LOREM = [
+  'Огромный открытый мир, в котором каждое решение влияет на судьбу героя и окружающих. Исследуйте города, пустоши и подземелья, находите союзников и врагов.',
+  'Развивайте персонажа так, как нравится именно вам: прокачивайте навыки, собирайте снаряжение и открывайте скрытые возможности.',
+  'Сражайтесь в одиночку или вместе с друзьями. Динамичные бои, продуманная боевая система и десятки часов сюжета.',
+  '• Более 100 часов контента',
+  '• Кооператив на четверых',
+];
+const mockShot = (i, n) => art(1280, 720, i + n, 'Скриншот ' + (n + 1));
+function mockDetails(g) {
+  if (!g) throw 'unknown game';
+  if (location.hash.includes('detfail')) throw 'network error';
+  if (location.hash.includes('nodata') || g.source === 'custom') return { appid: null, hasData: false, shortDescription: '', about: [], developers: [], publishers: [], releaseDate: '', genres: [], movies: [], screenshots: [], sizeBytes: null };
+  const i = Math.max(0, games.indexOf(g));
+  return {
+    appid: 1, hasData: true,
+    shortDescription: 'Короткое описание игры «' + g.title + '»: приключение, в котором важен каждый выбор.',
+    about: LOREM,
+    developers: ['Mock Studio'], publishers: ['Mock Publishing'], releaseDate: '12 дек. 2020', genres: ['Экшен', 'Ролевая игра', 'Приключение'],
+    movies: [0, 1, 2].map((n) => ({ id: n, name: n === 0 ? 'Официальный трейлер' : 'Геймплей ' + n, thumbnail: art(960, 540, i + n, 'Трейлер ' + (n + 1)),
+      mp4: n === 0 ? 'https://video.akamai.steamstatic.com/mock.mp4' : null, webm: null, hls: n === 2 ? 'https://video.akamai.steamstatic.com/mock.m3u8' : null, dash: n === 1 ? 'https://video.akamai.steamstatic.com/mock/dash_h264.mpd' : null })),
+    screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n) })),
+    sizeBytes: g.installed ? null : Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3),
+  };
+}
+function mockReviews(g) {
+  if (!g) throw 'unknown game';
+  if (location.hash.includes('nodata') || g.source === 'custom') return { hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] };
+  const txt = ['Отличная игра, играю уже много часов и не могу оторваться. Сюжет, музыка, мир: всё на высоте. Рекомендую всем, кто любит такие приключения.',
+    'Хорошая, но есть технические проблемы: вылеты и просадки FPS после последнего обновления. Надеюсь, исправят.',
+    'Не зашла. Слишком много однообразных заданий, к середине стало скучно.', 'Лучшее, во что я играл за последние годы.'];
+  return { hasData: true, scoreDesc: 'Very Positive', score: 8, positivePct: 91, total: 24817,
+    items: txt.map((text, n) => ({ text, up: n !== 1 && n !== 2, hours: [212, 38, 6, 540][n] })) };
+}
+
 const commands = {
+  ...makeShopCommands({ games, art, emit, NOW }),
+  ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
+  ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
+  ...makeAddonCommands(),
+  ...makeFriendsCommands({ emit }),
+  ...makeMcpCommands({ emit, NOW }),
+  ...makeTrophyCommands({ games, find, NOW }),
+  ...makeSteamCommands({ games, find, emit }),
+  ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);
@@ -183,12 +255,29 @@ const commands = {
     await sleep(1500);
     emit('game-state', { id, state: 'running' });
     const start = Math.floor(Date.now() / 1000);
-    setTimeout(() => {
+    // design-time: #...&longplay keeps the game running until it is quit
+    const stop = () => {
+      if (!runs.has(id)) return;
+      clearTimeout(runs.get(id)); runs.delete(id);
       g.lastPlayed = start; g.playtimeSecs += 60;
       emit('game-state', { id, state: 'stopped' });
+      if (g.source === 'steam') emit('trophies-changed', { gameId: id, title: g.title, gained: ['Неудержимый'], count: 1 });
       emit('library-changed', library());
-    }, 6000);
+    };
+    runs.set(id, location.hash.includes('longplay') ? 0 : setTimeout(stop, 6000));
+    runs.stop = { ...(runs.stop || {}), [id]: stop };
   },
+  // design-time: &stuck = the game ignores the polite close and dies only on force
+  quit_game: async ({ id, force }) => {
+    if (!runs.has(id)) return 0;
+    if (force || !location.hash.includes('stuck')) setTimeout(() => runs.stop[id](), 600);
+    return 1;
+  },
+  game_process_count: async ({ id }) => (runs.has(id) ? 1 : 0),
+  open_external: async () => {},
+  get_store_size: async ({ id }) => { const g = find(id); return g && !g.installed && g.source !== 'custom' ? Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3) : null; },
+  get_game_details: async ({ id }) => { await sleep(500); return mockDetails(find(id) || storeGame(id)); },
+  get_game_reviews: async ({ id }) => { await sleep(900); return mockReviews(find(id) || storeGame(id)); },
   install: async ({ id }) => { const g = find(id); if (!g) throw 'unknown game'; return ['ea', 'ubisoft', 'riot', 'battlenet'].includes(g.source) ? 'launcher' : 'installer'; },
   get_accounts: () => accounts.map((a) => ({ ...a })),
   sign_in: async ({ source }) => {
@@ -197,22 +286,40 @@ const commands = {
     await sleep(location.hash.includes('slowsign') ? 60000 : 2200);
     if (my !== signRun) return { ...accOf(source) };
     if (location.hash.includes('signfail')) return setAcc(source, { state: 'signedOut', error: 'window-failed' });
-    return setAcc(source, { state: 'signedIn', displayName: NAMES[source], ownedCount: COUNTS[source], lastSync: Math.floor(Date.now() / 1000), error: null });
+    commands.friends_mock_connect({ source, on: true });
+    return setAcc(source, { state: 'signedIn', displayName: NAMES[source], ownedCount: COUNTS[source], lastSync: Math.floor(Date.now() / 1000), error: null, accountId: IDS[source] });
   },
   cancel_sign_in: async () => { signRun++; accounts.filter((a) => a.state === 'signingIn').forEach((a) => setAcc(a.source, { state: 'signedOut' })); return null; },
-  sign_out: async ({ source }) => { accOf(source); signRun++; return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null }); },
+  sign_out: async ({ source }) => { accOf(source); signRun++; commands.friends_mock_connect({ source, on: false }); return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null, accountId: null }); },
   sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
   open_store_download: async ({ source }) => { accOf(source); },
   open_launcher: async ({ source }) => { if (!SOURCE_NAMES[source]) throw 'unknown source'; },
   open_folder: async ({ id }) => { if (!find(id)?.installDir) throw 'game has no install folder'; },
   set_favorite: async ({ id, favorite }) => { const g = find(id); if (!g) throw 'unknown game'; g.favorite = favorite; emit('library-changed', library()); },
   set_hidden: async ({ id, hidden }) => { const g = find(id); if (!g) throw 'unknown game'; g.hidden = hidden; emit('library-changed', library()); },
+  set_status: async ({ id, status }) => { const g = find(id); if (!g) throw 'unknown game'; if (status && !['playing', 'done', 'planned', 'dropped'].includes(status)) throw 'unknown status'; g.status = status || null; emit('library-changed', library()); },
+  create_collection: async ({ name }) => {
+    const n = String(name).split(/\s+/).filter(Boolean).join(' ');
+    if (!n || n.length > 40) throw 'bad collection name';
+    const old = collections.find((c) => c.toLowerCase() === n.toLowerCase());
+    if (old) return old;
+    if (collections.length >= 50) throw 'too many collections';
+    collections.push(n); emit('library-changed', library()); return n;
+  },
+  delete_collection: async ({ name }) => { collections = collections.filter((c) => c !== name); games.forEach((g) => { g.collections = g.collections.filter((c) => c !== name); }); emit('library-changed', library()); },
+  set_in_collection: async ({ id, name, on }) => {
+    const g = find(id); if (!g) throw 'unknown game'; if (!collections.includes(name)) throw 'unknown collection';
+    g.collections = g.collections.filter((c) => c !== name); if (on) g.collections.push(name);
+    emit('library-changed', library());
+  },
+  library_genres: async ({ lang }) => Object.fromEntries(games.filter((g, i) => g.source === 'steam' || i % 2 === 0).map((g) => [g.id, mockGenres(g, games.indexOf(g)).map((id) => ({ id, name: GENRE_NAMES[id][lang === 'russian' ? 1 : 0] }))])),
+  warm_genres: async () => true,
   get_settings: () => ({ ...settings }),
   set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
   get_components: () => [{ ...comp }],
   get_data_notices: () => [],
   get_environment: () => ({ version: '0.1.0', systemLanguage: location.hash.includes('sys=ru') ? 'ru' : location.hash.includes('sys=en') ? 'en' : (navigator.language || 'en').startsWith('ru') ? 'ru' : 'en',
-    vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length }),
+    vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, sandboxOff: location.hash.includes('nosandbox') }),
   detect_launchers: async () => {
     await sleep(location.hash.includes('slowscan') ? 60000 : 900);
     const l = library(); emit('library-changed', l);
@@ -262,6 +369,8 @@ const commands = {
     else if (document.fullscreenElement) document.exitFullscreen();
   },
 };
+
+setSteamPlay((id) => commands.play({ id }));
 
 export async function mockInvoke(cmd, args = {}) {
   const fn = commands[cmd];

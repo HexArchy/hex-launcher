@@ -1,6 +1,6 @@
 // One quiet row of three columns: time played, last launch, size. Tinted with the art's dark colour.
 import { h, enter } from '../dom.js';
-import { fmtPlaytime, fmtLastPlayed, fmtSize } from '../util.js';
+import { fmtPlaytime, fmtLast, fmtSize } from '../util.js';
 import { t } from '../i18n.js';
 
 export function createInfoCard() {
@@ -11,7 +11,7 @@ export function createInfoCard() {
   function update(g, { animate = false } = {}) {
     if (!g) return;
     v.time.textContent = fmtPlaytime(g.playtimeSecs);
-    v.last.textContent = fmtLastPlayed(g.lastPlayed);
+    v.last.textContent = fmtLast(g);
     v.size.textContent = fmtSize(g.sizeBytes) || (g.installed ? '—' : t('info.notInstalled'));
     if (g.id !== curId) { curId = g.id; if (animate) enter([el], 2); }
   }

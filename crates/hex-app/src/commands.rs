@@ -18,14 +18,62 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 pub fn emit_library_changed(app: &AppHandle) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let payload = state.store.lock().map_err(err)?.library();
-    app.emit(EVENT_LIBRARY_CHANGED, payload).map_err(err)
+    let r = app.emit(EVENT_LIBRARY_CHANGED, payload).map_err(err);
+    spawn_cover_checks(app);
+    r
 }
 
+static COVER_CHECK_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Resets [`COVER_CHECK_RUNNING`] when dropped, also while unwinding from a panic in the worker.
+struct CoverCheckGuard;
+impl Drop for CoverCheckGuard {
+    fn drop(&mut self) {
+        COVER_CHECK_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Steam stand-in cover verdicts are computed here, off the store lock and the UI thread; until a verdict is in, a cover
+/// counts as real. Sends the library again when a verdict changed what is shown.
+pub fn spawn_cover_checks(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    let store = app.state::<AppState>().store.clone();
+    if !store.lock().map(|s| !s.pending_cover_jobs().is_empty()).unwrap_or(false) || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut changed = false;
+        loop {
+            {
+                let _guard = CoverCheckGuard;
+                changed |= std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hex_store::run_pending_cover_checks(&store))).unwrap_or(false);
+            }
+            // lost wake-up: a caller may have seen the flag set and returned after our last look at the jobs
+            let more = store.lock().map(|s| !s.pending_cover_jobs().is_empty()).unwrap_or(false);
+            if !more || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
+                break;
+            }
+        }
+        if changed {
+            let payload = store.lock().ok().map(|s| s.library());
+            if let Some(p) = payload {
+                let _ = app.emit(EVENT_LIBRARY_CHANGED, p);
+            }
+        }
+    });
+}
 
 #[tauri::command]
-pub fn get_library(state: State<'_, AppState>) -> CmdResult<LibraryPayload> {
-    Ok(state.store.lock().map_err(err)?.library())
+pub async fn get_library(app: AppHandle) -> CmdResult<LibraryPayload> {
+    spawn_cover_checks(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let lib = state.store.lock().map_err(err)?.library();
+        Ok::<_, String>(lib)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Rescan all launchers (off the UI thread), persist, emit `library-changed`, return the library.
@@ -37,82 +85,158 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
         let reports: Vec<_> = state.sources.iter().filter(|s| !disabled.contains(&s.id())).map(|s| hex_sources::scan_one(s.as_ref())).collect();
         let mut st = state.store.lock().map_err(err)?;
+        let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
-        Ok::<_, String>(st.library())
+        let found = crate::notify::new_games(&before, &st.games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect::<Vec<_>>());
+        // new games without pictures of their own (Hydra, custom) get the title lookup and the art pass
+        let fresh = st.copy_ids().iter().any(|id| !before.contains(id)) && !st.needs_art_link().is_empty();
+        Ok::<_, String>((st.library(), found, fresh))
     })
     .await
     .map_err(err)?
-    .inspect(|lib| {
+    .map(|(lib, found, fresh)| {
+        if fresh {
+            crate::state::rerun_art_passes(&app);
+        }
         let _ = app.emit(EVENT_LIBRARY_CHANGED, lib.clone());
+        if let Some(first) = found.first() {
+            let more = found.len() - 1;
+            crate::sysmod::announce(&app, "found", &found.join("|"), first, &if more > 0 { more.to_string() } else { String::new() });
+        }
+        lib
     })
 }
 
-fn source_of<'a>(state: &'a AppState, s: Source) -> CmdResult<&'a dyn hex_core::LibrarySource> {
-    state
-        .sources
-        .iter()
-        .find(|x| x.id() == s)
-        .map(|b| b.as_ref())
-        .ok_or_else(|| format!("no adapter for {}", s.as_str()))
+fn source_of(state: &AppState, s: Source) -> CmdResult<&dyn hex_core::LibrarySource> {
+    state.sources.iter().find(|x| x.id() == s).map(|b| b.as_ref()).ok_or_else(|| format!("no adapter for {}", s.as_str()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    let game = state.store.lock().map_err(err)?.game(&id).ok_or("unknown game")?;
-    let cmd = source_of(&state, game.source)?.launch_cmd(&game).map_err(err)?;
+    play_impl(&state, &id)
+}
+
+pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
+    let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
+    let mut cmd = if game.source == Source::Custom {
+        // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
+        state.store.lock().map_err(err)?.custom_def(&game.id).map(|d| d.launch_cmd()).ok_or("this custom game has no file")?
+    } else {
+        source_of(state, game.source)?.launch_cmd(&game).map_err(err)?
+    };
+    if let Some(o) = state.launch_opts.get(&game.id) {
+        cmd = crate::launchopts::apply(cmd, &game, &o);
+    }
     state.launch.play(&game, &cmd).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install(app: AppHandle, id: String) -> CmdResult<String> {
     crate::accounts::install_game_impl(&app, &id).map(String::from).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_launcher(state: State<'_, AppState>, source: Source) -> CmdResult<()> {
     let cmd = source_of(&state, source)?.open_launcher_cmd().map_err(err)?;
     state.launch.run_untracked(&cmd).map_err(err)
 }
 
 /// Opens the install folder in Explorer.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let game = state.store.lock().map_err(err)?.game(&id).ok_or("unknown game")?;
     let dir = game.install_dir.ok_or("game has no install folder")?;
     if !dir.is_dir() {
         return Err("install folder does not exist".into());
     }
-    // Explorer is the one process we spawn directly; the dir comes from the store, not the UI.
-    std::process::Command::new("explorer.exe").arg(&dir).spawn().map(|_| ()).map_err(err)
+    // the dir comes from the store, not the UI; the platform opens it in the file manager (Explorer, xdg-open, Finder)
+    crate::platform::get().launcher().open_path(&dir).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_favorite(app: AppHandle, state: State<'_, AppState>, id: String, favorite: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_favorite(&id, favorite).map_err(err)?;
     emit_library_changed(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_hidden(&id, hidden).map_err(err)?;
     emit_library_changed(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
+pub fn set_status(app: AppHandle, state: State<'_, AppState>, id: String, status: Option<String>) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.set_status(&id, status.as_deref()).map_err(err)?;
+    emit_library_changed(&app)
+}
+
+/// Create a collection (or find the one with that name); returns its canonical name.
+#[tauri::command(async)]
+pub fn create_collection(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<String> {
+    let n = state.store.lock().map_err(err)?.create_collection(&name).map_err(err)?;
+    emit_library_changed(&app)?;
+    Ok(n)
+}
+
+#[tauri::command(async)]
+pub fn delete_collection(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.delete_collection(&name).map_err(err)?;
+    emit_library_changed(&app)
+}
+
+#[tauri::command(async)]
+pub fn set_in_collection(app: AppHandle, state: State<'_, AppState>, id: String, name: String, on: bool) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.set_in_collection(&id, &name, on).map_err(err)?;
+    emit_library_changed(&app)
+}
+
+#[tauri::command(async)]
 pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
     let mut s = state.store.lock().map_err(err)?.settings();
     s.autostart = crate::setup::autostart_enabled();
     Ok(s)
 }
 
-#[tauri::command]
-pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
+/// Apply a patch (only the fields that changed, camelCase JSON as in `Settings`) on top of the current settings.
+/// Fields not mentioned keep their stored value, so a window with an old copy of the settings can never undo another change.
+/// A full settings object is a valid patch too. `null` clears an optional field (`wallpaper`, `launcher`).
+pub fn merge_settings(cur: &Settings, patch: serde_json::Value) -> Result<Settings, String> {
+    let serde_json::Value::Object(mut patch) = patch else { return Err("settings patch must be an object".into()) };
+    // spellings the struct reads through aliases: fold them into the canonical key so the two never collide
+    if let Some(v) = patch.remove("disabledSources") {
+        patch.entry("disabledLaunchers").or_insert(v);
+    }
+    if let Some(v) = patch.remove("onboarded") {
+        patch.entry("setupDone").or_insert(v);
+    }
+    let mut merged = serde_json::to_value(cur).map_err(|e| e.to_string())?;
+    let obj = merged.as_object_mut().ok_or("settings are not an object")?;
+    for (k, v) in patch {
+        // only fields that exist: a typo in the UI must not become a stored setting
+        if obj.contains_key(&k) {
+            obj.insert(k, v);
+        }
+    }
+    serde_json::from_value::<Settings>(merged).map_err(|e| format!("bad settings: {e}"))
+}
+
+/// Settings are saved as a patch: the UI sends only what it changed (see `patchSettings` / `persistView`).
+#[tauri::command(async)]
+pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_json::Value) -> CmdResult<Settings> {
     let (before, mut after) = {
         let mut st = state.store.lock().map_err(err)?;
         let before = st.settings();
+        let touches_wallpaper = settings.get("wallpaper").is_some();
+        let touches_autostart = settings.get("autostart").is_some();
+        let mut settings = merge_settings(&before, settings)?;
+        // a wallpaper is only ever a file inside this profile's wallpapers folder
+        if touches_wallpaper {
+            settings.wallpaper = crate::sysmod::sanitize_wallpaper(&st.paths().wallpapers(), settings.wallpaper.take());
+        }
         let mut after = st.set_settings(settings).map_err(err)?;
         // the registry is the truth for autostart: apply the request, report what really happened
-        let real = crate::setup::set_autostart(after.autostart);
+        let real = if touches_autostart { crate::setup::set_autostart(after.autostart) } else { after.autostart };
         if real != after.autostart {
             after.autostart = real;
             after = st.set_settings(after).map_err(err)?;
@@ -120,6 +244,10 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settin
         (before, after)
     };
     after.autostart = crate::setup::autostart_enabled();
+    crate::haptics::configure(&after);
+    if before.tray != after.tray {
+        crate::sysmod::sync_tray(&app, after.tray);
+    }
     if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
     }
@@ -157,7 +285,7 @@ pub fn window_is_maximized(window: WebviewWindow) -> CmdResult<bool> {
     window.is_maximized().map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn window_set_fullscreen(window: WebviewWindow, state: State<'_, AppState>, fullscreen: bool) -> CmdResult<()> {
     window.set_fullscreen(fullscreen).map_err(err)?;
     // remembered: the window starts the way it was left
@@ -178,13 +306,13 @@ fn check_component(id: &str) -> CmdResult<()> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_components(state: State<'_, AppState>) -> CmdResult<Vec<ComponentInfo>> {
     Ok(vec![state.components.info()])
 }
 
 /// Opt-in download of an optional component (checksum-verified). Returns at once; progress arrives as `component-progress`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install_component(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<ComponentInfo> {
     check_component(&id)?;
     let art = state.art.clone();
@@ -215,7 +343,7 @@ pub async fn remove_component(app: AppHandle, id: String) -> CmdResult<Component
     .map_err(err)?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_environment(state: State<'_, AppState>) -> CmdResult<Environment> {
     let st = state.store.lock().map_err(err)?;
     let installed = st.games().iter().filter(|g| g.installed).count() as u32;
@@ -267,7 +395,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn detect_playnite() -> PlayniteInfo {
     let (found, dir, reason) = hex_store::playnite::detect();
     PlayniteInfo { found, data_dir: dir.map(|d| d.to_string_lossy().into_owned()), reason: reason.to_string() }
@@ -305,7 +433,7 @@ pub async fn import_playnite(app: AppHandle) -> CmdResult<PlayniteImportReport> 
     Ok(rep)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cancel_component(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<ComponentInfo> {
     check_component(&id)?;
     state.components.cancel();
@@ -333,7 +461,7 @@ pub struct DataNotice {
     pub file: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>> {
     let st = state.store.lock().map_err(err)?;
     Ok(st
@@ -351,4 +479,54 @@ pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>
             DataNotice { kind: kind.into(), file }
         })
         .collect())
+}
+
+/// "Quit game": `force == false` asks the game's windows to close (WM_CLOSE); `force == true` ends the game's own
+/// processes (only those inside its install folder; never launchers or anti-cheat). Returns how many were reached.
+#[tauri::command]
+pub async fn quit_game(state: State<'_, AppState>, id: String, force: bool) -> CmdResult<usize> {
+    let launch = state.launch.clone();
+    tauri::async_runtime::spawn_blocking(move || launch.quit_game(&id, force)).await.map_err(err)
+}
+
+/// How many processes `quit_game` would reach right now (0: the game's processes are gone).
+#[tauri::command]
+pub async fn game_process_count(state: State<'_, AppState>, id: String) -> CmdResult<usize> {
+    let launch = state.launch.clone();
+    tauri::async_runtime::spawn_blocking(move || launch.game_pids(&id).len()).await.map_err(err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn patch_changes_only_what_it_names() {
+        let cur = Settings {
+            start_fullscreen: true,
+            theme: "graphite".into(),
+            wallpaper: Some("C:\\w\\a.png".into()),
+            disabled_sources: vec![hex_core::Source::Epic],
+            ..Settings::default()
+        };
+        let s = merge_settings(&cur, json!({ "sort": "name" })).unwrap();
+        assert_eq!(s.sort, hex_core::SortKey::Name);
+        assert!(s.start_fullscreen, "a field the patch does not mention is never reset");
+        assert_eq!(s.theme, "graphite");
+        assert_eq!(s.wallpaper.as_deref(), Some("C:\\w\\a.png"));
+        assert_eq!(s.disabled_sources, vec![hex_core::Source::Epic]);
+        // null clears optional fields, aliases are accepted
+        let s = merge_settings(&cur, json!({ "wallpaper": null, "disabledSources": [], "onboarded": true })).unwrap();
+        assert_eq!(s.wallpaper, None);
+        assert!(s.disabled_sources.is_empty() && s.setup_done);
+        let s = merge_settings(&cur, json!({ "disabledLaunchers": ["steam"], "launcher": "steam" })).unwrap();
+        assert_eq!(s.launcher, Some(hex_core::Source::Steam));
+        assert_eq!(s.disabled_sources, vec![hex_core::Source::Steam]);
+        // a full old-style object still works, junk is refused
+        let full = serde_json::to_value(&cur).unwrap();
+        assert_eq!(merge_settings(&Settings::default(), full).unwrap(), cur);
+        assert!(merge_settings(&cur, json!({ "sort": "sideways" })).is_err());
+        assert!(merge_settings(&cur, json!([1])).is_err());
+    }
 }

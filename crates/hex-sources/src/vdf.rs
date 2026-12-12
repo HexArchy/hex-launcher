@@ -224,7 +224,7 @@ fn bin_object(r: &mut Rd, strings: Option<&[String]>, depth: usize) -> Result<Ve
 pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
     let mut r = Rd { b: data, p: 0 };
     let magic = r.u32()?;
-    if magic >> 8 != 0x0756_44 {
+    if magic >> 8 != 0x075644 {
         return Err(format!("not an appinfo file (magic {magic:#x})"));
     }
     let version = magic & 0xff;
@@ -245,8 +245,7 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
     }
     let hdr = if version >= 0x28 { 60 } else { 40 };
     let mut out = HashMap::new();
-    loop {
-        let Ok(appid) = r.u32() else { break };
+    while let Ok(appid) = r.u32() {
         if appid == 0 {
             break;
         }
@@ -260,13 +259,7 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
         let Ok(root) = bin_object(&mut br, strings.as_deref(), 0) else { continue };
         let tree = Vdf::Obj(root);
         let Some(common) = tree.path(&["appinfo", "common"]) else { continue };
-        out.insert(
-            appid,
-            AppMeta {
-                name: common.get_str("name").map(str::to_string),
-                kind: common.get_str("type").map(str::to_string),
-            },
-        );
+        out.insert(appid, AppMeta { name: common.get_str("name").map(str::to_string), kind: common.get_str("type").map(str::to_string) });
     }
     Ok(out)
 }
@@ -288,10 +281,7 @@ mod tests {
     #[test]
     fn text_paths_and_bom() {
         let v = parse_text("\u{feff}\"libraryfolders\" { \"0\" { \"path\" \"C:\\\\Program Files (x86)\\\\Steam\" } }").unwrap();
-        assert_eq!(
-            v.path(&["libraryfolders", "0"]).unwrap().get_str("path"),
-            Some(r"C:\Program Files (x86)\Steam")
-        );
+        assert_eq!(v.path(&["libraryfolders", "0"]).unwrap().get_str("path"), Some(r"C:\Program Files (x86)\Steam"));
     }
 
     #[test]

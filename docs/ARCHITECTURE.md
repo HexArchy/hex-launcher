@@ -305,7 +305,7 @@ Implemented in the new crate `hex-accounts` (DPAPI storage, per-store clients, p
 
 | command | args | returns |
 |---|---|---|
-| `get_accounts` | none | `AccountInfo[]` (one per source in `Source::ALL` order, no `custom`; cheap: reads stored metadata, file checks, `loginusers.vdf`; no network) |
+| `get_accounts` | none | `AccountInfo[]` (one per source in `Source::ALL` order, no `custom`; each card carries `accountId` (SteamID64 / Epic account id / GOG user id of the stored sign-in, null when signed out or unknown; the UI merges it with the Steam client login of the same SteamID64); cheap: reads stored metadata, file checks, `loginusers.vdf`; no network) |
 | `sign_in` | `{source}` | `AccountInfo` (opens the login window and resolves when it closed: signed in, cancelled, closed by the user or failed; failure/cancel keeps the previous state and sets `error` on failure). Emits `account-changed` with `state:"signingIn"` at start. After success it syncs the owned games and emits `library-changed`. Rejects with an English string only for programming errors (`unsupported`, unknown source, another sign-in already open) |
 | `cancel_sign_in` | none | `null` (closes the login window; the pending `sign_in` resolves with the unchanged `AccountInfo`) |
 | `sign_out` | `{source}` | `AccountInfo` (deletes the stored token AND the store's WebView profile folder, drops owned-only games of that store, emits `account-changed` + `library-changed`) |
@@ -386,3 +386,110 @@ boundary (`toBackend` / `fromBackend`): exactly one key goes out, and the reply 
   throw-away profile under `HEX_DATA`, prints where it ended up, checks that a foreign host is refused and the bridge works, exits (no input, nothing read).
 * **Not verified with real accounts** (rule: nobody signs in during development): the redirect after a real Epic/GOG login, Steam cookie format today, the Epic `categories` filter on a real library,
   `embed.gog.com/user/data/games` with a Bearer, the EA token capture and GraphQL shape (fixtures are hand-written from the Playnite plugin's code), all install URIs, token lifetimes.
+
+## Friends (panel, wizard step, settings page) - contract
+
+One merged friends list from the accounts the user is signed in with (Steam, Epic, EA beta) plus an optional Xbox sign-in; Steam also works without a sign-in when the user's optional Web API key sees the friend list (row says "Видно по вашему ключу", on automatically). No chat, nothing is sent anywhere except each platform's own API host. Research and per-platform facts: docs/ACCOUNTS-RESEARCH.md section 9.
+
+* **Off until chosen**: `friends.json` (`enabled`, `off` = platforms switched off, `links` = manual groups of account keys, `apart` = accounts never joined by name) and `friends-cache.json` (last answer, names and states). Both live in the profile's data folder; switching a platform off, signing out, or switching friends off deletes that data from the cache file at once.
+* **Commands** (hex-app `friends.rs`, camelCase args): `friends_get(refreshNow) -> View { enabled, people[], platforms[{platform,state,note,count}], inGame, online, updatedAt }`, `friends_count -> { enabled, inGame, online }` (cache only, no network),
+  `friends_get_config -> { enabled, platforms[{platform,on,connected,name,beta,viaKey}], linked, xboxBusy }`, `friends_set_config({enabled?, platform?, on?})`, `friends_link(key, other)` ("Это тот же человек"), `friends_unlink(key)`,
+  `friends_open(platform, id, action: chat|profile)`, `friends_xbox_sign_in / _cancel / _sign_out`. Event `friends-changed` (`{ enabled, inGame, online }`) after every refresh or link change.
+* **Person**: `{ key, name, avatar, state: online|away|offline|unknown, game?: { title, appid? }, gamePlatform?, accounts[{platform,id,name,canChat,canProfile}] }`. Merging (`hex-accounts::friends::merge`): manual links first, then the same normalised display name on a different platform; two friends of one platform are never joined by name; `apart` stops name joins. Order: in game (by title), online/away, offline/unknown (names).
+* **Schedule and limits**: the panel refreshes when it opens and every 150 s while open; a background check about every 10 minutes (first after 40 s, not while a game runs) only updates the count on the top-bar icon. Each platform is asked at most once per 45 s whoever asks (`Friends::gate`); a failed platform keeps its old list and shows one quiet line ("Epic: войдите снова", "нет связи", ...). Steam batches 100 ids per call; a dead Steam key is re-read from Steam's web profile only when the panel is open.
+* **Art of friends' games**: a game of another platform has no Steam appid; the backend finds it by title with the public store search (`api/storesearch`, rate gate of the shop, at most 6 lookups per refresh, answers kept in `friends-art.json`, a miss is remembered as 0, deleted with the friends) and fills `game.appid` in the view. The panel tile uses the Steam header (shaped for the tile) first, then the owned game's library hero or cover, then the platform mark.
+* **EA (beta)**: `hex-accounts::friends::fetch_ea` asks the juno gateway with the EA token Hex already holds; the answer shape is UNVERIFIED (tolerant parser), any failure is a quiet state and the panel prints no line for it.
+* **UI**: top-bar friends icon (hidden while off) with the number of friends in game; right-side panel (`#friends` overlay): "В игре" (art + title), "В сети", "Не в сети" (collapsed); Enter / X on a friend = menu (Написать, Профиль, Открыть игру when the library has the game by Steam appid or title, Это тот же человек…, Это разные люди). Wizard step "Друзья" after "Аккаунты" (applied only when the step was visited) and Settings > Друзья show the same list (`ui/js/parts/friendplats.js`): one row per platform (Steam, Xbox, Epic Games, EA) with icon, name, status and either "Войти" (the platform's normal sign-in; no switch while the account is not connected) or the switch. The dot of a friend in game is a solid dot with a ring. mock: `ui/mockfriends.js`.
+* **Design-time flags**: `#friends&fmock` (panel from the mock inside the real app), `/off` (offline group open), `&nofriends`, `&nofacc`, `&fempty`, `&ferr`, `&floading`, `#wizard/friends`, `#settings/friends`.
+
+## Trophies (game page line, details row, overview screen) - contract
+
+Steam achievements shown the PS5 way. Pure logic (parsing, tiers, joining, the fetch order) is `hex-accounts::trophies`; `hex-app/src/trophies.rs` keeps the identity, the disk cache, the rate gate, the library scan and the commands.
+
+* **Sources, best first**: (1) the signed-in Steam access token (`access_token=` on `ISteamUserStats/GetPlayerAchievements` + `GetSchemaForGame`), which also reads private profiles; (2) the optional Web API key of the extras (`key=`, same two calls); (3) the public community XML `steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1` (public profiles only: names, descriptions, icons, unlock time). A refused or unknown token falls through to the next source; nothing is an error on screen. Rarity: `GetGlobalAchievementPercentagesForApp` (public, no key). **Not verified with a real account** (rule: nobody signs in during development): that Steam accepts `access_token` on these two methods; the fallbacks exist for that reason. Epic: no documented achievements endpoint is reachable with the launcher token, so there are no Epic trophies yet.
+* **Tiers** (`tier_of`): < 5 % ultraRare (Ультраредкий), < 15 % veryRare, < 50 % rare, otherwise common; no figure = common. Glyph metal: common bronze, rare silver, very rare gold, ultra rare and the 100 % badge platinum (the only colour in the UI, muted tones in `css/trophies.css`).
+* **Commands** (camelCase): `get_trophies(id, lang) -> GameTrophies | null` (`{ appid, unlocked, total, percent, platinum, source: token|key|public, items[{ id, name, desc, icon, hidden, unlocked, at, rarity, tier }] }`; earned first, latest first, then locked: easy ones, hidden last; a locked hidden trophy has an empty name and description) and `trophies_overview(lang, mode: view|scan|rescan) -> { available, scanning, scanDone, scanTotal, totals{ultraRare,veryRare,rare,common}, earned, platinums, recent[], games[] }`. Event `trophies-changed`: `{ scan }` while the library is read, `{ gameId, title, gained[], count }` after a play session.
+* **Cache and limits**: `store-cache/trophy-<appid>-<steamid>-<lang>.json` (6 h for a game page, 24 h for the overview scan) and `trophy-meta-<appid>-<lang>.json` (schema + rarity, 7 days, so a refresh is one call). One rate gate for all of it (400 ms apart, 120 calls per 5 minutes); a failure pauses trophy requests for 10 minutes and the old cache is shown. Icons are accepted only as Steam image paths and rebuilt on one steamstatic host. The overview scan reads played Steam games only (at most 150 per run), best played first, in the background, and stops at the first failure.
+* **After a game**: when a play session ends the game is read again after 12 s (Steam syncs late); new unlocks come as a quiet toast ("Трофей: ..."). The first read of a game never toasts old trophies.
+* **Limits and failure rules**: one Steam account is read (the launcher keeps one Steam sign-in; no multi-account merge). A refused token (401/403, or a 400 that is not "no stats") with nothing from the public profile is "could not ask": nothing is cached as "no trophies" and the scan waits 10 min. Our own call cap never marks Steam as failed. The library scan reads one game per 12 s so game pages keep headroom. Without the schema, locked trophies stay secret and the game is not cached. Games with no rarity data are asked once per meta TTL.
+* **UI**: one line under the game's details ("23/50 · 46%", cup, thin bar; the platinum badge at 100 %), a Trophies row on the details screen, the overview screen from Settings -> Трофеи (not a tab). Design-time: `#trophies&tmock`, `#page/<n>&tmock` (the mock inside the real app), flags `&notroacct`, `&troempty`, `&tscan`, `&notrophy`.
+
+## Steam account switcher
+Quick switching between the Steam accounts remembered on this PC; no password is ever read or typed (Steam shows its own sign-in if it needs one).
+Logic and tests: `hex-accounts/src/steamswitch.rs` (loginusers.vdf parse/edit that keeps formatting, avatars from `config/avatarcache`, game owner from `appmanifest_*.acf` `LastOwner`, the switch itself). Registry and processes sit behind the `SteamEnv` trait (real one in `hex-app/src/steamswitch.rs`, which refuses to write/shut down/start anything under `cargo test`; tests use a fake Steam folder and fake registry).
+Switch order: ask Steam to exit (`steam.exe -shutdown`, wait up to 45 s; on timeout nothing is changed) -> `.bak` + edit `MostRecent` in loginusers.vdf -> `AutoLoginUser` + `RememberPassword=1` -> start Steam (`-silent` if it ran silent). A failure after the shutdown still restarts Steam. Refused while a Steam game launched by Hex is running.
+Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playId?)`; event `steam-accounts-changed`. UI: `ui/js/steam.js` (Settings > Accounts row, "..." menu item, owner line on the game page, "switch and play?" before Play on another account's game). Mock: `ui/mocksteam.js` (`&smock` inside the real app; flags nosteam, steamone, steamlogin, steamfail, steamrun).
+
+## Hydra, custom games, monthly stats
+
+* **Hydra** (`hex-sources/src/hydra.rs`, `Source::Hydra`): read-only. The library lives in a LevelDB (`%APPDATA%\hydralauncher\hydra-db`, or
+  `hydralauncher-native\hydra-db` for the native rewrite; the newer one wins). The scan copies the folder (without `LOCK`) to a scratch dir and
+  reads the copy with `rusty-leveldb`, so Hydra can stay open and its data is never written. Keys `!games!<shop>:<objectId>`, JSON values;
+  only games with an existing `executablePath` and no `isDeleted` are imported. The id is `hydra:<shop>:<objectId>` (`hydra:steam:123` also
+  gives the Steam appid for art). A stamp (file count, bytes, newest mtime) skips the re-read when nothing changed. Launch = the exe itself
+  (cwd = its folder) with the normal session tracking. No install button. The row appears only when Hydra is installed or has games;
+  `disabled_sources` switches it off like the others.
+* **Custom games** (`hex-store/src/custom.rs`, `hex-app/src/customgames.rs`): `.exe`, `.lnk` and `.url` (protocol links only) are added from the
+  library "…" menu (Win32 file picker) or by dropping files on the window (`custom-drop` event). Ids are `custom:<hash of the target>`. The title
+  comes from the exe's version info, else the folder. Args reuse `launch_opts`. Commands: `pick_game_file`, `add_custom_game`,
+  `update_custom_game`, `remove_custom_game`, `get_custom_info`, `art_candidates`, `set_art_link`. The mock has the same set (`mockcustom.js`).
+* **Pictures by title** (`hex-store/src/artlink.rs`): a game without a Steam id is searched on `store.steampowered.com/api/storesearch`. An exact
+  normalised-title match is linked automatically (`art_links`, key `\u{1}<appid>` in the title map); otherwise the "Картинки игры" screen offers
+  the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
+* **Stats**: `get_stats(tzOffsetMin, month?)` returns `monthly` (a `MonthView` for `YYYY-MM`, default the current month) and `months` (months
+  with data plus the current one, newest first). The year-in-review parts are gone.
+
+## State, exit and security rules (audit 2026-12-12)
+
+* **Exit.** Every way the process ends (tray Quit, `--close`, main window closed without tray, profile switch, updater, `RunEvent::Exit`) goes through
+  `sysmod::shutdown_cleanup`: `LaunchService::shutdown_and_wait(2 s)` stops the trackers (a running game is recorded as a session and `Stopped` is emitted),
+  then the display is restored and the pad released. It runs once; a second caller waits for the first. The updater passes it as `on_before_exit`. New `play`
+  calls are refused once shutdown began. Closing the launcher while a game runs restores the display anyway (a log line says so).
+* **Updates.** The "update now?" box appears only while the main window is visible and not minimised and no game runs (otherwise retried every 10 minutes);
+  the notification centre always gets the new version first. A failed install shows an error and the check goes on in 6 hours.
+* **Settings are a patch.** `set_settings` takes a JSON object with only the changed fields (`commands::merge_settings`; unknown keys ignored, `null` clears
+  optional fields, `disabledSources`/`onboarded` aliases accepted). The UI sends the view fields from `persistView` and the changed field from `patchSettings`;
+  only the newest reply is applied. Autostart is written to the registry only when the patch contains it.
+* **Forward compatibility.** `Settings`, `UserState` and the top level of `library.json` keep keys they do not know (`extra`, `#[serde(flatten)]`) and write them
+  back. `SCHEMA_VERSION` stays 1 (a bump would make older builds refuse the files). Per-game scan fields (`ScannedGame`) are not covered yet.
+* **Threads and locks.** `heximg://` is an asynchronous scheme handler on the blocking pool; its allow-list is `Store::image_index()`, an `RwLock`ed snapshot
+  rebuilt on library changes (no store mutex, hash lookup). Store-touching commands are `#[tauri::command(async)]` (not on the UI thread). `persist::write_json_atomic`
+  copies the `.bak` at most every 30 s per file (first replacement per run and a missing `.bak` always).
+* **Clocks.** `hex_core::age_secs(now, then)` treats a timestamp more than 5 minutes in the future as infinitely old (caches refresh, back-offs end).
+* **Pad watcher.** A new pad opens big-screen mode only with the option on, not while a launcher-started game runs, not within 30 s after a resume from sleep and
+  not over a foreign fullscreen window.
+* **Single instance.** `--close` finds the running instance by the single-instance mutex `<identifier>-sim`, not by a window title (an Explorer folder called
+  "Hex Launcher" matched). `diag::init` runs inside `setup`, i.e. only in the primary instance. A second start with no main window ends the process.
+* **Display record.** `Controller::restore` drops a record whose target is gone (monitor unplugged, HDR unsupported), otherwise `apply` would refuse every later change.
+* **Steam Web API key.** Lives in the account vault (DPAPI) under `steam-web-api-key`; `extras.json` has only the switches. An older plain-text key is migrated at start
+  and removed from `extras.json` and its `.bak`.
+* **Vibepollo entry and elevation.** `apps.json` of Sunshine/Apollo/Vibepollo sits in an admin-owned folder, but the entry we add points at `hex-launcher.exe`,
+  which is in a folder the user can write to. If the host started entries elevated or as SYSTEM, anything that replaced our exe would run with those rights.
+  So the entry is explicitly unelevated (`"elevated": false` on the app and on its prep command; asserted in a test) and the help text must not suggest
+  changing that. Only the file write itself may ask for UAC (`--vibepollo add|remove` re-run through `runas` when `apps.json` is not writable): that helper edits
+  `apps.json` and nothing else. Users who run the host as a service with "Run as administrator" forced for all apps should install Hex Launcher to
+  `Program Files` (admin-writable only) before adding the entry.
+## Add-ons
+
+See [addons.md](addons.md) (developer guide, API reference, permission model, registry index). Code: crate `hex-addons` (manifest, permissions, the `AddonHost::call` gate, storage, package checks, registry / signatures; pure and tested), `crates/hex-app/src/addons.rs` (Tauri commands, the `hexaddon://` protocol that serves the sandbox frame, fetch, launch), `ui/js/addons.js` (sandbox frames, timeouts, content), `ui/addon-runtime/frame.js` (the frame / worker relay). Samples: `examples/addons/`.
+
+Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_enabled`, `addons_set_permission`, `addons_grant_all`, `addons_entry`, `addons_call(id, method, params)`, `addons_sanitize(id, kind, value)`, `addons_launch`, `addons_set_setting`, `addons_themes`, `addons_active_theme`, `addons_set_theme`, `addons_strike`, `addons_open_folder`, and (hidden: `HEX_ADDONS_REGISTRY`) `addons_check_updates`, `addons_update`. All mirrored in `ui/mockaddons.js`.
+
+## Security hardening (audit 2026-12-12, docs/audits/2026-12-12-security-audit.md)
+
+* **heximg** answers only the webview labelled `main` (sign-in and Xbox windows get 403), sends no `Access-Control-Allow-Origin`, sets `nosniff`, and refuses UNC paths
+  (`hex_store::is_unc`). Pictures are decoded with limits (16384 px a side, 512 MiB; `hex_store::images::Limited`).
+* **WebView2 without the Chromium sandbox** is a per-run fallback only: `webview-mode.txt` never records it (an old `|1` is ignored), SmartScreen protection stays on,
+  `Environment.sandboxOff` makes Settings show a notice.
+* **Launching**: a URI must use a launcher or web scheme (`launch::scheme_allowed`). `add_custom_game` / `update_custom_game` accept only paths the user chose through
+  `pick_game_file` or a drop (one-time grants in `customgames.rs`); UNC paths and interpreters (cmd, powershell, mshta, ...) are refused. A shortcut with arguments is
+  shown (`preview_custom_game`) and added only after a confirmation; a dropped one waits in `custom-drop.confirm`.
+* **Navigation**: the main window may only navigate to its own pages (`nav_allowed` in `main.rs`). CSP has `object-src 'none'; base-uri 'none'; form-action 'none'` and `frame-src` limited to `hexaddon` and `https://www.youtube-nocookie.com` (sandboxed trailer iframe); `connect-src` adds only the three Steam video hosts (DASH segments), `media-src` adds `blob:` (MSE).
+* **Per-window command ACL (not done)**: every command is allowed for the `main` window through `capabilities/default.json`; remote sign-in windows cannot call commands in Tauri 2.13
+  (they are remote origins and have no capability). A `tauri_build` app manifest listing the ~140 commands would add a second list to keep in sync with `main.rs`; it was left out on purpose.
+* **Elevated helper** (`--vibepollo add|remove`): first call is `SetDefaultDllDirectories(System32)`; in a release build it runs only from `Program Files` or `%LOCALAPPDATA%\Hex Launcher`.
+  The per-user install is still user-writable, so the earlier advice stands (Program Files for hosts that run entries elevated). Adding the entry through the host's local API is not done.
+* **Windows programs** (`rundll32`, `powershell`, `explorer`, `expand`, `icacls`, `whoami`) are started by absolute path (`hex_store::sysdir`). The WebView2 bootstrapper must have the exact Microsoft subject.
+* **Test switches** (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, ...) work only in debug and `local.hex.selftest*` builds (`devenv.rs`).
+* `ui_log` caps `kind` (16 chars), strips control characters and has a 256 KiB budget per run; the sign-in nonce comes from `getrandom`.
+* The `--mcp` companion runs first in `main`, before `diag::init` and the single-instance plugin.

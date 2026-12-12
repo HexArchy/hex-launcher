@@ -71,17 +71,12 @@ struct WebRun {
     closed: Arc<AtomicBool>,
 }
 
-/// A fresh secret for one sign-in window (32 hex digits from the OS-seeded hasher; no extra crate).
-fn new_nonce() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let mut out = String::new();
-    for i in 0..2u64 {
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u64(i ^ std::process::id() as u64);
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
-        out.push_str(&format!("{:016x}", h.finish()));
-    }
-    out
+/// A fresh secret for one sign-in window: 32 hex digits from the OS random generator (audit L3). It is an integrity check only:
+/// every script on an allowed page can read it from the init script.
+pub(crate) fn new_nonce() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("OS random generator");
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 fn app_is_ru(app: &AppHandle) -> bool {
@@ -235,7 +230,7 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
             });
         }
         tick += 1;
-        if tick % 4 == 0 {
+        if tick.is_multiple_of(4) {
             // about once a second
             if s == Source::Steam {
                 if let Some(c) = steam_credential(&run.win) {
@@ -339,14 +334,27 @@ fn refresh_session(app: &AppHandle, s: Source, epoch: u64) -> Refresh {
     }
 }
 
+/// Steam key for a read-only call (friends). When the cached token is dead and `reread` is allowed, it is re-read from the store's own web profile.
+pub fn steam_key_for_friends(app: &AppHandle, reread: bool) -> Option<Credential> {
+    let acc = accounts(app);
+    let c = acc.credential(Source::Steam)?;
+    let dead = c.expires_at.is_some_and(|e| e <= hex_accounts::util::now_unix() + 60);
+    if !dead || !reread {
+        return Some(c);
+    }
+    let gate = acc.sync_lock(Source::Steam);
+    let Ok(_g) = gate.try_lock() else { return Some(c) };
+    let epoch = acc.epoch(Source::Steam);
+    match refresh_session(app, Source::Steam, epoch) {
+        Refresh::Done => acc.credential(Source::Steam),
+        _ => Some(c),
+    }
+}
+
 fn steam_known_names(app: &AppHandle) -> BTreeMap<u32, String> {
     let st = app.state::<AppState>();
     let Ok(store) = st.store.lock() else { return BTreeMap::new() };
-    store
-        .copy_ids()
-        .into_iter()
-        .filter_map(|id| Some((id.strip_prefix("steam:")?.parse::<u32>().ok()?, store.title_of(&id)?)))
-        .collect()
+    store.copy_ids().into_iter().filter_map(|id| Some((id.strip_prefix("steam:")?.parse::<u32>().ok()?, store.title_of(&id)?))).collect()
 }
 
 /// Fetch the owned games with the stored key (refreshing it first) and merge them into the library. Blocking.
@@ -423,6 +431,14 @@ fn signin_code(e: &AccError) -> String {
     }
 }
 
+/// Frees the one sign-in slot when dropped.
+struct SlotGuard(AppHandle);
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        *lock(&self.0.state::<AppState>().signin) = None;
+    }
+}
+
 fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let acc = accounts(app);
     // a profile left behind by an earlier sign-out would sign the old account straight back in
@@ -442,14 +458,15 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
         }
         *slot = Some(SignInSlot { source: s, cancel: cancel.clone() });
     }
-    let release = |app: &AppHandle| *lock(&app.state::<AppState>().signin) = None;
+    // the slot is freed on every way out (early return, panic), not only on the paths that remember to
+    let guard = SlotGuard(app.clone());
     acc.set_busy(s, Some(AccountState::SigningIn));
     emit_card(app, s);
     let run = match open_web(app, s, &url, SIGNIN_LABEL, true, &nonce) {
         Ok(r) => r,
         Err(e) => {
             acc.set_busy(s, None);
-            release(app);
+            drop(guard);
             acc.note_failure(s, "window-failed", false);
             emit_card(app, s);
             return Err(format!("could not open the sign-in window: {e}"));
@@ -458,7 +475,7 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let a2 = acc.clone();
     let out = wait_outcome(app, s, &run, &cancel, true, &move || a2.epoch(s) != epoch);
     close_web(&run);
-    release(app);
+    drop(guard);
     let stored: Result<(), AccError> = match out {
         Outcome::Credential(c) => acc.store_credential_at(s, c, Some(epoch)),
         Outcome::Code(code) => match UreqHttp::new(s) {
@@ -496,13 +513,13 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
 // ------------------------------------------------------------------------------------------------
 // commands
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_accounts(app: AppHandle) -> Vec<AccountInfo> {
     hex_accounts::card_sources().into_iter().map(|s| card(&app, s)).collect()
 }
 
 fn parse_store(s: Source) -> Result<Source, String> {
-    if s == Source::Custom {
+    if matches!(s, Source::Custom | Source::Hydra) {
         Err("unknown source".into())
     } else {
         Ok(s)
@@ -565,6 +582,7 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
             let _ = st.clear_owned(s);
         }
         let _ = crate::commands::emit_library_changed(&app);
+        crate::friends::on_sign_out(&app, s);
         // 3. the session itself (WebView profile)
         let removed = acc.remove_profile(s);
         if removed.is_err() || old.is_err() {
@@ -577,7 +595,7 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_store_download(app: AppHandle, source: Source) -> Result<(), String> {
     let url = Accounts::download_url(source).ok_or("no download page for this source")?;
     app.state::<AppState>().launch.run_untracked(&LaunchCmd::uri(url)).map_err(|e| e.to_string())
@@ -603,7 +621,7 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
     Ok(kind)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install_game(app: AppHandle, id: String) -> Result<&'static str, String> {
     install_game_impl(&app, &id)
 }
@@ -634,7 +652,7 @@ pub fn start_background_sync(app: &AppHandle) {
 /// profile (under `HEX_DATA`), prints where it ended up after the redirects, and exits. Nothing is typed, nothing is read.
 #[cfg(debug_assertions)]
 pub fn probe_from_env(app: &AppHandle) {
-    let Ok(list) = std::env::var("HEX_ACCOUNTS_PROBE") else { return };
+    let Some(list) = crate::devenv::var("HEX_ACCOUNTS_PROBE") else { return };
     let app = app.clone();
     std::thread::spawn(move || {
         for name in list.split(',') {
@@ -643,7 +661,8 @@ pub fn probe_from_env(app: &AppHandle) {
             match open_web(&app, s, &url, SIGNIN_LABEL, false, "probe") {
                 Ok(run) => {
                     std::thread::sleep(Duration::from_secs(14));
-                    let now = run.win.url().map(|u| nav::host_line(u.as_str()).map(|(h, https)| format!("{h} https={https} path={}", u.path())).unwrap_or_default());
+                    let now =
+                        run.win.url().map(|u| nav::host_line(u.as_str()).map(|(h, https)| format!("{h} https={https} path={}", u.path())).unwrap_or_default());
                     eprintln!("[probe] {} -> {:?}; cookies-visible={}", s.as_str(), now, run.win.cookies().map(|c| c.len()).unwrap_or(0));
                     // navigation gate: a foreign host must not load; the bridge URL must be captured (value never printed)
                     let _ = run.win.eval("location.href='https://example.com/'");

@@ -1,0 +1,103 @@
+// Mock of the system commands (caches, diagnostics, backup, wallpapers, notification centre, profiles, display per game).
+// Same names / shapes as crates/hex-app/src/sysmod.rs. Design-time flags in the hash: #nonotes, #nodisplay, #oneprofile, #nobackups, #nowalls.
+
+const H = location.hash;
+const flag = (f) => H.includes(f);
+const MB = 1024 * 1024;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// a tiny gradient wallpaper (inline SVG), so the preview shows the layer working
+const wall = (a, b) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1920" height="1080" fill="url(#g)"/><circle cx="1500" cy="300" r="380" fill="#fff" opacity=".08"/></svg>`);
+const WALLS = flag('nowalls') ? [] : [{ name: 'Dusk', path: wall('#3a4a66', '#10141c') }, { name: 'Forest', path: wall('#3f6a58', '#0e1a16') }, { name: 'Ember', path: wall('#7a4a3a', '#1a0e0b') }];
+
+export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
+  const H1 = 3600, D = 86400;
+  let nextId = 10;
+  let notes = flag('nonotes') ? [] : [
+    { id: 4, kind: 'price', key: 'steam:1145350', title: 'Hades II', body: '1 299 ₽', at: NOW - 40 * 60, read: false },
+    { id: 3, kind: 'free', key: 'epic:abc', title: 'Dispatch', body: '', at: NOW - 5 * H1, read: false },
+    { id: 2, kind: 'found', key: 'x', title: 'Hades', body: '2', at: NOW - 1 * D, read: true },
+    { id: 1, kind: 'update', key: '0.3.0', title: '0.3.0', body: '', at: NOW - 3 * D, read: true },
+  ];
+  const unread = () => notes.filter((n) => !n.read).length;
+  let cache = { storeBytes: 38 * MB + 400 * 1024, artBytes: 912 * MB };
+  let profiles = [{ id: 'default', name: '', active: true }];
+  if (!flag('oneprofile')) profiles.push({ id: 'p1', name: 'Аня', active: false });
+  let backups = flag('nobackups') ? [] : [{ name: 'hex-backup-20261210-190500.json', at: NOW - 2 * D, size: 9400 }];
+  const displayPrefs = {};
+  const vp = { installed: flag('vpon') };
+  const modes = [240, 180, 120, 100, 75, 60, 48].map((hz) => ({ w: 3840, h: 2160, hz })).concat([165, 144, 120, 60].map((hz) => ({ w: 3200, h: 1800, hz })), [165, 144, 60].map((hz) => ({ w: 2560, h: 1440, hz })), [165, 144, 60].map((hz) => ({ w: 1920, h: 1080, hz })), [60].map((hz) => ({ w: 1600, h: 900, hz })), [60].map((hz) => ({ w: 1280, h: 720, hz })), [60].map((hz) => ({ w: 1024, h: 768, hz })));
+
+  // design-time: #...&notify delivers a new note a few seconds after start (the bell, the toast, the live update)
+  if (flag('notify')) setTimeout(() => { notes.unshift({ id: nextId++, kind: 'free', key: 'epic:live', title: 'Hades II Demo', body: '', at: Math.floor(Date.now() / 1000), read: false }); emit('notes-changed', unread()); }, 4000);
+
+  return {
+    cache_info: async () => ({ ...cache }),
+    clear_cache: async ({ kind }) => {
+      await sleep(500);
+      if (kind === 'store') cache = { ...cache, storeBytes: 0 };
+      else if (kind === 'art') cache = { ...cache, artBytes: 0 };
+      else throw 'unknown cache';
+      return { ...cache };
+    },
+    export_diagnostics: async () => { await sleep(400); return 'C:\\Users\\you\\.hex-launcher\\backups\\hex-diagnostics-20261212-120000.txt'; },
+    export_settings: async () => {
+      await sleep(300);
+      const name = 'hex-backup-20261212-120000.json';
+      backups = [{ name, at: NOW, size: 9800 }, ...backups.filter((b) => b.name !== name)].slice(0, 8);
+      return 'C:\\Users\\you\\.hex-launcher\\backups\\' + name;
+    },
+    list_backups: async () => backups.map((b) => ({ ...b })),
+    open_backups_folder: async () => {},
+    import_settings: async ({ name }) => {
+      if (!backups.some((b) => b.name === name)) throw 'No such file';
+      await sleep(400);
+      setSettings({ theme: 'graphite', accent: 'grey' });
+      return { settings: getSettings(), wishlistAdded: 2, wishlistUpdated: 1 };
+    },
+    list_wallpapers: async () => WALLS.map((w) => ({ ...w })),
+    open_wallpapers_folder: async () => {},
+    notes_list: async () => ({ items: notes.map((n) => ({ ...n })), unread: unread() }),
+    notes_read: async ({ id }) => { notes.forEach((n) => { if (id == null || n.id === id) n.read = true; }); emit('notes-changed', unread()); return unread(); },
+    notes_clear: async () => { notes = []; emit('notes-changed', 0); },
+    profiles_list: async () => profiles.map((p) => ({ ...p })),
+    profile_create: async ({ name }) => {
+      const n = String(name).split(/\s+/).filter(Boolean).join(' ').slice(0, 30);
+      if (!n) throw 'empty profile name';
+      if (profiles.length >= 8) throw 'too many profiles';
+      if (profiles.some((p) => p.name.toLowerCase() === n.toLowerCase())) throw 'a profile with this name exists';
+      profiles.push({ id: 'p' + nextId++, name: n, active: false });
+      return profiles.map((p) => ({ ...p }));
+    },
+    profile_delete: async ({ id }) => {
+      const p = profiles.find((x) => x.id === id);
+      if (!p || p.id === 'default' || p.active) throw 'cannot delete';
+      profiles = profiles.filter((x) => x.id !== id);
+      return profiles.map((x) => ({ ...x }));
+    },
+    profile_switch: async ({ id }) => { profiles = profiles.map((p) => ({ ...p, active: p.id === id })); location.reload(); },
+    display_info: async () => (flag('nodisplay')
+      ? { hdrSupported: false, hdrOn: false, current: null, modes: [], prefs: {} }
+      : { hdrSupported: true, hdrOn: false, current: modes[0], modes, prefs: { ...displayPrefs } }),
+    display_set_pref: async ({ id, pref }) => { if (pref && (pref.hdr || pref.mode)) displayPrefs[id] = pref; else delete displayPrefs[id]; },
+    quit_app: async () => {},
+    // design-time: #linux / #macos show what an OS without the Windows-only parts looks like
+    platform_capabilities: async () => {
+      const win = !flag('linux') && !flag('macos');
+      return {
+        os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
+        capabilities: [],
+        features: { display: win, haptics: win, notifications: win, tray: true, streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: true },
+      };
+    },
+    // Vibepollo + big-screen start (design-time flags: #novp = not installed, #vpon = entry exists, #bigscreen = started with --big-screen)
+    get_launch_mode: async () => ({ bigScreen: flag('bigscreen') }),
+    enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
+    // gamepad haptics (design-time: #nopad = no pad Hex can drive itself; #xpad = an Xbox pad): the page falls back to the Gamepad API when the answer is false
+    haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
+    haptic_status: async () => (flag('nopad') ? [] : flag('xpad') ? [{ kind: 'xbox', conn: '' }] : [{ kind: 'dualsense', conn: 'usb' }]),
+    vibepollo_status: async () => ({ found: !flag('novp'), name: flag('vpsun') ? 'Sunshine' : 'Vibepollo', installed: vp.installed }),
+    vibepollo_add: async () => { await sleep(700); if (flag('vpfail')) throw 'failed'; if (flag('vpdecline')) throw 'declined'; vp.installed = true; return { status: { found: true, name: 'Vibepollo', installed: true }, elevated: !flag('vpuser') }; },
+    vibepollo_remove: async () => { await sleep(500); vp.installed = false; return { status: { found: true, name: 'Vibepollo', installed: false }, elevated: false }; },
+  };
+}

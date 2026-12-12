@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::Source;
 
@@ -16,6 +17,8 @@ pub enum Segment {
     Installed,
     All,
     Favorites,
+    /// Games the user hid.
+    Hidden,
 }
 
 /// Library sort: Недавние, По имени, Время, Размер.
@@ -57,6 +60,40 @@ pub struct Settings {
     /// Launchers the user switched off: not scanned, their games are hidden from the library.
     #[serde(rename = "disabledLaunchers", alias = "disabledSources")]
     pub disabled_sources: Vec<Source>,
+    /// Interface size in percent (UI_SCALE_MIN..=UI_SCALE_MAX); 100 = the design size.
+    pub ui_scale: u32,
+    /// Keep running in the notification area when the window is closed (the tray icon quits for real).
+    pub tray: bool,
+    /// Start hidden (in the tray when it is on, else minimised).
+    pub start_minimized: bool,
+    /// Always open in big-screen (full screen) mode.
+    pub big_screen: bool,
+    /// Open big-screen mode (fullscreen, Home) when a game pad is plugged in. Off by default.
+    pub big_screen_on_pad: bool,
+    /// Gamepad vibration for the interface: "off", "soft", "normal" or "strong".
+    pub vibration: String,
+    /// DualSense / DualShock 4 light bar and player LED: "keep" (do not touch), "dim" (dim white) or "off".
+    pub light_bar: String,
+    /// Colour theme: "dark", "graphite" or "black".
+    pub theme: String,
+    /// Accent of focus rings and switches: one of ACCENTS.
+    pub accent: String,
+    /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
+    pub wallpaper: Option<String>,
+    /// Home rows under the hero (Продолжить, Избранное, ...): the order the user chose and which ones are on.
+    /// Empty = the built-in defaults; ids the UI does not know (a deleted collection) are ignored there.
+    pub home_rows: Vec<HomeRowPref>,
+    /// Fields written by a NEWER build that this one does not know: kept as they are and written back, so going back and
+    /// forth between versions never drops a setting. Not part of the UI contract.
+    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// One Home row in the user's order: a built-in id (`continue`, `favorites`, `recent`, `notInstalled`, `recs`) or `col:<collection>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HomeRowPref {
+    pub id: String,
+    pub on: bool,
 }
 
 impl Default for Settings {
@@ -77,6 +114,18 @@ impl Default for Settings {
             download_art: true,
             autostart: false,
             disabled_sources: Vec::new(),
+            ui_scale: 100,
+            tray: false,
+            start_minimized: false,
+            big_screen: false,
+            big_screen_on_pad: false,
+            vibration: "soft".into(),
+            light_bar: "keep".into(),
+            theme: "dark".into(),
+            accent: "white".into(),
+            wallpaper: None,
+            home_rows: Vec::new(),
+            extra: BTreeMap::new(),
         }
     }
 }
@@ -84,16 +133,40 @@ impl Default for Settings {
 impl Settings {
     pub const COVER_MIN: u32 = 120;
     pub const COVER_MAX: u32 = 360;
+    pub const UI_SCALE_MIN: u32 = 80;
+    pub const UI_SCALE_MAX: u32 = 150;
+    pub const HOME_ROWS_MAX: usize = 80;
+    pub const THEMES: [&'static str; 3] = ["dark", "graphite", "black"];
+    pub const ACCENTS: [&'static str; 3] = ["white", "silver", "grey"];
 
     /// Returns a copy with out-of-range values fixed.
     pub fn clamped(mut self) -> Self {
         self.cover_size = self.cover_size.clamp(Self::COVER_MIN, Self::COVER_MAX);
+        self.ui_scale = self.ui_scale.clamp(Self::UI_SCALE_MIN, Self::UI_SCALE_MAX);
         self.disabled_sources.retain(|s| *s != Source::Custom);
         self.disabled_sources.sort_by_key(|s| s.as_str());
         self.disabled_sources.dedup();
         if !matches!(self.language.as_str(), "auto" | "ru" | "en") {
             self.language = "auto".into();
         }
+        if !matches!(self.vibration.as_str(), "off" | "soft" | "normal" | "strong") {
+            self.vibration = "soft".into();
+        }
+        if !matches!(self.light_bar.as_str(), "keep" | "dim" | "off") {
+            self.light_bar = "keep".into();
+        }
+        if !Self::THEMES.contains(&self.theme.as_str()) {
+            self.theme = "dark".into();
+        }
+        if !Self::ACCENTS.contains(&self.accent.as_str()) {
+            self.accent = "white".into();
+        }
+        if self.wallpaper.as_deref().is_some_and(|w| w.trim().is_empty()) {
+            self.wallpaper = None;
+        }
+        let mut seen = std::collections::HashSet::new();
+        self.home_rows.retain(|r| !r.id.trim().is_empty() && r.id.chars().count() <= 120 && seen.insert(r.id.clone()));
+        self.home_rows.truncate(Self::HOME_ROWS_MAX);
         self
     }
 }
@@ -112,6 +185,16 @@ mod tests {
     }
 
     #[test]
+    fn unknown_fields_of_a_newer_build_survive_a_round_trip() {
+        let s: Settings = serde_json::from_str(r#"{"theme":"black","futureThing":{"a":1},"futureFlag":true}"#).unwrap();
+        assert_eq!(s.theme, "black");
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["futureThing"]["a"], 1);
+        assert_eq!(back["futureFlag"], true);
+        assert!(serde_json::to_value(Settings::default()).unwrap().get("extra").is_none(), "no empty stand-in key");
+    }
+
+    #[test]
     fn clamp() {
         let s = Settings { cover_size: 9999, ..Default::default() }.clamped();
         assert_eq!(s.cover_size, 360);
@@ -122,7 +205,32 @@ mod tests {
     #[test]
     fn wire_keys() {
         let v = serde_json::to_value(Settings::default()).unwrap();
-        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers"] {
+        for k in [
+            "view",
+            "segment",
+            "sort",
+            "launcher",
+            "coverSize",
+            "showHidden",
+            "startFullscreen",
+            "rescanOnStart",
+            "reduceMotion",
+            "aiUpscale",
+            "setupDone",
+            "language",
+            "downloadArt",
+            "autostart",
+            "disabledLaunchers",
+            "uiScale",
+            "tray",
+            "startMinimized",
+            "bigScreen",
+            "bigScreenOnPad",
+            "vibration",
+            "lightBar",
+            "theme",
+            "accent",
+        ] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }
@@ -141,5 +249,71 @@ mod more_tests {
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v["setupDone"], true);
         assert!(v.get("onboarded").is_none());
+    }
+}
+
+#[cfg(test)]
+mod ui_scale_tests {
+    use super::*;
+
+    #[test]
+    fn ui_scale_default_and_clamp() {
+        assert_eq!(Settings::default().ui_scale, 100);
+        let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
+        assert_eq!(old.ui_scale, 100);
+        assert_eq!(Settings { ui_scale: 5, ..Default::default() }.clamped().ui_scale, Settings::UI_SCALE_MIN);
+        assert_eq!(Settings { ui_scale: 900, ..Default::default() }.clamped().ui_scale, Settings::UI_SCALE_MAX);
+        assert_eq!(Settings { ui_scale: 120, ..Default::default() }.clamped().ui_scale, 120);
+    }
+}
+
+#[cfg(test)]
+mod system_tests {
+    use super::*;
+
+    #[test]
+    fn system_defaults_old_files_and_clamp() {
+        let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
+        assert!(!old.tray && !old.start_minimized && !old.big_screen);
+        assert_eq!((old.theme.as_str(), old.accent.as_str(), old.wallpaper.clone()), ("dark", "white", None));
+        let s = Settings { theme: "neon".into(), accent: "pink".into(), wallpaper: Some("  ".into()), ..Default::default() }.clamped();
+        assert_eq!((s.theme.as_str(), s.accent.as_str(), s.wallpaper), ("dark", "white", None));
+        let s = Settings { theme: "black".into(), accent: "grey".into(), ..Default::default() }.clamped();
+        assert_eq!((s.theme.as_str(), s.accent.as_str()), ("black", "grey"));
+    }
+}
+
+#[cfg(test)]
+mod home_rows_tests {
+    use super::*;
+
+    #[test]
+    fn home_rows_default_clamp_and_wire() {
+        assert!(Settings::default().home_rows.is_empty());
+        let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
+        assert!(old.home_rows.is_empty(), "settings files from before the Home rows still load");
+        let s: Settings = serde_json::from_str(
+            r#"{"homeRows":[{"id":"favorites","on":false},{"id":"favorites","on":true},{"id":" ","on":true},{"id":"col:Coop","on":true}]}"#,
+        )
+        .unwrap();
+        let s = s.clamped();
+        assert_eq!(s.home_rows, vec![HomeRowPref { id: "favorites".into(), on: false }, HomeRowPref { id: "col:Coop".into(), on: true }]);
+        assert!(serde_json::to_value(&s).unwrap().get("homeRows").is_some());
+    }
+}
+
+#[cfg(test)]
+mod haptics_tests {
+    use super::*;
+
+    #[test]
+    fn vibration_defaults_and_clamp() {
+        let s = Settings::default();
+        assert_eq!((s.vibration.as_str(), s.light_bar.as_str()), ("soft", "keep"));
+        let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
+        assert_eq!(old.vibration, "soft");
+        let bad = Settings { vibration: "loud".into(), light_bar: "red".into(), ..Default::default() }.clamped();
+        assert_eq!((bad.vibration.as_str(), bad.light_bar.as_str()), ("soft", "keep"));
+        assert_eq!(Settings { vibration: "off".into(), ..Default::default() }.clamped().vibration, "off");
     }
 }

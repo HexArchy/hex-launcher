@@ -1,0 +1,6 @@
+{"response":{"players":[
+  {"steamid":"76561198000000001","personaname":"Anna","personastate":1,"avatarfull":"https://avatars.steamstatic.com/aaaa_full.jpg","gameextrainfo":"Dota 2","gameid":"570"},
+  {"steamid":"76561198000000002","personaname":"Boris","personastate":3,"avatarfull":"https://avatars.steamstatic.com/bbbb_full.jpg"},
+  {"steamid":"76561198000000003","personaname":"Clara","personastate":0,"avatarfull":"https://avatars.steamstatic.com/cccc_full.jpg"},
+  {"steamid":"76561198000000004","personaname":"Dmitry","personastate":1,"avatarfull":"javascript:alert(1)"}
+]}}

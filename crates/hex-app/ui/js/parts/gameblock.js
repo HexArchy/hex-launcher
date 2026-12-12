@@ -1,5 +1,6 @@
 // Logo (or big title), Play button and "..." button for one game. Used by Home and by the game page.
 import { h, ico, enter } from '../dom.js';
+import { unitPx } from '../scale.js';
 import { state } from '../state.js';
 import { t } from '../i18n.js';
 import { logoInfo } from './art.js';
@@ -33,7 +34,7 @@ export function createGameBlock({ onPlay, onMore }) {
     const info = await logoInfo(game.logo);
     if (my !== token) return;
     if (!info) { art.replaceChildren(titleEl(game)); return; }
-    const u = Math.min(innerWidth / 2560, innerHeight / 1440), dpr = window.devicePixelRatio || 1;
+    const u = unitPx(), dpr = window.devicePixelRatio || 1;
     const maxW = LOGO_MAX_W * u, maxH = LOGO_MAX_H * u;
     const b = info.box;
     const bw = b.w / dpr, bh = b.h / dpr;                     // native size in css px

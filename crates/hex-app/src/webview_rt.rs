@@ -61,7 +61,7 @@ fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     log("WebView2 download verified, unpacking");
     set_phase(if ru() { "Распаковка (около минуты)…" } else { "Unpacking (about a minute)…" });
     TOTAL.store(0, Ordering::SeqCst);
-    let out = std::process::Command::new("expand.exe")
+    let out = std::process::Command::new(hex_store::sysdir::sys32("expand.exe"))
         .arg(&cab)
         .arg("-F:*")
         .arg(&b)
@@ -76,7 +76,7 @@ fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     // Microsoft's note for the Fixed Version on Windows 10/11: the sandboxed renderer processes (AppContainer) need
     // read/execute on the runtime folder.
     for sid in ["*S-1-15-2-2", "*S-1-15-2-1"] {
-        let _ = std::process::Command::new("icacls.exe")
+        let _ = std::process::Command::new(hex_store::sysdir::sys32("icacls.exe"))
             .arg(&dir)
             .args(["/grant", &format!("{sid}:(OI)(CI)(RX)"), "/T", "/Q"])
             .creation_flags_no_window()
@@ -111,7 +111,7 @@ pub fn latin_profile_dir(dev: bool) -> Option<PathBuf> {
     if !pd.to_string_lossy().is_ascii() {
         return None;
     }
-    let sid = std::process::Command::new("whoami.exe")
+    let sid = std::process::Command::new(hex_store::sysdir::sys32("whoami.exe"))
         .args(["/user", "/fo", "csv", "/nh"])
         .creation_flags_no_window()
         .output()
@@ -122,7 +122,7 @@ pub fn latin_profile_dir(dev: bool) -> Option<PathBuf> {
     if !user_dir.is_dir() {
         std::fs::create_dir_all(&user_dir).ok()?;
         // only this user and SYSTEM
-        let _ = std::process::Command::new("icacls.exe")
+        let _ = std::process::Command::new(hex_store::sysdir::sys32("icacls.exe"))
             .arg(&user_dir)
             .args(["/inheritance:r", "/grant:r", &format!("*{sid}:(OI)(CI)F"), "*S-1-5-18:(OI)(CI)F", "/Q"])
             .creation_flags_no_window()
@@ -136,6 +136,8 @@ pub fn latin_profile_dir(dev: bool) -> Option<PathBuf> {
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
+/// Set when the window had to be created without the Chromium sandbox. Lives for this run only.
+pub static SANDBOX_OFF: AtomicBool = AtomicBool::new(false);
 static GOT: AtomicU64 = AtomicU64::new(0);
 static TOTAL: AtomicU64 = AtomicU64::new(0);
 static FINISHED: AtomicBool = AtomicBool::new(false);
@@ -154,7 +156,9 @@ fn set_phase(s: &str) {
 
 /// Downloads the Fixed Version runtime with a progress window.
 pub fn install_with_progress() -> Result<PathBuf, String> {
-    with_progress(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" }, || install_inner(&|s| crate::diag::step(s)))
+    with_progress(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" }, || {
+        install_inner(&|s| crate::diag::step(s))
+    })
 }
 
 /// Installs or repairs the system (Evergreen) WebView2 Runtime with Microsoft's bootstrapper, with a progress window.
@@ -187,6 +191,7 @@ fn with_progress<T: Send + 'static>(title: &str, job: impl FnOnce() -> Result<T,
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 task dialog")]
 fn show_progress_dialog() {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows_sys::Win32::UI::Controls::*;
@@ -200,7 +205,7 @@ fn show_progress_dialog() {
                 return 0;
             }
             let (got, total) = (GOT.load(Ordering::SeqCst), TOTAL.load(Ordering::SeqCst));
-            let pct = if total > 0 { (got * 100 / total).min(100) } else { 0 };
+            let pct = (got * 100).checked_div(total).map_or(0, |v| v.min(100));
             SendMessageW(hwnd, TDM_SET_PROGRESS_BAR_POS as u32, pct as usize, 0);
             let phase = PHASE.lock().map(|p| p.clone()).unwrap_or_default();
             let text = if total > 0 && got < total { format!("{phase}\n{} / {} {}", got >> 20, total >> 20, if ru() { "МБ" } else { "MB" }) } else { phase };
@@ -215,6 +220,7 @@ fn show_progress_dialog() {
     let title = wide("Hex Launcher");
     let main = wide(&TITLE.lock().map(|t| t.clone()).unwrap_or_default());
     let content = wide(" \n ");
+    // SAFETY: TASKDIALOGCONFIG is plain data; all-zero is a valid initial value.
     let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
     cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
     cfg.dwFlags = TDF_SHOW_PROGRESS_BAR | TDF_CALLBACK_TIMER;
@@ -224,6 +230,7 @@ fn show_progress_dialog() {
     cfg.pszContent = content.as_ptr();
     cfg.pfCallback = Some(cb);
     cfg.cxWidth = 280;
+    // SAFETY: `cfg` and the strings it points to outlive the call; the callback is `cb` below.
     unsafe {
         TaskDialogIndirect(&cfg, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
     }
@@ -275,14 +282,19 @@ fn repair_inner() -> Result<(), String> {
     })?;
     TOTAL.store(0, Ordering::SeqCst);
     // run only Microsoft-signed code
-    let sig = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", "$s = Get-AuthenticodeSignature -LiteralPath $env:HEX_SIG_FILE; \"$($s.Status)|$($s.SignerCertificate.Subject)\""])
+    let sig = std::process::Command::new(hex_store::sysdir::powershell())
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$s = Get-AuthenticodeSignature -LiteralPath $env:HEX_SIG_FILE; \"$($s.Status)|$($s.SignerCertificate.Subject)\"",
+        ])
         .env("HEX_SIG_FILE", &exe)
         .creation_flags_no_window()
         .output()
         .map_err(|e| e.to_string())?;
     let sig = String::from_utf8_lossy(&sig.stdout).trim().to_string();
-    if !(sig.starts_with("Valid|") && sig.contains("O=Microsoft Corporation")) {
+    if !signature_ok(&sig) {
         let _ = std::fs::remove_file(&exe);
         return Err(format!("WebView2 installer signature check failed: {sig}"));
     }
@@ -307,5 +319,25 @@ fn repair_inner() -> Result<(), String> {
         Some(_) if system_version().is_some() => Ok(()),
         Some(s) => Err(format!("WebView2 installer exit code {:?}", s.code())),
         None => Err("WebView2 installation cancelled or timed out".into()),
+    }
+}
+
+/// `Valid|<subject>` from Get-AuthenticodeSignature: the status must be Valid and the subject exactly Microsoft's (a substring match
+/// would accept any certificate that merely mentions it; audit L1).
+fn signature_ok(sig: &str) -> bool {
+    const SUBJECT: &str = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
+    sig.strip_prefix("Valid|").is_some_and(|s| s.trim() == SUBJECT)
+}
+
+#[cfg(test)]
+mod sig_tests {
+    use super::signature_ok;
+    #[test]
+    fn only_microsofts_exact_subject_passes() {
+        assert!(signature_ok("Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
+        assert!(!signature_ok("Valid|CN=Evil, O=Microsoft Corporation"));
+        assert!(!signature_ok("Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US, E=x"));
+        assert!(!signature_ok("NotSigned|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
+        assert!(!signature_ok(""));
     }
 }

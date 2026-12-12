@@ -1,8 +1,8 @@
 use hex_core::{GameStateEvent, PrepareState, Session, Source, EVENT_GAME_STATE};
 use hex_sources::{all_sources_with, SourceOptions};
-use hex_store::procs::{ProcInfo, ProcessSource};
 use hex_store::components::Components;
 use hex_store::enhance::ArtService;
+use hex_store::procs::{ProcInfo, ProcessSource};
 use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -11,6 +11,8 @@ use tauri::{AppHandle, Emitter};
 
 pub struct AppState {
     pub store: Arc<Mutex<Store>>,
+    /// Allow-list of the image protocol: read without the store lock.
+    pub images: Arc<hex_store::ImageIndex>,
     pub launch: Arc<LaunchService>,
     pub components: Arc<Components>,
     pub art: Arc<ArtService>,
@@ -22,10 +24,62 @@ pub struct AppState {
     /// Stored keys, card state, sync (crate `hex-accounts`); `signin` = the one open sign-in window.
     pub accounts: Arc<hex_accounts::Accounts>,
     pub signin: crate::accounts::SlotCell,
+    /// Store tab: prices, free games, wishlist (crate `hex-shop`).
+    pub shop: Arc<hex_shop::ShopService>,
+    /// Notification centre (this profile).
+    pub notes: Arc<crate::notify::Notes>,
+    /// Per-game display choices (this profile).
+    pub display_prefs: crate::display::Prefs,
+    /// Per-game launch options (arguments, chosen exe).
+    pub launch_opts: crate::launchopts::Prefs,
+    /// Optional extras: achievements / friends (key, profile), HowLongToBeat flag.
+    pub extras: crate::extras::Cfg,
+    /// Friends panel: switches, manual links, last answer (this profile).
+    pub friends: crate::friends::Friends,
+    /// Addons (shared by all profiles): packages, state, storage, the call gate (crate `hex-addons`).
+    pub addons: Arc<hex_addons::AddonHost>,
+    /// MCP for AI assistants: off by default (see `mcp.rs`, docs/mcp.md). Lives in the base data root, shared by profiles.
+    pub mcp: Arc<crate::mcp::Mcp>,
 }
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
 pub static ART_STARTED: AtomicBool = AtomicBool::new(false);
+pub static SQUARE_STARTED: AtomicBool = AtomicBool::new(false);
+/// Number of art passes (steam, square) running now, and a request to run them again once they are all done (cache cleared meanwhile).
+pub static PASSES_RUNNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub static ART_RERUN: AtomicBool = AtomicBool::new(false);
+
+struct PassGuard;
+impl PassGuard {
+    fn new() -> PassGuard {
+        PASSES_RUNNING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        PassGuard
+    }
+}
+impl Drop for PassGuard {
+    fn drop(&mut self) {
+        PASSES_RUNNING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// After the cache was cleared: run the passes again now, or (when one is still running) once the last one has finished.
+pub fn rerun_art_passes(app: &AppHandle) {
+    ART_RERUN.store(true, std::sync::atomic::Ordering::SeqCst);
+    rerun_if_asked(app);
+}
+
+fn rerun_if_asked(app: &AppHandle) {
+    use std::sync::atomic::Ordering::SeqCst;
+    use tauri::Manager;
+    if PASSES_RUNNING.load(SeqCst) != 0 || app.state::<AppState>().prepare_running.load(SeqCst) {
+        return;
+    }
+    if ART_RERUN.swap(false, SeqCst) {
+        ART_STARTED.store(false, SeqCst);
+        SQUARE_STARTED.store(false, SeqCst);
+        start_art_pass(app);
+    }
+}
 
 struct Sink {
     app: AppHandle,
@@ -34,6 +88,8 @@ struct Sink {
 
 impl LaunchSink for Sink {
     fn state(&self, event: GameStateEvent) {
+        crate::sysmod::on_game_state(&self.app, &event.id, event.state);
+        crate::haptics::on_game_state(&event.id, event.state);
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }
     fn session(&self, game_id: &str, session: Session) {
@@ -41,6 +97,7 @@ impl LaunchSink for Sink {
             let _ = st.record_session(game_id, session);
         }
         let _ = crate::commands::emit_library_changed(&self.app);
+        crate::trophies::on_session_end(&self.app, game_id);
     }
 }
 
@@ -54,22 +111,20 @@ impl ProcessSource for NoProcesses {
 
 impl AppState {
     pub fn init(app: AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
-        let store = Arc::new(Mutex::new(Store::open(Paths::new(Paths::default_root()))?));
+        // the active profile's folder (the default profile is the data root itself)
+        let base = Paths::default_root();
+        let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone() });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
-        let dry_run = std::env::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
+        let dry_run = crate::devenv::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
         let launch = Arc::new(if dry_run {
-            let opts = LaunchOptions {
-                dry_run: true,
-                poll: Duration::from_millis(500),
-                start_timeout: Duration::from_secs(4),
-                ..LaunchOptions::default()
-            };
+            let opts = LaunchOptions { dry_run: true, poll: Duration::from_millis(500), start_timeout: Duration::from_secs(4), ..LaunchOptions::default() };
             LaunchService::with_options(sink, opts, Arc::new(NoProcesses))
         } else {
             LaunchService::new(sink)
         });
-        let tools = store.lock().map_err(|_| "store lock")?.paths().tools();
+        // optional components are shared by all profiles
+        let tools = Paths::new(base.clone()).tools();
         let components = Components::new(tools);
         let (l2, a2) = (launch.clone(), app.clone());
         let art = ArtService::new(
@@ -84,8 +139,11 @@ impl AppState {
         let offers = root.join("ea-offers.json");
         seed_ea_offers(&store, &offers);
         let sources = all_sources_with(&SourceOptions { ea_offer_cache: Some(offers) });
+        let images = store.lock().map_err(|_| "store lock")?.image_index();
+        let accounts = Arc::new(hex_accounts::Accounts::open(&root));
         Ok(AppState {
             store,
+            images,
             launch,
             components,
             art,
@@ -93,8 +151,16 @@ impl AppState {
             prepare: Mutex::new(PrepareState::idle()),
             prepare_running: AtomicBool::new(false),
             prepare_emit: Mutex::new(Instant::now()),
-            accounts: Arc::new(hex_accounts::Accounts::open(&root)),
+            accounts: accounts.clone(),
             signin: Mutex::new(None),
+            shop: Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone()))),
+            notes: Arc::new(crate::notify::Notes::open(&root)),
+            display_prefs: crate::display::Prefs::open(&root),
+            launch_opts: crate::launchopts::Prefs::open(&root),
+            extras: crate::extras::Cfg::open(&root, accounts.clone()),
+            friends: crate::friends::Friends::open(&root),
+            addons: Arc::new(hex_addons::AddonHost::open(&base.join("addons"))),
+            mcp: Arc::new(crate::mcp::Mcp::open(&base)),
         })
     }
 }
@@ -102,11 +168,24 @@ impl AppState {
 /// Background pass: high-resolution Steam art (local librarycache first, then the Steam image CDN).
 /// Once per start, never blocks the UI; emits `library-changed` while art arrives. `HEX_NO_ART=1` disables it.
 pub fn start_art_pass(app: &AppHandle) {
-    if std::env::var("HEX_NO_ART").as_deref() == Ok("1") {
-        return;
-    }
     use tauri::Manager;
     let state = app.state::<AppState>();
+    // the override list is applied to the art already on disk first (local, no network): existing caches stop showing the update art
+    {
+        let (store, handle) = (state.store.clone(), app.clone());
+        std::thread::spawn(move || {
+            if hex_store::steamart::apply_local_overrides(&store) {
+                let _ = crate::commands::emit_library_changed(&handle);
+            }
+        });
+    }
+    if std::env::var("HEX_NO_ART").as_deref() == Ok("1") {
+        // no downloads, but squares composed from the art already on disk are local and free
+        if state.store.lock().map(|st| st.settings().setup_done).unwrap_or(false) {
+            start_square_pass(app, false);
+        }
+        return;
+    }
     {
         let s = state.store.lock().map(|st| st.settings()).unwrap_or_default();
         if !s.download_art || !s.setup_done {
@@ -116,6 +195,7 @@ pub fn start_art_pass(app: &AppHandle) {
     if state.prepare_running.load(std::sync::atomic::Ordering::SeqCst) || ART_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
+    let guard = PassGuard::new();
     let root = hex_store::steamart::steam_root_from(&state.sources);
     let handle = app.clone();
     let pass = hex_store::steamart::spawn_pass(state.store.clone(), root, move || {
@@ -123,9 +203,34 @@ pub fn start_art_pass(app: &AppHandle) {
     });
     // then the enhancer (Lanczos, or the AI upscaler when installed and enabled), installed games first
     let art = state.art.clone();
+    let sq_app = app.clone();
     std::thread::spawn(move || {
         let _ = pass.join();
+        start_square_pass(&sq_app, true);
         art.kick();
+        drop(guard);
+        rerun_if_asked(&sq_app);
+    });
+}
+
+/// Square home-tile art (Xbox box art, else composed from hero + logo), once per start, in the background.
+/// Emits `library-changed` while squares arrive. `network` false: only the local composition.
+pub fn start_square_pass(app: &AppHandle, network: bool) {
+    use tauri::Manager;
+    if SQUARE_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let handle = app.clone();
+    let guard = PassGuard::new();
+    let pass = hex_store::squareart::spawn_pass(state.store.clone(), network, move || {
+        let _ = crate::commands::emit_library_changed(&handle);
+    });
+    let again = app.clone();
+    std::thread::spawn(move || {
+        let _ = pass.join();
+        drop(guard);
+        rerun_if_asked(&again);
     });
 }
 

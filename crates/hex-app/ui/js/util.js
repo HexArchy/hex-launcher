@@ -4,11 +4,11 @@ export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // Brand names are not translated. Only "custom" has a translated name.
 const BRAND = {
-  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net',
+  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', xbox: 'Xbox',
 };
 const BRAND_SHORT = { epic: 'Epic' };
 const APP = {
-  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net',
+  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', hydra: 'Hydra',
 };
 export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s);
 export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s);
@@ -65,3 +65,29 @@ export function plainError(e) {
   if (/space|disk|permission|denied|access is denied|read-only|os error (3|5|112)\b/.test(s)) return t('err.disk');
   return t('err.other');
 }
+
+/** "Last played" of a game: time played without any recorded launch (imported / played elsewhere) is "unknown", not "never". */
+export const fmtLast = (g) => (!g.lastPlayed && g.playtimeSecs >= 60 ? t('fmt.unknown') : fmtLastPlayed(g.lastPlayed));
+
+/** Size line for a game page / card: the real size, else the store's figure marked as approximate, else null. */
+export const fmtSizeOrApprox = (g, approxBytes) => fmtSize(g.sizeBytes) || (approxBytes ? t('size.approx', { s: fmtSize(approxBytes) }) : null);
+
+/** A duration for the statistics: "0 мин" for nothing, "12 мин", "3 ч 20 мин", "142 ч". */
+export function fmtDur(secs) {
+  const s = Math.max(0, secs || 0);
+  if (s < 60) return t('fmt.min', { n: s === 0 ? 0 : '<1' });
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h === 0) return t('fmt.min', { n: m });
+  if (h < 10 && m) return t('fmt.hm', { h, m });
+  return t('fmt.h', { h: h.toLocaleString(locale()) });
+}
+
+/** The one launcher order for every list (launcher bar, Settings > Launchers, Accounts, the wizard). */
+export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra'];
+/** Launchers that are only mentioned when they are on this PC (never in a "not found" list). */
+export const OPTIONAL_LAUNCHERS = ['hydra'];
+const orderOf = (s) => { const i = LAUNCHER_ORDER.indexOf(s); return i < 0 ? LAUNCHER_ORDER.length : i; };
+/** Sorts a list by launcher order (unknown sources last, then as they came). `src` picks the source id of an item. */
+export const byLauncherOrder = (list, src = (x) => x.source) => [...list].sort((a, b) => orderOf(src(a)) - orderOf(src(b)));
+/** "211 games" / "No games": the one string for a launcher's game count (Settings and the wizard). */
+export const gamesCountText = (n) => (n > 0 ? t('set.l.games', { n, w: plural('u.game', n) }) : t('set.l.noGames'));

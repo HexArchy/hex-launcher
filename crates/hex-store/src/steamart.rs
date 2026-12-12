@@ -44,7 +44,9 @@ pub trait Fetcher: Send + Sync {
 pub fn url_allowed(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    !host.contains(['@', ':']) && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
+    !host.is_empty()
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
 }
 
 enum Hop {
@@ -120,7 +122,7 @@ impl HttpFetcher {
                 Some(l) => Ok(Hop::Redirect(resolve_location(url, l))),
                 None => Err(FetchError::Net(format!("http {code} without location"))),
             },
-            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403 | 404 | 410) => Err(FetchError::NotFound),
+            Err(ureq::Error::Status(400 | 403 | 404 | 410, _)) => Err(FetchError::NotFound),
             Err(ureq::Error::Status(code, _)) => Err(FetchError::Net(format!("http {code}"))),
             Err(e) => Err(FetchError::Net(e.to_string())),
         }
@@ -190,8 +192,12 @@ const KINDS: [Kind; 3] = [
     },
 ];
 
+/// Key prefix of the explicit game -> app links inside the map [`steam_titles`] returns (never a normalised title: those have no control characters).
+const LINK_PREFIX: char = '\u{1}';
+
 /// Normalised title -> Steam app id for every Steam copy in the store. A copy of the same title from another launcher
-/// (Epic, EA, ...) borrows that Steam app's art.
+/// (Epic, EA, ...) borrows that Steam app's art. Games linked to an app by hand or by title lookup (custom and Hydra games)
+/// are added as `\u{1}<game id>` entries, see [`appid_for`].
 pub fn steam_titles(st: &crate::Store) -> BTreeMap<String, u32> {
     let mut m = BTreeMap::new();
     for id in st.copy_ids() {
@@ -202,14 +208,24 @@ pub fn steam_titles(st: &crate::Store) -> BTreeMap<String, u32> {
             }
         }
     }
+    for (id, a) in st.art_links() {
+        m.insert(format!("{LINK_PREFIX}{id}"), *a);
+    }
     m
 }
 
 /// Which Steam app supplies the art for a library entry (`None`: leave its art alone). Steam copies use their own app id,
-/// copies from other launchers the Steam app with the same normalised title when the library has one.
+/// linked games (by hand or by title) their link, Hydra's Steam-shop games the app id inside their id, copies from other launchers the Steam app
+/// with the same normalised title when the library has one.
 pub fn appid_for(id: &str, title: &str, steam: &BTreeMap<String, u32>) -> Option<u32> {
     if let Some(n) = id.strip_prefix("steam:") {
         return n.parse::<u32>().ok().filter(|n| *n > 0);
+    }
+    if let Some(a) = steam.get(&format!("{LINK_PREFIX}{id}")) {
+        return Some(*a);
+    }
+    if let Some(n) = id.strip_prefix("hydra:").and_then(hex_sources::hydra::steam_appid) {
+        return Some(n);
     }
     steam.get(&hex_sources::normalize_title(title)).copied()
 }
@@ -245,6 +261,30 @@ fn local_files(steam_root: Option<&Path>, appid: u32) -> BTreeMap<String, PathBu
         }
     }
     out
+}
+
+/// Store page background (`page_bg_raw`, base game scene) for a base-cover game; fetched once into `art-base-bg.jpg`.
+/// The second value is true when the CDN definitely has no usable one (remembered by the caller, retried after `RETRY_AFTER_SECS`).
+fn base_background(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool) -> (Option<PathBuf>, bool) {
+    let dest = dir.join("art-base-bg.jpg");
+    if dest.is_file() {
+        return (Some(dest), false);
+    }
+    if was_failed {
+        return (None, false);
+    }
+    let bytes = match fetch_any_host(cx.fetcher, appid, "page_bg_raw.jpg") {
+        Ok(b) => b,
+        Err(FetchError::NotFound) => return (None, true),
+        Err(_) => return (None, false),
+    };
+    std::thread::sleep(cx.delay);
+    let Some((w, ext)) = sniff(&bytes) else { return (None, true) };
+    if w < 800 || ext != "jpg" {
+        return (None, true);
+    }
+    let ok = std::fs::create_dir_all(dir).is_ok() && write_atomic(&dest, &bytes).is_ok();
+    (ok.then_some(dest), false)
 }
 
 fn fetch_any_host(f: &dyn Fetcher, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
@@ -295,9 +335,9 @@ enum Got {
 fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep: &mut Report) -> Got {
     let existing = find_dest(dir, k.stem);
     let ex_w = existing.as_deref().and_then(width_of).unwrap_or(0);
-    if existing.is_some() && ex_w >= k.want_w {
+    if let Some(have) = existing.clone().filter(|_| ex_w >= k.want_w) {
         rep.cached += 1;
-        return Got::Have(existing.unwrap(), false);
+        return Got::Have(have, false);
     }
     // 1. local librarycache
     let files = local_files(cx.steam_root, appid);
@@ -305,7 +345,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
     for n in k.local {
         if let Some(p) = files.get(*n) {
             if let Some(w) = width_of(p) {
-                if best_local.as_ref().map_or(true, |(bw, _)| w > *bw) {
+                if best_local.as_ref().is_none_or(|(bw, _)| w > *bw) {
                     best_local = Some((w, p.clone()));
                 }
             }
@@ -316,7 +356,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
         if *w <= ex_w && existing.is_some() {
             return existing;
         }
-        let _ = ["jpg", "png"].iter().for_each(|e| {
+        ["jpg", "png"].iter().for_each(|e| {
             let old = dir.join(format!("{}.{e}", k.stem));
             if old.is_file() {
                 let _ = std::fs::remove_file(old);
@@ -458,16 +498,76 @@ fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Re
     saved == 0 && cx.offline.load(Ordering::Relaxed) == 0
 }
 
+/// Applies the override list to what is already on disk, with no network: a base-cover game (see `overrides`) gets a cover composed
+/// from the store page background, else the library hero, plus the logo without its update subtitle, instead of the cached Steam
+/// portrait (which follows the latest update art). The stale portrait file is removed. Returns whether any game changed.
+/// Cheap when nothing is listed or everything is already composed; the network pass later replaces a hero-based cover.
+pub fn apply_local_overrides(store: &SharedStore) -> bool {
+    struct Job {
+        id: String,
+        dir: PathBuf,
+        scene: Option<PathBuf>,
+        logo: Option<PathBuf>,
+        keep: f32,
+        from_bg: bool,
+    }
+    // gather under the lock, compose (JPEG decode/encode) outside it so the library is not blocked meanwhile
+    let jobs: Vec<Job> = {
+        let Ok(st) = store.lock() else { return false };
+        let covers = st.paths().covers();
+        let titles = steam_titles(&st);
+        let mut jobs = Vec::new();
+        for id in st.copy_ids() {
+            let title = st.title_of(&id).unwrap_or_default();
+            let Some(appid) = appid_for(&id, &title, &titles) else { continue };
+            if !crate::overrides::base_cover(appid, &title) {
+                continue;
+            }
+            let dir = art_dir(&covers, appid);
+            let bg = dir.join("art-base-bg.jpg");
+            let from_bg = bg.is_file();
+            let prev = st.art(&id).cloned().unwrap_or_default();
+            let hero = find_dest(&dir, "art-hero").or_else(|| prev.hero.clone());
+            let logo = find_dest(&dir, "art-logo").or_else(|| prev.logo.clone());
+            let keep = crate::overrides::logo_keep(appid, &title);
+            let scene = if from_bg { Some(bg) } else { hero };
+            jobs.push(Job { id, dir, scene, logo, keep, from_bg });
+        }
+        jobs
+    };
+    let done: Vec<(Job, PathBuf)> = jobs
+        .into_iter()
+        .filter_map(|j| {
+            let c = crate::squareart::compose_base_cover(&j.dir, j.scene.as_deref(), j.logo.as_deref(), j.keep, j.from_bg)?;
+            Some((j, c))
+        })
+        .collect();
+    let Ok(mut st) = store.lock() else { return false };
+    let mut changed = false;
+    for (j, c) in done {
+        let prev = st.art(&j.id).cloned().unwrap_or_default();
+        if prev.cover.as_deref() == Some(c.as_path()) {
+            continue;
+        }
+        // the Steam portrait we cached earlier is the update art this override exists to avoid
+        if let Some(old) = prev.cover.as_ref().filter(|p| p.starts_with(&j.dir) && **p != c) {
+            let _ = std::fs::remove_file(old);
+        }
+        let mut a = prev;
+        a.cover = Some(c);
+        st.set_art(&j.id, a);
+        changed = true;
+    }
+    if changed {
+        let _ = st.save();
+    }
+    changed
+}
+
 /// Progress callback of [`run_pass_progress`]: `(apps done, apps total, title just finished, network looks offline)`.
 pub type StepFn<'a> = &'a (dyn Fn(u32, u32, Option<String>, bool) + Sync);
 
-pub fn run_pass(
-    store: &SharedStore,
-    steam_root: Option<PathBuf>,
-    fetcher: Arc<dyn Fetcher>,
-    opts: &Options,
-    on_change: &(dyn Fn() + Sync),
-) -> Report {
+pub fn run_pass(store: &SharedStore, steam_root: Option<PathBuf>, fetcher: Arc<dyn Fetcher>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
     run_pass_progress(store, steam_root, fetcher, opts, on_change, &|_, _, _, _| {})
 }
 
@@ -495,8 +595,8 @@ pub fn run_pass_progress(
         let now = crate::store::now_unix();
         let failed = plan
             .keys()
-            .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)).chain(std::iter::once(format!("{a}:details"))))
-            .filter(|key| st.art_failed_at(key).is_some_and(|t| now - t < RETRY_AFTER_SECS))
+            .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)).chain([format!("{a}:details"), format!("{a}:bgbase")]))
+            .filter(|key| st.art_failed_at(key).is_some_and(|t| hex_core::age_secs(now, t) < RETRY_AFTER_SECS))
             .collect();
         (st.paths().covers(), plan, failed)
     };
@@ -542,6 +642,20 @@ pub fn run_pass_progress(
                         stop.store(true, Ordering::Relaxed);
                     }
                 }
+                let title_for_override = title_of_first.as_deref().unwrap_or("");
+                if crate::overrides::base_cover(*appid, title_for_override) {
+                    let keep = crate::overrides::logo_keep(*appid, title_for_override);
+                    let (bg, bg_miss) = base_background(&cx, *appid, &dir, failed.contains(&format!("{appid}:bgbase")));
+                    if bg_miss {
+                        misses.push(format!("{appid}:bgbase"));
+                    }
+                    // no store page background: the hero is the scene, never the Steam portrait (it is the update art)
+                    let from_bg = bg.is_some();
+                    let scene = bg.or_else(|| art.hero.clone());
+                    if let Some(c) = scene.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep, from_bg)) {
+                        art.cover = Some(c);
+                    }
+                }
                 if fetch_extras(&cx, *appid, &dir, failed.contains(&format!("{appid}:details")), &mut rep) {
                     misses.push(format!("{appid}:details"));
                 }
@@ -549,6 +663,7 @@ pub fn run_pass_progress(
                 if let Ok(mut st) = store.lock() {
                     for id in ids {
                         let mut a = art.clone();
+                        a.square = st.art(id).and_then(|x| x.square.clone());
                         let extra = st.base_hero(id);
                         crate::heroes::apply(&mut a, &dir, extra.as_deref());
                         st.set_art(id, a);
@@ -566,7 +681,7 @@ pub fn run_pass_progress(
                 }
                 let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
                 on_step(finished as u32, apps.len() as u32, title_of_first.clone(), offline.load(Ordering::Relaxed) >= 3);
-                if finished % 20 == 0 {
+                if finished.is_multiple_of(20) {
                     if let Ok(st) = store.lock() {
                         let _ = st.save();
                     }
@@ -594,18 +709,16 @@ pub fn spawn_pass_progress(
 ) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let Ok(f) = HttpFetcher::new() else { return Report { aborted_offline: true, ..Report::default() } };
+        let _ = crate::artlink::auto_link_pass(&store, &f, Duration::from_millis(250));
         run_pass_progress(&store, steam_root, Arc::new(f), &Options::default(), &on_change, &on_step)
     })
 }
 
 /// Same as [`run_pass`] on a background thread (the app's call).
-pub fn spawn_pass(
-    store: SharedStore,
-    steam_root: Option<PathBuf>,
-    on_change: impl Fn() + Send + Sync + 'static,
-) -> std::thread::JoinHandle<Report> {
+pub fn spawn_pass(store: SharedStore, steam_root: Option<PathBuf>, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let Ok(f) = HttpFetcher::new() else { return Report::default() };
+        let _ = crate::artlink::auto_link_pass(&store, &f, Duration::from_millis(250));
         run_pass(&store, steam_root, Arc::new(f), &Options::default(), &on_change)
     })
 }
@@ -636,6 +749,14 @@ mod tests {
         image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([9, 9, 9])))
             .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
             .unwrap();
+        out
+    }
+
+    /// A logo-like PNG: stripes with transparent gaps.
+    fn logo_png(w: u32, h: u32) -> Vec<u8> {
+        let im = image::RgbaImage::from_fn(w, h, |x, _| if x % 2 == 0 { image::Rgba([255, 255, 255, 255]) } else { image::Rgba([0, 0, 0, 0]) });
+        let mut out = Vec::new();
+        image::DynamicImage::ImageRgba8(im).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
         out
     }
 
@@ -670,9 +791,7 @@ mod tests {
         // app 10: local hero already 4K -> no download; local logo small -> CDN logo_2x wins
         std::fs::write(lc.join("library_hero.jpg"), {
             let mut o = Vec::new();
-            image::DynamicImage::ImageRgb8(image::RgbImage::new(3840, 1240))
-                .write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Jpeg)
-                .unwrap();
+            image::DynamicImage::ImageRgb8(image::RgbImage::new(3840, 1240)).write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Jpeg).unwrap();
             o
         })
         .unwrap();
@@ -724,6 +843,31 @@ mod tests {
     }
 
     #[test]
+    fn override_list_replaces_a_cached_update_cover_without_network() {
+        let d = tmp("local-override");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported(vec![ScannedGame::new(Source::Steam, "892970", "Valheim", false)]);
+        let covers = st.paths().covers();
+        let dir = art_dir(&covers, 892970);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (n, w, h) in [("art-hero.jpg", 1920, 620), ("art-cover.jpg", 600, 900)] {
+            let mut b = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([40, 60, 90])))
+                .write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Jpeg)
+                .unwrap();
+            std::fs::write(dir.join(n), b).unwrap();
+        }
+        std::fs::write(dir.join("art-logo.png"), logo_png(640, 300)).unwrap();
+        st.set_art("steam:892970", ArtSet { cover: Some(dir.join("art-cover.jpg")), ..Default::default() });
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        assert!(apply_local_overrides(&store));
+        let c = store.lock().unwrap().art("steam:892970").unwrap().cover.clone().unwrap();
+        assert!(c.ends_with(crate::squareart::BASE_COVER_HERO) && image::image_dimensions(&c).unwrap() == (800, 1200));
+        assert!(!dir.join("art-cover.jpg").exists(), "the stale update portrait is gone");
+        assert!(!apply_local_overrides(&store), "second run changes nothing");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
     fn weak_hero_gets_background_and_screenshots_from_appdetails() {
         struct Details(BTreeMap<String, Vec<u8>>, Mutex<Vec<String>>);
         impl Fetcher for Details {
@@ -748,6 +892,10 @@ mod tests {
         assert!(!url_allowed("https://evil.example/steamstatic.com/x.jpg"));
         assert!(!url_allowed("https://steamstatic.com.evil.example/x.jpg"));
         assert!(!url_allowed("https://store.steampowered.com@evil.example/x"));
+        assert!(!url_allowed("https://evil.example\\.steamstatic.com/x"));
+        assert!(!url_allowed("https://evil.example%2f.steamstatic.com/x"));
+        assert!(!url_allowed("https://store.steampowered.com:444/x"));
+        assert!(!url_allowed("https://ev il.steamstatic.com/x"));
         let mut m = BTreeMap::new();
         m.insert(
             "https://store.steampowered.com/api/appdetails?appids=7".to_string(),

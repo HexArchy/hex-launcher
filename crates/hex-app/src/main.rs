@@ -2,33 +2,95 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod accounts;
+mod addons;
+mod background;
 mod commands;
+mod customgames;
+mod details;
+mod devenv;
 mod diag;
+mod display;
+mod extras;
+mod friends;
+mod haptics;
+mod hardware;
+mod images;
+mod launchopts;
+mod mcp;
+mod notify;
+mod platform;
+mod prepare;
+mod profiles;
+mod setup;
+mod shop;
+mod state;
+mod stats;
+mod steamswitch;
+mod sysmod;
+mod trophies;
 mod updater;
+mod vibepollo;
 mod webview_block;
 mod webview_rt;
-mod images;
-mod prepare;
-mod setup;
-mod state;
 mod winstate;
 
 use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
 
+/// Navigations the main window may make: its own pages (`tauri://localhost`, `http(s)://tauri.localhost`), the app's two protocols, a blank page.
+fn nav_allowed(url: &tauri::Url) -> bool {
+    let host = url.host_str().unwrap_or("");
+    match url.scheme() {
+        "tauri" | "heximg" | "hexaddon" | "about" | "data" | "blob" => true,
+        "http" | "https" => matches!(host, "tauri.localhost" | "heximg.localhost" | "hexaddon.localhost"),
+        _ => false,
+    }
+}
+
 fn main() {
-    diag::init();
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("--mcp") {
+        // the stdio end of the MCP pipe for AI assistants: no window, no single-instance hand-over, nothing written
+        std::process::exit(mcp::run_companion());
+    }
+    if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
+        // the elevated step of "Add to Vibepollo": no window, only the file work
+        std::process::exit(vibepollo::run_helper(args.get(2).map(|s| s.as_str()).unwrap_or("")));
+    }
+    let context = tauri::generate_context!();
+    devenv::init(&context.config().identifier);
+    if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) && !vibepollo::instance_running(&context.config().identifier) {
+        return; // nothing to close: never start the app just to quit it
+    }
+    if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
+        vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    // diag::init() runs in `setup`: a second start is stopped by the single-instance plugin before that and must not rotate the log
     let result = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) {
+                sysmod::quit(app);
+                return;
+            }
+            if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
+                vibepollo::enter_big_screen(app, true);
+                return;
+            }
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
+                sysmod::set_webview_visible(&w, true);
                 let _ = w.show();
                 let _ = w.set_focus();
+            } else {
+                // no main window (it was closed while the process lived on): end it, the next start is a clean one
+                sysmod::quit(app);
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .register_uri_scheme_protocol("heximg", images::handle)
+        .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
+        .register_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
+            diag::init();
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {
                 Ok(s) => s,
@@ -41,10 +103,11 @@ fn main() {
             setup::heal_autostart();
             app.manage(state);
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the data root.
-            let root = app.state::<AppState>().store.lock().map(|s| s.paths().root.clone()).unwrap_or_default();
+            // WebView2 profile, logs and window position are shared by all profiles: they live in the base data root
+            let root = hex_store::Paths::default_root();
             let mut cfg = app.config().app.windows.first().cloned().ok_or("no window in tauri.conf.json")?;
             // Design-time aid: HEX_ROUTE=home/steam/3 opens the UI on that route (same hash syntax as the mock).
-            if let Ok(route) = std::env::var("HEX_ROUTE") {
+            if let Some(route) = crate::devenv::var("HEX_ROUTE") {
                 cfg.url = tauri::WebviewUrl::App(format!("index.html#{route}").into());
             }
             diag::step("creating window (WebView2)");
@@ -56,7 +119,11 @@ fn main() {
             }
             // No system WebView2 at all: install it now (Microsoft's bootstrapper, signed, with a progress window).
             let mut repaired = false;
-            if tauri::webview_version().is_err() && webview_rt::system_version().is_none() && !webview_rt::preferred() && std::env::var_os("HEX_WEBVIEW_FORCE_FAIL").is_none() {
+            if tauri::webview_version().is_err()
+                && webview_rt::system_version().is_none()
+                && !webview_rt::preferred()
+                && !crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL")
+            {
                 diag::step("WebView2 missing: installing");
                 diag::set_busy(true);
                 let r = webview_rt::repair_with_progress();
@@ -65,7 +132,7 @@ fn main() {
                 repaired = true;
             }
             diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
-            let dev = std::env::var_os("HEX_ROUTE").is_some() || std::env::var_os("HEX_WINDOW").is_some();
+            let dev = crate::devenv::is_set("HEX_ROUTE") || crate::devenv::is_set("HEX_WINDOW");
             let profile = root.join(if dev { "webview-dev" } else { "webview" });
             // The system runtime already failed on this PC once: go straight to the downloaded one.
             let mut using_fixed = false;
@@ -91,7 +158,7 @@ fn main() {
                     if i == 1 {
                         std::thread::sleep(std::time::Duration::from_millis(1500));
                     }
-                    if std::env::var_os("HEX_WEBVIEW_FORCE_FAIL").is_some() && std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_none() {
+                    if crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL") && std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_none() {
                         last_err = "forced failure (test)".into();
                         diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
                         continue;
@@ -104,8 +171,10 @@ fn main() {
                         let _ = std::fs::create_dir_all(d);
                         b = b.data_directory(d.clone());
                     }
+                    // the main window never leaves the app's own pages (audit M3): a stray link or redirect opens nothing here
+                    b = b.on_navigation(nav_allowed);
                     if *no_sandbox {
-                        b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --no-sandbox");
+                        b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox");
                     }
                     match b.build() {
                         Ok(w) => {
@@ -125,7 +194,9 @@ fn main() {
             let mut ways: Vec<Way> = Vec::new();
             if let Ok(m) = std::fs::read_to_string(&mode_file) {
                 let (d, ns) = m.trim().split_once('|').unwrap_or((m.trim(), "0"));
-                ways.push(((!d.is_empty()).then(|| std::path::PathBuf::from(d)), ns == "1"));
+                // a remembered "no sandbox" (older builds wrote it) is ignored: the sandbox is tried first on every start (audit M2)
+                let _ = ns;
+                ways.push(((!d.is_empty()).then(|| std::path::PathBuf::from(d)), false));
             }
             ways.push((Some(profile.clone()), false));
             ways.push((Some(profile.clone()), false));
@@ -192,32 +263,135 @@ fn main() {
                 setup::webview_error(&last_err);
                 std::process::exit(1);
             };
-            if !dev { let _ = std::fs::write(&mode_file, format!("{}|{}", way.0.as_ref().map(|p| p.display().to_string()).unwrap_or_default(), if way.1 { 1 } else { 0 })); }
-            let fixed = std::env::var("HEX_WINDOW").ok().and_then(|v| {
+            if way.1 {
+                // never remembered: the next start tries the sandboxed way again; Settings shows a notice while this run is unsandboxed
+                webview_rt::SANDBOX_OFF.store(true, std::sync::atomic::Ordering::SeqCst);
+                diag::step("WARNING: running without the WebView2 sandbox (this run only)");
+            } else if !dev {
+                let _ = std::fs::write(&mode_file, format!("{}|0", way.0.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
+            }
+            let fixed = crate::devenv::var("HEX_WINDOW").and_then(|v| {
                 let (w, h) = v.split_once('x')?;
                 Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))
             });
+            let boot_settings = app.state::<AppState>().store.lock().map(|s| s.settings()).unwrap_or_default();
+            let offscreen = fixed.is_some() && crate::devenv::is_set("HEX_OFFSCREEN");
             if let Some((w, h)) = fixed {
                 // capture mode: fixed logical size, nothing is remembered
                 let _ = win.set_size(tauri::LogicalSize::new(w, h));
-                let _ = win.center();
+                if offscreen {
+                    // HEX_OFFSCREEN: far off every monitor, no taskbar button, never activated (tests run while someone plays)
+                    let _ = win.set_skip_taskbar(true);
+                    let _ = win.set_position(tauri::PhysicalPosition::new(-32000, -32000));
+                } else {
+                    let _ = win.center();
+                }
             } else {
                 winstate::restore_and_track(&win);
-                let fs = app.state::<AppState>().store.lock().map(|s| s.settings().start_fullscreen).unwrap_or(false);
-                if fs {
+                if boot_settings.start_fullscreen || boot_settings.big_screen || vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) {
                     let _ = win.set_fullscreen(true);
                 }
             }
-            let _ = win.show();
+            // a display change left behind by a crash is given back before anything else
+            sysmod::restore_display();
+            background::start(app.handle());
+            let mut start_hidden = false;
+            // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
+            if !dev || crate::devenv::is_set("HEX_TRAY") {
+                sysmod::sync_tray(app.handle(), boot_settings.tray);
+                start_hidden = boot_settings.start_minimized && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst);
+            }
+            {
+                // with the tray on, the close button hides the window; the tray menu (or Quit in settings) really exits
+                let w2 = win.clone();
+                let app_dd = app.handle().clone();
+                win.on_window_event(move |ev| match ev {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
+                            api.prevent_close();
+                            let _ = w2.hide();
+                            sysmod::set_webview_visible(&w2, false);
+                        } else {
+                            // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
+                            // without the main window nothing could reach the process any more
+                            let a = app_dd.clone();
+                            std::thread::spawn(move || sysmod::quit(&a));
+                        }
+                    }
+                    // files dropped on the window (an .exe, a shortcut, an Internet shortcut) are added as custom games
+                    tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app_dd, paths),
+                    _ => {}
+                });
+            }
+            if start_hidden && sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
+                // stays in the tray until the icon is used (and draws nothing meanwhile)
+                if let Some(w) = app.get_webview_window("main") {
+                    sysmod::set_webview_visible(&w, false);
+                }
+            } else if start_hidden {
+                let _ = win.minimize();
+                let _ = win.show();
+            } else if offscreen {
+                // shown without taking focus from the foreground app
+                #[cfg(windows)]
+                if let Ok(hwnd) = win.hwnd() {
+                    #[allow(unsafe_code, reason = "Win32 ShowWindow without activation")]
+                    // SAFETY: `hwnd` is the live main window handle from Tauri; ShowWindow has no other requirements.
+                    unsafe {
+                        windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd.0 as _, windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE)
+                    };
+                }
+                #[cfg(not(windows))]
+                let _ = win.show();
+            } else {
+                let _ = win.show();
+            }
             diag::window_shown();
             state::start_art_pass(app.handle());
             accounts::start_background_sync(app.handle());
+            shop::start_background(app.handle());
+            friends::start_background(app.handle());
+            vibepollo::start_pad_watch(app.handle());
+            haptics::configure(&boot_settings);
             updater::start(app.handle());
+            mcp::start_if_enabled(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            platform::platform_capabilities,
+            addons::addons_list,
+            addons::addons_install,
+            addons::addons_remove,
+            addons::addons_set_enabled,
+            addons::addons_set_permission,
+            addons::addons_grant_all,
+            addons::addons_entry,
+            addons::addons_call,
+            addons::addons_sanitize,
+            addons::addons_launch,
+            addons::addons_set_setting,
+            addons::addons_themes,
+            addons::addons_active_theme,
+            addons::addons_set_theme,
+            addons::addons_strike,
+            addons::addons_open_folder,
+            addons::addons_add_exe_root,
+            addons::addons_remove_exe_root,
+            addons::addons_providers,
+            addons::addons_set_override,
+            addons::addons_clear_override,
+            addons::addons_route,
+            addons::addons_provider_failed,
+            addons::addons_provider_ok,
+            addons::addons_provider_sanitize,
+            addons::addons_sanitize_rich,
+            addons::addons_tasks_due,
+            addons::addons_warnings,
+            addons::addons_wallpaper_apply,
+            addons::addons_check_updates,
+            addons::addons_update,
             commands::get_library,
             commands::refresh,
             commands::play,
@@ -226,6 +400,12 @@ fn main() {
             commands::open_folder,
             commands::set_favorite,
             commands::set_hidden,
+            commands::set_status,
+            commands::create_collection,
+            commands::delete_collection,
+            commands::set_in_collection,
+            details::library_genres,
+            details::warm_genres,
             commands::get_settings,
             commands::set_settings,
             commands::window_minimize,
@@ -250,13 +430,138 @@ fn main() {
             accounts::sync_account,
             accounts::open_store_download,
             accounts::install_game,
+            shop::shop_home,
+            shop::shop_free,
+            shop::shop_deals,
+            shop::shop_search,
+            shop::shop_page,
+            shop::shop_wishlist,
+            shop::shop_wishlist_add,
+            shop::shop_wishlist_remove,
+            shop::shop_wishlist_import_steam,
+            shop::shop_get_settings,
+            shop::shop_set_settings,
+            shop::shop_open_external,
+            shop::shop_badge,
+            shop::shop_mark_seen,
+            shop::shop_catalog,
+            shop::shop_catalog_meta,
+            shop::shop_front,
+            shop::shop_related,
+            shop::shop_ignore,
+            shop::shop_wishlist_target,
+            shop::shop_recent,
+            shop::shop_wishlist_import_profile,
+            shop::shop_catalog_extra,
+            shop::shop_sales,
+            shop::shop_refresh,
+            sysmod::cache_info,
+            sysmod::clear_cache,
+            sysmod::export_diagnostics,
+            sysmod::export_settings,
+            sysmod::import_settings,
+            sysmod::list_backups,
+            sysmod::open_backups_folder,
+            sysmod::list_wallpapers,
+            sysmod::open_wallpapers_folder,
+            sysmod::notes_list,
+            sysmod::notes_read,
+            sysmod::notes_clear,
+            sysmod::profiles_list,
+            sysmod::profile_create,
+            sysmod::profile_delete,
+            sysmod::profile_switch,
+            sysmod::display_info,
+            sysmod::display_set_pref,
+            sysmod::quit_app,
+            hardware::shop_hardware,
             commands::get_data_notices,
+            commands::quit_game,
+            commands::game_process_count,
+            details::get_game_details,
+            details::get_game_reviews,
+            details::get_store_size,
+            details::open_external,
+            launchopts::get_launch_options,
+            launchopts::set_launch_options,
+            launchopts::game_verify,
+            launchopts::game_uninstall,
+            stats::get_stats,
+            customgames::add_custom_game,
+            customgames::preview_custom_game,
+            customgames::pick_game_file,
+            customgames::update_custom_game,
+            customgames::remove_custom_game,
+            customgames::get_custom_info,
+            customgames::art_candidates,
+            customgames::set_art_link,
+            extras::get_pcgw,
+            extras::get_local_screenshots,
+            extras::get_hltb,
+            extras::get_achievements,
+            trophies::get_trophies,
+            trophies::trophies_overview,
+            steamswitch::steam_accounts,
+            steamswitch::steam_game_owner,
+            steamswitch::steam_switch,
+            steamswitch::steam_forget,
+            extras::get_friends,
+            extras::get_extras_settings,
+            extras::set_extras_settings,
+            friends::friends_get,
+            friends::friends_count,
+            friends::friends_get_config,
+            friends::friends_set_config,
+            friends::friends_link,
+            friends::friends_unlink,
+            friends::friends_open,
+            friends::friends_xbox_sign_in,
+            friends::friends_xbox_cancel,
+            friends::friends_xbox_sign_out,
+            haptics::haptic,
+            haptics::haptic_status,
+            vibepollo::vibepollo_status,
+            vibepollo::vibepollo_add,
+            vibepollo::vibepollo_remove,
+            vibepollo::get_launch_mode,
+            vibepollo::enter_big_screen_cmd,
             diag::ui_log,
+            mcp::mcp_get,
+            mcp::mcp_set_enabled,
+            mcp::mcp_revoke,
+            mcp::mcp_forget_clients,
+            mcp::mcp_audit,
+            mcp::mcp_audit_clear,
+            mcp::mcp_answer,
         ])
-        .run(tauri::generate_context!());
+        .build(context);
+    let result = result.map(|app| {
+        app.run(|app, event| {
+            // whatever way the app ends, the display goes back to what the user had
+            if let tauri::RunEvent::Exit = event {
+                sysmod::shutdown_cleanup(app);
+            }
+        });
+    });
     if let Err(e) = result {
         diag::step(&format!("tauri error: {e}"));
         setup::fatal_error(&e.to_string(), &hex_store::Paths::default_root());
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod nav_tests {
+    use super::nav_allowed;
+    #[test]
+    fn the_main_window_stays_on_its_own_pages() {
+        for u in
+            ["http://tauri.localhost/index.html#home", "https://tauri.localhost/", "tauri://localhost/index.html", "http://hexaddon.localhost/a/frame.html"]
+        {
+            assert!(nav_allowed(&u.parse().unwrap()), "{u}");
+        }
+        for u in ["https://evil.example/", "http://tauri.localhost.evil.example/", "file:///C:/x.html", "ms-msdt://id", "https://store.steampowered.com/"] {
+            assert!(!nav_allowed(&u.parse().unwrap()), "{u}");
+        }
     }
 }
