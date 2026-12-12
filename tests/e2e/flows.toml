@@ -127,7 +127,9 @@ route = "home/0"
 variants = ["&kbd", "&pad"]
 steps = [
   { wait = ".tile" },
-  { key = "ArrowDown" },
+  { key = "ContextMenu" },
+  { wait = "#menu .menu-item" },
+  { key = "Enter" },
   { wait = "#page.active", screen = "page" },
   { check = true },
   { key = "Escape" },

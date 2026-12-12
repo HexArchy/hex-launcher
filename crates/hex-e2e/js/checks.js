@@ -112,7 +112,7 @@
     for (const el of top.querySelectorAll(cfg.focus)) {
       if (!shown(el) || el.closest('[inert]')) continue;
       // while a top zone holds the focus the content ring is switched off on purpose (css/home.css)
-      if (inZone && el.matches('.tile.focus, .lcell.focus, .scard.focus')) continue;
+      if (inZone && el.matches('.tile.focus, .lcell.focus, .scard.focus, .sempty-btn.focus')) continue;
       cands.add(el);
     }
     // an element and its descendant are one focus (a focused tile and the button inside it)
