@@ -254,10 +254,11 @@ export async function onGameState(fn) {
  * Turn a Game image field into a usable <img src>. Real values are absolute file paths served by the
  * `heximg` protocol (Windows: http://heximg.localhost/<encoded path>); data:/http(s): pass through.
  */
-export function imgUrl(path) {
+export function imgUrl(path, width) {
   if (!path) return null;
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path;
-  return 'http://heximg.localhost/' + encodeURIComponent(path);
+  // `?w=` asks the backend for a copy no wider than needed (device pixels); it serves the original when that is not clearly bigger
+  return 'http://heximg.localhost/' + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) : '');
 }
 
 /** Subscribe to `component-progress` (payload: ComponentInfo). Returns Promise<unlisten>. */
@@ -319,6 +320,8 @@ export async function onSteamAccountsChanged(fn) {
 /** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
 export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+}
+
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
