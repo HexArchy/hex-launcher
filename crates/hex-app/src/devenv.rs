@@ -1,5 +1,5 @@
 //! Test and design switches read from environment variables (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`,
-//! `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`).
+//! `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`, `HEX_TRAY`).
 //!
 //! They change security-relevant behaviour (the updater, the add-on registry, what a launch does), so a release build ignores them
 //! (audit L10). They work in debug builds and in a *selftest* build: one whose Tauri identifier starts with `local.hex.selftest`

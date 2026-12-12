@@ -95,6 +95,87 @@ pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::R
     Ok((dest, Outcome::Resized))
 }
 
+
+// ---- display-size copies for the image protocol (`heximg://...?w=<px>`)
+
+/// Widths a thumbnail may have: requests are rounded up to one of these so the cache stays small and is shared between screens.
+pub const THUMB_STEPS: [u32; 8] = [256, 384, 512, 768, 1024, 1536, 1920, 2560];
+
+/// The step that covers `w` pixels (the largest one for anything bigger).
+pub fn thumb_step(w: u32) -> u32 {
+    THUMB_STEPS.iter().copied().find(|s| *s >= w).unwrap_or(THUMB_STEPS[THUMB_STEPS.len() - 1])
+}
+
+fn fnv(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+
+/// A copy of `src` that is `w` pixels wide (aspect kept) for display at that size, cached in `dir`; `None` when the original should be served:
+/// not a jpg / png, undecodable, or not clearly larger than `w` (within 40 %: the saving is not worth a second copy). Pictures with an alpha channel
+/// stay PNG, everything else becomes JPEG (q 88). A 5000 px hero in a 1920 px window is 45 MB decoded and as a texture; the 1920 px copy is 9 MB.
+pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> {
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
+        return Ok(None);
+    }
+    let w = thumb_step(w);
+    let meta = fs::metadata(src)?;
+    let stamp = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    let key = format!("{:016x}-{stamp:x}-{:x}-{w}", fnv(&src.to_string_lossy()), meta.len());
+    for e in ["jpg", "png"] {
+        let p = dir.join(format!("{key}.{e}"));
+        if p.exists() {
+            return Ok(Some(p));
+        }
+    }
+    let (sw, _) = match image::image_dimensions(src) {
+        Ok(d) => d,
+        Err(_) => return Ok(None),
+    };
+    if (sw as u64) * 10 <= (w as u64) * 14 {
+        return Ok(None);
+    }
+    let img = match ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.lim().decode()) {
+        Ok(Ok(i)) => i,
+        _ => return Ok(None),
+    };
+    fs::create_dir_all(dir)?;
+    let small = img.resize(w, u32::MAX, FilterType::CatmullRom);
+    drop(img);
+    let alpha = small.color().has_alpha();
+    let dest = dir.join(format!("{key}.{}", if alpha { "png" } else { "jpg" }));
+    let tmp = dir.join(format!("{key}.tmp"));
+    {
+        let f = io::BufWriter::new(fs::File::create(&tmp)?);
+        if alpha {
+            small.write_to(&mut { f }, image::ImageFormat::Png).map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+        } else {
+            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, 88);
+            enc.encode_image(&small.to_rgb8()).map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+        }
+    }
+    fs::rename(&tmp, &dest)?;
+    Ok(Some(dest))
+}
+
+/// Keeps the thumbnail folder under `max_bytes`: the least recently written files go first.
+pub fn prune_thumbs(dir: &Path, max_bytes: u64) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = rd.flatten().filter_map(|e| e.metadata().ok().map(|m| (m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len(), e.path()))).collect();
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    if total <= max_bytes {
+        return;
+    }
+    files.sort_by_key(|f| f.0);
+    for (_, len, p) in files {
+        if total <= max_bytes * 8 / 10 {
+            break;
+        }
+        if fs::remove_file(&p).is_ok() {
+            total -= len;
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +221,38 @@ mod tests {
         let bad = d.join("bad.jpg");
         fs::write(&bad, b"not a jpeg").unwrap();
         assert_eq!(cache_image(&bad, &out, "x", (10, 10)).unwrap().1, Outcome::Copied);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn thumbnails_are_display_sized_cached_and_keep_alpha() {
+        let d = tmp("thumb");
+        let big = d.join("hero.jpg");
+        image::RgbImage::from_pixel(5000, 2300, image::Rgb([10, 90, 200])).save(&big).unwrap();
+        let near = d.join("near.jpg");
+        image::RgbImage::from_pixel(600, 900, image::Rgb([1, 2, 3])).save(&near).unwrap();
+        let logo = d.join("logo.png");
+        image::RgbaImage::from_pixel(1600, 900, image::Rgba([255, 255, 255, 0])).save(&logo).unwrap();
+        let out = d.join("thumbs");
+
+        assert_eq!(thumb_step(1), 256);
+        assert_eq!(thumb_step(1000), 1024);
+        assert_eq!(thumb_step(99_999), 2560);
+
+        let p = thumbnail(&big, 1900, &out).unwrap().expect("a 1920 px copy");
+        assert_eq!(image::image_dimensions(&p).unwrap(), (1920, 883));
+        assert_eq!(thumbnail(&big, 1900, &out).unwrap().as_deref(), Some(p.as_path()), "second call hits the cache");
+        // 600 px for a 512 px slot: within 40 %, the original is served
+        assert!(thumbnail(&near, 500, &out).unwrap().is_none());
+        // a transparent logo stays PNG
+        let l = thumbnail(&logo, 512, &out).unwrap().unwrap();
+        assert_eq!(l.extension().unwrap(), "png");
+        assert_eq!(image::image_dimensions(&l).unwrap().0, 512);
+        // not an image / not a supported kind
+        fs::write(d.join("x.jpg"), b"nope").unwrap();
+        assert!(thumbnail(&d.join("x.jpg"), 256, &out).unwrap().is_none());
+        prune_thumbs(&out, 1);
+        assert!(fs::read_dir(&out).unwrap().count() <= 1);
         let _ = fs::remove_dir_all(&d);
     }
 }

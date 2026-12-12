@@ -118,3 +118,12 @@ html.reduce-motion .pskel { animation: none; }
 /* details screen: the ring and lift follow the one focused tile only (a tile sliding under a resting pointer must not get a second ring) */
 .pdet .pcard:hover:not(.is-focus)::after { opacity: 0; }
 .pdet .pcard:hover:not(.is-focus):not(:focus-visible) { transform: none; }
+.vstage .vframe { width: 100%; height: 100%; border: 0; border-radius: calc(20 * var(--u)); background: #000; }
+.vstage .vfail { color: rgba(255, 255, 255, .8); font-size: calc(34 * var(--u)); text-align: center; padding: calc(40 * var(--u)); }
+.vprog { width: min(calc(2000 * var(--u)), 92vw); display: flex; align-items: center; gap: calc(28 * var(--u)); }
+.vprog[hidden] { display: none; }
+.vtrack { flex: 1; height: calc(8 * var(--u)); border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .22); overflow: hidden; }
+.vfill { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
+.vtime { font-size: calc(30 * var(--u)); color: rgba(255, 255, 255, .8); font-variant-numeric: tabular-nums; min-width: calc(190 * var(--u)); text-align: right; }
+.vweb { height: calc(94 * var(--u)); padding: 0 calc(48 * var(--u)); border-radius: calc(47 * var(--u)); background: rgba(255, 255, 255, .18); color: #fff; font-size: calc(34 * var(--u)); }
+.vweb.is-focus, .vweb:hover { background: rgba(255, 255, 255, .3); }

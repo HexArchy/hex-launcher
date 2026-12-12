@@ -677,6 +677,7 @@ pub fn enter_big_screen(app: &AppHandle, launch: bool) {
     }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
+        crate::sysmod::set_webview_visible(&w, true);
         let _ = w.show();
         let _ = w.set_fullscreen(true);
         let _ = w.set_focus();

@@ -412,14 +412,14 @@ mod tests {
         assert!(!FRAME_JS.contains("__TAURI__") && !FRAME_JS.contains("invoke("));
     }
 
-    /// The launcher's own page may frame nothing but the addon protocol (no web pages, no `*`).
+    /// The launcher's own page may frame nothing but the addon protocol and the privacy-enhanced YouTube player (no other web pages, no `*`).
     #[test]
     fn launcher_csp_frames_only_hexaddon() {
         let conf = include_str!("../tauri.conf.json");
         let csp = conf.split("\"csp\"").nth(1).expect("csp in tauri.conf.json").split('"').nth(1).unwrap();
         let frame = csp.split(';').map(str::trim).find(|d| d.starts_with("frame-src")).expect("an explicit frame-src");
         let srcs: Vec<&str> = frame.split_whitespace().skip(1).collect();
-        assert!(!srcs.is_empty() && srcs.iter().all(|s| matches!(*s, "http://hexaddon.localhost" | "hexaddon:")), "{frame}");
+        assert!(!srcs.is_empty() && srcs.iter().all(|s| matches!(*s, "http://hexaddon.localhost" | "hexaddon:" | "https://www.youtube-nocookie.com")), "{frame}");
     }
 
     #[test]

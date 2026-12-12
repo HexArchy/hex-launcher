@@ -242,8 +242,24 @@ pub static TRAY_ON: AtomicBool = AtomicBool::new(false);
 
 const TRAY_ID: &str = "hex-tray";
 
+/// WebView2 does not notice that its host window was hidden (tray): the page keeps drawing at the monitor's refresh rate. Telling the
+/// controller makes the page `hidden`: frames and animation timers stop.
+/// Set by every path that hides / shows the window through `set_webview_visible` (read by the background-mode supervisor).
+pub static WEBVIEW_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
+    WEBVIEW_HIDDEN.store(!visible, Ordering::SeqCst);
+    #[cfg(windows)]
+    let _ = w.with_webview(move |wv| unsafe {
+        let _ = wv.controller().SetIsVisible(visible);
+    });
+    #[cfg(not(windows))]
+    let _ = w;
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        set_webview_visible(&w, true);
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
