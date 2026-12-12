@@ -49,7 +49,8 @@ pub struct HydraSource {
 
 impl HydraSource {
     pub fn new() -> Self {
-        let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
+        // Windows: %APPDATA%; Linux: ~/.config (XDG); macOS: ~/Library/Application Support (Hydra is an Electron app, same folder names)
+        let appdata = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) } else { crate::util::unix_config_dir() };
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
         let dbs = appdata.iter().flat_map(|a| USER_DATA_DIRS.iter().map(move |d| a.join(d).join(DB_NAME))).collect();
         let mut exes = Vec::new();
@@ -57,7 +58,7 @@ impl HydraSource {
             exes.push(l.join("Programs").join("Hydra").join("Hydra.exe"));
             exes.push(l.join("Programs").join("hydralauncher").join("Hydra.exe"));
         }
-        exes.push(crate::util::program_files().join("Hydra").join("Hydra.exe"));
+        exes.extend(crate::util::program_files().map(|p| p.join("Hydra").join("Hydra.exe")));
         HydraSource { dbs, exes, use_registry: true, ..Default::default() }
     }
 
@@ -180,11 +181,22 @@ fn text<'a>(o: &'a serde_json::Map<String, Value>, k: &str) -> Option<&'a str> {
 }
 
 /// A local picture of the game: `customOriginalXPath` / `originalXPath`, or a `customXUrl` of the form `local:<path>`.
+/// The path in a `local:` URL: `local:/C:/pics/a.png` is a Windows path (the slash before the drive goes), `local:/home/u/a.png` is
+/// already a Unix path.
+fn local_path(p: &str) -> PathBuf {
+    let t = p.trim_start_matches('/');
+    if t.as_bytes().get(1) == Some(&b':') {
+        PathBuf::from(t)
+    } else {
+        PathBuf::from(p)
+    }
+}
+
 fn local_picture(o: &serde_json::Map<String, Value>, what: &str) -> Option<PathBuf> {
     let keys = [format!("customOriginal{what}Path"), format!("original{what}Path")];
     let urls = [format!("custom{what}Url"), format!("custom{what}ImageUrl")];
     let paths = keys.iter().filter_map(|k| text(o, k).map(PathBuf::from));
-    let from_urls = urls.iter().filter_map(|k| text(o, k)).filter_map(|u| u.strip_prefix("local:")).map(|p| PathBuf::from(p.trim_start_matches('/')));
+    let from_urls = urls.iter().filter_map(|k| text(o, k)).filter_map(|u| u.strip_prefix("local:")).map(local_path);
     paths.chain(from_urls).find(|p| p.is_file())
 }
 
@@ -453,8 +465,9 @@ mod tests {
     fn entry_parsing_edge_cases() {
         let ok = |_: &Path| true;
         assert!(game_from_entry("k", b"not json", ok).is_none());
-        assert!(game_from_entry("k", br#"{"title":"","executablePath":"C:\\a\\b.exe"}"#, ok).is_none());
-        let g = game_from_entry("steam:9", br#"{"title":"T","executablePath":"C:\\a\\b.exe","lastTimePlayed":1700000000000}"#, ok).unwrap();
+        let exe = if cfg!(windows) { r"C:\\a\\b.exe" } else { "/a/b.exe" };
+        assert!(game_from_entry("k", format!(r#"{{"title":"","executablePath":"{exe}"}}"#).as_bytes(), ok).is_none());
+        let g = game_from_entry("steam:9", format!(r#"{{"title":"T","executablePath":"{exe}","lastTimePlayed":1700000000000}}"#).as_bytes(), ok).unwrap();
         assert_eq!((g.native_id.as_str(), g.last_played), ("steam:9", Some(1_700_000_000)));
         assert_eq!(parse_time(&serde_json::json!("1970-01-02T00:00:01Z")), Some(86_401));
         assert_eq!(parse_time(&serde_json::json!("nonsense")), None);

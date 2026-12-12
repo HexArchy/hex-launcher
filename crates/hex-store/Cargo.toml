@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 hex-core.workspace = true
 hex-sources.workspace = true
+hex-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

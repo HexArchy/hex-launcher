@@ -37,77 +37,14 @@ pub fn select_pids(matcher: &Matcher, procs: &[ProcInfo], me: u32) -> Vec<u32> {
     v
 }
 
-/// Ask the visible top-level windows of `pids` to close (WM_CLOSE). Returns how many windows were asked.
+/// Ask the processes to close: Windows posts WM_CLOSE to their visible top-level windows, Unix sends SIGTERM. Returns how many windows were asked.
 pub fn close_windows(pids: &[u32]) -> usize {
-    #[cfg(windows)]
-    {
-        win::close_windows(pids)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = pids;
-        0
-    }
+    hex_platform::Platform::shared().launcher().close_gracefully(pids).unwrap_or(0)
 }
 
 /// End the given processes. Returns how many were terminated.
 pub fn terminate(pids: &[u32]) -> usize {
-    #[cfg(windows)]
-    {
-        win::terminate(pids)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = pids;
-        0
-    }
-}
-
-#[cfg(windows)]
-mod win {
-    use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE};
-
-    struct Ctx<'a> {
-        pids: &'a [u32],
-        sent: usize,
-    }
-
-    unsafe extern "system" fn each(hwnd: HWND, lp: LPARAM) -> i32 {
-        let ctx = &mut *(lp as *mut Ctx);
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, &mut pid);
-        if ctx.pids.contains(&pid) && IsWindowVisible(hwnd) != 0 && PostMessageW(hwnd, WM_CLOSE, 0, 0) != 0 {
-            ctx.sent += 1;
-        }
-        1
-    }
-
-    pub fn close_windows(pids: &[u32]) -> usize {
-        let mut ctx = Ctx { pids, sent: 0 };
-        unsafe {
-            EnumWindows(Some(each), &mut ctx as *mut Ctx as LPARAM);
-        }
-        ctx.sent
-    }
-
-    pub fn terminate(pids: &[u32]) -> usize {
-        let mut n = 0;
-        for &pid in pids {
-            unsafe {
-                let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
-                if h.is_null() {
-                    continue;
-                }
-                if TerminateProcess(h, 1) != 0 {
-                    n += 1;
-                }
-                CloseHandle(h);
-            }
-        }
-        n
-    }
+    hex_platform::Platform::shared().launcher().terminate(pids).unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -115,14 +52,27 @@ mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
 
+    /// A Windows-style fixture path as this OS writes it (`C:\Games\Foo` stays on Windows, becomes `/Games/Foo` elsewhere).
+    fn p(s: &str) -> String {
+        if cfg!(windows) {
+            return s.to_string();
+        }
+        let s = s.replace('\\', "/");
+        match s.as_bytes() {
+            [d, b':', ..] if d.is_ascii_alphabetic() => s[2..].to_string(),
+            _ => s,
+        }
+    }
+
     fn proc(pid: u32, image: &str) -> ProcInfo {
-        ProcInfo { pid, name: image.rsplit('\\').next().unwrap().into(), image: Some(PathBuf::from(image)) }
+        let image = p(image);
+        ProcInfo { pid, name: image.rsplit(['/', '\\']).next().unwrap().into(), image: Some(PathBuf::from(image)) }
     }
     const DIR: &str = "C:\\Games\\Foo";
 
     #[test]
     fn only_processes_inside_the_install_folder() {
-        let m = Matcher::new(Some(Path::new(DIR)), None);
+        let m = Matcher::new(Some(Path::new(&p(DIR))), None);
         let procs = [
             proc(10, "C:\\Games\\Foo\\foo.exe"),
             proc(11, "C:\\Games\\Foo\\bin\\helper.exe"),
@@ -131,12 +81,13 @@ mod tests {
             proc(14, "c:\\games\\foo\\BIN\\Tool.EXE"),
             ProcInfo { pid: 15, name: "noimage.exe".into(), image: None },
         ];
-        assert_eq!(select_pids(&m, &procs, 999), vec![10, 11, 14]);
+        // Windows paths ignore case, Unix paths do not
+        assert_eq!(select_pids(&m, &procs, 999), if cfg!(windows) { vec![10, 11, 14] } else { vec![10, 11] });
     }
 
     #[test]
     fn never_self_launchers_or_anticheat() {
-        let m = Matcher::new(Some(Path::new(DIR)), Some("foo.exe"));
+        let m = Matcher::new(Some(Path::new(&p(DIR))), Some("foo.exe"));
         let procs = [
             proc(20, "C:\\Games\\Foo\\foo.exe"),
             proc(21, "C:\\Games\\Foo\\EasyAntiCheat_EOS.exe"),

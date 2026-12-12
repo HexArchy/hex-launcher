@@ -51,6 +51,7 @@ export const state = {
   artPickId: null,     // the game of the "Картинки игры" screen
   manageId: null,      // the game of the "Управление игрой" screen
   prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
+  platform: null,      // PlatformInfo from platform_capabilities: what this OS can do (features.*); null until loaded = show everything
   env: null,           // Environment from get_environment
   scanFailed: false,
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)

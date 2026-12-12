@@ -51,7 +51,8 @@ fn stem(p: &Path) -> String {
 
 /// Programs that run other programs (command lines, script hosts, installers): a "game" never points at one (audit L5).
 pub fn is_interpreter(path: &Path) -> bool {
-    let name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    // by string, so a Windows path read on another OS (a shortcut target) still gives its file name
+    let name = path.to_string_lossy().rsplit(['/', '\\']).next().unwrap_or("").to_ascii_lowercase();
     const BAD: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe", "bash.exe", "wsl.exe", "conhost.exe", "forfiles.exe", "certutil.exe", "bitsadmin.exe", "schtasks.exe", "reg.exe", "sc.exe", "net.exe", "curl.exe", "python.exe", "pythonw.exe", "node.exe", "java.exe"];
     BAD.contains(&name.as_str())
 }
@@ -311,15 +312,28 @@ pub fn guess_title(product: Option<&str>, description: Option<&str>, exe: &Path,
 
 #[cfg(test)]
 mod tests {
+    /// A Windows-style fixture path as this OS writes it: `D:\Games\Hades` stays on Windows and becomes `/Games/Hades` elsewhere.
+    fn p(s: &'static str) -> &'static str {
+        if cfg!(windows) {
+            return s;
+        }
+        let s = s.replace('\\', "/");
+        let s = match s.as_bytes() {
+            [d, b':', ..] if d.is_ascii_alphabetic() => s[2..].to_string(),
+            _ => s,
+        };
+        Box::leak(s.into_boxed_str())
+    }
+
     #[test]
     fn interpreters_and_network_paths_are_refused() {
-        for p in ["C:\\Windows\\System32\\cmd.exe", "d:\\x\\PowerShell.EXE", "C:\\a\\mshta.exe"] {
-            assert!(is_interpreter(Path::new(p)), "{p}");
+        for path in ["C:\\Windows\\System32\\cmd.exe", "d:\\x\\PowerShell.EXE", "C:\\a\\mshta.exe"] {
+            assert!(is_interpreter(Path::new(path)), "{path}");
         }
-        assert!(!is_interpreter(Path::new("D:\\Games\\Hades2.exe")));
+        assert!(!is_interpreter(Path::new(p("D:\\Games\\Hades2.exe"))));
         assert!(resolve_file(Path::new("\\\\srv\\share\\g.exe"), |_| true).is_err());
-        assert!(resolve_file(Path::new("C:\\Windows\\System32\\cmd.exe"), |_| true).is_err());
-        assert!(resolve_file(Path::new("D:\\Games\\Hades2.exe"), |_| true).is_ok());
+        assert!(resolve_file(Path::new(p("C:\\Windows\\System32\\cmd.exe")), |_| true).is_err());
+        assert!(resolve_file(Path::new(p("D:\\Games\\Hades2.exe")), |_| true).is_ok());
     }
 
     use super::*;
@@ -393,12 +407,12 @@ mod tests {
 
     #[test]
     fn title_guess() {
-        let exe = Path::new(r"D:\Games\Hades II\Ship\Hades2.exe");
+        let exe = Path::new(p(r"D:\Games\Hades II\Ship\Hades2.exe"));
         assert_eq!(guess_title(Some("Hades II"), Some("Hades II"), exe, "Hades2"), "Hades II");
         assert_eq!(guess_title(Some("Unity"), Some("Game"), exe, "Hades2"), "Ship", "generic product names are not titles");
-        assert_eq!(guess_title(None, None, Path::new(r"D:\Games\Celeste\Win64\Celeste.exe"), "Celeste"), "Celeste", "bin-like folders are skipped");
-        assert_eq!(guess_title(None, None, Path::new(r"C:\Downloads\ShooterGame_Win64.exe"), "ShooterGame_Win64"), "Shooter Game Win64");
-        assert_eq!(guess_title(Some("  "), None, Path::new(r"E:\x.exe"), ""), "x");
+        assert_eq!(guess_title(None, None, Path::new(p(r"D:\Games\Celeste\Win64\Celeste.exe")), "Celeste"), "Celeste", "bin-like folders are skipped");
+        assert_eq!(guess_title(None, None, Path::new(p(r"C:\Downloads\ShooterGame_Win64.exe")), "ShooterGame_Win64"), "Shooter Game Win64");
+        assert_eq!(guess_title(Some("  "), None, Path::new(p(r"E:\x.exe")), ""), "x");
     }
 
     #[test]
@@ -418,10 +432,13 @@ mod tests {
         let u = resolve_file(&url, |_| false).unwrap();
         assert_eq!((u.def.kind.as_str(), u.name_hint.as_str()), ("uri", "Hades"));
         assert_eq!(u.def.launch_cmd(), LaunchCmd::Uri { uri: "steam://rungameid/1145360".into() });
-        let l = dir.join("Game.lnk");
-        std::fs::write(&l, lnk(&exe.to_string_lossy(), &dir.to_string_lossy(), "-a -b", false)).unwrap();
-        let r = resolve_file(&l, |p| p.is_file()).unwrap();
-        assert_eq!((r.def.target.as_str(), r.def.args.clone()), (exe.to_string_lossy().as_ref(), vec!["-a".to_string(), "-b".to_string()]));
+        // a shortcut's target is a Windows path by definition
+        if cfg!(windows) {
+            let l = dir.join("Game.lnk");
+            std::fs::write(&l, lnk(&exe.to_string_lossy(), &dir.to_string_lossy(), "-a -b", false)).unwrap();
+            let r = resolve_file(&l, |p| p.is_file()).unwrap();
+            assert_eq!((r.def.target.as_str(), r.def.args.clone()), (exe.to_string_lossy().as_ref(), vec!["-a".to_string(), "-b".to_string()]));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

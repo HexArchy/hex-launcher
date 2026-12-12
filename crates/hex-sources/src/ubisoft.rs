@@ -18,13 +18,13 @@ impl UbisoftSource {
 
     fn exe() -> Option<PathBuf> {
         let from_handler = reg::protocol_command("uplay").and_then(|c| exe_from_command(&c));
-        let default = crate::util::program_files_x86().join("Ubisoft").join("Ubisoft Game Launcher").join("UbisoftConnect.exe");
+        let default = crate::util::program_files_x86().map(|p| p.join("Ubisoft").join("Ubisoft Game Launcher").join("UbisoftConnect.exe"));
         let from_un = reg::uninstall_entries()
             .into_iter()
             .find(|u| u.key == "Uplay")
             .and_then(|u| u.location)
             .map(|l| win_path(&l).join("UbisoftConnect.exe"));
-        from_handler.into_iter().chain(from_un).chain([default]).find(|p| p.is_file())
+        from_handler.into_iter().chain(from_un).chain(default).find(|p| p.is_file())
     }
 }
 
@@ -94,11 +94,12 @@ mod tests {
             size_kb: Some(100),
             ..Default::default()
         }];
-        let g = make_game("5059", r"D:\Ubisoft\ACO\", &un, |_| true).unwrap();
+        let (aco, fc6) = if cfg!(windows) { (r"D:\Ubisoft\ACO\", r"D:\Ubisoft\Far Cry 6") } else { ("/games/Ubisoft/ACO/", "/games/Ubisoft/Far Cry 6") };
+        let g = make_game("5059", aco, &un, |_| true).unwrap();
         assert_eq!(g.title, "Assassin's Creed Odyssey");
         assert_eq!(g.size_bytes, Some(102400));
         assert_eq!(g.id(), "ubisoft:5059");
-        let g = make_game("1", r"D:\Ubisoft\Far Cry 6", &[], |_| true).unwrap();
+        let g = make_game("1", fc6, &[], |_| true).unwrap();
         assert_eq!(g.title, "Far Cry 6");
         assert!(make_game("1", r"D:\x", &[], |_| false).is_none());
     }

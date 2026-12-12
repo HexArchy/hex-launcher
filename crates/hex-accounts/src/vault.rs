@@ -1,10 +1,14 @@
-//! `<data>\accounts.dat`: all store credentials in one DPAPI-encrypted blob. Never plaintext on disk, never logged.
-use crate::dpapi;
+//! `<data>\accounts.dat`: all store credentials in one sealed blob. Never plaintext on disk, never logged.
+//!
+//! The blob is sealed by the platform's [`Sealer`]: Windows DPAPI (entropy `HexLauncher.accounts.v1`, the format of every file
+//! written so far), XChaCha20-Poly1305 with a master key from the Secret Service / Keychain on Linux and macOS.
 use crate::error::{AccError, Result};
+use hex_platform::Sealer;
 use hex_core::Source;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const MAGIC: &[u8] = b"HEXACC1\0";
 
@@ -42,14 +46,20 @@ struct VaultData {
 pub struct Vault {
     path: PathBuf,
     data: VaultData,
+    sealer: Arc<dyn Sealer>,
 }
 
 impl Vault {
     /// Opens (or starts empty). A file that cannot be decrypted (another Windows user, damaged) is moved aside
     /// to `accounts.dat.unreadable` and the vault starts empty: the cards just say "sign in".
     pub fn open(path: &Path) -> Vault {
+        Self::open_with(path, hex_platform::Platform::shared().sealer_arc())
+    }
+
+    /// Same, with an explicit sealer (tests, other platforms' fakes).
+    pub fn open_with(path: &Path, sealer: Arc<dyn Sealer>) -> Vault {
         let data = match std::fs::read(path) {
-            Ok(bytes) => match Self::decode(&bytes) {
+            Ok(bytes) => match Self::decode(&*sealer, &bytes) {
                 Ok(d) => d,
                 Err(_) => {
                     let _ = std::fs::rename(path, path.with_extension("dat.unreadable"));
@@ -58,12 +68,12 @@ impl Vault {
             },
             Err(_) => VaultData::default(),
         };
-        Vault { path: path.to_path_buf(), data }
+        Vault { path: path.to_path_buf(), data, sealer }
     }
 
-    fn decode(bytes: &[u8]) -> Result<VaultData> {
+    fn decode(sealer: &dyn Sealer, bytes: &[u8]) -> Result<VaultData> {
         let blob = bytes.strip_prefix(MAGIC).ok_or_else(|| AccError::Crypto("bad header".into()))?;
-        let plain = dpapi::unprotect(blob)?;
+        let plain = sealer.open(blob).map_err(|e| AccError::Crypto(e.to_string()))?;
         serde_json::from_slice(&plain).map_err(|_| AccError::Crypto("bad content".into()))
     }
 
@@ -106,7 +116,7 @@ impl Vault {
         }
         let plain = serde_json::to_vec(&self.data).map_err(|e| AccError::Io(e.to_string()))?;
         let mut out = MAGIC.to_vec();
-        out.extend(dpapi::protect(&plain)?);
+        out.extend(self.sealer.seal(&plain).map_err(|e| AccError::Crypto(e.to_string()))?);
         write_atomic(&self.path, &out)
     }
 }
@@ -125,9 +135,15 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     std::fs::rename(&tmp, path).map_err(io)
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    use hex_platform::secret::{KeySealer, MemoryStore};
+
+    /// A sealer that works on every OS: the Linux / macOS scheme over an in-memory key store.
+    fn sealer() -> Arc<dyn Sealer> {
+        Arc::new(KeySealer::new(Arc::new(MemoryStore::default())))
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-acc-{}-{}", name, std::process::id()));
@@ -140,7 +156,8 @@ mod tests {
     fn accounts_dat_is_not_plaintext_and_roundtrips() {
         let d = tmp("vault");
         let p = d.join("accounts.dat");
-        let mut v = Vault::open(&p);
+        let sealer = sealer();
+        let mut v = Vault::open_with(&p, sealer.clone());
         v.put(
             Source::Epic,
             Credential {
@@ -159,7 +176,7 @@ mod tests {
         }
         assert!(raw.starts_with(MAGIC));
         // reopen: decrypts
-        let v2 = Vault::open(&p);
+        let v2 = Vault::open_with(&p, sealer);
         assert_eq!(v2.get(Source::Epic).unwrap().refresh_token.as_deref(), Some("REFRESH-TOKEN-BBBB2222"));
         assert!(v2.get(Source::Gog).is_none());
         // Debug never prints tokens
@@ -172,13 +189,44 @@ mod tests {
         let d = tmp("vault2");
         let p = d.join("accounts.dat");
         std::fs::write(&p, b"HEXACC1\0garbage").unwrap();
-        let mut v = Vault::open(&p);
+        let mut v = Vault::open_with(&p, sealer());
         assert!(v.get(Source::Steam).is_none());
         assert!(!p.exists() && d.join("accounts.dat.unreadable").exists());
         v.put(Source::Steam, Credential { access_token: Some("t".into()), ..Default::default() }).unwrap();
         assert!(p.exists());
         v.remove(Source::Steam).unwrap();
         assert!(!p.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+/// Windows: an `accounts.dat` written before the platform layer opens unchanged, and the other way round (no migration).
+#[cfg(all(test, windows))]
+mod dpapi_compat {
+    use super::*;
+    use hex_platform::windows::Dpapi;
+
+    #[test]
+    fn dpapi_sealer_reads_files_of_the_old_vault_and_writes_what_it_reads() {
+        let d = std::env::temp_dir().join(format!("hex-acc-compat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join("accounts.dat");
+        // 1. a file as hex-accounts wrote it before (HEXACC1\0 + CryptProtectData with entropy HexLauncher.accounts.v1)
+        let mut v = Vault::open_with(&file, Arc::new(Dpapi::accounts()));
+        v.put(Source::Steam, Credential { access_token: Some("tok-123".into()), user_id: Some("7656".into()), ..Default::default() }).unwrap();
+        let bytes = std::fs::read(&file).unwrap();
+        let blob = bytes.strip_prefix(MAGIC).expect("vault header");
+        let plain = String::from_utf8(Dpapi::accounts().open(blob).expect("same entropy")).unwrap();
+        assert!(plain.contains("tok-123") && plain.contains("steam"), "{plain}");
+        // 2. a blob sealed by the adapter is what the vault reads (the default sealer on Windows is exactly this one)
+        let mut ours = MAGIC.to_vec();
+        ours.extend(Dpapi::accounts().seal(br#"{"stores":{"epic":{"accessToken":"e-1"}}}"#).unwrap());
+        std::fs::write(&file, ours).unwrap();
+        let v = Vault::open(&file);
+        assert_eq!(v.get(Source::Epic).unwrap().access_token.as_deref(), Some("e-1"));
+        // 3. a different purpose is a different key
+        assert!(Dpapi::secrets().open(blob).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

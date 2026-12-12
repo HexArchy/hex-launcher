@@ -218,15 +218,8 @@ fn plain_path(p: &std::path::Path) -> String {
     s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
-#[cfg(windows)]
 fn open_url(url: &str) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    std::process::Command::new(hex_store::sysdir::sys32("rundll32.exe")).arg("url.dll,FileProtocolHandler").arg(url).creation_flags(0x0800_0000).spawn().map(|_| ()).map_err(to_str)
-}
-
-#[cfg(not(windows))]
-fn open_url(_: &str) -> Result<(), String> {
-    Err("unsupported".into())
+    crate::platform::get().launcher().open_uri(url).map_err(to_str)
 }
 
 /// Starts a program of an addon. The path is resolved first (links, `..`): the real file must still sit inside a folder the user
@@ -354,12 +347,7 @@ pub fn addons_warnings(state: State<'_, AppState>) -> Vec<String> {
 pub fn addons_open_folder(state: State<'_, AppState>) -> Result<(), String> {
     let dir = state.addons.root().to_path_buf();
     let _ = std::fs::create_dir_all(&dir);
-    #[cfg(windows)]
-    {
-        return std::process::Command::new(hex_store::sysdir::explorer()).arg(&dir).spawn().map(|_| ()).map_err(to_str);
-    }
-    #[cfg(not(windows))]
-    Err("unsupported".into())
+    crate::platform::get().launcher().open_path(&dir).map_err(to_str)
 }
 
 // ---- registry (hidden: HEX_ADDONS_REGISTRY=<https url of an index.json>). A marketplace plugs in here later.

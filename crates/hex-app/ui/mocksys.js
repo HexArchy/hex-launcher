@@ -81,6 +81,15 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
       : { hdrSupported: true, hdrOn: false, current: modes[0], modes, prefs: { ...displayPrefs } }),
     display_set_pref: async ({ id, pref }) => { if (pref && (pref.hdr || pref.mode)) displayPrefs[id] = pref; else delete displayPrefs[id]; },
     quit_app: async () => {},
+    // design-time: #linux / #macos show what an OS without the Windows-only parts looks like
+    platform_capabilities: async () => {
+      const win = !flag('linux') && !flag('macos');
+      return {
+        os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
+        capabilities: [],
+        features: { display: win, haptics: win, notifications: win, tray: true, streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: true },
+      };
+    },
     // Vibepollo + big-screen start (design-time flags: #novp = not installed, #vpon = entry exists, #bigscreen = started with --big-screen)
     get_launch_mode: async () => ({ bigScreen: flag('bigscreen') }),
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },

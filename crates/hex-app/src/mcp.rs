@@ -7,7 +7,10 @@
 //! `hex-launcher.exe --mcp` is the other end: a tiny stdio bridge to the pipe, started by the assistant (see `run_companion`).
 
 use crate::state::AppState;
+#[cfg(windows)]
 use hex_mcp::pipe::{self, Listener, SharedToken};
+#[cfg(not(windows))]
+use pipe_stub::{self as pipe, Listener, SharedToken};
 use hex_mcp::{AuditEntry, AuditLog, Backend, Decision, Limits, TokenStore, UserServer};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -18,6 +21,22 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 type CmdResult<T> = Result<T, String>;
+
+/// The MCP transport is a Windows named pipe (docs/mcp.md). Elsewhere the switch cannot open anything: the UI hides the section
+/// (`platform_capabilities.features.mcp`) and these stand-ins keep the rest of this file compiling.
+#[cfg(not(windows))]
+mod pipe_stub {
+    use std::sync::{Arc, RwLock};
+    pub type SharedToken = Arc<RwLock<String>>;
+    pub struct Listener;
+    pub fn listen(_name: String, _token: SharedToken, _server: hex_mcp::UserServer) -> std::io::Result<Listener> {
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "MCP needs the Windows named pipe"))
+    }
+    pub async fn bridge(_root: &std::path::Path) -> i32 {
+        eprintln!("Hex Launcher: the MCP bridge is only available on Windows.");
+        2
+    }
+}
 
 const CFG_FILE: &str = "mcp.json";
 /// How long the user has to answer "start this game?" before it counts as "no".

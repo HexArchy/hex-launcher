@@ -37,7 +37,8 @@ import { bootAddons } from './addons.js';
 const $ = (id) => document.getElementById(id);
 
 async function boot() {
-  const [settings, lib, env] = await Promise.all([api.getSettings(), api.getLibrary(), api.getEnvironment().catch(() => null)]);
+  const [settings, lib, env, platform] = await Promise.all([api.getSettings(), api.getLibrary(), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null)]);
+  if (platform) state.platform = platform;
   if (env) { state.env = env; setSystemLang(env.systemLanguage); }
   const hl = /[&#]lang=(en|ru)/.exec(location.hash);   // design-time: #home/0&lang=en (the mock does the same)
   const lang = hl ? hl[1] : settings.language;   // the override is not stored in settings, so saving them never persists it

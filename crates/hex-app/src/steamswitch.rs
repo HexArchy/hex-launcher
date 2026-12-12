@@ -33,6 +33,62 @@ impl RealEnv {
     fn exe(&self) -> PathBuf {
         self.root.join("steam.exe")
     }
+
+    /// Linux / macOS: Steam's `registry.vdf` (the stand-in for the Windows registry key), parsed fresh on every call.
+    #[cfg(not(windows))]
+    fn registry(&self) -> hex_accounts::registry_vdf::RegistryState {
+        unix::registry_path(&self.root).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| hex_accounts::registry_vdf::parse(&t)).unwrap_or_default()
+    }
+}
+
+/// The Linux / macOS side: `registry.vdf`, `/proc` or `ps`, and the `steam` command.
+#[cfg(not(windows))]
+mod unix {
+    use std::path::{Path, PathBuf};
+
+    pub fn home() -> Option<PathBuf> {
+        std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from)
+    }
+
+    /// The first existing `registry.vdf` of this Steam folder.
+    pub fn registry_path(root: &Path) -> Option<PathBuf> {
+        let home = home()?;
+        hex_accounts::registry_vdf::candidates(root, &home, cfg!(target_os = "macos")).into_iter().find(|p| p.is_file())
+    }
+
+    /// Is `pid` alive and really Steam (a stale pid in `registry.vdf` may belong to anything by now)?
+    pub fn is_steam(pid: u32) -> bool {
+        if pid == 0 {
+            return false;
+        }
+        crate::platform::get()
+            .launcher()
+            .processes()
+            .map(|all| all.iter().any(|p| p.pid == pid && p.name.to_ascii_lowercase().contains("steam")))
+            .unwrap_or(false)
+    }
+
+    /// Command line of a process: `/proc/<pid>/cmdline` on Linux, `ps` on macOS. Read-only.
+    pub fn command_line(pid: u32) -> Option<String> {
+        if pid == 0 {
+            return None;
+        }
+        if cfg!(target_os = "linux") {
+            let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+            return Some(String::from_utf8_lossy(&raw).replace('\0', " "));
+        }
+        let out = std::process::Command::new("ps").args(["-o", "command=", "-p", &pid.to_string()]).output().ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    /// What starts Steam: `steam` on the PATH, else the folder's `steam.sh` (Linux); the app bundle (macOS).
+    pub fn steam_command(root: &Path) -> (PathBuf, Vec<String>) {
+        if cfg!(target_os = "macos") {
+            return (PathBuf::from("/usr/bin/open"), vec!["-a".into(), "Steam".into(), "--args".into()]);
+        }
+        let on_path = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join("steam")).find(|c| c.is_file()));
+        (on_path.unwrap_or_else(|| root.join("steam.sh")), Vec::new())
+    }
 }
 
 #[cfg(windows)]
@@ -102,13 +158,13 @@ impl SteamEnv for RealEnv {
         #[cfg(windows)]
         return win::read_str("AutoLoginUser");
         #[cfg(not(windows))]
-        None
+        self.registry().auto_login_user
     }
     fn active_account_id(&self) -> u32 {
         #[cfg(windows)]
         return win::read_active("ActiveUser");
         #[cfg(not(windows))]
-        0
+        self.registry().active_user
     }
     fn set_auto_login(&self, account: &str) -> io::Result<()> {
         if cfg!(test) {
@@ -117,41 +173,73 @@ impl SteamEnv for RealEnv {
         #[cfg(windows)]
         return win::write_login(account);
         #[cfg(not(windows))]
-        Err(io::Error::other(format!("unsupported ({account})")))
+        {
+            // Steam is shut down by now (the flow waits for it), so the file is ours to edit
+            let path = unix::registry_path(&self.root).ok_or_else(|| io::Error::other("registry.vdf not found"))?;
+            let text = std::fs::read_to_string(&path)?;
+            let edited = hex_accounts::registry_vdf::with_auto_login(&text, account).ok_or_else(|| io::Error::other("registry.vdf has no Steam key"))?;
+            let bak = path.with_extension("vdf.hex-bak");
+            if !bak.exists() {
+                std::fs::write(&bak, &text)?;
+            }
+            let tmp = path.with_extension("vdf.hex-tmp");
+            std::fs::write(&tmp, edited)?;
+            std::fs::rename(&tmp, &path).inspect_err(|_| {
+                let _ = std::fs::remove_file(&tmp);
+            })
+        }
     }
     fn running_app_id(&self) -> u32 {
         #[cfg(windows)]
         return win::running_app();
         #[cfg(not(windows))]
-        0
+        self.registry().running_app_id
     }
     fn running(&self) -> bool {
         #[cfg(windows)]
         return win::is_steam(win::read_active("pid"));
         #[cfg(not(windows))]
-        false
+        unix::is_steam(self.registry().pid)
     }
     fn started_silent(&self) -> bool {
         #[cfg(windows)]
         return win::command_line(win::read_active("pid")).is_some_and(|l| l.to_ascii_lowercase().contains("-silent"));
         #[cfg(not(windows))]
-        false
+        unix::command_line(self.registry().pid).is_some_and(|l| l.to_ascii_lowercase().contains("-silent"))
     }
     fn shutdown(&self) -> io::Result<()> {
         if cfg!(test) {
             return Err(io::Error::other("Steam is never shut down by tests"));
         }
-        std::process::Command::new(self.exe()).arg("-shutdown").current_dir(&self.root).spawn().map(|_| ())
+        #[cfg(windows)]
+        return std::process::Command::new(self.exe()).arg("-shutdown").current_dir(&self.root).spawn().map(|_| ());
+        #[cfg(not(windows))]
+        {
+            let (exe, mut args) = unix::steam_command(&self.root);
+            args.push("-shutdown".into());
+            crate::platform::get().launcher().spawn(&exe, &args, Some(&self.root)).map(|_| ()).map_err(io::Error::other)
+        }
     }
     fn start(&self, silent: bool) -> io::Result<()> {
         if cfg!(test) {
             return Err(io::Error::other("Steam is never started by tests"));
         }
-        let mut c = std::process::Command::new(self.exe());
-        if silent {
-            c.arg("-silent");
+        #[cfg(windows)]
+        {
+            let mut c = std::process::Command::new(self.exe());
+            if silent {
+                c.arg("-silent");
+            }
+            c.current_dir(&self.root).spawn().map(|_| ())
         }
-        c.current_dir(&self.root).spawn().map(|_| ())
+        #[cfg(not(windows))]
+        {
+            let (exe, mut args) = unix::steam_command(&self.root);
+            if silent {
+                args.push("-silent".into());
+            }
+            crate::platform::get().launcher().spawn(&exe, &args, Some(&self.root)).map(|_| ()).map_err(io::Error::other)
+        }
     }
     fn pause(&self, d: Duration) {
         std::thread::sleep(d);

@@ -156,8 +156,8 @@ pub fn open_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     if !dir.is_dir() {
         return Err("install folder does not exist".into());
     }
-    // Explorer is the one process we spawn directly; the dir comes from the store, not the UI.
-    std::process::Command::new(hex_store::sysdir::explorer()).arg(&dir).spawn().map(|_| ()).map_err(err)
+    // the dir comes from the store, not the UI; the platform opens it in the file manager (Explorer, xdg-open, Finder)
+    crate::platform::get().launcher().open_path(&dir).map_err(err)
 }
 
 #[tauri::command(async)]

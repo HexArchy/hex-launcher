@@ -18,6 +18,7 @@ hex-accounts = { path = "crates/hex-accounts" }
 hex-shop = { path = "crates/hex-shop" }
 hex-addons = { path = "crates/hex-addons" }
 hex-mcp = { path = "crates/hex-mcp" }
+hex-platform = { path = "crates/hex-platform" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"                  # Windows FFI modules opt out locally with #![allow(unsafe_code)] and SAFETY comments
