@@ -27,6 +27,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     lo = a; hi = b;
     grid.style.paddingTop = first > 0 ? first * rp + 'px' : '';
     grid.style.paddingBottom = last < total - 1 ? (total - 1 - last) * rp + 'px' : '';
+    const old = nodes;
     const keep = new Map();
     const fresh = [];
     const fid = focusId();
@@ -42,7 +43,14 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
       keep.set(g.id, n);
     }
     nodes = keep;
-    grid.replaceChildren(...[...keep.values()].map((n) => n.el));
+    // reconcile in place: only tiles that left are removed and only new ones are inserted (replaceChildren re-inserted every tile on every row step,
+    // which invalidated style and layout of the whole grid)
+    for (const [id, n] of old) if (keep.get(id) !== n) n.el.remove();
+    let cur = grid.firstChild;
+    for (const n of keep.values()) {
+      if (n.el === cur) cur = cur.nextSibling;
+      else grid.insertBefore(n.el, cur);
+    }
     trimEditionCut(grid);
   }
 

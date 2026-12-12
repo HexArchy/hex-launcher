@@ -42,6 +42,11 @@ export function mountHints(root) {
     root.replaceChildren(...hintNodes(list, mode));
   };
   subscribe(paint);
-  setInterval(paint, 250);      // menus / sheets / dialogs live outside the state store
+  // menus / sheets / dialogs live outside the state store: repaint when the DOM they change moves (at most once per frame, nothing while idle)
+  // instead of polling four times a second; a slow poll stays as a safety net
+  let queued = 0;
+  const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; paint(); }); };
+  new MutationObserver(later).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-overlay', 'data-screen'] });
+  setInterval(() => { if (!document.hidden) paint(); }, 2000);
   paint();
 }
