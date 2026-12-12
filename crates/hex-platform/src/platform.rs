@@ -1,0 +1,298 @@
+//! The facade: one value holding one implementation per capability.
+
+use crate::caps::*;
+use crate::error::Capability;
+use serde::Serialize;
+use std::sync::Arc;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Os {
+    Windows,
+    Linux,
+    Macos,
+}
+
+impl Os {
+    /// The OS this binary was built for.
+    pub const fn current() -> Os {
+        if cfg!(windows) {
+            Os::Windows
+        } else if cfg!(target_os = "macos") {
+            Os::Macos
+        } else {
+            Os::Linux
+        }
+    }
+}
+
+/// For the UI: `get_platform_capabilities` (phase 2) returns this list and the UI hides what is not usable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityStatus {
+    pub capability: Capability,
+    pub support: Support,
+}
+
+/// Every piece, public so tests and the app can assemble a platform from fakes.
+pub struct Parts {
+    pub os: Os,
+    pub secrets: Arc<dyn SecretStore>,
+    pub sealer: Arc<dyn Sealer>,
+    pub paths: Arc<dyn Paths>,
+    pub launcher: Arc<dyn ProcessLauncher>,
+    pub display: Arc<dyn DisplayControl>,
+    pub gamepad: Arc<dyn GamepadIo>,
+    pub notifier: Arc<dyn Notifier>,
+    pub autostart: Arc<dyn Autostart>,
+    pub elevation: Arc<dyn Elevation>,
+    pub system: Arc<dyn SystemInfo>,
+    pub streaming: Arc<dyn StreamingHost>,
+    pub stores: Vec<Arc<dyn StoreLocator>>,
+    /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
+    pub tray: Support,
+}
+
+pub struct Platform {
+    p: Parts,
+}
+
+impl Platform {
+    /// The adapter of the OS this binary was built for.
+    pub fn native() -> Platform {
+        #[cfg(windows)]
+        let parts = crate::windows::parts();
+        #[cfg(target_os = "linux")]
+        let parts = crate::linux::parts();
+        #[cfg(target_os = "macos")]
+        let parts = crate::macos::parts();
+        Platform { p: parts }
+    }
+
+    pub fn from_parts(p: Parts) -> Platform {
+        Platform { p }
+    }
+
+    pub fn os(&self) -> Os {
+        self.p.os
+    }
+    pub fn secrets(&self) -> &dyn SecretStore {
+        &*self.p.secrets
+    }
+    pub fn sealer(&self) -> &dyn Sealer {
+        &*self.p.sealer
+    }
+    pub fn paths(&self) -> &dyn Paths {
+        &*self.p.paths
+    }
+    pub fn launcher(&self) -> &dyn ProcessLauncher {
+        &*self.p.launcher
+    }
+    pub fn display(&self) -> &dyn DisplayControl {
+        &*self.p.display
+    }
+    pub fn gamepad(&self) -> &dyn GamepadIo {
+        &*self.p.gamepad
+    }
+    pub fn notifier(&self) -> &dyn Notifier {
+        &*self.p.notifier
+    }
+    pub fn autostart(&self) -> &dyn Autostart {
+        &*self.p.autostart
+    }
+    pub fn elevation(&self) -> &dyn Elevation {
+        &*self.p.elevation
+    }
+    pub fn system(&self) -> &dyn SystemInfo {
+        &*self.p.system
+    }
+    pub fn streaming(&self) -> &dyn StreamingHost {
+        &*self.p.streaming
+    }
+    pub fn stores(&self) -> &[Arc<dyn StoreLocator>] {
+        &self.p.stores
+    }
+    pub fn store(&self, id: crate::StoreId) -> Option<&dyn StoreLocator> {
+        self.p.stores.iter().find(|s| s.store() == id).map(|s| &**s)
+    }
+
+    // Phase 1 plug points: hex-app hands in the implementations that still live in the binary.
+    pub fn with_display(mut self, d: Arc<dyn DisplayControl>) -> Self {
+        self.p.display = d;
+        self
+    }
+    pub fn with_gamepad(mut self, g: Arc<dyn GamepadIo>) -> Self {
+        self.p.gamepad = g;
+        self
+    }
+    pub fn with_notifier(mut self, n: Arc<dyn Notifier>) -> Self {
+        self.p.notifier = n;
+        self
+    }
+    pub fn with_elevation(mut self, e: Arc<dyn Elevation>) -> Self {
+        self.p.elevation = e;
+        self
+    }
+    pub fn with_streaming(mut self, s: Arc<dyn StreamingHost>) -> Self {
+        self.p.streaming = s;
+        self
+    }
+
+    /// Static answers only (no IO): safe to call on every UI start.
+    pub fn capabilities(&self) -> Vec<CapabilityStatus> {
+        Capability::ALL
+            .iter()
+            .map(|&c| CapabilityStatus {
+                capability: c,
+                support: match c {
+                    Capability::SecretStore => self.p.sealer.support(),
+                    Capability::Paths => self.p.paths.support(),
+                    Capability::ProcessLauncher => self.p.launcher.support(),
+                    Capability::DisplayControl => self.p.display.support(),
+                    Capability::Gamepad => self.p.gamepad.support(),
+                    Capability::Notifier => self.p.notifier.support(),
+                    Capability::Autostart => self.p.autostart.support(),
+                    Capability::Tray => self.p.tray,
+                    Capability::Elevation => self.p.elevation.support(),
+                    Capability::SystemInfo => self.p.system.support(),
+                    Capability::StoreLocator => {
+                        if self.p.stores.iter().any(|s| s.support().is_usable()) {
+                            Support::Full
+                        } else {
+                            Support::Unsupported(crate::Reason::NotImplemented)
+                        }
+                    }
+                    Capability::StreamingHost => self.p.streaming.support(),
+                },
+            })
+            .collect()
+    }
+
+    pub fn supports(&self, c: Capability) -> bool {
+        self.capabilities().iter().any(|s| s.capability == c && s.support.is_usable())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::{Reason, Result};
+    use crate::paths::{AppPaths, FixedPaths};
+    use crate::secret::{KeySealer, MemoryStore};
+    use crate::unsupported::Unsupported;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    /// Records what the app asked for; starts nothing.
+    #[derive(Default)]
+    struct FakeLauncher {
+        opened: Mutex<Vec<String>>,
+    }
+    impl ProcessLauncher for FakeLauncher {
+        fn open_uri(&self, uri: &str) -> Result<()> {
+            self.opened.lock().unwrap().push(uri.to_string());
+            Ok(())
+        }
+        fn open_path(&self, _: &Path) -> Result<()> {
+            Ok(())
+        }
+        fn reveal(&self, _: &Path) -> Result<()> {
+            Ok(())
+        }
+        fn spawn(&self, _: &Path, _: &[String], _: Option<&Path>) -> Result<u32> {
+            Ok(4242)
+        }
+        fn processes(&self) -> Result<Vec<ProcInfo>> {
+            Ok(vec![ProcInfo { pid: 1, name: "game".into(), image: Some(PathBuf::from("/g/game")) }])
+        }
+        fn close_gracefully(&self, p: &[u32]) -> Result<usize> {
+            Ok(p.len())
+        }
+        fn terminate(&self, p: &[u32]) -> Result<usize> {
+            Ok(p.len())
+        }
+    }
+
+    struct FakeSystem;
+    impl SystemInfo for FakeSystem {
+        fn language(&self) -> &'static str {
+            "ru"
+        }
+        fn os_line(&self) -> String {
+            "Test OS".into()
+        }
+        fn free_bytes(&self, _: &Path) -> Result<u64> {
+            Ok(1)
+        }
+        fn total_ram_bytes(&self) -> Result<u64> {
+            Ok(2)
+        }
+    }
+
+    struct Fake;
+    impl Notifier for Fake {
+        fn support(&self) -> Support {
+            Support::Full
+        }
+        fn notify(&self, _: &str, _: &str) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    fn fake() -> Platform {
+        let store = Arc::new(MemoryStore::default());
+        Platform::from_parts(Parts {
+            os: Os::Linux,
+            secrets: store.clone(),
+            sealer: Arc::new(KeySealer::new(store)),
+            paths: Arc::new(FixedPaths(AppPaths { home: None, data: "/d".into(), cache: "/c".into(), logs: "/l".into() })),
+            launcher: Arc::new(FakeLauncher::default()),
+            display: Arc::new(Unsupported(Reason::NotOnThisOs)),
+            gamepad: Arc::new(Unsupported(Reason::NotImplemented)),
+            notifier: Arc::new(Unsupported(Reason::MissingDependency)),
+            autostart: Arc::new(Unsupported(Reason::NotImplemented)),
+            elevation: Arc::new(Unsupported(Reason::NotOnThisOs)),
+            system: Arc::new(FakeSystem),
+            streaming: Arc::new(Unsupported(Reason::NotImplemented)),
+            stores: Vec::new(),
+            tray: Support::Partial("appindicator"),
+        })
+    }
+
+    #[test]
+    fn capabilities_report_what_the_ui_must_hide() {
+        let p = fake();
+        let caps = p.capabilities();
+        assert_eq!(caps.len(), Capability::ALL.len());
+        assert!(!p.supports(Capability::DisplayControl));
+        assert!(!p.supports(Capability::StoreLocator));
+        assert!(p.supports(Capability::SecretStore));
+        assert!(p.supports(Capability::Tray));
+        let json = serde_json::to_string(&caps).unwrap();
+        assert!(json.contains(r#"{"capability":"displayControl","support":{"level":"unsupported","note":"notOnThisOs"}}"#), "{json}");
+        assert!(json.contains(r#"{"capability":"tray","support":{"level":"partial","note":"appindicator"}}"#), "{json}");
+    }
+
+    #[test]
+    fn app_can_plug_in_its_own_implementation() {
+        let p = fake().with_notifier(Arc::new(Fake));
+        assert!(p.supports(Capability::Notifier));
+        p.notifier().notify("t", "b").unwrap();
+        assert_eq!(p.launcher().spawn(Path::new("/x"), &[], None).unwrap(), 4242);
+        assert_eq!(p.system().language(), "ru");
+        assert_eq!(p.paths().data_dir(), Path::new("/d"));
+        let sealed = p.sealer().seal(b"x").unwrap();
+        assert_eq!(p.sealer().open(&sealed).unwrap(), b"x");
+    }
+
+    #[test]
+    fn native_platform_builds_and_answers_statically() {
+        let p = Platform::native();
+        assert_eq!(p.os(), Os::current());
+        assert_eq!(p.capabilities().len(), Capability::ALL.len());
+        assert!(p.supports(Capability::Paths));
+        assert!(p.supports(Capability::ProcessLauncher));
+        assert!(matches!(p.system().language(), "ru" | "en"));
+        assert!(!p.paths().data_dir().as_os_str().is_empty());
+    }
+}

@@ -1,0 +1,318 @@
+//! Store clients per OS: where they live, and readers for the Linux/macOS launchers that hex-sources does not know
+//! (Heroic for Epic / GOG / Amazon, Lutris). Everything here is pure or plain file IO, tested on any OS.
+//!
+//! Windows keeps hex-sources (registry based) as the source of truth; `crate::windows` wraps it.
+
+pub mod heroic;
+pub mod lutris;
+
+use crate::caps::{StoreLocator, Support};
+use crate::error::Result;
+use crate::platform::Os;
+use hex_core::{LaunchCmd, ScannedGame, Source};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StoreId {
+    Steam,
+    Epic,
+    Ea,
+    Riot,
+    Gog,
+    Ubisoft,
+    BattleNet,
+    Hydra,
+    /// Heroic Games Launcher (Linux, macOS): Epic, GOG and Amazon games.
+    Heroic,
+    /// Lutris (Linux): wine / native / emulator games.
+    Lutris,
+}
+
+impl StoreId {
+    pub fn from_source(s: Source) -> Option<StoreId> {
+        Some(match s {
+            Source::Steam => StoreId::Steam,
+            Source::Epic => StoreId::Epic,
+            Source::Ea => StoreId::Ea,
+            Source::Riot => StoreId::Riot,
+            Source::Gog => StoreId::Gog,
+            Source::Ubisoft => StoreId::Ubisoft,
+            Source::BattleNet => StoreId::BattleNet,
+            Source::Hydra => StoreId::Hydra,
+            Source::Custom => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InstallVariant {
+    /// Found through the Windows registry (hex-sources).
+    Registry,
+    Native,
+    Flatpak,
+    Snap,
+    /// A `.app` bundle in /Applications.
+    AppBundle,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreInstall {
+    pub store: StoreId,
+    /// The client's data folder (Steam root with `steamapps`, Heroic config folder, Epic `Data`...).
+    pub root: Option<PathBuf>,
+    /// The client program or app bundle, when known.
+    pub client: Option<PathBuf>,
+    pub variant: InstallVariant,
+}
+
+/// A game read from a launcher hex-sources does not cover on this OS.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalGame {
+    /// The launcher that starts it (Heroic, Lutris).
+    pub store: StoreId,
+    /// Where it was bought / which runner: `epic`, `gog`, `amazon`, `sideload` (Heroic); `wine`, `linux`, `steam`... (Lutris).
+    pub origin: String,
+    /// Id inside that launcher (Heroic appName, Lutris game id or slug).
+    pub id: String,
+    pub title: String,
+    pub install_dir: Option<PathBuf>,
+    /// `windows`, `linux`, `mac` when the launcher says.
+    pub platform: Option<String>,
+    pub size_bytes: Option<u64>,
+    /// URI that starts the game through its launcher (`heroic://launch?...`, `lutris:rungameid/3`).
+    pub launch_uri: String,
+}
+
+impl ExternalGame {
+    /// Heroic's Epic and GOG games map onto the existing sources, so the library merges them with what accounts
+    /// sync reports (owned-not-installed). The launch goes through Heroic. Everything else has no `Source` yet (phase 2).
+    pub fn to_scanned(&self) -> Option<(ScannedGame, LaunchCmd)> {
+        let source = match (self.store, self.origin.as_str()) {
+            (StoreId::Heroic, "epic") => Source::Epic,
+            (StoreId::Heroic, "gog") => Source::Gog,
+            _ => return None,
+        };
+        let mut g = ScannedGame::new(source, self.id.clone(), self.title.clone(), true);
+        g.install_dir = self.install_dir.clone();
+        g.size_bytes = self.size_bytes;
+        Some((g, LaunchCmd::Uri { uri: self.launch_uri.clone() }))
+    }
+}
+
+/// Percent-encoding for URI query values (RFC 3986 unreserved kept).
+pub(crate) fn uri_component(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+// ---- where clients live --------------------------------------------------------------------------------------------------------------
+
+/// Candidate data folders of a store, most likely first, with what must exist inside to accept one.
+pub fn candidates(store: StoreId, os: Os, home: &Path, xdg_config: Option<&Path>) -> Vec<(PathBuf, InstallVariant)> {
+    use InstallVariant::*;
+    let cfg = xdg_config.map(Path::to_path_buf).unwrap_or_else(|| home.join(".config"));
+    let app_support = home.join("Library").join("Application Support");
+    match (store, os) {
+        (StoreId::Steam, Os::Linux) => vec![
+            // ~/.steam/steam is the symlink every Steam (and Steam Deck) maintains; the real folders follow.
+            (home.join(".steam").join("steam"), Native),
+            (home.join(".local/share/Steam"), Native),
+            (home.join(".steam").join("root"), Native),
+            (home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"), Flatpak),
+            (home.join("snap/steam/common/.local/share/Steam"), Snap),
+        ],
+        (StoreId::Steam, Os::Macos) => vec![(app_support.join("Steam"), AppBundle)],
+        (StoreId::Heroic, Os::Linux) => vec![(cfg.join("heroic"), Native), (home.join(".var/app/com.heroicgameslauncher.hgl/config/heroic"), Flatpak)],
+        (StoreId::Heroic, Os::Macos) => vec![(app_support.join("heroic"), AppBundle)],
+        (StoreId::Lutris, Os::Linux) => vec![
+            (home.join(".local/share/lutris"), Native),
+            (cfg.join("lutris"), Native),
+            (home.join(".var/app/net.lutris.Lutris/data/lutris"), Flatpak),
+            (home.join(".var/app/net.lutris.Lutris/config/lutris"), Flatpak),
+        ],
+        // Same manifest format as %ProgramData%\Epic\EpicGamesLauncher\Data on Windows.
+        (StoreId::Epic, Os::Macos) => vec![(app_support.join("Epic/EpicGamesLauncher/Data"), AppBundle)],
+        (StoreId::Gog, Os::Macos) => vec![(PathBuf::from("/Users/Shared/GOG.com/Galaxy"), AppBundle)],
+        (StoreId::BattleNet, Os::Macos) => vec![(PathBuf::from("/Users/Shared/Battle.net"), AppBundle)],
+        _ => Vec::new(),
+    }
+}
+
+/// What has to exist inside a candidate for it to count (an empty leftover folder does not).
+pub fn marker(store: StoreId) -> &'static [&'static str] {
+    match store {
+        StoreId::Steam => &["steamapps"],
+        StoreId::Heroic => &["config.json", "legendaryConfig", "gog_store", "store_cache"],
+        StoreId::Lutris => &["games", "pga.db"],
+        StoreId::Epic => &["Manifests"],
+        StoreId::Gog => &["Storage"],
+        StoreId::BattleNet => &["Agent"],
+        _ => &[],
+    }
+}
+
+/// Client app bundles / programs that prove the store is installed even before its data folder exists.
+pub fn clients(store: StoreId, os: Os, home: &Path) -> Vec<(PathBuf, InstallVariant)> {
+    use InstallVariant::*;
+    let apps = |name: &str| vec![(PathBuf::from("/Applications").join(name), AppBundle), (home.join("Applications").join(name), AppBundle)];
+    match (store, os) {
+        (StoreId::Steam, Os::Macos) => apps("Steam.app"),
+        (StoreId::Epic, Os::Macos) => apps("Epic Games Launcher.app"),
+        (StoreId::Gog, Os::Macos) => apps("GOG Galaxy.app"),
+        (StoreId::BattleNet, Os::Macos) => apps("Battle.net.app"),
+        (StoreId::Heroic, Os::Macos) => apps("Heroic.app"),
+        (StoreId::Steam, Os::Linux) => vec![(PathBuf::from("/usr/bin/steam"), Native), (PathBuf::from("/usr/games/steam"), Native)],
+        (StoreId::Heroic, Os::Linux) => vec![(PathBuf::from("/usr/bin/heroic"), Native), (PathBuf::from("/opt/Heroic/heroic"), Native)],
+        (StoreId::Lutris, Os::Linux) => vec![(PathBuf::from("/usr/bin/lutris"), Native), (PathBuf::from("/usr/games/lutris"), Native)],
+        _ => Vec::new(),
+    }
+}
+
+/// Pure decision over an `exists` probe: first candidate with a marker wins; otherwise a client alone counts.
+pub fn locate_with(store: StoreId, os: Os, home: &Path, xdg_config: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<StoreInstall> {
+    let client = clients(store, os, home).into_iter().find(|(p, _)| exists(p));
+    let marks = marker(store);
+    let root = candidates(store, os, home, xdg_config).into_iter().find(|(p, _)| marks.is_empty() || marks.iter().any(|m| exists(&p.join(m))));
+    match (root, client) {
+        (Some((root, variant)), client) => Some(StoreInstall { store, root: Some(root), client: client.map(|c| c.0), variant }),
+        (None, Some((client, variant))) => Some(StoreInstall { store, root: None, client: Some(client), variant }),
+        (None, None) => None,
+    }
+}
+
+/// [`StoreLocator`] over the file system for Linux / macOS.
+pub struct FsLocator {
+    pub store: StoreId,
+    pub os: Os,
+    pub home: PathBuf,
+    pub xdg_config: Option<PathBuf>,
+}
+
+impl FsLocator {
+    pub fn new(store: StoreId, os: Os, home: PathBuf, xdg_config: Option<PathBuf>) -> Self {
+        FsLocator { store, os, home, xdg_config }
+    }
+}
+
+impl StoreLocator for FsLocator {
+    fn store(&self) -> StoreId {
+        self.store
+    }
+
+    fn support(&self) -> Support {
+        match (self.store, self.os) {
+            (StoreId::Gog | StoreId::BattleNet, Os::Macos) => Support::Partial("client detected; game list not read yet"),
+            _ => Support::Full,
+        }
+    }
+
+    fn locate(&self) -> Result<Option<StoreInstall>> {
+        Ok(locate_with(self.store, self.os, &self.home, self.xdg_config.as_deref(), |p| p.exists()))
+    }
+
+    fn games(&self) -> Result<Vec<ExternalGame>> {
+        use crate::error::{Capability, PlatformError, Reason};
+        let root = self.locate()?.and_then(|i| i.root);
+        match self.store {
+            StoreId::Heroic => Ok(root.map(|r| heroic::read_library(&r)).unwrap_or_default()),
+            StoreId::Lutris => Ok(lutris::installed_games(root.as_deref())),
+            // Steam / Epic libraries are parsed by hex-sources once its Windows-only path handling is fixed (phase 2).
+            StoreId::Steam | StoreId::Epic => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::ProvidedByApp)),
+            _ => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented)),
+        }
+    }
+}
+
+/// The stores worth probing on an OS (Windows uses `crate::windows::stores`).
+pub fn stores_for(os: Os) -> &'static [StoreId] {
+    match os {
+        Os::Linux => &[StoreId::Steam, StoreId::Heroic, StoreId::Lutris],
+        Os::Macos => &[StoreId::Steam, StoreId::Epic, StoreId::Gog, StoreId::BattleNet, StoreId::Heroic],
+        Os::Windows => &[],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn probe(set: &[&str]) -> impl Fn(&Path) -> bool {
+        let s: HashSet<PathBuf> = set.iter().map(PathBuf::from).collect();
+        move |p: &Path| s.iter().any(|x| x.as_path() == p)
+    }
+
+    #[test]
+    fn steam_on_linux_prefers_the_symlink_then_flatpak() {
+        let home = Path::new("/home/u");
+        let i = locate_with(StoreId::Steam, Os::Linux, home, None, probe(&["/home/u/.local/share/Steam/steamapps"])).unwrap();
+        assert_eq!(i.root.unwrap(), Path::new("/home/u/.local/share/Steam"));
+        assert_eq!(i.variant, InstallVariant::Native);
+        let i = locate_with(StoreId::Steam, Os::Linux, home, None, probe(&["/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps"])).unwrap();
+        assert_eq!(i.variant, InstallVariant::Flatpak);
+        // an empty leftover folder without steamapps does not count
+        assert!(locate_with(StoreId::Steam, Os::Linux, home, None, probe(&["/home/u/.local/share/Steam"])).is_none());
+    }
+
+    #[test]
+    fn mac_store_with_only_the_app_bundle_is_installed_without_root() {
+        let i = locate_with(StoreId::Epic, Os::Macos, Path::new("/Users/u"), None, probe(&["/Applications/Epic Games Launcher.app"])).unwrap();
+        assert!(i.root.is_none());
+        assert_eq!(i.client.unwrap(), Path::new("/Applications/Epic Games Launcher.app"));
+        let i = locate_with(
+            StoreId::Steam,
+            Os::Macos,
+            Path::new("/Users/u"),
+            None,
+            probe(&["/Users/u/Library/Application Support/Steam/steamapps", "/Applications/Steam.app"]),
+        )
+        .unwrap();
+        assert_eq!(i.root.unwrap(), Path::new("/Users/u/Library/Application Support/Steam"));
+        assert!(i.client.is_some());
+    }
+
+    #[test]
+    fn heroic_honours_xdg_config_home() {
+        let i = locate_with(StoreId::Heroic, Os::Linux, Path::new("/home/u"), Some(Path::new("/cfg")), probe(&["/cfg/heroic/config.json"])).unwrap();
+        assert_eq!(i.root.unwrap(), Path::new("/cfg/heroic"));
+    }
+
+    #[test]
+    fn heroic_epic_and_gog_map_to_existing_sources() {
+        let g = ExternalGame {
+            store: StoreId::Heroic,
+            origin: "epic".into(),
+            id: "Fortnite".into(),
+            title: "Fortnite".into(),
+            install_dir: None,
+            platform: Some("windows".into()),
+            size_bytes: Some(10),
+            launch_uri: "heroic://launch?appName=Fortnite&runner=legendary".into(),
+        };
+        let (s, cmd) = g.to_scanned().unwrap();
+        assert_eq!(s.source, Source::Epic);
+        assert_eq!(s.native_id, "Fortnite");
+        assert_eq!(cmd, LaunchCmd::Uri { uri: g.launch_uri.clone() });
+        let mut amazon = g.clone();
+        amazon.origin = "amazon".into();
+        assert!(amazon.to_scanned().is_none());
+    }
+
+    #[test]
+    fn uri_component_escapes_reserved() {
+        assert_eq!(uri_component("a b&c/d"), "a%20b%26c%2Fd");
+        assert_eq!(uri_component("Fortnite_1.0-x~"), "Fortnite_1.0-x~");
+    }
+}

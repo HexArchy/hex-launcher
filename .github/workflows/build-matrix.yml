@@ -1,0 +1,230 @@
+# Hex Launcher: build and test on Windows, Linux and macOS; optional signed macOS / Linux release bundles.
+#
+# Phase 1 status (docs/platform.md): the libraries and hex-platform build everywhere; the hex-app binary still has four
+# Windows-only call sites, so `cargo check --workspace`, `bundle` and `release` succeed on Windows only until phase 2.
+# Those steps are marked accordingly and never block the Windows path.
+#
+# Secrets used (reference only, set them with tools/macos-secrets.sh on the owner's Mac; nothing here prints them):
+#   APPLE_CERTIFICATE            base64 of the Developer ID Application .p12
+#   APPLE_CERTIFICATE_PASSWORD   password of that .p12
+#   APPLE_SIGNING_IDENTITY       "Developer ID Application: Name (TEAMID)"
+#   APPLE_ID                     Apple ID e-mail used for notarization
+#   APPLE_PASSWORD               app-specific password of that Apple ID
+#   APPLE_TEAM_ID                10-character team id
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD   updater key (same key as tools/release.ps1 uses)
+
+name: build-matrix
+
+on:
+  push:
+    branches: [main, next, "feat/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag (e.g. v0.3.0) to attach signed macOS / Linux bundles and merge latest.json into. Empty = build only."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, ubuntu-24.04, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux build dependencies (WebKitGTK, appindicator, OpenSSL)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev pkg-config
+      - name: hex-platform tests
+        run: cargo test -p hex-platform
+      - name: hex-platform clippy
+        run: cargo clippy -p hex-platform --all-targets -- -D warnings
+      - name: library crates tests
+        run: cargo test -p hex-core -p hex-sources -p hex-store -p hex-accounts -p hex-shop
+        # some library tests still assume Windows paths; phase 2 fixes them (docs/platform.md, step 2)
+        continue-on-error: ${{ runner.os != 'Windows' }}
+      - name: whole workspace tests (Windows)
+        if: runner.os == 'Windows'
+        run: cargo test --workspace
+      - name: whole workspace check (known to fail off Windows until phase 2)
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        run: cargo check --workspace
+
+  bundle:
+    # Unsigned bundles to try the app on each OS. Manual only.
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    name: bundle (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis }
+          - { name: linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "appimage,deb,rpm" }
+          - { name: macos-arm64, os: macos-14, target: aarch64-apple-darwin, bundles: "app,dmg" }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.name != 'windows' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf file gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - name: tauri-cli
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Stage UI without design-time files (same rule as tools/stage-ui.ps1)
+        shell: bash
+        run: |
+          rm -rf target/ui-dist && mkdir -p target/ui-dist
+          (cd crates/hex-app/ui && find . -type f ! -name mock-real.json ! -name mock-local.js -exec install -D {} ../../../target/ui-dist/{} \;)
+          echo '{"build":{"frontendDist":"../../target/ui-dist"}}' > target/ci-config.json
+      - name: Build (unsigned)
+        shell: bash
+        working-directory: crates/hex-app
+        run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ../../target/ci-config.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ matrix.name }}
+          path: target/${{ matrix.target }}/release/bundle/**
+          if-no-files-found: warn
+          retention-days: 7
+
+  release:
+    # Signed + notarized macOS, signed-for-updater Linux. Manual, and only with a release tag.
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: test
+    name: release (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-14, target: aarch64-apple-darwin, bundles: "app,dmg", plat: darwin-aarch64 }
+          - { name: macos-x64, os: macos-14, target: x86_64-apple-darwin, bundles: "app,dmg", plat: darwin-x86_64 }
+          - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "appimage,deb,rpm", plat: linux-x86_64 }
+    runs-on: ${{ matrix.os }}
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf file gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - name: tauri-cli
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Stage UI
+        shell: bash
+        run: |
+          rm -rf target/ui-dist && mkdir -p target/ui-dist
+          (cd crates/hex-app/ui && find . -type f ! -name mock-real.json ! -name mock-local.js -exec install -D {} ../../../target/ui-dist/{} \;)
+          echo '{"build":{"frontendDist":"../../target/ui-dist"}}' > target/ci-config.json
+      - name: Build, sign, notarize
+        shell: bash
+        working-directory: crates/hex-app
+        env:
+          # macOS code signing + notarization: tauri-cli imports the certificate into a temporary keychain itself.
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          # updater signatures (.sig) for every platform
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=.
+        run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ../../target/ci-config.json
+      - name: Collect with stable file names
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' crates/hex-app/tauri.conf.json | head -1)
+          b=target/${{ matrix.target }}/release/bundle
+          out=dist/${{ matrix.plat }} && mkdir -p "$out"
+          pick() { f=$(ls $1 2>/dev/null | head -1 || true); [ -n "$f" ] && cp "$f" "$out/$2" && echo "  $2"; true; }
+          case "${{ matrix.plat }}" in
+            darwin-*)
+              pick "$b/macos/*.app.tar.gz"      "HexLauncher-$ver-${{ matrix.plat }}.app.tar.gz"
+              pick "$b/macos/*.app.tar.gz.sig"  "HexLauncher-$ver-${{ matrix.plat }}.app.tar.gz.sig"
+              pick "$b/dmg/*.dmg"               "HexLauncher-$ver-${{ matrix.plat }}.dmg" ;;
+            linux-*)
+              pick "$b/appimage/*.AppImage"     "HexLauncher-$ver-x86_64.AppImage"
+              pick "$b/appimage/*.AppImage.sig" "HexLauncher-$ver-x86_64.AppImage.sig"
+              pick "$b/deb/*.deb"               "HexLauncher-$ver-amd64.deb"
+              pick "$b/deb/*.deb.sig"           "HexLauncher-$ver-amd64.deb.sig"
+              pick "$b/rpm/*.rpm"               "HexLauncher-$ver-x86_64.rpm"
+              pick "$b/rpm/*.rpm.sig"           "HexLauncher-$ver-x86_64.rpm.sig" ;;
+          esac
+          (cd "$out" && shasum -a 256 $(ls | grep -v '\.sig$') > SHA256SUMS-${{ matrix.plat }}.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.plat }}
+          path: dist/${{ matrix.plat }}/*
+          if-no-files-found: error
+
+  publish:
+    # Attaches the bundles to the existing release and adds their platforms to its latest.json (Windows entry kept).
+    needs: release
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+      - name: Merge latest.json and upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --clobber
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          add() { # platform-key file
+            [ -f "$2" ] && [ -f "$2.sig" ] || return 0
+            jq --arg k "$1" --arg u "$base/$2" --rawfile s "$2.sig" '.platforms[$k] = {signature: ($s | rtrimstr("\n")), url: $u}' latest.json > l.tmp && mv l.tmp latest.json
+          }
+          for f in HexLauncher-*-darwin-aarch64.app.tar.gz; do add darwin-aarch64 "$f"; done
+          for f in HexLauncher-*-darwin-x86_64.app.tar.gz;  do add darwin-x86_64 "$f"; done
+          for f in HexLauncher-*-x86_64.AppImage;           do add linux-x86_64 "$f"; done
+          for f in HexLauncher-*-amd64.deb;                 do add linux-x86_64-deb "$f"; done
+          for f in HexLauncher-*-x86_64.rpm;                do add linux-x86_64-rpm "$f"; done
+          jq '.platforms | keys' latest.json
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ./*
