@@ -91,7 +91,10 @@ impl Controller {
             return false;
         }
         // an earlier change that was never given back is given back first, so "the original" is always the user's own
-        self.restore();
+        // if that fails the old record stays untouched (it holds the user's real state) and nothing new is changed
+        if self.pending().is_some() && !self.restore() && self.pending().is_some() {
+            return false;
+        }
         let mut saved = Saved { game: game.to_string(), ..Default::default() };
         let mut plan_hdr = None;
         let mut plan_mode = None;
@@ -492,6 +495,19 @@ mod tests {
         assert!(c.restore());
         let s = screen.lock().unwrap();
         assert_eq!(s.mode, Some(M1440), "the user's original mode, not game a's");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn failed_restore_keeps_the_original_record() {
+        let (mut c, screen, d) = setup("failrestore");
+        assert!(c.apply("a", &Pref { hdr: false, mode: Some(M4K) }));
+        screen.lock().unwrap().fail_mode = true;
+        assert!(!c.apply("b", &Pref { hdr: false, mode: Some(M1080) }), "no new change while the old one cannot be given back");
+        assert_eq!(c.active_game().as_deref(), Some("a"));
+        screen.lock().unwrap().fail_mode = false;
+        assert!(c.restore());
+        assert_eq!(screen.lock().unwrap().mode, Some(M1440), "the user's own mode survived");
         let _ = std::fs::remove_dir_all(&d);
     }
 

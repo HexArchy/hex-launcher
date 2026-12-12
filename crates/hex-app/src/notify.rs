@@ -76,7 +76,7 @@ impl Notes {
         if !KINDS.contains(&kind) {
             return None;
         }
-        let key = clip(key, 80);
+        let key = stable_key(key);
         let key = key.as_str();
         let mut f = self.lock();
         if !key.is_empty() && f.items.iter().any(|n| n.kind == kind && n.key == key && now - n.at < dedupe_window(kind)) {
@@ -241,4 +241,16 @@ mod tests {
         assert_eq!(money_text(1999, "USD"), "19.99\u{a0}USD");
         assert_eq!(money_text(100_000_00, "RUB"), "100\u{a0}000\u{a0}₽");
     }
+}
+
+/// Keys up to 80 chars are kept; longer ones keep a readable head plus a hash of the whole, so batches that share a prefix stay distinct.
+fn stable_key(key: &str) -> String {
+    if key.chars().count() <= 80 {
+        return clip(key, 80);
+    }
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in key.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    format!("{}~{h:016x}", clip(key, 60))
 }

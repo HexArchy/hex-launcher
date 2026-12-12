@@ -22,12 +22,13 @@ UI: `ui/js/system.js`, `ui/js/theme.js`, `ui/css/theme.css`, new settings pages 
 - Backup: `<base>\backups\hex-backup-<time>.json` = settings + wishlist (items, target prices, "not interested", store settings) + per-game display choices. Import is a menu of the newest 8 files in that folder (no file dialog: works with a gamepad); settings are replaced except autostart, the wallpaper and the wizard flag, the wishlist is merged.
 
 ## Look
-- `theme` (dark / graphite / black) and `accent` (white default; silver, blue, green, amber, rose) are attributes on `<html>`; the accent only colours the focus ring, switches, tab underline and the focused menu row.
+- `theme` (dark / graphite / black) and `accent` (white default; silver, grey: no colours, white/grey only) are attributes on `<html>`; the accent only colours the focus ring, switches, tab underline and the focused menu row.
 - Wallpaper: an image inside `<profile>\wallpapers` (picked from a menu, folder opened from it). With a wallpaper set it replaces the game backgrounds everywhere except the game page.
 
 ## Profiles
 - `<base>\profiles.json`; the default profile is the data root itself (no migration), others in `<base>\profiles\<id>`. Switching restarts the app.
 - Per profile: library state, collections, wishlist, accounts, settings, notifications, display choices, art. Shared: WebView2 profile, optional components, logs, backups, window position.
+- Known limit: the web sign-in window (WebView2 cookies) is shared by all profiles; stored account credentials are per profile. The profile note says so.
 
 ## Display per game (Windows)
 - Menu "Экран на время игры…" on an installed game (only when the PC reports HDR or several desktop modes): HDR on, and / or a desktop mode of the primary display.

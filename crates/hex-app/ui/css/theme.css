@@ -3,10 +3,7 @@
 html[data-theme="graphite"] { --bg-base: #0f1012; --bg-layer: #141518; --bg-plain: #1b1c20; --bg-settings: #0e0f11; }
 html[data-theme="black"] { --bg-base: #000; --bg-layer: #000; --bg-plain: #050506; --bg-settings: #000; }
 html[data-accent="silver"] { --accent: 205 210 218; }
-html[data-accent="blue"] { --accent: 128 176 255; }
-html[data-accent="green"] { --accent: 128 214 164; }
-html[data-accent="amber"] { --accent: 244 196 108; }
-html[data-accent="rose"] { --accent: 244 144 166; }
+html[data-accent="grey"] { --accent: 150 156 166; }
 
 html, body { background: var(--bg-base); }
 .bg { background: var(--bg-layer); }

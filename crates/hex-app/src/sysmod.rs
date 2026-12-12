@@ -315,6 +315,44 @@ pub fn restore_display() {
     }
 }
 
+enum DisplayJob {
+    Apply(String, display::Pref),
+    Restore(String),
+}
+
+/// One worker runs the display jobs in the order the game events arrived, so a quick Stopped can never overtake its Launching.
+fn display_worker() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<DisplayJob>> {
+    static W: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<DisplayJob>>> = std::sync::OnceLock::new();
+    W.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<DisplayJob>();
+        std::thread::spawn(move || {
+            for job in rx {
+                let Ok(mut c) = display::global(&base_root()).lock() else { continue };
+                match job {
+                    DisplayJob::Apply(id, pref) => {
+                        if c.apply(&id, &pref) {
+                            crate::diag::step(&format!("display changed for {id}"));
+                        }
+                    }
+                    DisplayJob::Restore(id) => {
+                        // only the game that changed it gives it back
+                        if c.active_game().as_deref() == Some(id.as_str()) && c.restore() {
+                            crate::diag::step(&format!("display restored after {id}"));
+                        }
+                    }
+                }
+            }
+        });
+        std::sync::Mutex::new(tx)
+    })
+}
+
+fn display_job(job: DisplayJob) {
+    if let Ok(tx) = display_worker().lock() {
+        let _ = tx.send(job);
+    }
+}
+
 /// Called with the launcher's game-state events.
 pub fn on_game_state(app: &AppHandle, id: &str, state: hex_core::GameRunState) {
     use hex_core::GameRunState::*;
@@ -322,27 +360,10 @@ pub fn on_game_state(app: &AppHandle, id: &str, state: hex_core::GameRunState) {
         Launching => {
             let pref = app.state::<AppState>().display_prefs.get(id).filter(|p| !p.is_empty());
             if let Some(pref) = pref {
-                let id = id.to_string();
-                std::thread::spawn(move || {
-                    if let Ok(mut c) = display::global(&base_root()).lock() {
-                        if c.apply(&id, &pref) {
-                            crate::diag::step(&format!("display changed for {id}"));
-                        }
-                    }
-                });
+                display_job(DisplayJob::Apply(id.to_string(), pref));
             }
         }
-        Stopped => {
-            let id = id.to_string();
-            std::thread::spawn(move || {
-                if let Ok(mut c) = display::global(&base_root()).lock() {
-                    // only the game that changed it gives it back
-                    if c.active_game().as_deref() == Some(id.as_str()) && c.restore() {
-                        crate::diag::step(&format!("display restored after {id}"));
-                    }
-                }
-            });
-        }
+        Stopped => display_job(DisplayJob::Restore(id.to_string())),
         Running => {}
     }
 }
@@ -403,10 +424,8 @@ pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
     .map_err(err)??;
     if is_art {
         // art comes back by itself: the passes run once per start, so allow them again now
-        crate::state::ART_STARTED.store(false, Ordering::SeqCst);
-        crate::state::SQUARE_STARTED.store(false, Ordering::SeqCst);
         let _ = crate::commands::emit_library_changed(&app);
-        crate::state::start_art_pass(&app);
+        crate::state::rerun_art_passes(&app);
     }
     Ok(info)
 }
@@ -565,7 +584,7 @@ pub async fn import_settings(app: AppHandle, name: String) -> CmdResult<ImportRe
             merged = state.store.lock().map_err(err)?.settings();
         }
         merged.autostart = crate::setup::autostart_enabled();
-        sync_tray(&app, merged.tray);
+        { let a = app.clone(); let on = merged.tray; let _ = app.run_on_main_thread(move || sync_tray(&a, on)); }
         let (mut added, mut updated) = (0, 0);
         if let Some(shop) = &file.shop {
             let r = state.shop.import_backup(shop);
@@ -741,9 +760,9 @@ mod tests {
     #[test]
     fn import_keeps_machine_specific_settings() {
         let cur = Settings { autostart: true, wallpaper: Some("C:\\w\\a.png".into()), setup_done: true, ..Default::default() };
-        let theirs = portable_settings(Settings { theme: "black".into(), accent: "blue".into(), tray: true, language: "en".into(), ui_scale: 120, setup_done: false, autostart: false, ..Default::default() });
+        let theirs = portable_settings(Settings { theme: "black".into(), accent: "grey".into(), tray: true, language: "en".into(), ui_scale: 120, setup_done: false, autostart: false, ..Default::default() });
         let m = merge_imported(&cur, theirs);
-        assert_eq!((m.theme.as_str(), m.accent.as_str(), m.tray, m.language.as_str(), m.ui_scale), ("black", "blue", true, "en", 120));
+        assert_eq!((m.theme.as_str(), m.accent.as_str(), m.tray, m.language.as_str(), m.ui_scale), ("black", "grey", true, "en", 120));
         assert!(m.autostart && m.setup_done);
         assert_eq!(m.wallpaper.as_deref(), Some("C:\\w\\a.png"));
         let bogus = merge_imported(&cur, Settings { theme: "x".into(), ui_scale: 9999, ..Default::default() });

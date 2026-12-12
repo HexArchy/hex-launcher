@@ -240,8 +240,8 @@ export function mountSettings(root) {
   }
   function importMenu() {
     if (!data.backups.length) { api.openBackupsFolder().catch(() => {}); toast(t('set.d.noBackups')); return; }
-    const when = (b) => new Date(b.at * 1000).toLocaleString(document.documentElement.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
-    openMenu(els.get('import'), [...data.backups.map((b) => ({ label: when(b), run: () => confirm(els.get('import'), t('set.d.importAsk', { when: when(b) }), t('set.d.importDo'), () => importBackup(b)) })),
+    const when = (b) => new Date(b.at * 1000).toLocaleString(document.documentElement.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'medium' });
+    openMenu(els.get('import'), [...data.backups.map((b) => ({ label: when(b) + ' · ' + Math.max(1, Math.round(b.size / 1024)) + ' KB', run: () => confirm(els.get('import'), t('set.d.importAsk', { when: when(b) }), t('set.d.importDo'), () => importBackup(b)) })),
       { label: t('set.d.folder'), run: () => api.openBackupsFolder().catch(() => {}) }], { title: t('set.d.import') });
   }
   async function importBackup(b) {

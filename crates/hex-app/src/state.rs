@@ -33,6 +33,41 @@ pub struct AppState {
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
 pub static ART_STARTED: AtomicBool = AtomicBool::new(false);
 pub static SQUARE_STARTED: AtomicBool = AtomicBool::new(false);
+/// Number of art passes (steam, square) running now, and a request to run them again once they are all done (cache cleared meanwhile).
+pub static PASSES_RUNNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub static ART_RERUN: AtomicBool = AtomicBool::new(false);
+
+struct PassGuard;
+impl PassGuard {
+    fn new() -> PassGuard {
+        PASSES_RUNNING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        PassGuard
+    }
+}
+impl Drop for PassGuard {
+    fn drop(&mut self) {
+        PASSES_RUNNING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// After the cache was cleared: run the passes again now, or (when one is still running) once the last one has finished.
+pub fn rerun_art_passes(app: &AppHandle) {
+    ART_RERUN.store(true, std::sync::atomic::Ordering::SeqCst);
+    rerun_if_asked(app);
+}
+
+fn rerun_if_asked(app: &AppHandle) {
+    use std::sync::atomic::Ordering::SeqCst;
+    use tauri::Manager;
+    if PASSES_RUNNING.load(SeqCst) != 0 || app.state::<AppState>().prepare_running.load(SeqCst) {
+        return;
+    }
+    if ART_RERUN.swap(false, SeqCst) {
+        ART_STARTED.store(false, SeqCst);
+        SQUARE_STARTED.store(false, SeqCst);
+        start_art_pass(app);
+    }
+}
 
 struct Sink {
     app: AppHandle,
@@ -134,6 +169,7 @@ pub fn start_art_pass(app: &AppHandle) {
     if state.prepare_running.load(std::sync::atomic::Ordering::SeqCst) || ART_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
+    let guard = PassGuard::new();
     let root = hex_store::steamart::steam_root_from(&state.sources);
     let handle = app.clone();
     let pass = hex_store::steamart::spawn_pass(state.store.clone(), root, move || {
@@ -146,6 +182,8 @@ pub fn start_art_pass(app: &AppHandle) {
         let _ = pass.join();
         start_square_pass(&sq_app, true);
         art.kick();
+        drop(guard);
+        rerun_if_asked(&sq_app);
     });
 }
 
@@ -158,8 +196,15 @@ pub fn start_square_pass(app: &AppHandle, network: bool) {
     }
     let state = app.state::<AppState>();
     let handle = app.clone();
-    let _ = hex_store::squareart::spawn_pass(state.store.clone(), network, move || {
+    let guard = PassGuard::new();
+    let pass = hex_store::squareart::spawn_pass(state.store.clone(), network, move || {
         let _ = crate::commands::emit_library_changed(&handle);
+    });
+    let again = app.clone();
+    std::thread::spawn(move || {
+        let _ = pass.join();
+        drop(guard);
+        rerun_if_asked(&again);
     });
 }
 

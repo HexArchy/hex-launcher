@@ -51,7 +51,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
     import_settings: async ({ name }) => {
       if (!backups.some((b) => b.name === name)) throw 'No such file';
       await sleep(400);
-      setSettings({ theme: 'graphite', accent: 'blue' });
+      setSettings({ theme: 'graphite', accent: 'grey' });
       return { settings: getSettings(), wishlistAdded: 2, wishlistUpdated: 1 };
     },
     list_wallpapers: async () => WALLS.map((w) => ({ ...w })),

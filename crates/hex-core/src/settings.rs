@@ -110,7 +110,7 @@ impl Settings {
     pub const UI_SCALE_MIN: u32 = 80;
     pub const UI_SCALE_MAX: u32 = 150;
     pub const THEMES: [&'static str; 3] = ["dark", "graphite", "black"];
-    pub const ACCENTS: [&'static str; 6] = ["white", "silver", "blue", "green", "amber", "rose"];
+    pub const ACCENTS: [&'static str; 3] = ["white", "silver", "grey"];
 
     /// Returns a copy with out-of-range values fixed.
     pub fn clamped(mut self) -> Self {
@@ -207,7 +207,7 @@ mod system_tests {
         assert_eq!((old.theme.as_str(), old.accent.as_str(), old.wallpaper.clone()), ("dark", "white", None));
         let s = Settings { theme: "neon".into(), accent: "pink".into(), wallpaper: Some("  ".into()), ..Default::default() }.clamped();
         assert_eq!((s.theme.as_str(), s.accent.as_str(), s.wallpaper), ("dark", "white", None));
-        let s = Settings { theme: "black".into(), accent: "blue".into(), ..Default::default() }.clamped();
-        assert_eq!((s.theme.as_str(), s.accent.as_str()), ("black", "blue"));
+        let s = Settings { theme: "black".into(), accent: "grey".into(), ..Default::default() }.clamped();
+        assert_eq!((s.theme.as_str(), s.accent.as_str()), ("black", "grey"));
     }
 }
