@@ -36,7 +36,7 @@ export function avatarEl(a, cls = '') {
   return box;
 }
 
-const ERR = { 'shutdown-timeout': 'sw.err.timeout', 'shutdown-failed': 'sw.err.timeout', 'game-running': 'sw.err.game', 'busy': 'sw.err.busy', 'no-steam': 'sw.err.nosteam' };
+const ERR = { 'shutdown-timeout': 'sw.err.timeout', 'shutdown-failed': 'sw.err.timeout', 'game-running': 'sw.err.game', 'busy': 'sw.err.busy', 'start-failed': 'sw.err.start', 'no-steam': 'sw.err.nosteam' };
 const errText = (e) => t(ERR[String(e)] || 'sw.err.other');
 
 /**
@@ -85,7 +85,7 @@ export function ownerOf(id) {
   if (!owners.has(id)) {
     const p = api.steamGameOwner(id).catch(() => null);
     owners.set(id, p);
-    setTimeout(() => { if (owners.get(id) === p) owners.delete(id); }, 60000);
+    setTimeout(() => { if (owners.get(id) === p) owners.delete(id); }, 10000);
   }
   return owners.get(id);
 }
@@ -97,10 +97,11 @@ export const forgetOwners = () => owners.clear();
  */
 export async function steamPlayGate(g, anchor) {
   if (g.source !== 'steam' || !g.installed) return true;
-  if (!steamList().length) await loadSteamAccounts();   // asks at most every few seconds
+  if (state.steamBusy) { toast(t('sw.err.busy')); return false; }
+  await loadSteamAccounts(true);   // fresh: the user may have switched inside Steam itself
   if (!canSwitchSteam()) return true;
   const o = await Promise.race([ownerOf(g.id), sleep(1500).then(() => null)]);
-  if (!o || o.active) return true;
+  if (!o || (steamActive() && steamActive().steamId === o.steamId)) return true;
   const acc = steamList().find((a) => a.steamId === o.steamId);
   if (!acc) return true;
   const el = anchor || document.activeElement;

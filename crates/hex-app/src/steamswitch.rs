@@ -48,6 +48,9 @@ mod win {
         let k = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(KEY, KEY_READ).ok()?;
         k.get_value::<String, _>(name).ok().filter(|s| !s.is_empty())
     }
+    pub fn running_app() -> u32 {
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(KEY, KEY_READ).and_then(|k| k.get_value::<u32, _>("RunningAppID")).unwrap_or(0)
+    }
     pub fn read_active(name: &str) -> u32 {
         RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey_with_flags(format!(r"{KEY}\ActiveProcess"), KEY_READ)
@@ -115,6 +118,12 @@ impl SteamEnv for RealEnv {
         return win::write_login(account);
         #[cfg(not(windows))]
         Err(io::Error::other(format!("unsupported ({account})")))
+    }
+    fn running_app_id(&self) -> u32 {
+        #[cfg(windows)]
+        return win::running_app();
+        #[cfg(not(windows))]
+        0
     }
     fn running(&self) -> bool {
         #[cfg(windows)]

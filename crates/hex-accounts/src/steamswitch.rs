@@ -1,4 +1,4 @@
-//! Steam account switcher. Quick switching between the accounts Steam already remembers on this PC; no password is ever read,
+//! Steam accunt switcher. Quick switching between the accounts Steam already remembers on this PC; no password is ever read,
 //! typed or stored. If Steam needs one it shows its own sign-in window.
 //!
 //! Where things are: `<Steam>\config\loginusers.vdf` (accounts with remembered logins, persona names, `MostRecent`),
@@ -148,6 +148,8 @@ pub trait SteamEnv {
     fn active_account_id(&self) -> u32;
     /// Write `AutoLoginUser = account` and `RememberPassword = 1`.
     fn set_auto_login(&self, account: &str) -> io::Result<()>;
+    /// `HKCU\Software\Valve\Steam\RunningAppID`: the game Steam runs now (0 = none), however it was started.
+    fn running_app_id(&self) -> u32;
     /// The Steam client process is alive.
     fn running(&self) -> bool;
     /// The running client was started with `-silent` (no window).
@@ -181,15 +183,12 @@ pub struct SteamAccountsView {
     pub accounts: Vec<SteamAccountView>,
 }
 
-/// Who is signed in now: the running client's `ActiveUser`, else the configured auto-login, else the most recent account.
+/// Who is signed in now: a running client's `ActiveUser` only; with Steam closed, the configured auto-login, else the most recent account.
 pub fn active_user<'a>(env: &dyn SteamEnv, users: &'a [LoginUser]) -> Option<&'a LoginUser> {
     if env.running() {
+        // a running client: only its own ActiveUser counts (0 = it waits for a sign-in, nobody is active)
         let id = env.active_account_id();
-        if id != 0 {
-            if let Some(u) = users.iter().find(|u| account_id(&u.steam_id) == Some(id)) {
-                return Some(u);
-            }
-        }
+        return users.iter().find(|u| id != 0 && account_id(&u.steam_id) == Some(id));
     }
     if let Some(name) = env.auto_login_user().filter(|n| !n.is_empty()) {
         if let Some(u) = users.iter().find(|u| u.account_name.eq_ignore_ascii_case(&name)) {
@@ -358,6 +357,8 @@ pub enum SwitchError {
     WriteFailed,
     /// Steam could not be started.
     StartFailed,
+    /// Steam runs a game (started from anywhere): closing Steam would end it.
+    GameRunning,
 }
 
 impl SwitchError {
@@ -368,6 +369,7 @@ impl SwitchError {
             SwitchError::ShutdownFailed => "shutdown-failed",
             SwitchError::WriteFailed => "write-failed",
             SwitchError::StartFailed => "start-failed",
+            SwitchError::GameRunning => "game-running",
         }
     }
 }
@@ -386,8 +388,11 @@ pub fn switch(env: &dyn SteamEnv, steam_id: &str, shutdown_wait: Duration) -> Re
     let users = read_users(&root);
     let target = users.iter().find(|u| u.steam_id == steam_id).ok_or(SwitchError::UnknownAccount)?.clone();
     let was_running = env.running();
-    if was_running && active_user(env, &users).is_some_and(|u| u.steam_id == steam_id) {
+    if was_running && is_signed_in(env, steam_id) {
         return Ok(Switched::Already);
+    }
+    if was_running && env.running_app_id() != 0 {
+        return Err(SwitchError::GameRunning);
     }
     let silent = was_running && env.started_silent();
 
@@ -420,7 +425,11 @@ pub fn switch(env: &dyn SteamEnv, steam_id: &str, shutdown_wait: Duration) -> Re
 
 /// `.bak` of the old file, then the new one through a temp file and a rename.
 fn write_loginusers(path: &Path, old: &str, new: &str) -> io::Result<()> {
-    std::fs::write(path.with_extension("vdf.bak"), old)?;
+    // the first .bak is Steam's own file: keep it
+    let bak = path.with_extension("vdf.bak");
+    if !bak.exists() {
+        std::fs::write(&bak, old)?;
+    }
     let tmp = path.with_extension("vdf.hex-tmp");
     std::fs::write(&tmp, new)?;
     std::fs::rename(&tmp, path).inspect_err(|_| {
@@ -462,6 +471,7 @@ mod tests {
         exits_after: Cell<u32>,
         silent: bool,
         active: Cell<u32>,
+        app: Cell<u32>,
         auto: RefCell<Option<String>>,
         calls: RefCell<Vec<String>>,
         reg_fails: bool,
@@ -480,6 +490,7 @@ mod tests {
                 exits_after: Cell::new(2),
                 silent: false,
                 active: Cell::new(0),
+                app: Cell::new(0),
                 auto: RefCell::new(Some("knight_acc".into())),
                 calls: RefCell::new(vec![]),
                 reg_fails: false,
@@ -513,6 +524,9 @@ mod tests {
             self.calls.borrow_mut().push(format!("reg:{account}"));
             *self.auto.borrow_mut() = Some(account.into());
             Ok(())
+        }
+        fn running_app_id(&self) -> u32 {
+            self.app.get()
         }
         fn running(&self) -> bool {
             self.running.get()
@@ -612,6 +626,33 @@ mod tests {
     }
 
     #[test]
+    fn a_steam_waiting_for_a_password_is_not_signed_in() {
+        let f = Fake::new("login", true);
+        f.active.set(0);
+        assert!(!is_signed_in(&f, A));
+        assert_ne!(switch(&f, A, SHUTDOWN_WAIT).unwrap(), Switched::Already);
+    }
+
+    #[test]
+    fn a_running_game_blocks_the_switch() {
+        let f = Fake::new("game", true);
+        f.active.set(account_id(A).unwrap());
+        f.app.set(730);
+        assert_eq!(switch(&f, B, SHUTDOWN_WAIT), Err(SwitchError::GameRunning));
+        assert!(f.calls().is_empty());
+    }
+
+    #[test]
+    fn the_first_bak_is_kept() {
+        let f = Fake::new("bak", false);
+        switch(&f, B, SHUTDOWN_WAIT).unwrap();
+        let bak = loginusers_path(&f.root).with_extension("vdf.bak");
+        assert_eq!(std::fs::read_to_string(&bak).unwrap(), users_text("\r\n"));
+        switch(&f, C, SHUTDOWN_WAIT).unwrap();
+        assert_eq!(std::fs::read_to_string(&bak).unwrap(), users_text("\r\n"));
+    }
+
+    #[test]
     fn a_steam_that_will_not_exit_changes_nothing() {
         let f = Fake::new("stuck", true);
         f.exits_after.set(u32::MAX);
@@ -650,7 +691,9 @@ mod tests {
         f.active.set(account_id(B).unwrap());
         assert_eq!(active_user(&f, &users).unwrap().steam_id, B);
         f.active.set(0);
-        assert_eq!(active_user(&f, &users).unwrap().steam_id, A, "logged out: AutoLoginUser");
+        assert!(active_user(&f, &users).is_none(), "running but waiting for a sign-in: nobody is active");
+        f.running.set(false);
+        assert_eq!(active_user(&f, &users).unwrap().steam_id, A, "closed: AutoLoginUser");
         *f.auto.borrow_mut() = Some("OTHER_ACC".into());
         assert_eq!(active_user(&f, &users).unwrap().steam_id, B);
         *f.auto.borrow_mut() = None;
