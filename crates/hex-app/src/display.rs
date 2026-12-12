@@ -143,16 +143,27 @@ impl Controller {
     pub fn restore(&mut self) -> bool {
         let Some(saved) = self.pending() else { return false };
         let mut ok = true;
+        let mut restored = false;
+        // A part that fails because its target is gone (monitor unplugged, no HDR any more) can never succeed: it is dropped,
+        // otherwise the record would stay for ever and `apply` would refuse every later change.
         if let Some(on) = saved.hdr {
-            ok &= self.backend.set_hdr(on);
+            if self.backend.set_hdr(on) {
+                restored = true;
+            } else if self.backend.hdr_supported() {
+                ok = false;
+            }
         }
         if let Some(m) = saved.mode {
-            ok &= self.backend.set_mode(m);
+            if self.backend.set_mode(m) {
+                restored = true;
+            } else if self.backend.modes().contains(&m) {
+                ok = false;
+            }
         }
         if ok {
             let _ = std::fs::remove_file(&self.restore_file);
         }
-        ok && (saved.hdr.is_some() || saved.mode.is_some())
+        ok && restored
     }
 
     /// The game whose changes are active right now (None = nothing is changed).
@@ -508,6 +519,31 @@ mod tests {
         screen.lock().unwrap().fail_mode = false;
         assert!(c.restore());
         assert_eq!(screen.lock().unwrap().mode, Some(M1440), "the user's own mode survived");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn record_is_dropped_when_the_target_is_gone() {
+        let (mut c, screen, d) = setup("gone");
+        assert!(c.apply("a", &Pref { hdr: false, mode: Some(M4K) }));
+        {
+            // the monitor was unplugged: no modes, mode switch fails
+            let mut s = screen.lock().unwrap();
+            s.fail_mode = true;
+            s.modes.clear();
+            s.mode = None;
+        }
+        assert!(!c.restore());
+        assert!(c.active_game().is_none(), "the dead record is gone");
+        assert!(!d.join("display-restore.json").exists());
+        // later changes work again
+        {
+            let mut s = screen.lock().unwrap();
+            s.fail_mode = false;
+            s.mode = Some(M1440);
+            s.modes = vec![M1080, M1440, M4K];
+        }
+        assert!(c.apply("b", &Pref { hdr: false, mode: Some(M4K) }));
         let _ = std::fs::remove_dir_all(&d);
     }
 
