@@ -232,10 +232,17 @@ fn main() {
                 Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))
             });
             let boot_settings = app.state::<AppState>().store.lock().map(|s| s.settings()).unwrap_or_default();
+            let offscreen = fixed.is_some() && std::env::var_os("HEX_OFFSCREEN").is_some();
             if let Some((w, h)) = fixed {
                 // capture mode: fixed logical size, nothing is remembered
                 let _ = win.set_size(tauri::LogicalSize::new(w, h));
-                let _ = win.center();
+                if offscreen {
+                    // HEX_OFFSCREEN: far off every monitor, no taskbar button, never activated (tests run while someone plays)
+                    let _ = win.set_skip_taskbar(true);
+                    let _ = win.set_position(tauri::PhysicalPosition::new(-32000, -32000));
+                } else {
+                    let _ = win.center();
+                }
             } else {
                 winstate::restore_and_track(&win);
                 if boot_settings.start_fullscreen || boot_settings.big_screen || vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) {
@@ -266,6 +273,11 @@ fn main() {
             } else if start_hidden {
                 let _ = win.minimize();
                 let _ = win.show();
+            } else if offscreen {
+                // shown without taking focus from the foreground app
+                if let Ok(hwnd) = win.hwnd() {
+                    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd.0 as _, windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE) };
+                }
             } else {
                 let _ = win.show();
             }
