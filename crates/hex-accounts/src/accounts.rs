@@ -68,10 +68,15 @@ pub struct Accounts {
 
 impl Accounts {
     pub fn open(root: &Path) -> Accounts {
+        Accounts::open_with(root, hex_platform::Platform::shared().sealer_arc())
+    }
+
+    /// Same, with an explicit sealer (tests use an in-memory one so they never touch the OS key store).
+    pub fn open_with(root: &Path, sealer: Arc<dyn hex_platform::Sealer>) -> Accounts {
         let cache: CacheFile = std::fs::read(root.join("accounts-cache.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         Accounts {
             root: root.to_path_buf(),
-            vault: Mutex::new(Vault::open(&root.join("accounts.dat"))),
+            vault: Mutex::new(Vault::open_with(&root.join("accounts.dat"), sealer)),
             cache: Mutex::new(cache),
             busy: Mutex::new(BTreeMap::new()),
             epochs: Mutex::new(BTreeMap::new()),

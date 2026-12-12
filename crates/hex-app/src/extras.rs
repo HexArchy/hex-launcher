@@ -1006,6 +1006,12 @@ mod tests {
         assert_eq!(fetch_friends(&FakeHttp::new(), "k", "76561198000000000", 7), Ok(None));
     }
 
+    /// A vault sealed with an in-memory key: the same on every OS and never the real key store.
+    fn test_vault(d: &Path) -> hex_accounts::Accounts {
+        let sealer = hex_platform::secret::KeySealer::new(Arc::new(hex_platform::secret::MemoryStore::default()));
+        hex_accounts::Accounts::open_with(d, Arc::new(sealer))
+    }
+
     #[test]
     fn an_old_plain_text_key_moves_into_the_vault() {
         let d = std::env::temp_dir().join(format!("hex-test-extras-mig-{}", std::process::id()));
@@ -1014,7 +1020,7 @@ mod tests {
         let old = r#"{"schemaVersion":1,"enabled":true,"key":"fedcba9876543210fedcba9876543210","profile":"x","hltb":false}"#;
         std::fs::write(d.join("extras.json"), old).unwrap();
         std::fs::write(d.join("extras.json.bak"), old).unwrap();
-        let vault = Arc::new(hex_accounts::Accounts::open(&d));
+        let vault = Arc::new(test_vault(&d));
         let c = Cfg::open(&d, vault.clone());
         assert!(c.view().has_key && c.view().enabled);
         assert_eq!(c.data().key, "fedcba9876543210fedcba9876543210");
@@ -1030,7 +1036,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("hex-test-extras-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        let vault = Arc::new(hex_accounts::Accounts::open(&d));
+        let vault = Arc::new(test_vault(&d));
         let c = Cfg::open(&d, vault.clone());
         assert!(!c.view().enabled && !c.view().has_key && !c.view().hltb);
         assert!(c.patch(None, Some("nope".into()), None, None).is_err());
