@@ -92,6 +92,21 @@ pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageE
             return Err(PackageError::Format(format!("icon {i} is missing")));
         }
     }
+    for w in &manifest.contributes.wallpapers {
+        if !has(&w.image) {
+            return Err(PackageError::Format(format!("wallpaper image {} is missing", w.image)));
+        }
+    }
+    for p in manifest.contributes.locales.values() {
+        match files.iter().find(|(q, _)| q == p) {
+            None => return Err(PackageError::Format(format!("language file {p} is missing"))),
+            Some((_, b)) if b.len() > 64 * 1024 => return Err(PackageError::TooLarge),
+            Some((_, b)) if serde_json::from_slice::<std::collections::BTreeMap<String, serde_json::Value>>(b).is_err() => {
+                return Err(PackageError::Format(format!("language file {p} must be a JSON object of texts")));
+            }
+            _ => {}
+        }
+    }
     Ok(Package { manifest, files })
 }
 

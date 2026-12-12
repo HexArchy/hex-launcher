@@ -6,6 +6,7 @@ use crate::manifest::{ext_of, is_image_path, safe_rel_path, Contributes, Manifes
 use crate::net;
 use crate::package::{self, PackageError};
 use crate::perms::{method_need, Need, Permission, Risk};
+use crate::providers::{self, Capability};
 use crate::ratelimit::Limits;
 use crate::registry;
 use crate::storage::Storage;
@@ -76,6 +77,10 @@ struct StateFile {
     addons: BTreeMap<String, AddonState>,
     /// `<addon id>/<theme id>` of the theme in use.
     theme: Option<String>,
+    /// built-in integration id -> id of the addon the user switched it to (`overrides` in the docs)
+    overrides: BTreeMap<String, String>,
+    /// built-in integration id -> why the host switched back to the built-in code on its own (shown once in Settings)
+    fallbacks: BTreeMap<String, String>,
 }
 
 struct Inner {
@@ -84,6 +89,14 @@ struct Inner {
     storages: HashMap<String, Storage>,
     limits: HashMap<String, Limits>,
     strikes: HashMap<String, Vec<u64>>,
+    /// failures of an overriding addon per built-in integration (timestamps, ms)
+    provider_strikes: HashMap<String, Vec<u64>>,
+    /// problems with the state file or saving it (shown by the app, never fatal)
+    warnings: Vec<String>,
+    /// parsed language files: addon id -> language -> key -> text
+    locales: HashMap<String, HashMap<String, BTreeMap<String, String>>>,
+    /// last start of a scheduled task `<addon>/<task>`, ms on the app clock
+    task_runs: HashMap<String, u64>,
 }
 
 pub struct AddonHost {
@@ -112,6 +125,8 @@ pub struct AddonInfo {
     pub description: Text,
     pub icon: Option<String>,
     pub has_entry: bool,
+    /// Built-in integrations this addon can replace (`overrides` in the manifest).
+    pub overrides: Vec<String>,
     pub enabled: bool,
     /// Why the host switched it off (timeouts, crashes), when it did.
     pub error: Option<String>,
@@ -144,6 +159,10 @@ pub struct ThemeInfo {
     pub vars: BTreeMap<String, String>,
 }
 
+fn to_json<T: Serialize>(v: &T) -> Value {
+    serde_json::to_value(v).unwrap_or(Value::Null)
+}
+
 fn pkg_err(e: PackageError) -> String {
     e.to_string()
 }
@@ -157,14 +176,112 @@ fn mime_of(path: &str) -> &'static str {
     }
 }
 
+const STATE_FILE: &str = "state.json";
+
+fn note(warnings: &mut Vec<String>, w: String) {
+    eprintln!("hex-addons: {w}");
+    if warnings.len() < 8 && !warnings.contains(&w) {
+        warnings.push(w);
+    }
+}
+
+/// `state.json` -> `state.json.tmp` (written and flushed) -> old file copied to `state.json.bak` -> tmp renamed over `state.json`.
+fn write_state(root: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let file = root.join(STATE_FILE);
+    let tmp = root.join(format!("{STATE_FILE}.tmp"));
+    let bak = root.join(format!("{STATE_FILE}.bak"));
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+    }
+    // only a file that parses is worth keeping as the backup: a damaged current file must not overwrite a good .bak
+    if std::fs::read_to_string(&file).is_ok_and(|s| serde_json::from_str::<StateFile>(&s).is_ok()) {
+        let _ = std::fs::copy(&file, &bak);
+    }
+    std::fs::rename(&tmp, &file).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+fn load_state(root: &Path, warnings: &mut Vec<String>) -> StateFile {
+    let file = root.join(STATE_FILE);
+    let bak = root.join(format!("{STATE_FILE}.bak"));
+    let parse = |p: &Path| -> Result<StateFile, String> {
+        let s = std::fs::read_to_string(p).map_err(|e| e.to_string())?;
+        serde_json::from_str::<StateFile>(s.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
+    };
+    match std::fs::metadata(&file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // no state file: a first run, or one that was lost; a backup (if any) is better than nothing
+            return match parse(&bak) {
+                Ok(s) => {
+                    note(warnings, "state.json was missing: restored from state.json.bak".into());
+                    s
+                }
+                Err(_) => StateFile::default(),
+            };
+        }
+        _ => {}
+    }
+    match parse(&file) {
+        Ok(s) => s,
+        Err(e) => {
+            // keep the damaged file for inspection, whatever happens next
+            let _ = std::fs::copy(&file, root.join(format!("{STATE_FILE}.corrupt")));
+            match parse(&bak) {
+                Ok(s) => {
+                    note(warnings, format!("state.json is damaged ({e}): restored from state.json.bak, the damaged file is kept as state.json.corrupt"));
+                    s
+                }
+                Err(_) => {
+                    note(warnings, format!("state.json is damaged ({e}) and there is no usable backup: starting empty, the damaged file is kept as state.json.corrupt"));
+                    StateFile::default()
+                }
+            }
+        }
+    }
+}
+
 impl AddonHost {
     /// Opens (and creates) the addons folder, reads every installed manifest and the saved state.
+    ///
+    /// A state file that cannot be read or parsed never silently resets the user's choices: the last good copy (`state.json.bak`) is
+    /// restored and a warning recorded ([`AddonHost::warnings`]). If both are damaged, the damaged file is kept as `state.json.corrupt`
+    /// before a fresh state is started (a missing file is simply a first run).
     pub fn open(root: &Path) -> AddonHost {
         let _ = std::fs::create_dir_all(root);
-        let state: StateFile = std::fs::read_to_string(root.join("state.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let host = AddonHost { root: root.to_path_buf(), inner: Mutex::new(Inner { addons: BTreeMap::new(), state, storages: HashMap::new(), limits: HashMap::new(), strikes: HashMap::new() }) };
+        let mut warnings = Vec::new();
+        let state = load_state(root, &mut warnings);
+        if !warnings.is_empty() {
+            // put a good file back in place right away (the damaged one is already kept as .corrupt)
+            if let Ok(text) = serde_json::to_string_pretty(&state) {
+                let _ = write_state(root, &text);
+            }
+        }
+
+        let host = AddonHost {
+            root: root.to_path_buf(),
+            inner: Mutex::new(Inner {
+                addons: BTreeMap::new(),
+                state,
+                storages: HashMap::new(),
+                limits: HashMap::new(),
+                strikes: HashMap::new(),
+                provider_strikes: HashMap::new(),
+                warnings,
+                locales: HashMap::new(),
+                task_runs: HashMap::new(),
+            }),
+        };
         host.rescan();
         host
+    }
+
+    /// Notes about the state file (restored from the backup, damaged, could not be saved). Empty when all is well.
+    pub fn warnings(&self) -> Vec<String> {
+        self.lock().warnings.clone()
     }
 
     pub fn root(&self) -> &Path {
@@ -175,8 +292,16 @@ impl AddonHost {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn save(&self, g: &Inner) {
-        let _ = std::fs::write(self.root.join("state.json"), serde_json::to_string_pretty(&g.state).unwrap_or_default());
+    /// Writes `state.json` atomically: a temp file next to it, then a rename over the old one; the previous good file is kept as
+    /// `state.json.bak`. A crash or a full disk leaves either the old or the new file, never half of one.
+    fn save(&self, g: &mut Inner) {
+        let text = match serde_json::to_string_pretty(&g.state) {
+            Ok(t) => t,
+            Err(e) => return note(&mut g.warnings, format!("state not saved: {e}")),
+        };
+        if let Err(e) = write_state(&self.root, &text) {
+            note(&mut g.warnings, format!("state not saved: {e}"));
+        }
     }
 
     /// Re-reads the folders (an addon dropped into the folder by hand shows up, disabled, with nothing granted).
@@ -213,7 +338,7 @@ impl AddonHost {
             changed = true;
         }
         if changed {
-            self.save(&g);
+            self.save(&mut g);
         }
     }
 
@@ -231,7 +356,10 @@ impl AddonHost {
             .map(|p| PermInfo {
                 name: p.to_string(),
                 key: p.key(),
-                host: if let Permission::Net(h) = &p { Some(h.clone()) } else { None },
+                host: match &p {
+                    Permission::Net(h) | Permission::Override(h) => Some(h.clone()),
+                    _ => None,
+                },
                 risk: p.risk(),
                 granted: st.granted.contains(&p.to_string()),
             })
@@ -250,6 +378,7 @@ impl AddonHost {
             description: m.description.clone(),
             icon: m.icon.clone(),
             has_entry: m.entry.is_some(),
+            overrides: m.overrides.clone(),
             enabled: st.enabled,
             error: st.error.clone(),
             permissions,
@@ -324,7 +453,9 @@ impl AddonHost {
         }
         let needs_grant: Vec<String> = declared.into_iter().filter(|p| !st.granted.contains(p)).collect();
         g.storages.remove(&id);
-        self.save(&g);
+        g.locales.remove(&id);
+        Self::prune_overrides(&mut g, None);
+        self.save(&mut g);
         Ok(InstallOutcome { id, name: pkg.manifest.name, version: pkg.manifest.version, replaced: old, needs_grant })
     }
 
@@ -340,10 +471,13 @@ impl AddonHost {
         g.storages.remove(id);
         g.limits.remove(id);
         g.strikes.remove(id);
+        g.locales.remove(id);
+        g.task_runs.retain(|k, _| !k.starts_with(&format!("{id}/")));
+        Self::prune_overrides(&mut g, None);
         if g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
             g.state.theme = None;
         }
-        self.save(&g);
+        self.save(&mut g);
         let _ = std::fs::remove_dir_all(self.root.join(id));
         let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.json")));
         Ok(())
@@ -365,7 +499,8 @@ impl AddonHost {
             g.state.theme = None;
         }
         g.strikes.remove(id);
-        self.save(&g);
+        Self::prune_overrides(&mut g, None);
+        self.save(&mut g);
         Ok(())
     }
 
@@ -386,7 +521,8 @@ impl AddonHost {
         if !on && p == Permission::Theme && g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
             g.state.theme = None;
         }
-        self.save(&g);
+        Self::prune_overrides(&mut g, None);
+        self.save(&mut g);
         Ok(())
     }
 
@@ -396,7 +532,7 @@ impl AddonHost {
         let m = g.addons.get(id).ok_or("not installed")?;
         let all: Vec<String> = m.declared().iter().map(|p| p.to_string()).collect();
         g.state.addons.entry(id.to_string()).or_default().granted = all;
-        self.save(&g);
+        self.save(&mut g);
         Ok(())
     }
 
@@ -410,7 +546,8 @@ impl AddonHost {
         if g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
             g.state.theme = None;
         }
-        self.save(&g);
+        Self::prune_overrides(&mut g, Some(&format!("the addon was switched off ({reason}): back to the built-in integration")));
+        self.save(&mut g);
     }
 
     /// The UI reports a timeout / crash / broken answer. Returns true when this was the strike that switched the addon off.
@@ -437,7 +574,7 @@ impl AddonHost {
         let f = m.contributes.settings.iter().find(|f| f.key == key).ok_or("no such setting")?;
         let v = f.coerce(value)?;
         g.state.addons.entry(id.to_string()).or_default().settings.insert(key.to_string(), v);
-        self.save(&g);
+        self.save(&mut g);
         Ok(Self::info_of(&g, id).map(|i| i.settings).unwrap_or_default())
     }
 
@@ -466,7 +603,7 @@ impl AddonHost {
         if found.is_none() {
             let mut g = self.lock();
             g.state.theme = None;
-            self.save(&g);
+            self.save(&mut g);
         }
         found
     }
@@ -476,14 +613,14 @@ impl AddonHost {
             None => {
                 let mut g = self.lock();
                 g.state.theme = None;
-                self.save(&g);
+                self.save(&mut g);
                 Ok(None)
             }
             Some((addon, theme)) => {
                 let t = self.themes().into_iter().find(|t| t.addon == addon && t.id == theme).ok_or("no such theme (is the addon on, with the theme permission?)")?;
                 let mut g = self.lock();
                 g.state.theme = Some(format!("{addon}/{theme}"));
-                self.save(&g);
+                self.save(&mut g);
                 Ok(Some(t))
             }
         }
@@ -546,7 +683,9 @@ impl AddonHost {
             return Err(ApiError::new("disabled", "the addon is off"));
         }
         let granted = Self::declared_granted(&g, id);
-        if !granted.contains(&Permission::HomeSections) && !granted.contains(&Permission::LibrarySource) && !granted.contains(&Permission::GameActions) {
+        let provider = granted.iter().any(|p| matches!(p, Permission::Override(_)));
+        let wanted = granted.contains(&Permission::HomeSections) || granted.contains(&Permission::LibrarySource) || granted.contains(&Permission::GameActions) || granted.contains(&Permission::Commands);
+        if !wanted && !provider {
             return Err(ApiError::new("denied", "permission not granted"));
         }
         content::sanitize_launch(launch, granted.contains(&Permission::LaunchExe)).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed"))
@@ -618,6 +757,13 @@ impl AddonHost {
                 let body = params.get("body").and_then(|v| content::clean_text(v, 160)).unwrap_or_default();
                 Ok(Outcome::Notify { title, body })
             }
+            "i18n.t" => {
+                let key = params.get("key").and_then(Value::as_str).filter(|k| !k.is_empty() && k.len() <= 80).ok_or_else(|| bad("key is required"))?;
+                let lang = params.get("lang").and_then(Value::as_str).filter(|l| l.len() <= 5).unwrap_or("en").to_string();
+                let vars = params.get("vars").and_then(Value::as_object);
+                let text = Self::translate(&mut g, &self.root, id, key, &lang, vars);
+                Ok(Outcome::Value(Value::String(text)))
+            }
             "games.list" => Ok(Outcome::Games),
             "net.fetch" => {
                 let url = params.get("url").and_then(Value::as_str).ok_or_else(|| bad("url is required"))?;
@@ -659,6 +805,322 @@ impl AddonHost {
         g.storages.entry(id.to_string()).or_insert_with(|| Storage::open(&root.join(".data").join(format!("{id}.json"))))
     }
 }
+
+// ---- integration providers, overrides and fallback
+
+/// Three failures of an overriding addon inside ten minutes switch the integration back to the built-in code for good (until the user
+/// chooses the addon again). Every single failure already falls back for that one call.
+pub const PROVIDER_STRIKES: usize = 3;
+
+/// A scheduled task never runs more often than this, whatever the manifest says.
+pub const MIN_TASK_MS: u64 = 15 * 60 * 1000;
+/// Tasks start no earlier than this after the app started (nothing heavy during boot).
+pub const TASK_GRACE_MS: u64 = 60 * 1000;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    pub addon: String,
+    pub addon_name: Text,
+    pub capabilities: Vec<&'static str>,
+    pub enabled: bool,
+    /// `override:<id>` is granted: only then can the user switch to it.
+    pub granted: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveOverride {
+    pub addon: String,
+    pub addon_name: Text,
+    pub capabilities: Vec<&'static str>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderInfo {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub capabilities: Vec<&'static str>,
+    /// The capabilities an addon can take over in this API version.
+    pub overridable: Vec<&'static str>,
+    pub active: Option<ActiveOverride>,
+    pub candidates: Vec<Candidate>,
+    /// Why the host went back to the built-in code on its own (cleared when the user picks an addon again).
+    pub fallback: Option<String>,
+}
+
+/// Who answers a capability right now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Route {
+    /// `builtin` or `addon`.
+    pub source: &'static str,
+    pub addon: Option<String>,
+}
+
+impl Route {
+    fn builtin() -> Route {
+        Route { source: "builtin", addon: None }
+    }
+}
+
+impl AddonHost {
+    /// Capabilities `addon` answers for `builtin` right now: it lists the integration in `overrides`, is on, and holds `override:<builtin>`.
+    fn override_caps(g: &Inner, builtin: &str, addon: &str) -> Option<Vec<Capability>> {
+        let m = g.addons.get(addon)?;
+        let decl = m.contributes.provider.as_ref()?;
+        let on = g.state.addons.get(addon).is_some_and(|s| s.enabled);
+        if !on || !m.overrides.iter().any(|o| o == builtin) || !Self::declared_granted(g, addon).contains(&Permission::Override(builtin.to_string())) {
+            return None;
+        }
+        let b = providers::builtin(builtin)?;
+        Some(decl.caps().into_iter().filter(|c| c.overridable() && b.caps.contains(c)).collect())
+    }
+
+    /// Drops overrides that are no longer valid (the addon was switched off, removed, lost the permission or the declaration). With
+    /// `reason` the user is told why, on the integration's row.
+    fn prune_overrides(g: &mut Inner, reason: Option<&str>) {
+        let stale: Vec<String> = g.state.overrides.iter().filter(|(b, a)| Self::override_caps(g, b, a).is_none()).map(|(b, _)| b.clone()).collect();
+        for b in stale {
+            g.state.overrides.remove(&b);
+            g.provider_strikes.remove(&b);
+            if let Some(r) = reason {
+                g.state.fallbacks.insert(b, r.chars().filter(|c| !c.is_control()).take(160).collect());
+            }
+        }
+    }
+
+    /// Every integration with what it can do, who answers for it now, and the addons that could.
+    pub fn providers(&self) -> Vec<ProviderInfo> {
+        let g = self.lock();
+        providers::BUILTIN
+            .iter()
+            .map(|b| {
+                let active = g.state.overrides.get(b.id).and_then(|a| {
+                    let caps = Self::override_caps(&g, b.id, a)?;
+                    Some(ActiveOverride { addon: a.clone(), addon_name: g.addons.get(a)?.name.clone(), capabilities: caps.iter().map(|c| c.key()).collect() })
+                });
+                let candidates = g
+                    .addons
+                    .values()
+                    .filter(|m| m.overrides.iter().any(|o| o == b.id))
+                    .map(|m| Candidate {
+                        addon: m.id.clone(),
+                        addon_name: m.name.clone(),
+                        capabilities: m.contributes.provider.as_ref().map(|d| d.caps().iter().map(|c| c.key()).collect()).unwrap_or_default(),
+                        enabled: g.state.addons.get(&m.id).is_some_and(|s| s.enabled),
+                        granted: Self::declared_granted(&g, &m.id).contains(&Permission::Override(b.id.to_string())),
+                    })
+                    .collect();
+                ProviderInfo {
+                    id: b.id,
+                    name: b.name,
+                    capabilities: b.caps.iter().map(|c| c.key()).collect(),
+                    overridable: b.caps.iter().filter(|c| c.overridable()).map(|c| c.key()).collect(),
+                    active,
+                    candidates,
+                    fallback: g.state.fallbacks.get(b.id).cloned(),
+                }
+            })
+            .collect()
+    }
+
+    /// Switches an integration to an addon. `acknowledged` must be true: the UI shows the warning first (the addon will see which games
+    /// you own and decide what starts), and this refuses to act without it.
+    pub fn set_override(&self, builtin: &str, addon: &str, acknowledged: bool) -> Result<(), String> {
+        if !providers::is_builtin(builtin) {
+            return Err("no such integration".into());
+        }
+        if !acknowledged {
+            return Err("the warning was not confirmed".into());
+        }
+        let mut g = self.lock();
+        let m = g.addons.get(addon).ok_or("not installed")?;
+        if !m.overrides.iter().any(|o| o == builtin) {
+            return Err("the addon does not override this integration".into());
+        }
+        if !g.state.addons.get(addon).is_some_and(|s| s.enabled) {
+            return Err("turn the addon on first".into());
+        }
+        if !Self::declared_granted(&g, addon).contains(&Permission::Override(builtin.to_string())) {
+            return Err(format!("permission override:{builtin} is not granted"));
+        }
+        g.state.overrides.insert(builtin.to_string(), addon.to_string());
+        g.state.fallbacks.remove(builtin);
+        g.provider_strikes.remove(builtin);
+        self.save(&mut g);
+        Ok(())
+    }
+
+    /// Back to the built-in integration.
+    pub fn clear_override(&self, builtin: &str) -> Result<(), String> {
+        if !providers::is_builtin(builtin) {
+            return Err("no such integration".into());
+        }
+        let mut g = self.lock();
+        g.state.overrides.remove(builtin);
+        g.state.fallbacks.remove(builtin);
+        g.provider_strikes.remove(builtin);
+        self.save(&mut g);
+        Ok(())
+    }
+
+    /// Who answers `cap` of `builtin`: the addon only while the override is valid right now AND the addon declared that capability.
+    pub fn route(&self, builtin: &str, cap: &str) -> Route {
+        let g = self.lock();
+        let (Some(addon), Some(cap)) = (g.state.overrides.get(builtin), Capability::parse(cap)) else { return Route::builtin() };
+        match Self::override_caps(&g, builtin, addon) {
+            Some(caps) if cap.overridable() && caps.contains(&cap) => Route { source: "addon", addon: Some(addon.clone()) },
+            _ => Route::builtin(),
+        }
+    }
+
+    /// The UI saw the overriding addon fail or time out for `builtin` (the call itself already fell back to the built-in code).
+    /// Returns true when this was the failure that switched the integration back for good.
+    pub fn provider_failed(&self, builtin: &str, reason: &str, now_ms: u64) -> bool {
+        let mut g = self.lock();
+        if !g.state.overrides.contains_key(builtin) {
+            return false;
+        }
+        let list = g.provider_strikes.entry(builtin.to_string()).or_default();
+        list.retain(|t| now_ms.saturating_sub(*t) < STRIKE_WINDOW_MS);
+        list.push(now_ms);
+        if list.len() < PROVIDER_STRIKES {
+            return false;
+        }
+        g.state.overrides.remove(builtin);
+        g.provider_strikes.remove(builtin);
+        let why: String = reason.chars().filter(|c| !c.is_control()).take(120).collect();
+        g.state.fallbacks.insert(builtin.to_string(), format!("the addon failed repeatedly ({why}): back to the built-in integration"));
+        self.save(&mut g);
+        true
+    }
+
+    /// A good answer: earlier failures no longer count.
+    pub fn provider_ok(&self, builtin: &str) {
+        self.lock().provider_strikes.remove(builtin);
+    }
+
+    /// What an overriding addon returned for `cap`, reduced to safe data. Refused unless `addon` is the one the route names right now.
+    pub fn sanitize_provider(&self, addon: &str, builtin: &str, cap: &str, value: &Value) -> Result<Value, ApiError> {
+        if self.route(builtin, cap).addon.as_deref() != Some(addon) {
+            return Err(ApiError::new("denied", "this addon does not answer for that integration"));
+        }
+        let allow_exe = Self::declared_granted(&self.lock(), addon).contains(&Permission::LaunchExe);
+        match Capability::parse(cap) {
+            Some(Capability::Library) => Ok(to_json(&providers::sanitize_games(value, allow_exe))),
+            Some(Capability::Launch) => providers::sanitize_launch_answer(value, allow_exe).map(|l| to_json(&l)).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed")),
+            Some(Capability::Art) => Ok(to_json(&providers::sanitize_art(value))),
+            Some(Capability::StoreData) => Ok(to_json(&providers::sanitize_store_items(value))),
+            _ => Err(ApiError::new("bad_params", "capability cannot be overridden")),
+        }
+    }
+
+    // ---- rich contributions: answers of panels, store sources, metadata providers and hooks
+
+    /// `"panel"` (UI kit tree), `"store"` (deals / prices), `"metadata"`, `"hook"` (`{ toast }`): each needs its own permission, and the
+    /// answer is reduced to safe data here, never in the page.
+    pub fn sanitize_rich(&self, id: &str, kind: &str, value: &Value) -> Result<Value, ApiError> {
+        let g = self.lock();
+        if !g.state.addons.get(id).is_some_and(|s| s.enabled) {
+            return Err(ApiError::new("disabled", "the addon is off"));
+        }
+        let granted = Self::declared_granted(&g, id);
+        let need = |p: Permission| if granted.contains(&p) { Ok(()) } else { Err(ApiError::new("denied", "permission not granted")) };
+        match kind {
+            "panel" => {
+                need(Permission::GamePanels)?;
+                crate::uikit::sanitize_panel(value).map(|n| to_json(&n)).ok_or_else(|| ApiError::new("bad_params", "not a panel"))
+            }
+            "store" => {
+                need(Permission::StoreData)?;
+                Ok(to_json(&providers::sanitize_store_items(value)))
+            }
+            "metadata" => {
+                need(Permission::Metadata)?;
+                Ok(to_json(&providers::sanitize_metadata(value)))
+            }
+            "hook" => {
+                need(Permission::LaunchHooks)?;
+                Ok(json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)) }))
+            }
+            "command" => {
+                need(Permission::Commands)?;
+                Ok(json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)), "launch": value.get("launch").and_then(|l| content::sanitize_launch(l, granted.contains(&Permission::LaunchExe))) }))
+            }
+            _ => Err(ApiError::new("bad_params", "unknown kind")),
+        }
+    }
+
+    /// Scheduled tasks that are due now, as `(addon, task)`. Marks them as started, so asking again right away returns nothing: the
+    /// interval (never under 15 minutes), the start-up grace period and "at most 2 per ask" are enforced here, not in the page.
+    pub fn due_tasks(&self, now_ms: u64) -> Vec<(String, String)> {
+        let mut g = self.lock();
+        if now_ms < TASK_GRACE_MS {
+            return Vec::new();
+        }
+        let mut due = Vec::new();
+        'all: for (id, m) in &g.addons {
+            if m.entry.is_none() || !g.state.addons.get(id).is_some_and(|s| s.enabled) || !Self::declared_granted(&g, id).contains(&Permission::Background) {
+                continue;
+            }
+            for t in &m.contributes.tasks {
+                let every = (t.every_minutes as u64 * 60_000).max(MIN_TASK_MS);
+                let key = format!("{id}/{}", t.id);
+                if g.task_runs.get(&key).is_none_or(|last| now_ms.saturating_sub(*last) >= every) {
+                    due.push((id.clone(), t.id.clone(), key));
+                    if due.len() >= 2 {
+                        break 'all;
+                    }
+                }
+            }
+        }
+        for (_, _, key) in &due {
+            g.task_runs.insert(key.clone(), now_ms);
+        }
+        due.into_iter().map(|(a, t, _)| (a, t)).collect()
+    }
+
+    /// `hex.i18n.t(key, vars)`: the addon's own language files (`contributes.locales`), the requested language first, then `en`, then any.
+    fn translate(g: &mut Inner, root: &Path, id: &str, key: &str, lang: &str, vars: Option<&Map<String, Value>>) -> String {
+        if !g.locales.contains_key(id) {
+            let mut all = HashMap::new();
+            if let Some(m) = g.addons.get(id) {
+                for (l, rel) in &m.contributes.locales {
+                    let p = root.join(id).join(rel);
+                    let parsed = std::fs::metadata(&p)
+                        .ok()
+                        .filter(|m| m.len() <= 64 * 1024)
+                        .and_then(|_| std::fs::read_to_string(&p).ok())
+                        .and_then(|s| serde_json::from_str::<BTreeMap<String, Value>>(s.trim_start_matches('\u{feff}')).ok())
+                        .map(|m| m.into_iter().filter_map(|(k, v)| Some((k, v.as_str()?.chars().filter(|c| !c.is_control() || *c == '\n').take(400).collect::<String>()))).take(300).collect::<BTreeMap<_, _>>());
+                    if let Some(map) = parsed {
+                        all.insert(l.clone(), map);
+                    }
+                }
+            }
+            g.locales.insert(id.to_string(), all);
+        }
+        let all = &g.locales[id];
+        let text = all.get(lang).and_then(|m| m.get(key)).or_else(|| all.get("en").and_then(|m| m.get(key))).or_else(|| all.values().find_map(|m| m.get(key)));
+        let mut out = text.cloned().unwrap_or_else(|| key.chars().take(80).collect());
+        if let Some(v) = vars {
+            for (k, val) in v.iter().take(8) {
+                let s = match val {
+                    Value::String(s) => s.clone(),
+                    Value::Number(n) => n.to_string(),
+                    Value::Bool(b) => b.to_string(),
+                    _ => continue,
+                };
+                let s: String = s.chars().filter(|c| !c.is_control()).take(80).collect();
+                out = out.replace(&format!("{{{k}}}"), &s);
+            }
+        }
+        out
+    }
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -1037,4 +1499,318 @@ mod tests {
         assert_eq!(l.len(), 1);
         assert!(!l[0].enabled);
     }
+    // ---- state file: atomic save, no silent reset
+
+    fn state_path(e: &Env) -> PathBuf {
+        e.host.root().join("state.json")
+    }
+
+    #[test]
+    fn save_is_atomic_and_keeps_a_backup() {
+        let e = env("atomic");
+        let id = full(&e);
+        enable(&e, id);
+        assert!(state_path(&e).is_file());
+        assert!(!e.host.root().join("state.json.tmp").exists(), "no temp file is left behind");
+        // a second write keeps the previous good file as .bak
+        e.host.set_permission(id, "storage", false).unwrap();
+        let bak = e.host.root().join("state.json.bak");
+        assert!(bak.is_file());
+        let old: StateFile = serde_json::from_str(&std::fs::read_to_string(&bak).unwrap()).unwrap();
+        assert!(old.addons[id].granted.contains(&"storage".to_string()), ".bak is the state before the last change");
+        assert!(e.host.warnings().is_empty());
+    }
+
+    #[test]
+    fn a_damaged_state_file_is_restored_from_the_backup_not_reset() {
+        let e = env("restore");
+        let id = full(&e);
+        enable(&e, id);
+        e.host.set_setting(id, "none", &json!(1)).ok();
+        e.host.set_permission(id, "notifications", false).unwrap(); // writes again: .bak now holds a state with the addon enabled
+        std::fs::write(state_path(&e), "{ \"addons\": { half").unwrap();
+        let again = AddonHost::open(e.host.root());
+        let info = again.info(id).unwrap();
+        assert!(info.enabled, "the user's choices survive");
+        assert!(info.permissions.iter().filter(|p| p.granted).count() >= 5);
+        let w = again.warnings();
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(w[0].contains("restored from state.json.bak"), "{w:?}");
+        assert!(e.host.root().join("state.json.corrupt").is_file(), "the damaged file is kept");
+        // and the restored state was written back as a good file
+        assert!(serde_json::from_str::<StateFile>(&std::fs::read_to_string(state_path(&e)).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn damage_without_a_backup_starts_empty_but_says_so() {
+        let e = env("nobak");
+        let id = full(&e);
+        enable(&e, id);
+        let _ = std::fs::remove_file(e.host.root().join("state.json.bak"));
+        std::fs::write(state_path(&e), "not json at all").unwrap();
+        let again = AddonHost::open(e.host.root());
+        assert!(!again.info(id).unwrap().enabled);
+        assert!(again.warnings().iter().any(|w| w.contains("no usable backup")), "{:?}", again.warnings());
+        assert_eq!(std::fs::read_to_string(e.host.root().join("state.json.corrupt")).unwrap(), "not json at all");
+    }
+
+    #[test]
+    fn a_missing_state_file_is_a_first_run_without_warnings() {
+        let e = env("first");
+        assert!(e.host.warnings().is_empty());
+        let id = full(&e);
+        enable(&e, id);
+        std::fs::remove_file(state_path(&e)).unwrap();
+        let _ = std::fs::remove_file(e.host.root().join("state.json.bak"));
+        assert!(AddonHost::open(e.host.root()).warnings().is_empty());
+    }
+
+    // ---- overriding a built-in integration
+
+    const EA: &str = r#", "entry": "main.js", "overrides": ["ea"], "permissions": ["override:ea", "games.read"],
+        "contributes": { "provider": { "capabilities": ["library", "launch", "art"] } }"#;
+
+    fn ea_fix(e: &Env) -> &'static str {
+        put(e, "dev.t.eafix", EA, &[("main.js", "1")]);
+        "dev.t.eafix"
+    }
+
+    fn lib_route(e: &Env, b: &str, cap: &str) -> Option<String> {
+        e.host.route(b, cap).addon
+    }
+
+    #[test]
+    fn an_override_needs_the_addon_on_the_permission_and_the_warning() {
+        let e = env("ovr");
+        let id = ea_fix(&e);
+        assert_eq!(lib_route(&e, "ea", "library"), None);
+        assert!(e.host.set_override("ea", id, true).unwrap_err().contains("turn the addon on"));
+        e.host.set_enabled(id, true).unwrap();
+        assert!(e.host.set_override("ea", id, true).unwrap_err().contains("not granted"), "override:ea is granted separately");
+        e.host.set_permission(id, "override:ea", true).unwrap();
+        assert!(e.host.set_override("ea", id, false).unwrap_err().contains("warning"), "the warning must be confirmed");
+        assert_eq!(lib_route(&e, "ea", "library"), None, "nothing changed yet");
+        e.host.set_override("ea", id, true).unwrap();
+        assert_eq!(lib_route(&e, "ea", "library").as_deref(), Some(id));
+        assert_eq!(e.host.route("ea", "launch").source, "addon");
+        // only what the addon declared, only that integration
+        assert_eq!(lib_route(&e, "ea", "storeData"), None);
+        assert_eq!(lib_route(&e, "ea", "signIn"), None, "sign-in is planned: always built-in");
+        assert_eq!(lib_route(&e, "ea", "bogus"), None);
+        assert_eq!(lib_route(&e, "steam", "library"), None);
+        assert!(e.host.set_override("steam", id, true).is_err());
+        assert!(e.host.set_override("custom", id, true).is_err());
+        // it shows in the provider list
+        let p = e.host.providers().into_iter().find(|p| p.id == "ea").unwrap();
+        assert_eq!(p.active.as_ref().unwrap().addon, id);
+        assert_eq!(p.candidates.len(), 1);
+        assert_eq!(e.host.providers().len(), 8);
+        // the choice survives a restart
+        let again = AddonHost::open(e.host.root());
+        assert_eq!(again.route("ea", "art").addon.as_deref(), Some(id));
+    }
+
+    #[test]
+    fn switching_back_and_losing_the_basis_return_to_the_builtin() {
+        let e = env("back");
+        let id = ea_fix(&e);
+        let on = |e: &Env| {
+            e.host.grant_all(id).unwrap();
+            e.host.set_enabled(id, true).unwrap();
+            e.host.set_override("ea", id, true).unwrap();
+            assert!(lib_route(e, "ea", "library").is_some());
+        };
+        on(&e);
+        e.host.clear_override("ea").unwrap();
+        assert_eq!(lib_route(&e, "ea", "library"), None);
+        on(&e);
+        e.host.set_permission(id, "override:ea", false).unwrap();
+        assert_eq!(lib_route(&e, "ea", "library"), None, "a revoked permission takes effect at once");
+        assert!(e.host.providers().iter().find(|p| p.id == "ea").unwrap().active.is_none());
+        on(&e);
+        e.host.set_enabled(id, false).unwrap();
+        assert_eq!(lib_route(&e, "ea", "library"), None);
+        on(&e);
+        e.host.remove(id).unwrap();
+        assert_eq!(lib_route(&e, "ea", "library"), None);
+        assert!(e.host.providers().iter().find(|p| p.id == "ea").unwrap().candidates.is_empty());
+    }
+
+    #[test]
+    fn failures_fall_back_automatically() {
+        let e = env("fail");
+        let id = ea_fix(&e);
+        e.host.grant_all(id).unwrap();
+        e.host.set_enabled(id, true).unwrap();
+        e.host.set_override("ea", id, true).unwrap();
+        // a failure that is not the last still counts, and good answers in between reset the count
+        assert!(!e.host.provider_failed("ea", "timeout", 1000));
+        assert!(!e.host.provider_failed("ea", "timeout", 2000));
+        e.host.provider_ok("ea");
+        assert!(!e.host.provider_failed("ea", "timeout", 3000));
+        assert!(!e.host.provider_failed("ea", "timeout", 4000));
+        assert!(lib_route(&e, "ea", "library").is_some());
+        assert!(e.host.provider_failed("ea", "provider.library took more than 5 s", 5000), "the third one switches back");
+        assert_eq!(lib_route(&e, "ea", "library"), None);
+        let p = e.host.providers().into_iter().find(|p| p.id == "ea").unwrap();
+        assert!(p.active.is_none() && p.fallback.as_deref().unwrap().contains("provider.library took"));
+        // failures spread over a long time never add up
+        e.host.set_override("ea", id, true).unwrap();
+        assert!(e.host.providers().iter().find(|p| p.id == "ea").unwrap().fallback.is_none(), "choosing the addon again clears the note");
+        assert!(!e.host.provider_failed("ea", "x", 0));
+        assert!(!e.host.provider_failed("ea", "x", STRIKE_WINDOW_MS + 10));
+        assert!(!e.host.provider_failed("ea", "x", 2 * STRIKE_WINDOW_MS + 20));
+        // reports for an integration nobody overrides change nothing
+        assert!(!e.host.provider_failed("gog", "x", 1));
+    }
+
+    #[test]
+    fn an_addon_switched_off_for_errors_leaves_a_note_on_the_integration() {
+        let e = env("off");
+        let id = ea_fix(&e);
+        e.host.grant_all(id).unwrap();
+        e.host.set_enabled(id, true).unwrap();
+        e.host.set_override("ea", id, true).unwrap();
+        for t in [1000, 2000, 3000] {
+            e.host.strike(id, "not responding", t);
+        }
+        assert_eq!(lib_route(&e, "ea", "library"), None);
+        let note = e.host.providers().into_iter().find(|p| p.id == "ea").unwrap().fallback.unwrap();
+        assert!(note.contains("not responding"), "{note}");
+    }
+
+    #[test]
+    fn provider_answers_are_sanitised_and_only_for_the_active_addon() {
+        let e = env("prov");
+        let id = ea_fix(&e);
+        put(&e, "dev.t.rival", EA, &[("main.js", "1")]);
+        e.host.grant_all(id).unwrap();
+        e.host.set_enabled(id, true).unwrap();
+        e.host.grant_all("dev.t.rival").unwrap();
+        e.host.set_enabled("dev.t.rival", true).unwrap();
+        let games = json!({ "items": [
+            { "id": "g1", "title": "G", "installed": true, "art": { "cover": "img/a.png" }, "launch": { "url": "https://example.com/g" } },
+            { "id": "g2", "title": "H", "launch": { "exe": "C:\\Games\\h.exe" } },
+            { "id": "bad id", "title": "x" } ] });
+        // nothing is active yet
+        assert_eq!(e.host.sanitize_provider(id, "ea", "library", &games).unwrap_err().code, "denied");
+        e.host.set_override("ea", id, true).unwrap();
+        let v = e.host.sanitize_provider(id, "ea", "library", &games).unwrap();
+        assert_eq!(v.as_array().unwrap().len(), 2);
+        assert!(v[1]["launch"].is_null(), "an exe needs launch.exe, which is not declared here");
+        // another addon that overrides the same integration is not the one that answers
+        assert_eq!(e.host.sanitize_provider("dev.t.rival", "ea", "library", &games).unwrap_err().code, "denied");
+        // launch answers: a store link is fine, a program or a script link is not
+        assert!(e.host.sanitize_provider(id, "ea", "launch", &json!({ "launch": { "url": "https://example.com/play" } })).is_ok());
+        for bad in [json!({ "launch": { "exe": "C:\\Games\\h.exe" } }), json!({ "launch": { "url": "javascript:alert(1)" } }), json!({})] {
+            assert_eq!(e.host.sanitize_provider(id, "ea", "launch", &bad).unwrap_err().code, "bad_params");
+        }
+        assert!(e.host.sanitize_provider(id, "ea", "art", &json!({ "cover": "img/a.png", "hero": "http://x/y.png" })).unwrap()["hero"].is_null());
+        // storeData was not declared: not routed, so not accepted
+        assert_eq!(e.host.sanitize_provider(id, "ea", "storeData", &json!([])).unwrap_err().code, "denied");
+        assert_eq!(e.host.sanitize_provider(id, "ea", "signIn", &json!([])).unwrap_err().code, "denied");
+        // the host executes launch targets itself, and re-checks them
+        assert!(e.host.check_launch(id, &json!({ "url": "https://example.com/play" })).is_ok());
+    }
+
+    #[test]
+    fn an_override_permission_opens_nothing_else() {
+        let e = env("scope");
+        let id = ea_fix(&e);
+        e.host.grant_all(id).unwrap();
+        e.host.set_enabled(id, true).unwrap();
+        for (m, p) in [("storage.get", json!({"key":"a"})), ("net.fetch", json!({"url":"https://example.com/"})), ("notify", json!({"title":"x"}))] {
+            assert_eq!(err_code(e.host.call(id, m, &p, 0)), "denied", "{m}");
+        }
+        assert_eq!(e.host.sanitize(id, "tiles", &json!([])).unwrap_err().code, "denied");
+        assert_eq!(e.host.sanitize_rich(id, "panel", &json!({"type":"text","text":"x"})).unwrap_err().code, "denied");
+    }
+
+    // ---- rich capabilities
+
+    const RICH: &str = r#", "entry": "main.js", "permissions": ["game.panels", "store.data", "metadata", "games.read", "launch.hooks", "commands", "background", "wallpapers", "launch.exe"],
+        "contributes": { "gamePanels": [{"id":"p","title":"P"}], "storeSources": [{"id":"d","title":"D","kind":"deals"}], "metadata": [{"id":"m","title":"M"}],
+        "launchHooks": [{"id":"h","when":"before","timeoutMs":500}], "commands": [{"id":"c","title":"C"}],
+        "tasks": [{"id":"t","everyMinutes":15},{"id":"u","everyMinutes":60}], "wallpapers": [{"id":"w","name":"W","image":"w.png"}],
+        "locales": {"ru":"ru.json","en":"en.json"} }"#;
+
+    fn rich(e: &Env) -> &'static str {
+        // the manifest above also needs the permission list to include background etc.; locales and wallpaper files go with it
+        put(e, "dev.t.rich", RICH, &[("main.js", "1"), ("w.png", "\u{89}PNG"), ("ru.json", r#"{"hello":"Привет, {name}!","only_ru":"только ru"}"#), ("en.json", r#"{"hello":"Hello, {name}!","only_en":"only en"}"#)]);
+        "dev.t.rich"
+    }
+
+    #[test]
+    fn rich_answers_need_their_permission_and_are_sanitised() {
+        let e = env("richsan");
+        let id = rich(&e);
+        assert_eq!(e.host.sanitize_rich(id, "panel", &json!({})).unwrap_err().code, "disabled");
+        e.host.grant_all(id).unwrap();
+        e.host.set_enabled(id, true).unwrap();
+        let panel = e.host.sanitize_rich(id, "panel", &json!({ "ui": { "type": "stack", "children": [{ "type": "text", "text": "hi" }, { "type": "script", "src": "x" }] } })).unwrap();
+        assert_eq!(panel["children"].as_array().unwrap().len(), 1);
+        let store = e.host.sanitize_rich(id, "store", &json!([{ "id": "a", "title": "A", "currency": "EUR", "price": 5, "regular": 10 }])).unwrap();
+        assert_eq!(store[0]["discount"], json!(50));
+        let md = e.host.sanitize_rich(id, "metadata", &json!({ "developer": "Dev", "genres": ["RPG"] })).unwrap();
+        assert_eq!(md["developer"], json!("Dev"));
+        assert_eq!(e.host.sanitize_rich(id, "hook", &json!({ "toast": "done\u{7}" })).unwrap()["toast"], json!("done"));
+        assert_eq!(e.host.sanitize_rich(id, "nope", &json!({})).unwrap_err().code, "bad_params");
+        e.host.set_permission(id, "store.data", false).unwrap();
+        assert_eq!(e.host.sanitize_rich(id, "store", &json!([])).unwrap_err().code, "denied");
+        e.host.set_permission(id, "game.panels", false).unwrap();
+        assert_eq!(e.host.sanitize_rich(id, "panel", &json!({"type":"text","text":"x"})).unwrap_err().code, "denied");
+    }
+
+    #[test]
+    fn scheduled_tasks_are_rate_limited_by_the_host() {
+        let e = env("tasks");
+        let id = rich(&e);
+        e.host.grant_all(id).unwrap();
+        assert!(e.host.due_tasks(10 * 60_000).is_empty(), "off: costs nothing");
+        e.host.set_enabled(id, true).unwrap();
+        assert!(e.host.due_tasks(1000).is_empty(), "not during start-up");
+        let t0 = 2 * 60_000;
+        let first = e.host.due_tasks(t0);
+        assert_eq!(first.len(), 2);
+        assert!(e.host.due_tasks(t0 + 1).is_empty(), "asking again right away returns nothing");
+        assert!(e.host.due_tasks(t0 + 14 * 60_000).is_empty(), "the minimum interval is 15 minutes");
+        let later = e.host.due_tasks(t0 + 15 * 60_000);
+        assert_eq!(later, vec![(id.to_string(), "t".to_string())], "the hourly task waits for its hour");
+        assert_eq!(e.host.due_tasks(t0 + 60 * 60_000).len(), 2);
+        e.host.set_permission(id, "background", false).unwrap();
+        assert!(e.host.due_tasks(t0 + 10 * 60 * 60_000).is_empty());
+    }
+
+    #[test]
+    fn addon_texts_are_localised_with_fallbacks() {
+        let e = env("i18n");
+        let id = rich(&e);
+        e.host.set_enabled(id, true).unwrap(); // i18n needs no permission
+        let t = |key: &str, lang: &str| match e.host.call(id, "i18n.t", &json!({ "key": key, "lang": lang, "vars": { "name": "Аня\u{7}" } }), 0).unwrap() {
+            Outcome::Value(Value::String(s)) => s,
+            o => panic!("{o:?}"),
+        };
+        assert_eq!(t("hello", "ru"), "Привет, Аня!");
+        assert_eq!(t("hello", "en"), "Hello, Аня!");
+        assert_eq!(t("hello", "de"), "Hello, Аня!", "unknown language falls back to en");
+        assert_eq!(t("only_ru", "en"), "только ru", "then to any language that has the key");
+        assert_eq!(t("missing", "ru"), "missing", "an unknown key shows the key");
+        assert_eq!(err_code(e.host.call(id, "i18n.t", &json!({}), 0)), "bad_params");
+    }
+
+    #[test]
+    fn a_package_must_ship_its_language_files_and_wallpapers() {
+        let e = env("pkgrich");
+        let dir = e.root.join("src-bad");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("hexaddon.json"), manifest("dev.t.bad", r#", "contributes": {"locales": {"en": "en.json"}}"#)).unwrap();
+        assert!(e.host.install_path(&dir).unwrap_err().contains("language file"));
+        std::fs::write(dir.join("en.json"), "[1,2]").unwrap();
+        assert!(e.host.install_path(&dir).is_err());
+        std::fs::write(dir.join("en.json"), r#"{"a":"b"}"#).unwrap();
+        assert!(e.host.install_path(&dir).is_ok());
+        std::fs::write(dir.join("hexaddon.json"), manifest("dev.t.bad", r#", "permissions": ["wallpapers"], "contributes": {"wallpapers": [{"id":"w","name":"W","image":"nope.png"}]}"#).replace("1.0.0", "1.0.1")).unwrap();
+        assert!(e.host.install_path(&dir).unwrap_err().contains("wallpaper"));
+    }
+
 }

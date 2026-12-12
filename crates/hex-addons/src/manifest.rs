@@ -1,6 +1,7 @@
 //! `hexaddon.json`: parsing and validation. Anything that does not validate is refused as a whole, with the field that is wrong.
 
 use crate::perms::Permission;
+use crate::providers::ProviderDecl;
 use crate::schema::SettingField;
 use crate::semver::Version;
 use serde::{Deserialize, Serialize};
@@ -86,6 +87,9 @@ pub struct Manifest {
     pub entry: Option<String>,
     #[serde(default)]
     pub permissions: Vec<String>,
+    /// Built-in integrations this addon may replace (`["ea"]`). Needs `override:<id>` for each, `contributes.provider`, and the user must switch the override on.
+    #[serde(default)]
+    pub overrides: Vec<String>,
     #[serde(default)]
     pub contributes: Contributes,
 }
@@ -108,6 +112,69 @@ pub struct Contributes {
     /// Declarative settings page: Hex draws it; the addon never supplies markup.
     #[serde(default)]
     pub settings: Vec<SettingField>,
+    /// What the addon answers for the integrations in `overrides`.
+    #[serde(default)]
+    pub provider: Option<ProviderDecl>,
+    /// Declarative panels on the game page (drawn by Hex from the UI kit).
+    #[serde(default)]
+    pub game_panels: Vec<Titled>,
+    /// Store data sources (prices, deals).
+    #[serde(default)]
+    pub store_sources: Vec<StoreSource>,
+    /// Metadata / art providers for game pages.
+    #[serde(default)]
+    pub metadata: Vec<Titled>,
+    #[serde(default)]
+    pub wallpapers: Vec<WallpaperDef>,
+    /// Code that runs right before / after a game starts.
+    #[serde(default)]
+    pub launch_hooks: Vec<HookDef>,
+    /// Commands, listed on the addon's page.
+    #[serde(default)]
+    pub commands: Vec<Titled>,
+    /// Scheduled background tasks.
+    #[serde(default)]
+    pub tasks: Vec<TaskDef>,
+    /// Language files for `hex.i18n.t`: `{ "ru": "locales/ru.json", "en": "locales/en.json" }`.
+    #[serde(default)]
+    pub locales: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StoreSource {
+    pub id: String,
+    pub title: Text,
+    /// `deals` (a list) or `prices` (asked with a game title).
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WallpaperDef {
+    pub id: String,
+    pub name: Text,
+    /// Package-relative png / jpg / webp.
+    pub image: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HookDef {
+    pub id: String,
+    /// `before` or `after` the game starts.
+    pub when: String,
+    /// 100..=3000, default 1500. The host stops waiting then (and the launch goes on).
+    #[serde(default)]
+    pub timeout_ms: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TaskDef {
+    pub id: String,
+    /// 15..=1440 minutes between runs.
+    pub every_minutes: u32,
 }
 
 /// A section / action / source: `{ "id": "random", "title": "..." }`.
@@ -216,9 +283,18 @@ impl Manifest {
             }
         }
         let c = &self.contributes;
-        let needs_code = !c.home_sections.is_empty() || !c.game_actions.is_empty() || !c.library_sources.is_empty();
+        let needs_code = !c.home_sections.is_empty()
+            || !c.game_actions.is_empty()
+            || !c.library_sources.is_empty()
+            || !self.overrides.is_empty()
+            || !c.game_panels.is_empty()
+            || !c.store_sources.is_empty()
+            || !c.metadata.is_empty()
+            || !c.launch_hooks.is_empty()
+            || !c.commands.is_empty()
+            || !c.tasks.is_empty();
         if needs_code && self.entry.is_none() {
-            return bad("entry", "required when the addon contributes home sections, game actions or library sources");
+            return bad("entry", "required when the addon contributes anything that runs code (sections, actions, sources, a provider, panels, hooks, commands, tasks)");
         }
         let need = |cond: bool, field: &str, p: Permission| -> Result<(), ManifestError> {
             if cond && !perms.contains(&p) {
@@ -230,7 +306,23 @@ impl Manifest {
         need(!c.game_actions.is_empty(), "contributes.gameActions", Permission::GameActions)?;
         need(!c.library_sources.is_empty(), "contributes.librarySources", Permission::LibrarySource)?;
         need(!c.themes.is_empty(), "contributes.themes", Permission::Theme)?;
-        for (field, list) in [("contributes.homeSections", &c.home_sections), ("contributes.gameActions", &c.game_actions), ("contributes.librarySources", &c.library_sources)] {
+        need(!c.game_panels.is_empty(), "contributes.gamePanels", Permission::GamePanels)?;
+        need(!c.store_sources.is_empty(), "contributes.storeSources", Permission::StoreData)?;
+        need(!c.metadata.is_empty(), "contributes.metadata", Permission::Metadata)?;
+        need(!c.metadata.is_empty(), "contributes.metadata (the game is handed over)", Permission::GamesRead)?;
+        need(!c.wallpapers.is_empty(), "contributes.wallpapers", Permission::Wallpapers)?;
+        need(!c.launch_hooks.is_empty(), "contributes.launchHooks", Permission::LaunchHooks)?;
+        need(!c.commands.is_empty(), "contributes.commands", Permission::Commands)?;
+        need(!c.tasks.is_empty(), "contributes.tasks", Permission::Background)?;
+        self.validate_overrides(&perms)?;
+        for (field, list) in [
+            ("contributes.homeSections", &c.home_sections),
+            ("contributes.gameActions", &c.game_actions),
+            ("contributes.librarySources", &c.library_sources),
+            ("contributes.gamePanels", &c.game_panels),
+            ("contributes.metadata", &c.metadata),
+            ("contributes.commands", &c.commands),
+        ] {
             if list.len() > MAX_ITEMS {
                 return bad(field, &format!("at most {MAX_ITEMS}"));
             }
@@ -253,6 +345,7 @@ impl Manifest {
             th.name.check(&format!("contributes.themes.{}.name", th.id), 32, true)?;
             crate::theme::validate_vars(&th.vars).map_err(|e| ManifestError { field: format!("contributes.themes.{}.vars", th.id), message: e })?;
         }
+        self.validate_rich()?;
         if c.settings.len() > MAX_SETTINGS {
             return bad("contributes.settings", &format!("at most {MAX_SETTINGS}"));
         }
@@ -262,6 +355,96 @@ impl Manifest {
                 return bad("contributes.settings", &format!("key {:?} twice", f.key));
             }
             f.validate().map_err(|e| ManifestError { field: format!("contributes.settings.{}", f.key), message: e })?;
+        }
+        Ok(())
+    }
+
+    fn validate_overrides(&self, perms: &BTreeSet<Permission>) -> Result<(), ManifestError> {
+        let c = &self.contributes;
+        if self.overrides.len() > 4 {
+            return bad("overrides", "at most 4 integrations");
+        }
+        let mut seen = BTreeSet::new();
+        for o in &self.overrides {
+            if !crate::providers::is_builtin(o) {
+                return bad("overrides", &format!("{o:?} is not a built-in integration"));
+            }
+            if !seen.insert(o) {
+                return bad("overrides", &format!("{o} listed twice"));
+            }
+            if !perms.contains(&Permission::Override(o.clone())) {
+                return bad("permissions", &format!("override:{o} is required by overrides"));
+            }
+        }
+        match (&c.provider, self.overrides.is_empty()) {
+            (None, true) => {}
+            (None, false) => return bad("contributes.provider", "required when the addon overrides an integration"),
+            (Some(_), true) => return bad("overrides", "contributes.provider needs overrides (the integrations it replaces)"),
+            (Some(p), false) => p.validate(&self.overrides).map_err(|e| ManifestError { field: "contributes.provider".into(), message: e })?,
+        }
+        for p in perms {
+            if let Permission::Override(id) = p {
+                if !self.overrides.contains(id) {
+                    return bad("permissions", &format!("override:{id} without overrides: [\"{id}\"]"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_rich(&self) -> Result<(), ManifestError> {
+        let c = &self.contributes;
+        let uniq = |field: &str, ids: Vec<&String>| -> Result<(), ManifestError> {
+            if ids.len() > MAX_ITEMS {
+                return bad(field, &format!("at most {MAX_ITEMS}"));
+            }
+            let mut seen = BTreeSet::new();
+            for id in ids {
+                if !valid_item_id(id) || !seen.insert(id) {
+                    return bad(field, &format!("id {id:?}: unique, a-z 0-9 _ -, up to 32"));
+                }
+            }
+            Ok(())
+        };
+        uniq("contributes.storeSources", c.store_sources.iter().map(|s| &s.id).collect())?;
+        uniq("contributes.wallpapers", c.wallpapers.iter().map(|s| &s.id).collect())?;
+        uniq("contributes.launchHooks", c.launch_hooks.iter().map(|s| &s.id).collect())?;
+        uniq("contributes.tasks", c.tasks.iter().map(|s| &s.id).collect())?;
+        for s in &c.store_sources {
+            s.title.check(&format!("contributes.storeSources.{}.title", s.id), 48, true)?;
+            if s.kind != "deals" && s.kind != "prices" {
+                return bad("contributes.storeSources", "kind: deals or prices");
+            }
+        }
+        for w in &c.wallpapers {
+            w.name.check(&format!("contributes.wallpapers.{}.name", w.id), 48, true)?;
+            if !is_image_path(&w.image) {
+                return bad("contributes.wallpapers", "image: a png / jpg / webp file inside the package");
+            }
+        }
+        for h in &c.launch_hooks {
+            if h.when != "before" && h.when != "after" {
+                return bad("contributes.launchHooks", "when: before or after");
+            }
+            if h.timeout_ms.is_some_and(|t| !(100..=3000).contains(&t)) {
+                return bad("contributes.launchHooks", "timeoutMs: 100 to 3000");
+            }
+        }
+        for t in &c.tasks {
+            if !(15..=1440).contains(&t.every_minutes) {
+                return bad("contributes.tasks", "everyMinutes: 15 to 1440");
+            }
+        }
+        if c.locales.len() > 8 {
+            return bad("contributes.locales", "at most 8 languages");
+        }
+        for (lang, path) in &c.locales {
+            if lang.len() < 2 || lang.len() > 5 || !lang.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-') {
+                return bad("contributes.locales", "language keys must be codes like ru / en");
+            }
+            if !safe_rel_path(path) || ext_of(path) != "json" {
+                return bad("contributes.locales", "a .json file inside the package");
+            }
         }
         Ok(())
     }
@@ -350,6 +533,61 @@ mod tests {
         assert!(with(|v| v["name"] = "".into()).is_err());
         assert!(with(|v| v["name"] = "a\u{0}b".into()).is_err());
         assert!(with(|v| v["name"] = serde_json::json!({"xx yy zz": "a"})).is_err());
+    }
+
+    fn with_ea(edit: impl Fn(&mut serde_json::Value)) -> Result<Manifest, ManifestError> {
+        let mut v = serde_json::json!({ "id": "dev.example.ea-fix", "name": "EA fix", "version": "1.0.0", "apiVersion": 1, "author": "Me",
+            "entry": "main.js", "overrides": ["ea"], "permissions": ["override:ea"],
+            "contributes": { "provider": { "capabilities": ["library", "launch", "art"] } } });
+        edit(&mut v);
+        Manifest::parse(&v.to_string())
+    }
+
+    #[test]
+    fn overrides_need_the_permission_and_a_provider_declaration() {
+        assert!(with_ea(|_| {}).is_ok());
+        assert!(with_ea(|v| v["permissions"] = serde_json::json!([])).is_err(), "no override:ea permission");
+        assert!(with_ea(|v| { v["contributes"].as_object_mut().unwrap().remove("provider"); }).is_err());
+        assert!(with_ea(|v| v["overrides"] = serde_json::json!(["nope"])).is_err());
+        assert!(with_ea(|v| v["overrides"] = serde_json::json!(["ea", "ea"])).is_err());
+        assert!(with_ea(|v| v["overrides"] = serde_json::json!([])).is_err(), "permission and provider without overrides");
+        assert!(with_ea(|v| { v["overrides"] = serde_json::json!([]); v["permissions"] = serde_json::json!([]); }).is_err(), "provider without overrides");
+        assert!(with_ea(|v| v["contributes"]["provider"]["capabilities"] = serde_json::json!(["signIn"])).is_err());
+        assert!(with_ea(|v| v["contributes"]["provider"]["capabilities"] = serde_json::json!(["storeData"])).is_err());
+        assert!(with_ea(|v| { v["permissions"] = serde_json::json!(["override:ea", "override:gog"]); }).is_err(), "permission for something it does not override");
+        assert!(Permission::parse("override:custom").is_none());
+        assert_eq!(Permission::parse("override:ea").unwrap().risk(), crate::perms::Risk::High);
+    }
+
+    #[test]
+    fn rich_contributions_are_validated() {
+        let ok = |extra: serde_json::Value, perms: serde_json::Value| {
+            with(move |v| {
+                v["permissions"] = perms.clone();
+                for (k, x) in extra.as_object().unwrap() {
+                    v["contributes"][k] = x.clone();
+                }
+                v["contributes"].as_object_mut().unwrap().remove("homeSections");
+            })
+        };
+        use serde_json::json;
+        assert!(ok(json!({ "gamePanels": [{ "id": "p", "title": "P" }] }), json!(["game.panels"])).is_ok());
+        assert!(ok(json!({ "gamePanels": [{ "id": "p", "title": "P" }] }), json!([])).is_err());
+        assert!(ok(json!({ "commands": [{ "id": "c", "title": "C" }] }), json!(["commands"])).is_ok());
+        assert!(ok(json!({ "metadata": [{ "id": "m", "title": "M" }] }), json!(["metadata"])).is_err(), "metadata also needs games.read");
+        assert!(ok(json!({ "metadata": [{ "id": "m", "title": "M" }] }), json!(["metadata", "games.read"])).is_ok());
+        assert!(ok(json!({ "storeSources": [{ "id": "d", "title": "D", "kind": "deals" }] }), json!(["store.data"])).is_ok());
+        assert!(ok(json!({ "storeSources": [{ "id": "d", "title": "D", "kind": "other" }] }), json!(["store.data"])).is_err());
+        assert!(ok(json!({ "launchHooks": [{ "id": "h", "when": "before", "timeoutMs": 800 }] }), json!(["launch.hooks"])).is_ok());
+        assert!(ok(json!({ "launchHooks": [{ "id": "h", "when": "before", "timeoutMs": 90000 }] }), json!(["launch.hooks"])).is_err());
+        assert!(ok(json!({ "launchHooks": [{ "id": "h", "when": "during" }] }), json!(["launch.hooks"])).is_err());
+        assert!(ok(json!({ "tasks": [{ "id": "t", "everyMinutes": 60 }] }), json!(["background"])).is_ok());
+        assert!(ok(json!({ "tasks": [{ "id": "t", "everyMinutes": 1 }] }), json!(["background"])).is_err(), "rate limit lives in the manifest too");
+        assert!(ok(json!({ "wallpapers": [{ "id": "w", "name": "W", "image": "img/w.png" }] }), json!(["wallpapers"])).is_ok());
+        assert!(ok(json!({ "wallpapers": [{ "id": "w", "name": "W", "image": "img/w.svg" }] }), json!(["wallpapers"])).is_err());
+        assert!(ok(json!({ "locales": { "ru": "locales/ru.json", "en": "locales/en.json" } }), json!([])).is_ok());
+        assert!(ok(json!({ "locales": { "ru": "../ru.json" } }), json!([])).is_err());
+        assert!(ok(json!({ "locales": { "ru": "ru.js" } }), json!([])).is_err());
     }
 
     #[test]

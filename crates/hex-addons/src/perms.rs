@@ -23,6 +23,22 @@ pub enum Permission {
     LaunchExe,
     /// `hex.net.fetch` to this exact host (https only), or `*.host`.
     Net(String),
+    /// Replace the built-in integration `<id>` (steam, epic, ea ...) while the user has switched the override on. Granted one by one.
+    Override(String),
+    /// Declarative panels on the game page.
+    GamePanels,
+    /// Store data sources (prices, deals).
+    StoreData,
+    /// Metadata / art providers: extra info and pictures for a game (the game is handed over, so it needs `games.read` too).
+    Metadata,
+    /// Wallpapers (images of the package).
+    Wallpapers,
+    /// Code that runs right before / after a game starts (with a timeout).
+    LaunchHooks,
+    /// Commands shown on the addon page.
+    Commands,
+    /// Scheduled background tasks (rate-limited, at most one run per 15 minutes).
+    Background,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -44,6 +60,20 @@ impl Permission {
             "library.source" => Permission::LibrarySource,
             "theme" => Permission::Theme,
             "launch.exe" => Permission::LaunchExe,
+            "game.panels" => Permission::GamePanels,
+            "store.data" => Permission::StoreData,
+            "metadata" => Permission::Metadata,
+            "wallpapers" => Permission::Wallpapers,
+            "launch.hooks" => Permission::LaunchHooks,
+            "commands" => Permission::Commands,
+            "background" => Permission::Background,
+            _ if s.starts_with("override:") => {
+                let id = &s["override:".len()..];
+                if !crate::providers::is_builtin(id) {
+                    return None;
+                }
+                Permission::Override(id.to_string())
+            }
             _ => {
                 let host = s.strip_prefix("net:")?;
                 if !crate::net::valid_host_rule(host) {
@@ -56,8 +86,8 @@ impl Permission {
 
     pub fn risk(&self) -> Risk {
         match self {
-            Permission::LaunchExe => Risk::High,
-            Permission::Net(_) | Permission::GamesRead => Risk::Medium,
+            Permission::LaunchExe | Permission::Override(_) => Risk::High,
+            Permission::Net(_) | Permission::GamesRead | Permission::LaunchHooks | Permission::Background | Permission::Metadata => Risk::Medium,
             _ => Risk::Low,
         }
     }
@@ -74,6 +104,14 @@ impl Permission {
             Permission::Theme => "theme",
             Permission::LaunchExe => "launch.exe",
             Permission::Net(_) => "net",
+            Permission::Override(_) => "override",
+            Permission::GamePanels => "game.panels",
+            Permission::StoreData => "store.data",
+            Permission::Metadata => "metadata",
+            Permission::Wallpapers => "wallpapers",
+            Permission::LaunchHooks => "launch.hooks",
+            Permission::Commands => "commands",
+            Permission::Background => "background",
         }
     }
 }
@@ -82,6 +120,7 @@ impl fmt::Display for Permission {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Permission::Net(h) => write!(f, "net:{h}"),
+            Permission::Override(id) => write!(f, "override:{id}"),
             p => f.write_str(p.key()),
         }
     }
@@ -103,13 +142,29 @@ pub fn method_need(method: &str) -> Option<Need> {
         "notify" | "toast" => Need::One(Permission::Notifications),
         "games.list" => Need::One(Permission::GamesRead),
         "net.fetch" => Need::AnyNet,
-        "settings.get" | "log" | "host.info" => Need::Nothing,
+        "settings.get" | "log" | "host.info" | "i18n.t" => Need::Nothing,
         _ => return None,
     })
 }
 
 /// The messages the host sends INTO an addon (the addon registers handlers with `hex.on`). Used to refuse anything else.
-pub const HOST_METHODS: [&str; 4] = ["home.section", "game.action", "library.games", "tile.activate"];
+pub const HOST_METHODS: [&str; 15] = [
+    "home.section",
+    "game.action",
+    "library.games",
+    "tile.activate",
+    "provider.library",
+    "provider.launch",
+    "provider.art",
+    "provider.storeData",
+    "game.panel",
+    "store.data",
+    "metadata.get",
+    "launch.before",
+    "launch.after",
+    "command.run",
+    "task.run",
+];
 
 #[cfg(test)]
 mod tests {

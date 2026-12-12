@@ -18,12 +18,14 @@ pub mod manifest;
 pub mod net;
 pub mod package;
 pub mod perms;
+pub mod providers;
 pub mod ratelimit;
 pub mod registry;
 pub mod schema;
 pub mod semver;
 pub mod storage;
 pub mod theme;
+pub mod uikit;
 
 pub use host::{AddonHost, AddonInfo, ApiError, FetchRequest, InstallOutcome, Outcome};
 pub use manifest::{Manifest, ManifestError};

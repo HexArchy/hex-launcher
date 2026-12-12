@@ -1,0 +1,18 @@
+{
+  "id": "dev.hex.ea-fix",
+  "name": { "ru": "EA fix (пример)", "en": "EA fix (example)" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Hex Launcher",
+  "description": {
+    "ru": "Пример: заменяет встроенную интеграцию EA. Только для разработчиков, данные тестовые.",
+    "en": "Example: replaces the built-in EA integration. For developers only, the data is mock."
+  },
+  "entry": "main.js",
+  "overrides": ["ea"],
+  "permissions": ["override:ea"],
+  "contributes": {
+    "provider": { "capabilities": ["library", "launch", "art"] },
+    "locales": { "ru": "locales/ru.json", "en": "locales/en.json" }
+  }
+}
