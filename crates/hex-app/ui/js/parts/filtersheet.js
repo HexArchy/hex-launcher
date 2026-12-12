@@ -4,8 +4,11 @@ import { h, ico } from '../dom.js';
 import { t } from '../i18n.js';
 import { moneyText } from './priceline.js';
 import { defaultQuery, DISCOUNTS, RATINGS } from '../catalog.js';
+import { state } from '../state.js';
 
-let el = null, open = false;
+let el = null, open = false, openedAt = 0;
+// a sheet that slides in under a resting mouse pointer must not move the focus (the first row stays focused); real mouse moves later do
+const hoverOk = () => state.input === 'mouse' && performance.now() - openedAt > 600;
 let draft = null, meta = null, onApply = null, start = null;
 let view = 'main';           // main | tags
 let rows = [], f = 0;        // main view rows, focused row
@@ -82,7 +85,7 @@ function drawMain() {
       r.val = val;
       if (r.kind === 'toggle') r.node = node;
     }
-    node.addEventListener('pointerenter', () => { if (f !== i) { f = i; paintMain(); } });
+    node.addEventListener('pointerenter', () => { if (hoverOk() && f !== i) { f = i; paintMain(); } });
     r.node = node;
     (r.kind === 'buttons' ? foot : list).append(node);
   });
@@ -137,7 +140,7 @@ function drawTags() {
     const b = h('button', { class: 'fs-tag', type: 'button', tabindex: '-1', dataset: { id: tg.id } }, tg.name);
     b.classList.toggle('is-on', draft.tags.includes(tg.id));
     b.addEventListener('click', () => { tf = tagCells.findIndex((c) => c.b === b); toggleTag(); });
-    b.addEventListener('pointerenter', () => { const n = tagCells.findIndex((c) => c.b === b); if (n !== tf) { tf = n; paintTags(); } });
+    b.addEventListener('pointerenter', () => { if (!hoverOk()) return; const n = tagCells.findIndex((c) => c.b === b); if (n !== tf) { tf = n; paintTags(); } });
     grid.append(b);
     return { b, id: tg.id };
   });
@@ -174,6 +177,8 @@ export function openFilters(query, metaData, apply, spec = null) {
   draft = JSON.parse(JSON.stringify(query));
   start = JSON.parse(JSON.stringify(query));
   meta = metaData; onApply = apply; f = 0;
+  openedAt = performance.now();
+  const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur();   // no ring left behind the sheet (top tab, pill)
   ensureEl();
   drawMain();
   el.hidden = false;

@@ -17,3 +17,7 @@
 .s-scroll .s-head { margin-top: calc(36 * var(--u)); }
 .s-scroll .lib-grid + .s-head { margin-top: calc(70 * var(--u)); }
 .s-scroll .lib-empty { padding-top: calc(120 * var(--u)); }
+
+/* on-screen keyboard open: the results end above the panel (they scroll there) and the titles under the tiles are not cut through */
+html.osk-open .s-scroll { bottom: calc(560 * var(--u)); }
+html.osk-open .s-scroll .lname { visibility: hidden; }

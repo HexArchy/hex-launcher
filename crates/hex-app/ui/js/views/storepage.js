@@ -13,6 +13,7 @@ import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
 import { toast } from '../parts/toast.js';
 import { createDetails } from './details.js';
+import { unitPx } from '../scale.js';
 import { lang } from '../i18n.js';
 import { dateText } from '../parts/priceline.js';
 
@@ -36,6 +37,7 @@ export function mountStorePage(root) {
   const det = createDetails({ onUp: () => closeDetails(), onOpenItem: (it) => { closeDetails(); openStorePage(it.key, it.title); } });
   root.append(left, right, peek, head, det.el);
   const app = document.getElementById('app');
+  right.addEventListener('scroll', () => right.classList.toggle('scrolled', right.scrollTop > 2), { passive: true });
   let inDetails = false;
 
   let page = null, token = 0, regOpen = false, hw = null;
@@ -293,6 +295,7 @@ export function mountStorePage(root) {
 
   function focusRow(i, scrollIt = true) {
     if (i < -2 || i >= rows.length) return;
+    fresh = false;
     f = i;
     if (i >= 0) lastRight = i;
     paintFocus(scrollIt);
@@ -336,6 +339,16 @@ export function mountStorePage(root) {
     build(f);
   }
 
+  // the first focus goes to a control that is really on screen: the wishlist button when the first row is below the fold
+  // (re-checked when the hardware block lands and pushes the rows down, until the user moves)
+  let fresh = false;
+  function settleFirst() {
+    if (!rows.length || wish.hidden) return;
+    const rr = right.getBoundingClientRect(), br = rows[0].el.getBoundingClientRect();
+    f = br.bottom > rr.bottom - 60 * unitPx() ? -1 : 0;
+    paintFocus(false);
+  }
+
   let loadingFailed = false;
   async function load() {
     const key = state.storePageKey;
@@ -352,9 +365,10 @@ export function mountStorePage(root) {
     peek.style.display = p && String(p.key).startsWith('steam:') ? '' : 'none';   // the second screen is Steam-only
     paintHeader(); paintInfo();
     build(0);
+    fresh = true; settleFirst();
     if (p) setBackdrop({ key: p.key, hero: p.hero || p.image, image: p.image });
     if (p && String(p.key).startsWith('steam:') && !(p.ownership && p.ownership.owned)) {
-      api.shopHardware(key).then((r) => { if (my === token && r) { hw = r; build(f); } }).catch(() => {});
+      api.shopHardware(key).then((r) => { if (my === token && r) { hw = r; build(f); if (fresh) settleFirst(); } }).catch(() => {});
     }
     if (state.screen === 'storepage') enter([...blocks.children].slice(0, 6), 0);
   }
@@ -373,6 +387,7 @@ export function mountStorePage(root) {
     atTop: () => !inDetails && right.scrollTop <= 2,
     wheel(dir) { if (inDetails) return det.command(dir > 0 ? 'down' : 'up'); if (dir > 0 && right.scrollTop + right.clientHeight >= right.scrollHeight - 4) openDetails(); return true; },
     command(cmd) {
+      fresh = false;
       if (inDetails) {
         if (cmd === 'back') { if (!det.command('back')) closeDetails(); return true; }
         return det.command(cmd) || true;

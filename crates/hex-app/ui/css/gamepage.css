@@ -114,3 +114,7 @@
 .pskel-row { display: flex; gap: calc(36 * var(--u)); padding: calc(18 * var(--u)) 0 calc(30 * var(--u)); }
 .pskel { display: block; width: calc(560 * var(--u)); height: calc(180 * var(--u)); border-radius: calc(26 * var(--u)); background: rgba(255, 255, 255, .07); animation: skel 1.4s ease-in-out infinite; }
 html.reduce-motion .pskel { animation: none; }
+
+/* details screen: the ring and lift follow the one focused tile only (a tile sliding under a resting pointer must not get a second ring) */
+.pdet .pcard:hover:not(.is-focus)::after { opacity: 0; }
+.pdet .pcard:hover:not(.is-focus):not(:focus-visible) { transform: none; }

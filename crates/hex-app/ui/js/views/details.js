@@ -41,11 +41,19 @@ export function createDetails({ onUp, onOpenItem = null }) {
   let cur = null, token = 0, pos = null, active = false;
 
   const rows = () => secs.filter((s) => s.btns.length);
-  const clearFocus = () => el.querySelectorAll('.is-focus').forEach((b) => b.classList.remove('is-focus'));
+  // one ring at a time: a clicked tile also keeps DOM focus (its :focus-visible ring would stay), so that goes too
+  const clearFocus = () => {
+    el.querySelectorAll('.is-focus').forEach((b) => b.classList.remove('is-focus'));
+    const a = document.activeElement;
+    if (a && a !== document.body && el.contains(a) && a.blur) a.blur();
+  };
 
   function scrollRow(s, btn, instant) {
     const behavior = reduced() || instant ? 'auto' : 'smooth';
     const first = rows()[0] === s;
+    // room below the last row, so every row (also the last) can be parked under the header and the row above is fully under the fade
+    const lastSec = rows().slice(-1)[0];
+    if (lastSec) content.style.paddingBottom = Math.max(200 * U(), scroller.clientHeight - lastSec.el.offsetHeight - 40 * U()) + 'px';
     // the focused row is parked fully below the fixed header (its heading just under the fade, the row above out of view);
     // a smooth scroll can be cut short by a newer one or a re-layout, so a timer finishes both moves exactly
     const topOf = () => (first ? 0 : Math.max(0, s.el.offsetTop - 56 * U()));

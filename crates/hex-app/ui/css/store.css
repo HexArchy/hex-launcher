@@ -286,3 +286,11 @@ html.reduce-motion .scard.skel * { animation: none; }
 
 /* store screens: an extra veil over the background art so captions under the tiles stay readable on any picture */
 [data-screen="store"] .bg-layer::after { content: ""; position: absolute; inset: 0; background: rgba(8, 11, 16, .38); pointer-events: none; }
+
+/* right column of the store page: once scrolled, the top edge fades out like the library details screen; focused rows keep clear of the fade */
+.spright.scrolled { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(96 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(96 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); }
+.spright .srow { scroll-margin-top: calc(110 * var(--u)); scroll-margin-bottom: calc(60 * var(--u)); }
+
+/* add-on / demo / similar tiles on the second screen: no scale (text would shift), the ring keeps an even gap around art and text */
+.pcard.pstore:hover, html.kbd .pcard.pstore:focus-visible, .pcard.pstore.is-focus { transform: none; }
+.pcard.pstore::after { inset: calc(-14 * var(--u)) calc(-14 * var(--u)) calc(-20 * var(--u)) calc(-14 * var(--u)); border-radius: calc(36 * var(--u)); }

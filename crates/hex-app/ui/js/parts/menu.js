@@ -29,8 +29,8 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
   el.append(box);
   el.hidden = false;
   // position next to the anchor (or at a pointer position), clamped into the window
-  // the bottom strip belongs to the hint bar: the menu stays above it (a taller menu scrolls)
-  const W = innerWidth, m = 12, H = innerHeight - Math.round(100 * unitPx());
+  // the bottom strip belongs to the hint bar: the menu ends at least 48u above it (a taller menu scrolls)
+  const W = innerWidth, m = 12, H = innerHeight - Math.round(150 * unitPx());
   box.style.maxHeight = Math.min(900 * unitPx(), H - 2 * m) + 'px';
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;

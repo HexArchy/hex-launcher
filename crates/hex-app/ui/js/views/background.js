@@ -55,7 +55,7 @@ export function mountBackground(root) {
     };
     const fallback = () => {
       layer.classList.add('plain');
-      if (coverSrc) {
+      if (coverSrc && state.screen !== 'store' && state.screen !== 'storepage') {   // store art has no portrait cover: no floating tile on the store screens
         const c = h('img', { class: 'cover-only', alt: '', draggable: 'false' });
         c.onerror = () => c.remove();
         c.src = coverSrc;
