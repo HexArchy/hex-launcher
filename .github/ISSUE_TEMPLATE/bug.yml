@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do not paste passwords, tokens or cookies. Security problems: use the private report link in the issue chooser instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Hex Launcher version
+      description: Settings > About
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2"
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input device
+      options: [Mouse, Keyboard, Gamepad, Not related]
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "Contents of `%USERPROFILE%\\.hex-launcher\\logs\\startup.log` if the window does not open (check it for personal paths first)."
+      render: text

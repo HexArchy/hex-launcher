@@ -1,152 +1,155 @@
 <div align="center">
 
+**English | [Русский](README.ru.md)**
+
 <img src="crates/hex-app/icons/icon.png" width="96" alt="Hex Launcher">
 
 # Hex Launcher
 
-**Все ваши игры на одном экране, как на консоли.**
+**All your games on one screen, like a console.**
 Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft
 
-[![Скачать для Windows](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-%D0%B4%D0%BB%D1%8F%20Windows-ffffff?style=for-the-badge&logo=windows&logoColor=111418&labelColor=e8e8e8&color=ffffff)](https://github.com/HexArchy/hex-launcher/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-for%20Windows-ffffff?style=for-the-badge&logo=windows&logoColor=111418&labelColor=e8e8e8&color=ffffff)](https://github.com/HexArchy/hex-launcher/releases/latest)
 [![Release](https://img.shields.io/github/v/release/HexArchy/hex-launcher?style=for-the-badge&color=2a2f3a&labelColor=111418&cacheSeconds=600)](https://github.com/HexArchy/hex-launcher/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/HexArchy/hex-launcher/ci.yml?branch=master&style=for-the-badge&labelColor=111418)](https://github.com/HexArchy/hex-launcher/actions/workflows/ci.yml)
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0a5bd9?style=for-the-badge&labelColor=111418)
-![Rust + Tauri](https://img.shields.io/badge/Rust%20%2B%20Tauri%202-e8343a?style=for-the-badge&labelColor=111418)
 
 <br>
 
-<img src="docs/screenshots/home.jpg" alt="Главный экран Hex Launcher" width="100%">
+<img src="docs/media/home.png" alt="Hex Launcher home screen" width="100%">
 
 </div>
 
 <br>
 
-Большой фон выбранной игры, одна лента обложек, время в игре и запуск одной кнопкой. Мышь, клавиатура или геймпад.
-Hex Launcher сам находит игры всех лаунчеров на компьютере, а после входа в магазины показывает и купленные, но не установленные.
+A big background for the selected game, one row of covers, your play time and a single Play button. Mouse, keyboard or gamepad.
+Hex Launcher finds the games of every launcher on your PC, and once you sign in to the stores it shows what you own but have not installed.
+It stays calm: no ads, no statistics, nothing that gets in the way of pressing Play.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/game.jpg" alt="Страница игры"><br><b>Страница игры.</b> Логотип, фон, «Играть», время в игре, размер, папка.</td>
-    <td width="50%"><img src="docs/screenshots/library.jpg" alt="Библиотека"><br><b>Библиотека.</b> Установленные, все купленные, избранное. Сортировка и фильтр по лаунчеру.</td>
+    <td width="50%"><img src="docs/media/game.png" alt="Game page"><br><b>Game page.</b> Logo, background, Play, play time, trophies.</td>
+    <td width="50%"><img src="docs/media/library.png" alt="Library"><br><b>Library.</b> Installed, everything you own, favourites. One filter summary line.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/search.jpg" alt="Поиск"><br><b>Поиск.</b> Мгновенно, по всем лаунчерам сразу.</td>
-    <td width="50%"><img src="docs/screenshots/wizard.jpg" alt="Мастер первого запуска"><br><b>Мастер первого запуска.</b> Лаунчеры, вход в аккаунты, перенос из Playnite, качество картинок.</td>
+    <td width="50%"><img src="docs/media/trophies.png" alt="Trophies"><br><b>Trophies.</b> PS5-style achievements with rarity tiers.</td>
+    <td width="50%"><img src="docs/media/stats.png" alt="Monthly stats"><br><b>Stats.</b> Play time per day and month, top games.</td>
   </tr>
 </table>
 
-## ✨ Возможности
+## Features
 
 | | |
 |---|---|
-| 🎮 **Один экран для всех игр** | Steam, Epic Games, EA app, Riot, GOG Galaxy, Battle.net, Ubisoft Connect. Одинаковые игры из разных магазинов складываются в одну плитку. |
-| 🛒 **Купленные, но не установленные** | Вход в Steam, Epic, GOG и EA (бета) на сайте самого магазина. Пароли программа не видит. |
-| 🖼️ **Красивые картинки** | Обложки, фоны и логотипы из Steam и с вашего компьютера. По желанию фоны улучшаются нейросетью (Real-ESRGAN) на вашей видеокарте. |
-| 🕹️ **Геймпад и клавиатура** | Управление как на консоли, полноэкранный режим по `F11`. |
-| 📦 **Перенос из Playnite** | Игры, время в игре и избранное подхватываются за один шаг. |
-| 🔄 **Автообновление** | Программа сама проверяет новые релизы на GitHub и обновляется в пару кликов. Обновления подписаны ключом проекта. |
-| 🛠️ **Запускается везде** | Сама ставит и чинит Microsoft Edge WebView2, находит блокировки от «оптимизаторов» Windows и предлагает их снять. |
-| 🔒 **Только чтение** | Ничего не меняет в папках лаунчеров, без статистики и рекламы. Данные аккаунтов зашифрованы Windows (DPAPI). |
+| **One screen for all games** | Steam, Epic Games, EA app, Riot, GOG Galaxy, Battle.net, Ubisoft Connect, plus your own games and Hydra sources. The same game from different stores becomes one tile. |
+| **Owned but not installed** | Sign in on each store's own website; the launcher never sees your password. |
+| **Trophies, friends, stats** | PS5-style trophies with rarity, Steam friends and what they play, play time per month. |
+| **Store tab** | Prices, deals, free games and a wishlist with target prices. |
+| **Console feel** | Gamepad first (haptics and DualSense support), keyboard and mouse too, full screen on `F11`, big-screen mode for Vibepollo streaming. |
+| **Account switcher** | Several store accounts, one click to switch. |
+| **Addons** | Rows, screens, themes and even store integrations can be added or replaced by addons. No fork needed. |
+| **AI assistant (MCP)** | Optional, off by default. Your assistant can look at your library; starting a game always needs your yes. |
+| **Playnite import** | Games, play time and favourites move over in one step. |
+| **Auto-update** | Signed updates from GitHub releases. |
+| **Private by design** | Read-only towards other launchers, no telemetry, account keys encrypted with Windows DPAPI. |
 
-## 🚀 Установка
+## Install
 
-1. Скачайте **`HexLauncher-Setup-x.y.z.exe`** со страницы [последнего релиза](https://github.com/HexArchy/hex-launcher/releases/latest) и запустите.
-2. Права администратора не нужны: программа ставится только для вашей учётной записи. В конце установщик предложит ярлыки и запуск.
-3. При первом запуске откроется мастер настройки. Любой шаг можно пропустить и вернуться к нему позже из настроек.
+1. Download **`HexLauncher-Setup-x.y.z.exe`** from the [latest release](https://github.com/HexArchy/hex-launcher/releases/latest) and run it.
+2. No administrator rights needed: it installs for your account only.
+3. A short wizard opens on the first run. Every step can be skipped and found again in Settings.
 
-Дальше Hex Launcher обновляется сам: когда выйдет новая версия, он спросит, обновиться ли.
+Requirements: Windows 10 or 11 (64-bit). Microsoft Edge WebView2 is installed automatically if missing.
 
-**Нужно:** Windows 10 или 11 (64 бита) и интернет при первой установке. Компонент Microsoft Edge WebView2 программа ставит сама, если его нет.
+> **Windows says "Windows protected your PC" / "Unknown publisher"?**
+> The installer is not signed with a paid code-signing certificate, so SmartScreen warns about every new app from a small author.
+> Click **More info**, then **Run anyway**. You can check the file against `SHA256SUMS.txt` from the release
+> (`Get-FileHash .\HexLauncher-Setup-x.y.z.exe -Algorithm SHA256`), or verify its origin with
+> `gh attestation verify HexLauncher-Setup-x.y.z.exe --repo HexArchy/hex-launcher`. Updates inside the app are checked against the project's key.
 
-<details>
-<summary><b>Windows пишет «Windows защитила ваш компьютер»</b></summary>
+## FAQ
 
-<br>
+<details><summary><b>Is it safe? It is not signed.</b></summary>
 
-Установщик пока без цифровой подписи (сертификат разработчика платный), поэтому SmartScreen может показать «Неизвестный издатель».
-Нажмите «Подробнее», затем «Выполнить в любом случае». Отключать защиту Windows не нужно.
-
-Проверить, что файл не подменён, можно по контрольной сумме из `SHA256SUMS.txt` в релизе:
-
-```powershell
-Get-FileHash .\HexLauncher-Setup-0.2.0.exe -Algorithm SHA256
-```
-
-</details>
-
-<details>
-<summary><b>Окно не открывается</b></summary>
-
-<br>
-
-Hex Launcher сам пробует всё по очереди: переустанавливает WebView2 с сервера Microsoft, при необходимости скачивает отдельную копию WebView2 (около 420 МБ, один раз)
-и снимает блокировки, которые оставляют программы-«оптимизаторы» (с вашего согласия и запросом прав администратора).
-Если окно всё равно не открылось, откройте issue и приложите журнал `%USERPROFILE%\.hex-launcher\logs\startup.log`.
+The code is public to read, releases are built by GitHub Actions from tagged source with a build provenance attestation and published checksums,
+and the in-app updater accepts only files signed with the project key. SmartScreen's warning only means "few people have downloaded this yet".
 
 </details>
 
-## ⌨️ Управление
+<details><summary><b>Does it change my other launchers?</b></summary>
 
-| | Клавиатура | Геймпад |
+No. It reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
+
+</details>
+
+<details><summary><b>The window does not open.</b></summary>
+
+The launcher tries a chain of repairs: reinstalls WebView2, downloads a standalone copy if needed (about 420 MB, once) and offers to remove blocks left by "optimizer" tools.
+If it still fails, open an issue and attach `%USERPROFILE%\.hex-launcher\logs\startup.log`.
+
+</details>
+
+<details><summary><b>Where is my data?</b></summary>
+
+Library, play time, settings and images: `%USERPROFILE%\.hex-launcher`. Program: `%LOCALAPPDATA%\Hex Launcher`. Another folder: set `HEX_DATA`, or put a `data` folder next to `hex-launcher.exe` (portable mode).
+The uninstaller asks whether to delete data; by default it stays.
+
+</details>
+
+<details><summary><b>What does it send over the network?</b></summary>
+
+Steam artwork (only the game number), the stores you signed in to (to list owned games), update checks against this repository's releases, and, only if you choose,
+Real-ESRGAN (about 45 MB) and WebView2 downloads. No telemetry, no ads. Offline it works with what is already on your PC.
+
+</details>
+
+## Addons
+
+An addon is a small package that adds a row to Home, an item to the game menu, a theme, a list of games or a setting, and can replace a store integration.
+They run in a sandbox with explicit permissions, and you may write and share them under any license, even commercially ([addon exception](ADDONS-EXCEPTION.md)).
+Since addons can change almost everything, you do not need to fork the launcher. Start with [`docs/addons.md`](docs/addons.md) and the examples in [`examples/addons`](examples/addons).
+
+## Use with an AI assistant (MCP)
+
+Settings > MCP has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start `hex-launcher.exe --mcp` and ask about your library and stats.
+It is read-mostly, rate limited and audited; it never runs arbitrary code, and starting a game always needs your confirmation inside the launcher. Details: [`docs/mcp.md`](docs/mcp.md).
+Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets coding agents build, drive and screenshot the app.
+
+## Controls
+
+| | Keyboard | Gamepad |
 |---|---|---|
-| Играть | `Enter` | A |
-| Назад | `Esc` | B |
-| Меню игры | | X |
-| Поиск | | Y |
-| Лаунчеры | | LB / RB |
-| Настройки | | Options |
-| Полный экран | `F11` | |
+| Play | `Enter` | A |
+| Back | `Esc` | B |
+| Game menu | | X |
+| Search | | Y |
+| Launcher tabs | | LB / RB |
+| Settings | | Options |
+| Full screen | `F11` | |
 
-## 🌐 Что программа делает в сети
+## Platforms
 
-* **Картинки Steam:** `store.steampowered.com` и `*.steamstatic.com`, в адрес попадает только номер игры. Отключается в настройках.
-* **Аккаунты, если вы вошли:** только серверы этого магазина, за списком купленных игр. «Выйти» удаляет ключ доступа.
-* **Обновления:** раз в несколько часов файл `latest.json` из релизов этого репозитория на GitHub.
-* **Только по вашему выбору:** Real-ESRGAN с GitHub (около 45 МБ, проверка по контрольной сумме) и WebView2 с серверов Microsoft, если его нет или он сломан.
-
-Больше никуда: ни статистики, ни рекламы. Без интернета программа работает с тем, что уже есть на компьютере.
-
-## 📁 Где лежат данные
-
-| Что | Где |
+| | status |
 |---|---|
-| Программа | `%LOCALAPPDATA%\Hex Launcher` |
-| Библиотека, время в игре, настройки, картинки | `%USERPROFILE%\.hex-launcher` |
-| Автозапуск (если включён) | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, значение `Hex Launcher` |
+| Windows 10 / 11 | supported, this is what releases are for |
+| Linux (incl. Steam Deck) | in progress: the platform layer and packaging exist, the app does not build there yet ([`docs/platform.md`](docs/platform.md)) |
+| macOS | in progress, same plan |
 
-Другая папка для данных: переменная окружения `HEX_DATA` или папка `data` рядом с `hex-launcher.exe` (переносной режим).
-При удалении деинсталлятор спросит, стирать ли данные. По умолчанию они остаются.
+## Build from source
 
-## 🧑‍💻 Сборка из исходников
-
-Нужны Rust (stable, MSVC) и PowerShell.
+Needs Rust (stable, MSVC on Windows) and PowerShell. See [`AGENTS.md`](AGENTS.md) for commands and rules, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
 ```powershell
 cargo install tauri-cli --version "^2" --locked --root target\tools
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1
 ```
 
-Установщик появится в `dist\`. Устройство программы описано в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+The installer appears in `dist\`. Releases are built by the `release` GitHub workflow when a `v*` tag is pushed (0.3.0 is built locally with `tools\release.ps1`).
+Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Security: [`SECURITY.md`](SECURITY.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
 
-**Релиз с автообновлением** (нужны `gh` и ключ подписи обновлений, который хранится вне репозитория):
+## License
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1 -Notes "Что нового"
-```
-
-Скрипт собирает установщик, подписывает обновление, пишет `latest.json` и публикует релиз `vX.Y.Z`. Перед этим поднимите версию в `Cargo.toml` и `crates/hex-app/tauri.conf.json`.
-
-| Крейт | Что делает |
-|---|---|
-| `hex-core` | Общие типы: игра, источник, состояние |
-| `hex-sources` | Чтение лаунчеров: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Playnite |
-| `hex-store` | Библиотека, слияние слоёв, картинки, компоненты |
-| `hex-accounts` | Вход в магазины и списки купленных игр |
-| `hex-app` | Приложение Tauri и интерфейс (HTML/CSS/JS без сборщика) |
-
-## 📜 Лицензия
-
-Исходный код открыт для просмотра и распространяется по лицензии [PolyForm Strict 1.0.0](LICENSE): пользоваться Hex Launcher можно бесплатно в личных и некоммерческих целях, а копировать, изменять и распространять код или собственные сборки нельзя. Зато аддоны можно делать и распространять как угодно, даже коммерчески ([исключение для аддонов](ADDONS-EXCEPTION.md)): аддон может поменять почти всё, вплоть до интеграций с магазинами, так что форкать лаунчер не нужно. Лицензии сторонних библиотек и Real-ESRGAN перечислены в [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt),
-логотипы магазинов взяты из [Simple Icons](https://simpleicons.org) (CC0).
-Названия игр и магазинов, обложки и фоны на скриншотах принадлежат их правообладателям. В программе нет чужих картинок: они берутся с вашего компьютера или у магазинов.
-
-<div align="center"><sub>Сделано с ❤️ для тех, у кого игры разбросаны по пяти лаунчерам.</sub></div>
+Source-available under [PolyForm Strict 1.0.0](LICENSE): free to use for personal and non-commercial purposes; copying, changing and redistributing the code or your own builds is not allowed.
+**Addons are the exception**: build and distribute them under any license, commercially too ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
+Third-party licenses and Real-ESRGAN: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Store logos are from [Simple Icons](https://simpleicons.org) (CC0).
+Game and store names, covers and backgrounds in screenshots belong to their owners; the program ships none of them, they come from your PC or the stores.

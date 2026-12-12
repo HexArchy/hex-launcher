@@ -1,0 +1,7 @@
+avoid-breaking-exported-api = true
+allow-expect-in-tests = true
+allow-unwrap-in-tests = true
+allow-dbg-in-tests = true
+too-many-arguments-threshold = 10
+cognitive-complexity-threshold = 40
+type-complexity-threshold = 400

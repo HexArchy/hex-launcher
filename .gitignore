@@ -7,3 +7,6 @@
 /dist
 *.key
 *.key.pub
+
+# CI lint tooling (npm only used in CI)
+node_modules/

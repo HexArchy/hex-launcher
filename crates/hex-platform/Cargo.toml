@@ -50,3 +50,6 @@ hid = ["dep:hidapi"]
 [target.'cfg(windows)'.dev-dependencies]
 # Compatibility test: the Windows sealer must open an accounts.dat written by hex-accounts' own vault.
 hex-accounts.workspace = true
+
+[lints]
+workspace = true
