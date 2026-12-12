@@ -77,7 +77,7 @@ pub enum Auth<'a> {
 
 // ------------------------------------------------------------------------------------------------ pure parsing
 
-/// Icons only from Steam's own image path (`.../steamcommunity/public/images/apps/<appid>/<40 hex>.<jpg|png>`), rebuilt on one host.
+/// Icons only from Steam's own image path (`.../steamcommunity/public/images/apps/<appid>/<40 hex>.<jpg|png>` or `.../community_assets/images/apps/...`), rebuilt on one host.
 pub fn icon_url(raw: &str) -> Option<String> {
     let raw = raw.trim();
     let rest = raw.strip_prefix("https://").or_else(|| raw.strip_prefix("http://"))?;
@@ -86,7 +86,9 @@ pub fn icon_url(raw: &str) -> Option<String> {
     if !(host.ends_with(".steamstatic.com") || host == "steamcdn-a.akamaihd.net" || host == "media.steampowered.com") {
         return None;
     }
-    let tail = path.split(['?', '#']).next()?.strip_prefix("steamcommunity/public/images/apps/")?;
+    // the older shape and the newer one (`community_assets`, used by recent games); both are rebuilt on the same host and old path
+    let path = path.split(['?', '#']).next()?;
+    let tail = path.strip_prefix("steamcommunity/public/images/apps/").or_else(|| path.strip_prefix("community_assets/images/apps/"))?;
     let (app, file) = tail.split_once('/')?;
     let (hash, ext) = file.rsplit_once('.')?;
     let ok = !app.is_empty() && app.len() <= 10 && app.bytes().all(|b| b.is_ascii_digit()) && hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(ext, "jpg" | "png");
@@ -277,6 +279,29 @@ fn fetch_schema(http: &dyn Http, a: Auth, appid: u32, lang: &str) -> Option<Hash
     (r.status == 200).then(|| parse_schema(&r.body).ok()).flatten()
 }
 
+/// Trophy pictures from the public achievements page of the game (no login, no key): lower-cased name -> icon.
+pub fn fetch_page_icons(http: &dyn Http, appid: u32, lang: &str) -> Option<HashMap<String, String>> {
+    let r = get(http, &format!("https://steamcommunity.com/stats/{appid}/achievements/?l={}", lang_ok(lang))).ok()?;
+    (r.status == 200).then(|| parse_page_icons(&r.body))
+}
+
+fn unescape(s: &str) -> String {
+    s.replace("&quot;", "\"").replace("&#39;", "'").replace("&#039;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
+/// `<div class="achieveRow">` blocks: the first `<img src>` is the picture, the `<h3>` the name.
+pub fn parse_page_icons(html: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    for block in html.split("class=\"achieveRow").skip(1).take(2000) {
+        let Some(src) = block.split_once("<img").and_then(|(_, r)| r.split_once("src=\"")).and_then(|(_, r)| r.split_once('"')).map(|x| x.0) else { continue };
+        let Some(name) = block.split_once("<h3").and_then(|(_, r)| r.split_once('>')).and_then(|(_, r)| r.split_once("</h3>")).map(|x| clean(&unescape(x.0), 120)) else { continue };
+        if let (false, Some(u)) = (name.is_empty(), icon_url(&unescape(src))) {
+            out.entry(name.to_lowercase()).or_insert(u);
+        }
+    }
+    out
+}
+
 /// The public XML. `Ok(None)` = private profile / no achievements.
 pub fn fetch_xml(http: &dyn Http, steamid: &str, appid: u32, lang: &str) -> Result<Option<Vec<Raw>>> {
     if !(steamid.len() == 17 && steamid.bytes().all(|b| b.is_ascii_digit())) {
@@ -299,6 +324,11 @@ pub struct Meta {
     /// Steam answered the rarity question (possibly with nothing): do not ask again until the meta expires.
     #[serde(default)]
     pub global_asked: bool,
+    /// Icons by lower-cased trophy name, from the public achievements page: used when the schema (needs a key) gave none.
+    #[serde(default)]
+    pub page_icons: HashMap<String, String>,
+    #[serde(default)]
+    pub page_asked: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -388,6 +418,21 @@ pub fn fetch_game(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, steam
             meta.global_asked = true;
         }
     }
+    // No schema icons (the token path cannot ask GetSchemaForGame, or the key is missing): take the pictures from the public page, by name.
+    if source != "public" && !meta.schema.values().any(|s| s.icon.is_some()) {
+        if !meta.page_asked {
+            if let Some(m) = fetch_page_icons(http, appid, lang) {
+                meta.page_icons = m;
+                meta.page_asked = true;
+            }
+        }
+        for r in list.iter_mut().filter(|r| r.icon.is_none()) {
+            if let Some(u) = meta.page_icons.get(&r.name.to_lowercase()) {
+                r.icon = Some(u.clone());
+                r.icon_locked = Some(u.clone());   // the UI greys a locked one
+            }
+        }
+    }
     // The schema says which trophies are hidden. When it did not come, a locked one may be a spoiler: keep it secret until it does.
     if source != "public" && meta.schema.is_empty() {
         for r in list.iter_mut().filter(|r| !r.unlocked) {
@@ -441,6 +486,30 @@ mod tests {
         assert_eq!(tier_of(Some(49.9)), Tier::Rare);
         assert_eq!(tier_of(Some(50.0)), Tier::Common);
         assert_eq!(tier_of(None), Tier::Common);
+    }
+
+    #[test]
+    fn the_newer_asset_path_is_accepted_and_the_page_gives_icons_by_name() {
+        let new = format!("https://shared.fastly.steamstatic.com/community_assets/images/apps/10/{HASH}.jpg");
+        assert_eq!(icon_url(&new).unwrap(), format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/10/{HASH}.jpg"));
+        let html = format!("<div class=\"achieveRow \"><div class=\"achieveImgHolder\"><img src=\"{}\" width=\"64\"></div><div class=\"achieveTxtHolder\"><div class=\"achieveTxt\"><h3>First &amp; blood</h3><h5>Win</h5></div></div></div><div class=\"achieveRow \"><img src=\"https://evil.example/x.jpg\"><h3>Evil</h3></div>", icon(10, HASH));
+        let m = parse_page_icons(&html);
+        assert_eq!(m.len(), 1);
+        assert!(m.get("first & blood").unwrap().contains(HASH));
+    }
+
+    #[test]
+    fn without_schema_icons_the_trophies_get_them_from_the_public_page() {
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json());
+        h.on("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/", 403, "Forbidden");
+        h.on("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/", 200, GLOBAL);
+        let page = format!("<div class=\"achieveRow\"><img src=\"{}\"><h3>First blood</h3></div><div class=\"achieveRow\"><img src=\"{}\"><h3>Late</h3></div>", icon(10, HASH), icon(10, HASH));
+        h.on("https://steamcommunity.com/stats/10/achievements/", 200, &page);
+        let (g, meta) = fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "english", None).unwrap().unwrap();
+        assert!(meta.page_asked);
+        let first = g.items.iter().find(|t| t.name == "First blood").unwrap();
+        assert!(first.icon.as_deref().is_some_and(|u| u.contains(HASH)));
     }
 
     #[test]

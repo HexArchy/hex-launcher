@@ -11,7 +11,7 @@ const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title)
 const DEAD = new Map();
 const DEAD_MS = 3 * 60 * 1000;
 const isDead = (u) => { const at = DEAD.get(u); if (at && Date.now() - at < DEAD_MS) return true; DEAD.delete(u); return false; };
-const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/\d+\/)[^/?]+/;
+const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/(\d+)\/)[^/?]+/;
 /** What to try for a tile's art, in order: the given pictures, then (for a Steam app) capsule_616x353 -> header -> header_capsule -> library_hero (cropped to fill) -> page background. */
 export function artChain(...srcs) {
   const out = [];
@@ -21,7 +21,11 @@ export function artChain(...srcs) {
     // a plain header.jpg gets the logo capsule first (some headers are only murky scenery); the header stays as the next try
     if (m && /\/header\.jpg(\?|$)/.test(s)) add(m[1] + 'capsule_616x353.jpg');
     add(s);
-    if (m)['header.jpg', 'header_capsule.jpg', 'capsule_616x353.jpg', 'library_hero.jpg', 'page_bg_generated_v6b.jpg'].forEach((f) => add(m[1] + f));
+    if (m) {
+      ['header.jpg', 'header_capsule.jpg', 'capsule_616x353.jpg', 'library_hero.jpg', 'page_bg_generated_v6b.jpg'].forEach((f) => add(m[1] + f));
+      // newer apps keep their art in a hashed folder: the plain names above 404 there, the long-standing /steam/apps/<id>/ path still answers
+      ['header.jpg', 'capsule_616x353.jpg', 'library_hero.jpg'].forEach((f) => add(`https://cdn.akamai.steamstatic.com/steam/apps/${m[2]}/${f}`));
+    }
   }
   return out;
 }

@@ -201,3 +201,14 @@ steps = [
   { key = "Escape" },
   { screen = "home" },
 ]
+
+# Trophy pictures: every card shows its icon (an <img> that failed to load removes itself, so a visible one is a loaded one).
+[[flow]]
+name = "trophy-icons-present"
+route = "trophies"
+variants = ["&kbd"]
+steps = [
+  { wait = "#trophies" },
+  { wait = "#trophies .ticon img" },
+  { expect = "#trophies .ticon img" },
+]
