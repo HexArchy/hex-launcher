@@ -10,7 +10,7 @@ import { openFriends } from '../friends.js';
 
 export function toggleFullscreen(force) {
   const f = typeof force === 'boolean' ? force : !state.fullscreen;
-  set({ fullscreen: f });
+  set({ fullscreen: f, settings: { ...state.settings, startFullscreen: f } });   // the backend remembers it too
   api.windowSetFullscreen(f).catch(() => {});
 }
 

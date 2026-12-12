@@ -205,17 +205,42 @@ pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
     Ok(s)
 }
 
+/// Apply a patch (only the fields that changed, camelCase JSON as in `Settings`) on top of the current settings.
+/// Fields not mentioned keep their stored value, so a window with an old copy of the settings can never undo another change.
+/// A full settings object is a valid patch too. `null` clears an optional field (`wallpaper`, `launcher`).
+pub fn merge_settings(cur: &Settings, patch: serde_json::Value) -> Result<Settings, String> {
+    let serde_json::Value::Object(mut patch) = patch else { return Err("settings patch must be an object".into()) };
+    // spellings the struct reads through aliases: fold them into the canonical key so the two never collide
+    if let Some(v) = patch.remove("disabledSources") {
+        patch.entry("disabledLaunchers").or_insert(v);
+    }
+    if let Some(v) = patch.remove("onboarded") {
+        patch.entry("setupDone").or_insert(v);
+    }
+    let mut merged = serde_json::to_value(cur).map_err(|e| e.to_string())?;
+    let obj = merged.as_object_mut().ok_or("settings are not an object")?;
+    for (k, v) in patch {
+        obj.insert(k, v);
+    }
+    serde_json::from_value::<Settings>(merged).map_err(|e| format!("bad settings: {e}"))
+}
+
+/// Settings are saved as a patch: the UI sends only what it changed (see `patchSettings` / `persistView`).
 #[tauri::command]
-pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
+pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_json::Value) -> CmdResult<Settings> {
     let (before, mut after) = {
         let mut st = state.store.lock().map_err(err)?;
         let before = st.settings();
-        let mut settings = settings;
+        let touches_wallpaper = settings.get("wallpaper").is_some();
+        let touches_autostart = settings.get("autostart").is_some();
+        let mut settings = merge_settings(&before, settings)?;
         // a wallpaper is only ever a file inside this profile's wallpapers folder
-        settings.wallpaper = crate::sysmod::sanitize_wallpaper(&st.paths().wallpapers(), settings.wallpaper.take());
+        if touches_wallpaper {
+            settings.wallpaper = crate::sysmod::sanitize_wallpaper(&st.paths().wallpapers(), settings.wallpaper.take());
+        }
         let mut after = st.set_settings(settings).map_err(err)?;
         // the registry is the truth for autostart: apply the request, report what really happened
-        let real = crate::setup::set_autostart(after.autostart);
+        let real = if touches_autostart { crate::setup::set_autostart(after.autostart) } else { after.autostart };
         if real != after.autostart {
             after.autostart = real;
             after = st.set_settings(after).map_err(err)?;
@@ -473,4 +498,33 @@ pub async fn quit_game(state: State<'_, AppState>, id: String, force: bool) -> C
 pub async fn game_process_count(state: State<'_, AppState>, id: String) -> CmdResult<usize> {
     let launch = state.launch.clone();
     tauri::async_runtime::spawn_blocking(move || launch.game_pids(&id).len()).await.map_err(err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn patch_changes_only_what_it_names() {
+        let cur = Settings { start_fullscreen: true, theme: "graphite".into(), wallpaper: Some("C:\\w\\a.png".into()), disabled_sources: vec![hex_core::Source::Epic], ..Settings::default() };
+        let s = merge_settings(&cur, json!({ "sort": "name" })).unwrap();
+        assert_eq!(s.sort, hex_core::SortKey::Name);
+        assert!(s.start_fullscreen, "a field the patch does not mention is never reset");
+        assert_eq!(s.theme, "graphite");
+        assert_eq!(s.wallpaper.as_deref(), Some("C:\\w\\a.png"));
+        assert_eq!(s.disabled_sources, vec![hex_core::Source::Epic]);
+        // null clears optional fields, aliases are accepted
+        let s = merge_settings(&cur, json!({ "wallpaper": null, "disabledSources": [], "onboarded": true })).unwrap();
+        assert_eq!(s.wallpaper, None);
+        assert!(s.disabled_sources.is_empty() && s.setup_done);
+        let s = merge_settings(&cur, json!({ "disabledLaunchers": ["steam"], "launcher": "steam" })).unwrap();
+        assert_eq!(s.launcher, Some(hex_core::Source::Steam));
+        assert_eq!(s.disabled_sources, vec![hex_core::Source::Steam]);
+        // a full old-style object still works, junk is refused
+        let full = serde_json::to_value(&cur).unwrap();
+        assert_eq!(merge_settings(&Settings::default(), full).unwrap(), cur);
+        assert!(merge_settings(&cur, json!({ "sort": "sideways" })).is_err());
+        assert!(merge_settings(&cur, json!([1])).is_err());
+    }
 }

@@ -48,7 +48,8 @@ const call = async (cmd, args) => {
 // The backend names the switched-off launchers `disabledLaunchers`; the UI calls the same list `disabledSources`.
 // Send exactly one of the two keys (serde rejects the pair as a duplicate field) and fold the answer back.
 const fromBackend = (s) => { if (!s) return s; const { disabledLaunchers, ...rest } = s; return { ...rest, disabledSources: disabledLaunchers || rest.disabledSources || [] }; };
-const toBackend = (s) => { const { disabledSources, disabledLaunchers, ...rest } = s; return { ...rest, disabledLaunchers: disabledSources || disabledLaunchers || [] }; };
+// Settings go to the backend as a patch: the list is only sent when the patch has it.
+const toBackend = (s) => { const { disabledSources, disabledLaunchers, ...rest } = s; const d = disabledSources ?? disabledLaunchers; return d === undefined ? rest : { ...rest, disabledLaunchers: d }; };
 
 export const api = {
   getLibrary: () => call('get_library'),

@@ -214,14 +214,23 @@ export function launcherInfo(source) { return state.launchers.find((l) => l.sour
 
 // ---- persistence of view settings
 
-export function currentSettings(patch = {}) {
+/** Only the view fields: the rest of the settings is never sent from here, so it can not be overwritten with an old copy. */
+export function viewPatch() {
   const s = state;
-  return { ...s.settings, view: s.screen === 'library' ? 'library' : 'home', segment: s.segment, sort: s.sort, launcher: s.launcher, ...patch };
+  return { view: s.screen === 'library' ? 'library' : 'home', segment: s.segment, sort: s.sort, launcher: s.launcher };
 }
 
-const persist = debounce(() => {
-  api.setSettings(currentSettings()).then((v) => { state.settings = v; }).catch(() => {});
-}, 600);
+let settingsSeq = 0;
+/** Save a patch (only the fields given). The answer is the full stored settings; only the newest answer is applied, so replies
+ *  arriving out of order can not bring back an older state. Throws when the backend refuses. */
+export async function savePatch(patch) {
+  const seq = ++settingsSeq;
+  const v = await api.setSettings(patch);
+  if (seq === settingsSeq) set({ settings: { ...v } });
+  return v;
+}
+
+const persist = debounce(() => { savePatch(viewPatch()).catch(() => {}); }, 600);
 export function persistView() { persist(); }
 
 // ---- launchers the user switched off (wizard / settings) and the first-run flag

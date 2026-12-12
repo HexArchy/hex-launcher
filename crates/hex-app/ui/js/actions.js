@@ -1,7 +1,7 @@
 // User-level actions: call the backend, update optimistic state, report errors in Russian.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set, setLibrary, gameById, currentSettings } from './state.js';
+import { state, set, setLibrary, gameById, savePatch } from './state.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
@@ -70,10 +70,11 @@ export async function refresh({ silent = false } = {}) {
   finally { set({ refreshing: false }); }
 }
 
-/** Patch one or more settings and persist the full object. */
+/** Patch one or more settings: only these fields are sent (the backend merges them). Shown at once, then replaced by the stored answer. */
 export async function patchSettings(patch) {
   if ('onboarded' in patch) { const { onboarded, ...rest } = patch; patch = { ...rest, setupDone: onboarded }; }
-  try { state.settings = await api.setSettings(currentSettings(patch)); set({ settings: { ...state.settings } }); }
+  set({ settings: { ...state.settings, ...patch } });
+  try { await savePatch(patch); }
   catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
