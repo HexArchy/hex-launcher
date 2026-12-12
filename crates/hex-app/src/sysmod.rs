@@ -242,8 +242,20 @@ pub static TRAY_ON: AtomicBool = AtomicBool::new(false);
 
 const TRAY_ID: &str = "hex-tray";
 
+/// WebView2 does not notice that its host window was hidden (tray): the page keeps animating and polling at the monitor's refresh rate.
+/// Telling the controller keeps a hidden launcher at zero CPU: the page becomes `hidden`, frames and animation timers stop.
+#[cfg(windows)]
+pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
+    let _ = w.with_webview(move |wv| unsafe {
+        let _ = wv.controller().SetIsVisible(visible);
+    });
+}
+#[cfg(not(windows))]
+pub fn set_webview_visible(_: &tauri::WebviewWindow, _: bool) {}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        set_webview_visible(&w, true);
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
