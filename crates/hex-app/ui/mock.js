@@ -5,6 +5,7 @@
 
 import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
+import { makeExtraCommands } from './mockextras.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -226,6 +227,7 @@ function mockReviews(g) {
 const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
+  ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

@@ -6,6 +6,9 @@ mod commands;
 mod details;
 mod diag;
 mod display;
+mod extras;
+mod launchopts;
+mod stats;
 mod notify;
 mod profiles;
 mod sysmod;
@@ -343,6 +346,18 @@ fn main() {
             details::get_game_reviews,
             details::get_store_size,
             details::open_external,
+            launchopts::get_launch_options,
+            launchopts::set_launch_options,
+            launchopts::game_verify,
+            launchopts::game_uninstall,
+            stats::get_stats,
+            extras::get_pcgw,
+            extras::get_local_screenshots,
+            extras::get_hltb,
+            extras::get_achievements,
+            extras::get_friends,
+            extras::get_extras_settings,
+            extras::set_extras_settings,
             diag::ui_log,
         ])
         .build(tauri::generate_context!());

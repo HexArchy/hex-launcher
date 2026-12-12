@@ -3,7 +3,7 @@ import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgr
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, currentSettings } from './state.js';
 import { toast } from './parts/toast.js';
-import { openMenu } from './parts/menu.js';
+import { openMenu, openSub } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 import { askText } from './parts/ask.js';
@@ -227,4 +227,63 @@ export async function newCollection(id) {
 export async function removeCollection(name) {
   try { await api.deleteCollection(name); toast(t('toast.collRemoved', { c: name })); }
   catch (e) { console.error(e); toast(t('toast.collFail')); }
+}
+
+// ---- launch options, verify files, uninstall (through the game's launcher)
+
+const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
+export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
+
+export async function launchOptionsMenu(id) {
+  const g = gameById(id);
+  if (!g) return;
+  let info;
+  try { info = await api.getLaunchOptions(id); } catch (e) { console.error(e); toast(t('lo.loadFail')); return; }
+  showLaunchMenu(g, info);
+}
+
+function showLaunchMenu(g, info) {
+  const items = [
+    { label: t('lo.args', { v: info.args || t('lo.none') }), run: () => editArgs(g, info) },
+    { label: t('lo.exe', { v: info.exe || t('lo.auto') }), run: () => pickExe(g, info) },
+  ];
+  if (info.args || info.exe) items.push({ label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null }) });
+  openSub(items, t('menu.launch') + ': ' + g.title);
+}
+
+async function editArgs(g, info) {
+  const hint = t('lo.argsHint') + (info.exe || info.argsDirect ? '' : '  ' + t('lo.argsHintUri'));
+  const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args });
+  if (v == null) return showLaunchMenu(g, info);
+  saveLaunch(g, { ...info, args: v });
+}
+
+function pickExe(g, info) {
+  if (!info.exes.length) { toast(t('lo.noExes')); return showLaunchMenu(g, info); }
+  const mark = (on, label) => (on ? '✓  ' : '   ') + label;
+  openSub([{ label: mark(!info.exe, t('lo.auto')), run: () => saveLaunch(g, { ...info, exe: null }) },
+    ...info.exes.map((x) => ({ label: mark(info.exe === x, x), run: () => saveLaunch(g, { ...info, exe: x }) }))], t('lo.exeTitle'));
+}
+
+async function saveLaunch(g, next) {
+  try { await api.setLaunchOptions(g.id, next.args, next.exe); toast(t('lo.saved')); showLaunchMenu(g, next); }
+  catch (e) { console.error(e); toast(t('lo.fail')); }
+}
+
+export async function verifyGame(id) {
+  const g = gameById(id);
+  if (!g) return;
+  try { await api.gameVerify(id); toast(g.source === 'steam' ? t('verify.steam', { t: g.title }) : t('verify.page', { t: g.title, app: sourceApp(g.source) })); }
+  catch (e) { console.error(e); toast(t('verify.fail')); }
+}
+
+export function uninstallGame(id) {
+  const g = gameById(id);
+  if (!g) return;
+  openSub([{ label: t('uninstall.do'), run: () => doUninstall(g) }, { label: t('ask.cancel'), run: () => {} }], t('uninstall.ask', { t: g.title }));
+}
+
+async function doUninstall(g) {
+  try { await api.gameUninstall(g.id); toast(g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
+  catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }

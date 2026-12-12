@@ -2,11 +2,11 @@
 // Everything from the store is plain data from the backend (HTML is already reduced to text there) and goes in via textContent.
 // Navigation is row based: up/down between rows, left/right inside a row, accept opens / expands, back closes the viewer.
 import { h, ico, enter } from '../dom.js';
-import { api } from '../ipc.js';
+import { api, imgUrl } from '../ipc.js';
 import { t, lang, locale } from '../i18n.js';
 import { toast } from '../parts/toast.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
-import { priceLine } from '../parts/priceline.js';
+import { priceLine, dateText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 
 export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
@@ -24,7 +24,7 @@ let muted = false;   // the trailer player remembers the choice
 
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['about', 'trailers', 'shots', 'reviews', 'dlc', 'demo', 'similar'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['about', 'trailers', 'shots', 'reviews', 'pcgw', 'hltb', 'mine', 'ach', 'friends', 'dlc', 'demo', 'similar'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -152,6 +152,70 @@ export function createDetails({ onUp, onOpenItem = null }) {
   }
 
 
+  // ---- optional blocks: each hides itself when its data is missing (no data, offline, not set up): never an error line
+  const fact = (label, value, cls = '') => card('pfact ' + cls, h('span', { class: 'pfl' }, label), h('b', { class: 'pfv' }, value));
+  const STATE_KEY = { true: 'pcgw.yes', false: 'pcgw.no', hackable: 'pcgw.hackable', limited: 'pcgw.limited', full: 'pcgw.full', yes: 'pcgw.yes', no: 'pcgw.no' };
+  const stateText = (v) => t(STATE_KEY[v] || 'pcgw.no');
+  const rowOf = (s, cards, title) => {
+    const row = h('div', { class: 'prow' });
+    cards.forEach((c) => row.append(register(s, c, () => {})));
+    s.el.append(heading(title), row);
+  };
+  const clearSec = (s) => { s.el.textContent = ''; s.btns = []; };
+
+  function fillPcgw(p) {
+    const s = by.pcgw;
+    clearSec(s);
+    if (!p) return;
+    const cards = [];
+    if (p.saves && p.saves.length) cards.push(fact(t('pcgw.saves'), p.saves.slice(0, 2).join('\n'), 'wide'));
+    if (p.cloud) cards.push(fact(t('pcgw.cloud'), p.cloud.length ? p.cloud.join(', ') : t('pcgw.no')));
+    if (p.hdr) cards.push(fact(t('pcgw.hdr'), stateText(p.hdr)));
+    if (p.ultrawide) cards.push(fact(t('pcgw.ultrawide'), stateText(p.ultrawide)));
+    if (p.controller) cards.push(fact(t('pcgw.controller'), stateText(p.controller)));
+    if (cards.length) rowOf(s, cards, t('det.pcgw'));
+  }
+
+  function fillHltb(r) {
+    const s = by.hltb;
+    clearSec(s);
+    if (!r) return;
+    const hrs = (n) => t('hltb.hours', { h: new Intl.NumberFormat(locale()).format(n) });
+    const cards = [['hltb.main', r.main], ['hltb.plus', r.plus], ['hltb.full', r.full]].filter(([, v]) => v).map(([k, v]) => fact(t(k), hrs(v)));
+    if (cards.length) rowOf(s, cards, t('det.hltb'));
+  }
+
+  function fillMine(list) {
+    const s = by.mine;
+    clearSec(s);
+    if (!list || !list.length) return;
+    const items = list.map((x) => ({ thumb: imgUrl(x.path), full: imgUrl(x.path) }));
+    const row = h('div', { class: 'prow' });
+    items.forEach((sh, i) => row.append(register(s, card('pshot', thumb(sh.thumb)), () => viewer.open('image', items, i))));
+    s.el.append(heading(t('det.myShots')), row);
+  }
+
+  function fillAch(a) {
+    const s = by.ach;
+    clearSec(s);
+    if (!a || !a.total) return;
+    const cards = [fact(t('det.ach'), t('ach.summary', { u: a.unlocked, n: a.total }), 'sum')];
+    for (const x of a.items) {
+      const sub = x.unlocked ? (x.at ? t('ach.at', { date: dateText(x.at) }) : '') : t('ach.locked');
+      cards.push(card('pfact ach' + (x.unlocked ? '' : ' locked'), h('b', { class: 'pfv' }, x.name), x.desc ? h('span', { class: 'pfl' }, x.desc) : null, h('span', { class: 'pfl dim' }, sub)));
+    }
+    rowOf(s, cards, t('det.ach'));
+  }
+
+  function fillFriends(f) {
+    const s = by.friends;
+    clearSec(s);
+    if (!f || !f.playing || !f.playing.length) return;
+    const cards = [fact(t('det.friends'), t('friends.summary', { n: f.online, t: f.total }), 'sum')];
+    for (const x of f.playing) cards.push(card('pfact friend' + (x.sameGame ? ' same' : ''), h('b', { class: 'pfv' }, x.name), h('span', { class: 'pfl' }, x.sameGame ? t('friends.same') : t('friends.in', { g: x.game }))));
+    rowOf(s, cards, t('det.friends'));
+  }
+
   // Store games only: add-ons, the demo and similar games (StoreItem lists from shop_related), shown as tiles after the reviews.
   const EXTRA_TITLE = { dlc: 'rel.dlc', demo: 'rel.demo', similar: 'rel.similar' };
   function fillExtra(key, items) {
@@ -170,8 +234,10 @@ export function createDetails({ onUp, onOpenItem = null }) {
   }
   /** `rel` = { dlc, demo, similar, offline } or null while loading; `failed` when the call itself failed. */
   function setExtras(rel, failed = false) {
-    for (const k of ['dlc', 'demo', 'similar']) fillExtra(k, rel ? rel[k] : []);
-    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !['dlc', 'demo', 'similar'].some((k) => rel[k] && rel[k].length) ? t('rel.none') : '';
+    // the backend sends the demo as one item, the others as lists
+    const lists = rel ? { dlc: rel.dlc || [], demo: rel.demo ? [rel.demo] : [], similar: rel.similar || [] } : { dlc: [], demo: [], similar: [] };
+    for (const k of ['dlc', 'demo', 'similar']) fillExtra(k, lists[k]);
+    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !['dlc', 'demo', 'similar'].some((k) => lists[k].length) ? t('rel.none') : '';
     extraNote.hidden = !extraNote.textContent;
     refocus();
   }
@@ -192,16 +258,29 @@ export function createDetails({ onUp, onOpenItem = null }) {
     let d;
     try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { console.error(e); setNote(t('det.fail')); } return; }
     if (my !== token) return;
-    if (!d || !d.hasData) { setNote(t('det.noData')); return; }
-    setNote('');
-    fillAbout(d); fillTrailers(d); fillShots(d);
-    refocus();
-    enter([by.about.el, by.trailers.el, by.shots.el], 0);
-    once('r', game.id, api.getGameReviews).then((r) => {
-      if (my !== token) return;
-      fillReviews(r);
+    if (!d || !d.hasData) setNote(t('det.noData'));
+    else {
+      setNote('');
+      fillAbout(d); fillTrailers(d); fillShots(d);
       refocus();
-    }).catch((e) => console.error(e));
+      enter([by.about.el, by.trailers.el, by.shots.el], 0);
+      once('r', game.id, api.getGameReviews).then((r) => {
+        if (my !== token) return;
+        fillReviews(r);
+        refocus();
+      }).catch((e) => console.error(e));
+    }
+    loadOptional(game, my);
+  }
+
+  // PCGamingWiki, time to beat, own screenshots, achievements, friends: asked after the page is up, each on its own; a failure stays silent
+  function loadOptional(game, my) {
+    const run = (kind, ask, fill) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => {});
+    run('pcgw', api.getPcgw, fillPcgw);
+    run('hltb', (id) => api.getHltb(id, game.title), fillHltb);
+    run('mine', api.getLocalScreenshots, fillMine);
+    run('ach', (id) => api.getAchievements(id, storeLang()), fillAch);
+    run('friends', api.getFriends, fillFriends);
   }
 
   // ---------------------------------------------------------------- public
@@ -350,4 +429,9 @@ function createViewer() {
     }
   }
   return { el, open, close, command, isOpen: () => !el.hidden };
+}
+
+/** The optional blocks depend on settings the user can change: forget their (possibly empty) answers. */
+export function forgetOptional() {
+  for (const k of [...memo.keys()]) if (/^(ach|friends|hltb)\|/.test(k)) memo.delete(k);
 }

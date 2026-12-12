@@ -8,7 +8,10 @@ import { t } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace } from '../parts/storecard.js';
 import { priceLine, moneyText, ageText, dateYearText } from '../parts/priceline.js';
-import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu } from '../shop.js';
+import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey } from '../shop.js';
+import { openMenu } from '../parts/menu.js';
+import { ignoreItem } from '../catalog.js';
+import { toast } from '../parts/toast.js';
 import { createDetails } from './details.js';
 import { lang } from '../i18n.js';
 import { dateText } from '../parts/priceline.js';
@@ -21,9 +24,11 @@ export function mountStorePage(root) {
   const title = h('h1', { class: 'sptitle' });
   const desc = h('p', { class: 'spdesc' });
   const wish = h('button', { class: 'spwish more ringable', type: 'button', onclick: () => doWish() });
+  const more = h('button', { class: 'spmore more ringable', type: 'button', 'aria-label': t('play.more'), onclick: () => openPageMenu() }, ico('dots'));
+  const btns = h('div', { class: 'spbtns' }, wish, more);
   const facts = h('div', { class: 'spfacts' });
   const chips = h('div', { class: 'spchips' });
-  const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, wish);
+  const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, btns);
   const blocks = h('div', { class: 'spblocks' });
   const right = h('div', { class: 'spright' }, blocks);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('sp.hint'), onclick: () => openDetails() }, ico('chevron'));
@@ -254,6 +259,7 @@ export function mountStorePage(root) {
     app.dataset.details = '1';
     rows.forEach((r) => r.el.classList.remove('is-focus'));
     wish.classList.remove('is-focus');
+    more.classList.remove('is-focus');
     det.setExtras(null);
     det.open({ id: page.key });
     const my = ++relToken, key = page.key;
@@ -278,11 +284,12 @@ export function mountStorePage(root) {
     fillStoreFace(art, page ? [page.image, page.hero] : null, name, { fit: true });
     const own = page && page.ownership && page.ownership.owned;
     wish.hidden = !page || !!own;
+    more.hidden = !page || !pageMenuItems().length;
     wish.textContent = page && page.inWishlist ? t('store.removeWish') : t('store.addWish');
   }
 
   function focusRow(i, scrollIt = true) {
-    if (i < -1 || i >= rows.length) return;
+    if (i < -2 || i >= rows.length) return;
     f = i;
     if (i >= 0) lastRight = i;
     paintFocus(scrollIt);
@@ -290,7 +297,31 @@ export function mountStorePage(root) {
   function paintFocus(scrollIt) {
     rows.forEach((r, i) => r.el.classList.toggle('is-focus', i === f));
     wish.classList.toggle('is-focus', f === -1 && !wish.hidden);
+    more.classList.toggle('is-focus', f === -2 && !more.hidden);
     if (scrollIt && f >= 0 && rows[f]) rows[f].el.scrollIntoView({ block: 'nearest' });
+  }
+
+  // the "..." menu of the page: wishlist, "не интересует", the store site
+  function pageMenuItems() {
+    if (!page) return [];
+    const own = page.ownership && page.ownership.owned, steam = isSteamKey(page.key);
+    const list = [];
+    if (!own && steam) {
+      list.push({ label: page.inWishlist ? t('store.removeWish') : t('store.addWish'), run: () => doWish() });
+      list.push({ label: page.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: () => toggleIgnored() });
+    }
+    const u = storeUrl(page.key);
+    if (u) list.push({ label: t('store.menu.web'), run: () => openExternal(u) });
+    return list;
+  }
+  function openPageMenu() {
+    const items = pageMenuItems();
+    if (items.length) openMenu(more, items);
+  }
+  async function toggleIgnored() {
+    if (!page) return;
+    const on = !page.ignored;
+    if (await ignoreItem(page.key, on)) { page.ignored = on; toast(t(on ? 'store.ignored' : 'store.unignored')); }
   }
 
   async function doWish() {
@@ -346,16 +377,22 @@ export function mountStorePage(root) {
       switch (cmd) {
         case 'up': if (f > 0) focusRow(f - 1); return true;
         case 'down':
-          if (f === -1) { if (rows.length) focusRow(lastRight); else openDetails(); }
+          if (f < 0) { if (rows.length) focusRow(lastRight); else openDetails(); }
           else if (f >= rows.length - 1) openDetails();      // past the last row: the second screen
           else focusRow(f + 1);
           return true;
-        case 'left': if (!wish.hidden) focusRow(-1); return true;
-        case 'right': if (f === -1 && rows.length) focusRow(Math.min(lastRight, rows.length - 1)); return true;
+        case 'left':
+          if (f === -2 && !wish.hidden) focusRow(-1);
+          else if (f >= 0) { const b = !wish.hidden ? -1 : !more.hidden ? -2 : null; if (b != null) focusRow(b); }
+          return true;
+        case 'right':
+          if (f === -1 && !more.hidden) focusRow(-2);
+          else if (f < 0 && rows.length) focusRow(Math.min(lastRight, rows.length - 1));
+          return true;
         case 'first': focusRow(rows.length ? 0 : -1); return true;
         case 'last': focusRow(rows.length - 1); return true;
-        case 'accept': if (f === -1) doWish(); else rows[f] && rows[f].activate(); return true;
-        case 'menu': return true;
+        case 'accept': if (f === -1) doWish(); else if (f === -2) openPageMenu(); else rows[f] && rows[f].activate(); return true;
+        case 'menu': openPageMenu(); return true;
         case 'back': set({ screen: state.storeFrom || 'store' }); return true;
         default: return false;
       }

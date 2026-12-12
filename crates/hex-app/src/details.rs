@@ -358,17 +358,17 @@ pub fn parse_reviews(body: &Value) -> Reviews {
 
 // ------------------------------------------------------------------ disk cache + fetch
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     hex_store::now_unix()
 }
 
-fn read_cache(path: &Path, ttl: i64, allow_stale: bool) -> Option<Value> {
+pub(crate) fn read_cache(path: &Path, ttl: i64, allow_stale: bool) -> Option<Value> {
     let w: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let at = w.get("fetchedAt")?.as_i64()?;
     (allow_stale || now() - at < ttl).then(|| w.get("body").cloned()).flatten()
 }
 
-fn write_cache(path: &Path, body: &Value) {
+pub(crate) fn write_cache(path: &Path, body: &Value) {
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -384,7 +384,7 @@ fn write_cache(path: &Path, body: &Value) {
     }
 }
 
-fn safe_lang(l: &str) -> &'static str {
+pub(crate) fn safe_lang(l: &str) -> &'static str {
     if l == "english" { "english" } else { "russian" }
 }
 
@@ -418,7 +418,7 @@ pub(crate) fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, S
     }
 }
 
-fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
+pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
     let state = app.state::<AppState>();
     let st = state.store.lock().ok()?;
     if let Some(n) = id.strip_prefix("steam:") {

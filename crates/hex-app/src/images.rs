@@ -43,7 +43,7 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
     let raw = request.uri().path().trim_start_matches('/');
     let path = PathBuf::from(percent_decode(raw));
     let state = ctx.app_handle().state::<AppState>();
-    let allowed = state.store.lock().map(|s| s.is_image_allowed(&path)).unwrap_or(false);
+    let allowed = state.store.lock().map(|s| s.is_image_allowed(&path)).unwrap_or(false) || crate::extras::screenshot_allowed(&path);
     if !allowed {
         return status(403);
     }

@@ -218,6 +218,9 @@ pub struct StorePage {
     pub description: Option<String>,
     pub ownership: Ownership,
     pub in_wishlist: bool,
+    /// The user marked it "не интересует".
+    #[serde(default)]
+    pub ignored: bool,
     pub best: Option<Offer>,
     pub steam: Option<Offer>,
     pub low: Option<Money>,

@@ -1,0 +1,397 @@
+//! Per-game launch options (arguments, another executable) and the launcher-side "verify files" / "uninstall" requests.
+//!
+//! Options live in `<profile>/launch-options.json`. The executable can only be one of the `.exe` files found inside the
+//! game's own install folder (the UI offers that list; nothing else is ever run). Verify / uninstall do not touch files:
+//! they hand a protocol URI to the launcher, which does the work and asks its own questions.
+
+use crate::state::AppState;
+use hex_core::{Game, LaunchCmd, Source};
+use hex_store::persist;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager, State};
+
+type CmdResult<T> = Result<T, String>;
+
+const MAX_ARGS: usize = 1000;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Opts {
+    /// Command-line arguments as the user typed them.
+    pub args: String,
+    /// Executable relative to the install folder; None = the launcher's own way.
+    pub exe: Option<String>,
+}
+
+impl Opts {
+    pub fn is_empty(&self) -> bool {
+        self.args.trim().is_empty() && self.exe.is_none()
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct File {
+    #[serde(default)]
+    games: BTreeMap<String, Opts>,
+}
+
+pub struct Prefs {
+    path: PathBuf,
+    inner: Mutex<File>,
+}
+
+impl Prefs {
+    pub fn open(root: &Path) -> Prefs {
+        let path = root.join("launch-options.json");
+        let f = persist::read_json_lenient::<File>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
+        Prefs { path, inner: Mutex::new(f) }
+    }
+    fn lock(&self) -> std::sync::MutexGuard<'_, File> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn get(&self, id: &str) -> Option<Opts> {
+        self.lock().games.get(id).cloned()
+    }
+    pub fn set(&self, id: &str, o: Opts) -> Result<(), String> {
+        if id.is_empty() || id.len() > 200 {
+            return Err("bad game id".into());
+        }
+        let mut f = self.lock();
+        if o.is_empty() {
+            f.games.remove(id);
+        } else {
+            f.games.insert(id.to_string(), o);
+        }
+        persist::write_json_atomic(&self.path, &*f).map_err(|e| e.to_string())
+    }
+}
+
+/// Windows-style split: spaces separate, double quotes group.
+pub fn split_args(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let (mut quoted, mut any) = (false, false);
+    for c in s.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                any = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if any {
+                    out.push(std::mem::take(&mut cur));
+                    any = false;
+                }
+            }
+            c => {
+                cur.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        out.push(cur);
+    }
+    out
+}
+
+/// Arguments are one line of plain text.
+pub fn clean_args(s: &str) -> Result<String, String> {
+    let s = s.trim();
+    if s.chars().count() > MAX_ARGS || s.chars().any(|c| c.is_control()) {
+        return Err("bad arguments".into());
+    }
+    Ok(s.to_string())
+}
+
+fn is_noise(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    ["unins", "uninst", "crashhandler", "crashreport", "crashpad", "unitycrash", "vc_redist", "vcredist", "dxsetup", "dotnet", "ndp", "setup", "installer", "redist", "updater", "easyanticheat", "beclient", "bootstrap"]
+        .iter()
+        .any(|p| n.contains(p))
+}
+
+/// `.exe` files inside the install folder (two levels deep at most), relative paths with `/`, shortest first.
+pub fn list_exes(dir: &Path) -> Vec<String> {
+    fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<String>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten().take(400) {
+            let p = e.path();
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                if depth < 2 {
+                    walk(root, &p, depth + 1, out);
+                }
+            } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("exe")) {
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if is_noise(name) {
+                    continue;
+                }
+                if let Ok(rel) = p.strip_prefix(root) {
+                    out.push(rel.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, dir, 0, &mut out);
+    out.sort_by(|a, b| a.matches('/').count().cmp(&b.matches('/').count()).then(a.to_lowercase().cmp(&b.to_lowercase())));
+    out.truncate(40);
+    out
+}
+
+/// The chosen exe as a path inside `dir`, only when it is a plain relative `.exe` path to an existing file.
+pub fn resolve_exe(dir: &Path, rel: &str) -> Option<PathBuf> {
+    let r = Path::new(rel);
+    if rel.is_empty() || r.is_absolute() || !rel.to_ascii_lowercase().ends_with(".exe") {
+        return None;
+    }
+    if r.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return None;
+    }
+    let p = dir.join(r);
+    p.is_file().then_some(p)
+}
+
+fn pct(s: &str) -> String {
+    let mut o = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+/// The command to run for this game once the user's options are applied. Without a chosen exe, arguments reach Steam
+/// (`steam://run/<id>//<args>/`) and direct launches; launchers that start games through a URI cannot take them.
+pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
+    let args = split_args(&o.args);
+    if let (Some(rel), Some(dir)) = (o.exe.as_deref(), game.install_dir.as_deref()) {
+        if let Some(exe) = resolve_exe(dir, rel) {
+            let cwd = exe.parent().map(|p| p.to_string_lossy().into_owned());
+            return LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args, cwd };
+        }
+    }
+    if args.is_empty() {
+        return cmd;
+    }
+    match cmd {
+        LaunchCmd::Exe { exe, args: mut base, cwd } => {
+            base.extend(args);
+            LaunchCmd::Exe { exe, args: base, cwd }
+        }
+        LaunchCmd::Uri { uri } => match uri.strip_prefix("steam://rungameid/") {
+            Some(id) if id.chars().all(|c| c.is_ascii_digit()) => LaunchCmd::Uri { uri: format!("steam://run/{id}//{}/", pct(&o.args.trim())) },
+            _ => LaunchCmd::Uri { uri },
+        },
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Manage {
+    Verify,
+    Uninstall,
+}
+
+fn safe_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+}
+
+/// Launcher URI for verify / uninstall, where the launcher has one. Steam does both directly; GOG Galaxy opens the game's
+/// own page (its "Manage installation" menu has both). Other launchers have no such link.
+pub fn manage_uri(source: Source, native_id: &str, what: Manage) -> Option<String> {
+    if !safe_id(native_id) {
+        return None;
+    }
+    match source {
+        Source::Steam if native_id.chars().all(|c| c.is_ascii_digit()) => Some(match what {
+            Manage::Verify => format!("steam://validate/{native_id}"),
+            Manage::Uninstall => format!("steam://uninstall/{native_id}"),
+        }),
+        Source::Gog if native_id.chars().all(|c| c.is_ascii_digit()) => Some(format!("goggalaxy://openGameView/{native_id}")),
+        _ => None,
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchInfo {
+    pub args: String,
+    pub exe: Option<String>,
+    /// Executables found in the install folder (the picker's list).
+    pub exes: Vec<String>,
+    /// Arguments reach the game without a chosen exe (Steam, direct launches).
+    pub args_direct: bool,
+    pub can_verify: bool,
+    pub can_uninstall: bool,
+    /// The launcher opens the game's own page instead of doing it at once.
+    pub manage_opens_page: bool,
+}
+
+fn game_of(state: &AppState, id: &str) -> CmdResult<Game> {
+    state.store.lock().map_err(|e| e.to_string())?.game(id).ok_or_else(|| "unknown game".to_string())
+}
+
+#[tauri::command]
+pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchInfo> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let g = game_of(&state, &id)?;
+        let o = state.launch_opts.get(&id).unwrap_or_default();
+        let exes = g.install_dir.as_deref().filter(|d| d.is_dir()).map(list_exes).unwrap_or_default();
+        let direct = g.source == Source::Steam || matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. }));
+        let uninstall = manage_uri(g.source, g.native_id(), Manage::Uninstall).is_some();
+        Ok(LaunchInfo {
+            args: o.args,
+            exe: o.exe,
+            exes,
+            args_direct: direct,
+            can_verify: g.installed && manage_uri(g.source, g.native_id(), Manage::Verify).is_some(),
+            can_uninstall: g.installed && uninstall,
+            manage_opens_page: g.source != Source::Steam,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, exe: Option<String>) -> CmdResult<()> {
+    let g = game_of(&state, &id)?;
+    let args = clean_args(&args)?;
+    let exe = match exe.filter(|e| !e.trim().is_empty()) {
+        Some(e) => {
+            let dir = g.install_dir.as_deref().ok_or("game has no install folder")?;
+            resolve_exe(dir, &e).ok_or("not an executable of this game")?;
+            Some(e.replace('\\', "/"))
+        }
+        None => None,
+    };
+    state.launch_opts.set(&id, Opts { args, exe })
+}
+
+fn manage(state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
+    let g = game_of(state, id)?;
+    if !g.installed {
+        return Err("game is not installed".into());
+    }
+    let uri = manage_uri(g.source, g.native_id(), what).ok_or("this launcher has no such link")?;
+    state.launch.run_untracked(&LaunchCmd::uri(uri)).map_err(|e| e.to_string())
+}
+
+/// Ask the game's launcher to verify the game files.
+#[tauri::command]
+pub fn game_verify(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    manage(&state, &id, Manage::Verify)
+}
+
+/// Ask the game's launcher to uninstall the game (the launcher confirms with the user).
+#[tauri::command]
+pub fn game_uninstall(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    manage(&state, &id, Manage::Uninstall)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_core::ScannedGame;
+
+    fn game(source: Source, native: &str, dir: Option<&Path>) -> Game {
+        let mut s = ScannedGame::new(source, native, "G", true);
+        s.install_dir = dir.map(Path::to_path_buf);
+        Game::merge(s, &hex_core::UserState::default())
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hex-test-lo-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn split_keeps_quotes_together() {
+        assert_eq!(split_args(r#"-windowed  -w 1920 "+map my map" ''"#), vec!["-windowed", "-w", "1920", "+map my map", "''"]);
+        assert_eq!(split_args(r#"a "" b"#), vec!["a", "", "b"]);
+        assert!(split_args("   ").is_empty());
+    }
+
+    #[test]
+    fn args_must_be_one_line() {
+        assert!(clean_args("-a\n-b").is_err());
+        assert_eq!(clean_args("  -novid ").unwrap(), "-novid");
+        assert!(clean_args(&"x".repeat(1001)).is_err());
+    }
+
+    #[test]
+    fn steam_arguments_go_through_the_run_uri() {
+        let g = game(Source::Steam, "730", None);
+        let o = Opts { args: "-novid +fps_max 144".into(), exe: None };
+        assert_eq!(apply(LaunchCmd::uri("steam://rungameid/730"), &g, &o), LaunchCmd::uri("steam://run/730//-novid%20%2Bfps_max%20144/"));
+        let none = Opts::default();
+        assert_eq!(apply(LaunchCmd::uri("steam://rungameid/730"), &g, &none), LaunchCmd::uri("steam://rungameid/730"));
+    }
+
+    #[test]
+    fn other_launchers_keep_their_uri_but_exe_launches_take_args() {
+        let g = game(Source::Epic, "Sugar", None);
+        let o = Opts { args: "-x".into(), exe: None };
+        let epic = LaunchCmd::uri("com.epicgames.launcher://apps/Sugar?action=launch&silent=true");
+        assert_eq!(apply(epic.clone(), &g, &o), epic);
+        let direct = apply(LaunchCmd::exe("a.exe", vec!["-base".into()]), &g, &o);
+        assert_eq!(direct, LaunchCmd::exe("a.exe", vec!["-base".into(), "-x".into()]));
+    }
+
+    #[test]
+    fn chosen_exe_must_live_in_the_install_folder() {
+        let d = tmp("exe");
+        std::fs::create_dir_all(d.join("bin")).unwrap();
+        std::fs::write(d.join("bin").join("Game64.exe"), b"x").unwrap();
+        std::fs::write(d.join("unins000.exe"), b"x").unwrap();
+        std::fs::write(d.join("readme.txt"), b"x").unwrap();
+        assert_eq!(list_exes(&d), vec!["bin/Game64.exe"]);
+        assert!(resolve_exe(&d, "bin/Game64.exe").is_some());
+        assert!(resolve_exe(&d, "../evil.exe").is_none());
+        assert!(resolve_exe(&d, "C:/Windows/notepad.exe").is_none());
+        assert!(resolve_exe(&d, "readme.txt").is_none());
+        assert!(resolve_exe(&d, "bin/missing.exe").is_none());
+        let g = game(Source::Steam, "5", Some(&d));
+        let o = Opts { args: "-dx11".into(), exe: Some("bin/Game64.exe".into()) };
+        match apply(LaunchCmd::uri("steam://rungameid/5"), &g, &o) {
+            LaunchCmd::Exe { exe, args, cwd } => {
+                assert!(exe.ends_with("Game64.exe"));
+                assert_eq!(args, vec!["-dx11"]);
+                assert!(cwd.unwrap().ends_with("bin"));
+            }
+            other => panic!("{other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn manage_links() {
+        assert_eq!(manage_uri(Source::Steam, "730", Manage::Verify).as_deref(), Some("steam://validate/730"));
+        assert_eq!(manage_uri(Source::Steam, "730", Manage::Uninstall).as_deref(), Some("steam://uninstall/730"));
+        assert_eq!(manage_uri(Source::Gog, "1207658930", Manage::Verify).as_deref(), Some("goggalaxy://openGameView/1207658930"));
+        assert_eq!(manage_uri(Source::Steam, "7 30&x", Manage::Verify), None);
+        assert_eq!(manage_uri(Source::Steam, "abc", Manage::Verify), None);
+        assert_eq!(manage_uri(Source::Epic, "Sugar", Manage::Verify), None);
+    }
+
+    #[test]
+    fn prefs_roundtrip_and_empty_removes() {
+        let d = tmp("prefs");
+        let p = Prefs::open(&d);
+        p.set("steam:1", Opts { args: "-a".into(), exe: None }).unwrap();
+        assert_eq!(Prefs::open(&d).get("steam:1").unwrap().args, "-a");
+        p.set("steam:1", Opts::default()).unwrap();
+        assert!(Prefs::open(&d).get("steam:1").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

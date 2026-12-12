@@ -119,6 +119,19 @@ export const api = {
   displayInfo: () => call('display_info'),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   quitApp: () => call('quit_app'),
+  // game page: launch options, verify / uninstall through the launcher, play statistics, optional extras of the details screen
+  getLaunchOptions: (id) => call('get_launch_options', { id }),
+  setLaunchOptions: (id, args, exe) => call('set_launch_options', { id, args, exe: exe || null }),
+  gameVerify: (id) => call('game_verify', { id }),
+  gameUninstall: (id) => call('game_uninstall', { id }),
+  getStats: (year) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), year: year || null }),
+  getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
+  getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
+  getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
+  getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
+  getFriends: (id) => call('get_friends', { id }).catch(() => null),
+  getExtrasSettings: () => call('get_extras_settings'),
+  setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */

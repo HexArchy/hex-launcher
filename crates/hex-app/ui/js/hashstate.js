@@ -1,10 +1,11 @@
-// Design-time only (mock backend): #home/<index>, #page/<index>, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
+// Design-time only (mock backend): #home/<index>, #page/<index>, #stats, #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
 import { state, set, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
 import { openLibraryFilters, loadGenres } from './libfilter.js';
+import { openStats } from './views/stats.js';
 
 export function applyHash() {
   // &pad / &kbd: pretend the last input was the gamepad / keyboard (hint bar glyphs, on-screen keyboard)
@@ -40,6 +41,7 @@ export function applyHash() {
     if (flag('scrollrow')) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 507 * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<notifications|pictures|window|profiles|data|...>; or add &keys=ArrowDown.Enter
+  else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings]; add &keys=ArrowRight for the year in review
   else if (view === 'wizard') set({ overlay: 'wizard' });
   return view === 'search' ? a || '' : null;
 }

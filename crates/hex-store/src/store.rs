@@ -722,6 +722,18 @@ impl Store {
         u.sessions.push(session);
         self.save_library()
     }
+    /// Every recorded play session of every copy: (copy id, title, session). The play log behind the stats screen.
+    pub fn all_sessions(&self) -> Vec<(String, String, Session)> {
+        let mut out = Vec::new();
+        for (id, u) in &self.lib.user {
+            if u.sessions.is_empty() {
+                continue;
+            }
+            let title = self.title_of(id).unwrap_or_else(|| id.clone());
+            out.extend(u.sessions.iter().map(|s| (id.clone(), title.clone(), *s)));
+        }
+        out
+    }
     /// Direct access to user state for importers.
     pub fn user_state_mut(&mut self, id: &str) -> Result<&mut UserState, StoreError> {
         self.user_mut(id)

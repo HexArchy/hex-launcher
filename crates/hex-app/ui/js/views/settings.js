@@ -15,6 +15,8 @@ import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS } from '../theme.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES } from '../scale.js';
+import { openStats } from './stats.js';
+import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
 
 const AI = 'realesrgan';
@@ -34,11 +36,12 @@ export function mountSettings(root) {
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); } catch (e) { console.error(e); } scanning = false; render(); };
   const els = new Map();   // key -> element of the current page
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { cache: null, backups: [], profiles: [], walls: [], busy: '' };
+  const data = { cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null };
   const load = {
     data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
     notifications: () => loadNotes(),
+    extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); } render(); },
     pictures: async () => { try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
   };
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: doLabel, run }, { label: t('ask.cancel'), run: () => {} }], { title });
@@ -54,7 +57,9 @@ export function mountSettings(root) {
       nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
       nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
+      nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
+      { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
@@ -166,6 +171,7 @@ export function mountSettings(root) {
       const rows = [
         { key: 'toast', kind: 'toggle', label: t('set.n.toast'), desc: t('set.n.toastHint'), on: toastOn, run: () => saveShopSettings({ notifyToast: !toastOn }) },
       ];
+      rows.push({ key: 'stats', kind: 'nav', label: t('stats.title'), desc: t('set.cat.statsHint'), run: () => openStats('notifications') });
       if (n.unread) rows.push({ key: 'readall', kind: 'action', label: t('set.n.readAll'), run: () => markAllRead() });
       if (n.items.length) rows.push({ key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(els.get('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) });
       if (!n.items.length) rows.push({ key: 'none', kind: 'info', label: t('set.n.none') });
@@ -194,6 +200,17 @@ export function mountSettings(root) {
       ];
     },
 
+    extras: () => {
+      const x = data.extras || { enabled: false, hasKey: false, profile: '', hltb: false };
+      return [
+        { key: 'intro', kind: 'info', label: t('set.x.intro') },
+        { key: 'ach', kind: 'toggle', label: t('set.x.ach'), desc: t('set.x.achHint'), on: !!x.enabled, run: () => saveExtras({ enabled: !x.enabled }) },
+        { key: 'profile', kind: 'action', label: t('set.x.profile'), desc: t('set.x.profileHint'), value: x.profile || t('set.x.profileAuto'), run: () => profileFlow(x) },
+        { key: 'key', kind: 'action', label: t('set.x.key'), desc: t('set.x.keyHint'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => keyFlow(x) },
+        { key: 'hltb', kind: 'toggle', label: t('set.x.hltb'), desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) },
+      ];
+    },
+
     setup: () => [
       { key: 'run', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard' }) },
     ],
@@ -206,6 +223,29 @@ export function mountSettings(root) {
     // a row with one action shows that action as its value instead of a chevron, so Enter never surprises
     if (all.length === 1) { runAccountAction(a, all[0].id, el); return; }
     openMenu(el, all.map((x) => ({ label: x.label, run: () => runAccountAction(a, x.id, el) })));
+  }
+
+  // ---- optional data (Steam profile / key, HowLongToBeat): the key goes to the backend and never comes back
+  async function saveExtras(patch) {
+    try { data.extras = await api.setExtrasSettings(patch); forgetOptional(); }
+    catch (e) { console.error('extras settings rejected'); toast(patch.key != null ? t('set.x.keyBad') : t('toast.saveFail')); }
+    render();
+  }
+  async function askProfile(x) {
+    const v = await askText({ title: t('set.x.profileAsk'), hint: t('set.x.profileAskHint'), placeholder: t('set.x.profilePh'), okLabel: t('lo.save'), value: x.profile || '' });
+    if (v) saveExtras({ profile: v });
+  }
+  function profileFlow(x) {
+    if (!x.profile) return askProfile(x);
+    openMenu(els.get('profile'), [{ label: t('set.x.profileAsk'), run: () => askProfile(x) }, { label: t('set.x.profileClear'), run: () => saveExtras({ profile: '' }) }], { title: t('set.x.profile') });
+  }
+  async function askKey() {
+    const v = await askText({ title: t('set.x.keyAsk'), hint: t('set.x.keyAskHint'), okLabel: t('lo.save'), maxLength: 32 });
+    if (v) saveExtras({ key: v });
+  }
+  function keyFlow(x) {
+    if (!x.hasKey) return askKey();
+    openMenu(els.get('key'), [{ label: t('set.x.keyAdd'), run: () => askKey() }, { label: t('set.x.keyClear'), run: () => saveExtras({ key: '' }) }], { title: t('set.x.key') });
   }
 
   // ---- system helpers

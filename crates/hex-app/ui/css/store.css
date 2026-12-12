@@ -285,3 +285,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ssale span, .ssale i { font-weight: 400; }
 .ssale i { color: rgba(255, 255, 255, .72); }
 .ssales p { font-weight: 400; color: rgba(255, 255, 255, .74); }
+
+/* store page: the wishlist button and the "..." menu button side by side */
+.spbtns { display: flex; align-items: center; gap: calc(28 * var(--u)); margin-top: calc(14 * var(--u)); }
+.spbtns .spwish { margin-top: 0; }

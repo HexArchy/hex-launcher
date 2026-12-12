@@ -3,7 +3,7 @@ import { h } from '../dom.js';
 import { state } from '../state.js';
 import { sourceApp } from '../util.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection } from '../actions.js';
+import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, launchOptionsMenu, verifyGame, uninstallGame, canManage } from '../actions.js';
 import { STATUSES } from '../state.js';
 import { displayItems, prefText } from '../system.js';
 
@@ -119,8 +119,11 @@ export function gameMenuItems(g, { page, onPage } = {}) {
   list.push({ label: t('menu.collections'), run: () => openSub(collectionItems(g), t('menu.collections')) });
   if (g.installed && state.display) list.push({ label: t('menu.display'), run: () => displayMenu(g) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
+  if (g.installed) list.push({ label: t('menu.launch'), run: () => launchOptionsMenu(g.id) });
+  if (canManage(g)) list.push({ label: t('menu.verify'), run: () => verifyGame(g.id) });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
   list.push({ label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+  if (canManage(g)) list.push({ label: t('menu.uninstall'), run: () => uninstallGame(g.id) });
   return list;
 }
 

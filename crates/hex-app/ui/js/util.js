@@ -71,3 +71,13 @@ export const fmtLast = (g) => (!g.lastPlayed && g.playtimeSecs >= 60 ? t('fmt.un
 
 /** Size line for a game page / card: the real size, else the store's figure marked as approximate, else null. */
 export const fmtSizeOrApprox = (g, approxBytes) => fmtSize(g.sizeBytes) || (approxBytes ? t('size.approx', { s: fmtSize(approxBytes) }) : null);
+
+/** A duration for the statistics: "0 мин" for nothing, "12 мин", "3 ч 20 мин", "142 ч". */
+export function fmtDur(secs) {
+  const s = Math.max(0, secs || 0);
+  if (s < 60) return t('fmt.min', { n: s === 0 ? 0 : '<1' });
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h === 0) return t('fmt.min', { n: m });
+  if (h < 10 && m) return t('fmt.hm', { h, m });
+  return t('fmt.h', { h: h.toLocaleString(locale()) });
+}

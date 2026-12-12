@@ -35,7 +35,7 @@ function finish(value) {
 const submit = () => { const v = input.value.trim(); finish(v || null); };
 
 /** Resolves with the trimmed text, or null when cancelled / left empty. */
-export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200 } = {}) {
+export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '' } = {}) {
   if (open) finish(null);
   if (!el) {
     el = h('div', { class: 'ask', hidden: true, role: 'dialog' });
@@ -43,6 +43,7 @@ export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.o
     document.getElementById('app').append(el);
   }
   input = h('input', { class: 'ask-input', type: 'text', spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, inputmode: kind === 'number' ? 'decimal' : null });
+  input.value = value;
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }

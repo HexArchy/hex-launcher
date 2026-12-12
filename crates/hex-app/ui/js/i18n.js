@@ -254,6 +254,41 @@ const ru = {
   'prof.note': 'Установленные игры, компоненты и картинки окна общие; отдельные для профиля только данные лаунчера. Вход через окно входа (куки) общий для всех профилей: выходите из аккаунта на сайте, если компьютером пользуются другие.',
   'menu.display': 'Экран на время игры…', 'disp.title': 'Экран на время игры', 'disp.none': 'Не менять', 'disp.hdr': 'Включить HDR', 'disp.hz': 'Гц',
   'disp.saved': 'Сохранено: после игры экран вернётся как был', 'disp.off': 'Экран не будет меняться',
+  // launch options, verify files, uninstall
+  'menu.launch': 'Параметры запуска', 'menu.verify': 'Проверить файлы', 'menu.uninstall': 'Удалить игру',
+  'lo.args': 'Аргументы: {v}', 'lo.exe': 'Файл запуска: {v}', 'lo.none': 'нет', 'lo.auto': 'как в лаунчере', 'lo.reset': 'Сбросить параметры',
+  'lo.argsTitle': 'Аргументы запуска', 'lo.argsHint': 'Через пробел, например: -windowed -novid', 'lo.save': 'Сохранить',
+  'lo.argsHintUri': 'Этот лаунчер запускает игру по ссылке, поэтому аргументы сработают только вместе с выбранным файлом запуска.',
+  'lo.exeTitle': 'Файл запуска', 'lo.noExes': 'В папке игры нет подходящих файлов', 'lo.saved': 'Параметры запуска сохранены', 'lo.fail': 'Не удалось сохранить параметры запуска',
+  'lo.loadFail': 'Не удалось получить параметры запуска',
+  'verify.steam': 'Steam проверяет файлы «{t}»', 'verify.page': 'Открыл «{t}» в {app}: проверка файлов в меню игры', 'verify.fail': 'Не удалось запустить проверку файлов',
+  'uninstall.ask': 'Удалить «{t}»? Лаунчер попросит подтверждение.', 'uninstall.do': 'Удалить игру', 'uninstall.steam': 'Steam спросит подтверждение: «{t}»',
+  'uninstall.page': 'Открыл «{t}» в {app}: удаление в меню игры', 'uninstall.fail': 'Не удалось запустить удаление',
+  // statistics
+  'stats.title': 'Статистика', 'set.cat.stats': 'Статистика', 'set.cat.statsHint': 'Сколько вы играли: день, неделя, месяц и итоги года',
+  'stats.today': 'Сегодня', 'stats.week': '7 дней', 'stats.month': '30 дней', 'u.session': 'сессия|сессии|сессий', 'stats.sessions': '{n} {w}',
+  'stats.perDay': 'По дням за 30 дней', 'stats.top': 'Больше всего играли за 30 дней', 'stats.recent': 'Последние сессии',
+  'stats.empty': 'Статистика появится после первой игры, запущенной из Hex Launcher', 'stats.tabOverview': 'Обзор', 'stats.tabYear': 'Итоги года',
+  'stats.yearTitle': 'Итоги {y} года', 'stats.played': 'сыграно', 'stats.activeDays': 'дней с играми', 'stats.streak': 'дней подряд — лучшая серия', 'stats.games': 'разных игр',
+  'stats.longest': 'Самая долгая сессия', 'stats.busiest': 'Чаще всего играли в', 'stats.byMonth': 'По месяцам', 'stats.yearTop': 'Любимые игры года',
+  'stats.noYear': 'В {y} году сессий нет', 'stats.otherYear': 'Другой год', 'stats.loadFail': 'Не удалось загрузить статистику', 'stats.min': 'мин', 'stats.none': 'не играли',
+  'hint.section': 'Раздел',
+  // details screen extras
+  'det.pcgw': 'Сохранения и настройки (PCGamingWiki)', 'pcgw.saves': 'Сохранения', 'pcgw.cloud': 'Облачные сохранения', 'pcgw.hdr': 'HDR', 'pcgw.ultrawide': 'Ультраширокий экран',
+  'pcgw.controller': 'Геймпад', 'pcgw.yes': 'Да', 'pcgw.no': 'Нет', 'pcgw.hackable': 'Только с правками', 'pcgw.limited': 'Частично', 'pcgw.full': 'Полная поддержка',
+  'det.hltb': 'Сколько проходить (HowLongToBeat)', 'hltb.main': 'Сюжет', 'hltb.plus': 'Сюжет и допы', 'hltb.full': 'На 100%', 'hltb.hours': '{h} ч',
+  'det.myShots': 'Мои скриншоты', 'det.ach': 'Достижения', 'ach.summary': 'Получено {u} из {n}', 'ach.locked': 'Ещё не получено', 'ach.at': 'получено {date}',
+  'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
+  // optional data settings
+  'set.cat.extras': 'Дополнительные данные', 'set.cat.extrasHint': 'Достижения и друзья из Steam, время прохождения',
+  'set.x.intro': 'Всё это выключено по умолчанию, ключи и вход не нужны. Данные берутся только из открытых источников.',
+  'set.x.ach': 'Достижения и друзья Steam', 'set.x.achHint': 'Достижения по профилю Steam (он должен быть открытым). Друзей в игре видно только с ключом.',
+  'set.x.profile': 'Профиль Steam', 'set.x.profileHint': 'Ссылка на профиль или ID. Пусто: аккаунт, под которым Steam открыт на этом ПК.', 'set.x.profileAsk': 'Профиль Steam',
+  'set.x.profileAskHint': 'Ссылка вида steamcommunity.com/id/имя или длинный ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'аккаунт Steam на ПК',
+  'set.x.key': 'Ключ Steam Web API', 'set.x.keyHint': 'Нужен только для друзей. Хранится на этом ПК, в настройки и копии не попадает, отправляется только в Steam.',
+  'set.x.keyAsk': 'Ключ Steam Web API', 'set.x.keyAskHint': '32 символа, берётся на странице steamcommunity.com/dev/apikey', 'set.x.keySet': 'задан', 'set.x.keyNone': 'не задан',
+  'set.x.keyClear': 'Удалить ключ', 'set.x.keyBad': 'Это не похоже на ключ Steam Web API', 'set.x.keyAdd': 'Ввести ключ', 'set.x.profileClear': 'Сбросить профиль',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Неофициальный сервис со временем прохождения. Если он не ответит, блока просто не будет.',
 };
 
 const en = {
@@ -498,6 +533,41 @@ const en = {
   'prof.note': 'Installed games, components and window settings are shared; only the launcher data is separate per profile. Web sign-in cookies are shared by all profiles: sign out on the site if others use this PC.',
   'menu.display': 'Screen while playing…', 'disp.title': 'Screen while playing', 'disp.none': 'Do not change', 'disp.hdr': 'Turn HDR on', 'disp.hz': 'Hz',
   'disp.saved': 'Saved: the screen goes back to normal after the game', 'disp.off': 'The screen will not be changed',
+  // launch options, verify files, uninstall
+  'menu.launch': 'Launch options', 'menu.verify': 'Verify files', 'menu.uninstall': 'Uninstall',
+  'lo.args': 'Arguments: {v}', 'lo.exe': 'Executable: {v}', 'lo.none': 'none', 'lo.auto': 'as the launcher does', 'lo.reset': 'Reset options',
+  'lo.argsTitle': 'Launch arguments', 'lo.argsHint': 'Separated by spaces, for example: -windowed -novid', 'lo.save': 'Save',
+  'lo.argsHintUri': 'This launcher starts the game through a link, so arguments only work together with a chosen executable.',
+  'lo.exeTitle': 'Executable', 'lo.noExes': 'No suitable files in the game folder', 'lo.saved': 'Launch options saved', 'lo.fail': 'Could not save the launch options',
+  'lo.loadFail': 'Could not read the launch options',
+  'verify.steam': 'Steam is verifying the files of "{t}"', 'verify.page': 'Opened "{t}" in {app}: verify files is in the game menu', 'verify.fail': 'Could not start the file check',
+  'uninstall.ask': 'Uninstall "{t}"? The launcher will ask you to confirm.', 'uninstall.do': 'Uninstall', 'uninstall.steam': 'Steam will ask you to confirm: "{t}"',
+  'uninstall.page': 'Opened "{t}" in {app}: uninstall is in the game menu', 'uninstall.fail': 'Could not start the uninstall',
+  // statistics
+  'stats.title': 'Statistics', 'set.cat.stats': 'Statistics', 'set.cat.statsHint': 'How much you played: day, week, month and the year in review',
+  'stats.today': 'Today', 'stats.week': '7 days', 'stats.month': '30 days', 'u.session': 'session|sessions|sessions', 'stats.sessions': '{n} {w}',
+  'stats.perDay': 'By day, last 30 days', 'stats.top': 'Most played in 30 days', 'stats.recent': 'Latest sessions',
+  'stats.empty': 'Statistics appear after the first game started from Hex Launcher', 'stats.tabOverview': 'Overview', 'stats.tabYear': 'Year in review',
+  'stats.yearTitle': 'Your {y} in games', 'stats.played': 'played', 'stats.activeDays': 'days with games', 'stats.streak': 'days in a row: best streak', 'stats.games': 'different games',
+  'stats.longest': 'Longest session', 'stats.busiest': 'Most played on', 'stats.byMonth': 'By month', 'stats.yearTop': 'Games of the year',
+  'stats.noYear': 'No sessions in {y}', 'stats.otherYear': 'Another year', 'stats.loadFail': 'Could not load the statistics', 'stats.min': 'min', 'stats.none': 'not played',
+  'hint.section': 'Section',
+  // details screen extras
+  'det.pcgw': 'Saves and settings (PCGamingWiki)', 'pcgw.saves': 'Save files', 'pcgw.cloud': 'Cloud saves', 'pcgw.hdr': 'HDR', 'pcgw.ultrawide': 'Ultrawide',
+  'pcgw.controller': 'Controller', 'pcgw.yes': 'Yes', 'pcgw.no': 'No', 'pcgw.hackable': 'Only with tweaks', 'pcgw.limited': 'Partial', 'pcgw.full': 'Full support',
+  'det.hltb': 'Time to beat (HowLongToBeat)', 'hltb.main': 'Story', 'hltb.plus': 'Story + extras', 'hltb.full': 'Completionist', 'hltb.hours': '{h} h',
+  'det.myShots': 'My screenshots', 'det.ach': 'Achievements', 'ach.summary': '{u} of {n} unlocked', 'ach.locked': 'Not unlocked yet', 'ach.at': 'unlocked {date}',
+  'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
+  // optional data settings
+  'set.cat.extras': 'Extra data', 'set.cat.extrasHint': 'Steam achievements and friends, time to beat',
+  'set.x.intro': 'All of this is off by default and needs no keys or sign-in. Data comes from public sources only.',
+  'set.x.ach': 'Steam achievements and friends', 'set.x.achHint': 'Achievements from your Steam profile (it must be public). Friends in game need a key.',
+  'set.x.profile': 'Steam profile', 'set.x.profileHint': 'A profile link or ID. Empty: the account Steam is signed in with on this PC.', 'set.x.profileAsk': 'Steam profile',
+  'set.x.profileAskHint': 'A link like steamcommunity.com/id/name or the long ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Steam account on this PC',
+  'set.x.key': 'Steam Web API key', 'set.x.keyHint': 'Only needed for friends. Kept on this PC, never in settings or backups, sent to Steam only.',
+  'set.x.keyAsk': 'Steam Web API key', 'set.x.keyAskHint': '32 characters, from steamcommunity.com/dev/apikey', 'set.x.keySet': 'set', 'set.x.keyNone': 'not set',
+  'set.x.keyClear': 'Remove the key', 'set.x.keyBad': 'That does not look like a Steam Web API key', 'set.x.keyAdd': 'Enter a key', 'set.x.profileClear': 'Reset the profile',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'An unofficial service with time-to-beat data. If it does not answer, the block simply does not appear.',
 };
 
 const DICTS = { ru, en };

@@ -67,6 +67,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
+    if (state.overlay === 'stats') return v.stats.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;
     if (cmd === 'settings') return set({ overlay: 'settings' }), true;
@@ -166,7 +167,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   window.addEventListener('blur', closeMenu);
 
   // right stick = scroll. Lists scroll for real (the focus ring stays where it is); the game pages step like the wheel does.
-  const SCROLLERS = '.fs-rows, .fs-tags, .st-list, .s-scroll, .lib-scroll, .sscroll';
+  const SCROLLERS = '.fs-rows, .fs-tags, .st-list, .s-scroll, .lib-scroll, .sscroll, .stat-scroll';
   let scroller = null, scrollerAt = 0, armed = true;
   const findScroller = () => {
     const now = performance.now();

@@ -67,7 +67,7 @@ export function mountStore(root) {
     const u = storeUrl(item.key);
     if (u) rows.push({ label: t('store.menu.web'), run: () => openExternal(u) });
     // "не интересует" lives in the same menu (Steam games that are not in the library)
-    if (ignorable && steam && !owned) rows.push({ label: item.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: async () => { if (await ignoreItem(item.key, !item.ignored)) toast(t(item.ignored ? 'store.unignored' : 'store.ignored')); } });
+    if (ignorable && steam && !owned) rows.push({ label: item.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: async () => { const on = !item.ignored; if (await ignoreItem(item.key, on)) { item.ignored = on; toast(t(on ? 'store.ignored' : 'store.unignored')); } } });
     if (onWishlist) {
       rows.push({ label: t('store.importLink'), run: importProfileLink });
       if (state.store && state.store.steamSignedIn) rows.push({ label: t('store.importSteam'), run: () => importSteamWishlist() });
@@ -75,7 +75,7 @@ export function mountStore(root) {
     return rows;
   }
   function itemCell(item, opts) {
-    return { el: createStoreCard(item, opts), item, activate: () => openStorePage(item.key, item.title), menu: () => itemMenu(item) };
+    return { el: createStoreCard(item, opts), item, activate: () => openStorePage(item.key, item.title), menu: () => itemMenu(item, true) };
   }
   function wishCell(w) {
     const verdictBadge = w.verdict === 'atLow' ? t('store.lowNote') : w.verdict === 'goodPrice' ? t('store.goodPrice') : null;
@@ -152,7 +152,7 @@ export function mountStore(root) {
     for (const src of ['gog', 'epic']) {
       const items = extras[src] || [];
       if (!items.length) continue;   // source off, unreachable or empty: no row at all, no error
-      const row = items.map((it) => ({ el: createStoreCard(it), item: it, activate: () => openStorePage(it.key, it.title), menu: () => itemMenu(it) }));
+      const row = items.map((it) => ({ el: createStoreCard(it), item: it, activate: () => openStorePage(it.key, it.title), menu: () => itemMenu(it, true) }));
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.src.' + src)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }

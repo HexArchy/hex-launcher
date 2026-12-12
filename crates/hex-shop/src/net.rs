@@ -19,9 +19,13 @@ pub enum NetError {
 
 pub trait Http: Send + Sync {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError>;
+    /// POST a JSON body (extra headers allowed). Not every transport supports it: the default refuses.
+    fn post_json(&self, _url: &str, _headers: &[(&str, &str)], _body: &str) -> Result<Vec<u8>, NetError> {
+        Err(NetError::Blocked)
+    }
 }
 
-const HOSTS: [&str; 9] = [
+const HOSTS: [&str; 11] = [
     "steamcommunity.com",
     "store.epicgames.com",
     "store.steampowered.com",
@@ -31,6 +35,8 @@ const HOSTS: [&str; 9] = [
     "plati.market",
     "plati.io",
     "catalog.gog.com",
+    "www.pcgamingwiki.com",
+    "howlongtobeat.com",
 ];
 
 /// https only, no credentials / odd ports / backslashes in the authority, host exactly one of [`HOSTS`] (or `*.steamstatic.com`).
@@ -150,6 +156,25 @@ fn resolve(base: &str, loc: &str) -> String {
 }
 
 impl Http for UreqHttp {
+    fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Vec<u8>, NetError> {
+        if !allowed(url) {
+            return Err(NetError::Blocked);
+        }
+        let mut req = self.agent.post(url).set("Content-Type", "application/json");
+        for (k, v) in headers {
+            req = req.set(k, v);
+        }
+        match req.send_string(body) {
+            Ok(r) => {
+                let mut buf = Vec::new();
+                r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
+                Ok(buf)
+            }
+            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403 | 404 | 410) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
+            Err(e) => Err(NetError::Net(e.to_string())),
+        }
+    }
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
         if !allowed(url) {
             return Err(NetError::Blocked);

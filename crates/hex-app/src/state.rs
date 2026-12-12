@@ -28,6 +28,10 @@ pub struct AppState {
     pub notes: Arc<crate::notify::Notes>,
     /// Per-game display choices (this profile).
     pub display_prefs: crate::display::Prefs,
+    /// Per-game launch options (arguments, chosen exe).
+    pub launch_opts: crate::launchopts::Prefs,
+    /// Optional extras: achievements / friends (key, profile), HowLongToBeat flag.
+    pub extras: crate::extras::Cfg,
 }
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
@@ -144,6 +148,8 @@ impl AppState {
             shop: Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone()))),
             notes: Arc::new(crate::notify::Notes::open(&root)),
             display_prefs: crate::display::Prefs::open(&root),
+            launch_opts: crate::launchopts::Prefs::open(&root),
+            extras: crate::extras::Cfg::open(&root),
         })
     }
 }

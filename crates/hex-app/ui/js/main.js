@@ -16,6 +16,7 @@ import { mountStore } from './views/store.js';
 import { mountStorePage } from './views/storepage.js';
 import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { mountSettings } from './views/settings.js';
+import { mountStats } from './views/stats.js';
 import { mountWizard } from './views/wizard.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
@@ -51,8 +52,9 @@ async function boot() {
   const library = mountLibrary($('library'));
   const search = mountSearch($('search'));
   const settingsView = mountSettings($('settings'));
+  const stats = mountStats($('stats'));
   const wizard = mountWizard($('wizard'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, wizard });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, wizard });
   mountHints($('hints'));
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };

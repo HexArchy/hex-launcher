@@ -495,6 +495,7 @@ impl ShopService {
                 (pts, w.find(key).and_then(|e| e.target.clone()))
             };
             let history_currency = self.lock().currency(key, &region).map(str::to_string);
+            let ignored = self.lock().is_ignored(key);
             StorePage {
                 key: key.to_string(),
                 title,
@@ -503,6 +504,7 @@ impl ShopService {
                 description: meta.and_then(|m| m.description),
                 ownership,
                 in_wishlist: self.lock().contains(key),
+                ignored,
                 best,
                 steam: steam_offer,
                 low,
