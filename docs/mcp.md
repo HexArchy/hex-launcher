@@ -11,7 +11,7 @@ Two separate MCP servers. Both are built on the official Rust SDK [`rmcp`](https
 
 ## 1. Dev server `hex-mcp-dev`
 
-Stdio server, works only inside the repository (found from the working directory or `HEX_REPO`). Registered in the repo-root `.mcp.json` as `hex-dev`. Build output and run data go to `HEX_MCP_TARGET_DIR` (default `target/mcp-selftest`; point it at another drive when the system drive is nearly full).
+Stdio server, meant for this repository (found from the working directory or `HEX_REPO`; both come from your own `.mcp.json`/environment and are trusted: `HEX_REPO` is any folder that looks like Hex, and `cargo build` there runs its `build.rs`; `HEX_MCP_TARGET_DIR` may be outside the repo and its `mcp-run/data` folder is wiped on each app start). Every process it starts (cargo and its children, the off-screen app) is tied to a Windows job object and dies with the server, even if the client kills it. Registered in the repo-root `.mcp.json` as `hex-dev`. Build output and run data go to `HEX_MCP_TARGET_DIR` (default `target/mcp-selftest`; point it at another drive when the system drive is nearly full).
 
 Tools (every input schema is strict: unknown fields are refused, every string and number is bounded):
 
@@ -60,7 +60,7 @@ Tools (read-mostly; all annotated with `readOnlyHint` / `destructiveHint: false`
 
 What no tool exposes: tokens, keys, accounts, file or folder paths, art paths, executable names, anything that runs code. Every id comes from `list_games`; there is no path, command or URL argument anywhere.
 
-Starting a game: the app shows a menu "«Claude Desktop» просит запустить «...»" with Start / Always allow for this assistant / Do not start (Back counts as no). No answer in 60 s counts as no. The question is shown even if the window was in the tray (the window is brought back, without taking focus from a running game). One question at a time. "Always allow" is stored per assistant name and cleared by "Отозвать доступ" or "Снова спрашивать перед запуском". The name is what the assistant reports about itself; it is a convenience, not an identity: the token is the security boundary.
+Starting a game: the app shows a menu "«Claude Desktop» просит запустить «...»" with Start / Always allow for this assistant / Do not start (Back counts as no). No answer in 60 s counts as no. The question is shown even if the window was in the tray (the window is shown without taking focus; when the launcher is not in front, its taskbar button flashes). Only installed games can be started. One question at a time; after a "no" the next question waits 30 s. Limits (reads, store searches, launches: 4 per 10 minutes) are global, not per assistant name. "Always allow" lasts 24 hours, is stored per assistant name and covers every installed game while it lasts; it is cleared early by "Отозвать доступ" or "Снова спрашивать перед запуском". The name is what the assistant reports about itself; it is a convenience, not an identity: the token is the security boundary.
 
 Rate limits (per assistant, sliding window): 60 local reads / minute, 12 network calls / minute, 4 launches / 10 minutes. Over the limit the call returns a tool error with the wait time and never reaches the app.
 
@@ -84,6 +84,7 @@ The bridge is ~100 lines and does not parse MCP: it relays bytes after the hands
 * The handshake before any MCP traffic is a mutual HMAC-SHA256 challenge (`crates/hex-mcp/src/auth.rs`): the server sends a nonce, the client answers with its own nonce and `HMAC(token, "client|ns|nc")`, the server answers `HMAC(token, "server|ns|nc")`. The token itself never crosses the pipe, proofs are compared in constant time, and **the bridge refuses to forward a single byte to a pipe that cannot prove it knows the token** (a process that squatted the pipe name learns nothing and cannot feed the assistant fake answers).
 * Failed handshakes are throttled (5 per minute, then new connections are dropped), a handshake has a 5 s limit and a 256-byte line limit, at most 4 assistants connect at once.
 * Honest limit: DPAPI keeps the token from other Windows users and from the disk, not from malware running as the same user. That is why `launch_game` always asks in the app, and why there is no tool that could do anything worse than read library data.
+* The pipe is created with an access list for the current Windows user only, so other local users cannot even connect.
 
 ### Protocol notes
 

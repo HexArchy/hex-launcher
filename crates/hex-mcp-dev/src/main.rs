@@ -1,6 +1,7 @@
 //! hex-mcp-dev: MCP server (stdio) for AI-assisted development of this repository. Registered in the repo-root `.mcp.json`.
 //! Protocol: MCP 2026-07-28 via rmcp 3.x (older revisions are negotiated down by the SDK). stdout carries protocol messages only.
 mod cdp;
+mod job;
 mod checks;
 mod repo;
 mod session;

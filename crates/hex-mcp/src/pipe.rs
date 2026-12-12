@@ -41,7 +41,7 @@ impl Drop for Listener {
 /// Opens the pipe and serves in the background (on the current tokio runtime). `Err` when the name is already taken.
 pub fn listen(name: String, token: SharedToken, server: UserServer) -> std::io::Result<Listener> {
     let (stop, stop_rx) = watch::channel(false);
-    let first = ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true).max_instances(MAX_CLIENTS + 4).create(&name)?;
+    let first = crate::acl::create(ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true).max_instances(MAX_CLIENTS + 4), &name)?;
     tokio::spawn(accept_loop(name, first, token, server, stop_rx));
     Ok(Listener { stop })
 }
@@ -57,7 +57,7 @@ async fn accept_loop(name: String, mut next: tokio::net::windows::named_pipe::Na
             }
         }
         let conn = next;
-        next = match ServerOptions::new().reject_remote_clients(true).max_instances(MAX_CLIENTS + 4).create(&name) {
+        next = match crate::acl::create(ServerOptions::new().reject_remote_clients(true).max_instances(MAX_CLIENTS + 4), &name) {
             Ok(n) => n,
             Err(_) => break,
         };

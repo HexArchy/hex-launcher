@@ -29,9 +29,18 @@ pub const EVENT_CHANGED: &str = "mcp-changed";
 #[serde(default)]
 struct Cfg {
     enabled: bool,
-    /// Assistants (by the name they report) that may start games without asking each time.
-    trusted: Vec<String>,
+    /// Assistants (by the name they report) that may start games without asking, for 24 hours after the user chose "always".
+    always: Vec<Trust>,
 }
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Trust {
+    name: String,
+    /// unix seconds: "always allow" lapses after a day
+    until: i64,
+}
+
+const TRUST_SECS: i64 = 24 * 3600;
 
 struct Pending {
     id: u64,
@@ -120,7 +129,8 @@ impl Mcp {
     }
 
     fn trusted(&self, client: &str) -> bool {
-        self.cfg.lock().unwrap_or_else(|p| p.into_inner()).trusted.iter().any(|c| c == client)
+        let now = hex_store::now_unix();
+        self.cfg.lock().unwrap_or_else(|p| p.into_inner()).always.iter().any(|c| c.name == client && c.until > now)
     }
 }
 
@@ -304,7 +314,7 @@ impl Backend for AppBackend {
     fn game_title(&self, id: &str) -> Option<String> {
         let state = self.state();
         let st = state.store.lock().ok()?;
-        st.game(id).filter(|g| !g.hidden).map(|g| g.title)
+        st.game(id).filter(|g| !g.hidden && g.installed).map(|g| g.title)
     }
 
     fn client_trusted(&self, client: &str) -> bool {
@@ -315,8 +325,10 @@ impl Backend for AppBackend {
         let mcp = self.state().mcp.clone();
         {
             let mut c = mcp.cfg.lock().unwrap_or_else(|p| p.into_inner());
-            if !c.trusted.iter().any(|x| x == client) && c.trusted.len() < 16 {
-                c.trusted.push(client.to_string());
+            let now = hex_store::now_unix();
+            c.always.retain(|x| x.until > now && x.name != client);
+            if c.always.len() < 16 {
+                c.always.push(Trust { name: client.to_string(), until: now + TRUST_SECS });
             }
         }
         mcp.save();
@@ -328,10 +340,23 @@ impl Backend for AppBackend {
         let (tx, rx) = mpsc::channel();
         let qid = mcp.next_id.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         *mcp.pending.lock().unwrap_or_else(|p| p.into_inner()) = Some(Pending { id: qid, tx });
-        // the question must be seen: a hidden or minimised window is brought back (without taking the keyboard from a running game)
+        // the question must be seen without stealing the keyboard from a running game: a hidden window is shown without activation,
+        // and the taskbar button flashes when the launcher is not the foreground window
         if let Some(w) = self.app.get_webview_window("main") {
-            if !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false) {
-                let _ = w.unminimize();
+            #[cfg(windows)]
+            if let Ok(h) = w.hwnd() {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, ShowWindow, FLASHWINFO, FLASHW_TIMERNOFG, FLASHW_TRAY, SW_SHOWNOACTIVATE};
+                let hw = h.0 as _;
+                unsafe {
+                    if !w.is_visible().unwrap_or(true) {
+                        ShowWindow(hw, SW_SHOWNOACTIVATE);
+                    }
+                    let fi = FLASHWINFO { cbSize: std::mem::size_of::<FLASHWINFO>() as u32, hwnd: hw, dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG, uCount: 8, dwTimeout: 0 };
+                    FlashWindowEx(&fi);
+                }
+            }
+            #[cfg(not(windows))]
+            if !w.is_visible().unwrap_or(true) {
                 let _ = w.show();
             }
         }
@@ -346,6 +371,10 @@ impl Backend for AppBackend {
     }
 
     fn launch(&self, id: &str) -> Result<(), String> {
+        let installed = self.state().store.lock().map_err(|_| "library is busy".to_string())?.game(id).is_some_and(|g| g.installed);
+        if !installed {
+            return Err("the game is not installed (installing is not something an assistant can start)".into());
+        }
         crate::commands::play_impl(&self.state(), id)
     }
 }
@@ -388,7 +417,7 @@ fn view(mcp: &Mcp) -> View {
         generic: format!("command: {exe}\nargs: --mcp\ntransport: stdio"),
         claude_desktop: desktop,
         exe,
-        trusted: mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).trusted.clone(),
+        trusted: { let now = hex_store::now_unix(); mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).always.iter().filter(|x| x.until > now).map(|x| x.name.clone()).collect() },
     }
 }
 
@@ -402,47 +431,59 @@ pub fn mcp_get(state: State<'_, AppState>) -> View {
 }
 
 #[tauri::command]
-pub fn mcp_set_enabled(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> View {
+pub async fn mcp_set_enabled(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> CmdResult<View> {
     let mcp = state.mcp.clone();
-    mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).enabled = enabled;
-    mcp.save();
-    if enabled {
-        if let Err(e) = mcp.start(&app) {
-            *mcp.last_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+    // opening the pipe can wait a few ms for the old name to disappear: not on the UI thread
+    tauri::async_runtime::spawn_blocking(move || {
+        mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).enabled = enabled;
+        mcp.save();
+        if enabled {
+            if let Err(e) = mcp.start(&app) {
+                *mcp.last_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+            }
+        } else {
+            mcp.stop();
+            *mcp.last_error.lock().unwrap_or_else(|p| p.into_inner()) = None;
         }
-    } else {
-        mcp.stop();
-        *mcp.last_error.lock().unwrap_or_else(|p| p.into_inner()) = None;
-    }
-    mcp.audit.record("settings", if enabled { "mcp_on" } else { "mcp_off" }, "ok", "");
-    changed(&app);
-    view(&mcp)
+        mcp.audit.record("settings", if enabled { "mcp_on" } else { "mcp_off" }, "ok", "");
+        changed(&app);
+        view(&mcp)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// "Отозвать доступ": a new token (every old copy and every open session stops working), and "always allow" is forgotten.
 #[tauri::command]
-pub fn mcp_revoke(app: AppHandle, state: State<'_, AppState>) -> CmdResult<View> {
+pub async fn mcp_revoke(app: AppHandle, state: State<'_, AppState>) -> CmdResult<View> {
     let mcp = state.mcp.clone();
-    let was = mcp.running();
-    mcp.stop();
-    TokenStore::new(&mcp.root).rotate().map_err(|e| e.to_string())?;
-    mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).trusted.clear();
-    mcp.save();
-    mcp.audit.record("settings", "revoke", "ok", "");
-    if was || mcp.enabled() {
-        if let Err(e) = mcp.start(&app) {
-            *mcp.last_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+    tauri::async_runtime::spawn_blocking(move || {
+        let was = mcp.running();
+        mcp.stop();
+        let rotated = TokenStore::new(&mcp.root).rotate();
+        if rotated.is_ok() {
+            mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).always.clear();
+            mcp.save();
+            mcp.audit.record("settings", "revoke", "ok", "");
         }
-    }
-    changed(&app);
-    Ok(view(&mcp))
+        // restarted either way: when the new token could not be written the old one still stays valid, and the pipe must not be left closed
+        if was || mcp.enabled() {
+            if let Err(e) = mcp.start(&app) {
+                *mcp.last_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+            }
+        }
+        changed(&app);
+        rotated.map(|_| view(&mcp)).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Forget "always allow" only (the token stays).
 #[tauri::command]
 pub fn mcp_forget_clients(app: AppHandle, state: State<'_, AppState>) -> View {
     let mcp = state.mcp.clone();
-    mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).trusted.clear();
+    mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).always.clear();
     mcp.save();
     changed(&app);
     view(&mcp)

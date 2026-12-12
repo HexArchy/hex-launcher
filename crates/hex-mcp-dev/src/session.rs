@@ -53,6 +53,7 @@ impl Builder {
             .stderr(log2)
             .spawn()
             .map_err(|e| format!("cannot start cargo: {e}"))?;
+        crate::job::assign(&child);
         *self.child.lock().unwrap_or_else(|p| p.into_inner()) = Some(child);
         let since = Instant::now();
         *self.state.lock().unwrap_or_else(|p| p.into_inner()) = Build::Running { since };
@@ -69,8 +70,7 @@ impl Builder {
                     return;
                 }
                 Ok(None) if since.elapsed() > BUILD_LIMIT => {
-                    let _ = c.kill();
-                    let _ = c.wait();
+                    kill_tree(c);
                     *g = None;
                     *state.lock().unwrap_or_else(|p| p.into_inner()) = Build::Failed { code: None, secs };
                     return;
@@ -99,8 +99,7 @@ impl Builder {
 
     pub fn stop(&self) {
         if let Some(mut c) = self.child.lock().unwrap_or_else(|p| p.into_inner()).take() {
-            let _ = c.kill();
-            let _ = c.wait();
+            kill_tree(&mut c);
         }
     }
 }
@@ -117,8 +116,7 @@ pub struct App {
 impl Drop for App {
     fn drop(&mut self) {
         // only the process this server started
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        kill_tree(&mut self.child);
     }
 }
 
@@ -158,6 +156,7 @@ impl App {
             cmd.env("HEX_ROUTE", route);
         }
         let mut child = cmd.spawn().map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
+        crate::job::assign(&child);
         let pid = child.id();
         let cdp = (|| -> Res<Cdp> {
             let mut c = Cdp::connect(port, Duration::from_secs(40))?;
@@ -169,8 +168,7 @@ impl App {
         let cdp = match cdp {
             Ok(c) => c,
             Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                kill_tree(&mut child);
                 return Err(e);
             }
         };
@@ -197,3 +195,19 @@ impl App {
     }
 }
 
+
+/// Kills a process this server started together with its children (cargo -> rustc, build scripts); never touches anything else.
+fn kill_tree(c: &mut Child) {
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID"]).arg(c.id().to_string()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+    let _ = c.kill();
+    let _ = c.wait();
+}
+
+impl Drop for Builder {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}

@@ -22,6 +22,9 @@ struct Shared {
     audit: Arc<AuditLog>,
     /// One launch question at a time: a second one waits, it never stacks dialogs.
     launch_gate: tokio::sync::Mutex<()>,
+    /// After a refusal (or no answer) the next launch question waits: an assistant cannot nag with dialogs.
+    cooldown_until: Mutex<Option<Instant>>,
+    cooldown: std::time::Duration,
 }
 
 #[derive(Clone)]
@@ -79,7 +82,7 @@ fn parse<T: serde::de::DeserializeOwned>(args: Option<serde_json::Map<String, Va
 
 impl UserServer {
     pub fn new(backend: Arc<dyn Backend>, audit: Arc<AuditLog>, limits: Limits) -> UserServer {
-        UserServer { s: Arc::new(Shared { backend, limiter: Mutex::new(RateLimiter::new(limits)), audit, launch_gate: tokio::sync::Mutex::new(()) }) }
+        UserServer { s: Arc::new(Shared { backend, limiter: Mutex::new(RateLimiter::new(limits.clone())), audit, launch_gate: tokio::sync::Mutex::new(()), cooldown_until: Mutex::new(None), cooldown: limits.launch_cooldown }) }
     }
 
     async fn blocking<T: Send + 'static>(&self, f: impl FnOnce(Arc<dyn Backend>) -> T + Send + 'static) -> Result<T, String> {
@@ -165,14 +168,23 @@ impl UserServer {
 
     async fn launch(&self, client: &str, id: String) -> (CallToolResult, &'static str) {
         let _one_at_a_time = self.s.launch_gate.lock().await;
-        let (c, i) = (client.to_string(), id.clone());
+        let (c, i, sh) = (client.to_string(), id.clone(), self.s.clone());
         let step = self
             .blocking(move |b| {
-                let Some(title) = b.game_title(&i) else { return Err("no such game (use list_games for ids)".to_string()) };
+                let Some(title) = b.game_title(&i) else { return Err("no such installed game (use list_games with installed=true for ids)".to_string()) };
                 if b.client_trusted(&c) {
                     return Ok(title);
                 }
-                match b.confirm_launch(&c, &i, &title) {
+                if let Some(t) = *sh.cooldown_until.lock().unwrap_or_else(|p| p.into_inner()) {
+                    if Instant::now() < t {
+                        return Err("COOLDOWN".into());
+                    }
+                }
+                let d = b.confirm_launch(&c, &i, &title);
+                if matches!(d, Decision::Deny | Decision::Timeout) {
+                    *sh.cooldown_until.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now() + sh.cooldown);
+                }
+                match d {
                     Decision::Once => Ok(title),
                     Decision::Always => {
                         b.trust_client(&c);
@@ -191,6 +203,7 @@ impl UserServer {
                     Ok(Err(e)) | Err(e) => (fail(format!("Hex could not start the game: {e}")), "error"),
                 }
             }
+            Ok(Err(e)) if e == "COOLDOWN" => (fail("The user just declined a launch request; wait a bit before asking again."), "denied"),
             Ok(Err(e)) if e == "DENIED" => (fail("The user declined to start this game."), "denied"),
             Ok(Err(e)) if e == "TIMEOUT" => (fail("The user did not answer in the app in time; nothing was started."), "denied"),
             Ok(Err(e)) | Err(e) => (fail(e), "error"),
@@ -232,7 +245,7 @@ impl ServerHandler for UserServer {
             self.s.audit.record(&client, &tidy(&name, 40), "invalid", "unknown tool");
             return Err(McpError::invalid_params(format!("unknown tool: {}", tidy(&name, 40)), None));
         }
-        let verdict = self.s.limiter.lock().unwrap_or_else(|p| p.into_inner()).check(&client, class_of(&name), Instant::now());
+        let verdict = self.s.limiter.lock().unwrap_or_else(|p| p.into_inner()).check("*", class_of(&name), Instant::now()); // one budget for every connection: the client-reported name is not an identity
         if let Err(wait) = verdict {
             self.s.audit.record(&client, &name, "limited", &note);
             return Ok(fail(format!("Too many calls: try again in {} s.", wait.as_secs())).into());

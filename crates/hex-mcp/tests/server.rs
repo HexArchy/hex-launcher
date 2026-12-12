@@ -157,7 +157,7 @@ async fn bad_arguments_never_reach_the_app() {
 #[tokio::test]
 async fn launching_is_always_confirmed_in_the_app() {
     let fake = Fake::new(Decision::Deny);
-    let (c, audit) = connect(fake.clone(), Limits { launch: Limit { max: 100, window: Duration::from_secs(600) }, ..Limits::default() }).await;
+    let (c, audit) = connect(fake.clone(), Limits { launch: Limit { max: 100, window: Duration::from_secs(600) }, launch_cooldown: Duration::ZERO, ..Limits::default() }).await;
     let r = c.call_tool(call("launch_game", json!({ "id": "steam:1" }))).await.unwrap();
     assert!(is_err(&r));
     assert_eq!(fake.asked.load(Ordering::SeqCst), 1);
@@ -292,4 +292,13 @@ mod pipe {
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(ClientOptions::new().open(&name).is_err());
     }
+}
+
+#[tokio::test]
+async fn a_refusal_silences_the_next_question_for_a_while() {
+    let fake = Fake::new(Decision::Deny);
+    let (c, _) = connect(fake.clone(), Limits::default()).await;
+    assert!(is_err(&c.call_tool(call("launch_game", json!({ "id": "steam:1" }))).await.unwrap()));
+    assert!(is_err(&c.call_tool(call("launch_game", json!({ "id": "steam:1" }))).await.unwrap()));
+    assert_eq!(fake.asked.load(Ordering::SeqCst), 1, "no second dialog right after a refusal");
 }

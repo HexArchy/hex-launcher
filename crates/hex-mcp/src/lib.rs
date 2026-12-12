@@ -14,6 +14,8 @@ pub mod limits;
 pub mod server;
 #[cfg(windows)]
 pub mod pipe;
+#[cfg(windows)]
+mod acl;
 
 pub use audit::{AuditEntry, AuditLog};
 pub use auth::TokenStore;

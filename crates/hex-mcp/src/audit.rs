@@ -17,7 +17,7 @@ pub struct AuditEntry {
     pub at: i64,
     pub client: String,
     pub tool: String,
-    /// ok | denied | limited | invalid | error | rejected
+    /// ok | denied | limited | invalid | error
     pub outcome: String,
     pub note: String,
 }

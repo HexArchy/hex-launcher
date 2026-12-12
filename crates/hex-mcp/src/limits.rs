@@ -23,6 +23,8 @@ pub struct Limits {
     pub read: Limit,
     pub net: Limit,
     pub launch: Limit,
+    /// After a refused (or unanswered) launch question the next one is not shown for this long.
+    pub launch_cooldown: Duration,
 }
 
 impl Default for Limits {
@@ -31,6 +33,7 @@ impl Default for Limits {
             read: Limit { max: 60, window: Duration::from_secs(60) },
             net: Limit { max: 12, window: Duration::from_secs(60) },
             launch: Limit { max: 4, window: Duration::from_secs(600) },
+            launch_cooldown: Duration::from_secs(30),
         }
     }
 }
