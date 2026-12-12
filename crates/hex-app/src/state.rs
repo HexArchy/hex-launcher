@@ -36,6 +36,8 @@ pub struct AppState {
     pub extras: crate::extras::Cfg,
     /// Friends panel: switches, manual links, last answer (this profile).
     pub friends: crate::friends::Friends,
+    /// Addons (shared by all profiles): packages, state, storage, the call gate (crate `hex-addons`).
+    pub addons: Arc<hex_addons::AddonHost>,
 }
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
@@ -160,6 +162,7 @@ impl AppState {
             launch_opts: crate::launchopts::Prefs::open(&root),
             extras: crate::extras::Cfg::open(&root, accounts.clone()),
             friends: crate::friends::Friends::open(&root),
+            addons: Arc::new(hex_addons::AddonHost::open(&base.join("addons"))),
         })
     }
 }

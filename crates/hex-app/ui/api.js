@@ -194,6 +194,38 @@ export const api = {
   setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
+  // addons (docs/addons.md): packages, permissions, the call gate, themes
+  addonsList: () => call('addons_list'),
+  addonsInstall: (path) => call('addons_install', { path }),
+  addonsRemove: (id) => call('addons_remove', { id }),
+  addonsSetEnabled: (id, enabled) => call('addons_set_enabled', { id, enabled }),
+  addonsSetPermission: (id, perm, on) => call('addons_set_permission', { id, perm, on }),
+  addonsGrantAll: (id) => call('addons_grant_all', { id }),
+  addonsEntry: (id) => call('addons_entry', { id }),
+  addonsCall: (id, method, params) => call('addons_call', { id, method, params }),
+  addonsSanitize: (id, kind, value) => call('addons_sanitize', { id, kind, value }),
+  addonsLaunch: (id, launch, confirm) => call('addons_launch', { id, launch, confirm: confirm === true }),
+  addonsAddExeRoot: (id, path) => call('addons_add_exe_root', { id, path }),
+  addonsRemoveExeRoot: (id, path) => call('addons_remove_exe_root', { id, path }),
+  addonsSetSetting: (id, key, value) => call('addons_set_setting', { id, key, value }),
+  addonsThemes: () => call('addons_themes'),
+  addonsActiveTheme: () => call('addons_active_theme').catch(() => null),
+  addonsSetTheme: (addon, theme) => call('addons_set_theme', { addon: addon || null, theme: theme || null }),
+  addonsStrike: (id, reason) => call('addons_strike', { id, reason }),
+  addonsOpenFolder: () => call('addons_open_folder'),
+  // integration providers: who answers for Steam / EA / ... (built-in code, or an addon the user switched on)
+  addonsProviders: () => call('addons_providers'),
+  addonsSetOverride: (builtin, addon, acknowledged) => call('addons_set_override', { builtin, addon, acknowledged }),
+  addonsClearOverride: (builtin) => call('addons_clear_override', { builtin }),
+  addonsRoute: (builtin, cap) => call('addons_route', { builtin, cap }),
+  addonsProviderFailed: (builtin, reason) => call('addons_provider_failed', { builtin, reason }),
+  addonsProviderOk: (builtin) => call('addons_provider_ok', { builtin }),
+  addonsProviderSanitize: (addon, builtin, cap, value) => call('addons_provider_sanitize', { addon, builtin, cap, value }),
+  addonsSanitizeRich: (id, kind, value) => call('addons_sanitize_rich', { id, kind, value }),
+  addonsTasksDue: () => call('addons_tasks_due'),
+  addonsWarnings: () => call('addons_warnings'),
+  addonsWallpaperApply: (addon, id) => call('addons_wallpaper_apply', { addon, id }),
+  addonsCheckUpdates: () => call('addons_check_updates'),   // hidden: only with HEX_ADDONS_REGISTRY set
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */

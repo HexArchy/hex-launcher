@@ -13,6 +13,7 @@ import { buzz } from './haptics.js';
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
 export async function play(id) {
+  if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }   // a tile or library game of an addon
   const g = gameById(id);
   if (!g) return;
   if (!g.installed) return install(id);
@@ -22,8 +23,13 @@ export async function play(id) {
   buzz('launch');
   set({ running: { ...state.running, [id]: 'launching' } });
   try {
+    const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;   // launch hooks of addons (docs/addons.md)
+    const hooks = !!ad && ad.hasLaunchHooks();
+    if (hooks) await ad.runLaunchHooks('before', g);
     await api.play(id);
+    if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
+
     const r = { ...state.running }; delete r[id]; set({ running: r });
     if (!quiet(e)) { console.error(e); buzz('error'); toast(t('toast.playFail', { t: g.title })); }
   }

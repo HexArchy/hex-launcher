@@ -17,9 +17,10 @@ export function createRows(list) {
   function build() {
     const el = h('button', { class: 'st-row ringable', type: 'button', role: 'listitem' },
       h('span', { class: 'st-lead' }), h('span', { class: 'st-tx' }, h('span', { class: 'st-l' }), h('span', { class: 'st-d' })),
-      h('span', { class: 'st-v' }), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }, ico('chevron')),
+      h('span', { class: 'st-v' }), h('span', { class: 'st-more', 'aria-hidden': 'true' }, ico('dots')), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }, ico('chevron')),
       h('span', { class: 'st-bar' }, h('i')));
     el.addEventListener('click', () => { const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.run && rr.run(); });
+    el.querySelector('.st-more').addEventListener('click', (e) => { e.stopPropagation(); const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } const rr = rowOf(el); rr && rr.more && rr.more(); });
     el.addEventListener('pointerenter', () => { const i = focusKeyIdx(el.dataset.key); if (i >= 0) { fi = i; paint(); } });
     return el;
   }
@@ -36,6 +37,7 @@ export function createRows(list) {
     if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? h('img', { class: 'st-thumb', src: r.thumb, alt: '' }) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
+    el.querySelector('.st-more').hidden = !r.more;   // a "…" at the right edge: the row's own menu (also X / the menu key)
     el.querySelector('.sw').hidden = r.kind !== 'toggle';
     el.querySelector('.sw').classList.toggle('on', !!r.on);
     el.querySelector('.st-ck').hidden = !(r.kind === 'radio' && r.on);
@@ -90,6 +92,7 @@ export function createRows(list) {
       else if (cmd === 'pageLeft') { fi = Math.max(0, fi - 5); paint(); }
       else if (cmd === 'pageRight') { fi = Math.min(fIdx.length - 1, fi + 5); paint(); }
       else if (cmd === 'accept') { const r = rows[fIdx[fi]]; r && r.run && r.run(); }
+      else if (cmd === 'menu') { const r = rows[fIdx[fi]]; if (!r || !r.more) return false; r.more(); }
       else return false;
       return true;
     },

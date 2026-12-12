@@ -15,6 +15,7 @@ import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../st
 import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
 import { openArtPick } from './artpick.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
+import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
 export const openManage = (id) => set({ manageId: id, overlay: 'manage' });
 
@@ -30,6 +31,19 @@ export function mountManage(root) {
 
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
   let cinfo = null;                                        // custom game: its file (null until loaded)
+  let panels = [], panelsFor = null;   // addon panels and metadata for the game on the screen (docs/addons.md, UI kit)
+
+  async function loadPanels(g) {
+    panelsFor = g.id; panels = [];
+    const list = await gamePanels(g);
+    if (panelsFor === g.id) { panels = list; if (state.overlay === 'manage') render(); }
+  }
+
+  async function runPanel(entry, action) {
+    const next = await panelAction(entry, action);
+    panels = panels.map((p) => (p === entry ? next : p));
+    render();
+  }
   const leave = () => set({ overlay: null });
   const game = () => gameById(state.manageId);
 
@@ -107,6 +121,12 @@ export function mountManage(root) {
       rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
     }
+    const acts = gameActionRows();   // items add-ons put here (Settings > Add-ons)
+    if (acts.length) { head('addons', t('mg.addons')); for (const a of acts) rows.push({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) }); }
+    panels.forEach((p, i) => {
+      head('pn' + i, p.title + ' · ' + p.addonName);
+      rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
+    });
     if (g.source !== 'custom') head('files', t('mg.files'));
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (g.source !== 'custom') rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
@@ -135,11 +155,13 @@ export function mountManage(root) {
       if (on && game()) {
         rl.fi = 0; rl.reset();
         loadInfo(game());
+        loadPanels(game());
+
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
     } else if (state.overlay === 'manage' && !game()) leave();
-    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer'))) render();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer'))) render();
   });
 
   return {

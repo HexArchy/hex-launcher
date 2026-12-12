@@ -1,0 +1,357 @@
+//! Reading an addon package (a folder, or a `.hexaddon` zip) into memory with every check done BEFORE anything touches the disk:
+//! safe paths, size limits, no native code, a valid manifest, the entry script present. Then installing it into `<addons>/<id>/`.
+
+use crate::manifest::{ext_of, safe_rel_path, Manifest, MANIFEST_FILE};
+use std::io::Read;
+use std::path::Path;
+
+pub const MAX_FILES: usize = 200;
+pub const MAX_TOTAL: u64 = 8 * 1024 * 1024;
+pub const MAX_FILE: u64 = 2 * 1024 * 1024;
+pub const MAX_ENTRY: usize = 512 * 1024;
+/// Data and scripts only. Anything else (exe, dll, wasm, bat, ps1, lnk, svg ...) refuses the package: addons carry no native code.
+pub const ALLOWED_EXTS: [&str; 9] = ["js", "json", "png", "jpg", "jpeg", "webp", "gif", "txt", "md"];
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PackageError {
+    #[error("manifest: {0}")]
+    Manifest(String),
+    #[error("not a hexaddon package: {0}")]
+    Format(String),
+    #[error("unsafe path in the package: {0}")]
+    Path(String),
+    #[error("file type not allowed in an addon: {0}")]
+    FileType(String),
+    #[error("the package is too large")]
+    TooLarge,
+    #[error("{0}")]
+    Io(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct Package {
+    pub manifest: Manifest,
+    /// `(relative path with /, bytes)`; dotfiles are skipped.
+    pub files: Vec<(String, Vec<u8>)>,
+}
+
+fn looks_native(b: &[u8]) -> bool {
+    b.starts_with(b"MZ") || b.starts_with(b"\x7fELF") || b.starts_with(b"\xcf\xfa\xed\xfe") || b.starts_with(b"\0asm") || b.starts_with(b"PK\x03\x04")
+}
+
+/// Checks a set of files and builds the package.
+pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageError> {
+    if files.len() > MAX_FILES {
+        return Err(PackageError::TooLarge);
+    }
+    if files.iter().map(|(_, b)| b.len() as u64).sum::<u64>() > MAX_TOTAL {
+        return Err(PackageError::TooLarge);
+    }
+    // a zip made from a folder keeps the folder as the only top-level entry: strip it
+    if !files.iter().any(|(p, _)| p == MANIFEST_FILE) {
+        let top: Vec<&str> = files.iter().filter_map(|(p, _)| p.split_once('/').map(|(a, _)| a)).collect();
+        if !top.is_empty() && top.len() == files.len() && top.iter().all(|t| *t == top[0]) {
+            let prefix = format!("{}/", top[0]);
+            for (p, _) in files.iter_mut() {
+                *p = p[prefix.len()..].to_string();
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for (p, b) in &files {
+        if !safe_rel_path(p) {
+            return Err(PackageError::Path(p.clone()));
+        }
+        if !seen.insert(p.to_ascii_lowercase()) {
+            return Err(PackageError::Path(format!("{p} twice")));
+        }
+        if !ALLOWED_EXTS.contains(&ext_of(p).as_str()) {
+            return Err(PackageError::FileType(p.clone()));
+        }
+        if b.len() as u64 > MAX_FILE {
+            return Err(PackageError::TooLarge);
+        }
+        if looks_native(b) {
+            return Err(PackageError::FileType(format!("{p} (binary content)")));
+        }
+    }
+    let raw = files.iter().find(|(p, _)| p == MANIFEST_FILE).ok_or_else(|| PackageError::Format(format!("{MANIFEST_FILE} not found at the top of the package")))?;
+    let text = std::str::from_utf8(&raw.1).map_err(|_| PackageError::Manifest("not UTF-8".into()))?;
+    let manifest = Manifest::parse(text).map_err(|e| PackageError::Manifest(e.to_string()))?;
+    let has = |p: &str| files.iter().any(|(q, _)| q == p);
+    if let Some(e) = &manifest.entry {
+        match files.iter().find(|(q, _)| q == e) {
+            None => return Err(PackageError::Format(format!("entry {e} is missing"))),
+            Some((_, b)) if b.len() > MAX_ENTRY => return Err(PackageError::TooLarge),
+            Some((_, b)) if std::str::from_utf8(b).is_err() => return Err(PackageError::Format("entry is not UTF-8 text".into())),
+            _ => {}
+        }
+    }
+    if let Some(i) = &manifest.icon {
+        if !has(i) {
+            return Err(PackageError::Format(format!("icon {i} is missing")));
+        }
+    }
+    for w in &manifest.contributes.wallpapers {
+        if !has(&w.image) {
+            return Err(PackageError::Format(format!("wallpaper image {} is missing", w.image)));
+        }
+    }
+    for p in manifest.contributes.locales.values() {
+        match files.iter().find(|(q, _)| q == p) {
+            None => return Err(PackageError::Format(format!("language file {p} is missing"))),
+            Some((_, b)) if b.len() > 64 * 1024 => return Err(PackageError::TooLarge),
+            Some((_, b)) if serde_json::from_slice::<std::collections::BTreeMap<String, serde_json::Value>>(b).is_err() => {
+                return Err(PackageError::Format(format!("language file {p} must be a JSON object of texts")));
+            }
+            _ => {}
+        }
+    }
+    Ok(Package { manifest, files })
+}
+
+/// A package folder (symbolic links are refused, depth and size are limited).
+pub fn read_folder(dir: &Path) -> Result<Package, PackageError> {
+    fn walk(base: &Path, dir: &Path, depth: usize, out: &mut Vec<(String, Vec<u8>)>, total: &mut u64) -> Result<(), PackageError> {
+        if depth > 6 {
+            return Err(PackageError::TooLarge);
+        }
+        let rd = std::fs::read_dir(dir).map_err(|e| PackageError::Io(e.to_string()))?;
+        for e in rd {
+            let e = e.map_err(|e| PackageError::Io(e.to_string()))?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            let meta = std::fs::symlink_metadata(e.path()).map_err(|e| PackageError::Io(e.to_string()))?;
+            if meta.file_type().is_symlink() {
+                return Err(PackageError::Path(format!("{name} is a link")));
+            }
+            if meta.is_dir() {
+                walk(base, &e.path(), depth + 1, out, total)?;
+            } else if meta.is_file() {
+                *total += meta.len();
+                if out.len() >= MAX_FILES || *total > MAX_TOTAL || meta.len() > MAX_FILE {
+                    return Err(PackageError::TooLarge);
+                }
+                let rel = e.path().strip_prefix(base).map(|p| p.to_string_lossy().replace('\\', "/")).map_err(|_| PackageError::Path(name.clone()))?;
+                out.push((rel, std::fs::read(e.path()).map_err(|e| PackageError::Io(e.to_string()))?));
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    walk(dir, dir, 0, &mut files, &mut 0)?;
+    from_files(files)
+}
+
+/// A `.hexaddon` archive from memory.
+pub fn read_zip(bytes: &[u8]) -> Result<Package, PackageError> {
+    if bytes.len() as u64 > MAX_TOTAL * 2 {
+        return Err(PackageError::TooLarge);
+    }
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| PackageError::Format(e.to_string()))?;
+    if zip.len() > MAX_FILES * 2 {
+        return Err(PackageError::TooLarge);
+    }
+    let (mut files, mut total) = (Vec::new(), 0u64);
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).map_err(|e| PackageError::Format(e.to_string()))?;
+        if f.is_dir() {
+            continue;
+        }
+        let name = f.name().to_string();
+        if let Some(mode) = f.unix_mode() {
+            if mode & 0o170000 == 0o120000 {
+                return Err(PackageError::Path(format!("{name} is a link")));
+            }
+        }
+        if name.rsplit('/').next().is_some_and(|n| n.starts_with('.')) || name.starts_with("__MACOSX/") {
+            continue;
+        }
+        if !safe_rel_path(&name) {
+            return Err(PackageError::Path(name));
+        }
+        if f.size() > MAX_FILE {
+            return Err(PackageError::TooLarge);
+        }
+        let mut buf = Vec::new();
+        // the declared size is not trusted: read at most one byte past the limit
+        f.by_ref().take(MAX_FILE + 1).read_to_end(&mut buf).map_err(|e| PackageError::Format(e.to_string()))?;
+        if buf.len() as u64 > MAX_FILE {
+            return Err(PackageError::TooLarge);
+        }
+        total += buf.len() as u64;
+        if total > MAX_TOTAL {
+            return Err(PackageError::TooLarge);
+        }
+        files.push((name, buf));
+    }
+    from_files(files)
+}
+
+/// A folder or a `.hexaddon` file.
+pub fn read_path(path: &Path) -> Result<Package, PackageError> {
+    if path.is_dir() {
+        return read_folder(path);
+    }
+    let meta = std::fs::metadata(path).map_err(|e| PackageError::Io(e.to_string()))?;
+    if meta.len() > MAX_TOTAL * 2 {
+        return Err(PackageError::TooLarge);
+    }
+    read_zip(&std::fs::read(path).map_err(|e| PackageError::Io(e.to_string()))?)
+}
+
+/// Writes the package to `<root>/<id>/` (through a scratch folder, replacing an older version in one rename).
+pub fn install(root: &Path, pkg: &Package) -> Result<(), PackageError> {
+    let io = |e: std::io::Error| PackageError::Io(e.to_string());
+    std::fs::create_dir_all(root).map_err(io)?;
+    let tmp = root.join(format!(".tmp-{}", pkg.manifest.id));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let written = (|| -> std::io::Result<()> {
+        for (rel, bytes) in &pkg.files {
+            let p = tmp.join(rel);
+            if let Some(d) = p.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            std::fs::write(&p, bytes)?;
+        }
+        Ok(())
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(io(e));
+    }
+    let dest = root.join(&pkg.manifest.id);
+    // the old version is moved aside, not deleted, until the new one is in place
+    let bak = root.join(format!(".old-{}", pkg.manifest.id));
+    let _ = std::fs::remove_dir_all(&bak);
+    let had_old = dest.exists() && std::fs::rename(&dest, &bak).is_ok();
+    if dest.exists() {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(PackageError::Io("the old version is in use".into()));
+    }
+    if let Err(e) = std::fs::rename(&tmp, &dest) {
+        if had_old {
+            let _ = std::fs::rename(&bak, &dest);
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(io(e));
+    }
+    let _ = std::fs::remove_dir_all(&bak);
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) mod testkit {
+    use std::io::Write;
+
+    pub fn manifest(id: &str, extra: &str) -> String {
+        format!(r#"{{ "id": "{id}", "name": "T", "version": "1.0.0", "apiVersion": 1, "author": "t" {extra} }}"#)
+    }
+
+    pub fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (n, b) in files {
+            w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(b).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testkit::*;
+    use super::*;
+
+    fn pkg(files: &[(&str, &[u8])]) -> Result<Package, PackageError> {
+        from_files(files.iter().map(|(n, b)| (n.to_string(), b.to_vec())).collect())
+    }
+
+    #[test]
+    fn a_theme_only_package_needs_no_code() {
+        let m = manifest("dev.t.theme", r##", "permissions": ["theme"], "contributes": {"themes": [{"id":"a","name":"A","vars":{"--bg-base":"#101010"}}]}"##);
+        assert!(pkg(&[("hexaddon.json", m.as_bytes())]).is_ok());
+    }
+
+    #[test]
+    fn refuses_native_code_and_odd_files() {
+        let m = manifest("dev.t.x", "");
+        for bad in ["evil.exe", "a.dll", "a.wasm", "run.bat", "a.ps1", "a.lnk", "a.svg", "a.html", "noext"] {
+            assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), (bad, b"x")]), Err(PackageError::FileType(_))), "{bad}");
+        }
+        // a binary renamed to .js / .png / .json
+        assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("a.js", b"MZ\x90\0")]), Err(PackageError::FileType(_))));
+        assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("a.png", b"\x7fELF....")]), Err(PackageError::FileType(_))));
+        assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("a.json", b"PK\x03\x04..")]), Err(PackageError::FileType(_))));
+    }
+
+    #[test]
+    fn refuses_unsafe_paths() {
+        let m = manifest("dev.t.x", "");
+        for bad in ["../x.js", "/x.js", "a/../../x.js", "C:/x.js", "a\\b.js"] {
+            assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), (bad, b"x")]), Err(PackageError::Path(_))), "{bad}");
+        }
+    }
+
+    #[test]
+    fn manifest_and_entry_must_exist() {
+        assert!(matches!(pkg(&[("main.js", b"1")]), Err(PackageError::Format(_))));
+        let m = manifest("dev.t.x", r#", "entry": "main.js""#);
+        assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes())]), Err(PackageError::Format(_))));
+        assert!(pkg(&[("hexaddon.json", m.as_bytes()), ("main.js", b"1")]).is_ok());
+        let m = manifest("dev.t.x", r#", "icon": "i.png""#);
+        assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes())]), Err(PackageError::Format(_))));
+        assert!(matches!(pkg(&[("hexaddon.json", br#"{"id":"x"}"#)]), Err(PackageError::Manifest(_))));
+    }
+
+    #[test]
+    fn size_limits() {
+        let m = manifest("dev.t.x", "");
+        let big = vec![b'a'; (MAX_FILE + 1) as usize];
+        assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("big.txt", &big)]), Err(PackageError::TooLarge)));
+        let entry = vec![b'a'; MAX_ENTRY + 1];
+        let m2 = manifest("dev.t.x", r#", "entry": "main.js""#);
+        assert!(matches!(pkg(&[("hexaddon.json", m2.as_bytes()), ("main.js", &entry)]), Err(PackageError::TooLarge)));
+    }
+
+    #[test]
+    fn zip_roundtrip_and_top_folder() {
+        let m = manifest("dev.t.zip", r#", "entry": "main.js""#);
+        let z = zip_of(&[("hexaddon.json", m.as_bytes()), ("main.js", b"hex.on('x', () => 1)")]);
+        let p = read_zip(&z).unwrap();
+        assert_eq!(p.manifest.id, "dev.t.zip");
+        assert_eq!(p.files.len(), 2);
+        let z2 = zip_of(&[("my-addon/hexaddon.json", m.as_bytes()), ("my-addon/main.js", b"1")]);
+        assert_eq!(read_zip(&z2).unwrap().manifest.id, "dev.t.zip");
+        assert!(read_zip(b"not a zip").is_err());
+        let evil = zip_of(&[("hexaddon.json", m.as_bytes()), ("../../evil.js", b"1")]);
+        assert!(matches!(read_zip(&evil), Err(PackageError::Path(_))));
+    }
+
+    #[test]
+    fn bundled_examples_are_valid() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/addons");
+        let mut n = 0;
+        for e in std::fs::read_dir(&base).unwrap().flatten() {
+            read_folder(&e.path()).unwrap_or_else(|err| panic!("{:?}: {err}", e.path()));
+            n += 1;
+        }
+        assert!(n >= 2);
+    }
+
+    #[test]
+    fn install_replaces_and_reads_back() {
+        let root = std::env::temp_dir().join(format!("hexaddon-pk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let m = manifest("dev.t.inst", r#", "entry": "main.js""#);
+        let p = pkg(&[("hexaddon.json", m.as_bytes()), ("main.js", b"1"), ("img/a.png", b"\x89PNG")]).unwrap();
+        install(&root, &p).unwrap();
+        install(&root, &p).unwrap();
+        let back = read_folder(&root.join("dev.t.inst")).unwrap();
+        assert_eq!(back.files.len(), 3);
+        assert!(!root.join(".tmp-dev.t.inst").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

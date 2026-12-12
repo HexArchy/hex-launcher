@@ -66,6 +66,16 @@ export const state = {
   steamVer: 0,         // bumped when the signed-in Steam account changed: owners on game pages are asked again
   steamBusy: false,    // a Steam switch is running
   wizardStart: null,   // design-time: the wizard step to open first (#wizard/friends)
+  addons: [],          // AddonInfo[] from addons_list (js/addons.js)
+  addonVer: 0,         // bumped whenever the addon list changes
+  addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
+  addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
+  baseGames: [],       // the library as the backend sent it (built-in integrations)
+  providers: [],       // ProviderInfo[] from addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
+  overridden: [],      // integrations whose library an addon answers right now: their built-in games are left out of `games`
+  providerGames: [],   // games the overriding addons returned (Game-shaped, `addon.kind === 'provider'`)
+  artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
+
 };
 
 const subs = new Set();
@@ -90,10 +100,19 @@ export function set(patch) {
   }
 }
 
+/** The library the UI shows: the built-in games (minus those of an integration an addon answers for, with art from an art-only override),
+ *  the overriding addons' games, and the games of addon library sources. */
+export function composeGames(base = state.baseGames) {
+  const over = state.overridden, art = state.artOverrides;
+  const own = base.filter((g) => !over.includes(g.source)).map((g) => (art[g.id] ? { ...g, ...art[g.id] } : g));
+  return [...own, ...state.providerGames, ...state.addonGames];
+}
+
 export function setLibrary(payload) {
+
   const collections = payload.collections || [];
   const f = state.libFilter;
-  set({ games: payload.games, launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
+  set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
     ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...f, collection: null } } : {}) });
 }
 
@@ -119,14 +138,18 @@ export function tabLaunchers() {
 
 const cmpAdded = (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpName(a, b);
 const NEW_DAYS = 60;
-const liveGames = () => state.games.filter((g) => !g.hidden && launcherOn(g.source));
+const liveGames = () => state.games.filter((g) => !g.hidden && !g.addon && launcherOn(g.source));
 
 /** Home rows under the hero. Built-in ids; every user collection adds `col:<name>`. */
 export const HOME_ROWS = ['continue', 'favorites', 'recent', 'notInstalled', 'recs'];
 const ROW_ON = { continue: true, favorites: true, recent: true, notInstalled: false, recs: false };
 export const isColRow = (id) => id.startsWith('col:');
+/** An addon's home section (`addon:<id>:<section>`); its store deals live in the same map but are not Home rows. */
+export const isAddonRow = (id) => id.startsWith('addon:') && !id.includes(':store:');
+const addonRowIds = () => Object.keys(state.addonSections).filter(isAddonRow);
 
 export function homeRowGames(id) {
+  if (isAddonRow(id)) return ((state.addonSections[id] || {}).items || []).slice();   // an addon's own row
   const list = liveGames();
   if (id === 'favorites') return list.filter((g) => g.favorite).sort(cmpRecent);
   if (id === 'recent') {
@@ -142,7 +165,7 @@ export function homeRowGames(id) {
 /** Every row the user can switch on / off, in their order: [{ id, on }]. Saved choices first (rows that vanished, like a deleted collection, are dropped);
  *  rows the user has not seen yet (a new collection) slot in after the row that precedes them by default, with their default switch. */
 export function homeRowConfig() {
-  const dflt = ['continue', 'favorites', 'recent', ...state.collections.map((c) => 'col:' + c), 'notInstalled', 'recs'];
+  const dflt = ['continue', 'favorites', 'recent', ...state.collections.map((c) => 'col:' + c), 'notInstalled', 'recs', ...addonRowIds()];
   const known = new Set(dflt);
   const saved = Array.isArray(state.settings.homeRows) ? state.settings.homeRows : [];
   const out = [], seen = new Set();

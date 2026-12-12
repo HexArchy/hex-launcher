@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod accounts;
+mod addons;
 mod commands;
 mod customgames;
 mod details;
@@ -67,6 +68,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
+        .register_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
             diag::init();
             diag::step("opening data");
@@ -310,6 +312,37 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            addons::addons_list,
+            addons::addons_install,
+            addons::addons_remove,
+            addons::addons_set_enabled,
+            addons::addons_set_permission,
+            addons::addons_grant_all,
+            addons::addons_entry,
+            addons::addons_call,
+            addons::addons_sanitize,
+            addons::addons_launch,
+            addons::addons_set_setting,
+            addons::addons_themes,
+            addons::addons_active_theme,
+            addons::addons_set_theme,
+            addons::addons_strike,
+            addons::addons_open_folder,
+            addons::addons_add_exe_root,
+            addons::addons_remove_exe_root,
+            addons::addons_providers,
+            addons::addons_set_override,
+            addons::addons_clear_override,
+            addons::addons_route,
+            addons::addons_provider_failed,
+            addons::addons_provider_ok,
+            addons::addons_provider_sanitize,
+            addons::addons_sanitize_rich,
+            addons::addons_tasks_due,
+            addons::addons_warnings,
+            addons::addons_wallpaper_apply,
+            addons::addons_check_updates,
+            addons::addons_update,
             commands::get_library,
             commands::refresh,
             commands::play,

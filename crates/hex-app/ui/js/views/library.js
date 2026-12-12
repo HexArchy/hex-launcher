@@ -152,7 +152,7 @@ export function mountLibrary(root) {
         case 'last': focusIndex(list.length - 1); return true;
         case 'pageLeft': focusIndex(i - COLS * 3); return true;
         case 'pageRight': focusIndex(i + COLS * 3); return true;
-        case 'accept': if (list[i]) openPage(list[i].id); return true;
+        case 'accept': if (list[i]) { if (list[i].addon) play(list[i].id); else openPage(list[i].id); } return true;
         case 'filters': openLibraryFilters(); return true;
         case 'menu': { const g = list[i]; const c = g && grid.querySelector('.lcell.focus'); if (g && c) openMenu(c, gameMenuItems(g, { page: () => openPage(g.id) })); return true; }
         case 'back': set({ screen: 'home' }); return true;

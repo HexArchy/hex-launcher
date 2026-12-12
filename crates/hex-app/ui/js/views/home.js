@@ -12,6 +12,7 @@ import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 
+
 export function mountHome(root) {
   let entries = [];
   const row = createRow({
@@ -64,7 +65,8 @@ export function mountHome(root) {
     else play(e.id);
   }
 
-  function openPage(id) { set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
+  function openPage(id) { if (String(id).startsWith('addon:')) return;   // an addon's tile has no game page
+    set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
   function openStore(item) { set({ overlay: null, storePageKey: item.key, storePageTitle: item.title, storeFrom: 'home', screen: 'storepage' }); }
 
   // ---- hero <-> rows
@@ -103,7 +105,7 @@ export function mountHome(root) {
     block.el.classList.toggle('off', !g);
     libLine.hidden = !!g || !(e && e.id === SPECIAL_LIB);
     card.el.classList.toggle('off', !g);
-    peek.classList.toggle('off', !g);
+    peek.classList.toggle('off', !g || !!g.addon);
     badge.hidden = !(g && g.status);   // where a game comes from does not matter on Home; its play status does
     if (g && g.status) badge.textContent = t('st.' + g.status);
     if (g) {
@@ -151,7 +153,7 @@ export function mountHome(root) {
       if (state.screen === 'home') showRows(j);
     }
     if (keys.has('homeRows')) paintMode();
-    if (keys.has('libVer') || keys.has('settings') || keys.has('recsVer') || keys.has('homeRows')) refreshRows();
+    if (keys.has('libVer') || keys.has('settings') || keys.has('recsVer') || keys.has('addonSections') || keys.has('homeRows')) refreshRows();
     if (state.homeRows) {
       if (keys.has('libVer')) rebuild();
       return;

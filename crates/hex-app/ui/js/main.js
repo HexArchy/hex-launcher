@@ -31,6 +31,7 @@ import { mountHints } from './parts/hints.js';
 import { setUiScale } from './scale.js';
 import { applyTheme } from './theme.js';
 import { loadNotes, bindSystemEvents, loadDisplay } from './system.js';
+import { bootAddons } from './addons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -102,6 +103,7 @@ async function boot() {
   loadNotes();
   bindSystemEvents();
   loadDisplay();
+  bootAddons();   // add-ons: theme now, sandboxes and their rows once the first screen is up
   loadStore();   // not awaited: the Store tab fills in when the answer arrives
 
   let typed = null;

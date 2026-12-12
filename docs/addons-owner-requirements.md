@@ -1,0 +1,6 @@
+# Addons: owner requirements (2026-12-12)
+
+1. Integrations replaceable by addons. Every store integration (Steam, Epic, EA, GOG, Ubisoft, Battle.net, Xbox, Hydra) sits behind one provider interface: library, launch, install/uninstall, sign-in flow, art, friends, achievements, store data. An addon may register a provider that overrides a built-in one (EA breaks, a community addon "EA fix" replaces it). Manifest `overrides: ["ea"]` with an explicit permission and a warning on enable; the user can switch back; fall back to built-in if the addon fails. Sign-in for addon providers goes through the host's sign-in window with declared hosts; tokens stay with the host, the addon gets only what its permissions allow.
+2. Rich capabilities: home sections, game page actions and declarative panels, library sources, store data sources (prices/deals), metadata/art providers, themes and wallpapers, notifications, launch hooks (before/after start, with timeout), commands for menus, scheduled background tasks (rate-limited), per-addon settings pages, addon localisation (ru/en), a small native UI kit for addons.
+3. Marketplace-ready: registry index, sha256 + ed25519 signatures, updates, API versioning and deprecation policy.
+4. Quiet in the app (Settings > Дополнения); addons are promoted only on GitHub.

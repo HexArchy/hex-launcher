@@ -13,7 +13,7 @@ export const ROW_H = 480, PITCH = 472, VIS = 4;   // design units (2560x1440); V
 const BEHIND = 2, AHEAD = 4;                      // rows kept around the focused one
 const T_BEHIND = 3, T_AHEAD = 4;                  // tiles kept around the visible ones
 
-const rowLabel = (id) => (id.startsWith('col:') ? id.slice(4) : t('hr.' + id));
+const rowLabel = (id) => (id.startsWith('col:') ? id.slice(4) : id.startsWith('addon:') ? (state.addonSections[id] || {}).title || '' : t('hr.' + id));
 
 function hintOf(id, e) {
   const g = e.game;

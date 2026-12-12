@@ -1,0 +1,97 @@
+//! Token buckets (no timers: the caller passes the clock, so tests are exact and an idle addon costs nothing).
+
+#[derive(Debug, Clone)]
+pub struct Bucket {
+    capacity: f64,
+    per_sec: f64,
+    tokens: f64,
+    at_ms: u64,
+}
+
+impl Bucket {
+    /// `capacity` calls at once, refilled at `per_sec` calls per second.
+    pub fn new(capacity: u32, per_sec: f64) -> Bucket {
+        Bucket { capacity: capacity as f64, per_sec, tokens: capacity as f64, at_ms: 0 }
+    }
+
+    pub fn take(&mut self, now_ms: u64) -> bool {
+        let dt = now_ms.saturating_sub(self.at_ms) as f64 / 1000.0;
+        self.at_ms = self.at_ms.max(now_ms);
+        self.tokens = (self.tokens + dt * self.per_sec).min(self.capacity);
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// The buckets of one addon, by kind of call.
+#[derive(Debug, Clone)]
+pub struct Limits {
+    pub any: Bucket,
+    pub write: Bucket,
+    pub notify: Bucket,
+    pub net: Bucket,
+    pub log: Bucket,
+}
+
+impl Limits {
+    pub fn new() -> Limits {
+        Limits { any: Bucket::new(40, 20.0), write: Bucket::new(20, 5.0), notify: Bucket::new(3, 0.1), net: Bucket::new(5, 0.5), log: Bucket::new(20, 5.0) }
+    }
+
+    /// Does this call pass every bucket that applies to it?
+    pub fn allow(&mut self, method: &str, now_ms: u64) -> bool {
+        if !self.any.take(now_ms) {
+            return false;
+        }
+        match method {
+            "storage.set" | "storage.remove" => self.write.take(now_ms),
+            "notify" | "toast" => self.notify.take(now_ms),
+            "net.fetch" => self.net.take(now_ms),
+            "log" => self.log.take(now_ms),
+            _ => true,
+        }
+    }
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn burst_then_refill() {
+        let mut b = Bucket::new(3, 1.0);
+        assert!(b.take(0) && b.take(0) && b.take(0));
+        assert!(!b.take(0));
+        assert!(!b.take(500));
+        assert!(b.take(1000));
+        assert!(!b.take(1000));
+        // never above capacity
+        assert!(b.take(100_000) && b.take(100_000) && b.take(100_000));
+        assert!(!b.take(100_000));
+    }
+
+    #[test]
+    fn notifications_are_scarce() {
+        let mut l = Limits::new();
+        let ok = (0..10).filter(|_| l.allow("notify", 0)).count();
+        assert_eq!(ok, 3);
+        assert!(l.allow("settings.get", 0));
+    }
+
+    #[test]
+    fn a_flood_is_cut_off() {
+        let mut l = Limits::new();
+        let ok = (0..1000).filter(|i| l.allow("settings.get", *i / 100)).count();
+        assert!(ok < 100, "{ok}");
+    }
+}
