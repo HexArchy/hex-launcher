@@ -5,7 +5,7 @@ import { state, set } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
-import { isOskOpen, oskCommand } from './parts/osk.js';
+import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 
@@ -231,7 +231,7 @@ function mountGamepad(dispatch, root, stick) {
       if (ay < -0.55) pressed.add('up'); else if (ay > 0.55) pressed.add('down');
       if (Math.abs(ry || 0) > Math.abs(sy)) sy = ry;
     }
-    for (const k of Object.keys(held)) if (!pressed.has(k)) delete held[k];
+    for (const k of Object.keys(held)) if (!pressed.has(k)) { delete held[k]; if (k === 'accept') oskRelease(); }
     for (const k of pressed) {
       if (held[k] === undefined) { held[k] = t + 380; fire(k); }
       else if (t >= held[k] && REPEAT.includes(k)) { held[k] = t + (k.startsWith('page') ? 160 : 95); fire(k); }

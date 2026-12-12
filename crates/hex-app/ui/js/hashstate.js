@@ -1,6 +1,6 @@
 // Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
-import { state, set, setLibrary, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
+import { state, set, setLibrary, homeGames, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
@@ -17,10 +17,20 @@ export function applyHash() {
   if (!view) return;
   if (view === 'home' || view === 'page') {
     const list = homeGames();
-    const n = b;
+    const n = b !== undefined ? b : a;   // #home/<n> or #home/<tab>/<n> (the tab is ignored)
     const i = n === 'lib' ? -1 : +n || 0;
     const g = i < 0 ? null : list[Math.min(i, list.length - 1)];
     set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB, lastGameId: list[0] ? list[0].id : null });
+    if (!list.length && i > 0) {   // the library is still loading: keep the index and apply it once the games arrive
+      const off = subscribe((keys) => {
+        if (!keys.has('libVer')) return;
+        const l = homeGames();
+        if (!l.length) return;
+        off();
+        const x = l[Math.min(i, l.length - 1)];
+        set({ focusId: x.id, lastGameId: x.id });
+      });
+    }
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
     if (flag('manage') && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // the "Управление игрой" screen (add &keys=... to walk it)
   } else if (view === 'store') {
@@ -57,6 +67,7 @@ export function replayKeys() {
   let t = location.hash.includes('&manage') ? 1500 : 400;   // the "Управление игрой" screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
+    setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);
     t += 220;
   }
 }

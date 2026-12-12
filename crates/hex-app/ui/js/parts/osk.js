@@ -16,6 +16,7 @@ const BOTTOM = ['mode', 'lang', 'space', 'done'];
 
 let el = null, open = false, target = null, onDone = null, onClose = null;
 let layout = 'en', letters = 'en', shift = false, kind = 'text';
+let pressHeld = false;  // opened by an A / Enter press that is still down: it must be let go before the keyboard types
 let openedAt = 0;      // the press that opened the keyboard (A / Enter) must not also type the focused key
 let grid = [], r = 0, c = 0;      // grid[row][col] = { id, label, node }
 
@@ -107,12 +108,17 @@ export function openOsk(input, opts = {}) {
   layout = letters; shift = false; r = 0; c = 0;
   open = true;
   openedAt = performance.now();
+  pressHeld = !!opts.press;
   draw();
   el.hidden = false;
   document.documentElement.classList.add('osk-open');
   requestAnimationFrame(() => el.classList.add('shown'));
   if (document.activeElement !== input) input.focus();
 }
+
+/** The A button / Enter key was let go: the press that opened the keyboard is over. */
+export const oskRelease = () => { pressHeld = false; };
+window.addEventListener('keyup', (e) => { if (e.key === 'Enter') pressHeld = false; }, true);
 
 export function closeOsk() { close(false); }
 
@@ -139,7 +145,7 @@ export function oskCommand(cmd) {
       r = nr;
       break;
     }
-    case 'accept': if (performance.now() - openedAt < 150) return true; press(grid[r][c]); if (open) paint(); return true;
+    case 'accept': if (pressHeld || performance.now() - openedAt < 150) return true; press(grid[r][c]); if (open) paint(); return true;
     case 'menu': backspace(); return true;                           // X
     case 'search': space(); return true;                             // Y
     case 'filters': case 'pageLeft': case 'pageRight': {             // Select/View, LT/RT: letters <-> symbols

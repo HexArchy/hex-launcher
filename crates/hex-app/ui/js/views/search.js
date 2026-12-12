@@ -129,7 +129,7 @@ export function mountSearch(root) {
     paint(true);
   }
   function focusInput() { fi = -1; paint(false); input.focus(); }
-  const showKeys = () => openOsk(input, { ondone: () => { if (flat().length) focusResult(0); } });
+  const showKeys = (press) => openOsk(input, { press: press === true, ondone: () => { if (flat().length) focusResult(0); } });
   function openGame(id) { set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
   function openItem(x) { if (x.kind === 'act') openCatalog(); else if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title); }
 
@@ -181,7 +181,7 @@ export function mountSearch(root) {
     open(text = '') { set({ overlay: 'search' }); if (text) { input.value = text; run(); } },
     command(cmd) {
       if (document.activeElement === input && cmd !== 'back') {
-        if (cmd === 'accept' && state.input === 'pad') { showKeys(); return true; }
+        if (cmd === 'accept' && state.input === 'pad') { showKeys(true); return true; }
         if (cmd === 'accept' || cmd === 'down') { focusResult(0); return true; }
         return false;
       }
