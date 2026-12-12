@@ -18,6 +18,33 @@ hex-accounts = { path = "crates/hex-accounts" }
 hex-shop = { path = "crates/hex-shop" }
 hex-addons = { path = "crates/hex-addons" }
 hex-mcp = { path = "crates/hex-mcp" }
+hex-platform = { path = "crates/hex-platform" }
+
+[workspace.lints.rust]
+unsafe_code = "warn"                  # Windows FFI modules opt out locally with #![allow(unsafe_code)] and SAFETY comments
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# selected pedantic / restriction lints that fit this codebase (CI runs clippy with -D warnings)
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+mem_forget = "deny"
+undocumented_unsafe_blocks = "warn"
+string_to_string = "warn"
+rc_mutex = "warn"
+await_holding_lock = "warn"
+large_futures = "warn"
+cloned_instead_of_copied = "warn"
+explicit_into_iter_loop = "warn"
+flat_map_option = "warn"
+implicit_clone = "warn"
+inefficient_to_string = "warn"
+manual_let_else = "warn"
+semicolon_if_nothing_returned = "warn"
+unnested_or_patterns = "warn"
+uninlined_format_args = "warn"
 
 [profile.release]
 lto = "thin"

@@ -154,6 +154,11 @@ pub trait Autostart: Send + Sync {
     }
     fn is_enabled(&self) -> Result<bool>;
     fn set_enabled(&self, on: bool, exe: &Path) -> Result<()>;
+    /// The program the entry starts now (`None` when there is no entry or it cannot be read). The app uses it to repair an entry whose
+    /// program was moved away.
+    fn stored_exe(&self) -> Result<Option<PathBuf>> {
+        Ok(None)
+    }
 }
 
 pub trait Elevation: Send + Sync {

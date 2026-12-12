@@ -17,6 +17,7 @@ mod launchopts;
 mod stats;
 mod mcp;
 mod notify;
+mod platform;
 mod profiles;
 mod sysmod;
 mod updater;
@@ -334,9 +335,12 @@ fn main() {
                 let _ = win.show();
             } else if offscreen {
                 // shown without taking focus from the foreground app
+                #[cfg(windows)]
                 if let Ok(hwnd) = win.hwnd() {
                     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd.0 as _, windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE) };
                 }
+                #[cfg(not(windows))]
+                let _ = win.show();
             } else {
                 let _ = win.show();
             }
@@ -354,6 +358,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            platform::platform_capabilities,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,

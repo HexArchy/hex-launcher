@@ -69,6 +69,13 @@ impl Platform {
         Platform { p: parts }
     }
 
+    /// The one process-wide platform (built on first use). hex-store, hex-accounts, hex-sources and the app all talk to this value;
+    /// tests that need fakes build their own with [`Platform::from_parts`].
+    pub fn shared() -> &'static Platform {
+        static SHARED: std::sync::OnceLock<Platform> = std::sync::OnceLock::new();
+        SHARED.get_or_init(Platform::native)
+    }
+
     pub fn from_parts(p: Parts) -> Platform {
         Platform { p }
     }
@@ -81,6 +88,10 @@ impl Platform {
     }
     pub fn sealer(&self) -> &dyn Sealer {
         &*self.p.sealer
+    }
+    /// An owned handle for structs that outlive a borrow (the accounts vault).
+    pub fn sealer_arc(&self) -> Arc<dyn Sealer> {
+        self.p.sealer.clone()
     }
     pub fn paths(&self) -> &dyn Paths {
         &*self.p.paths
@@ -131,6 +142,11 @@ impl Platform {
     }
     pub fn with_elevation(mut self, e: Arc<dyn Elevation>) -> Self {
         self.p.elevation = e;
+        self
+    }
+    /// hex-app hands in the store locators it can build from hex-sources (hex-platform cannot depend on it).
+    pub fn with_stores(mut self, s: Vec<Arc<dyn StoreLocator>>) -> Self {
+        self.p.stores = s;
         self
     }
     pub fn with_streaming(mut self, s: Arc<dyn StreamingHost>) -> Self {

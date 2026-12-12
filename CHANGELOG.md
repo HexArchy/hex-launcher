@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to Hex Launcher. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
+The release workflow takes the GitHub release notes from the section of the tagged version, so every release needs a `## [x.y.z]` heading here.
+
+## [0.3.0] - unreleased
+
+The big one: the launcher grows from a library screen into a small console-style home, and becomes extensible.
+
+### Added
+- **Friends** from Steam: who is online, what they play, jump to their profile.
+- **Trophies**: PS5-style achievements with rarity tiers and icons; private profiles work after sign-in.
+- **Account switcher**: several store accounts, switch from the profile menu.
+- **Vibepollo big screen**: opens streaming sessions in big-screen mode.
+- **Hydra and custom games**: add games from Hydra sources and any executable, shortcut or folder you pick or drop in.
+- **Monthly stats**: play time per day, month picker, top games.
+- **Haptics and DualSense**: controller vibration and adaptive feedback in the interface.
+- **Motion**: calmer, smoother transitions (transform and opacity only), respecting "reduce motion".
+- **Trailer player** on game pages.
+- **Home rows**: Continue, Favourites, Recently added, Owned but not installed, plus rows from addons.
+- **Addons framework**: sandboxed addons (rows, menu items, themes, settings, game lists) and **integration overrides**: an addon can replace a store integration, so forking is not needed. Documented in `docs/addons.md`; examples in `examples/addons`.
+- **MCP for users**: an optional MCP server (off by default) lets your AI assistant look at the library and stats; starting a game always needs your yes in the launcher. **MCP for developers**: `hex-mcp-dev` lets coding agents build, drive and screenshot an off-screen selftest build.
+- **End-to-end UI test framework** (`hex-e2e`): drives the real app over the DevTools protocol, with screenshots, layout, focus, i18n and console checks.
+- **Repository and CI**: one CI workflow (fmt, clippy, tests on Windows/Linux/macOS, cargo-deny, cargo-audit, ESLint, UI tests), tag-driven releases with signed update artifacts, checksums and build provenance.
+
+### Changed
+- **OS adapter architecture** (`hex-platform`): Windows-specific code moves behind capability traits, the groundwork for Linux and macOS builds.
+- **Security hardening** after an internal audit: absolute System32 paths, exact WebView2 bootstrapper check, restricted image protocol, launch scheme allowlist, custom games only from picked or dropped paths, image decoder limits, tighter CSP and navigation guard, test switches only in debug and selftest builds, safer elevated helper. Details in `docs/audits/`.
+
+### Notes
+- The Windows installer is not Authenticode-signed; SmartScreen shows "Unknown publisher" (see the README FAQ). Updates are verified with the project's updater key.
+- 0.3.0 is built and published locally with `tools/release.ps1`; releases from 0.3.1 on are built by CI.
+
+## [0.2.1]
+
+Earlier versions (library of seven launchers, store tab, wishlist, accounts, auto-update) are described in the release pages on GitHub.

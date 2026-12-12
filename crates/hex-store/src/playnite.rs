@@ -509,6 +509,7 @@ mod locate_tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(windows)] // the Playnite export is a Windows feature: its paths are Windows paths
     #[test]
     fn script_is_only_looked_up_beside_the_exe_or_in_the_dev_repo() {
         let c = script_candidates(Path::new(r"C:\Apps\Hex\hex-launcher.exe"));

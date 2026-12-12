@@ -6,7 +6,6 @@
 //! Contract: docs/ARCHITECTURE.md ("Accounts").
 
 pub mod accounts;
-mod dpapi;
 pub mod ea;
 pub mod epic;
 pub mod error;
@@ -15,6 +14,7 @@ pub mod gog;
 pub mod hosts;
 pub mod http;
 pub mod nav;
+pub mod registry_vdf;
 pub mod steam;
 pub mod steamswitch;
 pub mod trophies;

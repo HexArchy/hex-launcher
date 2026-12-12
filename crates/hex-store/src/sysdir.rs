@@ -1,7 +1,5 @@
-//! Windows' own programs by absolute path (audit L2).
-//!
-//! `Command::new("powershell.exe")` searches the application folder (which the user can write to) before System32, so a planted
-//! `powershell.exe` next to the launcher would run instead. Everything the launcher starts from Windows goes through [`sys32`].
+//! Windows' own programs by absolute path (audit L2). The implementation lives in `hex_platform::windows::sysdir`; off Windows
+//! these return the same-shaped fallbacks so call sites stay compilable (they are only reached behind `cfg(windows)` features).
 
 use std::path::PathBuf;
 
@@ -23,13 +21,7 @@ pub fn explorer() -> PathBuf {
 
 #[cfg(windows)]
 fn system_dir() -> PathBuf {
-    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-    let mut buf = [0u16; 260];
-    let n = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
-    if n == 0 || n >= buf.len() {
-        return PathBuf::from("C:\\Windows\\System32");
-    }
-    PathBuf::from(String::from_utf16_lossy(&buf[..n]))
+    hex_platform::windows::sysdir::system_dir()
 }
 
 #[cfg(not(windows))]

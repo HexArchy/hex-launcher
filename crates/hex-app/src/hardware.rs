@@ -108,14 +108,7 @@ fn read_pc() -> PcSpec {
     use winreg::RegKey;
     let lm = RegKey::predef(HKEY_LOCAL_MACHINE);
     let mut pc = PcSpec::default();
-    // physical memory (a "16 GB" PC reports ~15.9: round to the nearest GB)
-    unsafe {
-        let mut m: windows_sys::Win32::System::SystemInformation::MEMORYSTATUSEX = std::mem::zeroed();
-        m.dwLength = std::mem::size_of_val(&m) as u32;
-        if windows_sys::Win32::System::SystemInformation::GlobalMemoryStatusEx(&mut m) != 0 {
-            pc.ram_gb = Some(((m.ullTotalPhys as f64) / GIB as f64).round() as u32).filter(|g| *g > 0);
-        }
-    }
+    pc.ram_gb = ram_gb();
     pc.cpu = lm
         .open_subkey(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
         .ok()
@@ -144,25 +137,25 @@ fn read_pc() -> PcSpec {
     pc
 }
 
+/// Linux / macOS: RAM from the platform; the CPU name from `/proc/cpuinfo` (Linux). No GPU / VRAM yet: the check then says "unknown".
 #[cfg(not(windows))]
 fn read_pc() -> PcSpec {
-    PcSpec::default()
+    let cpu = std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|t| {
+        t.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).map(|(_, v)| v.split_whitespace().collect::<Vec<_>>().join(" ")))
+    });
+    PcSpec { ram_gb: ram_gb(), cpu: cpu.filter(|s| !s.is_empty()), ..PcSpec::default() }
+}
+
+/// Physical memory (a "16 GB" PC reports ~15.9: round to the nearest GB).
+fn ram_gb() -> Option<u32> {
+    let bytes = crate::platform::get().system().total_ram_bytes().ok()?;
+    Some(((bytes as f64) / GIB as f64).round() as u32).filter(|g| *g > 0)
 }
 
 /// Free space (whole GB, rounded down) on the drive of `path`, `None` when it cannot be read.
-#[cfg(windows)]
 fn free_gb_at(path: &std::path::Path) -> Option<u32> {
-    use std::os::windows::ffi::OsStrExt;
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-    let mut free: u64 = 0;
-    // SAFETY: `wide` is NUL-terminated and outlives the call; the other two out pointers may be null.
-    let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
-    (ok != 0).then(|| (free / GIB) as u32).filter(|g| *g > 0)
-}
-
-#[cfg(not(windows))]
-fn free_gb_at(_: &std::path::Path) -> Option<u32> {
-    None
+    let free = crate::platform::get().system().free_bytes(path).ok()?;
+    Some((free / GIB) as u32).filter(|g| *g > 0)
 }
 
 /// Free space where games go: the Steam folder's drive, else the system drive.
@@ -171,7 +164,13 @@ fn install_drive_free_gb(app: &AppHandle) -> Option<u32> {
     let steam = hex_store::steamart::steam_root_from(&app.state::<crate::state::AppState>().sources);
     steam
         .and_then(|p| free_gb_at(&p))
-        .or_else(|| std::env::var_os("SystemDrive").and_then(|d| free_gb_at(&std::path::PathBuf::from(format!("{}\\", d.to_string_lossy())))))
+        .or_else(|| {
+            if cfg!(windows) {
+                std::env::var_os("SystemDrive").and_then(|d| free_gb_at(&std::path::PathBuf::from(format!("{}\\", d.to_string_lossy()))))
+            } else {
+                crate::platform::get().paths().home_dir().and_then(|h| free_gb_at(&h))
+            }
+        })
 }
 
 pub fn pc_spec() -> PcSpec {

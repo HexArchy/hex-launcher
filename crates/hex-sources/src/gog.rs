@@ -40,8 +40,8 @@ impl GogSource {
             .find_map(|k| reg::string(Hive::Lm, k, "client"))
             .map(|d| win_path(&d).join("GalaxyClient.exe"));
         let from_handler = reg::protocol_command("goggalaxy").and_then(|c| exe_from_command(&c));
-        let default = crate::util::program_files_x86().join("GOG Galaxy").join("GalaxyClient.exe");
-        from_reg.into_iter().chain(from_handler).chain([default]).find(|p| p.is_file())
+        let default = crate::util::program_files_x86().map(|p| p.join("GOG Galaxy").join("GalaxyClient.exe"));
+        from_reg.into_iter().chain(from_handler).chain(default).find(|p| p.is_file())
     }
 }
 
@@ -87,7 +87,8 @@ impl LibrarySource for GogSource {
     }
     fn detect(&self) -> LauncherInfo {
         let exe = Self::galaxy_exe();
-        LauncherInfo { installed: exe.is_some(), exe }
+        let heroic = crate::heroic::installed();
+        LauncherInfo { installed: exe.is_some() || heroic.is_some(), exe: exe.or(heroic.filter(|p| p.is_file())) }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut out = Vec::new();
@@ -102,9 +103,14 @@ impl LibrarySource for GogSource {
             }
         }
         out.sort_by_key(|g| g.title.to_lowercase());
+        // Linux / macOS: Heroic's GOG games (nothing on Windows)
+        crate::heroic::merge_into(Source::Gog, &mut out);
         Ok(out)
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        if let Some(c) = crate::heroic::launch_cmd(Source::Gog, game.native_id()) {
+            return Ok(c);
+        }
         Self::read(game.native_id())
             .and_then(|e| launch_from_entry(&e))
             .ok_or_else(|| SourceError::Unsupported(format!("no launch info for {}", game.id)))
@@ -114,7 +120,7 @@ impl LibrarySource for GogSource {
         self.open_launcher_cmd()
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
-        let exe = Self::galaxy_exe().ok_or(SourceError::NotInstalled)?;
+        let exe = Self::galaxy_exe().or_else(|| crate::heroic::installed().filter(|p| p.is_file())).ok_or(SourceError::NotInstalled)?;
         Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![]))
     }
 }

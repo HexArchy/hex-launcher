@@ -615,19 +615,7 @@ pub fn open_external(url: String) -> Result<(), String> {
     if !hex_store::steamart::url_allowed(&url) || url.chars().any(|c| c.is_control() || c == ' ') {
         return Err("link not allowed".into());
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        std::process::Command::new(hex_store::sysdir::sys32("rundll32.exe"))
-            .arg("url.dll,FileProtocolHandler")
-            .arg(&url)
-            .creation_flags(0x0800_0000)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
-    #[cfg(not(windows))]
-    Err("unsupported".into())
+    crate::platform::get().launcher().open_uri(&url).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

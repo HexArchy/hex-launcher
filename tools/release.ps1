@@ -2,6 +2,8 @@
  Hex Launcher: build, sign the update and publish a GitHub release that the in-app updater picks up.
  Needs: gh (signed in), the update key (default %USERPROFILE%\.tauri\hex-launcher.key, or $env:HEX_UPDATE_KEY; never commit it).
  Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1 [-Notes "what changed"] [-Draft]
+ LOCAL RELEASE: only for 0.3.0, signed with the OLD key (the one in the owner's profile). From 0.3.1 on, pushing a v* tag runs?
+ .github/workflows/release.yml (environment "release", signing secrets, latest.json for all platforms, SHA256SUMS, provenance); do not run this script then.
  The version comes from crates\hex-app\tauri.conf.json (and Cargo.toml [workspace.package]); bump both first.
 #>
 param([string]$Notes = '', [switch]$Draft)

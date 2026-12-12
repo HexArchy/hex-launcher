@@ -458,12 +458,12 @@ pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
 }
 
 fn reveal(path: &Path) {
-    let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(format!("/select,{}", path.display())).spawn();
+    let _ = crate::platform::get().launcher().reveal(path);
 }
 
 fn open_dir(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
-    let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(dir).spawn();
+    let _ = crate::platform::get().launcher().open_path(dir);
 }
 
 fn log_tail(n: usize) -> String {
@@ -474,16 +474,7 @@ fn log_tail(n: usize) -> String {
 }
 
 fn os_line() -> String {
-    #[cfg(windows)]
-    {
-        use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
-        if let Ok(k) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") {
-            let n: String = k.get_value("ProductName").unwrap_or_default();
-            let b: String = k.get_value("CurrentBuild").unwrap_or_default();
-            return format!("{n} build {b}");
-        }
-    }
-    "unknown".into()
+    crate::platform::get().system().os_line()
 }
 
 /// A text file the user can attach to a bug report: versions, counts, settings, the end of the log. No game list, no names,
@@ -533,8 +524,8 @@ pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
         let info = display::global(&base_root()).lock().map(|mut c| c.info(BTreeMap::new())).unwrap_or_default();
         out.push_str(&format!("\ndisplay: hdr supported {}, hdr on {}, current {:?}\n", info.hdr_supported, info.hdr_on, info.current));
         out.push_str(&format!("\nlog (last 300 lines):\n{}\n", log_tail(300)));
-        let home = std::env::var("USERPROFILE").unwrap_or_default();
-        let user = std::env::var("USERNAME").unwrap_or_default();
+        let home = crate::platform::get().paths().home_dir().map(|h| h.display().to_string()).unwrap_or_default();
+        let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default();
         let out = redact(&out, &home, &user);
         let dir = backups_dir();
         std::fs::create_dir_all(&dir).map_err(err)?;

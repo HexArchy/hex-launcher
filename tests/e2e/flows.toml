@@ -108,6 +108,20 @@ back = "home"
 
 
 [[screen]]
+name = "settings-addons"
+route = "settings/addons"
+variants = ["&kbd"]
+wait_for = "#settings"
+back = "home"
+
+[[screen]]
+name = "settings-mcp"
+route = "settings/mcp"
+variants = ["&kbd"]
+wait_for = "#settings"
+back = "home"
+
+[[screen]]
 name = "stats"
 route = "stats"
 variants = ["&kbd"]
@@ -217,7 +231,7 @@ steps = [
 # Trophy pictures: every card shows its icon (an <img> that failed to load removes itself, so a visible one is a loaded one).
 [[flow]]
 name = "trophy-icons-present"
-route = "trophies"
+route = "trophies&tmock"
 variants = ["&kbd"]
 steps = [
   { wait = "#trophies" },

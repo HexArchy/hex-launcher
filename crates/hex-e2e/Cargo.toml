@@ -17,3 +17,6 @@ toml = "1"
 tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 png = "0.18"
 base64 = "0.22"
+
+[lints]
+workspace = true
