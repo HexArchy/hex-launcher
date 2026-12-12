@@ -161,7 +161,7 @@ pub fn read_zip(bytes: &[u8]) -> Result<Package, PackageError> {
         if f.is_dir() {
             continue;
         }
-        let name = f.name().to_string();
+        let name = f.name().map_err(|e| PackageError::Format(e.to_string()))?.into_owned();
         if let Some(mode) = f.unix_mode() {
             if mode & 0o170000 == 0o120000 {
                 return Err(PackageError::Path(format!("{name} is a link")));
