@@ -113,4 +113,5 @@
 .wz-priv { margin-top: calc(18 * var(--u)); max-width: calc(1400 * var(--u)); display: flex; align-items: flex-start; gap: calc(16 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, .8); }
 .wz-priv .ico { flex: none; width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin-top: calc(3 * var(--u)); color: #fff; }
 .wz-text.wide { max-width: calc(1560 * var(--u)); }
-.wz-acc .tx .wz-btn.link { align-self: flex-start; height: auto; min-width: 0; margin-top: calc(2 * var(--u)); padding: calc(2 * var(--u)) 0; background: transparent; font-size: calc(28 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .85); text-decoration: underline; text-underline-offset: calc(5 * var(--u)); border-radius: calc(10 * var(--u)); }
+.wz-acc .tx .wz-btn.link { align-self: flex-start; height: auto; min-width: 0; margin-top: calc(2 * var(--u)); padding: calc(10 * var(--u)) calc(8 * var(--u)); background: transparent; font-size: calc(28 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .85); text-decoration: underline; text-underline-offset: calc(5 * var(--u)); border-radius: calc(10 * var(--u)); }
+.wz-acc .tx .wz-btn.link::after { inset: calc(-4 * var(--u)); border-radius: calc(16 * var(--u)); }

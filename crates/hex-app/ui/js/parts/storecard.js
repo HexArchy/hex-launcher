@@ -3,6 +3,7 @@ import { h, ico } from '../dom.js';
 import { imgUrl } from '../ipc.js';
 import { t } from '../i18n.js';
 import { priceLine, dateYearText } from './priceline.js';
+import { trimTile } from '../views/grid.js';
 
 const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title));
 
@@ -80,6 +81,8 @@ export function createStoreCard(item, { price, badge, soon } = {}) {
   if (!soon && !shownPrice && !item.free && item.comingSoon) soon = item.releaseAt ? t('cat.soonDate', { date: dateYearText(item.releaseAt) }) : t('sp.soon');
   const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, t('store.owned'))
     : soon ? h('span', { class: 'sowned' }, soon) : priceLine(shownPrice, { free: item.free, soon: !!item.comingSoon }));
-  return h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', dataset: { key: item.key }, 'aria-label': item.title },
+  const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', dataset: { key: item.key }, 'aria-label': item.title },
     storeArt(itemArt(item), item.title, { owned }), h('span', { class: 'sname' }, item.title), meta, badge ? h('span', { class: 'sbadge' }, badge) : null);
+  trimTile(card);
+  return card;
 }

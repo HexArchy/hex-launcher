@@ -36,16 +36,36 @@ export function setFocusCell(grid, id, scroll) {
   return target;
 }
 
-/** A clamped title that would be cut right after the edition dash ("Name —…") shows "Name…" instead. */
-export function trimEditionCut(root) {
-  requestAnimationFrame(() => {
-    for (const el of root.querySelectorAll('.lname')) {
-      const full = el.textContent;
-      if (el.scrollHeight <= el.clientHeight + 1) continue;
-      const m = /^(.+?)\s+[—–-]\s+/.exec(full);
-      if (!m) continue;
-      el.textContent = m[1] + '…';
-      el.title = full;
-    }
-  });
+/** A clamped title that would be cut right after the edition dash ("Name —…") shows "Name…" instead. Covers library (.lname) and store (.sname) titles. */
+function trimEl(el) {
+  if (!el.isConnected || !el.clientHeight) return;   // not attached / not laid out yet
+  const full = el.dataset.full || el.textContent;
+  if (el.scrollHeight <= el.clientHeight + 1) return;
+  const m = /^(.+?)\s+[—–-]\s+/.exec(full);
+  if (!m) return;
+  el.dataset.full = full;
+  el.textContent = m[1] + '…';
+  el.title = full;
 }
+
+export function trimEditionCut(root) {
+  // two frames: the nodes are attached and laid out by then
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const el of root.querySelectorAll('.lname, .sname')) trimEl(el);
+  }));
+}
+
+/** Trim one freshly built tile (store card) once it is in the page. */
+export function trimTile(tile) {
+  requestAnimationFrame(() => requestAnimationFrame(() => { const el = tile.querySelector('.sname'); if (el) trimEl(el); }));
+}
+
+// Window / UI scale change: restore full titles and measure again.
+let rt = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(rt);
+  rt = setTimeout(() => {
+    for (const el of document.querySelectorAll('[data-full]')) { el.textContent = el.dataset.full; delete el.dataset.full; el.removeAttribute('title'); }
+    trimEditionCut(document);
+  }, 150);
+});
