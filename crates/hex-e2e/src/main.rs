@@ -249,19 +249,31 @@ impl Runner<'_> {
     /// Reachability of the top layer: graph search with the arrows (keyboard or the fake gamepad), then the mouse wheel over every
     /// scroll container, the right stick, and (overlays) Back. See `reach*` in js/checks.js. `closes`: Back is allowed to close the layer
     /// (the last probe: it leaves the layer).
-    fn reach_probe(&mut self, screen: &str, pad: bool, skip: &[String], closes: bool) -> Res<(Vec<Finding>, usize)> {
+    fn reach_probe(&mut self, screen: &str, pad: bool, skip: &[String], closes: bool, renav: Option<(&str, &str, &str, Option<&str>, u64)>) -> Res<(Vec<Finding>, usize)> {
         let via = if pad { "pad" } else { "kbd" };
         let mut out = vec![];
-        self.cdp.eval(&format!("window.__e2e.reachStart({{ via: {} }})", js_str(via)))?;
-        let t0 = Instant::now();
-        while self.cdp.eval("window.__e2e.reachStep(15000)")?.as_bool() != Some(true) {
-            if t0.elapsed() > Duration::from_secs(240) {
-                out.push(Finding::new("reach", "error", "the exploration did not finish in 4 minutes"));
-                break;
-            }
-        }
+        let mut avoid: Vec<String> = vec![];
         let allow = self.allow_for(screen);
-        let v = self.cdp.eval(&format!("window.__e2e.reachFinish({allow})"))?;
+        let t0 = Instant::now();
+        let v = loop {
+            self.cdp.eval(&format!("window.__e2e.reachStart({{ via: {}, avoid: {} }})", js_str(via), json!(avoid)))?;
+            while self.cdp.eval("window.__e2e.reachStep(15000)")?.as_bool() != Some(true) {
+                if t0.elapsed() > Duration::from_secs(240) {
+                    out.push(Finding::new("reach", "error", "the exploration did not finish in 4 minutes"));
+                    break;
+                }
+            }
+            let v = self.cdp.eval(&format!("window.__e2e.reachFinish({allow})"))?;
+            // a key that leaves the screen for good (Up on a game page is Back): load the screen again and explore without that key
+            let exits: Vec<String> = v["exits"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+            match renav {
+                Some((route, variant, lang, wait_for, settle)) if !exits.is_empty() && avoid.len() < 6 && t0.elapsed() < Duration::from_secs(200) => {
+                    avoid.extend(exits);
+                    self.navigate(route, variant, lang, wait_for, settle)?;
+                }
+                _ => break v,
+            }
+        };
         let findings: Vec<Finding> = serde_json::from_value(v["findings"].clone()).unwrap_or_default();
         out.extend(findings);
         let suppressed = v["suppressed"].as_u64().unwrap_or(0) as usize;
@@ -288,6 +300,7 @@ impl Runner<'_> {
                     out.push(Finding { check: "wheel".into(), severity: "error".into(), msg: format!("the mouse wheel does not scroll {} (overflow-y: {})", t["desc"].as_str().unwrap_or(""), t["oy"].as_str().unwrap_or("")), sel: String::new() });
                 }
             }
+            self.cdp.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": 0, "y": 0 }))?;   // park the mouse: a pointer left over a list steals the focus from the next screen's keys
         }
         if closes && !skip.iter().any(|k| k == "reachback") {
             let b = self.cdp.eval(&format!("window.__e2e.reachBack({})", js_str(via)))?;
@@ -398,9 +411,12 @@ impl Runner<'_> {
         }
 
         if s.reach && !s.skip.iter().any(|k| k == "reach") && (j.variant.contains("&kbd") || pad) {
-            let (f, sup) = self.reach_probe(&s.name, pad, &s.skip, s.back.is_none())?;
+            let (f, sup) = self.reach_probe(&s.name, pad, &s.skip, s.back.is_none(), Some((&s.route, &j.variant, &j.lang, s.wait_for.as_deref(), settle)))?;
             c.findings.extend(f);
             c.suppressed += sup;
+            if s.back.is_some() {   // the exploration left the screen somewhere else: the Back check starts from the entry state
+                let _ = self.navigate(&s.route, &j.variant, &j.lang, s.wait_for.as_deref(), settle)?;
+            }
         }
 
         if let (Some(back), false) = (&s.back, s.skip.iter().any(|k| k == "back")) {
@@ -521,7 +537,7 @@ impl Runner<'_> {
             }
         }
         if st.reach == Some(true) {
-            let (f, sup) = self.reach_probe(flow, pad, skip, false)?;
+            let (f, sup) = self.reach_probe(flow, pad, skip, false, None)?;
             c.findings.extend(f);
             c.suppressed += sup;
         }

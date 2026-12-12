@@ -28,13 +28,21 @@ export function scrollersIn(layer) {
   return out;
 }
 
+// the scan of a layer for scroll areas walks every element: the arrow path (a held key fires 30 times a second) reuses it for a moment
+let scanLayer = null, scanAt = 0, scanned = [];
+function cachedScrollers(layer) {
+  const now = performance.now();
+  if (layer !== scanLayer || now - scanAt > 700 || scanned.some((e) => !e.isConnected)) { scanLayer = layer; scanAt = now; scanned = scrollersIn(layer); }
+  return scanned;
+}
+
 /** What the user sees of the focus and the scroll positions: equal before / after an arrow = the arrow did nothing. */
 export function snapshot(layer) {
   if (!layer) return '';
   const ae = document.activeElement;
   const marks = [...layer.querySelectorAll(MARK)].filter((e) => !e.closest('[inert],[hidden]'));
   const rect = (e) => { const r = e.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top); };
-  const sc = scrollersIn(layer).map((e) => Math.round(e.scrollTop) + ':' + Math.round(e.scrollLeft)).join(';');
+  const sc = cachedScrollers(layer).map((e) => Math.round(e.scrollTop) + ':' + Math.round(e.scrollLeft)).join(';');
   return (ae && layer.contains(ae) ? marks.concat(ae) : marks).map((e) => (e.textContent || '').length + '@' + rect(e)).join('|') + '#' + sc + '#' + (ae && ae.tagName) + (ae && ae.className);
 }
 
@@ -89,6 +97,7 @@ export function reveal(el, margin = 24 * unitPx()) {
   if (!el || !el.isConnected) return;
   const insets = chromeInsets();
   for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+    if (p === document.body || p.id === "app") continue;   // the window itself never scrolls: its overflow is clipped content, not a scroll area
     const cs = getComputedStyle(p);
     const sy = cs.overflowY !== 'visible' && p.scrollHeight > p.clientHeight + 1;
     const sx = cs.overflowX !== 'visible' && p.scrollWidth > p.clientWidth + 1;
@@ -110,10 +119,19 @@ export function reveal(el, margin = 24 * unitPx()) {
     const acts = controls(p).filter((a) => a !== el);
     const after = acts.some((a) => !el.contains(a) && !a.contains(el) && (el.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
     const before = acts.some((a) => !el.contains(a) && !a.contains(el) && (el.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_PRECEDING));
-    if (sy && !after) p.scrollTop = p.scrollHeight;
-    else if (sy && !before) p.scrollTop = 0;
-    if (sx && !after) p.scrollLeft = p.scrollWidth;
-    else if (sx && !before) p.scrollLeft = 0;
+    // the end of the container comes into view only as far as the focused element stays fully visible
+    if (sy) {
+      const now = el.getBoundingClientRect();
+      const top = Math.max(c.top + pad('top'), insets.top) + margin, bottom = Math.min(c.bottom - pad('bottom'), innerHeight - insets.bottom) - margin;
+      if (!after) p.scrollTop += Math.max(0, Math.min(p.scrollHeight - p.clientHeight - p.scrollTop, now.top - top));
+      else if (!before) p.scrollTop -= Math.max(0, Math.min(p.scrollTop, bottom - now.bottom));
+    }
+    if (sx) {
+      const now = el.getBoundingClientRect();
+      const left = c.left + pad('left') + margin, right = c.right - pad('right') - margin;
+      if (!after) p.scrollLeft += Math.max(0, Math.min(p.scrollWidth - p.clientWidth - p.scrollLeft, now.left - left));
+      else if (!before) p.scrollLeft -= Math.max(0, Math.min(p.scrollLeft, right - now.right));
+    }
   }
 }
 

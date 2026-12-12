@@ -99,7 +99,7 @@
 
   // ---- focus
   // The app marks "focused" in several ways (DOM focus, .focus on tiles, .is-focus on buttons, .on on list rows): flows.toml may extend this.
-  const cfg = { focus: '.focus, .is-focus, button.on, .menu-item.on, .st-row.on, .tr-row.on' };
+  const cfg = { focus: '.focus, .is-focus, button.on, .menu-item.on, .st-row.on, .tr-row.on, .fs-btn.sel' };
   const LAYERS = ['#menu', '.osk', '.ask', '#fsheet', '.overlay'];
   /** The topmost thing the user can interact with: an open menu, keyboard, dialog, sheet or overlay; else the whole page. */
   const layer = () => { for (const s of LAYERS) { const el = [...document.querySelectorAll(s)].find((e) => !e.hidden && e.isConnected && shown(e) && e.children.length); if (el) return el; } return document.body; };
@@ -112,7 +112,7 @@
     for (const el of top.querySelectorAll(cfg.focus)) {
       if (!shown(el) || el.closest('[inert]')) continue;
       // while a top zone holds the focus the content ring is switched off on purpose (css/home.css)
-      if (inZone && el.classList.contains('focus') && el !== ae) continue;
+      if (inZone && (el.classList.contains('focus') || el.classList.contains('is-focus')) && el !== ae) continue;
       cands.add(el);
     }
     // an element and its descendant are one focus (a focused tile and the button inside it)
@@ -383,7 +383,7 @@
         const x = r.left + r.width * fx, y = r.top + r.height * fy;
         if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
         const top = document.elementsFromPoint(x, y)[0];
-        if (top && top !== el && !el.contains(top) && !top.contains(el) && !top.closest('.toast, #toast')) { out.push('covered by ' + describe(top, false)); break; }
+        if (top && top !== el && !el.contains(top) && !top.contains(el) && !top.closest('.toast, #toast')) { { const tr = top.getBoundingClientRect(); out.push('covered by ' + describe(top, false) + ' (element y ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ', cover y ' + Math.round(tr.top) + '..' + Math.round(tr.bottom) + ')'); } break; }
       }
     }
     return out;
@@ -415,7 +415,7 @@
     const el = items[0] || null;
     return { el, id: el ? nodeId(el) : '(nothing focused)', multi: items.length > 1 ? items.map((e) => describe(e)).join(' | ') : '' };
   }
-  function recordNode(o, via) {
+  function recordNode(o, via, noView) {
     let n = R.nodes.get(o.id);
     if (!n) {
       n = { id: o.id, el: o.el, desc: o.el ? describe(o.el) : o.id, edges: {}, bad: new Set() };
@@ -423,7 +423,7 @@
     }
     if (o.el) {
       n.el = o.el;
-      for (const p of viewProblems(o.el)) { const k = p.replace(/[0-9.]+px/g, 'Npx'); if (!n.bad.has(k)) { n.bad.add(k); R.issues.push({ kind: 'view', node: n, msg: p, via }); } }
+      if (!noView) for (const p of viewProblems(o.el)) { const k = p.replace(/[0-9.]+px/g, 'Npx'); if (!n.bad.has(k)) { n.bad.add(k); R.issues.push({ kind: 'view', node: n, msg: p, via }); } }
       for (const s of R.sc) { s.min = Math.min(s.min, s.el.scrollTop); s.max = Math.max(s.max, s.el.scrollTop); s.minX = Math.min(s.minX, s.el.scrollLeft); s.maxX = Math.max(s.maxX, s.el.scrollLeft); }
       for (let p = o.el.parentElement; p && p.id !== "app" && p !== document.body; p = p.parentElement) {   // a container that appeared later (virtual lists) is tracked from then on
         if (R.sc.some((s) => s.el === p)) continue;
@@ -443,15 +443,14 @@
     const o = observe();
     if (JSON.stringify(ctx()) !== ctx0) {   // the key left the screen (Up on a game page goes back): try the opposite key once to come back
       const now = JSON.stringify(ctx());
-      for (const k of [OPP[dir], "Back"]) { if (JSON.stringify(ctx()) === ctx0) break; await press(k, R.via); await settle(); await sleep(300); }
-      if (JSON.stringify(ctx()) !== ctx0) { R.aborted = `${dir} on "${from.id}" left the screen/layer (now ${now}) and ${OPP[dir]} did not come back`; return null; }
-      R.exits = (R.exits || 0) + 1;
+      for (const k of [OPP[dir], "Back"].filter(Boolean)) { if (JSON.stringify(ctx()) === ctx0) break; await press(k, R.via); await settle(); await sleep(300); }
+      if (JSON.stringify(ctx()) !== ctx0) { R.exits.push(from.id + "|" + dir); R.done = true; return null; }   // leaves for good (Up on a game page is Back): the next run avoids this key
       const o2 = observe(); const n2 = recordNode(o2, 'return');
       return { n: n2, moved: false, scrolled: false, exited: true, back: n2 };
     }
     const moved = o.id !== from.id || (o.el && from.el && o.el !== from.el && nodeId(o.el) !== from.id);
-    const n = recordNode(o, dir);
-    const scrolled = before !== scrollSig(R.sc) || top0 !== window.scrollY;
+    const scrolled = (before !== scrollSig(R.sc) || top0 !== window.scrollY);
+    const n = recordNode(o, dir, !moved && scrolled);   // the arrow only scrolled the content past the focus: browsing, the focus may leave the view
     if (!moved && o.multi && !from.multiSeen) { from.multiSeen = true; R.issues.push({ kind: 'multi', node: from, msg: `${o.multi.split(' | ').length} focus marks at once: ${o.multi}` }); }
     return { n, moved, scrolled };
   }
@@ -465,13 +464,13 @@
     }
     return null;
   }
-  const untried = (n) => DIRS.filter((d) => !(d in n.edges));
+  const untried = (n) => DIRS.filter((d) => !(d in n.edges) && !R.avoid.has(n.id + "|" + d));
 
   async function reachStart(opts) {
     const o = Object.assign({ via: 'kbd', maxSteps: 900, budgetMs: 100000 }, opts || {});
     if (o.via === 'pad') enablePad();
     document.documentElement.classList.add('kbd');
-    R = { o, via: o.via, nodes: new Map(), issues: [], steps: 0, t0: performance.now(), ctx0: ctx(), entry: null, cur: null, aborted: '', done: false, sc: [], acts: actionables(), idle: 0 };
+    R = { o, via: o.via, nodes: new Map(), issues: [], steps: 0, t0: performance.now(), ctx0: ctx(), entry: null, cur: null, aborted: '', done: false, sc: [], acts: actionables(), idle: 0, avoid: new Set(o.avoid || []), exits: [] };
     R.sc = scrollers().map((s) => ({ ...s, min: s.el.scrollTop, max: s.el.scrollTop, minX: s.el.scrollLeft, maxX: s.el.scrollLeft }));
     R.scAll = R.sc.map((s) => ({ el: s.el, y: s.y, x: s.x, oy: s.oy, ox: s.ox, topY: s.el.scrollHeight - s.el.clientHeight, topX: s.el.scrollWidth - s.el.clientWidth }));
     await settle();
@@ -490,7 +489,7 @@
       if (R.steps > R.o.maxSteps || performance.now() - R.t0 > R.o.budgetMs) { R.done = true; R.issues.push({ kind: 'limit', msg: `exploration stopped after ${R.steps} steps (${R.nodes.size} nodes): the graph is too big or keeps changing` }); break; }
       const cur = R.cur;
       let d = untried(cur)[0], rand = false;
-      if (!d && R.idle >= 6) { d = DIRS[R.steps % 4]; rand = true; if (++R.idle > 160) { R.done = true; R.issues.push({ kind: "limit", msg: "the exploration cannot get back to the places it still wants to try (navigation depends on history): stopped with " + R.nodes.size + " nodes" }); break; } }   // the way back is not repeatable: wander until a node with something to try turns up
+      if (!d && R.idle >= 6) { d = R.steps % 5 === 4 && !R.avoid.has(cur.id + "|Back") ? "Back" : DIRS[R.steps % 4]; rand = true;  /* Back too: a page of a list is left that way */ if (++R.idle > 160) { R.done = true; R.issues.push({ kind: "limit", msg: "the exploration cannot get back to the places it still wants to try (navigation depends on history): stopped with " + R.nodes.size + " nodes" }); break; } }   // the way back is not repeatable: wander until a node with something to try turns up
       if (!d) {   // all four tried here: walk to the nearest node that still has something to try
         const path = pathTo(cur, (n) => untried(n).length > 0);
         if (!path) { R.done = true; break; }
@@ -527,7 +526,7 @@
   function reachReport() {
     const o = R.o;
     const found = [];   // { sev, msg, el }
-    const add = (sev, msg, el) => found.push({ sev, msg, el });
+    const add = (sev, msg, el) => found.push({ sev, msg, el, exact: msg.startsWith("scroll container") });
     if (R.aborted) add('error', 'exploration aborted: ' + R.aborted);
     for (const i of R.issues) {
       if (i.kind === 'view') add('error', `focus on "${i.node.desc}" (${i.via}): the element ${i.msg}`, i.node.el);
@@ -538,8 +537,9 @@
     // unreached actionable elements (the DOM may have been rebuilt meanwhile: compare by element, then by id)
     const reached = nodes.map((n) => n.el).filter(Boolean);
     const ids = new Set(nodes.map((n) => n.id));
-    const now = actionables();
-    for (const e of [...new Set([...R.acts, ...now])]) {
+    const sameCtx = JSON.stringify(ctx()) === JSON.stringify(R.ctx0);
+    const now = sameCtx ? actionables() : [];   // left on another layer (a menu the exploration opened): no verdict on what is there
+    for (const e of sameCtx ? [...new Set([...R.acts, ...now])] : []) {
       if (!e.isConnected && !now.includes(e)) { if (ids.has(nodeId(e))) continue; }
       const hit = reached.some((f) => f === e || e.contains(f) || (f.contains(e) && f.querySelectorAll(REACH_SEL).length <= 1)) || ids.has(nodeId(e));
       if (!hit && e.isConnected) add('error', `not reachable with ${R.via === 'pad' ? 'the gamepad' : 'the keyboard'}: ${describe(e)}`, e);
@@ -573,14 +573,14 @@
   /** Called after the exploration: findings, JSON-safe. */
   function reachFinish(allow) {
     const rep = reachReport();
-    const isAllowed = (el) => el && el.isConnected && (allow || []).some((a) => (a.check === 'reach' || a.check === '*') && (el.matches(a.selector) || el.closest(a.selector)));
+    const isAllowed = (el, exact) => el && el.isConnected && (allow || []).some((a) => (a.check === 'reach' || a.check === '*') && (el.matches(a.selector) || (!exact && el.closest(a.selector))));
     let suppressed = 0;
     const findings = [];
     for (const f of rep.found) {
-      if (isAllowed(f.el)) { suppressed++; continue; }
+      if (isAllowed(f.el, f.exact)) { suppressed++; continue; }
       findings.push({ check: 'reach', severity: f.sev, msg: f.msg, sel: f.el && f.el.isConnected ? describe(f.el) : '' });
     }
-    return { findings: findings.slice(0, 60), suppressed, nodes: rep.nodes, steps: rep.steps, ms: rep.ms };
+    return { exits: R.exits, findings: findings.slice(0, 60), suppressed, nodes: rep.nodes, steps: rep.steps, ms: rep.ms };
   }
 
   /** Back must leave an overlay / menu / sheet; returns what is still open after up to four presses. */

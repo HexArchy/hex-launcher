@@ -50,6 +50,29 @@ What it does:
 
 Every finding is `error`, `warn` or `info`. Errors fail the run (exit code 1); warnings fail it with `--strict`.
 
+
+### Reachability check (`reach`)
+
+Every screen with `[[screen]] reach = true` (the default; `reach-*` entries in `flows.toml` cover the routes that need data) is explored as a
+graph from its entry focus: the runner presses ArrowUp / Down / Left / Right (the `&pad` variant presses the fake gamepad's dpad) and
+records every focus it reaches. It then reports, with selectors:
+
+- controls (buttons, pills, cards, toggles, inputs, links, rows, items below the fold) that no key sequence reaches;
+- the start / end of a scroll container that is never shown (also when the content is moved by script), and the mouse wheel (`&kbd`) or the right
+  stick (`&pad`) not scrolling an overflowing container;
+- a focused element that is clipped by its scroll container or covered by the top bar, the hint bar or another layer;
+- dead ends, focus traps (a node that cannot get back to the rest of the screen) and two focus rings at once;
+- Back / Esc not closing an overlay.
+
+A key that leaves the screen for good (Up on a game page is Back) is avoided in a second run that loads the route again. `skip = ["reach"]`
+turns the check off for a screen; `"wheel"`, `"stick"` and `"reachback"` turn off single probes; a flow step `{ reach = true }` runs it
+inside a flow. True exceptions (mouse-only twins of a key, carousels that are moved by script) go into `[[allow]]` with `check = "reach"`.
+
+Store, friends, accounts, trophies and addons have no data in a clean e2e profile. A route can ask for the mock of a command group inside the
+real app: `#store/deals&mock=shop`, `&mock=accounts.steam.friends`, `&mock=trophies`, `&mock=mcp`, `&mock=addons`, or `&mock=all`
+(`MOCK_GROUPS` in `ui/api.js`). The rest of the app (library, settings) stays real.
+
+The navigation engine itself lives in `ui/js/nav.js` (`reveal`, `edgeScroll`, `snapshot`); screens call `reveal(el)` instead of `scrollIntoView`.
 ### Flows file
 
 `tests/e2e/flows.toml` lists `[[screen]]` entries (route from `ui/js/hashstate.js`, languages, `&kbd`/`&pad` variants,

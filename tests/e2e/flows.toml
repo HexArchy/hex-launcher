@@ -215,7 +215,7 @@ steps = [
 
 [[flow]]
 name = "page-details-and-back"
-route = "page/0"
+route = "page/0&mock=shop"
 variants = ["&kbd", "&pad"]
 steps = [
   { wait = ".screen.active" },
@@ -289,11 +289,11 @@ settle_ms = 2200
 
 [[screen]]
 name = "reach-storepage"
-route = "storepage/steam:1245620&mock=shop"
+route = "storepage/steam:1245620&mock=shop.steam"
 wait_for = "#storepage.active"
 variants = ["&kbd", "&pad"]
 visual = false
-skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back", "wheel", "stick"]   # the store page is stepped by script: wheel / stick move the focus between the detail blocks, nothing scrolls on its own
 settle_ms = 2200
 
 [[screen]]
@@ -543,8 +543,8 @@ settle_ms = 2200
 
 [[allow]]
 check = "reach"
-selector = ".gblock .play, .gblock .more, .peek"
-why = "mouse twins of Accept (play), the Menu key (more) and Down (peek): the keys reach the same actions"
+selector = ".gblock .play, .gblock .more, .peek, .hr-up"
+why = "mouse twins of Accept (play), the Menu key (more), Down (peek) and Up / Back from the row list (hr-up): the keys reach the same actions"
 
 [[allow]]
 check = "reach"
@@ -560,3 +560,54 @@ why = "mouse twin of the B button (the hint bar shows it); Esc / B goes back fro
 check = "reach"
 selector = "#winctl"
 why = "window chrome (minimise / maximise / close): not part of the in-app navigation"
+
+# ---- accounts: the Steam client login and the store sign-in of one SteamID are ONE account
+
+[[flow]]
+name = "accounts-steam-merged"
+route = "settings/accounts&mock=accounts.steam.friends"
+variants = ["&kbd"]
+langs = ["ru"]
+steps = [
+  { wait = "[data-key='plat-steam']" },
+  { click = "[data-key='plat-steam']" },
+  { wait = "[data-key='acc-steam-76561198000000001']" },
+  { gone = "[data-key='acc-steam-web']" },
+  { shot = "accounts-steam-merged" },
+  { key = "ArrowDown" },
+  { key = "Enter" },
+  { wait = "[data-key='act-relogin']" },
+  { expect = "[data-key='act-remove']" },
+  { shot = "accounts-steam-detail" },
+  { key = "Escape" },
+  { wait = "[data-key='acc-steam-76561198000000001']" },
+]
+
+[[allow]]
+check = "clip"
+selector = ".prow > .pshot"
+why = "the screenshot row of a game page slides under the window edge like the Home row; the focused card is brought fully into view"
+
+[[allow]]
+check = "reach"
+selector = ".pscroll"
+why = "the store page's detail block is stepped by script (Down at the bottom opens it, Up goes back); the details run of the same page reaches it"
+
+[[flow]]
+name = "store-deals-down-to-the-end"
+route = "store/deals&mock=shop"
+variants = ["&kbd"]
+langs = ["ru"]
+settle_ms = 1800
+steps = [
+  { wait = ".sbody.deals .scard" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { shot = "store-deals-end" },
+  { check = true },
+]

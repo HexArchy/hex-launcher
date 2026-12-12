@@ -91,13 +91,13 @@ export function mountFriends(root) {
 
   function section(label, n, children, { toggle = false } = {}) {
     const text = `${label} · ${n}`;
-    if (!toggle) return h('section', { class: 'fr-sec' }, h('h2', { class: 'fr-h' }, text), children);
+    if (!toggle) return h('section', { class: 'fr-sec' }, h('h2', { class: 'fr-h' }, text), children());
     const idx = rows.length;
     const hd = h('button', { class: 'fr-h fr-toggle ringable' + (offOpen ? ' open' : ''), type: 'button', 'aria-expanded': String(offOpen),
       onclick: () => { offOpen = !offOpen; fi = idx; render(); } }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
     hd.addEventListener('pointerenter', () => { fi = idx; paint(); });
     rows.push({ el: hd, run: () => { offOpen = !offOpen; fi = idx; render(); } });
-    return h('section', { class: 'fr-sec' }, hd, offOpen ? children : null);
+    return h('section', { class: 'fr-sec' }, hd, offOpen ? children() : null);   // the rows of a folded list are not built: Down must not walk into hidden rows
   }
 
   /** One clear action for the empty / failed states. */
@@ -140,9 +140,9 @@ export function mountFriends(root) {
       const ing = v.people.filter((p) => p.game);
       const up = v.people.filter((p) => !p.game && (p.state === 'online' || p.state === 'away'));
       const down = v.people.filter((p) => !p.game && !(p.state === 'online' || p.state === 'away'));
-      if (ing.length) kids.push(section(t('fr.inGame'), ing.length, h('div', { class: 'fr-items' }, ing.map((p) => personRow(p, true)))));
-      if (up.length) kids.push(section(t('fr.online'), up.length, h('div', { class: 'fr-items' }, up.map((p) => personRow(p, false)))));
-      if (down.length) kids.push(section(t('fr.offline'), down.length, h('div', { class: 'fr-items' }, down.map((p) => personRow(p, false))), { toggle: true }));
+      if (ing.length) kids.push(section(t('fr.inGame'), ing.length, () => h('div', { class: 'fr-items' }, ing.map((p) => personRow(p, true)))));
+      if (up.length) kids.push(section(t('fr.online'), up.length, () => h('div', { class: 'fr-items' }, up.map((p) => personRow(p, false)))));
+      if (down.length) kids.push(section(t('fr.offline'), down.length, () => h('div', { class: 'fr-items' }, down.map((p) => personRow(p, false))), { toggle: true }));
     }
     const top = list.scrollTop;
     list.replaceChildren(...kids);

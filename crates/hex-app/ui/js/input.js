@@ -9,7 +9,7 @@ import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
-import { snapshot, edgeScroll } from './nav.js';
+import { snapshot, edgeScroll, scrollersIn, MARK } from './nav.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -198,14 +198,16 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   window.addEventListener('blur', closeMenu);
 
   // right stick = scroll. Lists scroll for real (the focus ring stays where it is); the game pages step like the wheel does.
-  const SCROLLERS = '.fs-rows, .fs-tags, .st-list, .s-scroll, .lib-scroll, .sscroll, .stat-scroll, .fr-scroll';
   let scroller = null, scrollerAt = 0, armed = true;
   const findScroller = () => {
     const now = performance.now();
     if (scroller && now - scrollerAt < 400 && scroller.isConnected) return scroller;
     scrollerAt = now;
     const layer = isSheetOpen() ? document.getElementById('fsheet') : state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
-    scroller = layer ? [...layer.querySelectorAll(SCROLLERS)].find((e) => e.offsetParent && e.scrollHeight > e.clientHeight + 4) || null : null;
+    // any vertical scroll area of the layer (no list of class names): the one around the focus first, else the tallest
+    const all = layer ? scrollersIn(layer).filter((e) => e.scrollHeight > e.clientHeight + 4) : [];
+    const mark = layer ? layer.querySelector(MARK) : null;
+    scroller = all.filter((e) => mark && e.contains(mark)).pop() || all.sort((a, b) => b.clientHeight - a.clientHeight)[0] || null;
     return scroller;
   };
   function stick(dy, dt) {
@@ -227,8 +229,9 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
 
 // ---- Gamepad API (standard mapping): A accept, B back, X menu, Y search, LB/RB top tabs, LT/RT page, View/Select filters, Start settings, right stick scroll
 function mountGamepad(dispatch, root, stick) {
-  let raf = 0, last = 0;
+  let raf = 0, timer = 0, last = 0, activeUntil = 0;
   const held = {};
+  const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: ~40 Hz timer (first press still lands within one tick); active: every frame while buttons / sticks moved lately
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings' };
   const REPEAT = ['left', 'right', 'up', 'down', 'pageLeft', 'pageRight'];
 
@@ -252,13 +255,25 @@ function mountGamepad(dispatch, root, stick) {
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
     if (Math.abs(sy) > 0.2 && stick) { if (state.input !== 'pad') set({ input: 'pad' }); stick(sy, dt); }
-    raf = requestAnimationFrame(poll);
+    if (pressed.size || Math.abs(sy) > 0.2) activeUntil = t + ACTIVE_MS;
+    schedule(t);
+  }
+  const parked = () => document.hidden || document.documentElement.classList.contains('quiet');   // nothing is shown or the launcher is idling: no polling
+  function schedule(t) {
+    raf = timer = 0;
+    if (parked()) { last = 0; return; }
+    if (t < activeUntil) raf = requestAnimationFrame(poll);
+    else timer = setTimeout(() => poll(performance.now()), IDLE_MS);
   }
   function fire(cmd) { root.classList.add('kbd'); if (state.input !== 'pad') set({ input: 'pad' }); padCommand(cmd, dispatch); }
-  const start = () => { if (!raf) raf = requestAnimationFrame(poll); };
+  const stop = () => { cancelAnimationFrame(raf); clearTimeout(timer); raf = timer = 0; };
+  const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
+  const start = () => { if (!raf && !timer && !parked()) timer = setTimeout(() => poll(performance.now()), 0); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (connected()) start(); });
+  new MutationObserver(() => { if (parked()) stop(); else if (connected()) start(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('gamepadconnected', start);
   window.addEventListener('gamepaddisconnected', () => {
-    if (![...(navigator.getGamepads?.() || [])].some((p) => p && p.connected)) { cancelAnimationFrame(raf); raf = 0; }
+    if (!connected()) stop();
   });
-  if ([...(navigator.getGamepads?.() || [])].some((p) => p && p.connected)) start();
+  if (connected()) start();
 }
