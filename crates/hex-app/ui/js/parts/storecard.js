@@ -12,14 +12,16 @@ const DEAD = new Map();
 const DEAD_MS = 3 * 60 * 1000;
 const isDead = (u) => { const at = DEAD.get(u); if (at && Date.now() - at < DEAD_MS) return true; DEAD.delete(u); return false; };
 const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/\d+\/)[^/?]+/;
-/** What to try for a tile's art, in order: the given pictures, then (for a Steam app) header -> header_capsule -> capsule_616x353 -> library_hero (cropped to fill) -> page background. */
+/** What to try for a tile's art, in order: the given pictures, then (for a Steam app) capsule_616x353 -> header -> header_capsule -> library_hero (cropped to fill) -> page background. */
 export function artChain(...srcs) {
   const out = [];
   const add = (u) => { if (u && !out.includes(u)) out.push(u); };
   for (const s of srcs.flat()) {
-    add(s);
     const m = typeof s === 'string' && STEAM_ASSET.exec(s);
-    if (m) ['header.jpg', 'header_capsule.jpg', 'capsule_616x353.jpg', 'library_hero.jpg', 'page_bg_generated_v6b.jpg'].forEach((f) => add(m[1] + f));
+    // a plain header.jpg gets the logo capsule first (some headers are only murky scenery); the header stays as the next try
+    if (m && /\/header\.jpg(\?|$)/.test(s)) add(m[1] + 'capsule_616x353.jpg');
+    add(s);
+    if (m)['header.jpg', 'header_capsule.jpg', 'capsule_616x353.jpg', 'library_hero.jpg', 'page_bg_generated_v6b.jpg'].forEach((f) => add(m[1] + f));
   }
   return out;
 }
