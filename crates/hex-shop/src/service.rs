@@ -601,7 +601,7 @@ impl ShopService {
             let specials = steam::specials(ctx, &region, true);
             self.prefetch_catalog(ctx);
             let _ = self.wish_items(ctx, owned, true);
-            let ok = ctx.rates.is_some_and(|r| ctx.now - r.fetched_at < crate::cache::TTL_RATES) || specials.value.is_some() && !specials.stale;
+            let ok = ctx.rates.is_some_and(|r| hex_core::age_secs(ctx.now, r.fetched_at) < crate::cache::TTL_RATES) || specials.value.is_some() && !specials.stale;
             self.offline.store(!ok && free.is_empty(), Ordering::SeqCst);
             let free_now: Vec<String> = free.iter().filter(|g| g.state == FreeState::Now && !g.ownership.owned).map(|g| g.key.clone()).collect();
             let mut w = self.lock();

@@ -75,7 +75,7 @@ pub fn last_drop(entry: &WishEntry, region: &str, now: i64) -> Option<(Money, Mo
         return None;
     }
     let (prev, last) = (h.points[n - 2], h.points[n - 1]);
-    (last.minor < prev.minor && now - last.at <= 7 * DAY)
+    (last.minor < prev.minor && hex_core::age_secs(now, last.at) <= 7 * DAY)
         .then(|| (Money::new(prev.minor, &h.currency), Money::new(last.minor, &h.currency), last.at))
 }
 

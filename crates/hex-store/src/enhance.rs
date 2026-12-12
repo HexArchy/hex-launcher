@@ -266,7 +266,7 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
         let ai_key = format!("ai:{}", g.key);
         let lz_key = format!("lz:{}", g.key);
         let failed_recently = |k: &str| {
-            cx.store.lock().ok().and_then(|s| s.art_failed_at(k)).is_some_and(|t| now_unix() - t < RETRY_AFTER_SECS)
+            cx.store.lock().ok().and_then(|s| s.art_failed_at(k)).is_some_and(|t| hex_core::age_secs(now_unix(), t) < RETRY_AFTER_SECS)
         };
         let mut produced = false;
         if let Some(eng) = engine() {

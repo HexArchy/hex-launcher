@@ -95,7 +95,7 @@ pub async fn shop_home(app: AppHandle) -> CmdResult<StoreHome> {
         let signed = steam_id(&a).is_some();
         let s = shop(&a);
         let home = s.store_home(&owned_snapshot(&a), signed);
-        let age = hex_store::now_unix() - home.updated_at;
+        let age = hex_core::age_secs(hex_store::now_unix(), home.updated_at);
         (home, age)
     })
     .await?;
@@ -254,7 +254,7 @@ pub async fn shop_refresh(app: AppHandle, force: Option<bool>) -> CmdResult<()> 
         return Ok(());
     }
     let a = app.clone();
-    let age = blocking(move || hex_store::now_unix() - shop(&a).store_home(&owned_snapshot(&a), false).updated_at).await?;
+    let age = blocking(move || hex_core::age_secs(hex_store::now_unix(), shop(&a).store_home(&owned_snapshot(&a), false).updated_at)).await?;
     if age > FOCUS_MIN_AGE_SECS {
         refresh_in_background(&app);
     }

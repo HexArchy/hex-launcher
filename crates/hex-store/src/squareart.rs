@@ -637,7 +637,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
         }
         let fkey = format!("sqx:{}", j.key);
         let now = crate::store::now_unix();
-        if failed_at(&fkey).is_some_and(|t| now - t < RETRY_AFTER_SECS) {
+        if failed_at(&fkey).is_some_and(|t| hex_core::age_secs(now, t) < RETRY_AFTER_SECS) {
             continue;
         }
         match lookup_xbox(net.as_ref(), &j.title, opts.delay) {

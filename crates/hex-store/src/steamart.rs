@@ -600,7 +600,7 @@ pub fn run_pass_progress(
         let failed = plan
             .keys()
             .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)).chain([format!("{a}:details"), format!("{a}:bgbase")]))
-            .filter(|key| st.art_failed_at(key).is_some_and(|t| now - t < RETRY_AFTER_SECS))
+            .filter(|key| st.art_failed_at(key).is_some_and(|t| hex_core::age_secs(now, t) < RETRY_AFTER_SECS))
             .collect();
         (st.paths().covers(), plan, failed)
     };

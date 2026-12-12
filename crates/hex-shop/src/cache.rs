@@ -70,7 +70,7 @@ impl Cache {
     pub fn get<T: DeserializeOwned>(&self, key: &str, ttl: i64, now: i64) -> Cached<T> {
         let Ok(bytes) = fs::read(self.path(key)) else { return Cached::none() };
         match serde_json::from_slice::<Envelope<T>>(&bytes) {
-            Ok(e) if e.schema_version <= SCHEMA => Cached { stale: now - e.fetched_at > ttl, fetched_at: e.fetched_at, value: Some(e.value) },
+            Ok(e) if e.schema_version <= SCHEMA => Cached { stale: hex_core::age_secs(now, e.fetched_at) > ttl, fetched_at: e.fetched_at, value: Some(e.value) },
             _ => Cached::none(),
         }
     }
@@ -140,6 +140,9 @@ mod tests {
         assert_eq!(g.value, Some(vec![1, 2]));
         assert!(!g.stale && g.fetched_at == 1000);
         assert!(c.get::<Vec<u32>>("a/b", 100, 1101).stale);
+        // written while the clock was ahead: the entry is from the future, so it is stale, not fresh for years
+        c.put("a/c", &vec![3u32], 5_000_000);
+        assert!(c.get::<Vec<u32>>("a/c", 100, 1000).stale);
         let _ = fs::remove_dir_all(&c.root);
     }
 

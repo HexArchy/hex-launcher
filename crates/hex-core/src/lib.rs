@@ -23,5 +23,31 @@ pub use launch::LaunchCmd;
 pub use settings::{Segment, Settings, SortKey, View};
 pub use source::{LauncherInfo, LibrarySource, Source, SourceError};
 
+/// A stored timestamp may lie a little in the future (clock skew between runs); more than this and the clock was set back.
+pub const CLOCK_SKEW_SECS: i64 = 300;
+
+/// Seconds since `then`. A timestamp from the future (clock set back, wrong date at the time of writing) has no usable age: it
+/// counts as infinitely old, so caches built on it are refreshed and failure back-offs end, instead of lasting until the clock catches up.
+pub fn age_secs(now: i64, then: i64) -> i64 {
+    if then > now.saturating_add(CLOCK_SKEW_SECS) {
+        i64::MAX
+    } else {
+        now.saturating_sub(then).max(0)
+    }
+}
+
 /// Bumped when the on-disk schema or the IPC contract changes incompatibly.
 pub const SCHEMA_VERSION: u32 = 1;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn age_of_timestamps_with_a_wrong_clock() {
+        assert_eq!(age_secs(1000, 400), 600);
+        assert_eq!(age_secs(1000, 1000), 0);
+        assert_eq!(age_secs(1000, 1000 + CLOCK_SKEW_SECS), 0, "a little skew is fine");
+        assert_eq!(age_secs(1000, 1000 + CLOCK_SKEW_SECS + 1), i64::MAX, "from the future: infinitely old");
+    }
+}

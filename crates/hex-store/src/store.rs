@@ -769,7 +769,7 @@ impl Store {
                 _ => false,
             })
             .filter(|g| !self.lib.art_links.contains_key(&g.id))
-            .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| now - *t > 30 * 24 * 3600))
+            .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| hex_core::age_secs(now, *t) > 30 * 24 * 3600))
             .map(|g| (g.id, g.title))
             .collect()
     }

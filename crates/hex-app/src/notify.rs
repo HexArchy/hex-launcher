@@ -79,7 +79,7 @@ impl Notes {
         let key = stable_key(key);
         let key = key.as_str();
         let mut f = self.lock();
-        if !key.is_empty() && f.items.iter().any(|n| n.kind == kind && n.key == key && now - n.at < dedupe_window(kind)) {
+        if !key.is_empty() && f.items.iter().any(|n| n.kind == kind && n.key == key && hex_core::age_secs(now, n.at) < dedupe_window(kind)) {
             return None;
         }
         f.next_id += 1;
