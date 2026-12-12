@@ -89,7 +89,7 @@ function drawMain() {
     r.node = node;
     (r.kind === 'buttons' ? foot : list).append(node);
   });
-  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, foot, h('p', { class: 'fs-hint' }, custom ? custom.hint : t('sheet.hint'))));
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, foot, custom ? h('p', { class: 'fs-hint' }, custom.hint) : null));
   refresh();
 }
 

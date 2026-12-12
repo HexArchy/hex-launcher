@@ -53,7 +53,7 @@ const spec = {
       choice('genre', t('lf.genre'), [null, ...genres.map((g) => g.id)], () => draft.genre, (v) => { draft.genre = v; },
         (v) => (v == null ? t('lf.any') : (genres.find((g) => g.id === v) || { name: '#' + v }).name)),
       choice('status', t('lf.status'), [null, ...STATUSES], () => draft.status, (v) => { draft.status = v; }, (v) => (v ? statusLabel(v) : t('lf.any'))),
-      choice('collection', t('lf.collection'), [null, ...state.collections], () => draft.collection, (v) => { draft.collection = v; }, (v) => v || t('lf.any')),
+      choice('collection', t('lf.collection'), [null, ...state.collections], () => draft.collection, (v) => { draft.collection = v; }, (v) => v || t('lf.anyF')),
       { id: 'text', label: t('lf.text'), kind: 'text', value: () => (draft.text.trim() ? '«' + draft.text.trim() + '»' : t('lf.unset')),
         edit: async (refresh) => { const v = await askText({ title: t('lf.textAsk'), placeholder: draft.text, okLabel: t('ask.ok'), maxLength: 60 }); if (v != null) { draft.text = v; refresh(); } } },
     ];

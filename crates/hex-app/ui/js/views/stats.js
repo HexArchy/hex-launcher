@@ -15,7 +15,6 @@ const NS = 'http://www.w3.org/2000/svg';
 const svg = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const dayText = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }); };
 const when = (ts) => new Date(ts * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const weekdayName = (i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'long' });   // 2024-01-01 is a Monday
 const monthShort = (i) => new Date(2024, i, 1).toLocaleDateString(locale(), { month: 'short' }).replace('.', '');
 const sess = (n) => t('stats.sessions', { n, w: plural('u.session', n) });
 
@@ -125,7 +124,7 @@ export function mountStats(root) {
       h('i', { style: `height:${s ? Math.max(4, (s / maxM) * 100) : 1}%`, class: s ? 'on' : 'off' }), h('span', { class: 'stt-ml' }, monthShort(i)))));
     const facts = [];
     if (y.longestSession) facts.push([t('stats.longest'), fmtDur(y.longestSession.secs) + '  ·  ' + y.longestSession.title + '  ·  ' + when(y.longestSession.start)]);
-    if (y.busiestWeekday != null) facts.push([t('stats.busiest'), weekdayName(y.busiestWeekday)]);
+    if (y.busiestWeekday != null) facts.push([t('stats.busiest'), t('wd.acc.' + y.busiestWeekday)]);
     const tiles = h('div', { class: 'stt-tiles four' }, tile(fmtDur(y.secs), sess(y.sessions), t('stats.played')), tile(String(y.activeDays), '', t('stats.activeDays')),
       tile(String(y.longestStreak), plural('u.day', y.longestStreak), t('stats.streak')), tile(String(y.games), '', t('stats.games')));
     const left = h('div', { class: 'stt-col' },

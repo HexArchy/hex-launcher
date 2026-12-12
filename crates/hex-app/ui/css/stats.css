@@ -33,7 +33,7 @@
 .stt-bar i { display: block; height: 100%; background: #fff; border-radius: calc(4 * var(--u)); }
 .stt-recent { display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
 .stt-r { display: grid; grid-template-columns: 1fr auto auto; gap: calc(32 * var(--u)); align-items: baseline; padding: calc(10 * var(--u)) calc(30 * var(--u)); font-size: calc(30 * var(--u)); }
-.stt-rn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stt-rn { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stt-rt { color: rgba(255, 255, 255, .72); font-weight: 400; white-space: nowrap; }
 .stt-r b { font-weight: 600; white-space: nowrap; min-width: calc(150 * var(--u)); text-align: right; }
 .stt-none { font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .72); padding: calc(10 * var(--u)) calc(30 * var(--u)); }

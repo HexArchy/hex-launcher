@@ -58,7 +58,7 @@
 .ptoggle::after { border-radius: calc(50 * var(--u)); }
 .pmeta { display: flex; flex-wrap: wrap; gap: calc(28 * var(--u)) calc(90 * var(--u)); margin-top: calc(48 * var(--u)); }
 .pmeta .k { min-width: 0; max-width: calc(760 * var(--u)); }
-.pmeta .k span { display: block; font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .7); line-height: 1.3; text-shadow: var(--shadow-text); }
+.pmeta .k span { display: block; font-weight: 400; font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .7); line-height: 1.3; text-shadow: var(--shadow-text); }
 .pmeta .k b { display: block; font-size: calc(32 * var(--u)); font-weight: 600; line-height: 1.3; text-shadow: var(--shadow-text); }
 .prow { display: flex; gap: calc(36 * var(--u)); margin: 0 calc(-230 * var(--u)); padding: calc(18 * var(--u)) calc(230 * var(--u)) calc(30 * var(--u)); overflow: hidden; position: relative; }
 .prow > .pcard { position: relative; }
@@ -76,12 +76,12 @@
 .rsum { display: flex; align-items: baseline; gap: calc(40 * var(--u)); margin-bottom: calc(14 * var(--u)); font-size: calc(32 * var(--u)); color: rgba(255, 255, 255, .8); text-shadow: var(--shadow-text); }
 .rsum b { font-size: calc(40 * var(--u)); font-weight: 600; color: #fff; }
 .rcard { width: calc(720 * var(--u)); padding: calc(30 * var(--u)) calc(34 * var(--u)); background: rgba(255, 255, 255, .11); display: flex; flex-direction: column; gap: calc(16 * var(--u)); align-self: flex-start; }
-.rhead { display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .78); }
+.rhead { font-weight: 400; display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .78); }
 .rhead .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); color: #fff; }
 .rcard.down .rhead .ico { transform: scaleY(-1); }
 .rhead em { font-style: normal; font-weight: 600; color: #fff; }
 .rhead i { font-style: normal; margin-left: auto; }
-.rtext { font-size: calc(29 * var(--u)); line-height: 1.4; font-weight: 300; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.rtext { font-size: calc(29 * var(--u)); line-height: 1.4; font-weight: 400; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .rcard.open .rtext { -webkit-line-clamp: unset; display: block; }
 
 /* viewer: trailer player / screenshot */
