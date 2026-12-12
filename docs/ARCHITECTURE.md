@@ -438,3 +438,34 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
 * **Stats**: `get_stats(tzOffsetMin, month?)` returns `monthly` (a `MonthView` for `YYYY-MM`, default the current month) and `months` (months
   with data plus the current one, newest first). The year-in-review parts are gone.
+
+## State, exit and security rules (audit 2026-12-12)
+
+* **Exit.** Every way the process ends (tray Quit, `--close`, main window closed without tray, profile switch, updater, `RunEvent::Exit`) goes through
+  `sysmod::shutdown_cleanup`: `LaunchService::shutdown_and_wait(2 s)` stops the trackers (a running game is recorded as a session and `Stopped` is emitted),
+  then the display is restored and the pad released. It runs once; a second caller waits for the first. The updater passes it as `on_before_exit`. New `play`
+  calls are refused once shutdown began. Closing the launcher while a game runs restores the display anyway (a log line says so).
+* **Updates.** The "update now?" box appears only while the main window is visible and not minimised and no game runs (otherwise retried every 10 minutes);
+  the notification centre always gets the new version first. A failed install shows an error and the check goes on in 6 hours.
+* **Settings are a patch.** `set_settings` takes a JSON object with only the changed fields (`commands::merge_settings`; unknown keys ignored, `null` clears
+  optional fields, `disabledSources`/`onboarded` aliases accepted). The UI sends the view fields from `persistView` and the changed field from `patchSettings`;
+  only the newest reply is applied. Autostart is written to the registry only when the patch contains it.
+* **Forward compatibility.** `Settings`, `UserState` and the top level of `library.json` keep keys they do not know (`extra`, `#[serde(flatten)]`) and write them
+  back. `SCHEMA_VERSION` stays 1 (a bump would make older builds refuse the files). Per-game scan fields (`ScannedGame`) are not covered yet.
+* **Threads and locks.** `heximg://` is an asynchronous scheme handler on the blocking pool; its allow-list is `Store::image_index()`, an `RwLock`ed snapshot
+  rebuilt on library changes (no store mutex, hash lookup). Store-touching commands are `#[tauri::command(async)]` (not on the UI thread). `persist::write_json_atomic`
+  copies the `.bak` at most every 30 s per file (first replacement per run and a missing `.bak` always).
+* **Clocks.** `hex_core::age_secs(now, then)` treats a timestamp more than 5 minutes in the future as infinitely old (caches refresh, back-offs end).
+* **Pad watcher.** A new pad opens big-screen mode only with the option on, not while a launcher-started game runs, not within 30 s after a resume from sleep and
+  not over a foreign fullscreen window.
+* **Single instance.** `--close` finds the running instance by the single-instance mutex `<identifier>-sim`, not by a window title (an Explorer folder called
+  "Hex Launcher" matched). `diag::init` runs inside `setup`, i.e. only in the primary instance. A second start with no main window ends the process.
+* **Display record.** `Controller::restore` drops a record whose target is gone (monitor unplugged, HDR unsupported), otherwise `apply` would refuse every later change.
+* **Steam Web API key.** Lives in the account vault (DPAPI) under `steam-web-api-key`; `extras.json` has only the switches. An older plain-text key is migrated at start
+  and removed from `extras.json` and its `.bak`.
+* **Vibepollo entry and elevation.** `apps.json` of Sunshine/Apollo/Vibepollo sits in an admin-owned folder, but the entry we add points at `hex-launcher.exe`,
+  which is in a folder the user can write to. If the host started entries elevated or as SYSTEM, anything that replaced our exe would run with those rights.
+  So the entry is explicitly unelevated (`"elevated": false` on the app and on its prep command; asserted in a test) and the help text must not suggest
+  changing that. Only the file write itself may ask for UAC (`--vibepollo add|remove` re-run through `runas` when `apps.json` is not writable): that helper edits
+  `apps.json` and nothing else. Users who run the host as a service with "Run as administrator" forced for all apps should install Hex Launcher to
+  `Program Files` (admin-writable only) before adding the entry.
