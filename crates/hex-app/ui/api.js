@@ -319,6 +319,8 @@ export async function onSteamAccountsChanged(fn) {
 /** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
 export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+}
+
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
