@@ -2,8 +2,8 @@
 .library { background: linear-gradient(180deg, rgba(5, 7, 12, .92), rgba(16, 21, 31, .93)); }
 [data-screen="library"] .library { }
 .lib-head { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(176 * var(--u)); height: calc(84 * var(--u));
-  display: flex; align-items: center; justify-content: space-between; }
-.lsegs { display: flex; gap: calc(52 * var(--u)); }
+  display: flex; align-items: center; justify-content: space-between; gap: calc(56 * var(--u)); }
+.lsegs { display: flex; gap: calc(40 * var(--u)); flex: none; }
 .lseg, .drop { position: relative; font-size: calc(36 * var(--u)); font-weight: 400; color: var(--text-dim); line-height: 1.2; white-space: nowrap; transition: color 200ms ease; }
 .lseg.active { color: #fff; font-weight: 600; }
 .lseg:hover, .drop:hover { color: #fff; }
@@ -11,7 +11,7 @@
   border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }
 html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opacity: 1; }
 .ldrops { display: flex; align-items: center; gap: calc(24 * var(--u)); min-width: 0; }
-.lib-head .cchip { max-width: calc(520 * var(--u)); }
+.lib-head .cchip { max-width: calc(640 * var(--u)); }
 .drop .trunc { max-width: calc(380 * var(--u)); overflow: hidden; text-overflow: ellipsis; }
 .drop:not(.on) .trunc { font-weight: 400; color: var(--text-dim); }
 .xreset { font-size: calc(48 * var(--u)); line-height: 1; padding: 0 calc(6 * var(--u)); color: #fff; }
