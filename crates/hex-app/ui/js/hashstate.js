@@ -38,7 +38,7 @@ export function applyHash() {
     const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
     if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: lf, libFocusId: null }));
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));
-    if (flag('scrollrow')) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 507 * unitPx(); }, 900);
+    if (flag('scrollrow')) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 476 * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<notifications|pictures|window|profiles|data|...>; or add &keys=ArrowDown.Enter
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings]; add &keys=ArrowRight for the year in review

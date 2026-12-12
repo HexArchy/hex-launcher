@@ -1,7 +1,7 @@
 /* Library (PS5 Game Library): deep blue-grey black, dimmed art, text tabs, square tiles. Also the tile cells used by Search. */
 .library { background: linear-gradient(180deg, rgba(5, 7, 12, .92), rgba(16, 21, 31, .93)); }
 [data-screen="library"] .library { }
-.lib-head { position: absolute; left: calc(148 * var(--u)); right: calc(148 * var(--u)); top: calc(176 * var(--u)); height: calc(84 * var(--u));
+.lib-head { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(176 * var(--u)); height: calc(84 * var(--u));
   display: flex; align-items: center; justify-content: space-between; }
 .lsegs { display: flex; gap: calc(52 * var(--u)); }
 .lseg, .drop { position: relative; font-size: calc(36 * var(--u)); font-weight: 400; color: var(--text-dim); line-height: 1.2; white-space: nowrap; transition: color 200ms ease; }
@@ -22,10 +22,10 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
   padding: calc(34 * var(--u)) 0 calc(150 * var(--u)); overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u))); }
 .lib-scroll::-webkit-scrollbar { display: none; }
-.lib-grid { display: grid; grid-template-columns: repeat(8, calc(286 * var(--u))); justify-content: center; }
-.lcell { position: relative; display: flex; align-items: flex-start; width: calc(310 * var(--u)); height: calc(531 * var(--u)); margin: calc(-12 * var(--u));
-  padding: calc(24 * var(--u)); content-visibility: auto; contain-intrinsic-size: calc(310 * var(--u)) calc(531 * var(--u)); text-align: center; }
-.lface { position: relative; display: block; width: calc(262 * var(--u)); height: calc(393 * var(--u)); border-radius: calc(24 * var(--u)); background: #1a1f28;
+.lib-grid { display: grid; grid-template-columns: repeat(8, calc(265 * var(--u))); justify-content: center; }
+.lcell { position: relative; display: flex; align-items: flex-start; width: calc(289 * var(--u)); height: calc(500 * var(--u)); margin: calc(-12 * var(--u));
+  padding: calc(24 * var(--u)); content-visibility: auto; contain-intrinsic-size: calc(289 * var(--u)) calc(500 * var(--u)); text-align: center; }
+.lface { position: relative; display: block; width: calc(241 * var(--u)); height: calc(362 * var(--u)); border-radius: calc(24 * var(--u)); background: #1a1f28;
   transition: transform 220ms var(--ease); }
 .lface > img, .lface > .ph { border-radius: inherit; }
 .lface > img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
@@ -40,7 +40,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .dl { position: absolute; right: calc(-10 * var(--u)); bottom: calc(-10 * var(--u)); width: calc(48 * var(--u)); height: calc(48 * var(--u)); border-radius: 50%; background: #10151f; border: calc(3 * var(--u)) solid rgba(255, 255, 255, .85);
   display: grid; place-items: center; }
 .dl .ico { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
-.lname { position: absolute; left: calc(24 * var(--u)); top: calc(447 * var(--u)); width: calc(262 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; line-height: 1.25;
+.lname { position: absolute; left: calc(24 * var(--u)); top: calc(416 * var(--u)); width: calc(241 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; line-height: 1.25;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: 0; transition: opacity 160ms ease; }
 .lcell.focus { z-index: 2; }
 .lcell.focus .lface { transform: scale(1.08); }

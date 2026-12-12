@@ -105,7 +105,7 @@ export function mountStore(root) {
   }
 
   function emptyBlock(text, hint, buttons) {
-    const btns = buttons.map((b) => h('button', { class: 'play sempty-btn ringable', type: 'button', tabindex: '-1' }, b.label));
+    const btns = buttons.map((b, i) => h('button', { class: 'play sempty-btn ringable' + (i ? ' alt' : ''), type: 'button', tabindex: '-1' }, b.label));
     const el = h('div', { class: 'sempty' }, h('b', null, text), hint ? h('span', null, hint) : null, btns.length ? h('div', { class: 'sempty-act' }, btns) : null);
     return { el, row: btns.map((el2, i) => ({ el: el2, activate: buttons[i].run })) };
   }

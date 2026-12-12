@@ -29,7 +29,8 @@ export function mountSearch(root) {
   let fi = -1;                     // index into libList ++ shopList; -1: the input has the focus
   let ticket = 0;
 
-  const flat = () => [...libList.map((g) => ({ kind: 'lib', id: g.id })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))];
+  let noneBtn = null;              // the one action of an empty result: open the store catalogue
+  const flat = () => (noneBtn ? [{ kind: 'act' }] : [...libList.map((g) => ({ kind: 'lib', id: g.id })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))]);
   const sectionOf = (i) => (i < libList.length ? 0 : 1);
   const bounds = (s) => (s === 0 ? [0, libList.length] : [libList.length, libList.length + shopList.length]);
   const colsOf = (s) => (s === 0 ? COLS : STORE_COLS);
@@ -38,6 +39,7 @@ export function mountSearch(root) {
     const cur = fi >= 0 ? flat()[fi] : null;
     setFocusCell(grid, cur && cur.kind === 'lib' ? cur.id : null, !!scrollIt && !!cur && cur.kind === 'lib');
     let target = null;
+    if (noneBtn) noneBtn.classList.toggle('is-focus', !!cur && cur.kind === 'act');
     for (const c of sgrid.children) { const on = !!cur && cur.kind === 'store' && c.dataset.key === cur.id; c.classList.toggle('focus', on); if (on) target = c; }
     if (target && scrollIt) target.scrollIntoView({ block: 'nearest' });
   }
@@ -58,7 +60,9 @@ export function mountSearch(root) {
     // nothing anywhere: one plain line
     const term2 = input.value.trim();
     const none = !!term2 && !libList.length && !shopList.length && shopState !== 'loading';
-    note.replaceChildren(...(none ? [h('b', null, t('search.none'))] : []));   // same look as the other empty states
+    noneBtn = none ? h('button', { class: 'play ringable s-none-btn', type: 'button', tabindex: '-1', onclick: openCatalog }, t('search.openCatalog')) : null;
+    if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
+    note.replaceChildren(...(none ? [h('b', null, t('search.none')), noneBtn] : []));   // same look as the other empty states, plus the one way on
     if (none) storeNote.hidden = true, storeHead.hidden = true;
   }
 
@@ -99,22 +103,24 @@ export function mountSearch(root) {
     paint(false);
   }, 300);
 
+  function openCatalog() { set({ overlay: null, storeTab: 'catalog', screen: 'store' }); }
   function focusResult(i) {
-    const n = libList.length + shopList.length;
+    const n = flat().length;
     if (!n) return;
     fi = Math.max(0, Math.min(n - 1, i));
     input.blur();
     paint(true);
   }
   function focusInput() { fi = -1; paint(false); input.focus(); }
-  const showKeys = () => openOsk(input, { ondone: () => { if (libList.length + shopList.length) focusResult(0); } });
+  const showKeys = () => openOsk(input, { ondone: () => { if (flat().length) focusResult(0); } });
   function openGame(id) { set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
-  function openItem(x) { if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title); }
+  function openItem(x) { if (x.kind === 'act') openCatalog(); else if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title); }
 
   function vertical(dir) {
-    const n = libList.length + shopList.length;
+    const n = flat().length;
     if (!n) return;
     if (fi < 0) { focusResult(0); return; }
+    if (noneBtn) { if (dir < 0) focusInput(); return; }
     const s = sectionOf(fi), [lo, hi] = bounds(s), cols = colsOf(s), col = (fi - lo) % cols;
     if (dir > 0) {
       if (fi + cols < hi) return focusResult(fi + cols);

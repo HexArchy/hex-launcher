@@ -53,3 +53,5 @@
 .stt-facts b { font-size: calc(34 * var(--u)); font-weight: 600; }
 .stt-retry.on { background: #fff; color: #0a0a0a; transform: scale(1.03); }
 .stt-tab .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin-left: calc(12 * var(--u)); vertical-align: middle; }
+.stt-tiles.four { margin-bottom: calc(48 * var(--u)); }
+.stt-tiles .stt-l { white-space: nowrap; }

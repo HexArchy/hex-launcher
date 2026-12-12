@@ -84,9 +84,9 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .sempty-btn { width: auto; min-width: calc(440 * var(--u)); padding: 0 calc(48 * var(--u)); }
 
 /* ---- search sections */
-.s-head { font-size: calc(36 * var(--u)); font-weight: 400; color: var(--text-dim); margin: calc(10 * var(--u)) calc(148 * var(--u)) calc(6 * var(--u)); }
-.s-note { font-size: calc(34 * var(--u)); color: var(--text-dim); margin: calc(10 * var(--u)) calc(148 * var(--u)); }
-.s-sgrid { margin: 0 0 calc(30 * var(--u)) calc(128 * var(--u)); justify-content: start; }
+.s-head { font-size: calc(36 * var(--u)); font-weight: 400; color: var(--text-dim); margin: calc(10 * var(--u)) calc(230 * var(--u)) calc(6 * var(--u)); }
+.s-note { font-size: calc(34 * var(--u)); color: var(--text-dim); margin: calc(10 * var(--u)) calc(230 * var(--u)); }
+.s-sgrid { margin: 0 calc(210 * var(--u)) calc(30 * var(--u)); justify-content: space-between; }
 .s-scroll .scard { margin: 0; }
 
 /* ---- store game page */
@@ -294,3 +294,5 @@ html.reduce-motion .scard.skel * { animation: none; }
 /* add-on / demo / similar tiles on the second screen: no scale (text would shift), the ring keeps an even gap around art and text */
 .pcard.pstore:hover, html.kbd .pcard.pstore:focus-visible, .pcard.pstore.is-focus { transform: none; }
 .pcard.pstore::after { inset: calc(-14 * var(--u)) calc(-14 * var(--u)) calc(-20 * var(--u)) calc(-14 * var(--u)); border-radius: calc(36 * var(--u)); }
+/* the first action of an empty state is the white primary pill; the others are grey so the focus ring is easy to tell apart */
+.sempty-btn.alt { background: rgba(255, 255, 255, .16); color: #fff; }

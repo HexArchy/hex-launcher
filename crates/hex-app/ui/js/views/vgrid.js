@@ -3,7 +3,7 @@
 import { cellFor, COLS, trimEditionCut } from './grid.js';
 import { unitPx } from '../scale.js';
 
-const ROW_U = 507;     // pitch of one tile row in design units: 531 (cell) - 2 * 12 (negative margins), see css/library.css
+const ROW_U = 476;     // pitch of one tile row in design units: 500 (cell) - 2 * 12 (negative margins), see css/library.css
 const PAD_U = 34;      // .lib-scroll top padding
 const BUFFER = 2;      // extra rows above and below the viewport
 

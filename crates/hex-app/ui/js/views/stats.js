@@ -85,14 +85,24 @@ export function mountStats(root) {
 
   function gameRow(g, max, i) {
     const el = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { fi = segs.length + i; paint(); openGame(g); } },
-      h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv' }, fmtDur(g.secs)),
+      h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)),
       h('span', { class: 'stt-bar' }, h('i', { style: `width:${Math.max(3, (g.secs / max) * 100)}%` })));
     el.addEventListener('pointerenter', () => { fi = segs.length + i; paint(); });
     games.push({ el, run: () => openGame(g) });
     return el;
   }
 
-  function gamesBlock(list, heading) {
+  // two rows that both round to "10 ч" but have different bars: show the minutes too
+  function withLabels(list) {
+    const same = (s) => list.filter((g) => fmtDur(g.secs) === fmtDur(s)).length > 1;
+    return list.map((g) => {
+      const hh = Math.floor(g.secs / 3600), m = Math.floor((g.secs % 3600) / 60);
+      return { ...g, label: same(g.secs) && hh >= 1 && m ? t('fmt.hm', { h: hh, m }) : null };
+    });
+  }
+
+  function gamesBlock(raw, heading) {
+    const list = withLabels(raw);
     const max = Math.max(1, ...list.map((g) => g.secs));
     return h('section', { class: 'stt-sec' }, h('h2', null, heading), list.length ? h('div', { class: 'stt-games' }, list.map((g, i) => gameRow(g, max, games.length + i))) : h('p', { class: 'stt-none' }, t('stats.none')));
   }
@@ -116,13 +126,13 @@ export function mountStats(root) {
     const facts = [];
     if (y.longestSession) facts.push([t('stats.longest'), fmtDur(y.longestSession.secs) + '  ·  ' + y.longestSession.title + '  ·  ' + when(y.longestSession.start)]);
     if (y.busiestWeekday != null) facts.push([t('stats.busiest'), weekdayName(y.busiestWeekday)]);
+    const tiles = h('div', { class: 'stt-tiles four' }, tile(fmtDur(y.secs), sess(y.sessions), t('stats.played')), tile(String(y.activeDays), '', t('stats.activeDays')),
+      tile(String(y.longestStreak), plural('u.day', y.longestStreak), t('stats.streak')), tile(String(y.games), '', t('stats.games')));
     const left = h('div', { class: 'stt-col' },
-      h('div', { class: 'stt-tiles four' }, tile(fmtDur(y.secs), sess(y.sessions), t('stats.played')), tile(String(y.activeDays), '', t('stats.activeDays')),
-        tile(String(y.longestStreak), '', t('stats.streak')), tile(String(y.games), '', t('stats.games'))),
       h('section', { class: 'stt-sec' }, h('h2', null, t('stats.byMonth')), months),
       h('div', { class: 'stt-facts' }, facts.map(([k, v]) => h('p', null, h('span', null, k), h('b', null, v)))));
     const right = h('div', { class: 'stt-col' }, gamesBlock(y.top, t('stats.yearTop')));
-    return [left, right];
+    return [tiles, h('div', { class: 'stt-cols' }, left, right)];
   }
 
   // ---- render
@@ -143,8 +153,8 @@ export function mountStats(root) {
     else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
     else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {
-      const parts = page === 'year' ? yearView(data) : overview(data);
-      body.append(h('div', { class: 'stt-cols' }, ...parts));
+      const parts = page === 'year' ? yearView(data) : [h('div', { class: 'stt-cols' }, ...overview(data))];
+      body.append(...parts);
     }
     fi = Math.max(0, Math.min(fi, segs.length + games.length - 1));
     paint();
