@@ -48,6 +48,7 @@ export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.o
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); askCommand('down'); }   // on to the OK / Cancel buttons (the field takes the other arrows for the caret)
   });
   input.addEventListener('focus', () => { f = 0; paint(); });
   ok = h('button', { class: 'cbtn ask-ok', type: 'button', tabindex: '-1', onclick: submit }, okLabel);

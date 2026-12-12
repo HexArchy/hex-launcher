@@ -9,6 +9,7 @@ import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
+import { snapshot, edgeScroll } from './nav.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -71,7 +72,19 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     ], { at, title: t('exit.title') });
   }
 
+  /** One command from the keyboard / gamepad. An arrow that moved nothing (the screen has no further control that way) scrolls the content instead. */
+  const ARROWS = new Set(['up', 'down', 'left', 'right']);
   function dispatch(cmd) {
+    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen()) return dispatchInner(cmd);
+    const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
+    const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
+    const handled = dispatchInner(cmd);
+    if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
+    if (snapshot(layer) !== before) return handled;
+    return edgeScroll(layer, cmd) || handled;
+  }
+
+  function dispatchInner(cmd) {
     if (isOskOpen()) return oskCommand(cmd);             // the on-screen keyboard sits above everything
     if (isAskOpen()) return askCommand(cmd);             // the one-line text dialog
     if (isSheetOpen()) return sheetCommand(cmd);        // the catalogue filters sheet sits above everything

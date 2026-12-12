@@ -169,7 +169,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 /* the filters sheet: one panel from the right, a second view of it for the tag list */
 .fsheet { position: absolute; inset: 0; z-index: 55; background: rgba(4, 6, 10, 0); transition: background-color var(--dur-fade) ease; }
 .fsheet.shown { background: rgba(4, 6, 10, .6); }
-.fs-panel { position: absolute; right: 0; top: 0; bottom: 0; width: calc(1000 * var(--u)); padding: calc(64 * var(--u)) calc(56 * var(--u)) calc(130 * var(--u)); display: flex; flex-direction: column;
+.fs-panel { position: absolute; right: 0; top: 0; bottom: 0; width: calc(1000 * var(--u)); padding: calc(104 * var(--u)) calc(56 * var(--u)) calc(130 * var(--u)); display: flex; flex-direction: column;
   background: #0e1117; box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .5); transform: translateX(100%); transition: transform var(--dur-sheet) var(--ease); }
 .fsheet.shown .fs-panel { transform: none; }
 .fs-title { margin-bottom: calc(22 * var(--u)); font-size: calc(54 * var(--u)); font-weight: 600; }

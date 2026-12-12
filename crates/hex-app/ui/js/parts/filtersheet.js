@@ -7,6 +7,7 @@ import { moneyText } from './priceline.js';
 import { defaultQuery, DISCOUNTS, RATINGS } from '../catalog.js';
 import { state } from '../state.js';
 import { toast } from './toast.js';
+import { reveal } from '../nav.js';
 
 let el = null, open = false, openedAt = 0;
 // a sheet that slides in under a resting mouse pointer must not move the focus (the first row stays focused); real mouse moves later do
@@ -111,7 +112,7 @@ function paintMain() {
     if (r.kind === 'buttons') r.btns.forEach((b, j) => b.classList.toggle('sel', i === f && j === r.sel));
   });
   const r = rows[f];
-  r && r.node.scrollIntoView({ block: 'nearest' });
+  r && reveal(r.node);
 }
 
 function activate() {
@@ -240,7 +241,7 @@ function toggleTag() {
 function paintTags(scroll = true) {
   tagCells.forEach((c, i) => c.b.classList.toggle('focus', i === tf));
   const c = tagCells[tf];
-  if (scroll && c && c.kind !== 'input') c.b.scrollIntoView({ block: 'nearest' });
+  if (scroll && c && c.kind !== 'input') reveal(c.b);
 }
 
 /** Arrow keys on the cell layout (the column is remembered while moving up / down). */

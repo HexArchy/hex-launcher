@@ -6,6 +6,7 @@ import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, tierName, tlang, cup, lineText, trophyIcon, rarityText } from '../trophies.js';
+import { reveal } from '../nav.js';
 
 export const openTrophies = () => set({ overlay: 'trophies' });
 
@@ -101,7 +102,7 @@ export function mountTrophies(root) {
   function paint(nav) {
     items.forEach((x, i) => x.el.classList.toggle('on', i === fi));
     const cur = items[fi];
-    if (nav && cur && cur.el.scrollIntoView) cur.el.scrollIntoView({ block: 'nearest' });
+    if (nav && cur) reveal(cur.el);
     if (nav && fi === 0) scroller.scrollTop = 0;
   }
 

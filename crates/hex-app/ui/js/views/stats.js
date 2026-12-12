@@ -7,6 +7,7 @@ import { state, set, subscribe } from '../state.js';
 import { t, plural, locale } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { openMenu } from '../parts/menu.js';
+import { reveal } from '../nav.js';
 
 let from = null;   // where the screen was opened from: 'settings' | 'notifications' | null
 export const openStats = (origin = null) => { from = origin; set({ overlay: 'stats' }); };
@@ -173,7 +174,7 @@ export function mountStats(root) {
     const all = [...segs, ...games];
     all.forEach((x, i) => x.el.classList.toggle('on', i === fi));
     const cur = all[fi];
-    if (cur && cur.el.scrollIntoView && fi >= segs.length) cur.el.scrollIntoView({ block: 'nearest' });
+    if (cur && cur.el && fi >= segs.length) reveal(cur.el);
     if (fi < segs.length) scroller.scrollTop = 0;
   }
 

@@ -11,6 +11,7 @@ import { createStoreCard } from '../parts/storecard.js';
 import { openStorePage } from '../shop.js';
 import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
 import { unitPx } from '../scale.js';
+import { reveal } from '../nav.js';
 
 export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
@@ -58,7 +59,7 @@ export function mountSearch(root) {
     let target = null;
     if (noneBtn) noneBtn.classList.toggle('is-focus', !!cur && cur.kind === 'act');
     for (const c of sgrid.children) { const on = !!cur && cur.kind === 'store' && c.dataset.key === cur.id; c.classList.toggle('focus', on); if (on) target = c; }
-    if (target && scrollIt) target.scrollIntoView({ block: 'nearest' });
+    if (target && scrollIt) reveal(target);
   }
 
   function renderLib() {

@@ -14,6 +14,7 @@ import { openFilters, updateFiltersMeta } from '../parts/filtersheet.js';
 import { loadStore, openStorePage, openExternal, toggleWish, importSteamWishlist, importProfileLink, openTargetMenu, setBackdrop, storeUrl, isSteamKey, markSeen } from '../shop.js';
 import { api } from '../ipc.js';
 import { lang } from '../i18n.js';
+import { reveal } from '../nav.js';
 
 const SUBS = [['wishlist', 'store.wishlist'], ['free', 'store.free'], ['deals', 'store.deals'], ['catalog', 'store.catalog']];
 const VERDICT_RANK = { atLow: 0, goodPrice: 1, normal: 2, unknown: 3 };
@@ -421,7 +422,7 @@ export function mountStore(root) {
     cells.forEach((row, r) => row.forEach((c, i) => c.el.classList.toggle('focus', r === fr && i === fc)));
     const c = cur();
     focusKey = c && c.item ? c.item.key : null;
-    if (c && scrollIt) c.el.scrollIntoView({ block: 'nearest' });
+    if (c && scrollIt) reveal(c.el);
     setBackdrop((c && c.item) || heroItem);
     subBtns.forEach((b) => { const on = b.dataset.k === state.storeTab; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'true' : 'false'); });
     moveStabLine();

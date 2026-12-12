@@ -10,6 +10,7 @@ import { toast } from '../parts/toast.js';
 import { openMenu, openSub } from '../parts/menu.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { ownedGameFor, gameArtSources, platformName, loadFriendsCfg } from '../friends.js';
+import { reveal } from '../nav.js';
 
 const EVERY = 150000;
 const LINE = { expired: 'fr.line.expired', network: 'fr.line.network', rate: 'fr.line.rate', error: 'fr.line.error', 'xbox-no-account': 'fr.line.noAccount', 'xbox-child': 'fr.line.child', 'xbox-denied': 'fr.line.denied', 'key-private': 'fr.line.keyPrivate' };
@@ -154,7 +155,7 @@ export function mountFriends(root) {
   function paint() {
     rows.forEach((r, i) => { r.el.classList.toggle('on', i === fi); r.el.classList.toggle('is-focus', i === fi && document.documentElement.classList.contains('kbd')); });
     const el = rows[fi] && rows[fi].el;
-    if (el && el !== more && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    if (el && el !== more) reveal(el);
   }
 
   // ---- menus

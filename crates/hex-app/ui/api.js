@@ -37,7 +37,21 @@ const TMOCK = typeof location !== 'undefined' && /[&#]tmock(?=&|$)/.test(locatio
 // design-time: #...&smock shows the Steam account switcher from mocksteam.js inside the real app (a switch is never run for real that way)
 const SMOCK_RE = /[&#]smock(?=&|$)/;   // read live: a design-time route sets the hash after the page loaded
 const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.hash);
+// design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock inside the real app
+// (a clean data folder has no store data, no signed-in accounts, no friends): the real library and settings stay real.
+const MOCK_GROUPS = {
+  shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
+  friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
+  mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'),
+};
+const mockGroups = () => {
+  if (typeof location === 'undefined') return [];
+  const m = /[&#]mock=([a-z.]+)/.exec(location.hash);
+  if (!m) return [];
+  return m[1] === 'all' ? Object.keys(MOCK_GROUPS) : m[1].split('.').filter((g) => MOCK_GROUPS[g]);
+};
 const call = async (cmd, args) => {
+  if (isTauri && mockGroups().some((g) => MOCK_GROUPS[g](cmd))) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && TMOCK && (cmd === 'get_trophies' || cmd === 'trophies_overview')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && FMOCK && cmd.startsWith('friends_')) return (await import('./mock.js')).mockInvoke(cmd, args);
@@ -319,6 +333,8 @@ export async function onSteamAccountsChanged(fn) {
 /** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
 export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+}
+
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));

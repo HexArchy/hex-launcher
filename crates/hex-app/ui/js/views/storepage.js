@@ -16,6 +16,7 @@ import { createDetails } from './details.js';
 import { unitPx } from '../scale.js';
 import { lang } from '../i18n.js';
 import { dateText } from '../parts/priceline.js';
+import { reveal } from '../nav.js';
 
 const TYPE_KEY = { key: 'store.typeKey', gift: 'store.typeGift', official: 'store.typeOfficial' };
 const PROVIDER = { steam: 'Steam', gog: 'GOG', plati: 'plati.ru' };
@@ -322,7 +323,7 @@ export function mountStorePage(root) {
     rows.forEach((r, i) => r.el.classList.toggle('is-focus', i === f));
     wish.classList.toggle('is-focus', f === -1 && !wish.hidden);
     more.classList.toggle('is-focus', f === -2 && !more.hidden);
-    if (scrollIt && f >= 0 && rows[f]) rows[f].el.scrollIntoView({ block: 'nearest' });
+    if (scrollIt && f >= 0 && rows[f]) reveal(rows[f].el);
   }
 
   // the "..." menu of the page: wishlist, "не интересует", the store site

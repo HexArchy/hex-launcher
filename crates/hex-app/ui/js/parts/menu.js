@@ -7,6 +7,7 @@ import { openManage } from '../views/manage.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection } from '../actions.js';
 import { STATUSES } from '../state.js';
+import { reveal } from '../nav.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -88,7 +89,7 @@ export function closeMenu() {
 
 function focus(i) {
   idx = i;
-  [...root().querySelectorAll('.menu-item')].forEach((b, j) => { b.classList.toggle('on', j === i); if (j === i) b.scrollIntoView({ block: 'nearest' }); });
+  [...root().querySelectorAll('.menu-item')].forEach((b, j) => { b.classList.toggle('on', j === i); if (j === i) reveal(b); });
 }
 function activate(i = idx) {
   const it = items[i];

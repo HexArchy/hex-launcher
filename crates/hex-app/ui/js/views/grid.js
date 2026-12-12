@@ -3,6 +3,7 @@ import { h, ico } from '../dom.js';
 import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';
 import { launcherMark } from '../parts/launchermark.js';
+import { reveal } from '../nav.js';
 
 export const COLS = 8;
 export const STORE_COLS = 4;   // store tiles: wide Steam-banner cells
@@ -32,7 +33,7 @@ export function setFocusCell(grid, id, scroll) {
     c.classList.toggle('focus', on);
     if (on) target = c;
   }
-  if (target && scroll) target.scrollIntoView({ block: 'nearest' });
+  if (target && scroll) reveal(target);
   return target;
 }
 

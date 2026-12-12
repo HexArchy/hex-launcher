@@ -4,6 +4,7 @@
 import { h, ico, enter } from '../dom.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
+import { reveal } from '../nav.js';
 
 const focusable = (r) => r.kind !== 'info' && r.kind !== 'status' && r.kind !== 'head';
 
@@ -53,7 +54,7 @@ export function createRows(list) {
     const cur = fIdx[fi];
     rows.forEach((r, i) => { const el = els.get(r.key); if (el && focusable(r)) el.classList.toggle('on', i === cur); });
     const sel = rows[cur] && els.get(rows[cur].key);
-    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+    if (sel) reveal(sel);
   }
 
   return {
