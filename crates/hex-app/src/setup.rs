@@ -61,13 +61,17 @@ fn message_box(body: &str, flags: u32) -> i32 {
 
 /// A yes/no question in a native box (the web window does not exist yet).
 pub fn ask_yes_no(body: &str) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONWARNING, MB_YESNO};
+    // the Win32 values, so this compiles everywhere (off Windows `message_box` only prints and answers 0)
+    const IDYES: i32 = 6;
+    const MB_YESNO: u32 = 0x4;
+    const MB_ICONWARNING: u32 = 0x30;
     message_box(body, MB_YESNO | MB_ICONWARNING) == IDYES
 }
 
 /// A notice with one OK button.
 pub fn show_error(body: &str) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK};
+    const MB_OK: u32 = 0x0;
+    const MB_ICONERROR: u32 = 0x10;
     message_box(body, MB_OK | MB_ICONERROR);
 }
 

@@ -334,9 +334,12 @@ fn main() {
                 let _ = win.show();
             } else if offscreen {
                 // shown without taking focus from the foreground app
+                #[cfg(windows)]
                 if let Ok(hwnd) = win.hwnd() {
                     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd.0 as _, windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE) };
                 }
+                #[cfg(not(windows))]
+                let _ = win.show();
             } else {
                 let _ = win.show();
             }

@@ -731,7 +731,7 @@ pub(crate) fn foreign_fullscreen() -> bool {
 }
 
 #[cfg(not(windows))]
-fn foreign_fullscreen() -> bool {
+pub(crate) fn foreign_fullscreen() -> bool {
     false
 }
 
