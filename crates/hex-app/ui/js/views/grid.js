@@ -22,6 +22,7 @@ export function renderGrid(grid, games, opts) {
   const frag = document.createDocumentFragment();
   for (const g of games) frag.append(cellFor(g, opts));
   grid.replaceChildren(frag);
+  trimEditionCut(grid);
 }
 
 export function setFocusCell(grid, id, scroll) {
@@ -33,4 +34,18 @@ export function setFocusCell(grid, id, scroll) {
   }
   if (target && scroll) target.scrollIntoView({ block: 'nearest' });
   return target;
+}
+
+/** A clamped title that would be cut right after the edition dash ("Name —…") shows "Name…" instead. */
+export function trimEditionCut(root) {
+  requestAnimationFrame(() => {
+    for (const el of root.querySelectorAll('.lname')) {
+      const full = el.textContent;
+      if (el.scrollHeight <= el.clientHeight + 1) continue;
+      const m = /^(.+?)\s+[—–-]\s+/.exec(full);
+      if (!m) continue;
+      el.textContent = m[1] + '…';
+      el.title = full;
+    }
+  });
 }

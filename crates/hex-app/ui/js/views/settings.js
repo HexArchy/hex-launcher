@@ -109,11 +109,11 @@ export function mountSettings(root) {
       const noVulkan = !!(state.env && state.env.vulkan === false);
       const wp = s.wallpaper ? (data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
       const rows = [
-        { key: 'theme', kind: 'action', label: t('set.p.theme'), desc: t('set.p.themeHint'), value: t('theme.' + (s.theme || 'dark')),
+        { key: 'theme', kind: 'action', chev: true, label: t('set.p.theme'), desc: t('set.p.themeHint'), value: t('theme.' + (s.theme || 'dark')),
           run: () => openMenu(els.get('theme'), THEMES.map((x) => ({ label: mark((s.theme || 'dark') === x, t('theme.' + x)), run: () => patchSettings({ theme: x }) })), { title: t('set.p.theme') }) },
-        { key: 'accent', kind: 'action', label: t('set.p.accent'), desc: t('set.p.accentHint'), value: t('accent.' + (s.accent || 'white')),
+        { key: 'accent', kind: 'action', chev: true, label: t('set.p.accent'), desc: t('set.p.accentHint'), value: t('accent.' + (s.accent || 'white')),
           run: () => openMenu(els.get('accent'), ACCENTS.map((x) => ({ label: mark((s.accent || 'white') === x, t('accent.' + x)), run: () => patchSettings({ accent: x }) })), { title: t('set.p.accent') }) },
-        { key: 'wall', kind: 'action', label: t('set.p.wall'), desc: t('set.p.wallHint'), value: wp, run: () => wallpaperMenu() },
+        { key: 'wall', kind: 'action', chev: true, label: t('set.p.wall'), desc: t('set.p.wallHint'), value: wp, run: () => wallpaperMenu() },
         { key: 'steam', kind: 'toggle', label: t('set.p.steam'), desc: t('set.p.steamHint'), on: s.downloadArt !== false, run: () => patchSettings({ downloadArt: !(s.downloadArt !== false) }) },
         { key: 'ai', kind: 'toggle', label: t('set.p.ai'), desc: noVulkan ? t('set.p.noVulkan') : t('set.p.aiHint'), on: aiOn && !noVulkan,
           run: () => {
@@ -135,7 +135,7 @@ export function mountSettings(root) {
       const s = state.shopSettings || { region: 'RU', hideRiskySellers: true };
       return [
         { key: 'intro', kind: 'info', label: t('set.shop.regionHint') },
-        { key: 'region', kind: 'action', label: t('set.shop.region'), value: regionName(s.region), run: () => openMenu(els.get('region'), REGIONS.map((r) => ({ label: regionName(r), run: () => saveShopSettings({ region: r }) }))) },
+        { key: 'region', kind: 'action', chev: true, label: t('set.shop.region'), value: regionName(s.region), run: () => openMenu(els.get('region'), REGIONS.map((r) => ({ label: regionName(r), run: () => saveShopSettings({ region: r }) }))) },
         { key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) },
         { key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) },
         { key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) },
@@ -152,7 +152,7 @@ export function mountSettings(root) {
     window: () => [
       { key: 'fs', kind: 'toggle', label: t('set.w.fullscreen'), desc: t('set.w.fullscreenHint'), on: !!state.fullscreen, run: () => toggleFullscreen() },
       { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
-      { key: 'scale', kind: 'action', label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
+      { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(els.get('scale'), UI_SCALES.map((p) => ({ label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
       { key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) },
       { key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t('set.w.miniHint'), on: !!state.settings.startMinimized, run: () => patchSettings({ startMinimized: !state.settings.startMinimized }) },
@@ -171,11 +171,10 @@ export function mountSettings(root) {
       const rows = [
         { key: 'toast', kind: 'toggle', label: t('set.n.toast'), desc: t('set.n.toastHint'), on: toastOn, run: () => saveShopSettings({ notifyToast: !toastOn }) },
       ];
-      rows.push({ key: 'stats', kind: 'nav', label: t('stats.title'), desc: t('set.cat.statsHint'), run: () => openStats('notifications') });
       if (n.unread) rows.push({ key: 'readall', kind: 'action', label: t('set.n.readAll'), run: () => markAllRead() });
       if (n.items.length) rows.push({ key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(els.get('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) });
       if (!n.items.length) rows.push({ key: 'none', kind: 'info', label: t('set.n.none') });
-      for (const x of n.items.slice(0, 30)) rows.push({ key: 'note-' + x.id, kind: 'action', label: noteText(x), desc: noteAge(x), value: x.read ? '' : t('set.n.new'), run: () => openNote(x) });
+      for (const x of n.items.slice(0, 30)) rows.push({ key: 'note-' + x.id, kind: 'action', chev: true, label: noteText(x), desc: noteAge(x), value: x.read ? '' : t('set.n.new'), run: () => openNote(x) });
       rows.push({ key: 'about', kind: 'info', quiet: true, label: t('set.n.about') });
       return rows;
     },
@@ -194,7 +193,7 @@ export function mountSettings(root) {
         { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(els.get('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },
         { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(els.get('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
         { key: 'export', kind: 'action', label: t('set.d.export'), desc: t('set.d.exportHint'), value: data.busy === 'export' ? t('set.d.working') : '', run: () => exportSettings() },
-        { key: 'import', kind: 'action', label: t('set.d.import'), desc: t('set.d.importHint'), value: b.length ? String(b.length) : '', run: () => importMenu() },
+        { key: 'import', kind: 'action', chev: true, label: t('set.d.import'), desc: t('set.d.importHint'), value: b.length ? String(b.length) : '', run: () => importMenu() },
         { key: 'diag', kind: 'action', label: t('set.d.diag'), desc: t('set.d.diagHint'), value: data.busy === 'diag' ? t('set.d.working') : '', run: () => exportDiag() },
         { key: 'note', kind: 'info', quiet: true, label: t('set.d.note', { dir: ((state.env && state.env.dataDir) || '') + '\\backups' }) },
       ];
@@ -205,8 +204,8 @@ export function mountSettings(root) {
       return [
         { key: 'intro', kind: 'info', label: t('set.x.intro') },
         { key: 'ach', kind: 'toggle', label: t('set.x.ach'), desc: t('set.x.achHint'), on: !!x.enabled, run: () => saveExtras({ enabled: !x.enabled }) },
-        { key: 'profile', kind: 'action', label: t('set.x.profile'), desc: t('set.x.profileHint'), value: x.profile || t('set.x.profileAuto'), run: () => profileFlow(x) },
-        { key: 'key', kind: 'action', label: t('set.x.key'), desc: t('set.x.keyHint'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => keyFlow(x) },
+        { key: 'profile', kind: 'action', chev: true, label: t('set.x.profile'), desc: t('set.x.profileHint'), value: x.profile || t('set.x.profileAuto'), run: () => profileFlow(x) },
+        { key: 'key', kind: 'action', chev: true, label: t('set.x.key'), desc: t('set.x.keyHint'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => keyFlow(x) },
         { key: 'hltb', kind: 'toggle', label: t('set.x.hltb'), desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) },
       ];
     },
@@ -329,7 +328,7 @@ export function mountSettings(root) {
     el.querySelector('.sw').hidden = r.kind !== 'toggle';
     el.querySelector('.sw').classList.toggle('on', !!r.on);
     el.querySelector('.st-ck').hidden = !(r.kind === 'radio' && r.on);
-    el.querySelector('.st-go').hidden = r.kind !== 'nav' && !(r.kind === 'account' && r.menu);
+    el.querySelector('.st-go').hidden = r.kind !== 'nav' && !r.chev && !(r.kind === 'account' && r.menu);
     const bar = el.querySelector('.st-bar'); bar.hidden = r.bar == null;
     if (r.bar != null) bar.firstChild.style.transform = `scaleX(${r.bar})`;
     el.setAttribute('aria-checked', r.kind === 'toggle' || r.kind === 'radio' ? String(!!r.on) : '');

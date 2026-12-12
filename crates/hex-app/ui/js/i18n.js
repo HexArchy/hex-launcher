@@ -43,7 +43,7 @@ const ru = {
   'lib.emptyFavHint': 'Добавить игру в избранное можно в её меню', 'lib.emptyInstalledHint': 'Купленные, но не установленные игры лежат во вкладке «Все купленные»',
   'lib.emptyScanHint': 'Если игры должны быть здесь, обновите библиотеку', 'lib.showAll': 'Показать все игры', 'lib.rescan': 'Обновить библиотеку',
   'lf.title': 'Фильтры библиотеки', 'lf.hint': 'Жанры берутся из данных Steam, которые уже загружены. Остальные подгружаются в фоне.',
-  'lf.genre': 'Жанр', 'lf.status': 'Статус', 'lf.collection': 'Коллекция', 'lf.text': 'Название', 'lf.textAsk': 'Часть названия', 'lf.any': 'любой',
+  'lf.genre': 'Жанр', 'lf.status': 'Статус', 'lf.collection': 'Коллекция', 'lf.text': 'Название', 'lf.textAsk': 'Часть названия', 'lf.any': 'любой', 'lf.unset': 'не задано',
   'st.playing': 'Играю', 'st.done': 'Пройдено', 'st.planned': 'В планах', 'st.dropped': 'Брошено', 'st.none': 'Без статуса',
   'menu.status': 'Статус', 'menu.collections': 'Коллекции',
   'coll.new': 'Новая коллекция...', 'coll.newTitle': 'Новая коллекция', 'coll.newHint': 'Короткое название, например «Кооператив»', 'coll.placeholder': 'Название', 'coll.create': 'Создать',
@@ -252,7 +252,7 @@ const ru = {
   'prof.created': 'Профиль создан', 'prof.exists': 'Такой профиль уже есть', 'prof.already': 'Этот профиль уже активен',
   'prof.switch': 'Переключиться', 'prof.switchAsk': 'Перейти в профиль «{name}»? Hex Launcher перезапустится.', 'prof.switchDo': 'Перезапустить',
   'prof.delete': 'Удалить профиль', 'prof.deleteAsk': 'Удалить профиль «{name}» и все его данные? Игры на диске не затрагиваются.', 'prof.deleteDo': 'Удалить',
-  'prof.note': 'Установленные игры, компоненты и картинки окна общие; отдельные для профиля только данные лаунчера. Вход через окно входа (куки) общий для всех профилей: выходите из аккаунта на сайте, если компьютером пользуются другие.',
+  'prof.note': 'Установленные игры и входы на сайтах общие для всех профилей. Отдельно хранятся только данные лаунчера. Если компьютером пользуются другие, выходите из аккаунтов на сайтах.',
   'menu.display': 'Экран на время игры…', 'disp.title': 'Экран на время игры', 'disp.none': 'Не менять', 'disp.hdr': 'Включить HDR', 'disp.hz': 'Гц',
   'disp.saved': 'Сохранено: после игры экран вернётся как был', 'disp.off': 'Экран не будет меняться',
   // launch options, verify files, uninstall
@@ -284,13 +284,13 @@ const ru = {
   // optional data settings
   'set.cat.extras': 'Дополнительные данные', 'set.cat.extrasHint': 'Достижения и друзья из Steam, время прохождения',
   'set.x.intro': 'Всё это выключено по умолчанию, ключи и вход не нужны. Данные берутся только из открытых источников.',
-  'set.x.ach': 'Достижения и друзья Steam', 'set.x.achHint': 'Достижения по профилю Steam (он должен быть открытым). Друзей в игре видно только с ключом.',
-  'set.x.profile': 'Профиль Steam', 'set.x.profileHint': 'Ссылка на профиль или ID. Пусто: аккаунт, под которым Steam открыт на этом ПК.', 'set.x.profileAsk': 'Профиль Steam',
+  'set.x.ach': 'Достижения и друзья Steam', 'set.x.achHint': 'Нужен открытый профиль. Друзья — только с ключом.',
+  'set.x.profile': 'Профиль Steam', 'set.x.profileHint': 'Ссылка или ID. Пусто: аккаунт Steam на этом ПК.', 'set.x.profileAsk': 'Профиль Steam',
   'set.x.profileAskHint': 'Ссылка вида steamcommunity.com/id/имя или длинный ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'аккаунт Steam на ПК',
-  'set.x.key': 'Ключ Steam Web API', 'set.x.keyHint': 'Нужен только для друзей. Хранится на этом ПК, в настройки и копии не попадает, отправляется только в Steam.',
+  'set.x.key': 'Ключ Steam Web API', 'set.x.keyHint': 'Только для друзей. Хранится на этом ПК, не в копиях.',
   'set.x.keyAsk': 'Ключ Steam Web API', 'set.x.keyAskHint': '32 символа, берётся на странице steamcommunity.com/dev/apikey', 'set.x.keySet': 'задан', 'set.x.keyNone': 'не задан',
   'set.x.keyClear': 'Удалить ключ', 'set.x.keyBad': 'Это не похоже на ключ Steam Web API', 'set.x.keyAdd': 'Ввести ключ', 'set.x.profileClear': 'Сбросить профиль',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Неофициальный сервис со временем прохождения. Если он не ответит, блока просто не будет.',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Неофициальный сервис времени прохождения.',
 };
 
 const en = {
@@ -329,7 +329,7 @@ const en = {
   'lib.emptyFavHint': 'You can add a game to favourites in its menu', 'lib.emptyInstalledHint': 'Games you own but have not installed are under "All owned"',
   'lib.emptyScanHint': 'If games should be here, refresh the library', 'lib.showAll': 'Show all games', 'lib.rescan': 'Refresh library',
   'lf.title': 'Library filters', 'lf.hint': 'Genres come from Steam data that is already downloaded. The rest loads in the background.',
-  'lf.genre': 'Genre', 'lf.status': 'Status', 'lf.collection': 'Collection', 'lf.text': 'Title', 'lf.textAsk': 'Part of the title', 'lf.any': 'any',
+  'lf.genre': 'Genre', 'lf.status': 'Status', 'lf.collection': 'Collection', 'lf.text': 'Title', 'lf.textAsk': 'Part of the title', 'lf.any': 'any', 'lf.unset': 'not set',
   'st.playing': 'Playing', 'st.done': 'Completed', 'st.planned': 'Planned', 'st.dropped': 'Dropped', 'st.none': 'No status',
   'menu.status': 'Status', 'menu.collections': 'Collections',
   'coll.new': 'New collection...', 'coll.newTitle': 'New collection', 'coll.newHint': 'A short name, for example "Co-op"', 'coll.placeholder': 'Name', 'coll.create': 'Create',
@@ -533,7 +533,7 @@ const en = {
   'prof.created': 'Profile created', 'prof.exists': 'A profile with this name exists', 'prof.already': 'This profile is already active',
   'prof.switch': 'Switch to it', 'prof.switchAsk': 'Switch to the profile "{name}"? Hex Launcher restarts.', 'prof.switchDo': 'Restart',
   'prof.delete': 'Delete the profile', 'prof.deleteAsk': 'Delete the profile "{name}" and all its data? Games on disk are not touched.', 'prof.deleteDo': 'Delete',
-  'prof.note': 'Installed games, components and window settings are shared; only the launcher data is separate per profile. Web sign-in cookies are shared by all profiles: sign out on the site if others use this PC.',
+  'prof.note': 'Installed games and website sign-ins are shared by all profiles. Only the launcher data is kept separately. If others use this PC, sign out of websites.',
   'menu.display': 'Screen while playing…', 'disp.title': 'Screen while playing', 'disp.none': 'Do not change', 'disp.hdr': 'Turn HDR on', 'disp.hz': 'Hz',
   'disp.saved': 'Saved: the screen goes back to normal after the game', 'disp.off': 'The screen will not be changed',
   // launch options, verify files, uninstall
@@ -565,13 +565,13 @@ const en = {
   // optional data settings
   'set.cat.extras': 'Extra data', 'set.cat.extrasHint': 'Steam achievements and friends, time to beat',
   'set.x.intro': 'All of this is off by default and needs no keys or sign-in. Data comes from public sources only.',
-  'set.x.ach': 'Steam achievements and friends', 'set.x.achHint': 'Achievements from your Steam profile (it must be public). Friends in game need a key.',
-  'set.x.profile': 'Steam profile', 'set.x.profileHint': 'A profile link or ID. Empty: the account Steam is signed in with on this PC.', 'set.x.profileAsk': 'Steam profile',
+  'set.x.ach': 'Steam achievements and friends', 'set.x.achHint': 'Needs a public profile. Friends need a key.',
+  'set.x.profile': 'Steam profile', 'set.x.profileHint': 'A link or ID. Empty: the Steam account on this PC.', 'set.x.profileAsk': 'Steam profile',
   'set.x.profileAskHint': 'A link like steamcommunity.com/id/name or the long ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Steam account on this PC',
-  'set.x.key': 'Steam Web API key', 'set.x.keyHint': 'Only needed for friends. Kept on this PC, never in settings or backups, sent to Steam only.',
+  'set.x.key': 'Steam Web API key', 'set.x.keyHint': 'Only for friends. Stays on this PC, not in backups.',
   'set.x.keyAsk': 'Steam Web API key', 'set.x.keyAskHint': '32 characters, from steamcommunity.com/dev/apikey', 'set.x.keySet': 'set', 'set.x.keyNone': 'not set',
   'set.x.keyClear': 'Remove the key', 'set.x.keyBad': 'That does not look like a Steam Web API key', 'set.x.keyAdd': 'Enter a key', 'set.x.profileClear': 'Reset the profile',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'An unofficial service with time-to-beat data. If it does not answer, the block simply does not appear.',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'An unofficial time-to-beat service.',
 };
 
 const DICTS = { ru, en };
