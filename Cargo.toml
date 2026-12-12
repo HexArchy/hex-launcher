@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-shop", "crates/hex-app"]
+members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-shop", "crates/hex-app", "crates/hex-e2e"]
 
 [workspace.package]
 version = "0.2.1"

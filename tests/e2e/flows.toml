@@ -1,0 +1,201 @@
+# Screens and flows for `cargo run -p hex-e2e`. Routes are the hash routes of crates/hex-app/ui/js/hashstate.js.
+# Every screen is opened in each [defaults] language and variant ("" = mouse, "&kbd" = keyboard, "&pad" = gamepad:
+# the fake pad drives the real polling code in input.js), then checked: clipping, text cut / ellipsis / size (>= 28u),
+# focus (exactly one, arrows move it, no focus ring cut), i18n (raw keys, missing ru/en, wrong language), console errors,
+# and compared with tests/e2e/baseline (screenshot blocks + element rects).
+
+[defaults]
+langs = ["ru"]
+variants = ["", "&kbd", "&pad"]
+settle_ms = 700
+visual_threshold = 0.1       # percent of 8x8 blocks that may differ from the baseline
+layout_tolerance_px = 2
+layout_max_changed = 0
+
+# Findings that are intended by design. Each one needs a reason, everything else is a real finding.
+[[allow]]
+check = "i18n"
+selector = ".gl-key"
+why = "keyboard key caps carry the English key names (Enter, Esc, Menu)"
+
+[[allow]]
+check = "ellipsis"
+selector = ".ph"
+why = "the art placeholder shows the game title; very long titles are clamped on purpose"
+
+[[allow]]
+check = "clip"
+selector = ".row > .tile"
+why = "the Home row slides under the window edge like the PS5 row; the focused tile is checked separately (focus ring check)"
+
+[[allow]]
+check = "text"
+selector = ".row > .tile"
+why = "same: titles of tiles that peek in from the window edge"
+
+[[screen]]
+name = "home"
+route = "home/0"
+wait_for = ".tile"
+back = "menu"
+walk = ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowDown"]
+langs = ["ru", "en"]
+
+[[screen]]
+name = "home-lib"
+route = "home/all/lib"
+wait_for = ".tile"
+variants = ["&kbd"]
+
+[[screen]]
+name = "page"
+route = "page/0"
+wait_for = ".screen.active"
+back = "home"
+walk = ["ArrowRight", "ArrowLeft", "ArrowRight", "ArrowLeft"]
+langs = ["ru", "en"]
+
+[[screen]]
+name = "library"
+route = "library/all"
+wait_for = ".lcell"
+back = "home"
+
+[[screen]]
+name = "library-filters"
+route = "library/all&sheet"
+variants = ["&kbd"]
+wait_for = "#fsheet"
+skip = ["back"]
+
+[[screen]]
+name = "store"
+route = "store/wishlist"
+variants = ["&kbd"]
+visual = false          # live network data: only the structural checks run
+back = "home"
+
+[[screen]]
+name = "search"
+route = "search"
+variants = ["&kbd"]
+wait_for = "#search"
+back = "home"
+skip = ["walk"]
+
+[[screen]]
+name = "settings"
+route = "settings"
+wait_for = "#settings"
+back = "home"
+langs = ["ru", "en"]
+
+[[screen]]
+name = "settings-notifications"
+route = "settings/notifications"
+variants = ["&kbd"]
+wait_for = "#settings"
+back = "home"
+
+[[screen]]
+name = "stats"
+route = "stats"
+variants = ["&kbd"]
+wait_for = "#stats"
+back = "home"
+
+[[screen]]
+name = "trophies"
+route = "trophies"
+variants = ["&kbd"]
+wait_for = "#trophies"
+back = "home"
+
+[[screen]]
+name = "manage"
+route = "home/0&manage=1"
+variants = ["&kbd"]
+wait_for = "#manage"
+settle_ms = 2200
+back = "home"
+
+# Flows: a sequence of steps; `shot` compares with the baseline, `check` runs the checks on the state reached.
+
+[[flow]]
+name = "home-to-page-and-back"
+route = "home/0"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".tile" },
+  { key = "ArrowDown" },
+  { wait = "#page.active", screen = "page" },
+  { check = true },
+  { key = "Escape" },
+  { screen = "home" },
+]
+
+[[flow]]
+name = "settings-and-back"
+route = "home/0"
+variants = ["&kbd"]
+steps = [
+  { wait = ".tile" },
+  { key = "ctrl+," },
+  { wait = "#settings" },
+  { check = true },
+  { key = "Escape" },
+  { gone = "#settings", screen = "home" },
+]
+
+[[flow]]
+name = "search-and-back"
+route = "home/0"
+variants = ["&kbd"]
+steps = [
+  { wait = ".tile" },
+  { key = "ctrl+k" },
+  { wait = "#search" },
+  { check = true },
+  { key = "Escape" },
+  { gone = "#search", screen = "home" },
+]
+
+[[flow]]
+name = "home-to-library-and-back"
+route = "home/all/lib"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".tile" },
+  { key = "Enter" },
+  { wait = "#library.active", screen = "library" },
+  { check = true },
+  { key = "Escape" },
+  { screen = "home" },
+]
+
+[[flow]]
+name = "tabs-home-store-home"
+route = "home/0"
+variants = ["&kbd"]
+steps = [
+  { wait = ".tile" },
+  { key = "ctrl+ArrowRight" },
+  { wait = "#store.active", screen = "store" },
+  { key = "ctrl+ArrowLeft" },
+  { screen = "home" },
+]
+
+[[flow]]
+name = "page-details-and-back"
+route = "page/0"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".screen.active" },
+  { key = "ArrowDown" },
+  { sleep = 900 },
+  { check = true },
+  { key = "Escape" },
+  { sleep = 500 },
+  { key = "Escape" },
+  { screen = "home" },
+]
