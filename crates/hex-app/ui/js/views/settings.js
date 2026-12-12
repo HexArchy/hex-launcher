@@ -381,6 +381,7 @@ export function mountSettings(root) {
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
     } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer'))) render();
+    if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 
   return {

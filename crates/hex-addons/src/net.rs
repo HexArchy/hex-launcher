@@ -93,6 +93,20 @@ pub fn check_url(raw: &str, rules: &[String]) -> Result<Checked, String> {
     Ok(Checked { url: u.to_string(), host })
 }
 
+/// The resolver ureq connects through: the answer is used as it is (no second lookup) and any private address in it fails the request.
+struct PublicOnly;
+
+impl ureq::Resolver for PublicOnly {
+    fn resolve(&self, netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+        use std::net::ToSocketAddrs;
+        let addrs: Vec<_> = netloc.to_socket_addrs()?.collect();
+        if addrs.is_empty() || addrs.iter().any(|a| is_private_ip(&a.ip())) {
+            return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "host not allowed"));
+        }
+        Ok(addrs)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct FetchResponse {
     pub status: u16,
@@ -112,6 +126,7 @@ pub fn execute(req: &crate::host::FetchRequest) -> Result<FetchResponse, String>
     }
     let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
     let agent = ureq::AgentBuilder::new()
+        .resolver(PublicOnly)   // the connect itself resolves again: a rebinding answer cannot slip a private address in
         .tls_connector(std::sync::Arc::new(tls))
         .redirects(0)
         .timeout_connect(std::time::Duration::from_secs(8))
@@ -146,7 +161,7 @@ pub fn http_get(url: &str, max: u64) -> Result<Vec<u8>, String> {
         return Err("only https".into());
     }
     let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
-    let agent = ureq::AgentBuilder::new().tls_connector(std::sync::Arc::new(tls)).redirects(0).timeout(std::time::Duration::from_secs(20)).user_agent("HexLauncher-Registry/1").build();
+    let agent = ureq::AgentBuilder::new().resolver(PublicOnly).tls_connector(std::sync::Arc::new(tls)).redirects(0).timeout(std::time::Duration::from_secs(20)).user_agent("HexLauncher-Registry/1").build();
     let resp = agent.get(url).call().map_err(|e| e.to_string())?;
     let mut buf = Vec::new();
     resp.into_reader().take(max + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;

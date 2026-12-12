@@ -197,16 +197,24 @@ impl AddonHost {
             }
         }
         let mut g = self.lock();
+        let mut changed = false;
         g.addons = found;
         let ids: Vec<String> = g.addons.keys().cloned().collect();
         for id in &ids {
-            g.state.addons.entry(id.clone()).or_default();
+            if !g.state.addons.contains_key(id) {
+                g.state.addons.insert(id.clone(), Default::default());
+                changed = true;
+            }
         }
-        let gone: Vec<String> = g.state.addons.keys().filter(|k| !ids.contains(k)).cloned().collect();
+        // state (enabled, grants, settings) goes only when the folder itself is gone; an unreadable manifest (a lock, a half-written file) keeps it
+        let gone: Vec<String> = g.state.addons.keys().filter(|k| !ids.contains(k) && !self.root.join(k.as_str()).is_dir()).cloned().collect();
         for k in gone {
             g.state.addons.remove(&k);
+            changed = true;
         }
-        self.save(&g);
+        if changed {
+            self.save(&g);
+        }
     }
 
     fn declared_granted(g: &Inner, id: &str) -> Vec<Permission> {
@@ -284,9 +292,19 @@ impl AddonHost {
         self.install_package(pkg)
     }
 
-    /// Installs an archive that the caller already verified (a registry download).
-    pub fn install_bytes(&self, bytes: &[u8]) -> Result<InstallOutcome, String> {
-        self.install_package(package::read_zip(bytes).map_err(pkg_err)?)
+    /// Installs a registry archive that the caller already verified. The signature covers the id and version from the index, so the
+    /// archive's own manifest must say the same, and an installed addon is only ever replaced by a newer version.
+    pub fn install_registry(&self, bytes: &[u8], id: &str, version: &str) -> Result<InstallOutcome, String> {
+        let pkg = package::read_zip(bytes).map_err(pkg_err)?;
+        if pkg.manifest.id != id || pkg.manifest.version != version {
+            return Err("the archive does not match the registry entry".into());
+        }
+        if let Some(old) = self.lock().addons.get(id).map(|m| m.version.clone()) {
+            if !crate::semver::newer(version, &old) {
+                return Err("not newer than the installed version".into());
+            }
+        }
+        self.install_package(pkg)
     }
 
     fn install_package(&self, pkg: package::Package) -> Result<InstallOutcome, String> {
@@ -528,7 +546,7 @@ impl AddonHost {
             return Err(ApiError::new("disabled", "the addon is off"));
         }
         let granted = Self::declared_granted(&g, id);
-        if !granted.contains(&Permission::HomeSections) && !granted.contains(&Permission::LibrarySource) {
+        if !granted.contains(&Permission::HomeSections) && !granted.contains(&Permission::LibrarySource) && !granted.contains(&Permission::GameActions) {
             return Err(ApiError::new("denied", "permission not granted"));
         }
         content::sanitize_launch(launch, granted.contains(&Permission::LaunchExe)).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed"))
@@ -823,6 +841,43 @@ mod tests {
         // revoking the host closes it
         e.host.set_permission(id, "net:api.example.com", false).unwrap();
         assert_eq!(err_code(f("https://api.example.com/")), "denied");
+    }
+
+    #[test]
+    fn registry_install_checks_the_archive_itself() {
+        use crate::package::testkit::zip_of;
+        let e = env("regin");
+        let mk = |id: &str, ver: &str| {
+            let m = manifest(id, "").replace("1.0.0", ver);
+            zip_of(&[("hexaddon.json", m.as_bytes())])
+        };
+        // the archive says another id / version than the signed index entry
+        assert!(e.host.install_registry(&mk("dev.victim.x", "1.0.0"), "dev.p.mine", "1.0.0").is_err());
+        assert!(e.host.install_registry(&mk("dev.p.mine", "1.0.0"), "dev.p.mine", "2.0.0").is_err());
+        assert!(e.host.info("dev.victim.x").is_none());
+        assert!(e.host.install_registry(&mk("dev.p.mine", "1.0.0"), "dev.p.mine", "1.0.0").is_ok());
+        // same version and a downgrade are refused, a newer one goes through
+        assert!(e.host.install_registry(&mk("dev.p.mine", "1.0.0"), "dev.p.mine", "1.0.0").is_err());
+        let _ = e.host.install_registry(&mk("dev.p.mine", "2.0.0"), "dev.p.mine", "2.0.0").unwrap();
+        assert!(e.host.install_registry(&mk("dev.p.mine", "1.5.0"), "dev.p.mine", "1.5.0").is_err());
+    }
+
+    #[test]
+    fn rescan_keeps_state_of_an_unreadable_manifest() {
+        let e = env("rescan");
+        let id = full(&e);
+        enable(&e, id);
+        let mf = e.host.root().join(id).join("hexaddon.json");
+        let text = std::fs::read_to_string(&mf).unwrap();
+        std::fs::write(&mf, "{ half").unwrap();
+        e.host.rescan();
+        std::fs::write(&mf, text).unwrap();
+        e.host.rescan();
+        assert!(e.host.info(id).unwrap().enabled);
+        // the folder really gone: the state goes too
+        std::fs::remove_dir_all(e.host.root().join(id)).unwrap();
+        e.host.rescan();
+        assert!(e.host.info(id).is_none());
     }
 
     #[test]

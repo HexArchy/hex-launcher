@@ -130,7 +130,7 @@ export function mountSearch(root) {
   }
   function focusInput() { fi = -1; paint(false); input.focus(); }
   const showKeys = () => openOsk(input, { ondone: () => { if (flat().length) focusResult(0); } });
-  function openGame(id) { set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
+  function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
   function openItem(x) { if (x.kind === 'act') openCatalog(); else if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title); }
 
   function vertical(dir) {

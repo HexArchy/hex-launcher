@@ -193,16 +193,38 @@ pub fn install(root: &Path, pkg: &Package) -> Result<(), PackageError> {
     std::fs::create_dir_all(root).map_err(io)?;
     let tmp = root.join(format!(".tmp-{}", pkg.manifest.id));
     let _ = std::fs::remove_dir_all(&tmp);
-    for (rel, bytes) in &pkg.files {
-        let p = tmp.join(rel);
-        if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d).map_err(io)?;
+    let written = (|| -> std::io::Result<()> {
+        for (rel, bytes) in &pkg.files {
+            let p = tmp.join(rel);
+            if let Some(d) = p.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            std::fs::write(&p, bytes)?;
         }
-        std::fs::write(&p, bytes).map_err(io)?;
+        Ok(())
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(io(e));
     }
     let dest = root.join(&pkg.manifest.id);
-    let _ = std::fs::remove_dir_all(&dest);
-    std::fs::rename(&tmp, &dest).map_err(io)
+    // the old version is moved aside, not deleted, until the new one is in place
+    let bak = root.join(format!(".old-{}", pkg.manifest.id));
+    let _ = std::fs::remove_dir_all(&bak);
+    let had_old = dest.exists() && std::fs::rename(&dest, &bak).is_ok();
+    if dest.exists() {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(PackageError::Io("the old version is in use".into()));
+    }
+    if let Err(e) = std::fs::rename(&tmp, &dest) {
+        if had_old {
+            let _ = std::fs::rename(&bak, &dest);
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(io(e));
+    }
+    let _ = std::fs::remove_dir_all(&bak);
+    Ok(())
 }
 
 #[cfg(test)]

@@ -62,14 +62,18 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
     }
 }
 
+fn hex_val(c: u8) -> Option<u8> {
+    (c as char).to_digit(16).map(|d| d as u8)
+}
+
 fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() + 0 {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex_val(b[i + 1]), hex_val(b[i + 2])) {
+                out.push(h * 16 + l);
                 i += 3;
                 continue;
             }
@@ -93,15 +97,20 @@ fn to_str<E: std::fmt::Display>(e: E) -> String {
 }
 
 #[tauri::command]
-pub fn addons_list(state: State<'_, AppState>) -> Vec<AddonInfo> {
-    state.addons.rescan();
-    state.addons.list()
+pub async fn addons_list(app: tauri::AppHandle) -> Result<Vec<AddonInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state.addons.rescan();
+        state.addons.list()
+    })
+    .await
+    .map_err(to_str)
 }
 
 #[tauri::command]
-pub fn addons_install(state: State<'_, AppState>, path: String) -> Result<InstallOutcome, String> {
+pub async fn addons_install(app: tauri::AppHandle, path: String) -> Result<InstallOutcome, String> {
     let p = std::path::PathBuf::from(path.trim().trim_matches('"'));
-    state.addons.install_path(&p)
+    tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().addons.install_path(&p)).await.map_err(to_str)?
 }
 
 #[tauri::command]
@@ -277,7 +286,7 @@ pub async fn addons_update(app: tauri::AppHandle, id: String) -> Result<InstallO
         let keys: Vec<String> = index.publishers.get(&entry.publisher).map(|p| p.keys.clone()).unwrap_or_default();
         let trusted: Vec<String> = registry::BUILTIN_TRUSTED_KEYS.iter().map(|s| s.to_string()).collect();
         registry::verify_archive(&bytes, &id, rel, &keys, &trusted, true).map_err(to_str)?;
-        app.state::<AppState>().addons.install_bytes(&bytes)
+        app.state::<AppState>().addons.install_registry(&bytes, &id, &rel.version)
     })
     .await
     .map_err(to_str)?
@@ -291,6 +300,7 @@ mod tests {
     fn decode() {
         assert_eq!(percent_decode("img%2Fa.png"), "img/a.png");
         assert_eq!(percent_decode("a%2"), "a%2");
+        assert_eq!(percent_decode("a%\u{e9}xy"), "a%\u{e9}xy");
     }
 
     #[test]

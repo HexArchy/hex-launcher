@@ -57,6 +57,8 @@ function workerMain() {
       pending.delete(m.id);
       if (m.ok) p.resolve(m.value);
       else { const err = new Error((m.error && m.error.message) || 'failed'); err.code = m.error && m.error.code; p.reject(err); }
+    } else if (m.t === 'ping') {
+      post({ t: 'pong' });   // a worker stuck in a loop cannot get here: the host's watchdog notices the silence
     } else if (m.t === 'invoke') {
       const fn = handlers.get(m.method);
       if (!fn) { post({ t: 'result', id: m.id, ok: false, error: 'no handler for ' + m.method }); return; }
@@ -87,7 +89,7 @@ function workerMain() {
     const m = e.data;
     if (!m || typeof m !== 'object') return;
     if (m.t === 'boot' && typeof m.code === 'string') start(m.code);
-    else if (worker && (m.t === 'reply' || m.t === 'invoke')) worker.postMessage(m);
+    else if (worker && (m.t === 'reply' || m.t === 'invoke' || m.t === 'ping')) worker.postMessage(m);
   });
   toHost({ t: 'frame' });
 })();

@@ -11,6 +11,7 @@ import { toast } from './parts/toast.js';
 const HOST = 'http://hexaddon.localhost/';
 const CALL_TIMEOUT = 5000;
 const BOOT_TIMEOUT = 6000;
+const PING_TIMEOUT = 4000;
 const MAX_MSG = 100000;
 const THEME_VARS = ['--bg-base', '--bg-layer', '--bg-plain', '--bg-settings', '--accent', '--accent-ink', '--tint'];
 
@@ -50,6 +51,7 @@ function killBox(b, why) {
   if (b.dead) return;
   b.dead = true;
   clearTimeout(b.timer);
+  clearTimeout(b.pingTimer);
   if (boxes.get(b.id) === b) boxes.delete(b.id);
   b.frame.remove();   // the worker inside goes with it, whatever it was doing
   b.fail(new Error(why || 'stopped'));
@@ -64,10 +66,23 @@ async function crash(b, reason) {
   let off = false;
   try { off = await api.addonsStrike(b.id, reason); } catch (e) { console.error(e); }
   if (off) {
-    await loadAddons();
+    await loadAddons(b.id);
     const a = addonById(b.id);
     toast(t('addon.autoOff', { n: a ? loc(a.name) : b.id }), 6000);
   }
+}
+
+/** Watchdog: a worker that answered and then spins (while(true), a heavy timer) cannot answer a ping. Asked after every content refresh and
+ *  once a minute while any sandbox lives (no timer at all when none does); an addon that stays silent is dropped like a timed-out one. */
+let dog = 0;
+function checkBoxes() {
+  for (const b of boxes.values()) {
+    if (b.dead || !b.isReady || b.pingTimer || b.pend.size) continue;   // a pending invoke has its own timeout
+    b.pingTimer = setTimeout(() => crash(b, 'not responding'), PING_TIMEOUT);
+    post(b, { t: 'ping' });
+  }
+  if (boxes.size && !dog) dog = setInterval(checkBoxes, 60000);
+  else if (!boxes.size && dog) { clearInterval(dog); dog = 0; }
 }
 
 const post = (b, m) => { try { b.frame.contentWindow.postMessage(m, '*'); } catch (e) { /* frame gone */ } };
@@ -109,7 +124,8 @@ function onMessage(e) {
     case 'frame':
       api.addonsEntry(b.id).then((code) => post(b, { t: 'boot', code })).catch((err) => crash(b, 'entry: ' + errOf(err).message));
       break;
-    case 'ready': clearTimeout(b.timer); b.up(); break;
+    case 'ready': clearTimeout(b.timer); b.isReady = true; b.up(); break;
+    case 'pong': clearTimeout(b.pingTimer); b.pingTimer = 0; break;
     case 'fatal': crash(b, String(m.error || 'error').slice(0, 120)); break;
     case 'call': if (typeof m.id === 'number') onCall(b, m); break;
     case 'result': {
@@ -142,14 +158,24 @@ export async function invoke(id, method, params = {}, ms = CALL_TIMEOUT) {
 
 // ---------------------------------------------------------------- list, content
 
-let busy = false, again = false;
+let busy = false, wantAll = false;
+const want = new Set();
+const content = new Map();   // addon id -> { secs, lib }: what each addon last answered
+const seenVer = new Map();   // addon id -> installed version (a changed version means new code: the old sandbox goes)
 
-export async function loadAddons() {
+/** Reloads the list. `only` = the addon that changed (its content is asked again, the others keep their last answer). */
+export async function loadAddons(only) {
   let list = [];
   try { list = await api.addonsList(); } catch (e) { console.error(e); }
   set({ addons: list, addonVer: state.addonVer + 1 });
-  for (const b of [...boxes.values()]) { const a = list.find((x) => x.id === b.id); if (!a || !a.enabled || !a.hasEntry) killBox(b, 'off'); }
-  refreshContent();
+  for (const b of [...boxes.values()]) {
+    const a = list.find((x) => x.id === b.id);
+    if (!a || !a.enabled || !a.hasEntry || (seenVer.has(b.id) && seenVer.get(b.id) !== a.version)) killBox(b, 'off');
+  }
+  seenVer.clear();
+  for (const a of list) seenVer.set(a.id, a.version);
+  loadAddonTheme();   // a theme add-on that was switched off or lost its permission is dropped by the backend: drop its colours too
+  refreshContent(only);
 }
 
 /** One list item (a tile or a library game of an addon) as a Game-shaped object the Home row and the library already know how to draw. */
@@ -167,37 +193,50 @@ function toGame(a, kind, sourceId, it) {
   };
 }
 
-/** Asks every enabled addon for its home sections and library games (in parallel, each with a timeout). */
-export async function refreshContent() {
-  if (busy) { again = true; return; }
+/** Asks one addon for its home sections and library games. */
+async function askAddon(a) {
+  const secs = {}, lib = [];
+  if (a.hasEntry && granted(a, 'home.sections')) {
+    for (const s of a.contributes.homeSections) {
+      try {
+        const raw = await invoke(a.id, 'home.section', { section: s.id, lang: lang() });
+        const items = await api.addonsSanitize(a.id, 'tiles', raw);
+        secs[`addon:${a.id}:${s.id}`] = { addon: a.id, title: loc(s.title), items: items.map((it) => toGame(a, 'home', s.id, it)) };
+      } catch (e) { console.warn('addon', a.id, 'home.section', e && e.message); }
+    }
+  }
+  if (a.hasEntry && granted(a, 'library.source')) {
+    for (const s of a.contributes.librarySources) {
+      try {
+        const raw = await invoke(a.id, 'library.games', { source: s.id, lang: lang() });
+        const items = await api.addonsSanitize(a.id, 'games', raw);
+        for (const it of items) lib.push(toGame(a, 'lib', s.id, it));
+      } catch (e) { console.warn('addon', a.id, 'library.games', e && e.message); }
+    }
+  }
+  return { secs, lib };
+}
+
+/** Asks the enabled addons (in parallel, each with a timeout) for their home sections and library games: all of them, or just `only`. */
+export async function refreshContent(only) {
+  if (only) want.add(only); else wantAll = true;
+  if (busy) return;   // the running pass picks the request up when it is done
   busy = true;
   try {
-    const secs = {}, lib = [];
-    await Promise.all(state.addons.filter((a) => a.enabled).map(async (a) => {
-      if (a.hasEntry && granted(a, 'home.sections')) {
-        for (const s of a.contributes.homeSections) {
-          try {
-            const raw = await invoke(a.id, 'home.section', { section: s.id, lang: lang() });
-            const items = await api.addonsSanitize(a.id, 'tiles', raw);
-            secs[`addon:${a.id}:${s.id}`] = { addon: a.id, title: loc(s.title), items: items.map((it) => toGame(a, 'home', s.id, it)) };
-          } catch (e) { console.warn('addon', a.id, 'home.section', e && e.message); }
-        }
-      }
-      if (a.hasEntry && granted(a, 'library.source')) {
-        for (const s of a.contributes.librarySources) {
-          try {
-            const raw = await invoke(a.id, 'library.games', { source: s.id, lang: lang() });
-            const items = await api.addonsSanitize(a.id, 'games', raw);
-            for (const it of items) lib.push(toGame(a, 'lib', s.id, it));
-          } catch (e) { console.warn('addon', a.id, 'library.games', e && e.message); }
-        }
-      }
-    }));
-    set({ addonSections: secs, addonGames: lib, games: [...state.games.filter((g) => !g.addon), ...lib], libVer: state.libVer + 1 });
+    while (wantAll || want.size) {
+      const all = wantAll, ids = new Set(want);
+      wantAll = false; want.clear();
+      const list = state.addons.filter((a) => a.enabled && (all || ids.has(a.id)));
+      for (const id of [...content.keys()]) { const a = addonById(id); if (!a || !a.enabled) content.delete(id); }
+      await Promise.all(list.map(async (a) => { content.set(a.id, await askAddon(a)); }));
+      const secs = {}, lib = [];
+      for (const c of content.values()) { Object.assign(secs, c.secs); lib.push(...c.lib); }
+      set({ addonSections: secs, addonGames: lib, games: [...state.games.filter((g) => !g.addon), ...lib], libVer: state.libVer + 1 });
+    }
   } finally {
     busy = false;
-    if (again) { again = false; refreshContent(); }
   }
+  checkBoxes();
 }
 
 /** Enter / A on a tile or library game that belongs to an addon. Returns true when it was one. */
@@ -255,37 +294,38 @@ export async function loadAddonTheme() {
 
 export async function installFrom(path) {
   const r = await api.addonsInstall(path);
-  await loadAddons();
+  const b = r && boxes.get(r.id);
+  if (b) killBox(b, 'replaced');   // new files: the old code must not keep running
+  await loadAddons(r && r.id);
   return r;
 }
 
 export async function setEnabled(id, on) {
   await api.addonsSetEnabled(id, on);
-  await loadAddons();
+  await loadAddons(id);
 }
 
 export async function setPermission(id, perm, on) {
   await api.addonsSetPermission(id, perm, on);
-  await loadAddons();
+  await loadAddons(id);
 }
 
 export async function grantAndEnable(id) {
   await api.addonsGrantAll(id);
   await api.addonsSetEnabled(id, true);
-  await loadAddons();
+  await loadAddons(id);
 }
 
 export async function removeAddon(id) {
   const b = boxes.get(id);
   if (b) killBox(b, 'removed');
   await api.addonsRemove(id);
-  await loadAddons();
-  loadAddonTheme();
+  await loadAddons(id);
 }
 
 export async function setSetting(id, key, value) {
   await api.addonsSetSetting(id, key, value);
-  await loadAddons();
+  await loadAddons(id);
 }
 
 /** Boot: the list, then (after the first screen is up) the sandboxes and their content. */
