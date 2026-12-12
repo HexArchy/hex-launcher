@@ -482,6 +482,48 @@ fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Re
     saved == 0 && cx.offline.load(Ordering::Relaxed) == 0
 }
 
+/// Applies the override list to what is already on disk, with no network: a base-cover game (see `overrides`) gets a cover composed
+/// from the store page background, else the library hero, plus the logo without its update subtitle, instead of the cached Steam
+/// portrait (which follows the latest update art). The stale portrait file is removed. Returns whether any game changed.
+/// Cheap when nothing is listed or everything is already composed; the network pass later replaces a hero-based cover.
+pub fn apply_local_overrides(store: &SharedStore) -> bool {
+    let Ok(mut st) = store.lock() else { return false };
+    let covers = st.paths().covers();
+    let titles = steam_titles(&st);
+    let mut changed = false;
+    for id in st.copy_ids() {
+        let title = st.title_of(&id).unwrap_or_default();
+        let Some(appid) = appid_for(&id, &title, &titles) else { continue };
+        if !crate::overrides::base_cover(appid, &title) {
+            continue;
+        }
+        let dir = art_dir(&covers, appid);
+        let bg = dir.join("art-base-bg.jpg");
+        let from_bg = bg.is_file();
+        let prev = st.art(&id).cloned().unwrap_or_default();
+        let hero = find_dest(&dir, "art-hero").or_else(|| prev.hero.clone());
+        let logo = find_dest(&dir, "art-logo").or_else(|| prev.logo.clone());
+        let keep = crate::overrides::logo_keep(appid, &title);
+        let scene = if from_bg { Some(bg) } else { hero };
+        let Some(c) = crate::squareart::compose_base_cover(&dir, scene.as_deref(), logo.as_deref(), keep, from_bg) else { continue };
+        if prev.cover.as_deref() == Some(c.as_path()) {
+            continue;
+        }
+        // the Steam portrait we cached earlier is the update art this override exists to avoid
+        if let Some(old) = prev.cover.as_ref().filter(|p| p.starts_with(&dir) && **p != c) {
+            let _ = std::fs::remove_file(old);
+        }
+        let mut a = prev;
+        a.cover = Some(c);
+        st.set_art(&id, a);
+        changed = true;
+    }
+    if changed {
+        let _ = st.save();
+    }
+    changed
+}
+
 /// Progress callback of [`run_pass_progress`]: `(apps done, apps total, title just finished, network looks offline)`.
 pub type StepFn<'a> = &'a (dyn Fn(u32, u32, Option<String>, bool) + Sync);
 
@@ -574,8 +616,9 @@ pub fn run_pass_progress(
                         misses.push(format!("{appid}:bgbase"));
                     }
                     // no store page background: the hero is the scene, never the Steam portrait (it is the update art)
+                    let from_bg = bg.is_some();
                     let scene = bg.or_else(|| art.hero.clone());
-                    if let Some(c) = scene.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep)) {
+                    if let Some(c) = scene.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep, from_bg)) {
                         art.cover = Some(c);
                     }
                 }
@@ -761,6 +804,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+
+    #[test]
+    fn override_list_replaces_a_cached_update_cover_without_network() {
+        let d = tmp("local-override");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported(vec![ScannedGame::new(Source::Steam, "892970", "Valheim", false)]);
+        let covers = st.paths().covers();
+        let dir = art_dir(&covers, 892970);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (n, w, h) in [("art-hero.jpg", 1920, 620), ("art-cover.jpg", 600, 900)] {
+            let mut b = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([40, 60, 90]))).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Jpeg).unwrap();
+            std::fs::write(dir.join(n), b).unwrap();
+        }
+        std::fs::write(dir.join("art-logo.png"), png(640, 300)).unwrap();
+        st.set_art("steam:892970", ArtSet { cover: Some(dir.join("art-cover.jpg")), ..Default::default() });
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        assert!(apply_local_overrides(&store));
+        let c = store.lock().unwrap().art("steam:892970").unwrap().cover.clone().unwrap();
+        assert!(c.ends_with(crate::squareart::BASE_COVER_HERO) && image::image_dimensions(&c).unwrap() == (800, 1200));
+        assert!(!dir.join("art-cover.jpg").exists(), "the stale update portrait is gone");
+        assert!(!apply_local_overrides(&store), "second run changes nothing");
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn weak_hero_gets_background_and_screenshots_from_appdetails() {
         struct Details(BTreeMap<String, Vec<u8>>, Mutex<Vec<String>>);

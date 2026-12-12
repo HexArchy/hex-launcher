@@ -149,13 +149,14 @@ export function mountStorePage(root) {
     const need = min.ramGb || rec.ramGb;
     // optional: a line whose own value is unknown is left out of the row instead of saying "unknown"
     const line = (label, mine, theirs, hideUnknown) => (mine || theirs) ? h('div', { class: 'shw' }, h('b', null, label), h('span', null, mine ? t('store.hwYou', { v: mine }) : hideUnknown ? '' : t('store.hwUnknown')), h('span', { class: 'sdim' }, theirs ? t('store.hwNeed', { v: theirs }) : '')) : null;
-    const status = verdict === 'ok' ? t('store.hwOk') : verdict === 'lowRam' ? t('store.hwLow') : t('store.hwNoVerdict');
+    const diskNeed = min.storageGb || rec.storageGb;
+    const status = verdict === 'ok' ? t('store.hwOk') : verdict === 'lowRam' ? t('store.hwLow') : verdict === 'lowGpu' ? t('store.hwLowGpu') : verdict === 'lowDisk' ? t('store.hwLowDisk', { n: diskNeed }) : t('store.hwNoVerdict');
     const gb = (n) => (n ? t('store.hwGb', { n }) : null);
     return section(t('store.hwTitle'), h('p', { class: 'sinfo shw-v ' + verdict }, status),
       line(t('store.hwRam'), gb(pc.ramGb), gb(need)),
       line(t('store.hwCpu'), pc.cpu, niceReq(min.cpu || rec.cpu, lang() === 'ru')),
       line(t('store.hwGpu'), pc.gpu ? pc.gpu + (pc.vramGb ? ' · ' + gb(pc.vramGb) : '') : null, niceReq(min.gpu || rec.gpu, lang() === 'ru')),
-      min.storageGb || rec.storageGb ? line(t('store.hwDisk'), gb(pc.freeGb), gb(min.storageGb || rec.storageGb), true) : null);
+      diskNeed ? line(t('store.hwDisk'), gb(pc.freeGb), gb(diskNeed), true) : null);
   }
 
   // owned game: plain text only, nothing to buy or open
@@ -242,7 +243,11 @@ export function mountStorePage(root) {
     desc.classList.toggle('short', !!i);
     if (!i) return;
     const line = (...bits) => { const b = bits.filter(Boolean); return b.length ? h('p', { class: 'spfact' }, b.join('  ·  ')) : null; };
-    const date = i.comingSoon ? (i.releaseAt ? t('sp.soonOn', { date: dateYearText(i.releaseAt) }) : t('sp.soon')) : i.releaseAt ? t('sp.released', { date: dateYearText(i.releaseAt) }) : null;
+    // a release line is always there: the date, the studio's own wording ("Q4 2026"), or "date not announced"
+    const future = i.releaseAt && i.releaseAt * 1000 > Date.now();
+    const date = i.releaseAt && !i.comingSoon && !future ? t('sp.released', { date: dateYearText(i.releaseAt) })
+      : i.releaseAt ? t('sp.soonOn', { date: dateYearText(i.releaseAt) })
+      : i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.noDate');
     const nf = new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US');
     const score = i.score != null ? t('sp.score', { label: i.scoreLabel || t('det.reviews'), p: i.score, n: nf.format(i.scoreCount) }) : i.comingSoon ? null : t('sp.noScore');
     const ru = i.ru.interface || i.ru.voice || i.ru.subtitles
@@ -267,7 +272,7 @@ export function mountStorePage(root) {
     det.setExtras(null);
     det.open({ id: page.key });
     const my = ++relToken, key = page.key;
-    try { const rel = await api.shopRelated(key, lang()); if (my === relToken) det.setExtras(rel); }
+    try { const rel = await api.shopRelated(key, lang()); if (my === relToken) det.setExtras(rel, false, page.title); }
     catch (e) { console.error(e); if (my === relToken) det.setExtras(null, true); }
   }
   function closeDetails() {

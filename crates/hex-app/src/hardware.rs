@@ -1,5 +1,5 @@
 //! "Will it run?": this PC (RAM, CPU, GPU) next to the Steam `pc_requirements` of a store game.
-//! Only memory is compared with a number; CPU / GPU names are shown side by side (models cannot be ranked reliably offline).
+//! Memory, video memory and free disk are compared with numbers; CPU / GPU names are shown side by side (models cannot be ranked reliably offline).
 
 use crate::details::{cache_dir, cached_json, html_to_paragraphs, number_with_unit, storage_bytes, DETAILS_TTL};
 use hex_shop::{HardwareCheck, HwVerdict, PcSpec, Requirements};
@@ -51,13 +51,51 @@ fn is_empty(r: &Requirements) -> bool {
     *r == Requirements::default()
 }
 
-/// Memory is the only number compared; no memory figure on either side = unknown.
-pub fn verdict(pc: &PcSpec, min: &Requirements) -> HwVerdict {
-    match (pc.ram_gb, min.ram_gb) {
-        (Some(have), Some(need)) if have + 1 < need => HwVerdict::LowRam, // +1: Windows hides iGPU/firmware-reserved memory
-        (Some(_), Some(_)) => HwVerdict::Ok,
-        _ => HwVerdict::Unknown,
+/// Needed video memory in whole GB, when a GPU requirement line names it ("GTX 1060 3 GB", "... 4GB VRAM").
+fn vram_need_gb(gpu: &str) -> Option<u32> {
+    let low = gpu.to_lowercase();
+    let toks: Vec<&str> = low.split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')').filter(|s| !s.is_empty()).collect();
+    for (i, t) in toks.iter().enumerate() {
+        let (num, unit_in_tok) = match t.find(|c: char| !c.is_ascii_digit()) {
+            Some(p) if p > 0 => (&t[..p], &t[p..]),
+            None => (*t, ""),
+            _ => continue,
+        };
+        let unit = if unit_in_tok.is_empty() { toks.get(i + 1).copied().unwrap_or("") } else { unit_in_tok };
+        if matches!(unit, "gb" | "\u{433}\u{431}") {
+            return num.parse::<u32>().ok().filter(|g| (1..=48).contains(g));
+        }
     }
+    None
+}
+
+/// Memory, video memory (when the requirement names it) and free disk are compared with numbers; a value missing on either side is
+/// skipped. `Ok` needs at least one comparison made; the worst shortfall wins (RAM, then video memory, then disk).
+pub fn verdict(pc: &PcSpec, min: &Requirements) -> HwVerdict {
+    let mut judged = false;
+    let mut worst: Option<HwVerdict> = None;
+    let mut note = |judge: Option<bool>, bad: HwVerdict| {
+        if let Some(short) = judge {
+            judged = true;
+            if short && worst.is_none() {
+                worst = Some(bad);
+            }
+        }
+    };
+    // +1: Windows hides iGPU/firmware-reserved memory
+    note(pc.ram_gb.zip(min.ram_gb).map(|(have, need)| have + 1 < need), HwVerdict::LowRam);
+    note(pc.vram_gb.zip(min.gpu.as_deref().and_then(vram_need_gb)).map(|(have, need)| have + 1 < need), HwVerdict::LowGpu);
+    note(pc.free_gb.zip(min.storage_gb).map(|(have, need)| have < need), HwVerdict::LowDisk);
+    match worst {
+        Some(w) => w,
+        None if judged => HwVerdict::Ok,
+        None => HwVerdict::Unknown,
+    }
+}
+
+/// Field-wise: the minimum block, with the recommended one filling what it does not state.
+fn merged(min: &Requirements, rec: &Requirements) -> Requirements {
+    Requirements { ram_gb: min.ram_gb.or(rec.ram_gb), storage_gb: min.storage_gb.or(rec.storage_gb), cpu: min.cpu.clone().or_else(|| rec.cpu.clone()), gpu: min.gpu.clone().or_else(|| rec.gpu.clone()) }
 }
 
 #[cfg(windows)]
@@ -150,7 +188,7 @@ fn check_blocking(app: &AppHandle, key: &str) -> Option<HardwareCheck> {
     }
     let mut pc = pc_spec();
     pc.free_gb = install_drive_free_gb(app);
-    let verdict = verdict(&pc, if is_empty(&min) || (min.ram_gb.is_none() && rec.ram_gb.is_some()) { &rec } else { &min });
+    let verdict = verdict(&pc, &merged(&min, &rec));
     Some(HardwareCheck { pc, min, rec, verdict })
 }
 
@@ -191,13 +229,28 @@ mod tests {
     }
 
     #[test]
-    fn verdict_compares_memory_only() {
-        let pc = |g| PcSpec { ram_gb: g, ..Default::default() };
-        let need = |g| Requirements { ram_gb: g, ..Default::default() };
-        assert_eq!(verdict(&pc(Some(16)), &need(Some(8))), HwVerdict::Ok);
-        assert_eq!(verdict(&pc(Some(8)), &need(Some(8))), HwVerdict::Ok);
-        assert_eq!(verdict(&pc(Some(8)), &need(Some(12))), HwVerdict::LowRam);
-        assert_eq!(verdict(&pc(None), &need(Some(12))), HwVerdict::Unknown);
-        assert_eq!(verdict(&pc(Some(8)), &need(None)), HwVerdict::Unknown);
+    fn verdict_covers_ram_vram_and_disk() {
+        let pc = |r, v, d| PcSpec { ram_gb: r, vram_gb: v, free_gb: d, ..Default::default() };
+        let need = |r, s, g: Option<&str>| Requirements { ram_gb: r, storage_gb: s, gpu: g.map(String::from), ..Default::default() };
+        assert_eq!(verdict(&pc(Some(16), None, None), &need(Some(8), None, None)), HwVerdict::Ok);
+        assert_eq!(verdict(&pc(Some(8), None, None), &need(Some(8), None, None)), HwVerdict::Ok);
+        assert_eq!(verdict(&pc(Some(8), None, None), &need(Some(12), None, None)), HwVerdict::LowRam);
+        assert_eq!(verdict(&pc(None, None, None), &need(Some(12), None, None)), HwVerdict::Unknown);
+        assert_eq!(verdict(&pc(Some(8), None, None), &need(None, None, None)), HwVerdict::Unknown);
+        // enough memory, not enough disk: the shortfall must not be hidden
+        assert_eq!(verdict(&pc(Some(32), None, Some(13)), &need(Some(12), Some(60), None)), HwVerdict::LowDisk);
+        assert_eq!(verdict(&pc(Some(32), None, Some(184)), &need(Some(12), Some(60), None)), HwVerdict::Ok);
+        assert_eq!(verdict(&pc(Some(32), None, Some(13)), &need(None, Some(60), None)), HwVerdict::LowDisk);
+        assert_eq!(verdict(&pc(Some(32), Some(2), Some(184)), &need(Some(12), Some(60), Some("GTX 1060 6 GB"))), HwVerdict::LowGpu);
+        assert_eq!(verdict(&pc(Some(32), Some(8), Some(184)), &need(Some(12), Some(60), Some("GTX 1060 6 GB"))), HwVerdict::Ok);
+        assert_eq!(verdict(&pc(Some(4), Some(8), Some(13)), &need(Some(12), Some(60), None)), HwVerdict::LowRam);
+    }
+
+    #[test]
+    fn vram_from_gpu_line() {
+        assert_eq!(vram_need_gb("NVIDIA GeForce GTX 1060 3 GB"), Some(3));
+        assert_eq!(vram_need_gb("RX 580 (4GB VRAM)"), Some(4));
+        assert_eq!(vram_need_gb("GeForce GTX 1060"), None);
+        assert_eq!(vram_need_gb("GTX 970 or equivalent"), None);
     }
 }

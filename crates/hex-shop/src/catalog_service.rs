@@ -44,7 +44,49 @@ impl ShopService {
         if let Some(u) = g.art.get(2) {
             item.hero = Some(u.clone());
         }
+        if g.art.is_empty() {
+            if let Some(p) = g.parent_appid {
+                let (img, hero) = self.parent_art(ctx, p);
+                item.image = Some(img);
+                item.hero = Some(hero);
+            }
+        }
         CatalogItem { ignored: wl.is_ignored(&key), item, score: g.score, release_at: g.release_at, coming_soon: g.coming_soon }
+    }
+
+    /// Art of the base game for an add-on that has none of its own: (header, library hero), hashed asset paths first.
+    fn parent_art(&self, ctx: &Ctx, parent: u32) -> (String, String) {
+        let region = ctx.settings.region.clone();
+        let g = catalog::games_by_id(ctx, &[parent], &region, "en", true).into_iter().next();
+        match g.as_ref().filter(|g| !g.art.is_empty()) {
+            Some(g) => (g.art[0].clone(), g.art.get(2).cloned().unwrap_or_else(|| steam::hero_image(parent))),
+            None => (steam::header_image(parent), steam::hero_image(parent)),
+        }
+    }
+
+    /// Real picture addresses for Steam items built from the plain `apps/<id>/header.jpg` paths (newer apps keep their art under hashed
+    /// paths, so the plain ones answer 404 and the tile would be a grey box): the store assets of one cached `GetItems` call; an add-on
+    /// with no art at all gets its base game's header.
+    pub(crate) fn resolve_art(&self, ctx: &Ctx, items: &mut [StoreItem]) {
+        let ids: Vec<u32> = items.iter().filter_map(|i| i.steam_app_id).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let region = ctx.settings.region.clone();
+        let games = catalog::games_by_id(ctx, &ids, &region, "en", true);
+        for it in items.iter_mut() {
+            let Some(g) = it.steam_app_id.and_then(|id| games.iter().find(|g| g.id == id)) else { continue };
+            if let Some(u) = g.art.first() {
+                it.image = Some(u.clone());
+                if let Some(h) = g.art.get(2) {
+                    it.hero = Some(h.clone());
+                }
+            } else if let Some(p) = g.parent_appid {
+                let (img, hero) = self.parent_art(ctx, p);
+                it.image = Some(img);
+                it.hero = Some(hero);
+            }
+        }
     }
 
     /// One page of the catalogue. Never fails because of the network: `offline` is set when nothing is cached either.
@@ -92,11 +134,19 @@ impl ShopService {
             let (at, stale) = (f.fetched_at, f.stale);
             let offline = f.value.is_none();
             let f = f.value.unwrap_or_default();
+            // Russian rows: Steam's Russian name can be an unrelated Latin title (see `prefer_english_name`); the English list is cached too
+            let en: HashMap<u32, String> = if lang == "ru" {
+                let e = catalog::featured(ctx, &region, "en", network).value.unwrap_or_default();
+                e.top_sellers.iter().chain(&e.new_releases).chain(&e.coming_soon).map(|i| (i.id, i.name.clone())).collect()
+            } else {
+                HashMap::new()
+            };
             let row = |list: &[catalog::FeaturedItem], soon: bool| -> Vec<CatalogItem> {
                 list.iter()
                     .filter(|i| !wl.is_ignored(&format!("steam:{}", i.id)))
                     .map(|i| {
-                        let g = RawGame { id: i.id, name: i.name.clone(), price: i.price.clone(), free: !soon && i.free, coming_soon: soon, art: i.art.clone(), ..Default::default() };
+                        let name = catalog::prefer_english_name(&i.name, en.get(&i.id).map(String::as_str)).to_string();
+                        let g = RawGame { id: i.id, name, price: i.price.clone(), free: !soon && i.free, coming_soon: soon, art: i.art.clone(), ..Default::default() };
                         self.catalog_item(ctx, &g, owned, &wl, at, stale)
                     })
                     .take(10)

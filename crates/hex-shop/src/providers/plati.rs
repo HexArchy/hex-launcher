@@ -65,12 +65,24 @@ pub fn search(ctx: &Ctx, title: &str, network: bool) -> Cached<Vec<PlatiItem>> {
     c
 }
 
+/// Seller titles are decorated with colour emoji ("ELDEN RING 🔑 Steam 0%"): pictographs, variation selectors and joiners are
+/// dropped for display, the gaps closed.
+pub fn strip_pictographs(s: &str) -> String {
+    let pict = |c: char| {
+        matches!(c as u32, 0x2190..=0x21FF | 0x2300..=0x23FF | 0x2460..=0x24FF | 0x25A0..=0x27BF | 0x2900..=0x297F | 0x2B00..=0x2BFF | 0x3030 | 0x303D | 0x3297 | 0x3299
+            | 0xFE00..=0xFE0F | 0x200D | 0x20E3 | 0x1F000..=0x1FAFF | 0xE0020..=0xE007F)
+    };
+    let kept: String = s.chars().filter(|c| !pict(*c)).collect();
+    let t = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    t.trim_matches(|c: char| c == '|' || c == '-' || c == '\u{2022}' || c.is_whitespace()).to_string()
+}
+
 fn to_offer(c: &Classified, region: &str, title: &str, fetched_at: i64, stale: bool) -> Offer {
     let buyable = !c.regions.is_empty() && regions_cover(&c.regions, region);
     Offer {
         provider: Provider::Plati,
         kind: c.kind,
-        title: if c.item.name.is_empty() { title.to_string() } else { c.item.name.clone() },
+        title: if c.item.name.is_empty() { title.to_string() } else { strip_pictographs(&c.item.name) },
         url: c.item.url.clone(),
         price: make_price(Money::rub(c.item.price_rub_minor), None, 0, None, fetched_at, stale),
         buyable,
@@ -119,6 +131,13 @@ mod tests {
     use crate::cache::temp_cache;
     use crate::net::FakeHttp;
     use crate::types::ShopSettings;
+
+    #[test]
+    fn pictographs_are_stripped_from_titles() {
+        assert_eq!(strip_pictographs("ELDEN RING \u{1F511} Steam 0% РФ+СНГ"), "ELDEN RING Steam 0% РФ+СНГ");
+        assert_eq!(strip_pictographs("\u{2705} Hades \u{2B50}\u{FE0F} Key \u{1F1F7}\u{1F1FA}"), "Hades Key");
+        assert_eq!(strip_pictographs("Plain Game™ (RU)"), "Plain Game™ (RU)");
+    }
 
     fn fx() -> Vec<u8> {
         std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/plati_search.json")).unwrap()

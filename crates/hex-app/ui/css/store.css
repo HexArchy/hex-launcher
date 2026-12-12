@@ -258,7 +258,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .shw b { grid-row: span 2; font-weight: 600; }
 .shw span { min-width: 0; overflow-wrap: anywhere; }
 .shw .sdim { font-size: calc(28 * var(--u)); }
-.shw-v.lowRam { font-weight: 600; }
+.shw-v.lowRam, .shw-v.lowGpu, .shw-v.lowDisk { font-weight: 600; }
 
 /* filter sheet: yes/no rows are switches; "Показать" is the one white button, the focused one gets a ring */
 .fs-btn.primary { background: #fff; color: #0a0a0a; }

@@ -145,6 +145,9 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(heading(t('det.screens')), row);
   }
 
+  // Steam's own label is English; the 1-9 score is worded in the interface language (0 = too few reviews to rate)
+  const scoreWord = (r) => (r.score >= 1 && r.score <= 9 ? t('det.score.' + r.score) : lang() === 'en' ? r.scoreDesc : '');
+
   function fillReviews(r) {
     const s = by.reviews;
     s.el.textContent = '';
@@ -152,7 +155,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (!r || !r.hasData) return;
     const nf = new Intl.NumberFormat(locale());
     const sum = h('div', { class: 'rsum' },
-      r.scoreDesc ? h('b', null, r.scoreDesc) : null,
+      scoreWord(r) ? h('b', null, scoreWord(r)) : null,
       r.positivePct != null ? h('span', null, t('det.positive', { p: r.positivePct })) : null,
       r.total ? h('span', null, t('det.total', { n: nf.format(r.total) })) : null);
     const parts = [heading(t('det.reviews')), sum];
@@ -241,7 +244,16 @@ export function createDetails({ onUp, onOpenItem = null }) {
 
   // Store games only: add-ons, the demo and similar games (StoreItem lists from shop_related), shown as tiles after the reviews.
   const EXTRA_TITLE = { dlc: 'rel.dlc', demo: 'rel.demo', similar: 'rel.similar' };
-  function fillExtra(key, items) {
+  // add-ons repeat the base game's name ("ELDEN RING Shadow of the Erdtree"): in the DLC row only the part after it is shown
+  function shortAddon(title, base) {
+    const b = (base || '').trim(), tt = title.trim();
+    if (!b || tt.length <= b.length || tt.slice(0, b.length).toLowerCase() !== b.toLowerCase()) return title;
+    const rest = tt.slice(b.length);
+    if (/^[A-Za-z0-9\u0400-\u04FF]/.test(rest)) return title;   // the base name ended mid-word
+    const cut = rest.replace(/^[\s:\-\u2013\u2014|]+/, '').trim();
+    return cut.length >= 3 ? cut : title;
+  }
+  function fillExtra(key, items, base) {
     const s = by[key];
     s.el.textContent = '';
     s.btns = [];
@@ -249,17 +261,18 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const row = h('div', { class: 'prow' });
     for (const it of items) {
       const owned = it.ownership && it.ownership.owned;
-      const b = card('pstore', storeArt(itemArt(it), it.title, { owned }), h('span', { class: 'pstitle' }, it.title),
+      const shown = key === 'dlc' ? shortAddon(it.title, base) : it.title;
+      const b = card('pstore', storeArt(itemArt(it), shown, { owned }), h('span', { class: 'pstitle', title: it.title }, shown),
         h('span', { class: 'psprice' }, owned ? t('store.owned') : priceLine(it.price, { free: it.free })));
       row.append(register(s, b, () => onOpenItem && onOpenItem(it)));
     }
     s.el.append(heading(t(EXTRA_TITLE[key])), row);
   }
   /** `rel` = { dlc, demo, similar, offline } or null while loading; `failed` when the call itself failed. */
-  function setExtras(rel, failed = false) {
+  function setExtras(rel, failed = false, base = '') {
     // the backend sends the demo as one item, the others as lists
     const lists = rel ? { dlc: rel.dlc || [], demo: rel.demo ? [rel.demo] : [], similar: rel.similar || [] } : { dlc: [], demo: [], similar: [] };
-    for (const k of ['dlc', 'demo', 'similar']) fillExtra(k, lists[k]);
+    for (const k of ['dlc', 'demo', 'similar']) fillExtra(k, lists[k], base);
     extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !['dlc', 'demo', 'similar'].some((k) => lists[k].length) ? t('rel.none') : '';
     extraNote.hidden = !extraNote.textContent;
     refocus();

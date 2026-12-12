@@ -89,6 +89,8 @@ pub struct RawGame {
     pub developers: Vec<String>,
     pub publishers: Vec<String>,
     pub demos: Vec<u32>,
+    /// The base game of a DLC / pack (`related_items.parent_appid`): its art stands in when the add-on has none.
+    pub parent_appid: Option<u32>,
     /// Picture URLs from the store assets, best first: header, 616x353 capsule, library hero, page background (empty: use the plain app-id paths).
     pub art: Vec<String>,
 }
@@ -182,6 +184,7 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32) -> Option<RawGame> {
         developers: names(i.pointer("/basic_info/developers")),
         publishers: names(i.pointer("/basic_info/publishers")),
         demos: ids(i.pointer("/related_items/demo_appid")),
+        parent_appid: i.pointer("/related_items/parent_appid").and_then(num).and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0),
         art: art_urls(i),
     })
 }
@@ -443,6 +446,17 @@ fn featured_list(v: &Value, key: &str) -> Vec<FeaturedItem> {
         .unwrap_or_default()
 }
 
+/// Steam's Russian store data sometimes carries a developer-supplied Latin "localised" title that is not the name on the art
+/// (`featuredcategories?l=russian` returns 'PUKEY GODDESS SHOT TRICK' for 'Drunken Goddess Reflux'; appdetails and GetItems agree, so the
+/// mismatch is in Steam's own Russian name). A Latin-only Russian name that differs from the English one is replaced by the English one.
+pub fn prefer_english_name<'a>(local: &'a str, english: Option<&'a str>) -> &'a str {
+    let cyr = |s: &str| s.chars().any(|c| ('\u{400}'..='\u{4FF}').contains(&c));
+    match english {
+        Some(en) if !en.trim().is_empty() && !cyr(local) && !local.trim().eq_ignore_ascii_case(en.trim()) => en,
+        _ => local,
+    }
+}
+
 pub fn parse_featured(bytes: &[u8]) -> Option<Featured> {
     let v: Value = serde_json::from_slice(bytes).ok()?;
     v.as_object()?;
@@ -507,7 +521,8 @@ pub fn games_by_id(ctx: &Ctx, wanted: &[u32], region: &str, lang: &str, network:
     for &id in wanted {
         let c: Cached<RawGame> = ctx.cache.get(&format!("rel/{cc}/{}/{id}", lang_name(lang)), TTL_PRICE, ctx.now);
         match c.value {
-            Some(g) if !c.stale => out.push(g),
+            // an entry cached before store assets / parent ids were kept has neither: ask again (the cached one stays as the fallback)
+            Some(g) if !c.stale && (!g.art.is_empty() || g.parent_appid.is_some()) => out.push(g),
             Some(g) => {
                 need.push(id);
                 out.push(g);
@@ -761,6 +776,22 @@ mod tests {
         let p4 = page(&c, &other, "RU", true, &none);
         assert!(p4.offline && p4.games.is_empty() && !p4.has_more);
         let _ = std::fs::remove_dir_all(&cache.root);
+    }
+
+    #[test]
+    fn addon_keeps_its_base_game() {
+        let i = json!({"appid": 3655690, "name": "ELDEN RING Tarnished Pack", "related_items": {"parent_appid": 1245620}});
+        let g = parse_game(&i, "RUB", 0).unwrap();
+        assert_eq!((g.parent_appid, g.art.is_empty()), (Some(1245620), true));
+        assert_eq!(parse_game(&json!({"appid": 5, "name": "X"}), "RUB", 0).unwrap().parent_appid, None);
+    }
+
+    #[test]
+    fn latin_russian_alias_gives_way_to_the_english_name() {
+        assert_eq!(prefer_english_name("PUKEY GODDESS SHOT TRICK", Some("Drunken Goddess Reflux")), "Drunken Goddess Reflux");
+        assert_eq!(prefer_english_name("Ведьмак 3", Some("The Witcher 3")), "Ведьмак 3");
+        assert_eq!(prefer_english_name("Hades II", Some("hades ii")), "Hades II");
+        assert_eq!(prefer_english_name("Hades II", None), "Hades II");
     }
 
     #[test]

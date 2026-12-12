@@ -26,6 +26,8 @@ pub const SIZE: u32 = 720;
 pub const COMPOSED: &str = "art-sq-c1.jpg";
 /// Composed square of a base-cover game (see `overrides`): store page background + logo without the update subtitle.
 pub const COMPOSED_BASE: &str = "art-sq-c2.jpg";
+/// The same before the store page background is on disk: composed from the library hero (replaced once the background arrives).
+pub const COMPOSED_BASE_HERO: &str = "art-sq-c2h.jpg";
 pub const XBOX: &str = "art-sq-xbox.jpg";
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 const MAX_BYTES: u64 = 12 * 1024 * 1024;
@@ -408,11 +410,13 @@ pub(crate) fn decode(p: &Path) -> Option<DynamicImage> {
 
 /// File name of the composed 2:3 library cover of a game on the `overrides` base-cover list.
 pub const BASE_COVER: &str = "art-cover-c2.jpg";
+/// Same, composed from the library hero while the store page background is not on disk yet (the pass replaces it later).
+pub const BASE_COVER_HERO: &str = "art-cover-c2h.jpg";
 
 /// Composes (once) a portrait library cover from hero + logo in `dir`; returns its path, or None when there is no hero or logo.
 /// `logo_keep` < 1 keeps only that top share of the trimmed logo (drops an update subtitle).
-pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>, logo_keep: f32) -> Option<PathBuf> {
-    let dest = dir.join(BASE_COVER);
+pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>, logo_keep: f32, from_bg: bool) -> Option<PathBuf> {
+    let dest = dir.join(if from_bg { BASE_COVER } else { BASE_COVER_HERO });
     if dest.is_file() {
         return Some(dest);
     }
@@ -460,11 +464,17 @@ struct Job {
     composed_only: bool,
     /// Base-cover game: compose from the base background, keeping this top share of the logo.
     base_keep: Option<f32>,
+    /// The base background is on disk (else the hero stands in and the file is named differently).
+    base_bg: bool,
 }
 
 impl Job {
     fn composed_name(&self) -> &'static str {
-        if self.base_keep.is_some() { COMPOSED_BASE } else { COMPOSED }
+        match (self.base_keep.is_some(), self.base_bg) {
+            (true, true) => COMPOSED_BASE,
+            (true, false) => COMPOSED_BASE_HERO,
+            _ => COMPOSED,
+        }
     }
 }
 
@@ -506,7 +516,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
         }
         let steam_dir = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0).map(|n| art_dir(&covers, n));
         let g = st.game(&id);
-        let j = by.entry(key.clone()).or_insert_with(|| Job { key, title, ids: Vec::new(), installed: false, dir: covers.join(dir_name(&id)), hero: None, logo: None, composed_only: false, base_keep: None });
+        let j = by.entry(key.clone()).or_insert_with(|| Job { key, title, ids: Vec::new(), installed: false, dir: covers.join(dir_name(&id)), hero: None, logo: None, composed_only: false, base_keep: None, base_bg: false });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
                 j.dir = d;
@@ -529,10 +539,11 @@ fn plan(store: &SharedStore) -> Vec<Job> {
         j.composed_only = crate::overrides::composed_square_only(appid, &j.title);
         if let Some(a) = appid.filter(|a| crate::overrides::base_cover(*a, &j.title)) {
             let bg = j.dir.join("art-base-bg.jpg");
+            j.base_keep = Some(crate::overrides::logo_keep(a, &j.title));
+            j.composed_only = true;
             if bg.is_file() {
                 j.hero = Some(bg);
-                j.base_keep = Some(crate::overrides::logo_keep(a, &j.title));
-                j.composed_only = true;
+                j.base_bg = true;
             }
         }
     }

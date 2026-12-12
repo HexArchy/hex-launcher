@@ -371,6 +371,7 @@ impl ShopService {
                 })
                 .collect();
             self.fill_unpriced(ctx, &mut items, true);
+            self.resolve_art(ctx, &mut items);
             // a game that is not out has no library hero: its search capsule is the only art Steam gives, used as the backdrop
             for it in items.iter_mut().filter(|i| i.coming_soon && i.price.is_none()) {
                 if let Some(img) = hits.iter().find(|h| Some(h.id) == it.steam_app_id).and_then(|h| h.image.clone()) {

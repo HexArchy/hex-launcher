@@ -276,10 +276,12 @@ pub struct Requirements {
 pub enum HwVerdict {
     Ok,
     LowRam,
+    LowGpu,
+    LowDisk,
     Unknown,
 }
 
-/// Only memory is compared with a number; CPU / GPU names are shown side by side (their models cannot be ranked reliably).
+/// Compared with numbers: memory, video memory (when the requirement names it) and free disk space; CPU / GPU models are only shown side by side (they cannot be ranked reliably offline).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HardwareCheck {

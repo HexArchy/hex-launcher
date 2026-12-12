@@ -159,6 +159,15 @@ impl AppState {
 pub fn start_art_pass(app: &AppHandle) {
     use tauri::Manager;
     let state = app.state::<AppState>();
+    // the override list is applied to the art already on disk first (local, no network): existing caches stop showing the update art
+    {
+        let (store, handle) = (state.store.clone(), app.clone());
+        std::thread::spawn(move || {
+            if hex_store::steamart::apply_local_overrides(&store) {
+                let _ = crate::commands::emit_library_changed(&handle);
+            }
+        });
+    }
     if std::env::var("HEX_NO_ART").as_deref() == Ok("1") {
         // no downloads, but squares composed from the art already on disk are local and free
         if state.store.lock().map(|st| st.settings().setup_done).unwrap_or(false) {

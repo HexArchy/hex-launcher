@@ -63,6 +63,8 @@ pub struct ReviewItem {
 pub struct Reviews {
     pub has_data: bool,
     pub score_desc: String,
+    /// Steam `review_score` 0-9 (0 = too few reviews to rate); the UI words it in the interface language.
+    pub score: u32,
     pub positive_pct: Option<u32>,
     pub total: u64,
     pub items: Vec<ReviewItem>,
@@ -350,6 +352,7 @@ pub fn parse_reviews(body: &Value) -> Reviews {
     Reviews {
         has_data: total > 0 || !items.is_empty(),
         score_desc: s.and_then(|s| s.get("review_score_desc")).and_then(Value::as_str).unwrap_or("").to_string(),
+        score: n("review_score").min(9) as u32,
         positive_pct: (pos + neg > 0).then(|| ((pos * 100 + (pos + neg) / 2) / (pos + neg)) as u32),
         total,
         items,
@@ -709,12 +712,13 @@ mod tests {
     #[test]
     fn reviews_summary_and_cards() {
         let body = json!({"success": 1,
-            "query_summary": {"review_score_desc": "Very Positive", "total_positive": 90, "total_negative": 10, "total_reviews": 100},
+            "query_summary": {"review_score": 8, "review_score_desc": "Very Positive", "total_positive": 90, "total_negative": 10, "total_reviews": 100},
             "reviews": [{"review": "[h1]Great[/h1] game [b]really[/b]", "voted_up": true, "author": {"playtime_forever": 125}},
                         {"review": "   ", "voted_up": false, "author": {}}]});
         let r = parse_reviews(&body);
         assert!(r.has_data);
         assert_eq!(r.positive_pct, Some(90));
+        assert_eq!(r.score, 8);
         assert_eq!(r.total, 100);
         assert_eq!(r.items, vec![ReviewItem { text: "Great game really".into(), up: true, hours: 2 }]);
         assert!(!parse_reviews(&json!({"success": 2})).has_data);

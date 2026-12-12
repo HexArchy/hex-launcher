@@ -206,7 +206,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       genres: tags.filter((t) => GENRES.includes(t)).slice(0, 4).map((t) => tagName(t, lang)),
       tags: tags.filter((t) => !GENRES.includes(t)).slice(0, 6).map((t) => tagName(t, lang)),
       score: a ? a[0] : null, scoreLabel: a ? label(a[0], lang) : null, scoreCount: a ? reviewCount(p) : 0,
-      releaseAt: coming ? NOW + coming[2] * DAY : releaseAt(p), releaseText: null, comingSoon: !!coming,
+      releaseAt: flag('nodate') ? null : coming ? NOW + coming[2] * DAY : releaseAt(p), releaseText: null, comingSoon: !!coming || flag('nodate'),
       ru: { interface: !a || hasFlag(a, 'i'), voice: hasFlag(a, 'v'), subtitles: !a || hasFlag(a, 's') },
       languages: lang === 'en' ? ['Russian', 'English', 'German', 'French', 'Spanish', 'Japanese', 'Korean', 'Polish'] : ['Русский', 'Английский', 'Немецкий', 'Французский', 'Испанский', 'Японский', 'Корейский', 'Польский'],
       languageCount: 14, deck: a ? a[3] : 0, controller: hasFlag(a, 'g') ? 'full' : a ? 'partial' : null,
@@ -312,9 +312,9 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       await sleep(500);
       if (!key.startsWith('steam:') || flag('nohw')) return null;
       const low = flag('lowram');
-      return { pc: { ramGb: low ? 8 : 32, cpu: 'AMD Ryzen 7 5800X 8-Core Processor', gpu: 'NVIDIA GeForce RTX 3070', vramGb: 8, freeGb: flag('nofree') ? null : 184 },
+      return { pc: { ramGb: low ? 8 : 32, cpu: 'AMD Ryzen 7 5800X 8-Core Processor', gpu: 'NVIDIA GeForce RTX 3070', vramGb: 8, freeGb: flag('nofree') ? null : flag('lowdisk') ? 13 : 184 },
         min: { ramGb: 12, storageGb: 60, cpu: 'INTEL CORE I5-8400 or AMD RYZEN 3 3300X', gpu: 'NVIDIA GEFORCE GTX 1060 3 GB' }, rec: { ramGb: 16, storageGb: 60, cpu: 'Intel Core i7-8700K', gpu: 'NVIDIA GeForce GTX 1070' },
-        verdict: low ? 'lowRam' : 'ok' };
+        verdict: low ? 'lowRam' : flag('lowdisk') ? 'lowDisk' : 'ok' };
     },
     shop_get_settings: async () => ({ ...settings }),
     shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase() }); changed('home'); return { ...settings }; },
