@@ -24,7 +24,7 @@ Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft
 
 A big background for the selected game, one row of covers, your play time and a single Play button. Mouse, keyboard or gamepad.
 Hex Launcher finds the games of every launcher on your PC, and once you sign in to the stores it shows what you own but have not installed.
-It stays calm: no ads, no statistics, nothing that gets in the way of pressing Play.
+It stays calm: no ads, no telemetry, nothing that gets in the way of pressing Play.
 
 <table>
   <tr>
@@ -34,6 +34,29 @@ It stays calm: no ads, no statistics, nothing that gets in the way of pressing P
   <tr>
     <td width="50%"><img src="docs/media/trophies.png" alt="Trophies"><br><b>Trophies.</b> PS5-style achievements with rarity tiers.</td>
     <td width="50%"><img src="docs/media/stats.png" alt="Monthly stats"><br><b>Stats.</b> Play time per day and month, top games.</td>
+  </tr>
+</table>
+
+## Video
+
+<a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-promo.mp4"><img src="docs/media/clips/promo.png" alt="Watch the 70-second tour" width="100%"></a>
+
+<p align="center"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-promo.mp4"><b>Watch the 70-second tour</b></a></p>
+
+<table>
+  <tr>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-home.mp4"><img src="docs/media/clips/home.png" alt="Home"></a><br><sub>Home</sub></td>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-library.mp4"><img src="docs/media/clips/library.png" alt="Library"></a><br><sub>Library</sub></td>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-game.mp4"><img src="docs/media/clips/game.png" alt="Game page"></a><br><sub>Game page</sub></td>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-trophies.mp4"><img src="docs/media/clips/trophies.png" alt="Trophies"></a><br><sub>Trophies</sub></td>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-friends.mp4"><img src="docs/media/clips/friends.png" alt="Friends"></a><br><sub>Friends</sub></td>
+  </tr>
+  <tr>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-store.mp4"><img src="docs/media/clips/store.png" alt="Store"></a><br><sub>Store</sub></td>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-stats.mp4"><img src="docs/media/clips/stats.png" alt="Stats"></a><br><sub>Stats</sub></td>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-mcp.mp4"><img src="docs/media/clips/mcp.png" alt="MCP"></a><br><sub>MCP</sub></td>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-addons.mp4"><img src="docs/media/clips/addons.png" alt="Addons"></a><br><sub>Addons</sub></td>
+    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-wizard.mp4"><img src="docs/media/clips/wizard.png" alt="First run"></a><br><sub>First run</sub></td>
   </tr>
 </table>
 
