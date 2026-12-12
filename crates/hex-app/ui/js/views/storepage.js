@@ -275,7 +275,7 @@ export function mountStorePage(root) {
     title.textContent = name;
     desc.textContent = (page && page.description) || '';
     desc.hidden = !desc.textContent;
-    fillStoreFace(art, page ? [page.image, page.hero] : null, name);
+    fillStoreFace(art, page ? [page.image, page.hero] : null, name, { fit: true });
     const own = page && page.ownership && page.ownership.owned;
     wish.hidden = !page || !!own;
     wish.textContent = page && page.inWishlist ? t('store.removeWish') : t('store.addWish');

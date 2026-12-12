@@ -1,4 +1,4 @@
-// Wide store tile (Steam banner shape): art (other shapes are shown whole over their own blurred copy), title, price line, owned mark.
+// Wide store tile (Steam banner shape): art always fills the tile (cover), title, price line, owned mark.
 import { h, ico } from '../dom.js';
 import { imgUrl } from '../ipc.js';
 import { t } from '../i18n.js';
@@ -6,6 +6,8 @@ import { priceLine } from './priceline.js';
 
 const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title));
 
+/** Art urls that failed this session: not tried again on later renders. */
+const DEAD = new Set();
 const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/\d+\/)[^/?]+/;
 /** What to try for a tile's art, in order: the given pictures, then (for a Steam app) header -> capsule_616x353 -> library_hero -> page background. */
 export function artChain(...srcs) {
@@ -27,16 +29,17 @@ export function itemArt(item) {
 }
 
 /** Fill `face` with the art (a url / data uri, or a list of them tried in order) or a title placeholder. Never throws, never leaves it empty. */
-export function fillStoreFace(face, src, title, { fit = true } = {}) {
+export function fillStoreFace(face, src, title, { fit = false } = {}) {
   face.textContent = '';
   face.classList.remove('fit');
-  const urls = artChain(src).map(imgUrl).filter(Boolean);
+  const urls = artChain(src).map(imgUrl).filter((u) => u && !DEAD.has(u));
   if (!urls.length) { face.append(placeholder(title)); return face; }
   let i = 0;
   const tryNext = () => {
     const url = urls[i];
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy' });
     img.addEventListener('error', () => {
+      DEAD.add(url);
       face.querySelectorAll('img').forEach((x) => x.remove());
       face.classList.remove('fit');
       if (++i < urls.length) tryNext(); else face.prepend(placeholder(title));

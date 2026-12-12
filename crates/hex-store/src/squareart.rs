@@ -139,7 +139,7 @@ fn title_ok(store_title: &str, ours: &str) -> bool {
 }
 
 /// Season / expansion words: art of a season pass, an expansion or a soundtrack is never the base game's art.
-const EXTRA_WORDS: [&str; 9] = ["season", "expansion", "dlc", "episode", "soundtrack", "addon", "booster", "upgrade", "content"];
+const EXTRA_WORDS: [&str; 7] = ["season", "expansion", "dlc", "soundtrack", "addon", "booster", "upgrade"];
 
 fn extra_words(t: &str) -> Vec<String> {
     t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| EXTRA_WORDS.contains(w)).map(String::from).collect()
