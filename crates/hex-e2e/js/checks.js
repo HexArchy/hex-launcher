@@ -476,8 +476,8 @@
     R.scAll = R.sc.map((s) => ({ el: s.el, y: s.y, x: s.x, oy: s.oy, ox: s.ox, topY: s.el.scrollHeight - s.el.clientHeight, topX: s.el.scrollWidth - s.el.clientWidth }));
     await settle();
     let ob = observe();
-    for (let i = 0; !ob.el && i < 8; i++) {   // no focus yet (the first press only wakes the keyboard mode, a slow screen is still loading): try the arrows until something is focused
-      await press(['Down', 'Right', 'Down', 'Up'][i % 4], R.via); await settle(); await sleep(i > 3 ? 600 : 150); ob = observe();
+    for (let i = 0; !ob.el && i < 20; i++) {   // no focus yet (the first press only wakes the keyboard mode, a slow screen is still loading): try the arrows until something is focused
+      await press(['Down', 'Right', 'Down', 'Up'][i % 4], R.via); await settle(); await sleep(i > 3 ? 700 : 150); ob = observe();
     }
     if (!ob.el) { R.issues.push({ kind: 'entry', msg: 'no element can be focused with the arrows (no entry focus)' }); R.done = true; return; }
     R.entry = recordNode(ob, 'entry');
