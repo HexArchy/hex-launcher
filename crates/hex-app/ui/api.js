@@ -147,6 +147,9 @@ export const api = {
   // Vibepollo and big-screen start
   getLaunchMode: () => call('get_launch_mode'),
   enterBigScreen: () => call('enter_big_screen_cmd'),
+  // gamepad haptics: one call per event (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
+  haptic: (name) => call('haptic', { name }),
+  hapticStatus: () => call('haptic_status'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),
   vibepolloRemove: () => call('vibepollo_remove'),

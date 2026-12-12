@@ -8,6 +8,7 @@ import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 import { askText } from './parts/ask.js';
 import { steamPlayGate } from './steam.js';
+import { buzz } from './haptics.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
@@ -18,12 +19,13 @@ export async function play(id) {
   if (state.running[id]) return;
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offer to switch first
   if (state.running[id]) return;
+  buzz('launch');
   set({ running: { ...state.running, [id]: 'launching' } });
   try {
     await api.play(id);
   } catch (e) {
     const r = { ...state.running }; delete r[id]; set({ running: r });
-    if (!quiet(e)) { console.error(e); toast(t('toast.playFail', { t: g.title })); }
+    if (!quiet(e)) { console.error(e); buzz('error'); toast(t('toast.playFail', { t: g.title })); }
   }
 }
 

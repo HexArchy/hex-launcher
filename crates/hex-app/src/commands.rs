@@ -213,6 +213,7 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settin
         (before, after)
     };
     after.autostart = crate::setup::autostart_enabled();
+    crate::haptics::configure(&after);
     if before.tray != after.tray {
         crate::sysmod::sync_tray(&app, after.tray);
     }

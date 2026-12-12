@@ -23,6 +23,7 @@ mod images;
 mod prepare;
 mod setup;
 mod hardware;
+mod haptics;
 mod shop;
 mod state;
 mod winstate;
@@ -287,6 +288,7 @@ fn main() {
             shop::start_background(app.handle());
             friends::start_background(app.handle());
             vibepollo::start_pad_watch(app.handle());
+            haptics::configure(&boot_settings);
             updater::start(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
@@ -411,6 +413,8 @@ fn main() {
             friends::friends_xbox_sign_in,
             friends::friends_xbox_cancel,
             friends::friends_xbox_sign_out,
+            haptics::haptic,
+            haptics::haptic_status,
             vibepollo::vibepollo_status,
             vibepollo::vibepollo_add,
             vibepollo::vibepollo_remove,
@@ -424,6 +428,7 @@ fn main() {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
                 sysmod::restore_display();
+                haptics::shutdown();
             }
         })
     });

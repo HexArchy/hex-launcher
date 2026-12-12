@@ -8,6 +8,7 @@ import { isAskOpen, askCommand } from './parts/ask.js';
 import { isOskOpen, oskCommand } from './parts/osk.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
+import { padCommand } from './haptics.js';
 
 const ZONES = { home: ['#topbar', '#home-sec'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -241,7 +242,7 @@ function mountGamepad(dispatch, root, stick) {
     if (Math.abs(sy) > 0.2 && stick) { if (state.input !== 'pad') set({ input: 'pad' }); stick(sy, dt); }
     raf = requestAnimationFrame(poll);
   }
-  function fire(cmd) { root.classList.add('kbd'); if (state.input !== 'pad') set({ input: 'pad' }); dispatch(cmd); }
+  function fire(cmd) { root.classList.add('kbd'); if (state.input !== 'pad') set({ input: 'pad' }); padCommand(cmd, dispatch); }
   const start = () => { if (!raf) raf = requestAnimationFrame(poll); };
   window.addEventListener('gamepadconnected', start);
   window.addEventListener('gamepaddisconnected', () => {

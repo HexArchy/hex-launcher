@@ -21,6 +21,7 @@ import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
 import { loadSteamAccounts } from '../steam.js';
+import { buzz } from '../haptics.js';
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
@@ -39,8 +40,9 @@ export function mountSettings(root) {
   const rl = createRows(list);
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '' };
+  const data = { cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null };
   const load = {
+    gamepad: async () => { try { data.pads = await api.hapticStatus(); } catch (e) { data.pads = []; } render(); },
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
     data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
@@ -71,6 +73,7 @@ export function mountSettings(root) {
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
+      nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', t('set.g.v.' + (state.settings.vibration || 'soft'))),
       nav('library', 'set.cat.library', 'set.cat.libraryHint'),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', activeProfileName()),
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
@@ -182,6 +185,26 @@ export function mountSettings(root) {
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
       ...vpRows(),
     ],
+
+    gamepad: () => {
+      const v = state.settings.vibration || 'soft', lb = state.settings.lightBar || 'keep';
+      const pads = data.pads || [];
+      const sony = pads.some((p) => p.kind === 'dualsense' || p.kind === 'dualshock4');
+      const NAMES = { dualsense: 'DualSense', dualshock4: 'DualShock 4', xbox: 'Xbox' }, CONN = { usb: 'USB', bluetooth: 'Bluetooth' };
+      const basic = !pads.length && [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
+      const rows = [{ key: 'intro', kind: 'info', label: t('set.g.intro') }];
+      if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: pads.length ? pads.map((p) => NAMES[p.kind] + (CONN[p.conn] ? ' · ' + CONN[p.conn] : '')).join(',  ') : basic ? t('set.g.basic') : t('set.g.none') });
+      rows.push({ key: 'h-vib', kind: 'head', label: t('set.g.vib') });
+      for (const l of ['off', 'soft', 'normal', 'strong']) {
+        rows.push({ key: 'vib-' + l, kind: 'radio', label: t('set.g.v.' + l), on: v === l, run: () => { patchSettings({ vibration: l }).then(() => { if (l !== 'off') buzz('preview', true); }); } });
+      }
+      if (v !== 'off') rows.push({ key: 'test', kind: 'action', label: t('set.g.test'), run: () => buzz('preview', true) });
+      if (sony || lb !== 'keep') {
+        rows.push({ key: 'light', kind: 'action', chev: true, label: t('set.g.light'), desc: t('set.g.lightHint'), value: t('set.g.l.' + lb),
+          run: () => openMenu(rl.el('light'), ['keep', 'dim', 'off'].map((x) => ({ label: mark(lb === x, t('set.g.l.' + x)), run: () => patchSettings({ lightBar: x }) })), { title: t('set.g.light') }) });
+      }
+      return rows;
+    },
 
     library: () => [
       { key: 'rescan', kind: 'toggle', label: t('set.lib.rescan'), on: !!state.settings.rescanOnStart, run: () => patchSettings({ rescanOnStart: !state.settings.rescanOnStart }) },

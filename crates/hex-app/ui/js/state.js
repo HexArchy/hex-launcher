@@ -13,7 +13,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
     autostart: false, disabledSources: [], uiScale: 100,
-    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, theme: 'dark', accent: 'white', wallpaper: null,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null,
   },
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
