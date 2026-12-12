@@ -2,14 +2,14 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, launcherFound } from '../state.js';
+import { state, set, subscribe, launcherFound, launcherGameCount } from '../state.js';
 import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts } from '../actions.js';
 import { accountModel, runAccountAction, sortAccounts } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { saveShopSettings } from '../shop.js';
-import { sourceName, plainError, fmtSize } from '../util.js';
+import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, byLauncherOrder, gamesCountText } from '../util.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS } from '../theme.js';
@@ -20,7 +20,7 @@ import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
 
 const AI = 'realesrgan';
-const KNOWN = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet'];
+const KNOWN = LAUNCHER_ORDER;
 const LANGS = ['auto', 'ru', 'en'];
 const REGIONS = ['RU', 'KZ', 'BY', 'UA', 'TR', 'AR', 'US', 'DE', 'PL'];   // DE stands for the euro zone
 const regionName = (r) => { try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(r) + (r === 'DE' ? ' (EUR)' : ''); } catch { return r; } };
@@ -73,15 +73,15 @@ export function mountSettings(root) {
 
     launchers: () => {
       const map = new Map(state.launchers.map((l) => [l.source, l]));
-      const all = [...KNOWN, ...state.launchers.map((l) => l.source).filter((s) => !KNOWN.includes(s))];
+      const all = byLauncherOrder([...KNOWN, ...state.launchers.map((l) => l.source).filter((s) => !KNOWN.includes(s))], (s) => s);
       const found = all.filter((s) => s !== 'custom' && launcherFound(map.get(s)));
       const missing = KNOWN.filter((s) => !found.includes(s)).map(sourceName);
       const off = new Set(state.settings.disabledSources || []);
       const rows = [{ key: 'intro', kind: 'info', label: t('set.l.intro') }];
       if (!found.length) rows.push({ key: 'none', kind: 'info', label: t('set.l.none') });
       for (const s of found) {
-        const n = map.get(s).gameCount;
-        rows.push({ key: 'l-' + s, kind: 'toggle', lead: s, label: sourceName(s), desc: off.has(s) ? t('wz.l.off') : n > 0 ? t('set.l.games', { n, w: plural('u.game', n) }) : t('set.l.noGames'),
+        const n = launcherGameCount(s, map.get(s).gameCount);
+        rows.push({ key: 'l-' + s, kind: 'toggle', lead: s, label: sourceName(s), desc: off.has(s) ? t('wz.l.off') : gamesCountText(n),
           on: !off.has(s), run: () => setLauncherEnabled(s, off.has(s)) });
       }
       if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
@@ -183,7 +183,6 @@ export function mountSettings(root) {
       const rows = [{ key: 'intro', kind: 'info', label: t('prof.intro') }];
       for (const p of data.profiles) rows.push({ key: 'pf-' + p.id, kind: 'radio', label: profileName(p), desc: p.active ? t('prof.current') : '', on: p.active, run: () => profileMenu(p) });
       if (data.profiles.length < 8) rows.push({ key: 'add', kind: 'action', label: t('prof.add'), run: () => addProfile() });
-      rows.push({ key: 'note', kind: 'info', quiet: true, label: t('prof.note') });
       return rows;
     },
 

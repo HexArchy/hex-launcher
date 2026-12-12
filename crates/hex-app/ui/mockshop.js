@@ -16,7 +16,7 @@ const POOL = [
   [2358720, 'Black Myth: Wukong', 3399, null], [934700, 'Dead Island 2', 1599, 3199], [1868140, 'Dave the Diver', 799, 1099],
   [1623730, 'Palworld', 1299, null], [1332010, 'Stray', 1299, 1599], [949230, 'Cities: Skylines II', 1999, 3499],
   [1030300, 'Hollow Knight: Silksong', 999, null], [1174180, 'Red Dead Redemption 2', 1799, 3599], [271590, 'Grand Theft Auto V', 999, 1999],
-  [1938090, 'Call of Duty', 3999, null], [892970, 'Valheim', 599, null], [5660540, 'Ведьмак 4', null, null],
+  [1938090, 'Call of Duty', 3999, null], [892970, 'Valheim', 599, null], [5660540, 'Ведьмак 4', null, null], [1282100, 'REMNANT II®', 2999, 3599], [1888160, 'ARMORED CORE™ VI FIRES OF RUBICON™', 2799, 3999],
 ].concat(EXTRA).map(([appid, title, now, was], i) => ({ appid, key: 'steam:' + appid, title, now, was, i }));
 const byKey = (key) => POOL.find((p) => p.key === key);
 
@@ -68,7 +68,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   ];
 
   function deals() {
-    const steam = [[934700, 3], [1868140, 5], [1332010, 2], [949230, 4], [1623730, 6]].slice(0, 3).map(([id, d]) => {
+    const steam = [[934700, 3], [1888160, 5], [1282100, 2], [949230, 4], [1623730, 6]].slice(0, 3).map(([id, d]) => {
       const p = byKey('steam:' + id);
       return { item: storeItem(p), discountPercent: p.was ? Math.round((1 - p.now / p.was) * 100) : 0, endsAt: NOW + d * DAY, source: 'steamSpecial' };
     });
@@ -113,7 +113,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const base = p.now;
     const seller = (name, share, sold) => ({ name, goodShare: share, sold });
     const offers = flag('plati-none') ? [] : [
-      { provider: 'plati', type: 'key', title: `${p.title} (Steam) РФ+СНГ`, url: 'https://plati.market/itm/1000001', price: mk(Math.round(base * 0.88 / 10) * 10), buyable: true, regions: ['RU', 'CIS'], seller: seller('GameKeys24', 0.99, 5210) },
+      { provider: 'plati', type: 'key', title: `${p.title} (Steam) РФ+СНГ`, url: 'https://plati.market/itm/1000001', price: mk(Math.round(base * 0.88 / 10) * 10), buyable: true, regions: ['RU', 'BY', 'KZ', 'UA', 'AM', 'AZ', 'GE', 'KG', 'MD', 'UZ'], seller: seller('GameKeys24', 0.99, 5210) },
       { provider: 'plati', type: 'key', title: `${p.title} Steam Key (Россия)`, url: 'https://plati.market/itm/1000002', price: mk(Math.round(base * 0.91 / 10) * 10), buyable: true, regions: ['RU'], seller: seller('Digital Store', 0.97, 1830) },
       { provider: 'plati', type: 'gift', title: `${p.title} - Steam Gift (RU)`, url: 'https://plati.market/itm/1000003', price: mk(Math.round(base * 0.95 / 10) * 10), buyable: true, regions: ['RU', 'BY', 'KZ'], seller: seller('SteamGifts', 0.95, 612) },
       { provider: 'plati', type: 'key', title: `${p.title} / Steam / регион не указан`, url: 'https://plati.market/itm/1000004', price: mk(Math.round(base * 0.8 / 10) * 10), buyable: false, regions: [], seller: seller('Oleg_shop', 0.91, 94) },

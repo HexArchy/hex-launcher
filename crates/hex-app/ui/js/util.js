@@ -81,3 +81,11 @@ export function fmtDur(secs) {
   if (h < 10 && m) return t('fmt.hm', { h, m });
   return t('fmt.h', { h: h.toLocaleString(locale()) });
 }
+
+/** The one launcher order for every list (launcher bar, Settings > Launchers, Accounts, the wizard). */
+export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet'];
+const orderOf = (s) => { const i = LAUNCHER_ORDER.indexOf(s); return i < 0 ? LAUNCHER_ORDER.length : i; };
+/** Sorts a list by launcher order (unknown sources last, then as they came). `src` picks the source id of an item. */
+export const byLauncherOrder = (list, src = (x) => x.source) => [...list].sort((a, b) => orderOf(src(a)) - orderOf(src(b)));
+/** "211 games" / "No games": the one string for a launcher's game count (Settings and the wizard). */
+export const gamesCountText = (n) => (n > 0 ? t('set.l.games', { n, w: plural('u.game', n) }) : t('set.l.noGames'));

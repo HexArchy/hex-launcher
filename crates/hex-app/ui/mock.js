@@ -15,7 +15,7 @@ const SOURCE_NAMES = {
   ubisoft: 'Ubisoft', battlenet: 'Battle.net', custom: 'Свои',
 };
 // Launcher-bar order (matches Source::ALL in hex-core).
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'custom'];
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
 // Launchers "installed" on the mock PC.
 const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, custom: true };
 

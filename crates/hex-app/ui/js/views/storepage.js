@@ -4,7 +4,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
-import { t } from '../i18n.js';
+import { t, plural } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace } from '../parts/storecard.js';
 import { priceLine, moneyText, ageText, dateYearText } from '../parts/priceline.js';
@@ -73,7 +73,11 @@ export function mountStorePage(root) {
     if (o.seller) {
       bits.push(o.seller.name, t('store.sellerGood', { p: Math.round(o.seller.goodShare * 100) }), t('store.sold', { n: o.seller.sold }));
     }
-    if (plati) bits.push(o.regions && o.regions.length ? t('store.regionsOf', { r: o.regions.join(', ') }) : t('store.regionUnknown'));
+    if (plati) {
+      const rg = [...(o.regions || [])].sort((a, b) => (b === 'RU') - (a === 'RU'));
+      bits.push(!rg.length ? t('store.regionUnknown') : rg.length <= 2 ? t('store.regionsOf', { r: rg.join(', ') })
+        : t('store.regionsMore', { r: rg[0], n: rg.length - 1, w: plural('u.country', rg.length - 1) }));
+    }
     return rowBtn('soffer' + (o.price.stale ? ' stale' : ''), [
       h('span', { class: 'srow-l' }, h('span', { class: 'sline1' }, chip(t(TYPE_KEY[o.type] || 'store.typeKey')), h('b', { class: 'sotitle' }, plati ? o.title : (PROVIDER[o.provider] || o.provider))),
         bits.length ? h('span', { class: 'sdim' }, bits.join('  ·  ')) : null),
@@ -242,7 +246,15 @@ export function mountStorePage(root) {
     facts.hidden = chips.hidden = !i;
     desc.classList.toggle('short', !!i);
     if (!i) return;
-    const line = (...bits) => { const b = bits.filter(Boolean); return b.length ? h('p', { class: 'spfact' }, b.join('  ·  ')) : null; };
+    // each fact stays whole (non-breaking spaces); a line only wraps between facts
+    const nb = (x) => String(x).replace(/(?<!,) /g, "\u00a0");
+    const line = (...bits) => {
+      const b = bits.filter(Boolean);
+      if (!b.length) return null;
+      const kids = [];
+      b.forEach((x, k) => { kids.push(h('span', { class: 'nb' }, nb(x) + (k < b.length - 1 ? ' ·' : ''))); if (k < b.length - 1) kids.push(' '); });
+      return h('p', { class: 'spfact' }, ...kids);
+    };
     // a release line is always there: the date, the studio's own wording ("Q4 2026"), or "date not announced"
     const future = i.releaseAt && i.releaseAt * 1000 > Date.now();
     const date = i.releaseAt && !i.comingSoon && !future ? t('sp.released', { date: dateYearText(i.releaseAt) })

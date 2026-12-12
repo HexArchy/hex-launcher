@@ -2,17 +2,17 @@
 // welcome + language, launchers, Playnite import (only when found), picture quality, window, preparing.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, isOnboarded } from '../state.js';
+import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts } from '../actions.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
 import { toast } from '../parts/toast.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
-import { sourceName, plainError } from '../util.js';
+import { sourceName, plainError, LAUNCHER_ORDER, byLauncherOrder, gamesCountText } from '../util.js';
 import { t, plural, setLang, lang, resolveLang } from '../i18n.js';
 
 const AI = 'realesrgan';
-const KNOWN = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet'];
+const KNOWN = LAUNCHER_ORDER;
 const LANG_OPTS = [['ru', 'Русский'], ['en', 'English']];   // endonyms: never translated
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -78,14 +78,14 @@ export function mountWizard(root) {
     },
 
     launchers() {
-      const list = (det || []).filter((l) => l.source !== 'custom');
+      const list = byLauncherOrder((det || []).filter((l) => l.source !== 'custom'));
       const foundL = list.filter((l) => l.installed || l.gameCount > 0);
       const found = foundL.map((l) => l.source);
       const missing = list.filter((l) => !found.includes(l.source)).map((l) => sourceName(l.source));
       const scanning = detBusy && !found.length;
       const rows = foundL.map((l, i) => {
         const s = l.source;
-        const sub = l.error ? plainError(l.error) : l.gameCount > 0 ? t('wz.l.games', { n: l.gameCount, w: plural('u.game', l.gameCount) }) : t('wz.l.noGames');
+        const sub = l.error ? plainError(l.error) : gamesCountText(launcherGameCount(l.source, l.gameCount));
         return switchRow({ k: 'l-' + s, r: 'g' + (i >> 1), label: sourceName(s), hintText: sub, on: !draft.disabled.has(s), lead: launcherMark(s),
           onToggle: (v) => { if (v) draft.disabled.delete(s); else draft.disabled.add(s); } });
       });

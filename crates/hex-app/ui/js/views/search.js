@@ -9,7 +9,8 @@ import { debounce } from '../util.js';
 import { renderGrid, setFocusCell, COLS, STORE_COLS } from './grid.js';
 import { createStoreCard } from '../parts/storecard.js';
 import { openStorePage } from '../shop.js';
-import { openOsk, closeOsk } from '../parts/osk.js';
+import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
+import { unitPx } from '../scale.js';
 
 export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
@@ -23,6 +24,22 @@ export function mountSearch(root) {
   const note = h('div', { class: 'lib-empty' });
   const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, libHead, grid, storeHead, sgrid, storeNote, note);
   root.append(bar, scroll);
+  // The native caret sits flush against the last letter; this one is drawn a small gap further (measured on a hidden copy of the text).
+  const caret = h('i', { class: 's-caret', 'aria-hidden': 'true' });
+  const ruler = h('span', { class: 's-ruler', 'aria-hidden': 'true' });
+  bar.append(caret, ruler);
+  function placeCaret() {
+    const on = document.activeElement === input || (isOskOpen() && oskTarget() === input);
+    caret.hidden = !on || (input.selectionStart !== input.selectionEnd && document.activeElement === input);
+    if (caret.hidden) return;
+    ruler.textContent = input.value.slice(0, input.selectionStart == null ? input.value.length : input.selectionStart);
+    const gap = ruler.textContent ? 16 * unitPx() : 0;
+    caret.style.left = Math.max(0, input.offsetLeft + ruler.offsetWidth - input.scrollLeft + gap) + 'px';
+  }
+  ['input', 'keyup', 'click', 'focus', 'blur', 'scroll'].forEach((ev) => input.addEventListener(ev, () => requestAnimationFrame(placeCaret)));
+  document.addEventListener('selectionchange', () => { if (state.overlay === 'search') placeCaret(); });
+  new MutationObserver(() => requestAnimationFrame(placeCaret)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
 
   let libList = [], shopList = [];
   let shopState = 'idle';          // idle | loading | done | hidden (no answer: the section stays out of the way)
@@ -62,7 +79,7 @@ export function mountSearch(root) {
     const none = !!term2 && !libList.length && !shopList.length && shopState !== 'loading';
     noneBtn = none ? h('button', { class: 'play ringable s-none-btn', type: 'button', tabindex: '-1', onclick: openCatalog }, t('search.openCatalog')) : null;
     if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
-    note.replaceChildren(...(none ? [h('b', null, t('search.none')), noneBtn] : []));   // same look as the other empty states, plus the one way on
+    note.replaceChildren(...(none ? [h('b', null, t('search.none')), h('span', null, t('search.noneHint')), noneBtn] : []));   // same look as the other empty states, plus the one way on
     if (none) storeNote.hidden = true, storeHead.hidden = true;
   }
 

@@ -192,3 +192,9 @@ export const isOnboarded = (s = state.settings) => (s.setupDone ?? s.onboarded) 
 export const launcherOn = (source) => !(state.settings.disabledSources || []).includes(source);
 /** A launcher counts as found when it is detected or already has games. */
 export const launcherFound = (l) => !!l && (l.installed || l.gameCount > 0);
+
+/** Games of a launcher: the library's own count; before the library is loaded (first run), the scan's count. */
+export function launcherGameCount(source, scanned = 0) {
+  if (state.games.length) { const l = launcherInfo(source); return l ? l.gameCount : 0; }
+  return scanned || 0;
+}

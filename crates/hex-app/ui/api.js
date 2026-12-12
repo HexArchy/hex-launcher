@@ -18,7 +18,22 @@ async function getBackend() {
   return backend;
 }
 
-const call = async (cmd, args) => (await getBackend()).invoke(cmd, args);
+// Store titles come with trademark marks ("REMNANT II®"); they are dropped once, here, for every store answer.
+const MARKS = /[™®©]/g;
+const stripMarks = (v) => {
+  if (Array.isArray(v)) { for (const x of v) stripMarks(x); return v; }
+  if (v && typeof v === 'object') {
+    for (const k of Object.keys(v)) {
+      if (k === 'title' && typeof v[k] === 'string') v[k] = v[k].replace(MARKS, '').replace(/\s{2,}/g, ' ').trim();
+      else if (v[k] && typeof v[k] === 'object') stripMarks(v[k]);
+    }
+  }
+  return v;
+};
+const call = async (cmd, args) => {
+  const r = await (await getBackend()).invoke(cmd, args);
+  return cmd.startsWith('shop_') ? stripMarks(r) : r;
+};
 
 // The backend names the switched-off launchers `disabledLaunchers`; the UI calls the same list `disabledSources`.
 // Send exactly one of the two keys (serde rejects the pair as a duplicate field) and fold the answer back.
