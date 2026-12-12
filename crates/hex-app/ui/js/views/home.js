@@ -1,10 +1,13 @@
-// Home: tile row, title line, logo + Play, info row. Focus lives in state.focusId (game id or a special tile).
+// Home: tile row, title line, logo + Play, info row (the hero). Down / the chevron / the wheel move to the list of rows below (homerows.js).
+// Focus of the hero lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game (the backdrop).
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, homeGames, homeSections, activeSection, SPECIAL_LIB } from '../state.js';
-import { recommendedTags, openRecommendations } from '../recs.js';
+import { state, set, subscribe, homeGames, SPECIAL_LIB } from '../state.js';
+import { loadRecs, recommendedTags } from '../recs.js';
+import { loadGenres } from '../libfilter.js';
 import { play } from '../actions.js';
 import { t, plural } from '../i18n.js';
 import { createRow } from './row.js';
+import { createHomeRows } from './homerows.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
@@ -25,30 +28,25 @@ export function mountHome(root) {
     onMore: (g, anchor) => openMenu(anchor, gameMenuItems(g, { page: () => openPage(g.id) })),
   });
   const card = createInfoCard();
-  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => { const g = entries[idx()]?.game; g && openPage(g.id); } }, ico('chevron'));
+  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')));
-  const secLabel = h('b');
-  const secBtn = h('button', { class: 'drop home-sec', type: 'button', onclick: (e) => openSections(e.currentTarget) }, secLabel, ico('chevron'));
-  const secWrap = h('div', { class: 'home-secwrap', id: 'home-sec', hidden: true }, secBtn);
-  root.append(secWrap, row.el, titleline, libLine, block.el, card.el, peek, empty);
 
-  /** Sections the row can show (only the ones with games), plus the shortcut to the store's recommendations. */
-  function sectionItems() {
-    const items = homeSections().map((s) => ({ label: (s === activeSection() ? '\u2713  ' : '\u2003  ') + t('home.sec.' + s), run: () => set({ homeSection: s, focusId: null }) }));
-    if (recommendedTags().length) items.push({ label: '\u2003  ' + t('home.sec.recs'), run: openRecommendations });
-    return items;
-  }
-  function openSections(anchor) { const l = sectionItems(); if (l.length > 1) openMenu(anchor, l, { title: t('home.sec.title') }); }
-  function paintSection() {
-    secLabel.textContent = t('home.sec.' + activeSection());
-    secWrap.hidden = sectionItems().length < 2;
-  }
+  // the list of rows under the hero
+  let heroId = null;   // the hero's focus while the rows are open
+  const rows = createHomeRows({
+    onActivate: (e) => { if (e.game) play(e.id); else openStore(e.item); },
+    onMenu: (g, o) => openMenu(o.anchor || null, gameMenuItems(g, { page: () => openPage(g.id) }), o.at ? { at: o.at } : {}),
+    onFocus: (e) => { if (e.game) set({ focusId: e.id, lastGameId: e.id }); },
+    onExit: () => showHero(),
+  });
+  const heroEls = [row.el, titleline, libLine, block.el, card.el, peek, empty];
+  root.append(row.el, titleline, libLine, block.el, card.el, peek, empty, rows.el);
+  rows.el.inert = true;
 
   const idx = () => Math.max(0, entries.findIndex((e) => e.id === state.focusId));
 
   function buildEntries() {
-    const games = homeGames();
-    entries = [...games.map((g) => ({ id: g.id, game: g })), { id: SPECIAL_LIB }];
+    entries = [...homeGames().map((g) => ({ id: g.id, game: g })), { id: SPECIAL_LIB }];
   }
 
   function focusIndex(i) {
@@ -67,8 +65,34 @@ export function mountHome(root) {
   }
 
   function openPage(id) { set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
-  /** The section pill sits under the row on the right: Right from the last tile (or Down from the library tile) reaches it, Up goes straight to the tabs. */
-  function toPill() { if (secWrap.hidden) return false; secBtn.focus(); return true; }
+  function openStore(item) { set({ overlay: null, storePageKey: item.key, storePageTitle: item.title, storeFrom: 'home', screen: 'storepage' }); }
+
+  // ---- hero <-> rows
+  /** Show the list of rows (optionally on row `id`). False when no row has anything to show. */
+  function showRows(id) {
+    if (!rows.enter(id)) return false;
+    if (!state.homeRows) heroId = state.focusId;
+    set({ homeRows: true });
+    return true;
+  }
+  function showHero() {
+    if (!state.homeRows) return;
+    const back = entries.some((e) => e.id === heroId) ? { focusId: heroId, ...(heroId !== SPECIAL_LIB ? { lastGameId: heroId } : {}) } : {};
+    set({ homeRows: false, ...back });
+  }
+  /** Down from the hero: the rows, or (nothing to list) the game page like before. */
+  function down() {
+    if (showRows()) return true;
+    const e = entries[idx()];
+    if (e && e.game) openPage(e.id);
+    return true;
+  }
+  function paintMode() {
+    const on = state.homeRows;
+    root.classList.toggle('rows', on);
+    for (const e of heroEls) e.inert = on;
+    rows.el.inert = !on;
+  }
 
   let lastShown = null;
   function fillInfo() {
@@ -94,56 +118,74 @@ export function mountHome(root) {
     empty.hidden = !(state.games.length === 0 && !state.loading);
   }
 
-  let swapTimer = 0;
-  function rebuild(animated) {
+  function rebuild() {
     buildEntries();
     // keep focus when still present, else the first game (or the library tile when the tab is empty)
     // the library was still empty when focus was first placed (first run): move to the first game once there is one
     const stale = state.focusId === SPECIAL_LIB && !state.lastGameId && entries.some((e) => e.game);
-    if (stale || !entries.some((e) => e.id === state.focusId)) {
+    const mine = state.homeRows ? heroId : state.focusId;
+    if (stale || !entries.some((e) => e.id === mine)) {
       const e = entries[0] && entries[0].game ? entries[0] : entries[entries.length - 1];
-      set({ focusId: e.id, ...(e.game ? { lastGameId: e.id } : {}) });
+      if (state.homeRows) heroId = e.id; else set({ focusId: e.id, ...(e.game ? { lastGameId: e.id } : {}) });
     }
-    const apply = () => { row.setEntries(entries, idx(), { keep: !animated }); fillInfo(); };
-    if (!animated) return apply();
-    row.el.classList.add('swap');
-    clearTimeout(swapTimer);
-    swapTimer = setTimeout(() => { apply(); requestAnimationFrame(() => row.el.classList.remove('swap')); }, 140);
+    row.setEntries(entries, idx(), { keep: true });
+    fillInfo();
+  }
+
+  /** The recommendations row asks the store only while it is switched on and there are genres to go on. */
+  function wantRecs() {
+    const on = (state.settings.homeRows || []).some((r) => r.id === 'recs' && r.on);
+    if (!on) return;
+    loadGenres().then(() => { if (recommendedTags().length) loadRecs(); });
+  }
+  function refreshRows() {
+    wantRecs();
+    const n = rows.refresh();
+    if (!n && state.homeRows) showHero();
   }
 
   subscribe((keys) => {
-    if (keys.has('libVer') || keys.has('homeSection')) paintSection();
-    if (keys.has('homeSection')) rebuild(true);
-    else if (keys.has('libVer') || keys.has('overlay')) {
-      if (keys.has('libVer')) rebuild(false);
-    } else if (keys.has('focusId')) {
+    if (keys.has('homeJump') && state.homeJump) {
+      const j = state.homeJump === 'first' ? null : state.homeJump;
+      set({ homeJump: null });
+      if (state.screen === 'home') showRows(j);
+    }
+    if (keys.has('homeRows')) paintMode();
+    if (keys.has('libVer') || keys.has('settings') || keys.has('recsVer') || keys.has('homeRows')) refreshRows();
+    if (state.homeRows) {
+      if (keys.has('libVer')) rebuild();
+      return;
+    }
+    if (keys.has('libVer')) rebuild();
+    else if (keys.has('focusId') || keys.has('homeRows')) {
       row.layout(idx());
       fillInfo();
     }
     if (keys.has('running')) fillInfo();
   });
-  paintSection();
-  rebuild(false);
+  paintMode();
+  rebuild();
+  refreshRows();
 
   return {
     command(cmd) {
+      if (state.homeRows) return rows.command(cmd);
       const i = idx();
       switch (cmd) {
         case 'left': focusIndex(i - 1); return true;
-        case 'right': if (i >= entries.length - 1 && toPill()) return true; focusIndex(i + 1); return true;
+        case 'right': focusIndex(i + 1); return true;
         case 'pageLeft': focusIndex(i - 5); return true;
         case 'pageRight': focusIndex(i + 5); return true;
         case 'first': focusIndex(0); return true;
         case 'last': focusIndex(entries.length - 1); return true;
         case 'accept': activate(i); return true;
-        case 'down': { const e = entries[i]; if (e && e.game) openPage(e.id); else toPill(); return true; }
-        case 'filters': openSections(secBtn); return true;
+        case 'down': return down();
         case 'menu': { const g = entries[i] && entries[i].game; if (g) openMenu(block.more, gameMenuItems(g, { page: () => openPage(g.id) })); return true; }
         default: return false;
       }
     },
-    wheel(dir) { const i = idx(); focusIndex(i + dir); },
+    wheel(dir, e) { if (state.homeRows) rows.wheel(dir, e); else focusIndex(idx() + dir); },
     openPage,
-    focusedGame: () => entries[idx()] && entries[idx()].game || null,
+    focusedGame: () => (state.homeRows ? rows.focusedGame() : entries[idx()] && entries[idx()].game) || null,
   };
 }

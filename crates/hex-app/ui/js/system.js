@@ -54,7 +54,7 @@ export async function openNote(n) {
   if (!n.read) api.notesRead(n.id).then(loadNotes).catch(() => {});
   if (n.kind === 'price' && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title);
   else if (n.kind === 'free') set({ overlay: null, screen: 'store', storeTab: 'free' });
-  else if (n.kind === 'found') set({ overlay: null, screen: 'home', homeSection: 'recent' });
+  else if (n.kind === 'found') set({ overlay: null, screen: 'home', homeJump: 'recent' });
   else if (n.kind === 'update') toast(t('note.updateHint'));
 }
 

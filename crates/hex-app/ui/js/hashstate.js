@@ -1,5 +1,5 @@
 // Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
-// Flags after &: pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
+// Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
 import { state, set, setLibrary, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
@@ -12,7 +12,7 @@ export function applyHash() {
   const h0 = location.hash;
   if (h0.includes('&pad') || h0.includes('&kbd')) { set({ input: h0.includes('&pad') ? 'pad' : 'kbd' }); document.documentElement.classList.add('kbd'); }
   const flag = (k) => { const m = new RegExp('[&#]' + k + '(?:=([^&]*))?(?=&|$)').exec(decodeURIComponent(location.hash)); return m ? m[1] || '' : null; };   // bare flags (&sheet) give ''
-  if (flag('sec')) set({ homeSection: flag('sec') });
+  if (flag('rows') != null) set({ homeJump: flag('rows') || 'first' });   // #home/0&rows[=favorites]: the list of rows under the hero (the row id; col:<name> for a collection)
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
   if (view === 'home' || view === 'page') {
