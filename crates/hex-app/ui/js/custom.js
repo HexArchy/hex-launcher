@@ -5,6 +5,7 @@ import { state, set, gameById } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openArtPick } from './views/artpick.js';
+import { openMenu } from './parts/menu.js';
 
 /** Picture lookup for a game that was just added: an exact title match is linked silently; otherwise the pick screen opens. */
 async function findArt(id) {
@@ -30,12 +31,26 @@ async function afterAdd(list) {
   if (first) await findArt(first.id);
 }
 
+/** A shortcut with arguments: show exactly what it will run before it is added (the arguments are invisible in Explorer). */
+function confirmCommand(pv) {
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (v) => { if (!done) { done = true; resolve(v); } };
+    openMenu(null, [{ label: t('ask.cancel'), run: () => end(false) }, { label: t('cg.confirmAdd'), run: () => end(true) }],
+      { title: t('cg.confirmAsk', { title: pv.title, cmd: pv.target + ' ' + pv.args }), onclose: () => setTimeout(() => end(false), 0) });
+  });
+}
+
 /** "Добавить игру…": the Windows file picker, then the same path as a drop. */
 export async function addGameFlow() {
   let path = null;
   try { path = await api.pickGameFile(t('cg.pickTitle'), t('cg.pickFilter')); } catch (e) { console.error(e); toast(t('cg.fail')); return; }
   if (!path) return;
-  try { await afterAdd([await api.addCustomGame(path)]); }
+  try {
+    const pv = await api.previewCustomGame(path);
+    if (pv.args && pv.args.trim() && !(await confirmCommand(pv))) return;
+    await afterAdd([await api.addCustomGame(path)]);
+  }
   catch (e) { console.error(e); toast(t('cg.fail') + ': ' + t('cg.err.' + reason(e))); }
 }
 
@@ -44,6 +59,7 @@ const reason = (e) => { const s = String(e); return /not found/.test(s) ? 'missi
 export function mountCustomDrop() {
   onCustomDrop((r) => {
     if (state.overlay === 'wizard') return;
+    for (const pv of r.confirm || []) confirmCommand(pv).then((ok) => ok && api.addCustomGame(pv.path).then((x) => afterAdd([x])).catch((e) => { console.error(e); toast(t('cg.fail')); }));
     if (r.added.length) afterAdd(r.added);
     else if (r.rejected) toast(t('cg.dropRejected'));
   }).catch(() => {});

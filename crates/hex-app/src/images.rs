@@ -35,6 +35,11 @@ fn mime(path: &std::path::Path) -> &'static str {
     }
 }
 
+/// The only webview allowed to use `heximg:`.
+pub(crate) fn label_allowed(label: &str) -> bool {
+    label == "main"
+}
+
 fn status(code: u16) -> Response<Vec<u8>> {
     Response::builder().status(code).body(Vec::new()).unwrap()
 }
@@ -42,6 +47,11 @@ fn status(code: u16) -> Response<Vec<u8>> {
 /// Asynchronous: the request is answered from a worker thread (file read, allow-list check), never on the UI thread, and the
 /// allow-list is read from its own snapshot, so serving images never waits for the store mutex.
 pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<u8>>, responder: UriSchemeResponder) {
+    // only the launcher's own window reads local files: the sign-in and Xbox windows load third-party pages and scripts (audit M1)
+    if !label_allowed(ctx.webview_label()) {
+        responder.respond(status(403));
+        return;
+    }
     let raw = request.uri().path().trim_start_matches('/').to_string();
     let app = ctx.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &raw)));
@@ -50,6 +60,9 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
 fn serve(app: &tauri::AppHandle, raw: &str) -> Response<Vec<u8>> {
     let path = PathBuf::from(percent_decode(raw));
     let Some(state) = app.try_state::<AppState>() else { return status(503) };
+    if hex_store::is_unc(&path) {
+        return status(403);
+    }
     if !(state.images.allowed(&path) || crate::extras::screenshot_allowed(&path)) {
         return status(403);
     }
@@ -57,7 +70,7 @@ fn serve(app: &tauri::AppHandle, raw: &str) -> Response<Vec<u8>> {
         Ok(bytes) => Response::builder()
             .header("Content-Type", mime(&path))
             .header("Cache-Control", "max-age=86400")
-            .header("Access-Control-Allow-Origin", "*")
+            .header("X-Content-Type-Options", "nosniff")
             .body(bytes)
             .unwrap(),
         Err(_) => status(404),
@@ -66,7 +79,15 @@ fn serve(app: &tauri::AppHandle, raw: &str) -> Response<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::percent_decode;
+    use super::{label_allowed, percent_decode};
+    #[test]
+    fn only_the_main_window_may_read_images() {
+        assert!(label_allowed("main"));
+        for l in ["", "signin", "xbox", "main2", "Main"] {
+            assert!(!label_allowed(l), "{l}");
+        }
+    }
+
     #[test]
     fn decode() {
         assert_eq!(percent_decode("C%3A%5Cx%5Ca.jpg"), "C:\\x\\a.jpg");

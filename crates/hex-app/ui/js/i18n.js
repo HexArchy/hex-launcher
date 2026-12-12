@@ -93,7 +93,7 @@ const ru = {
   'src.custom': 'Свои игры', 'src.customShort': 'Свои', 'app.custom': 'лаунчер',
   // wizard
   'wz.q.noVulkan': 'На этом компьютере не найден Vulkan, поэтому нейросеть работать не сможет.', 'wz.r.offline': 'Нет соединения с интернетом: картинки догрузятся позже, когда он появится.', 'wz.r.error': 'Не всё получилось: {e}',
-  'set.about': 'Hex Launcher {v}', 'set.dataDir': 'Данные: {dir}', 'toast.autostartFail': 'Не удалось включить автозапуск', 'set.p.noVulkan': 'Vulkan не найден: нейросеть работать не сможет',
+  'set.about': 'Hex Launcher {v}', 'set.sandboxOff': 'Окно запущено без защитной песочницы браузера (аварийный режим на этот запуск). Перезапустите лаунчер; если так каждый раз, обновите WebView2 или запустите без прав администратора.', 'set.dataDir': 'Данные: {dir}', 'toast.autostartFail': 'Не удалось включить автозапуск', 'set.p.noVulkan': 'Vulkan не найден: нейросеть работать не сможет',
   'wz.skipAll': 'Пропустить настройку', 'wz.next': 'Далее', 'wz.back': 'Назад', 'wz.skip': 'Пропустить', 'wz.later': 'Не сейчас', 'wz.step': 'Шаг {i} из {n}',
   'wz.w.title': 'Добро пожаловать', 'wz.w.text': 'Hex Launcher собирает игры из всех ваших лаунчеров на одном экране. Настройка займёт минуту, любой шаг можно пропустить.',
   'wz.w.lang': 'Язык интерфейса',
@@ -298,7 +298,7 @@ const ru = {
   'stats.noMonth': '{m}: игр не было', 'stats.loadFail': 'Не удалось загрузить статистику', 'stats.min': 'мин', 'stats.none': 'не играли',
   // свои игры, картинки по названию
   'cg.add': 'Добавить игру…', 'lib.more': 'Ещё', 'cg.pickTitle': 'Выберите игру', 'cg.pickFilter': 'Игры и ярлыки (*.exe, *.lnk, *.url)',
-  'cg.added': 'Добавлено: {title}', 'cg.exists': '«{title}» уже в библиотеке', 'cg.addedMany': 'Добавлено игр: {n}', 'cg.fail': 'Не удалось добавить игру',
+  'cg.added': 'Добавлено: {title}', 'cg.confirmAsk': 'У ярлыка есть аргументы. Запустится: {cmd}', 'cg.confirmAdd': 'Добавить', 'cg.exists': '«{title}» уже в библиотеке', 'cg.addedMany': 'Добавлено игр: {n}', 'cg.fail': 'Не удалось добавить игру',
   'cg.err.missing': 'файл не найден', 'cg.err.kind': 'нужен .exe, ярлык или ссылка на игру', 'cg.err.lnk': 'у ярлыка нет программы', 'cg.err.other': 'что-то пошло не так',
   'cg.dropRejected': 'Перетащите .exe, ярлык или ссылку на игру', 'cg.artOffline': 'Нет сети: картинки подберём позже',
   'cg.artNone': 'Картинки не нашлись. Их можно выбрать в «Управление игрой»', 'cg.saved': 'Сохранено', 'cg.removed': '«{title}» убрана из библиотеки', 'cg.running': 'Игра запущена',
@@ -515,7 +515,7 @@ const en = {
   'toast.compFail': 'Could not download the component', 'fatal': 'The interface could not start:',
   'src.custom': 'My games', 'src.customShort': 'Mine', 'app.custom': 'the launcher',
   'wz.q.noVulkan': 'Vulkan was not found on this computer, so the neural network cannot run.', 'wz.r.offline': 'No internet connection: pictures will be fetched later, once it is back.', 'wz.r.error': 'Not everything worked: {e}',
-  'set.about': 'Hex Launcher {v}', 'set.dataDir': 'Data: {dir}', 'toast.autostartFail': 'Could not turn on autostart', 'set.p.noVulkan': 'Vulkan not found: the neural network cannot run',
+  'set.about': 'Hex Launcher {v}', 'set.sandboxOff': 'The window runs without the browser sandbox (a fallback for this run only). Restart the launcher; if it keeps happening, update WebView2 or run without administrator rights.', 'set.dataDir': 'Data: {dir}', 'toast.autostartFail': 'Could not turn on autostart', 'set.p.noVulkan': 'Vulkan not found: the neural network cannot run',
   'wz.skipAll': 'Skip setup', 'wz.next': 'Next', 'wz.back': 'Back', 'wz.skip': 'Skip', 'wz.later': 'Not now', 'wz.step': 'Step {i} of {n}',
   'wz.w.title': 'Welcome', 'wz.w.text': 'Hex Launcher puts the games from all your launchers on one screen. Setup takes a minute and every step can be skipped.',
   'wz.w.lang': 'Interface language',
@@ -720,7 +720,7 @@ const en = {
   'stats.noMonth': '{m}: no games played', 'stats.loadFail': 'Could not load the statistics', 'stats.min': 'min', 'stats.none': 'not played',
   // custom games, pictures by title
   'cg.add': 'Add a game…', 'lib.more': 'More', 'cg.pickTitle': 'Choose a game', 'cg.pickFilter': 'Games and shortcuts (*.exe, *.lnk, *.url)',
-  'cg.added': 'Added: {title}', 'cg.exists': '"{title}" is already in the library', 'cg.addedMany': 'Games added: {n}', 'cg.fail': 'Could not add the game',
+  'cg.added': 'Added: {title}', 'cg.confirmAsk': 'This shortcut has arguments. It will run: {cmd}', 'cg.confirmAdd': 'Add', 'cg.exists': '"{title}" is already in the library', 'cg.addedMany': 'Games added: {n}', 'cg.fail': 'Could not add the game',
   'cg.err.missing': 'file not found', 'cg.err.kind': 'pick an .exe, a shortcut or a game link', 'cg.err.lnk': 'the shortcut has no program', 'cg.err.other': 'something went wrong',
   'cg.dropRejected': 'Drop an .exe, a shortcut or a game link', 'cg.artOffline': 'No network: pictures will be found later',
   'cg.artNone': 'No pictures found. Pick them in "Manage game"', 'cg.saved': 'Saved', 'cg.removed': '"{title}" removed from the library', 'cg.running': 'The game is running',

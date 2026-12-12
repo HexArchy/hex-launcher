@@ -27,3 +27,27 @@ pub use group::normalize_title;
 pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSink};
 pub use playnite::{ImportOptions, ImportReport};
 pub use store::{now_unix, run_pending_cover_checks, ArtSet, ImageIndex, Paths, SharedStore, Store};
+
+/// A network path (`\\server\share`, `\\?\UNC\...`, `//host/x`): never served, launched or added (SMB / NTLM leaks, audit M1/M3).
+pub fn is_unc(path: &std::path::Path) -> bool {
+    let s = path.to_string_lossy();
+    if let Some(rest) = s.strip_prefix("\\\\?\\") {
+        return rest.to_ascii_uppercase().starts_with("UNC\\");   // `\\?\C:\x` is a local path
+    }
+    s.starts_with("\\\\") || s.starts_with("//")
+}
+
+#[cfg(test)]
+mod unc_tests {
+    use super::is_unc;
+    use std::path::Path;
+    #[test]
+    fn unc_paths_are_detected() {
+        for p in ["\\\\srv\\share\\a.png", "\\\\?\\UNC\\srv\\s\\a.exe", "//srv/share/a.png"] {
+            assert!(is_unc(Path::new(p)), "{p}");
+        }
+        for p in ["C:\\Games\\a.exe", "\\\\?\\C:\\Games\\a.exe", "rel\\a.png", ""] {
+            assert!(!is_unc(Path::new(p)), "{p}");
+        }
+    }
+}

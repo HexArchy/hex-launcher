@@ -49,14 +49,27 @@ fn stem(p: &Path) -> String {
     p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// Programs that run other programs (command lines, script hosts, installers): a "game" never points at one (audit L5).
+pub fn is_interpreter(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    const BAD: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe", "bash.exe", "wsl.exe", "conhost.exe", "forfiles.exe", "certutil.exe", "bitsadmin.exe", "schtasks.exe", "reg.exe", "sc.exe", "net.exe", "curl.exe", "python.exe", "pythonw.exe", "node.exe", "java.exe"];
+    BAD.contains(&name.as_str())
+}
+
 /// Reads the picked file. `exe_exists` is injected for tests.
 pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<Resolved, String> {
+    if crate::is_unc(path) {
+        return Err("network paths are not allowed".into());
+    }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let source_file = path.to_string_lossy().into_owned();
     match ext.as_str() {
         "exe" => {
             if !exe_exists(path) {
                 return Err("file not found".into());
+            }
+            if is_interpreter(path) {
+                return Err("this program is not a game".into());
             }
             let cwd = path.parent().map(|p| p.to_string_lossy().into_owned());
             Ok(Resolved { def: CustomDef { kind: "exe".into(), target: source_file.clone(), cwd, args: vec![], source_file }, name_hint: stem(path) })
@@ -72,6 +85,12 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
             };
             if !target.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
                 return Err("the shortcut does not point to a program".into());
+            }
+            if crate::is_unc(&target) {
+                return Err("network paths are not allowed".into());
+            }
+            if is_interpreter(&target) {
+                return Err("this shortcut starts a command interpreter, not a game".into());
             }
             if !exe_exists(&target) {
                 return Err("the shortcut's program was not found".into());
@@ -145,7 +164,7 @@ fn expand_env(s: &str) -> String {
 
 /// `URL=` of an Internet shortcut when it is a protocol link the launch service would accept (not `http(s)`, not `file`).
 /// Game-launcher protocols a `.url` may open (anything else, e.g. `search-ms://`, is refused).
-const GAME_SCHEMES: &[&str] = &["steam", "com.epicgames.launcher", "uplay", "ubisoft", "goggalaxy", "origin", "origin2", "battlenet", "ea", "eadesktop", "xbox", "msxbox", "ms-xbl", "minecraft", "rockstar", "amazon-games", "itch", "heroic", "playnite", "hydralauncher", "hydra"];
+pub(crate) const GAME_SCHEMES: &[&str] = &["steam", "com.epicgames.launcher", "uplay", "ubisoft", "goggalaxy", "origin", "origin2", "battlenet", "ea", "eadesktop", "xbox", "msxbox", "ms-xbl", "minecraft", "rockstar", "amazon-games", "itch", "heroic", "playnite", "hydralauncher", "hydra"];
 
 pub fn parse_url_file(text: &str) -> Option<String> {
     let uri = text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case("url")).map(|(_, v)| v.trim())?;
@@ -292,6 +311,17 @@ pub fn guess_title(product: Option<&str>, description: Option<&str>, exe: &Path,
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn interpreters_and_network_paths_are_refused() {
+        for p in ["C:\\Windows\\System32\\cmd.exe", "d:\\x\\PowerShell.EXE", "C:\\a\\mshta.exe"] {
+            assert!(is_interpreter(Path::new(p)), "{p}");
+        }
+        assert!(!is_interpreter(Path::new("D:\\Games\\Hades2.exe")));
+        assert!(resolve_file(Path::new("\\\\srv\\share\\g.exe"), |_| true).is_err());
+        assert!(resolve_file(Path::new("C:\\Windows\\System32\\cmd.exe"), |_| true).is_err());
+        assert!(resolve_file(Path::new("D:\\Games\\Hades2.exe"), |_| true).is_ok());
+    }
+
     use super::*;
 
     /// A shortcut built by hand: ID list absent, LinkInfo with a local base path, unicode string data.

@@ -92,6 +92,7 @@ export function mountSettings(root) {
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
       nav('setup', 'set.cat.setup', 'set.cat.setupHint'),
       { key: 'quit', kind: 'action', label: t('set.cat.quit'), run: () => api.quitApp().catch(() => {}) },
+      ...(state.env && state.env.sandboxOff ? [{ key: 'sandbox', kind: 'info', label: t('set.sandboxOff') }] : []),
       ...(state.env ? [{ key: 'about', kind: 'info', quiet: true, label: t('set.about', { v: state.env.version }) + (state.env.dataDir ? '  ·  ' + t('set.dataDir', { dir: state.env.dataDir }) : '') }] : []),
     ],
 

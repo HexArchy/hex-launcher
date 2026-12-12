@@ -35,6 +35,44 @@ pub struct AddResult {
 pub struct DropResult {
     pub added: Vec<AddResult>,
     pub rejected: u32,
+    /// Shortcuts with arguments: not added until the user has seen the command (`add_custom_game` with the path adds one).
+    pub confirm: Vec<Preview>,
+}
+
+/// What a picked file will run: shown before it is added (audit L5).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub path: String,
+    pub title: String,
+    pub target: String,
+    pub args: String,
+}
+
+/// Paths the user chose (file picker or a drop that needs a look): `add_custom_game` accepts only these, once (audit M3).
+static GRANTED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn grant(path: &str) {
+    let mut g = GRANTED.lock().unwrap_or_else(|e| e.into_inner());
+    g.retain(|p| p != path);
+    g.push(path.to_string());
+    if g.len() > 64 {
+        g.remove(0);
+    }
+}
+
+/// Is this path granted? `consume` uses the grant up.
+fn granted(path: &str, consume: bool) -> bool {
+    let mut g = GRANTED.lock().unwrap_or_else(|e| e.into_inner());
+    match g.iter().position(|p| p == path) {
+        Some(i) => {
+            if consume {
+                g.remove(i);
+            }
+            true
+        }
+        None => false,
+    }
 }
 
 /// What the game's own screen needs: where it starts from.
@@ -119,15 +157,42 @@ pub fn add_path(app: &AppHandle, path: &Path) -> CmdResult<AddResult> {
 
 #[tauri::command]
 pub async fn add_custom_game(app: AppHandle, path: String) -> CmdResult<AddResult> {
+    if hex_store::is_unc(Path::new(&path)) || !granted(&path, true) {
+        return Err("pick the file with the file picker or drop it on the window".into());
+    }
     tauri::async_runtime::spawn_blocking(move || add_path(&app, Path::new(&path))).await.map_err(err)?
+}
+
+/// What a picked file will run (target and arguments), for the "are you sure" step. Only for granted paths.
+#[tauri::command(async)]
+pub fn preview_custom_game(path: String) -> CmdResult<Preview> {
+    if hex_store::is_unc(Path::new(&path)) || !granted(&path, false) {
+        return Err("pick the file with the file picker or drop it on the window".into());
+    }
+    Ok(preview_of(Path::new(&path))?)
+}
+
+fn preview_of(path: &Path) -> CmdResult<Preview> {
+    let r = custom::resolve_file(path, |p| p.is_file())?;
+    Ok(Preview { path: path.to_string_lossy().into_owned(), title: title_for(&r), target: r.def.target.clone(), args: r.def.args.join(" ") })
 }
 
 /// Files dropped on the window: every `.exe` / `.lnk` / `.url` becomes a game; the UI is told through [`EVENT_CUSTOM_DROP`].
 pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
     let (app, paths) = (app.clone(), paths.to_vec());
     std::thread::spawn(move || {
-        let mut out = DropResult { added: Vec::new(), rejected: 0 };
+        let mut out = DropResult { added: Vec::new(), rejected: 0, confirm: Vec::new() };
         for p in paths.iter().take(50) {
+            // a shortcut with arguments waits for the user to see them
+            if is_game_file(p) && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+                if let Ok(pv) = preview_of(p) {
+                    if !pv.args.trim().is_empty() {
+                        grant(&pv.path);
+                        out.confirm.push(pv);
+                        continue;
+                    }
+                }
+            }
             match is_game_file(p).then(|| add_path(&app, p)) {
                 Some(Ok(r)) => out.added.push(r),
                 _ => out.rejected += 1,
@@ -141,7 +206,11 @@ pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
 #[tauri::command]
 pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> CmdResult<Option<String>> {
     let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
-    tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter)).await.map_err(err)
+    let picked = tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter)).await.map_err(err)?;
+    if let Some(p) = &picked {
+        grant(p);
+    }
+    Ok(picked)
 }
 
 #[cfg(windows)]
@@ -188,7 +257,12 @@ fn custom_resolved(path: &str) -> CmdResult<Resolved> {
 pub fn update_custom_game(app: AppHandle, id: String, title: Option<String>, path: Option<String>) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let file = match path.as_deref().filter(|p| !p.trim().is_empty()) {
-        Some(p) => Some(custom_resolved(p)?),
+        Some(p) => {
+            if hex_store::is_unc(Path::new(p)) || !granted(p, true) {
+                return Err("pick the file with the file picker".into());
+            }
+            Some(custom_resolved(p)?)
+        }
         None => None,
     };
     state.store.lock().map_err(err)?.update_custom(&id, title.as_deref(), file.as_ref()).map_err(err)?;

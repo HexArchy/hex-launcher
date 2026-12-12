@@ -12,7 +12,7 @@
 //! The Xbox picture wins when present, the composed one is the fallback and the instant first answer. Polite: one worker, a pause
 //! after every request. The store lock is only held to read the plan and to write the result.
 
-use crate::images::dir_name;
+use crate::images::{dir_name, Limited};
 use crate::steamart::{art_dir, FetchError};
 use crate::store::SharedStore;
 use image::{imageops::FilterType, DynamicImage, GrayImage, RgbImage, RgbaImage};
@@ -217,7 +217,7 @@ fn lookup_xbox(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
     let Some(hit) = pick_exact(title, &sug) else { return Lookup::Miss };
     let Some(art) = parse_box_art(&step!(product_url(&hit.id)), title) else { return Lookup::Miss };
     let bytes = step!(image_url(&art));
-    match image::load_from_memory(&bytes) {
+    match crate::images::decode_bytes(&bytes) {
         Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Lookup::Hit(bytes),
         _ => Lookup::Miss,
     }
@@ -414,7 +414,7 @@ pub(crate) fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
 }
 
 pub(crate) fn decode(p: &Path) -> Option<DynamicImage> {
-    image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.decode().ok()
+    image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.lim().decode().ok()
 }
 
 /// File name of the composed 2:3 library cover of a game on the `overrides` base-cover list.
@@ -643,7 +643,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
         match lookup_xbox(net.as_ref(), &j.title, opts.delay) {
             Lookup::Hit(bytes) => {
                 consecutive_net = 0;
-                let ok = image::load_from_memory(&bytes).ok().map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8()).is_some_and(|img| save_jpeg(&img, &j.dir.join(XBOX)).is_ok());
+                let ok = crate::images::decode_bytes(&bytes).ok().map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8()).is_some_and(|img| save_jpeg(&img, &j.dir.join(XBOX)).is_ok());
                 if ok {
                     rep.xbox += 1;
                     if apply(store, j) {

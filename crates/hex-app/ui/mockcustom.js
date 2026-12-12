@@ -14,6 +14,7 @@ export function makeCustomCommands({ games, find, emit, art, library, NOW }) {
 
   return {
     pick_game_file: async () => 'D:\\Games\\Hades II\\Hades2.exe',
+    preview_custom_game: async ({ path }) => ({ path, title: 'Hades II', target: String(path), args: H.includes('lnkargs') ? '-windowed -skipintro' : '' }),
     add_custom_game: async ({ path }) => {
       const name = String(path).split(/[\\/]/).pop().replace(/\.[^.]+$/, '') || 'Game';
       const title = /^hades/i.test(name) ? 'Hades II' : name;

@@ -153,7 +153,7 @@ fn main() {
                         b = b.data_directory(d.clone());
                     }
                     if *no_sandbox {
-                        b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --no-sandbox");
+                        b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox");
                     }
                     match b.build() {
                         Ok(w) => {
@@ -173,7 +173,9 @@ fn main() {
             let mut ways: Vec<Way> = Vec::new();
             if let Ok(m) = std::fs::read_to_string(&mode_file) {
                 let (d, ns) = m.trim().split_once('|').unwrap_or((m.trim(), "0"));
-                ways.push(((!d.is_empty()).then(|| std::path::PathBuf::from(d)), ns == "1"));
+                // a remembered "no sandbox" (older builds wrote it) is ignored: the sandbox is tried first on every start (audit M2)
+                let _ = ns;
+                ways.push(((!d.is_empty()).then(|| std::path::PathBuf::from(d)), false));
             }
             ways.push((Some(profile.clone()), false));
             ways.push((Some(profile.clone()), false));
@@ -240,7 +242,13 @@ fn main() {
                 setup::webview_error(&last_err);
                 std::process::exit(1);
             };
-            if !dev { let _ = std::fs::write(&mode_file, format!("{}|{}", way.0.as_ref().map(|p| p.display().to_string()).unwrap_or_default(), if way.1 { 1 } else { 0 })); }
+            if way.1 {
+                // never remembered: the next start tries the sandboxed way again; Settings shows a notice while this run is unsandboxed
+                webview_rt::SANDBOX_OFF.store(true, std::sync::atomic::Ordering::SeqCst);
+                diag::step("WARNING: running without the WebView2 sandbox (this run only)");
+            } else if !dev {
+                let _ = std::fs::write(&mode_file, format!("{}|0", way.0.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
+            }
             let fixed = std::env::var("HEX_WINDOW").ok().and_then(|v| {
                 let (w, h) = v.split_once('x')?;
                 Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))
@@ -445,6 +453,7 @@ fn main() {
             launchopts::game_uninstall,
             stats::get_stats,
             customgames::add_custom_game,
+            customgames::preview_custom_game,
             customgames::pick_game_file,
             customgames::update_custom_game,
             customgames::remove_custom_game,

@@ -12,7 +12,7 @@
 
 use crate::components::Components;
 use crate::heroes::{self, KIND_AI};
-use crate::images::dir_name;
+use crate::images::{dir_name, Limited};
 use crate::steamart::{appid_for, art_dir, steam_titles};
 use crate::store::{now_unix, ArtSet, SharedStore};
 use image::{imageops::FilterType, DynamicImage, RgbImage};
@@ -192,7 +192,7 @@ pub fn lanczos_enlarge(img: &DynamicImage) -> Option<RgbImage> {
 }
 
 fn do_lanczos(src: &Path, dest: &Path) -> Result<(), String> {
-    let img = image::ImageReader::open(src).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?.decode().map_err(|e| e.to_string())?;
+    let img = image::ImageReader::open(src).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?.lim().decode().map_err(|e| e.to_string())?;
     let out = lanczos_enlarge(&img).ok_or("nothing to enlarge")?;
     save_jpeg(&out, dest, 90).map_err(|e| e.to_string())
 }
@@ -209,6 +209,7 @@ fn do_ai(engine: &dyn Engine, src: &Path, dest: &Path, interrupt: &dyn Fn() -> b
             .map_err(|e| EngineError::Failed(e.to_string()))?
             .with_guessed_format()
             .map_err(|e| EngineError::Failed(e.to_string()))?
+            .lim()
             .decode()
             .map_err(|e| EngineError::Failed(e.to_string()))?;
         let mut rgb = img.to_rgb8();

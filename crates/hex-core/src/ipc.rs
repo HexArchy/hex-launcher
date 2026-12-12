@@ -132,6 +132,9 @@ pub struct Environment {
     /// Data lives next to the executable.
     pub portable: bool,
     pub installed_game_count: u32,
+    /// This session runs WebView2 without the Chromium sandbox (a last resort; never remembered, shown in Settings).
+    #[serde(default)]
+    pub sandbox_off: bool,
 }
 
 /// One launcher as the wizard shows it.

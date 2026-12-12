@@ -136,6 +136,8 @@ pub fn latin_profile_dir(dev: bool) -> Option<PathBuf> {
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
+/// Set when the window had to be created without the Chromium sandbox. Lives for this run only.
+pub static SANDBOX_OFF: AtomicBool = AtomicBool::new(false);
 static GOT: AtomicU64 = AtomicU64::new(0);
 static TOTAL: AtomicU64 = AtomicU64::new(0);
 static FINISHED: AtomicBool = AtomicBool::new(false);

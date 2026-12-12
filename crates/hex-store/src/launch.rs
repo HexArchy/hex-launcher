@@ -217,6 +217,13 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Schemes a launch URI may use: the launchers' own plus plain web links.
+pub fn scheme_allowed(uri: &str) -> bool {
+    let Some((scheme, _)) = uri.split_once("://") else { return false };
+    let s = scheme.to_ascii_lowercase();
+    matches!(s.as_str(), "https" | "http" | "epic" | "gog") || crate::custom::GAME_SCHEMES.contains(&s.as_str())
+}
+
 fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {
     match cmd {
         LaunchCmd::Uri { uri } => {
@@ -228,6 +235,10 @@ fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {
             // Only protocol URIs: a bare path or `file://` would run arbitrary files through the shell.
             if !ok || uri.to_ascii_lowercase().starts_with("file:") || uri.chars().any(|c| c.is_control()) {
                 return Err(LaunchError::Start(format!("not a launcher URI: {uri}")));
+            }
+            // Defence in depth (audit M3): never ms-msdt:, search-ms:, ms-officecmd: and the like.
+            if !scheme_allowed(uri) {
+                return Err(LaunchError::Start(format!("scheme not allowed: {uri}")));
             }
         }
         LaunchCmd::Exe { exe, .. } => {
@@ -543,6 +554,16 @@ impl LaunchSink for StoreSink {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_launcher_and_web_schemes_pass_validation() {
+        for u in ["steam://run/1", "com.epicgames.launcher://apps/x", "goggalaxy://openGameView/1", "origin2://game/launch", "https://example.com/x"] {
+            assert!(validate(&LaunchCmd::Uri { uri: u.into() }).is_ok(), "{u}");
+        }
+        for u in ["ms-msdt://id", "search-ms://query=x", "ms-officecmd://{}", "file:///C:/a.exe", "vbscript://x", "C:\\a.exe"] {
+            assert!(validate(&LaunchCmd::Uri { uri: u.into() }).is_err(), "{u}");
+        }
+    }
+
     use super::*;
     use std::path::PathBuf;
     use hex_core::{ScannedGame, Source, UserState};

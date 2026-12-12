@@ -20,6 +20,31 @@ pub fn dir_name(id: &str) -> String {
     id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect()
 }
 
+/// Decoder limits for pictures that come from the network or a game folder (audit L9): at most 64 megapixels, 512 MiB of memory.
+pub fn limits() -> image::Limits {
+    let mut l = image::Limits::default();
+    l.max_image_width = Some(16_384);
+    l.max_image_height = Some(16_384);
+    l.max_alloc = Some(512 * 1024 * 1024);
+    l
+}
+
+/// `ImageReader::limits` as a chainable step.
+pub trait Limited: Sized {
+    fn lim(self) -> Self;
+}
+impl<R: std::io::BufRead + std::io::Seek> Limited for ImageReader<R> {
+    fn lim(mut self) -> Self {
+        self.limits(limits());
+        self
+    }
+}
+
+/// Decode bytes with the limits.
+pub fn decode_bytes(bytes: &[u8]) -> image::ImageResult<image::DynamicImage> {
+    ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?.lim().decode()
+}
+
 fn newer_or_equal(dest: &Path, src: &Path) -> bool {
     match (fs::metadata(dest).and_then(|m| m.modified()), fs::metadata(src).and_then(|m| m.modified())) {
         (Ok(d), Ok(s)) => d >= s,
@@ -55,7 +80,7 @@ pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::R
     if newer_or_equal(&dest, src) {
         return Ok((dest, Outcome::Cached));
     }
-    let img = match ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.decode()) {
+    let img = match ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.lim().decode()) {
         Ok(Ok(i)) => i,
         _ => return plain(&ext),
     };
@@ -205,7 +230,7 @@ pub fn steam_header_beside(cover: &Path) -> Option<PathBuf> {
 }
 
 fn decode(path: &Path) -> Option<image::DynamicImage> {
-    ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()
+    ImageReader::open(path).ok()?.with_guessed_format().ok()?.lim().decode().ok()
 }
 
 /// Header match score of a cover against a Steam header picture (see [`header_match`]); None when either does not decode or the cover is not portrait.

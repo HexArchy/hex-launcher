@@ -187,6 +187,7 @@ export const api = {
   // custom ("сторонние") games and the picture lookup by title
   pickGameFile: (title, filter) => call('pick_game_file', { title, filter }),
   addCustomGame: (path) => call('add_custom_game', { path }),
+  previewCustomGame: (path) => call('preview_custom_game', { path }),
   updateCustomGame: (id, title, path) => call('update_custom_game', { id, title: title ?? null, path: path || null }),
   removeCustomGame: (id) => call('remove_custom_game', { id }),
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),

@@ -965,7 +965,7 @@ impl ImageIndex {
             .and_then(|e| e.to_str())
             .map(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp" | "ico" | "bmp" | "gif"))
             .unwrap_or(false);
-        if !ok_ext || path.components().any(|c| c.as_os_str() == "..") {
+        if !ok_ext || path.components().any(|c| c.as_os_str() == "..") || crate::is_unc(path) {
             return false;
         }
         path.starts_with(&self.covers) || path.starts_with(&self.wallpapers) || self.files.read().unwrap_or_else(|e| e.into_inner()).contains(path)

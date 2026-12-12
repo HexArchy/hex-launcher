@@ -147,6 +147,7 @@ pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
         data_dir: data_dir.to_string_lossy().into_owned(),
         portable,
         installed_game_count,
+        sandbox_off: crate::webview_rt::SANDBOX_OFF.load(std::sync::atomic::Ordering::SeqCst),
     }
 }
 
