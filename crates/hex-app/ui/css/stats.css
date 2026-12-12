@@ -5,7 +5,7 @@
 .stt-tab.active { background: rgba(255, 255, 255, .22); font-weight: 600; }
 .stt-tab.on, .stt-tab:hover { background: #fff; color: #0a0a0a; }
 .stt-tab.stt-year { font-weight: 600; display: inline-flex; align-items: center; }
-.stat-scroll { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(300 * var(--u)); bottom: calc(90 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(30 * var(--u)) 0; }
+.stat-scroll { position: absolute; left: calc(200 * var(--u)); right: calc(200 * var(--u)); top: calc(300 * var(--u)); bottom: calc(90 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(10 * var(--u)) calc(42 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); }
 .stat-scroll::-webkit-scrollbar { display: none; }
 .stt-cols { display: flex; gap: calc(110 * var(--u)); align-items: flex-start; }
 .stt-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: calc(48 * var(--u)); }
