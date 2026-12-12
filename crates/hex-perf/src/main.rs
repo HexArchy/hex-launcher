@@ -305,8 +305,8 @@ fn soak(run: &mut Run, minutes: f64, pid: u32, hz: f64) -> Res<Row> {
         eprintln!("  soak cycle {cycle}: heap {} MB, nodes {}, listeners {}, rss {} MB, intervals {}", row["heapMB"], row["nodes"], row["listeners"], row["rssMB"], row["intervals"]);
         series.push(row);
     }
-    // growth from cycle 2 (caches warm) to the last
-    let base = &series[1.min(series.len() - 1)];
+    // growth from the warm state (cycle 4: the image / DOM caches have filled; cycle 2 on a short run) to the last cycle
+    let base = &series[(if series.len() >= 10 { 3 } else { 1 }).min(series.len() - 1)];
     let last = series.last().unwrap();
     for (k, floor) in [("heapMB", 2.0), ("nodes", 50.0), ("listeners", 20.0), ("rssMB", 20.0), ("privateMB", 20.0), ("gpuMB", 20.0), ("intervals", 1.0), ("timeouts", 3.0)] {
         let (b, l) = (base[k].as_f64().unwrap_or(0.0), last[k].as_f64().unwrap_or(0.0));

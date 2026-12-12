@@ -92,11 +92,32 @@ and YouTube trailers in a sandboxed `youtube-nocookie.com` iframe; the external 
 `open_external` is never called. After close the process stays 130 MB above the start (decoder and media cache of the renderer, released later by
 Chromium); the soak run shows whether it keeps growing.
 
+## Background mode, threads, weak PCs
+
+* `background.rs`: one supervisor thread (wakes every 2 s) puts the launcher in background mode while the window is hidden / minimised or a game runs:
+  process priority BELOW_NORMAL, EcoQoS (power throttling), WebView2 `MemoryUsageTargetLevel` Low (window out of sight), working set trimmed;
+  all of it is undone on show. The shop and friends refresh wait (5 min) while in background. Measured hidden in the tray: 0.13 % of a core, RSS 33 MB (was
+  44.8 % and 510 MB), priority class BelowNormal (checked by `idle-hidden`).
+* UI: `html.quiet` (hidden window or running game) pauses every CSS animation and any video (`parts/quiet.js`, no timers, no frame loop);
+  `html.lite` switches blur / backdrop-filter / filters off after three long tasks (> 80 ms) within 10 s.
+* Threads: picture resizing uses `available_parallelism() - 2` workers (1 in background), each on the lowest thread priority and restored after (the
+  blocking pool reuses threads); all launchers are scanned in parallel (`scan_all`, scoped threads, order kept). Not changed: friends / trophy / shop fetches
+  (already on their own threads, one request after the other per host), JSON load of the library (a few MB, below 20 ms).
+* Weak PC: `hex-perf --cores 2` pins the app and its WebView2 processes to 2 cores. Result with the same budgets (238 Hz): home keys / pad, game page, store,
+  overlays p95 4.3 ms, no frame above 8 ms (one 67 ms frame in the first scenario after pinning, not repeated), library scroll p95 4.4 ms, p99 12.4 ms,
+  input p95 15 ms, no long tasks.
+
 ## Left
 
-* `input.js` polls the gamepad on a permanent `requestAnimationFrame` loop while a pad is connected: 5.8 % of one core idle at 240 Hz. Poll slowly
+* `input.js` polls the gamepad on a permanent `requestAnimationFrame` loop while a pad is connected: 5.8 % of one core idle at 240 Hz (and it should stop on `html.quiet`). Poll slowly
   (e.g. every 33 ms) while no button or stick moved for a few seconds. Focus / input code, left to the navigation agent.
 * Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.
 * The 88 ms frame when a trailer starts (decoder creation) is not removed.
 * What only the owner can confirm: real display pacing on 144 / 165 Hz or VRR monitors, VRAM in Task Manager with the real library, rumble / haptics
   transitions (no pad hardware in the harness), tray behaviour on the installed build.
+
+## Soak (12 minutes, 34 cycles of home / library / game page / store / overlays)
+
+DOM nodes 2738 -> 2740 after the warm-up (cycle 4), then flat; listeners flat (315-319); JS heap 3.3 -> 3.4 MB; live timers 2; GPU memory -7.5 %. RSS
+518 -> 546 MB (+5.3 %): it rises during the first ten cycles (image and decoder caches fill) and sits at 540-550 MB afterwards, so the check reports it at the
+5 % edge; a 20 minute run (`--soak-min 20`) is the CI default.
