@@ -17,7 +17,7 @@ const ru = {
   'det.release': 'Дата выхода', 'det.genres': 'Жанры', 'det.trailers': 'Трейлеры', 'det.screens': 'Скриншоты', 'det.reviews': 'Обзоры',
   'det.score.1': 'Крайне отрицательные', 'det.score.2': 'Очень отрицательные', 'det.score.3': 'Отрицательные', 'det.score.4': 'В основном отрицательные', 'det.score.5': 'Смешанные', 'det.score.6': 'В основном положительные', 'det.score.7': 'Положительные', 'det.score.8': 'Очень положительные', 'det.score.9': 'Крайне положительные',
   'det.positive': '{p}% положительных', 'det.total': 'всего {n}', 'det.hours': '{h} ч в игре', 'det.up': 'Рекомендует', 'det.down': 'Не рекомендует',
-  'det.mute': 'Включить звук', 'det.unmute': 'Выключить звук', 'det.close': 'Закрыть', 'det.noReviews': 'Обзоров пока нет', 'det.openBrowser': 'Открываю трейлер в браузере',
+  'det.mute': 'Включить звук', 'det.unmute': 'Выключить звук', 'det.close': 'Закрыть', 'det.play': 'Воспроизвести', 'det.pause': 'Пауза', 'det.openInBrowser': 'Открыть в браузере', 'det.noPlay': 'Встроенный плеер не смог воспроизвести этот трейлер.', 'det.noReviews': 'Обзоров пока нет', 'det.openBrowser': 'Открываю трейлер в браузере',
   'det.hint': 'Вниз: подробности',
   // play
   'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.more': 'Ещё',
@@ -448,7 +448,7 @@ const en = {
   'det.release': 'Release date', 'det.genres': 'Genres', 'det.trailers': 'Trailers', 'det.screens': 'Screenshots', 'det.reviews': 'Reviews',
   'det.score.1': 'Overwhelmingly Negative', 'det.score.2': 'Very Negative', 'det.score.3': 'Negative', 'det.score.4': 'Mostly Negative', 'det.score.5': 'Mixed', 'det.score.6': 'Mostly Positive', 'det.score.7': 'Positive', 'det.score.8': 'Very Positive', 'det.score.9': 'Overwhelmingly Positive',
   'det.positive': '{p}% positive', 'det.total': '{n} in total', 'det.hours': '{h} h played', 'det.up': 'Recommended', 'det.down': 'Not recommended',
-  'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.close': 'Close', 'det.noReviews': 'No reviews yet', 'det.openBrowser': 'Opening the trailer in your browser',
+  'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.', 'det.noReviews': 'No reviews yet', 'det.openBrowser': 'Opening the trailer in your browser',
   'det.hint': 'Down: details',
   'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.more': 'More',
   'info.time': 'Time played', 'info.last': 'Last played', 'info.size': 'Size', 'info.folder': 'Folder', 'info.launcher': 'Launcher',

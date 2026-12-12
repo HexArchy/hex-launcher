@@ -25,6 +25,8 @@ pub struct Movie {
     pub mp4: Option<String>,
     pub webm: Option<String>,
     pub hls: Option<String>,
+    /// DASH (H.264) manifest: Steam serves this instead of mp4/webm now; the built-in MSE player plays it
+    pub dash: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, PartialEq)]
@@ -290,8 +292,9 @@ pub fn parse_details(appid: u32, body: &Value) -> GameDetails {
                     mp4: movie_url(m, "mp4"),
                     webm: movie_url(m, "webm"),
                     hls: steam_url(m.get("hls_h264")),
+                    dash: steam_url(m.get("dash_h264")),
                 })
-                .filter(|m| m.mp4.is_some() || m.webm.is_some() || m.hls.is_some())
+                .filter(|m| m.mp4.is_some() || m.webm.is_some() || m.hls.is_some() || m.dash.is_some())
                 .take(8)
                 .collect()
         })
@@ -698,6 +701,7 @@ mod tests {
         assert_eq!(d.movies.len(), 1);
         assert_eq!(d.movies[0].mp4.as_deref(), Some("https://video.akamai.steamstatic.com/a.mp4"));
         assert_eq!(d.movies[0].hls, None);
+        assert_eq!(d.movies[0].dash, None);
         assert_eq!(d.screenshots.len(), 1);
     }
 

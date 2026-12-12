@@ -484,7 +484,7 @@ Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_en
 * **Launching**: a URI must use a launcher or web scheme (`launch::scheme_allowed`). `add_custom_game` / `update_custom_game` accept only paths the user chose through
   `pick_game_file` or a drop (one-time grants in `customgames.rs`); UNC paths and interpreters (cmd, powershell, mshta, ...) are refused. A shortcut with arguments is
   shown (`preview_custom_game`) and added only after a confirmation; a dropped one waits in `custom-drop.confirm`.
-* **Navigation**: the main window may only navigate to its own pages (`nav_allowed` in `main.rs`). CSP has `object-src 'none'; base-uri 'none'; form-action 'none'` and `frame-src` limited to `hexaddon`.
+* **Navigation**: the main window may only navigate to its own pages (`nav_allowed` in `main.rs`). CSP has `object-src 'none'; base-uri 'none'; form-action 'none'` and `frame-src` limited to `hexaddon` and `https://www.youtube-nocookie.com` (sandboxed trailer iframe); `connect-src` adds only the three Steam video hosts (DASH segments), `media-src` adds `blob:` (MSE).
 * **Per-window command ACL (not done)**: every command is allowed for the `main` window through `capabilities/default.json`; remote sign-in windows cannot call commands in Tauri 2.13
   (they are remote origins and have no capability). A `tauri_build` app manifest listing the ~140 commands would add a second list to keep in sync with `main.rs`; it was left out on purpose.
 * **Elevated helper** (`--vibepollo add|remove`): first call is `SetDefaultDllDirectories(System32)`; in a release build it runs only from `Program Files` or `%LOCALAPPDATA%\Hex Launcher`.
