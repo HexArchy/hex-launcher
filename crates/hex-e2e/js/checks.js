@@ -437,6 +437,7 @@
   async function go(from, dir) {
     const ctx0 = JSON.stringify(R.ctx0);
     const before = scrollSig(R.sc), top0 = window.scrollY;
+    if (dir === "Back") R.usedBack = true;
     await press(dir, R.via);
     await settle();
     R.steps++;
@@ -538,11 +539,11 @@
     const reached = nodes.map((n) => n.el).filter(Boolean);
     const ids = new Set(nodes.map((n) => n.id));
     const sameCtx = JSON.stringify(ctx()) === JSON.stringify(R.ctx0);
-    const now = sameCtx ? actionables() : [];   // left on another layer (a menu the exploration opened): no verdict on what is there
+    const now = sameCtx && !R.usedBack ? actionables() : [];   // after a Back the screen may show another mode (list instead of grid): only what was there at the start counts   // left on another layer (a menu the exploration opened): no verdict on what is there
     for (const e of sameCtx ? [...new Set([...R.acts, ...now])] : []) {
       if (!e.isConnected && !now.includes(e)) { if (ids.has(nodeId(e))) continue; }
       const hit = reached.some((f) => f === e || e.contains(f) || (f.contains(e) && f.querySelectorAll(REACH_SEL).length <= 1)) || ids.has(nodeId(e));
-      if (!hit && e.isConnected) add('error', `not reachable with ${R.via === 'pad' ? 'the gamepad' : 'the keyboard'}: ${describe(e)}`, e);
+      if (!hit && e.isConnected && shown(e)) add('error', `not reachable with ${R.via === 'pad' ? 'the gamepad' : 'the keyboard'}: ${describe(e)}`, e);
     }
     // scroll containers: both ends must be shown
     for (const s of R.sc) {

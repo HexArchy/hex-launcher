@@ -323,7 +323,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
         if (my !== token) return;
         fillReviews(r);
         refocus();
-      }).catch((e) => { console.error(e); if (my === token) clearSec(by.reviews); });
+      }).catch(() => { if (my === token) clearSec(by.reviews); });   // optional like the other blocks: offline stays silent
     }
     loadOptional(game, my);
   }

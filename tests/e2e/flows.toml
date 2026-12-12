@@ -536,7 +536,7 @@ route = "library/all/0&artpick=1"
 wait_for = "#artpick"
 variants = ["&kbd", "&pad"]
 visual = false
-skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back", "focus"]   # the pick list comes from the network: the first frames have only the search button, the reach run checks the focus
 settle_ms = 2200
 
 # ---- reach: true exceptions (mouse-only twins of keys, carousels moved by script)
@@ -598,7 +598,6 @@ name = "store-deals-down-to-the-end"
 route = "store/deals&mock=shop"
 variants = ["&kbd"]
 langs = ["ru"]
-settle_ms = 1800
 steps = [
   { wait = ".sbody.deals .scard" },
   { key = "ArrowDown" },

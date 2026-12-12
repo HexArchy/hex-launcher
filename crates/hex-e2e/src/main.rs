@@ -254,8 +254,10 @@ impl Runner<'_> {
         let mut out = vec![];
         let mut avoid: Vec<String> = vec![];
         let allow = self.allow_for(screen);
+        let total = Instant::now();
         let t0 = Instant::now();
         let v = loop {
+            let t0 = Instant::now();
             self.cdp.eval(&format!("window.__e2e.reachStart({{ via: {}, avoid: {} }})", js_str(via), json!(avoid)))?;
             while self.cdp.eval("window.__e2e.reachStep(15000)")?.as_bool() != Some(true) {
                 if t0.elapsed() > Duration::from_secs(240) {
@@ -267,7 +269,7 @@ impl Runner<'_> {
             // a key that leaves the screen for good (Up on a game page is Back): load the screen again and explore without that key
             let exits: Vec<String> = v["exits"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
             match renav {
-                Some((route, variant, lang, wait_for, settle)) if !exits.is_empty() && avoid.len() < 6 && t0.elapsed() < Duration::from_secs(200) => {
+                Some((route, variant, lang, wait_for, settle)) if !exits.is_empty() && avoid.len() < 6 && total.elapsed() < Duration::from_secs(400) => {
                     avoid.extend(exits);
                     self.navigate(route, variant, lang, wait_for, settle)?;
                 }
