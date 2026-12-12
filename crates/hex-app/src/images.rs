@@ -40,6 +40,12 @@ pub(crate) fn label_allowed(label: &str) -> bool {
     label == "main"
 }
 
+/// The launcher page's own origins (WebView2 serves it as http://tauri.localhost, other platforms as tauri://localhost). Images are fetched with
+/// `crossorigin` (colour sampling, canvas), so the answer names exactly that origin; any other origin gets no CORS header.
+pub(crate) fn cors_origin(origin: &str) -> Option<&str> {
+    matches!(origin, "http://tauri.localhost" | "https://tauri.localhost" | "tauri://localhost").then_some(origin)
+}
+
 fn status(code: u16) -> Response<Vec<u8>> {
     Response::builder().status(code).body(Vec::new()).unwrap()
 }
@@ -53,11 +59,12 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
         return;
     }
     let raw = request.uri().path().trim_start_matches('/').to_string();
+    let origin = request.headers().get("origin").and_then(|v| v.to_str().ok()).and_then(cors_origin).map(str::to_string);
     let app = ctx.app_handle().clone();
-    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &raw)));
+    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &raw, origin.as_deref())));
 }
 
-fn serve(app: &tauri::AppHandle, raw: &str) -> Response<Vec<u8>> {
+fn serve(app: &tauri::AppHandle, raw: &str, origin: Option<&str>) -> Response<Vec<u8>> {
     let path = PathBuf::from(percent_decode(raw));
     let Some(state) = app.try_state::<AppState>() else { return status(503) };
     if hex_store::is_unc(&path) {
@@ -67,24 +74,38 @@ fn serve(app: &tauri::AppHandle, raw: &str) -> Response<Vec<u8>> {
         return status(403);
     }
     match std::fs::read(&path) {
-        Ok(bytes) => Response::builder()
-            .header("Content-Type", mime(&path))
-            .header("Cache-Control", "max-age=86400")
-            .header("X-Content-Type-Options", "nosniff")
-            .body(bytes)
-            .unwrap(),
+        Ok(bytes) => {
+            let mut r = Response::builder()
+                .header("Content-Type", mime(&path))
+                .header("Cache-Control", "max-age=86400")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Vary", "Origin");
+            if let Some(o) = origin {
+                r = r.header("Access-Control-Allow-Origin", o);
+            }
+            r.body(bytes).unwrap()
+        }
         Err(_) => status(404),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{label_allowed, percent_decode};
+    use super::{cors_origin, label_allowed, percent_decode};
     #[test]
     fn only_the_main_window_may_read_images() {
         assert!(label_allowed("main"));
         for l in ["", "signin", "xbox", "main2", "Main"] {
             assert!(!label_allowed(l), "{l}");
+        }
+    }
+
+    #[test]
+    fn cors_names_only_the_launchers_own_origin() {
+        assert_eq!(cors_origin("http://tauri.localhost"), Some("http://tauri.localhost"));
+        assert_eq!(cors_origin("tauri://localhost"), Some("tauri://localhost"));
+        for o in ["", "null", "*", "http://evil.example", "http://tauri.localhost.evil.example", "http://heximg.localhost"] {
+            assert_eq!(cors_origin(o), None, "{o}");
         }
     }
 
