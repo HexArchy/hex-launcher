@@ -1,7 +1,7 @@
 //! Launch service: runs a `LaunchCmd` and tracks the game by watching the process list.
 //!
 //! Contract: `play` executes the command (Uri through the shell, Exe via spawn), emits `launching`,
-//! then polls process snapshots (see `procs`: Toolhelp + kernel pid query, NEVER OpenProcess / handles /
+//! then polls process snapshots (see `procs`: from hex-platform, NEVER OpenProcess / handles /
 //! injection on game processes: anti-cheats) for a process whose image lies under the game's `install_dir`
 //! (and matches `exe_hint` when the adapter gave one). First hit emits `running`; when no matching process
 //! has been seen for `exit_grace` it reports a `Session` and emits `stopped`. The grace period bridges
@@ -189,18 +189,15 @@ impl LaunchService {
             return Ok(());
         }
         match cmd {
-            LaunchCmd::Uri { uri } => open_uri(uri),
+            // Windows: rundll32 url.dll,FileProtocolHandler; Linux: xdg-open; macOS: open (hex-platform's ProcessLauncher)
+            LaunchCmd::Uri { uri } => hex_platform::Platform::shared().launcher().open_uri(uri).map_err(|e| LaunchError::Start(e.to_string())),
             LaunchCmd::Exe { exe, args, cwd } => {
-                let mut c = std::process::Command::new(exe);
-                c.args(args);
-                if let Some(d) = cwd {
-                    c.current_dir(d);
-                } else if let Some(p) = Path::new(exe).parent().filter(|p| !p.as_os_str().is_empty()) {
-                    c.current_dir(p);
-                }
-                hide_console(&mut c);
-                // The Child (and its process handle) is dropped at once; tracking never uses it.
-                c.spawn().map(drop).map_err(|e| LaunchError::Start(format!("{exe}: {e}")))
+                // The pid is not kept: tracking never uses a handle to the game.
+                hex_platform::Platform::shared()
+                    .launcher()
+                    .spawn(Path::new(exe), args, cwd.as_deref().map(Path::new))
+                    .map(drop)
+                    .map_err(|e| LaunchError::Start(format!("{exe}: {e}")))
             }
         }
     }
@@ -250,40 +247,15 @@ fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {
     Ok(())
 }
 
-#[cfg(windows)]
-fn hide_console(c: &mut std::process::Command) {
-    use std::os::windows::process::CommandExt;
-    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW (does not hide GUI windows)
-}
-#[cfg(not(windows))]
-fn hide_console(_: &mut std::process::Command) {}
-
-/// `rundll32 url.dll,FileProtocolHandler <uri>`: hands the URI to the registered protocol handler without
-/// any cmd.exe parsing of `&`, `^`, `%`.
-fn open_uri(uri: &str) -> Result<(), LaunchError> {
-    #[cfg(windows)]
-    {
-        let mut c = std::process::Command::new(crate::sysdir::sys32("rundll32.exe"));
-        c.arg("url.dll,FileProtocolHandler").arg(uri);
-        hide_console(&mut c);
-        c.spawn().map(drop).map_err(|e| LaunchError::Start(e.to_string()))
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = uri;
-        Err(LaunchError::Start("URI launch is Windows-only".into()))
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // matching
 
 /// Decides whether a process belongs to the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Matcher {
-    /// Lowercase, backslash-separated, no trailing slash.
+    /// Windows: lowercase, backslash-separated. Unix: as the kernel reports it (case-sensitive, `/`). No trailing separator.
     dir: Option<String>,
-    /// Lowercase file name or relative path.
+    /// Lowercase file name or relative path, with the separator of this OS.
     hint: Option<String>,
     /// May the whole folder be used to pick processes to close? False for a drive root, a shallow or shared folder
     /// (Downloads, Program Files, ...) and for a folder only guessed from the exe path.
@@ -292,7 +264,14 @@ pub struct Matcher {
     quit_exe: Option<String>,
 }
 
-/// Folders that hold many unrelated programs (lowercase, backslash-separated, no trailing slash).
+/// Path separator of the process image paths on this OS.
+#[cfg(windows)]
+const SEP: char = '\\';
+#[cfg(not(windows))]
+const SEP: char = '/';
+
+/// Folders that hold many unrelated programs (normalised with [`norm_path`]).
+#[cfg(windows)]
 fn is_shared_dir(dir: &str) -> bool {
     let d = dir.strip_prefix("\\\\").unwrap_or(dir);
     let parts: Vec<&str> = d.split('\\').filter(|s| !s.is_empty()).collect();
@@ -308,17 +287,69 @@ fn is_shared_dir(dir: &str) -> bool {
     ["USERPROFILE", "ProgramFiles", "ProgramFiles(x86)", "SystemRoot", "PUBLIC"].iter().any(|v| std::env::var(v).is_ok_and(|p| norm_path(&p) == dir))
 }
 
+/// Unix: a root-level folder, a home folder, a system folder or a collection of downloads / games.
+#[cfg(not(windows))]
+fn is_shared_dir(dir: &str) -> bool {
+    let parts: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
+    if parts.len() < 2 {
+        return true; // "/", "/opt", "/Applications", "/home"
+    }
+    const SHARED: &[&str] = &["downloads", "desktop", "documents", "tmp", "temp", "bin", "sbin", "lib", "usr", "share", "common", "games", "applications", "opt"];
+    let last = parts[parts.len() - 1].to_lowercase();
+    if SHARED.contains(&last.as_str()) || (matches!(parts[0], "home" | "Users") && parts.len() == 2) {
+        return true;
+    }
+    std::env::var("HOME").is_ok_and(|h| norm_path(&h) == dir)
+}
+
+/// Windows: lowercase, backslashes, no `\\?\` prefix, no trailing separator. Unix: only the trailing `/` goes (names are case-sensitive).
 fn norm_path(p: &str) -> String {
-    let s = p.replace('/', "\\").to_lowercase();
-    let s = s.strip_prefix("\\\\?\\").unwrap_or(&s);
-    s.trim_end_matches('\\').to_string()
+    #[cfg(windows)]
+    {
+        let s = p.replace('/', "\\").to_lowercase();
+        let s = s.strip_prefix("\\\\?\\").unwrap_or(&s);
+        s.trim_end_matches('\\').to_string()
+    }
+    #[cfg(not(windows))]
+    {
+        p.trim_end_matches('/').to_string()
+    }
+}
+
+/// An exe hint from an adapter (`bin\Game.exe`, `Bin/Game.exe`, `game.exe`): lowercase, with the separator of this OS.
+fn norm_hint(h: &str) -> String {
+    #[cfg(windows)]
+    {
+        norm_path(h)
+    }
+    #[cfg(not(windows))]
+    {
+        h.replace('\\', "/").to_lowercase().trim_matches('/').to_string()
+    }
+}
+
+/// Does the (normalised) image path end in the hint (a file name, or a relative path)? Hints are matched case-insensitively on every
+/// OS: Wine and macOS volumes do not care about case, and adapters write hints in their own.
+fn hint_matches(img: &str, hint: &str) -> bool {
+    #[cfg(not(windows))]
+    let img = img.to_lowercase();
+    if hint.contains(SEP) {
+        img.ends_with(&format!("{SEP}{hint}"))
+    } else {
+        img.rsplit(SEP).next() == Some(hint)
+    }
+}
+
+/// `img` lies inside `dir` (a whole path component, so `/g/Foobar` is not in `/g/Foo`).
+fn inside(img: &str, dir: &str) -> bool {
+    img.starts_with(dir) && img[dir.len()..].starts_with(SEP)
 }
 
 impl Matcher {
     pub fn new(dir: Option<&Path>, hint: Option<&str>) -> Matcher {
         Matcher {
             dir: dir.map(|d| norm_path(&d.to_string_lossy())).filter(|d| !d.is_empty()),
-            hint: hint.map(norm_path).filter(|h| !h.is_empty()),
+            hint: hint.map(norm_hint).filter(|h| !h.is_empty()),
             dir_trusted: dir.is_some_and(|d| !is_shared_dir(&norm_path(&d.to_string_lossy()))),
             quit_exe: None,
         }
@@ -334,8 +365,8 @@ impl Matcher {
                 let dir = Path::new(exe).parent().filter(|p| !p.as_os_str().is_empty());
                 let mut m = Matcher::new(dir, game.exe_hint.as_deref());
                 m.dir_trusted = false;
-                m.quit_exe = game.exe_hint.as_deref().map(norm_path).filter(|h| !h.is_empty()).or_else(|| {
-                    Path::new(exe).file_name().map(|n| norm_path(&n.to_string_lossy())).filter(|n| !n.is_empty())
+                m.quit_exe = game.exe_hint.as_deref().map(norm_hint).filter(|h| !h.is_empty()).or_else(|| {
+                    Path::new(exe).file_name().map(|n| norm_hint(&n.to_string_lossy())).filter(|n| !n.is_empty())
                 });
                 m
             }
@@ -351,7 +382,7 @@ impl Matcher {
     pub fn matches_dir(&self, p: &ProcInfo) -> bool {
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
         let img = norm_path(&img.to_string_lossy());
-        if !(img.starts_with(dir.as_str()) && img.as_bytes().get(dir.len()) == Some(&b'\\')) {
+        if !inside(&img, dir) {
             return false;
         }
         if self.dir_trusted {
@@ -360,21 +391,19 @@ impl Matcher {
         // untrusted folder: only the game's own exe (the hint, else the launched exe)
         match self.quit_exe.as_ref().or(self.hint.as_ref()) {
             None => false,
-            Some(h) if h.contains('\\') => img.ends_with(&format!("\\{h}")),
-            Some(h) => img.rsplit('\\').next() == Some(h.as_str()),
+            Some(h) => hint_matches(&img, h),
         }
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
         let img = norm_path(&img.to_string_lossy());
-        if !img.starts_with(dir.as_str()) || img.as_bytes().get(dir.len()) != Some(&b'\\') {
+        if !inside(&img, dir) {
             return false;
         }
         match &self.hint {
             None => true,
-            Some(h) if h.contains('\\') => img.ends_with(&format!("\\{h}")),
-            Some(h) => img.rsplit('\\').next() == Some(h.as_str()),
+            Some(h) => hint_matches(&img, h),
         }
     }
 }
@@ -559,7 +588,7 @@ mod tests {
         for u in ["steam://run/1", "com.epicgames.launcher://apps/x", "goggalaxy://openGameView/1", "origin2://game/launch", "https://example.com/x"] {
             assert!(validate(&LaunchCmd::Uri { uri: u.into() }).is_ok(), "{u}");
         }
-        for u in ["ms-msdt://id", "search-ms://query=x", "ms-officecmd://{}", "file:///C:/a.exe", "vbscript://x", "C:\\a.exe"] {
+        for u in ["ms-msdt://id", "search-ms://query=x", "ms-officecmd://{}", "file:///C:/a.exe", "vbscript://x", p("C:\\a.exe")] {
             assert!(validate(&LaunchCmd::Uri { uri: u.into() }).is_err(), "{u}");
         }
     }
@@ -575,24 +604,42 @@ mod tests {
         Game::merge(s, &UserState::default())
     }
 
+    /// A Windows-style fixture path as this OS writes it: `C:\Games\Foo` stays as is on Windows and becomes `/Games/Foo` elsewhere.
+    fn p(s: &'static str) -> &'static str {
+        if cfg!(windows) {
+            return s;
+        }
+        let s = s.replace('\\', "/");
+        let s = match s.as_bytes() {
+            [d, b':', ..] if d.is_ascii_alphabetic() => s[2..].to_string(),
+            _ => s,
+        };
+        Box::leak(s.into_boxed_str())
+    }
+
     fn proc(pid: u32, image: &str) -> ProcInfo {
-        ProcInfo { pid, name: image.rsplit('\\').next().unwrap().into(), image: Some(PathBuf::from(image)) }
+        ProcInfo { pid, name: image.rsplit(['/', '\\']).next().unwrap().into(), image: Some(PathBuf::from(image)) }
     }
 
     #[test]
     fn matcher_rules() {
-        let m = Matcher::new(Some(Path::new("C:\\Games\\Foo")), None);
-        assert!(m.matches(&proc(1, "c:\\games\\foo\\bin\\Game.EXE")));
+        let m = Matcher::new(Some(Path::new(p("C:\\Games\\Foo"))), None);
+        if cfg!(windows) {
+            assert!(m.matches(&proc(1, p("c:\\games\\foo\\bin\\Game.EXE"))), "Windows paths ignore case");
+        } else {
+            assert!(m.matches(&proc(1, p("C:\\Games\\Foo\\bin\\Game.EXE"))));
+            assert!(!m.matches(&proc(1, p("c:\\games\\foo\\bin\\Game.EXE"))), "Unix paths are case-sensitive");
+        }
         assert!(m.matches(&proc(1, "C:/Games/Foo/x.exe".replace('/', "\\").as_str())));
-        assert!(!m.matches(&proc(1, "C:\\Games\\Foobar\\x.exe")), "sibling folder with common prefix");
-        assert!(!m.matches(&proc(1, "C:\\Games\\x.exe")));
+        assert!(!m.matches(&proc(1, p("C:\\Games\\Foobar\\x.exe"))), "sibling folder with common prefix");
+        assert!(!m.matches(&proc(1, p("C:\\Games\\x.exe"))));
         assert!(!m.matches(&ProcInfo { pid: 1, name: "a".into(), image: None }));
-        let m = Matcher::new(Some(Path::new("C:\\Games\\Foo\\")), Some("Bin\\Game.exe"));
-        assert!(m.matches(&proc(1, "C:\\Games\\Foo\\bin\\game.exe")));
-        assert!(!m.matches(&proc(1, "C:\\Games\\Foo\\launcher.exe")));
-        let m = Matcher::new(Some(Path::new("C:\\Games\\Foo")), Some("game.exe"));
-        assert!(m.matches(&proc(1, "C:\\Games\\Foo\\x64\\GAME.exe")));
-        assert!(!m.matches(&proc(1, "C:\\Games\\Foo\\x64\\game.exe.bak")));
+        let m = Matcher::new(Some(Path::new(p("C:\\Games\\Foo\\"))), Some("Bin\\Game.exe"));
+        assert!(m.matches(&proc(1, p("C:\\Games\\Foo\\bin\\game.exe"))));
+        assert!(!m.matches(&proc(1, p("C:\\Games\\Foo\\launcher.exe"))));
+        let m = Matcher::new(Some(Path::new(p("C:\\Games\\Foo"))), Some("game.exe"));
+        assert!(m.matches(&proc(1, p("C:\\Games\\Foo\\x64\\GAME.exe"))));
+        assert!(!m.matches(&proc(1, p("C:\\Games\\Foo\\x64\\game.exe.bak"))));
         assert!(!Matcher::new(None, Some("game.exe")).can_track());
     }
 
@@ -602,28 +649,30 @@ mod tests {
 
     #[test]
     fn shared_and_shallow_folders_are_not_trusted() {
-        for d in ["C:\\", "C:\\Games", "D:\\Downloads", "C:\\Users\\Bob", "C:\\Users\\Bob\\Downloads", "C:\\Users\\Bob\\Desktop", "C:\\Program Files", "C:\\Program Files (x86)", "C:\\Windows", "\\\\srv\\share"] {
+        for d in [p("C:\\"), p("C:\\Games"), p("D:\\Downloads"), p("C:\\Users\\Bob"), p("C:\\Users\\Bob\\Downloads"), p("C:\\Users\\Bob\\Desktop"), p("C:\\Program Files"), p("C:\\Program Files (x86)"), p("C:\\Windows"), p("D:\\Share")] {
             assert!(!Matcher::new(Some(Path::new(d)), None).dir_trusted, "{d}");
         }
-        for d in ["C:\\Games\\Foo", "D:\\Steam\\steamapps\\common\\Foo", "C:\\Program Files\\Foo\\Bin"] {
+        #[cfg(windows)]
+        assert!(!Matcher::new(Some(Path::new("\\\\srv\\share")), None).dir_trusted);
+        for d in [p("C:\\Games\\Foo"), p("D:\\Steam\\steamapps\\common\\Foo"), p("C:\\Program Files\\Foo\\Bin")] {
             assert!(Matcher::new(Some(Path::new(d)), None).dir_trusted, "{d}");
         }
     }
 
     #[test]
     fn force_quit_in_shared_folder_touches_only_the_exe() {
-        let procs = [proc(1, "C:\\Games\\foo.exe"), proc(2, "C:\\Games\\other.exe"), proc(3, "C:\\Games\\sub\\foo.exe")];
+        let procs = [proc(1, p("C:\\Games\\foo.exe")), proc(2, p("C:\\Games\\other.exe")), proc(3, p("C:\\Games\\sub\\foo.exe"))];
         // no install dir, exe in C:\Games: only its own processes
-        let m = Matcher::for_game(&game("1", None, None), &exe_cmd("C:\\Games\\Foo.exe"));
+        let m = Matcher::for_game(&game("1", None, None), &exe_cmd(p("C:\\Games\\Foo.exe")));
         assert!(m.matches_dir(&procs[0]) && !m.matches_dir(&procs[1]));
         assert!(m.can_track());
         // install dir given and deep: whole folder
-        let m = Matcher::for_game(&game("1", Some("C:\\Games\\Foo"), None), &exe_cmd("C:\\Games\\Foo\\a.exe"));
-        assert!(m.matches_dir(&proc(4, "C:\\Games\\Foo\\any.exe")));
+        let m = Matcher::for_game(&game("1", Some(p("C:\\Games\\Foo")), None), &exe_cmd(p("C:\\Games\\Foo\\a.exe")));
+        assert!(m.matches_dir(&proc(4, p("C:\\Games\\Foo\\any.exe"))));
         // install dir is a shared folder without hint: nothing; with hint: only the hint
-        let m = Matcher::for_game(&game("1", Some("C:\\Games"), None), &exe_cmd("C:\\Games\\foo.exe"));
+        let m = Matcher::for_game(&game("1", Some(p("C:\\Games")), None), &exe_cmd(p("C:\\Games\\foo.exe")));
         assert!(!m.matches_dir(&procs[0]));
-        let m = Matcher::for_game(&game("1", Some("C:\\Games"), Some("foo.exe")), &exe_cmd("C:\\Games\\foo.exe"));
+        let m = Matcher::for_game(&game("1", Some(p("C:\\Games")), Some("foo.exe")), &exe_cmd(p("C:\\Games\\foo.exe")));
         assert!(m.matches_dir(&procs[0]) && !m.matches_dir(&procs[1]));
     }
 
@@ -715,16 +764,16 @@ mod tests {
     #[test]
     fn service_full_cycle_in_dry_run() {
         let rec = Arc::new(Rec::default());
-        let procs = Arc::new(Fake(Mutex::new(vec![proc(10, "C:\\Windows\\explorer.exe")])));
+        let procs = Arc::new(Fake(Mutex::new(vec![proc(10, p("C:\\Windows\\explorer.exe"))])));
         let svc = LaunchService::with_options(rec.clone(), fast(), procs.clone());
-        let g = game("1", Some("C:\\Games\\Foo"), Some("foo.exe"));
+        let g = game("1", Some(p("C:\\Games\\Foo")), Some("foo.exe"));
         // a command that would fail if it were really executed
-        let cmd = LaunchCmd::exe("C:\\definitely\\not\\here.exe", vec![]);
+        let cmd = LaunchCmd::exe(p("C:\\definitely\\not\\here.exe"), vec![]);
         svc.play(&g, &cmd).unwrap();
         assert!(svc.is_active("steam:1"));
         assert!(matches!(svc.play(&g, &cmd), Err(LaunchError::AlreadyRunning(_))));
 
-        procs.0.lock().unwrap().push(proc(11, "C:\\Games\\Foo\\foo.exe"));
+        procs.0.lock().unwrap().push(proc(11, p("C:\\Games\\Foo\\foo.exe")));
         wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
         std::thread::sleep(Duration::from_millis(30));
         procs.0.lock().unwrap().retain(|p| p.pid != 11);
@@ -766,8 +815,8 @@ mod tests {
         let rec = Arc::new(Rec::default());
         let opts = LaunchOptions { dry_run: false, ..fast() };
         let svc = LaunchService::with_options(rec.clone(), opts, Arc::new(Fake(Mutex::new(vec![]))));
-        let g = game("3", Some("C:\\Games\\Nope"), None);
-        let r = svc.play(&g, &LaunchCmd::exe("C:\\hex-test-no-such-dir\\no-such.exe", vec![]));
+        let g = game("3", Some(p("C:\\Games\\Nope")), None);
+        let r = svc.play(&g, &LaunchCmd::exe(p("C:\\hex-test-no-such-dir\\no-such.exe"), vec![]));
         assert!(matches!(r, Err(LaunchError::Start(_))));
         assert!(!svc.is_active("steam:3"));
         assert!(rec.events.lock().unwrap().is_empty());
@@ -776,9 +825,9 @@ mod tests {
     #[test]
     fn dropping_the_service_closes_a_running_session() {
         let rec = Arc::new(Rec::default());
-        let procs = Arc::new(Fake(Mutex::new(vec![proc(11, "C:\\Games\\Foo\\foo.exe")])));
+        let procs = Arc::new(Fake(Mutex::new(vec![proc(11, p("C:\\Games\\Foo\\foo.exe"))])));
         let svc = LaunchService::with_options(rec.clone(), fast(), procs);
-        svc.play(&game("1", Some("C:\\Games\\Foo"), None), &LaunchCmd::uri("steam://rungameid/1")).unwrap();
+        svc.play(&game("1", Some(p("C:\\Games\\Foo")), None), &LaunchCmd::uri("steam://rungameid/1")).unwrap();
         wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
         drop(svc);
         wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Stopped")));
@@ -788,9 +837,9 @@ mod tests {
     #[test]
     fn shutdown_and_wait_records_the_session_before_returning() {
         let rec = Arc::new(Rec::default());
-        let procs = Arc::new(Fake(Mutex::new(vec![proc(11, "C:\\Games\\Foo\\foo.exe")])));
+        let procs = Arc::new(Fake(Mutex::new(vec![proc(11, p("C:\\Games\\Foo\\foo.exe"))])));
         let svc = LaunchService::with_options(rec.clone(), fast(), procs);
-        svc.play(&game("1", Some("C:\\Games\\Foo"), None), &LaunchCmd::uri("steam://rungameid/1")).unwrap();
+        svc.play(&game("1", Some(p("C:\\Games\\Foo")), None), &LaunchCmd::uri("steam://rungameid/1")).unwrap();
         wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
         assert!(svc.shutdown_and_wait(Duration::from_secs(2)));
         // no waiting here: everything is already recorded

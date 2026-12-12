@@ -108,14 +108,15 @@ impl Paths {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Paths { root: root.into() }
     }
-    /// Data root: env `HEX_DATA`, else `<exe dir>\data` when that folder exists (portable install), else
-    /// `%USERPROFILE%\.hex-launcher`. Never AppData (programs started from Explorer would not see virtualised writes).
+    /// Data root, from hex-platform's per-OS rules: env `HEX_DATA`, else `<exe dir>/data` when that folder exists (portable
+    /// install), else the OS default. Windows: `%USERPROFILE%\.hex-launcher` (never AppData: programs started from Explorer would
+    /// not see virtualised writes); Linux: `$XDG_DATA_HOME/hex-launcher`; macOS: `~/Library/Application Support/Hex Launcher`.
     pub fn default_root() -> PathBuf {
-        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
-        Self::resolve_root(std::env::var_os("HEX_DATA"), exe_dir, std::env::var_os("USERPROFILE"))
+        use hex_platform::paths::{resolve, PathEnv};
+        resolve(hex_platform::Os::current(), &PathEnv::from_process(), Path::is_dir).data
     }
 
-    /// Pure part of [`Paths::default_root`].
+    /// The Windows rule of [`Paths::default_root`] with explicit inputs (tools and tests).
     pub fn resolve_root(env: Option<std::ffi::OsString>, exe_dir: Option<PathBuf>, home: Option<std::ffi::OsString>) -> PathBuf {
         if let Some(p) = env.filter(|p| !p.is_empty()) {
             return PathBuf::from(p);

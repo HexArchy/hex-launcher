@@ -57,7 +57,7 @@ impl HydraSource {
             exes.push(l.join("Programs").join("Hydra").join("Hydra.exe"));
             exes.push(l.join("Programs").join("hydralauncher").join("Hydra.exe"));
         }
-        exes.push(crate::util::program_files().join("Hydra").join("Hydra.exe"));
+        exes.extend(crate::util::program_files().map(|p| p.join("Hydra").join("Hydra.exe")));
         HydraSource { dbs, exes, use_registry: true, ..Default::default() }
     }
 

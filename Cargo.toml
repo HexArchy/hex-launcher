@@ -18,6 +18,7 @@ hex-accounts = { path = "crates/hex-accounts" }
 hex-shop = { path = "crates/hex-shop" }
 hex-addons = { path = "crates/hex-addons" }
 hex-mcp = { path = "crates/hex-mcp" }
+hex-platform = { path = "crates/hex-platform" }
 
 [profile.release]
 lto = "thin"

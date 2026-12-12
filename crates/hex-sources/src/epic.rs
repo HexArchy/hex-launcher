@@ -23,14 +23,15 @@ impl EpicSource {
     pub fn with_data_root(p: impl Into<PathBuf>) -> Self {
         Self { data_root: Some(p.into()) }
     }
-    fn data(&self) -> PathBuf {
-        self.data_root.clone().unwrap_or_else(|| program_data().join("Epic").join("EpicGamesLauncher").join("Data"))
+    /// Windows: `%ProgramData%\Epic\EpicGamesLauncher\Data`; macOS: the same folder under Application Support; Linux has no Epic client.
+    fn data(&self) -> Option<PathBuf> {
+        self.data_root.clone().or_else(|| program_data().map(|p| p.join("Epic").join("EpicGamesLauncher").join("Data"))).or_else(|| crate::util::unix_store_root(hex_platform::StoreId::Epic))
     }
     fn exe(&self) -> Option<PathBuf> {
         let from_handler = reg::protocol_command("com.epicgames.launcher").and_then(|c| exe_from_command(&c));
         let tail = ["Epic Games", "Launcher", "Portal", "Binaries"];
         let mut defaults: Vec<PathBuf> = Vec::new();
-        for pf in [crate::util::program_files_x86(), crate::util::program_files()] {
+        for pf in [crate::util::program_files_x86(), crate::util::program_files()].into_iter().flatten() {
             for arch in ["Win64", "Win32"] {
                 defaults.push(tail.iter().fold(pf.clone(), |p, t| p.join(t)).join(arch).join("EpicGamesLauncher.exe"));
             }
@@ -66,7 +67,7 @@ pub fn parse_item(text: &str) -> Option<ScannedGame> {
         g.install_dir = Some(loc);
     }
     g.size_bytes = v.get("InstallSize").and_then(|x| x.as_u64()).filter(|&n| n > 0);
-    g.exe_hint = v.get("LaunchExecutable").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(|s| s.replace('/', "\\"));
+    g.exe_hint = v.get("LaunchExecutable").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(|s| if cfg!(windows) { s.replace('/', "\\") } else { s.to_string() });
     if !g.installed {
         g.install_dir = None;
         g.size_bytes = None;
@@ -136,10 +137,12 @@ impl LibrarySource for EpicSource {
     }
     fn detect(&self) -> LauncherInfo {
         let exe = self.exe();
-        LauncherInfo { installed: exe.is_some(), exe }
+        // the macOS client is an app bundle, not an exe: its manifests folder is the proof
+        let installed = exe.is_some() || (!cfg!(windows) && self.data().is_some_and(|d| d.join("Manifests").is_dir()));
+        LauncherInfo { installed, exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        Ok(scan_data(&self.data()))
+        Ok(self.data().map(|d| scan_data(&d)).unwrap_or_default())
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         Ok(LaunchCmd::uri(format!("com.epicgames.launcher://apps/{}?action=launch&silent=true", game.native_id())))

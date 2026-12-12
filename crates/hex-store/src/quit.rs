@@ -37,77 +37,14 @@ pub fn select_pids(matcher: &Matcher, procs: &[ProcInfo], me: u32) -> Vec<u32> {
     v
 }
 
-/// Ask the visible top-level windows of `pids` to close (WM_CLOSE). Returns how many windows were asked.
+/// Ask the processes to close: Windows posts WM_CLOSE to their visible top-level windows, Unix sends SIGTERM. Returns how many windows were asked.
 pub fn close_windows(pids: &[u32]) -> usize {
-    #[cfg(windows)]
-    {
-        win::close_windows(pids)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = pids;
-        0
-    }
+    hex_platform::Platform::shared().launcher().close_gracefully(pids).unwrap_or(0)
 }
 
 /// End the given processes. Returns how many were terminated.
 pub fn terminate(pids: &[u32]) -> usize {
-    #[cfg(windows)]
-    {
-        win::terminate(pids)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = pids;
-        0
-    }
-}
-
-#[cfg(windows)]
-mod win {
-    use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE};
-
-    struct Ctx<'a> {
-        pids: &'a [u32],
-        sent: usize,
-    }
-
-    unsafe extern "system" fn each(hwnd: HWND, lp: LPARAM) -> i32 {
-        let ctx = &mut *(lp as *mut Ctx);
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, &mut pid);
-        if ctx.pids.contains(&pid) && IsWindowVisible(hwnd) != 0 && PostMessageW(hwnd, WM_CLOSE, 0, 0) != 0 {
-            ctx.sent += 1;
-        }
-        1
-    }
-
-    pub fn close_windows(pids: &[u32]) -> usize {
-        let mut ctx = Ctx { pids, sent: 0 };
-        unsafe {
-            EnumWindows(Some(each), &mut ctx as *mut Ctx as LPARAM);
-        }
-        ctx.sent
-    }
-
-    pub fn terminate(pids: &[u32]) -> usize {
-        let mut n = 0;
-        for &pid in pids {
-            unsafe {
-                let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
-                if h.is_null() {
-                    continue;
-                }
-                if TerminateProcess(h, 1) != 0 {
-                    n += 1;
-                }
-                CloseHandle(h);
-            }
-        }
-        n
-    }
+    hex_platform::Platform::shared().launcher().terminate(pids).unwrap_or(0)
 }
 
 #[cfg(test)]

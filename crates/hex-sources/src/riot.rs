@@ -19,11 +19,11 @@ impl RiotSource {
     pub fn with_program_data(p: impl Into<PathBuf>) -> Self {
         Self { program_data: Some(p.into()) }
     }
-    fn dir(&self) -> PathBuf {
-        self.program_data.clone().unwrap_or_else(program_data).join("Riot Games")
+    fn dir(&self) -> Option<PathBuf> {
+        self.program_data.clone().or_else(program_data).map(|p| p.join("Riot Games"))
     }
     fn client_exe(&self) -> Option<PathBuf> {
-        let json = read_text(&self.dir().join("RiotClientInstalls.json")).ok();
+        let json = self.dir().and_then(|d| read_text(&d.join("RiotClientInstalls.json")).ok());
         let from_json = json.as_deref().and_then(parse_client_installs);
         let from_reg = reg::uninstall_entries()
             .into_iter()
@@ -125,7 +125,7 @@ impl LibrarySource for RiotSource {
         LauncherInfo { installed: exe.is_some(), exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        let mut games = scan_metadata(&self.dir().join("Metadata"));
+        let mut games = self.dir().map(|d| scan_metadata(&d.join("Metadata"))).unwrap_or_default();
         // sizes: Riot writes an Uninstall entry per product ("Riot Game valorant.live", EstimatedSize in KB)
         let un = reg::uninstall_entries();
         for g in &mut games {

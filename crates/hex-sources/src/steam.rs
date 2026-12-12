@@ -10,8 +10,15 @@ use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-fn default_root() -> PathBuf {
-    crate::util::program_files_x86().join("Steam")
+/// `%ProgramFiles(x86)%\Steam` (Windows only).
+fn default_root() -> Option<PathBuf> {
+    crate::util::program_files_x86().map(|p| p.join("Steam"))
+}
+
+/// The Steam client on Linux / macOS: the program or app bundle hex-platform knows for this OS (Windows uses `steam.exe` in the root).
+fn unix_client() -> Option<PathBuf> {
+    let home = crate::util::unix_home()?;
+    hex_platform::stores::clients(hex_platform::StoreId::Steam, hex_platform::Os::current(), &home).into_iter().map(|(p, _)| p).find(|p| p.exists())
 }
 
 /// Never shown: Steamworks redistributables, runtimes and other non-games that have manifests.
@@ -69,6 +76,10 @@ impl SteamSource {
         if let Some(r) = &self.root {
             return Some(r.clone());
         }
+        // Linux / macOS: native, Flatpak or Snap folder that holds `steamapps` (hex-platform lists them, Steam Deck included)
+        if !cfg!(windows) {
+            return crate::util::unix_store_root(hex_platform::StoreId::Steam);
+        }
         let mut cands = Vec::new();
         if let Some(p) = reg::string(Hive::Cu, r"Software\Valve\Steam", "SteamPath") {
             cands.push(win_path(&p));
@@ -78,7 +89,7 @@ impl SteamSource {
                 cands.push(win_path(&p));
             }
         }
-        cands.push(default_root());
+        cands.extend(default_root());
         cands.into_iter().find(|p| p.join("steam.exe").is_file() || p.join("steamapps").is_dir())
     }
 }
@@ -337,10 +348,12 @@ impl LibrarySource for SteamSource {
     }
     fn detect(&self) -> LauncherInfo {
         match self.root() {
-            Some(r) => {
+            Some(r) if cfg!(windows) => {
                 let exe = r.join("steam.exe");
                 LauncherInfo { installed: exe.is_file(), exe: exe.is_file().then_some(exe) }
             }
+            // the folder with `steamapps` is the proof; the client program is only a nicety
+            Some(_) => LauncherInfo { installed: true, exe: unix_client() },
             None => LauncherInfo::default(),
         }
     }

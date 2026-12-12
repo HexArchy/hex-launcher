@@ -18,13 +18,13 @@ impl UbisoftSource {
 
     fn exe() -> Option<PathBuf> {
         let from_handler = reg::protocol_command("uplay").and_then(|c| exe_from_command(&c));
-        let default = crate::util::program_files_x86().join("Ubisoft").join("Ubisoft Game Launcher").join("UbisoftConnect.exe");
+        let default = crate::util::program_files_x86().map(|p| p.join("Ubisoft").join("Ubisoft Game Launcher").join("UbisoftConnect.exe"));
         let from_un = reg::uninstall_entries()
             .into_iter()
             .find(|u| u.key == "Uplay")
             .and_then(|u| u.location)
             .map(|l| win_path(&l).join("UbisoftConnect.exe"));
-        from_handler.into_iter().chain(from_un).chain([default]).find(|p| p.is_file())
+        from_handler.into_iter().chain(from_un).chain(default).find(|p| p.is_file())
     }
 }
 

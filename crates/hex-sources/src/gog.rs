@@ -40,8 +40,8 @@ impl GogSource {
             .find_map(|k| reg::string(Hive::Lm, k, "client"))
             .map(|d| win_path(&d).join("GalaxyClient.exe"));
         let from_handler = reg::protocol_command("goggalaxy").and_then(|c| exe_from_command(&c));
-        let default = crate::util::program_files_x86().join("GOG Galaxy").join("GalaxyClient.exe");
-        from_reg.into_iter().chain(from_handler).chain([default]).find(|p| p.is_file())
+        let default = crate::util::program_files_x86().map(|p| p.join("GOG Galaxy").join("GalaxyClient.exe"));
+        from_reg.into_iter().chain(from_handler).chain(default).find(|p| p.is_file())
     }
 }
 

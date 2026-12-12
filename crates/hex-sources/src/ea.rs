@@ -172,17 +172,20 @@ impl EaSource {
         self.offer_cache = Some(path.into());
         self
     }
-    fn ea_dir(&self) -> PathBuf {
-        self.program_data.clone().unwrap_or_else(program_data).join("EA Desktop")
+    fn ea_dir(&self) -> Option<PathBuf> {
+        self.program_data.clone().or_else(program_data).map(|p| p.join("EA Desktop"))
     }
 
     fn app_exe(&self) -> Option<PathBuf> {
         let handler = reg::protocol_command("origin2").and_then(|c| exe_from_command(&c));
         let sibling = handler.as_ref().and_then(|h| h.parent().map(|d| d.join("EADesktop.exe")));
-        let defaults = [
-            crate::util::program_files().join("Electronic Arts").join("EA Desktop").join("EA Desktop").join("EADesktop.exe"),
-            crate::util::program_files().join("Electronic Arts").join("EA Desktop").join("EA Desktop").join("EALauncher.exe"),
-        ];
+        let defaults: Vec<PathBuf> = crate::util::program_files()
+            .into_iter()
+            .flat_map(|pf| {
+                let dir = pf.join("Electronic Arts").join("EA Desktop").join("EA Desktop");
+                [dir.join("EADesktop.exe"), dir.join("EALauncher.exe")]
+            })
+            .collect();
         sibling.into_iter().chain(handler).chain(defaults).find(|p| p.is_file())
     }
 
@@ -198,8 +201,8 @@ impl EaSource {
             }
         }
         // machine.ini: machine.downloadinplacedir=C:\Program Files\EA Games\
-        let mut roots = vec![crate::util::program_files().join("EA Games")];
-        if let Ok(ini) = read_text(&self.ea_dir().join("machine.ini")) {
+        let mut roots: Vec<PathBuf> = crate::util::program_files().map(|p| p.join("EA Games")).into_iter().collect();
+        if let Some(Ok(ini)) = self.ea_dir().map(|d| read_text(&d.join("machine.ini"))) {
             for line in ini.lines() {
                 if let Some(v) = line.trim().strip_prefix("machine.downloadinplacedir=") {
                     roots.push(win_path(v));
@@ -248,7 +251,7 @@ impl EaSource {
 
     fn read_offers(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
-        if let Ok(rd) = std::fs::read_dir(self.ea_dir().join("Logs")) {
+        if let Some(Ok(rd)) = self.ea_dir().map(|d| std::fs::read_dir(d.join("Logs"))) {
             for e in rd.flatten() {
                 let p = e.path();
                 if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("log")) {

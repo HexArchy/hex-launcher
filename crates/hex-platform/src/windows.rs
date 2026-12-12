@@ -1,21 +1,21 @@
-//! Windows adapter. Phase 1 rule: delegate to the code that already exists, move nothing.
+//! Windows adapter: the OS-specific code of Hex Launcher lives here (phase 2 of docs/platform.md).
 //!
-//! - processes, quitting, URI launch: hex-store (`procs`, `quit`, `LaunchService`)
-//! - store clients: hex-sources (`all_sources()`, registry based)
-//! - data root: `hex_store::Paths::default_root`
-//! - sealing: DPAPI with the same entropy as hex-accounts/src/dpapi.rs, so `accounts.dat` opens unchanged
-//!   (hex-accounts keeps its module private; the test below proves both produce compatible blobs)
-//! - autostart: the same `HKCU\...\Run` value as hex-app/src/setup.rs
-//! - display (hex-app/src/display.rs), HID/XInput haptics (haptics/win.rs), toasts (notify.rs), UAC (vibepollo.rs,
-//!   webview_block.rs) and Vibepollo still live in the hex-app binary: `Reason::ProvidedByApp` until phase 2
-//!   plugs them in with `Platform::with_*` (or moves them here).
+//! - processes, quitting, URI launch: [`procs`], [`quit`], [`sysdir`] (moved from hex-store; no process handle is ever opened)
+//! - data root: `HEX_DATA`, then `<exe>\data`, then `%USERPROFILE%\.hex-launcher` (unchanged since 0.1)
+//! - sealing: DPAPI with the entropy of hex-accounts' vault, so an existing `accounts.dat` opens unchanged (the test in
+//!   hex-accounts proves both directions)
+//! - autostart: the `HKCU\...\Run` value "Hex Launcher"
+//! - display, HID / XInput haptics, toasts, UAC and Vibepollo still live in the hex-app binary until step 9:
+//!   `Reason::ProvidedByApp`, plugged in with `Platform::with_*`.
+
+pub mod procs;
+pub mod quit;
+pub mod sysdir;
 
 use crate::caps::*;
 use crate::error::{PlatformError, Reason, Result};
 use crate::platform::{Os, Parts};
-use crate::stores::{InstallVariant, StoreId, StoreInstall};
 use crate::unsupported::Unsupported;
-use hex_core::{LaunchCmd, LibrarySource};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -38,7 +38,7 @@ pub fn parts() -> Parts {
         elevation: Arc::new(Unsupported(Reason::ProvidedByApp)),
         system: Arc::new(WinSystem),
         streaming: Arc::new(Unsupported(Reason::ProvidedByApp)),
-        stores: hex_sources::all_sources().into_iter().map(|s| Arc::new(SourceLocator(s)) as Arc<dyn StoreLocator>).collect(),
+        stores: Vec::new(),
         tray: Support::Full,
     }
 }
@@ -144,7 +144,8 @@ pub struct WinPaths {
 
 impl WinPaths {
     pub fn new() -> WinPaths {
-        WinPaths { data: hex_store::Paths::default_root() }
+        let p = crate::paths::resolve(Os::Windows, &crate::paths::PathEnv::from_process(), Path::is_dir);
+        WinPaths { data: p.data }
     }
 }
 
@@ -172,25 +173,11 @@ impl Paths for WinPaths {
 
 // ---- processes -----------------------------------------------------------------------------------------------------------------------
 
-struct NoSink;
-impl hex_store::LaunchSink for NoSink {
-    fn state(&self, _: hex_core::GameStateEvent) {}
-    fn session(&self, _: &str, _: hex_core::Session) {}
-}
-
-pub struct WinLauncher {
-    launch: hex_store::LaunchService,
-}
+pub struct WinLauncher;
 
 impl WinLauncher {
     pub fn new() -> WinLauncher {
-        WinLauncher { launch: hex_store::LaunchService::new(Arc::new(NoSink)) }
-    }
-
-    /// Validates like the real thing but starts nothing (tests).
-    pub fn dry_run() -> WinLauncher {
-        let opts = hex_store::LaunchOptions { dry_run: true, ..Default::default() };
-        WinLauncher { launch: hex_store::LaunchService::with_options(Arc::new(NoSink), opts, Arc::new(hex_store::procs::SystemProcesses)) }
+        WinLauncher
     }
 }
 
@@ -200,18 +187,26 @@ impl Default for WinLauncher {
     }
 }
 
+/// `rundll32 url.dll,FileProtocolHandler <uri>`: hands the URI to the registered protocol handler without any cmd.exe parsing of
+/// `&`, `^`, `%`.
+fn rundll32(uri: &str) -> Result<()> {
+    let mut c = std::process::Command::new(sysdir::sys32("rundll32.exe"));
+    c.arg("url.dll,FileProtocolHandler").arg(uri).creation_flags(CREATE_NO_WINDOW);
+    c.spawn().map(drop).map_err(Into::into)
+}
+
 impl ProcessLauncher for WinLauncher {
-    /// hex-store's `rundll32 url.dll,FileProtocolHandler` path (validated: `scheme://` only, never `file:`).
+    /// Validated: `scheme://` or `scheme:path`, never `file:` (that would run arbitrary files through the shell).
     fn open_uri(&self, uri: &str) -> Result<()> {
-        self.launch.run_untracked(&LaunchCmd::Uri { uri: uri.to_string() }).map_err(|e| PlatformError::Other(e.to_string()))
+        check_uri(uri)?;
+        rundll32(uri)
     }
     fn open_path(&self, path: &Path) -> Result<()> {
-        std::process::Command::new(hex_store::sysdir::explorer()).arg(path).spawn()?;
+        std::process::Command::new(sysdir::explorer()).arg(path).spawn()?;
         Ok(())
     }
-    /// Same call as hex-app/src/sysmod.rs `reveal`.
     fn reveal(&self, path: &Path) -> Result<()> {
-        std::process::Command::new(hex_store::sysdir::explorer()).arg(format!("/select,{}", path.display())).spawn()?;
+        std::process::Command::new(sysdir::explorer()).arg(format!("/select,{}", path.display())).spawn()?;
         Ok(())
     }
     fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
@@ -220,17 +215,17 @@ impl ProcessLauncher for WinLauncher {
         if let Some(d) = cwd.or_else(|| exe.parent().filter(|p| !p.as_os_str().is_empty())) {
             c.current_dir(d);
         }
+        // the Child (and its process handle) is dropped at once; tracking never uses it
         Ok(c.spawn()?.id())
     }
     fn processes(&self) -> Result<Vec<ProcInfo>> {
-        use hex_store::procs::ProcessSource;
-        Ok(hex_store::procs::SystemProcesses.snapshot().into_iter().map(|p| ProcInfo { pid: p.pid, name: p.name, image: p.image }).collect())
+        Ok(procs::snapshot())
     }
     fn close_gracefully(&self, pids: &[u32]) -> Result<usize> {
-        Ok(hex_store::quit::close_windows(pids))
+        Ok(quit::close_windows(pids))
     }
     fn terminate(&self, pids: &[u32]) -> Result<usize> {
-        Ok(hex_store::quit::terminate(pids))
+        Ok(quit::terminate(pids))
     }
 }
 
@@ -289,9 +284,17 @@ impl SystemInfo for WinSystem {
     }
 
     fn os_line(&self) -> String {
-        use hex_sources::reg::{string, Hive};
+        use winreg::{enums::*, RegKey};
         const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
-        match (string(Hive::Lm, KEY, "ProductName"), string(Hive::Lm, KEY, "CurrentBuild")) {
+        let read = |name: &str| {
+            RegKey::predef(HKEY_LOCAL_MACHINE)
+                .open_subkey_with_flags(KEY, KEY_READ)
+                .and_then(|k| k.get_value::<String, _>(name))
+                .ok()
+                .map(|v| v.trim_end_matches('\0').to_string())
+                .filter(|v| !v.is_empty())
+        };
+        match (read("ProductName"), read("CurrentBuild")) {
             (Some(n), Some(b)) => format!("{n} build {b}"),
             (Some(n), None) => n,
             _ => "Windows".into(),
@@ -322,29 +325,6 @@ impl SystemInfo for WinSystem {
     }
 }
 
-// ---- stores --------------------------------------------------------------------------------------------------------------------------
-
-/// A hex-sources adapter seen as a [`StoreLocator`]: `detect()` is the probe; the library stays with hex-sources.
-pub struct SourceLocator(pub Box<dyn LibrarySource>);
-
-impl StoreLocator for SourceLocator {
-    fn store(&self) -> StoreId {
-        StoreId::from_source(self.0.id()).unwrap_or(StoreId::Steam)
-    }
-    fn locate(&self) -> Result<Option<StoreInstall>> {
-        let info = self.0.detect();
-        if !info.installed {
-            return Ok(None);
-        }
-        Ok(Some(StoreInstall {
-            store: self.store(),
-            root: info.exe.as_ref().and_then(|e| e.parent().map(Path::to_path_buf)),
-            client: info.exe,
-            variant: InstallVariant::Registry,
-        }))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -354,29 +334,6 @@ mod tests {
         let d = std::env::temp_dir().join(format!("hexplat-win-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
-    }
-
-    #[test]
-    fn sealer_opens_an_accounts_dat_written_by_hex_accounts() {
-        let d = tmp("vault");
-        let file = d.join("accounts.dat");
-        let mut v = hex_accounts::vault::Vault::open(&file);
-        let cred = hex_accounts::Credential { access_token: Some("tok-123".into()), user_id: Some("7656".into()), ..Default::default() };
-        v.put(hex_core::Source::Steam, cred).unwrap();
-        let bytes = std::fs::read(&file).unwrap();
-        let blob = bytes.strip_prefix(b"HEXACC1\0".as_slice()).expect("vault header");
-        let plain = Dpapi::accounts().open(blob).expect("same DPAPI entropy");
-        let text = String::from_utf8(plain).unwrap();
-        assert!(text.contains("tok-123") && text.contains("steam"), "{text}");
-        // and the other way round: a blob we seal is what the vault reads
-        let mut ours = b"HEXACC1\0".to_vec();
-        ours.extend(Dpapi::accounts().seal(br#"{"stores":{"epic":{"accessToken":"e-1"}}}"#).unwrap());
-        std::fs::write(&file, ours).unwrap();
-        let v = hex_accounts::vault::Vault::open(&file);
-        assert_eq!(v.get(hex_core::Source::Epic).unwrap().access_token.as_deref(), Some("e-1"));
-        // different purpose, different key material
-        assert!(Dpapi::secrets().open(blob).is_err());
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -398,13 +355,15 @@ mod tests {
     }
 
     #[test]
-    fn launcher_validates_uris_like_hex_store_and_lists_processes() {
-        let l = WinLauncher::dry_run();
-        l.open_uri("steam://rungameid/570").unwrap();
+    fn launcher_validates_uris_and_lists_processes() {
+        let l = WinLauncher::new();
         assert!(l.open_uri("file:///C:/Windows/System32/calc.exe").is_err());
+        assert!(l.open_uri("C:\\Windows\\System32\\calc.exe").is_err());
         let me = std::process::id();
         let procs = l.processes().unwrap();
         assert!(procs.iter().any(|p| p.pid == me));
+        let mine = procs.iter().find(|p| p.pid == me).unwrap();
+        assert!(mine.image.is_some(), "image path without a handle");
     }
 
     #[test]
@@ -427,7 +386,5 @@ mod tests {
         assert!(matches!(e, PlatformError::Unsupported { reason: Reason::ProvidedByApp, .. }));
         assert!(!p.supports(Capability::Gamepad));
         assert!(p.supports(Capability::Autostart));
-        assert!(p.supports(Capability::StoreLocator));
-        assert_eq!(p.stores().len(), hex_sources::all_sources().len());
     }
 }

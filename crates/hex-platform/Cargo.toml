@@ -5,9 +5,6 @@ edition.workspace = true
 publish.workspace = true
 description = "OS adapter layer of Hex Launcher: capability traits, a Platform facade and Windows / Linux / macOS adapters"
 
-# Phase 1 (docs/platform.md): nothing in the app uses this crate yet. The Windows adapter delegates to the existing
-# functions in hex-sources / hex-store; the Linux and macOS adapters are new code.
-
 [dependencies]
 hex-core.workspace = true
 serde.workspace = true
@@ -19,8 +16,6 @@ chacha20poly1305 = "0.10"
 getrandom = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-hex-sources.workspace = true
-hex-store.workspace = true
 winreg = "0.55"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
@@ -28,6 +23,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_SystemInformation",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [target.'cfg(unix)'.dependencies]
@@ -46,7 +44,3 @@ hidapi = { version = "2", default-features = false, optional = true }
 default = ["hid"]
 # Gamepad HID transport on macOS (Linux uses /dev/hidraw directly, Windows keeps hex-app/src/haptics/win.rs).
 hid = ["dep:hidapi"]
-
-[target.'cfg(windows)'.dev-dependencies]
-# Compatibility test: the Windows sealer must open an accounts.dat written by hex-accounts' own vault.
-hex-accounts.workspace = true

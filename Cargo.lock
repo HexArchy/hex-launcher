@@ -1795,10 +1795,7 @@ dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
  "getrandom 0.2.17",
- "hex-accounts",
  "hex-core",
- "hex-sources",
- "hex-store",
  "hidapi",
  "keyring",
  "libc",
@@ -1828,6 +1825,7 @@ version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "hex-core",
+ "hex-platform",
  "rusty-leveldb",
  "serde",
  "serde_json",
@@ -1840,6 +1838,7 @@ name = "hex-store"
 version = "0.2.1"
 dependencies = [
  "hex-core",
+ "hex-platform",
  "hex-sources",
  "image",
  "native-tls",
