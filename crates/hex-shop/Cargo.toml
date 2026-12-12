@@ -13,3 +13,6 @@ thiserror.workspace = true
 # Blocking HTTP over the Windows TLS stack (same as hex-store).
 ureq = { version = "2", default-features = false, features = ["native-tls"] }
 native-tls = "0.2"
+
+[lints]
+workspace = true

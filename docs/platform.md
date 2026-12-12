@@ -6,7 +6,7 @@ Phase 2 moves the call sites (plan below). It starts after the parallel branches
 
 - Crate: `crates/hex-platform` (capability traits, the `Platform` facade, and the `windows` / `linux` / `macos` adapters)
 - Packaging: `crates/hex-app/tauri.linux.conf.json` and `crates/hex-app/tauri.macos.conf.json` (Tauri merges them automatically on that OS)
-- CI: `.github/workflows/build-matrix.yml`
+- CI: `.github/workflows/ci.yml` (checks), `build-matrix.yml` (manual unsigned bundles), `release.yml` (tags)
 - Secrets helper (the owner runs it on his Mac): `tools/macos-secrets.sh`
 
 ---

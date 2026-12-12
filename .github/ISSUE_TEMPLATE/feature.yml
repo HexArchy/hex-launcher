@@ -1,0 +1,21 @@
+name: Feature request
+description: An idea that makes the launcher better without making it busier
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The problem first; the solution can come after.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+  - type: dropdown
+    id: addon
+    attributes:
+      label: Could an addon do it?
+      description: Addons can change most of the launcher, see docs/addons.md.
+      options: ["Not sure", "Yes, but I would like it built in", "No"]

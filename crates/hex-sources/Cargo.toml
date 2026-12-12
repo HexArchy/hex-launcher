@@ -19,3 +19,6 @@ winreg = "0.55"
 [[example]]
 name = "scan"
 path = "examples/scan.rs"
+
+[lints]
+workspace = true
