@@ -94,11 +94,12 @@ mod tests {
             size_kb: Some(100),
             ..Default::default()
         }];
-        let g = make_game("5059", r"D:\Ubisoft\ACO\", &un, |_| true).unwrap();
+        let (aco, fc6) = if cfg!(windows) { (r"D:\Ubisoft\ACO\", r"D:\Ubisoft\Far Cry 6") } else { ("/games/Ubisoft/ACO/", "/games/Ubisoft/Far Cry 6") };
+        let g = make_game("5059", aco, &un, |_| true).unwrap();
         assert_eq!(g.title, "Assassin's Creed Odyssey");
         assert_eq!(g.size_bytes, Some(102400));
         assert_eq!(g.id(), "ubisoft:5059");
-        let g = make_game("1", r"D:\Ubisoft\Far Cry 6", &[], |_| true).unwrap();
+        let g = make_game("1", fc6, &[], |_| true).unwrap();
         assert_eq!(g.title, "Far Cry 6");
         assert!(make_game("1", r"D:\x", &[], |_| false).is_none());
     }

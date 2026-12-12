@@ -1048,26 +1048,40 @@ mod tests {
     #[test]
     fn custom_games_are_added_edited_removed_and_survive_a_rescan() {
         use crate::custom::{CustomDef, Resolved};
+    /// A Windows-style fixture path as this OS writes it: `D:\Games\Hades` stays on Windows and becomes `/Games/Hades` elsewhere.
+    fn p(s: &'static str) -> &'static str {
+        if cfg!(windows) {
+            return s;
+        }
+        let s = s.replace('\\', "/");
+        let s = match s.as_bytes() {
+            [d, b':', ..] if d.is_ascii_alphabetic() => s[2..].to_string(),
+            _ => s,
+        };
+        Box::leak(s.into_boxed_str())
+    }
+
         let d = tmp("custom");
         let mut st = Store::open(Paths::new(&d)).unwrap();
         let exe = |p: &str| Resolved { def: CustomDef { kind: "exe".into(), target: p.into(), cwd: None, args: vec![], source_file: p.into() }, name_hint: "x".into() };
-        let (id, existing) = st.add_custom(&exe(r"D:\Games\Hades\Hades.exe"), "  Hades   II ").unwrap();
+        let w = |s: &'static str| p(s);
+        let (id, existing) = st.add_custom(&exe(w(r"D:\Games\Hades\Hades.exe")), "  Hades   II ").unwrap();
         assert!(!existing && id.starts_with("custom:"));
         let g = st.game(&id).unwrap();
         assert_eq!((g.title.as_str(), g.installed, g.source), ("Hades II", false, Source::Custom));   // the fake path does not exist: not installed
-        assert_eq!((g.exe_hint.as_deref(), g.install_dir.as_deref()), (Some("Hades.exe"), Some(Path::new(r"D:\Games\Hades"))));
-        assert_eq!(st.add_custom(&exe(r"d:\games\hades\HADES.EXE"), "Again").unwrap(), (id.clone(), true), "the same file is the same game");
-        assert!(st.add_custom(&exe(r"D:\x.exe"), "   ").is_err());
+        assert_eq!((g.exe_hint.as_deref(), g.install_dir.as_deref()), (Some("Hades.exe"), Some(Path::new(w(r"D:\Games\Hades")))));
+        assert_eq!(st.add_custom(&exe(&w(r"d:\games\hades\HADES.EXE").to_lowercase()), "Again").unwrap(), (id.clone(), true), "the same file is the same game");
+        assert!(st.add_custom(&exe(w(r"D:\x.exe")), "   ").is_err());
         // a scan of the real launchers does not drop it; user state stays through an edit
         st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "1", "A", true)]))]).unwrap();
         st.set_favorite(&id, true).unwrap();
         st.record_session(&id, Session { start: 100, secs: 60 }).unwrap();
-        st.update_custom(&id, Some("Hades 2"), Some(&exe(r"E:\New\Hades2.exe"))).unwrap();
+        st.update_custom(&id, Some("Hades 2"), Some(&exe(w(r"E:\New\Hades2.exe")))).unwrap();
         let g = st.game(&id).unwrap();
         assert_eq!((g.title.as_str(), g.exe_hint.as_deref(), g.favorite, g.playtime_secs), ("Hades 2", Some("Hades2.exe"), true, 60));
-        assert_eq!(st.custom_def(&id).unwrap().target, r"E:\New\Hades2.exe");
-        let (other, _) = st.add_custom(&exe(r"E:\Other\o.exe"), "Other").unwrap();
-        assert!(st.update_custom(&other, None, Some(&exe(r"E:\New\Hades2.exe"))).is_err(), "no two games on one file");
+        assert_eq!(st.custom_def(&id).unwrap().target, w(r"E:\New\Hades2.exe"));
+        let (other, _) = st.add_custom(&exe(w(r"E:\Other\o.exe")), "Other").unwrap();
+        assert!(st.update_custom(&other, None, Some(&exe(w(r"E:\New\Hades2.exe")))).is_err(), "no two games on one file");
         assert!(st.update_custom("custom:nope", Some("x"), None).is_err());
         drop(st);
         let mut st = Store::open(Paths::new(&d)).unwrap();

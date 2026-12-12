@@ -181,7 +181,7 @@ mod tests {
         assert!(g.installed);
         assert_eq!(g.native_id, "Sugar");
         assert_eq!(g.size_bytes, Some(1234));
-        assert_eq!(g.exe_hint.as_deref(), Some(r"FortniteGame\Binaries\Win64\FortniteClient.exe"));
+        assert_eq!(g.exe_hint.as_deref(), Some(if cfg!(windows) { r"FortniteGame\Binaries\Win64\FortniteClient.exe" } else { "FortniteGame/Binaries/Win64/FortniteClient.exe" }));
         assert!(parse_item(r#"{"AppName":"dlc","DisplayName":"X","MainGameAppName":"Sugar"}"#).is_none());
         assert!(parse_item(r#"{"AppName":"UE_5.3","DisplayName":"Unreal Engine","AppCategories":["engines"]}"#).is_none());
         assert!(parse_item("not json").is_none());

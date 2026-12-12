@@ -152,6 +152,15 @@ pub fn unix_home() -> Option<PathBuf> {
     std::env::var_os("HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
+/// The per-user config folder on Linux (`$XDG_CONFIG_HOME`, else `~/.config`) and macOS (`~/Library/Application Support`); `None` on Windows.
+pub fn unix_config_dir() -> Option<PathBuf> {
+    let home = unix_home()?;
+    if cfg!(target_os = "macos") {
+        return Some(home.join("Library").join("Application Support"));
+    }
+    Some(std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".config")))
+}
+
 /// Data folder of a store client on Linux / macOS: the first of hex-platform's candidates that holds one of the store's marker
 /// entries (so an empty leftover folder does not count). Always `None` on Windows, where the registry is the source of truth.
 pub fn unix_store_root(store: hex_platform::StoreId) -> Option<PathBuf> {
@@ -243,7 +252,12 @@ mod tests {
     fn args_and_paths() {
         assert_eq!(split_args(r#"-a "b c" d"#), vec!["-a", "b c", "d"]);
         assert!(split_args("  ").is_empty());
-        assert_eq!(win_path("D:/Games/Other/Apex/"), PathBuf::from(r"D:\Games\Other\Apex"));
+        if cfg!(windows) {
+            assert_eq!(win_path("D:/Games/Other/Apex/"), PathBuf::from(r"D:\Games\Other\Apex"));
+        } else {
+            assert_eq!(win_path(" \"/games/Apex/\" "), PathBuf::from("/games/Apex"));
+            assert_eq!(win_path("/"), PathBuf::from("/"));
+        }
         assert_eq!(slugify("Apex  Legends!"), "apex-legends");
     }
 }

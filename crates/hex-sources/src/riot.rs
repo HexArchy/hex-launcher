@@ -155,8 +155,9 @@ mod tests {
     #[test]
     fn client_json() {
         let j = r#"{"patchlines":{"KeystoneFoundationLiveWin":"C:/Riot Games/Riot Client/RiotClientServices.exe"},"rc_default":"C:/Riot Games/Riot Client/RiotClientServices.exe","rc_live":"C:/Riot Games/Riot Client/RiotClientServices.exe"}"#;
-        assert_eq!(parse_client_installs(j), Some(PathBuf::from(r"C:\Riot Games\Riot Client\RiotClientServices.exe")));
-        assert_eq!(parse_client_installs(r#"{"patchlines":{"x":"D:/r/c.exe"}}"#), Some(PathBuf::from(r"D:\r\c.exe")));
+        let (a, b) = if cfg!(windows) { (r"C:\Riot Games\Riot Client\RiotClientServices.exe", r"D:\r\c.exe") } else { ("C:/Riot Games/Riot Client/RiotClientServices.exe", "D:/r/c.exe") };
+        assert_eq!(parse_client_installs(j), Some(PathBuf::from(a)));
+        assert_eq!(parse_client_installs(r#"{"patchlines":{"x":"D:/r/c.exe"}}"#), Some(PathBuf::from(b)));
         assert_eq!(parse_client_installs("{"), None);
     }
 

@@ -52,14 +52,27 @@ mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
 
+    /// A Windows-style fixture path as this OS writes it (`C:\Games\Foo` stays on Windows, becomes `/Games/Foo` elsewhere).
+    fn p(s: &str) -> String {
+        if cfg!(windows) {
+            return s.to_string();
+        }
+        let s = s.replace('\\', "/");
+        match s.as_bytes() {
+            [d, b':', ..] if d.is_ascii_alphabetic() => s[2..].to_string(),
+            _ => s,
+        }
+    }
+
     fn proc(pid: u32, image: &str) -> ProcInfo {
-        ProcInfo { pid, name: image.rsplit('\\').next().unwrap().into(), image: Some(PathBuf::from(image)) }
+        let image = p(image);
+        ProcInfo { pid, name: image.rsplit(['/', '\\']).next().unwrap().into(), image: Some(PathBuf::from(image)) }
     }
     const DIR: &str = "C:\\Games\\Foo";
 
     #[test]
     fn only_processes_inside_the_install_folder() {
-        let m = Matcher::new(Some(Path::new(DIR)), None);
+        let m = Matcher::new(Some(Path::new(&p(DIR))), None);
         let procs = [
             proc(10, "C:\\Games\\Foo\\foo.exe"),
             proc(11, "C:\\Games\\Foo\\bin\\helper.exe"),
@@ -68,12 +81,13 @@ mod tests {
             proc(14, "c:\\games\\foo\\BIN\\Tool.EXE"),
             ProcInfo { pid: 15, name: "noimage.exe".into(), image: None },
         ];
-        assert_eq!(select_pids(&m, &procs, 999), vec![10, 11, 14]);
+        // Windows paths ignore case, Unix paths do not
+        assert_eq!(select_pids(&m, &procs, 999), if cfg!(windows) { vec![10, 11, 14] } else { vec![10, 11] });
     }
 
     #[test]
     fn never_self_launchers_or_anticheat() {
-        let m = Matcher::new(Some(Path::new(DIR)), Some("foo.exe"));
+        let m = Matcher::new(Some(Path::new(&p(DIR))), Some("foo.exe"));
         let procs = [
             proc(20, "C:\\Games\\Foo\\foo.exe"),
             proc(21, "C:\\Games\\Foo\\EasyAntiCheat_EOS.exe"),
