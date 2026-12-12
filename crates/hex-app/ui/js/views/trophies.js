@@ -41,7 +41,7 @@ export function mountTrophies(root) {
 
   const reg = (el, run) => {
     const i = items.length;
-    el.addEventListener('pointerenter', () => { fi = i; paint(); });
+    el.addEventListener('pointerenter', () => { fi = i; paint(false); });
     items.push({ el, run });
     return el;
   };
@@ -78,6 +78,7 @@ export function mountTrophies(root) {
 
   function render(animate = false) {
     title.textContent = t('tro.title');
+    const keep = scroller.scrollTop;
     items = []; tools.replaceChildren(); body.replaceChildren();
     if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('det.loading')));
     else if (failed || !data) { body.append(h('p', { class: 'stt-none big' }, t('tro.loadFail'))); body.append(action(t('cat.retry'), () => load('scan'))); }
@@ -91,15 +92,17 @@ export function mountTrophies(root) {
       else body.append(content(data));
     }
     fi = Math.max(0, Math.min(fi, items.length - 1));
-    paint();
+    paint(false);
+    scroller.scrollTop = keep;   // a refresh while scanning keeps the reader where they are
     if (animate) enter([...body.querySelectorAll('.stt-col')], 0);
   }
 
-  function paint() {
+  // `nav`: a key moved the focus, so bring it into view; a re-render or a hover must not move the page
+  function paint(nav) {
     items.forEach((x, i) => x.el.classList.toggle('on', i === fi));
     const cur = items[fi];
-    if (cur && cur.el.scrollIntoView) cur.el.scrollIntoView({ block: 'nearest' });
-    if (fi === 0) scroller.scrollTop = 0;
+    if (nav && cur && cur.el.scrollIntoView) cur.el.scrollIntoView({ block: 'nearest' });
+    if (nav && fi === 0) scroller.scrollTop = 0;
   }
 
   // the library scan and finished sessions move the numbers: ask the disk again (at most every 1.5 s)
@@ -109,7 +112,7 @@ export function mountTrophies(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'trophies';
       root.hidden = !on;
-      if (on) { fi = 0; data = null; load('scan'); requestAnimationFrame(() => root.classList.add('shown')); }
+      if (on) { fi = 0; data = null; scroller.scrollTop = 0; load('scan'); requestAnimationFrame(() => root.classList.add('shown')); }
       else root.classList.remove('shown');
     } else if (keys.has('trophyVer')) refresh();
   });
@@ -118,10 +121,10 @@ export function mountTrophies(root) {
     command(cmd) {
       const n = items.length;
       switch (cmd) {
-        case 'up': if (fi > 0) fi--; paint(); return true;
-        case 'down': if (fi < n - 1) fi++; paint(); return true;
-        case 'first': fi = 0; paint(); return true;
-        case 'last': fi = Math.max(0, n - 1); paint(); return true;
+        case 'up': if (fi > 0) fi--; paint(true); return true;
+        case 'down': if (fi < n - 1) fi++; paint(true); return true;
+        case 'first': fi = 0; paint(true); return true;
+        case 'last': fi = Math.max(0, n - 1); paint(true); return true;
         case 'accept': { const x = items[fi]; x && x.run(); return true; }
         case 'back': case 'settings': leave(); return true;
         default: return true;

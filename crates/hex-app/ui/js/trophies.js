@@ -28,7 +28,11 @@ export const platinumBadge = () => h('span', { class: 'tpl' }, cup('platinum', '
 const memo = new Map();   // `${id}|${lang}` -> Promise<GameTrophies | null>
 export function trophiesOf(id) {
   const k = id + '|' + tlang();
-  if (!memo.has(k)) memo.set(k, api.getTrophies(id, tlang()).catch(() => null));
+  if (!memo.has(k)) {
+    // a rejected read is not remembered: the next ask tries again (a real "no trophies" answer is null and stays)
+    const p = api.getTrophies(id, tlang()).catch(() => { if (memo.get(k) === p) memo.delete(k); return null; });
+    memo.set(k, p);
+  }
   return memo.get(k);
 }
 /** Forget the answers (all, or one game): after a session, a sign-in change or a scan step. */

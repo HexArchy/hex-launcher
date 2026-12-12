@@ -263,7 +263,12 @@ fn lang_ok(l: &str) -> &str {
 /// Rarity of one game (public, no key). Failure = no rarity, never an error for the caller.
 pub fn fetch_global(http: &dyn Http, appid: u32) -> Option<HashMap<String, f32>> {
     let r = get(http, &format!("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v0002/?gameid={appid}&format=json")).ok()?;
-    (r.status == 200).then(|| parse_global(&r.body).ok()).flatten()
+    match r.status {
+        200 => Some(parse_global(&r.body).unwrap_or_default()),
+        // Steam's own "this game has no percentages": an answer, not a failure
+        400 | 403 | 404 => Some(HashMap::new()),
+        _ => None,
+    }
 }
 
 fn fetch_schema(http: &dyn Http, a: Auth, appid: u32, lang: &str) -> Option<HashMap<String, Raw>> {
@@ -291,6 +296,9 @@ pub fn fetch_xml(http: &dyn Http, steamid: &str, appid: u32, lang: &str) -> Resu
 pub struct Meta {
     pub schema: HashMap<String, SchemaLook>,
     pub global: HashMap<String, f32>,
+    /// Steam answered the rarity question (possibly with nothing): do not ask again until the meta expires.
+    #[serde(default)]
+    pub global_asked: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -342,8 +350,14 @@ pub fn fetch_player(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, ste
                 Err(e) => failure = Some(e),
             },
             // 400: the game has no stats (or the token was not accepted: the message is the same), 401 / 403: refused. Try the next way.
+            // Only "Requested app has no stats" is a real answer; any other 400 from the token path is the token being refused.
             Ok(r) if matches!(r.status, 400 | 401 | 403) => {
-                if r.status != 400 && failure.is_none() {
+                let no_stats = r.status == 400 && r.body.to_ascii_lowercase().contains("no stats");
+                let refused = r.status != 400 || label == "token";
+                if no_stats {
+                    return Ok(None);
+                }
+                if refused && failure.is_none() {
                     failure = Some(AccError::NeedsSession);
                 }
             }
@@ -355,9 +369,10 @@ pub fn fetch_player(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, ste
     // the public profile
     match fetch_xml(http, steamid, appid, lang) {
         Ok(Some(list)) => Ok(Some((list, "public"))),
+        // a refused token with nothing from the public profile is "could not ask", never "no trophies"
         Ok(None) => match failure {
-            Some(AccError::Network(_)) | Some(AccError::RateLimited) => Err(failure.unwrap()),
-            _ => Ok(None),
+            Some(e) => Err(e),
+            None => Ok(None),
         },
         Err(e) => Err(failure.unwrap_or(e)),
     }
@@ -366,9 +381,18 @@ pub fn fetch_player(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, ste
 /// One game, all sources: player list, looks (schema, or the XML's own icons) and rarity.
 pub fn fetch_game(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, steamid: &str, appid: u32, lang: &str, meta_in: Option<Meta>) -> Result<Option<(GameTrophies, Meta)>> {
     let mut meta = meta_in.unwrap_or_default();
-    let Some((list, source)) = fetch_player(http, auth, fallback_key, steamid, appid, lang, &mut meta)? else { return Ok(None) };
-    if meta.global.is_empty() {
-        meta.global = fetch_global(http, appid).unwrap_or_default();
+    let Some((mut list, source)) = fetch_player(http, auth, fallback_key, steamid, appid, lang, &mut meta)? else { return Ok(None) };
+    if !meta.global_asked && meta.global.is_empty() {
+        if let Some(g) = fetch_global(http, appid) {
+            meta.global = g;
+            meta.global_asked = true;
+        }
+    }
+    // The schema says which trophies are hidden. When it did not come, a locked one may be a spoiler: keep it secret until it does.
+    if source != "public" && meta.schema.is_empty() {
+        for r in list.iter_mut().filter(|r| !r.unlocked) {
+            r.hidden = Some(true);
+        }
     }
     let g = assemble(appid, source, list, &meta.schema_raw(), &meta.global);
     Ok(Some((g, meta)))
@@ -516,14 +540,42 @@ mod tests {
         let key = "0123456789ABCDEF0123456789ABCDEF";
         let (g, _) = fetch_game(&h, Auth::Token("T"), Some(key), "76561198000000001", 10, "russian", None).unwrap().unwrap();
         assert_eq!(g.source, "key");
-        // everything refused and the profile is private: nothing, and the token problem is not an error of the screen
+        // everything refused and the profile is private: "could not ask" (NeedsSession), never "no trophies"
         let h = MockHttp::default();
         h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 403, "Forbidden");
         h.on("https://steamcommunity.com/profiles/", 200, "<response><error>private</error></response>");
+        assert!(matches!(fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None), Err(AccError::NeedsSession)));
+        // a 400 that is not "no stats" from the token path is the same
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 400, "Required parameter 'key' is missing");
+        h.on("https://steamcommunity.com/profiles/", 200, "<response><error>private</error></response>");
+        assert!(matches!(fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None), Err(AccError::NeedsSession)));
+        // "no stats" is a real answer: the game has no trophies
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 400, r#"{"playerstats":{"error":"Requested app has no stats","success":false}}"#);
         assert!(fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None).unwrap().is_none());
         // a network failure is an error (the caller keeps the old cache)
         let h = MockHttp::default();
         assert!(fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None).is_err());
+    }
+
+    #[test]
+    fn a_missing_schema_keeps_locked_trophies_secret_and_empty_rarity_is_asked_once() {
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json());
+        h.on("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/", 500, "x");
+        h.on("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/", 403, "Forbidden");
+        let (g, meta) = fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "english", None).unwrap().unwrap();
+        assert!(meta.schema.is_empty() && meta.global_asked && meta.global.is_empty());
+        for t in g.items.iter().filter(|t| !t.unlocked) {
+            assert!(t.hidden && t.name.is_empty() && t.desc.is_empty(), "no schema: a locked trophy may be a spoiler");
+        }
+        assert!(g.items.iter().filter(|t| t.unlocked).all(|t| !t.name.is_empty()));
+        // the next read does not ask for the rarity again
+        let h2 = MockHttp::default();
+        h2.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json());
+        fetch_game(&h2, Auth::Token("T"), None, "76561198000000001", 10, "english", Some(meta)).unwrap().unwrap();
+        assert!(h2.log.lock().unwrap().iter().all(|u| !u.contains("GlobalAchievementPercentages")));
     }
 
     #[test]

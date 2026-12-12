@@ -32,6 +32,11 @@ const SCAN_TTL: i64 = 24 * 3600;
 const META_TTL: i64 = 7 * 86_400;
 const SCAN_CAP: usize = 150;
 const FAIL_KEY: &str = "trophies";
+/// The token was refused (private profile): the scan waits, and a dead token is not re-read from the web profile at every page open.
+const REFUSED_KEY: &str = "trophies-refused";
+const REREAD_KEY: &str = "trophies-reread";
+/// The scan reads one game per this long (about 3 calls each), far under the 120 per 5 minutes of the gate: a game page is never starved.
+const SCAN_PACE: Duration = Duration::from_secs(12);
 
 // ------------------------------------------------------------------ plumbing
 
@@ -46,24 +51,40 @@ fn rate() -> &'static RateGate {
     G.get_or_init(|| RateGate::new(Duration::from_millis(400), 120, Duration::from_secs(300)))
 }
 
-struct Paced<'a>(&'a dyn hex_accounts::Http);
+/// The http client behind the courtesy gate; `hit` says the gate (not Steam) refused a call.
+struct Paced<'a> {
+    inner: &'a dyn hex_accounts::Http,
+    hit: AtomicBool,
+}
 
 impl hex_accounts::Http for Paced<'_> {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> hex_accounts::Result<Resp> {
         if !rate().acquire() {
+            self.hit.store(true, Ordering::SeqCst);
             return Err(AccError::RateLimited);
         }
-        self.0.get(url, headers)
+        self.inner.get(url, headers)
     }
     fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> hex_accounts::Result<Resp> {
-        self.0.post_form(url, headers, form)
+        self.inner.post_form(url, headers, form)
     }
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> hex_accounts::Result<Resp> {
-        self.0.post_json(url, headers, body)
+        self.inner.post_json(url, headers, body)
     }
     fn delete(&self, url: &str, headers: &[(&str, &str)]) -> hex_accounts::Result<Resp> {
-        self.0.delete(url, headers)
+        self.inner.delete(url, headers)
     }
+}
+
+/// Why a network read of one game gave nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fail {
+    /// Steam / the network failed: pause Steam for a while.
+    Net,
+    /// Our own call cap: not Steam's fault, nothing is marked failed.
+    Gate,
+    /// The token was refused and the public profile has nothing: the answer is unknown, nothing is cached.
+    Refused,
 }
 
 /// Whose trophies and how to ask for them.
@@ -86,9 +107,14 @@ fn who(app: &AppHandle, interactive: bool) -> Option<Who> {
     let state = app.state::<AppState>();
     let cfg = state.extras.data();
     let key = Some(cfg.key.clone()).filter(|k| !k.is_empty());
-    if let Some(cred) = crate::accounts::steam_key_for_friends(app, interactive) {
+    let reread = interactive && !recently_failed(REREAD_KEY);
+    if let Some(cred) = crate::accounts::steam_key_for_friends(app, reread) {
         if let Some(steamid) = cred.user_id.clone().filter(|i| id64(i)) {
             let alive = cred.expires_at.is_none_or(|e| e > hex_accounts::util::now_unix() + 30);
+            if reread && !alive {
+                // the web profile could not give a fresh token: do not try again at every page open
+                mark_failed(REREAD_KEY);
+            }
             let token = cred.access_token.clone().filter(|_| alive);
             let final_answer = token.is_some() || key.is_some();
             return Some(Who { steamid, token, key, final_answer });
@@ -124,15 +150,19 @@ fn read_game(path: &PathBuf, ttl: i64, stale: bool) -> Option<Option<GameTrophie
 }
 
 /// The network step of one game: meta from the cache or Steam, then the player's list. Writes both caches.
-fn fetch_store(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Result<Option<GameTrophies>, ()> {
-    let (Some(h), Some(path)) = (steam_http(), game_path(app, appid, &w.steamid, lang)) else { return Err(()) };
+fn fetch_store(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Result<Option<GameTrophies>, Fail> {
+    let (Some(h), Some(path)) = (steam_http(), game_path(app, appid, &w.steamid, lang)) else { return Err(Fail::Net) };
     let mp = meta_path(app, appid, lang);
     let meta = mp.as_ref().and_then(|p| read_cache(p, META_TTL, false)).and_then(|v| serde_json::from_value::<Meta>(v).ok());
     let (auth, key) = auth_of(w);
-    match tr::fetch_game(&Paced(h), auth, key, &w.steamid, appid, lang, meta) {
+    let paced = Paced { inner: h, hit: AtomicBool::new(false) };
+    match tr::fetch_game(&paced, auth, key, &w.steamid, appid, lang, meta) {
         Ok(Some((g, meta))) => {
-            if let Ok(j) = serde_json::to_value(&g) {
-                write_cache(&path, &j);
+            // without the schema the hidden flags are guesses: show it now, read it again next time
+            if g.source == "public" || !meta.schema.is_empty() {
+                if let Ok(j) = serde_json::to_value(&g) {
+                    write_cache(&path, &j);
+                }
             }
             if let (Some(p), Ok(j)) = (mp, serde_json::to_value(&meta)) {
                 write_cache(&p, &j);
@@ -145,7 +175,12 @@ fn fetch_store(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Result<Optio
             }
             Ok(None)
         }
-        Err(_) => Err(()),
+        Err(AccError::NeedsSession) => {
+            mark_failed(REFUSED_KEY);
+            Err(Fail::Refused)
+        }
+        Err(_) if paced.hit.load(Ordering::SeqCst) => Err(Fail::Gate),
+        Err(_) => Err(Fail::Net),
     }
 }
 
@@ -160,8 +195,10 @@ fn load_game(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Option<GameTro
     }
     match fetch_store(app, w, appid, lang) {
         Ok(v) => v,
-        Err(()) => {
-            mark_failed(FAIL_KEY);
+        Err(f) => {
+            if f == Fail::Net {
+                mark_failed(FAIL_KEY);
+            }
             read_game(&path, 0, true).flatten()
         }
     }
@@ -303,14 +340,22 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
     SCAN_TOTAL.store(todo.len() as u32, Ordering::SeqCst);
     let app = app.clone();
     std::thread::spawn(move || {
-        for c in todo {
-            if recently_failed(FAIL_KEY) {
+        for (i, c) in todo.into_iter().enumerate() {
+            if i > 0 {
+                std::thread::sleep(SCAN_PACE);
+            }
+            if recently_failed(FAIL_KEY) || recently_failed(REFUSED_KEY) {
                 break;
             }
             let Some(w) = who(&app, false) else { break };
-            if fetch_store(&app, &w, c.appid, lang).is_err() {
-                mark_failed(FAIL_KEY);
-                break;
+            match fetch_store(&app, &w, c.appid, lang) {
+                Ok(_) => {}
+                // Steam is down: pause it. Our own cap or a refused token: just stop, the next visit goes on.
+                Err(Fail::Net) => {
+                    mark_failed(FAIL_KEY);
+                    break;
+                }
+                Err(Fail::Gate | Fail::Refused) => break,
             }
             SCAN_DONE.fetch_add(1, Ordering::SeqCst);
             emit(&app, serde_json::json!({ "scan": true }));
@@ -342,6 +387,7 @@ fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
     if mode != "view" {
         if mode == "rescan" {
             crate::extras::forget_failed(FAIL_KEY);
+            crate::extras::forget_failed(REFUSED_KEY);
         }
         start_scan(app, lang, todo);
     }
@@ -377,7 +423,8 @@ pub fn on_session_end(app: &AppHandle, game_id: &str) {
                 let title = app.state::<AppState>().store.lock().ok().and_then(|s| s.title_of(&game_id)).unwrap_or_default();
                 emit(&app, serde_json::json!({ "gameId": game_id, "title": title, "gained": names.iter().take(3).collect::<Vec<_>>(), "count": names.len() }));
             }
-            Err(()) => mark_failed(FAIL_KEY),
+            Err(Fail::Net) => mark_failed(FAIL_KEY),
+            Err(_) => {}
         }
     });
 }
