@@ -148,7 +148,9 @@ mod dpapi {
         let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
         // SAFETY: the pointers are valid for the call; the output is copied, then freed with LocalFree.
         unsafe {
-            if CryptProtectData(&input, std::ptr::null(), &entropy, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out) == 0 || out.pbData.is_null() {
+            if CryptProtectData(&input, std::ptr::null(), &entropy, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out) == 0
+                || out.pbData.is_null()
+            {
                 return None;
             }
             let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
@@ -161,7 +163,9 @@ mod dpapi {
         let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
         // SAFETY: as above.
         unsafe {
-            if CryptUnprotectData(&input, std::ptr::null_mut(), &entropy, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out) == 0 || out.pbData.is_null() {
+            if CryptUnprotectData(&input, std::ptr::null_mut(), &entropy, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out) == 0
+                || out.pbData.is_null()
+            {
                 return None;
             }
             let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
@@ -241,7 +245,9 @@ mod tests {
         let other = generate_token();
         assert!(check_client_line(&line, &other, &ns).is_err(), "wrong token");
         assert!(check_client_line(&line, &token, &random_hex(16)).is_err(), "proof is bound to the server nonce (no replay)");
-        for bad in ["", "x", "zz yy", &nc.to_string(), &format!("{nc} {} extra", client_proof(&token, &ns, &nc)), &format!("short {}", client_proof(&token, &ns, &nc))] {
+        for bad in
+            ["", "x", "zz yy", &nc.to_string(), &format!("{nc} {} extra", client_proof(&token, &ns, &nc)), &format!("short {}", client_proof(&token, &ns, &nc))]
+        {
             assert!(check_client_line(bad, &token, &ns).is_err(), "{bad:?}");
         }
     }

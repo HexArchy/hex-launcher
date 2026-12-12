@@ -50,7 +50,11 @@ impl Storage {
 
     /// Reads the file (a missing or damaged one is an empty store).
     pub fn open(path: &Path) -> Storage {
-        let map = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| if let Value::Object(m) = v { Some(m) } else { None }).unwrap_or_default();
+        let map = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None })
+            .unwrap_or_default();
         let map: Map<String, Value> = map.into_iter().filter(|(k, _)| valid_key(k)).take(MAX_KEYS).collect();
         let bytes = map.iter().map(|(k, v)| size_of(k, v)).sum();
         Storage { path: Some(path.to_path_buf()), map, bytes }

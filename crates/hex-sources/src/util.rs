@@ -22,9 +22,7 @@ pub fn normalize_title(title: &str) -> String {
     if words.len() > 1 && words[0] == "the" {
         words.remove(0);
     }
-    const EDITIONS: [&str; 9] = [
-        "edition", "standard", "deluxe", "definitive", "ultimate", "complete", "premium", "goty", "gold",
-    ];
+    const EDITIONS: [&str; 9] = ["edition", "standard", "deluxe", "definitive", "ultimate", "complete", "premium", "goty", "gold"];
     // Strip a trailing "<...> edition" group only when something meaningful remains.
     if words.len() > 2 && words.last() == Some(&"edition") {
         let mut cut = words.len() - 1;

@@ -78,10 +78,7 @@ pub fn read_json_lenient<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>,
     match read_json::<T>(path) {
         Ok(v) => Ok((v, None)),
         Err(StoreError::Json(e)) => {
-            let stamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
+            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             let mut name = path.file_name().unwrap_or_default().to_os_string();
             name.push(format!(".corrupt-{stamp}"));
             let aside = path.with_file_name(name);
@@ -94,7 +91,14 @@ pub fn read_json_lenient<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>,
             let bak = backup_path(path);
             if let Ok(Some(v)) = read_json::<T>(&bak) {
                 fs::copy(&bak, path)?;
-                return Ok((Some(v), Some(format!("restored-from-backup: {} was unreadable ({e}); the previous version was restored, the damaged file is kept as {}", path.display(), aside.display()))));
+                return Ok((
+                    Some(v),
+                    Some(format!(
+                        "restored-from-backup: {} was unreadable ({e}); the previous version was restored, the damaged file is kept as {}",
+                        path.display(),
+                        aside.display()
+                    )),
+                ));
             }
             Ok((None, Some(format!("reset: {} was unreadable ({e}); moved to {}", path.display(), aside.display()))))
         }

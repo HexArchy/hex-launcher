@@ -60,7 +60,15 @@ pub fn prepare(root: &Path, real: Option<&Path>, work: &Path, games: usize, tray
     // settings that keep the run deterministic: no rescan, no art download, nothing that talks to the network
     let p = work.join("settings.json");
     let mut s: Value = serde_json::from_str(&std::fs::read_to_string(&p)?)?;
-    for (k, v) in [("rescanOnStart", json!(false)), ("downloadArt", json!(false)), ("setupDone", json!(true)), ("view", json!("home")), ("reduceMotion", json!(false)), ("language", json!("en")), ("tray", json!(tray))] {
+    for (k, v) in [
+        ("rescanOnStart", json!(false)),
+        ("downloadArt", json!(false)),
+        ("setupDone", json!(true)),
+        ("view", json!("home")),
+        ("reduceMotion", json!(false)),
+        ("language", json!("en")),
+        ("tray", json!(tray)),
+    ] {
         s["settings"][k] = v;
     }
     std::fs::write(&p, serde_json::to_string_pretty(&s)?)?;

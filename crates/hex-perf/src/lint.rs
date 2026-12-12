@@ -4,7 +4,27 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 const OK: &[&str] = &["transform", "opacity", "translate", "scale", "rotate", "visibility"];
-const PAINT: &[&str] = &["background", "background-color", "color", "border-color", "box-shadow", "outline", "outline-color", "outline-offset", "fill", "stroke", "filter", "backdrop-filter", "text-shadow", "caret-color", "stroke-dashoffset", "stroke-dasharray", "background-position", "clip-path", "mask-position"];
+const PAINT: &[&str] = &[
+    "background",
+    "background-color",
+    "color",
+    "border-color",
+    "box-shadow",
+    "outline",
+    "outline-color",
+    "outline-offset",
+    "fill",
+    "stroke",
+    "filter",
+    "backdrop-filter",
+    "text-shadow",
+    "caret-color",
+    "stroke-dashoffset",
+    "stroke-dasharray",
+    "background-position",
+    "clip-path",
+    "mask-position",
+];
 const ALL: &str = "all";
 
 #[derive(Default)]

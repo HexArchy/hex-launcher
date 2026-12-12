@@ -82,7 +82,11 @@ fn err_code(json: &str) -> Option<String> {
 pub fn parse_ms_token(json: &str) -> Result<Credential> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("xbox token: not json".into()))?;
     if let Some(e) = v.get("error").and_then(|e| e.as_str()) {
-        return Err(if e.contains("invalid_grant") || e.contains("invalid_request") || e.contains("expired") { AccError::Auth(e.to_string()) } else { AccError::Parse(format!("xbox token error {e}")) });
+        return Err(if e.contains("invalid_grant") || e.contains("invalid_request") || e.contains("expired") {
+            AccError::Auth(e.to_string())
+        } else {
+            AccError::Parse(format!("xbox token error {e}"))
+        });
     }
     let access = v.get("access_token").and_then(|a| a.as_str()).ok_or_else(|| AccError::Parse("xbox token: no access_token".into()))?;
     Ok(Credential {
@@ -106,13 +110,21 @@ fn token_answer(status: u16, body: &str) -> Result<Credential> {
 }
 
 pub fn exchange_code(http: &dyn Http, code: &str) -> Result<Credential> {
-    let r = http.post_form(TOKEN_URL, &[], &[("client_id", CLIENT_ID), ("code", code), ("grant_type", "authorization_code"), ("redirect_uri", REDIRECT_URI), ("scope", SCOPE)])?;
+    let r = http.post_form(
+        TOKEN_URL,
+        &[],
+        &[("client_id", CLIENT_ID), ("code", code), ("grant_type", "authorization_code"), ("redirect_uri", REDIRECT_URI), ("scope", SCOPE)],
+    )?;
     token_answer(r.status, &r.body)
 }
 
 pub fn refresh(http: &dyn Http, cred: &Credential) -> Result<Credential> {
     let Some(rt) = cred.refresh_token.as_deref() else { return Err(AccError::Auth("no xbox refresh token".into())) };
-    let r = http.post_form(TOKEN_URL, &[], &[("client_id", CLIENT_ID), ("refresh_token", rt), ("grant_type", "refresh_token"), ("redirect_uri", REDIRECT_URI), ("scope", SCOPE)])?;
+    let r = http.post_form(
+        TOKEN_URL,
+        &[],
+        &[("client_id", CLIENT_ID), ("refresh_token", rt), ("grant_type", "refresh_token"), ("redirect_uri", REDIRECT_URI), ("scope", SCOPE)],
+    )?;
     let mut c = token_answer(r.status, &r.body)?;
     c.refresh_token = c.refresh_token.or_else(|| cred.refresh_token.clone());
     c.user_id = cred.user_id.clone();
@@ -172,7 +184,13 @@ pub fn parse_xsts(json: &str) -> Result<Xsts> {
     let x = xui(&v).ok_or_else(|| AccError::Parse("xbox xsts: no claims".into()))?;
     let s = |k: &str| x.get(k).and_then(|u| u.as_str()).map(str::to_string);
     let exp = v.get("NotAfter").and_then(|t| t.as_str()).and_then(crate::epic::parse_iso_z).unwrap_or_else(|| now_unix() + 3600 * 8);
-    Ok(Xsts { token: token.to_string(), uhs: s("uhs").ok_or_else(|| AccError::Parse("xbox xsts: no uhs".into()))?, xuid: s("xid"), gamertag: s("gtg"), expires_at: exp })
+    Ok(Xsts {
+        token: token.to_string(),
+        uhs: s("uhs").ok_or_else(|| AccError::Parse("xbox xsts: no uhs".into()))?,
+        xuid: s("xid"),
+        gamertag: s("gtg"),
+        expires_at: exp,
+    })
 }
 
 /// Microsoft access token -> Xbox Live user token -> XSTS token.
@@ -186,7 +204,8 @@ pub fn xsts_from_ms(http: &dyn Http, ms_access_token: &str) -> Result<Xsts> {
         s => return Err(AccError::Network(format!("xbox xbl http {s}"))),
     }
     let (xbl, _uhs) = parse_xbl(&r.body)?;
-    let body = serde_json::json!({"Properties": {"SandboxId": "RETAIL", "UserTokens": [xbl]}, "RelyingParty": "http://xboxlive.com", "TokenType": "JWT"}).to_string();
+    let body =
+        serde_json::json!({"Properties": {"SandboxId": "RETAIL", "UserTokens": [xbl]}, "RelyingParty": "http://xboxlive.com", "TokenType": "JWT"}).to_string();
     let r = http.post_json(XSTS_URL, &[("Accept", "application/json"), ("x-xbl-contract-version", "1")], &body)?;
     match r.status {
         200 => parse_xsts(&r.body),
@@ -220,7 +239,11 @@ pub fn parse_people(json: &str) -> Result<Vec<Friend>> {
         .iter()
         .filter_map(|p| {
             let id = ci(p, "xuid")?.as_str().filter(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()))?.to_string();
-            let name = ci(p, "gamertag").or_else(|| ci(p, "displayName")).and_then(|n| n.as_str()).map(|n| n.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()).filter(|n| !n.is_empty())?;
+            let name = ci(p, "gamertag")
+                .or_else(|| ci(p, "displayName"))
+                .and_then(|n| n.as_str())
+                .map(|n| n.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string())
+                .filter(|n| !n.is_empty())?;
             let presence = ci(p, "presenceState").and_then(|s| s.as_str()).unwrap_or("Offline").to_ascii_lowercase();
             let mut state = match presence.as_str() {
                 "online" => Presence::Online,
@@ -366,7 +389,11 @@ mod tests {
         let c = Credential { refresh_token: Some("r".into()), ..Default::default() };
         assert!(matches!(friends_with(&h, &c, None), Err(AccError::Auth(_))));
         let h2 = MockHttp::default();
-        h2.on(XBL_URL, 200, XBL).on(XSTS_URL, 401, r#"{"Identity":"0","XErr":2148916233,"Message":"","Redirect":"https://start.ui.xboxlive.com/CreateAccount"}"#);
+        h2.on(XBL_URL, 200, XBL).on(
+            XSTS_URL,
+            401,
+            r#"{"Identity":"0","XErr":2148916233,"Message":"","Redirect":"https://start.ui.xboxlive.com/CreateAccount"}"#,
+        );
         assert!(matches!(xsts_from_ms(&h2, "t"), Err(AccError::Parse(m)) if m == "xbox-no-account"));
         let h3 = MockHttp::default();
         h3.on("https://peoplehub.xboxlive.com/", 429, "");

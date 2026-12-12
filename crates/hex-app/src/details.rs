@@ -149,10 +149,7 @@ pub fn html_to_paragraphs(html: &str) -> Vec<String> {
         }
     }
     let text = decode_entities(&text);
-    text.lines()
-        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|l| !l.is_empty() && l != "\u{2022}")
-        .collect()
+    text.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| !l.is_empty() && l != "\u{2022}").collect()
 }
 
 /// Review text: collapse whitespace, drop BBCode-ish tags like `[h1]`, `[/b]`, `[url=...]`, clip to `max` characters.
@@ -228,8 +225,15 @@ pub(crate) fn number_with_unit(s: &str) -> Option<u64> {
 /// "Storage: 50 GB available space" and friends (English and Russian labels) -> bytes.
 pub fn storage_bytes(html: &str) -> Option<u64> {
     const LABELS: [&str; 12] = [
-        "storage", "hard drive", "hard disk space", "hard disk", "disk space", "hdd space", "hdd", "free space",
-        "\u{43c}\u{435}\u{441}\u{442}\u{43e} \u{43d}\u{430} \u{434}\u{438}\u{441}\u{43a}\u{435}",            // место на диске
+        "storage",
+        "hard drive",
+        "hard disk space",
+        "hard disk",
+        "disk space",
+        "hdd space",
+        "hdd",
+        "free space",
+        "\u{43c}\u{435}\u{441}\u{442}\u{43e} \u{43d}\u{430} \u{434}\u{438}\u{441}\u{43a}\u{435}", // место на диске
         "\u{43d}\u{430} \u{436}\u{435}\u{441}\u{442}\u{43a}\u{43e}\u{43c} \u{434}\u{438}\u{441}\u{43a}\u{435}", // на жестком диске
         "\u{434}\u{438}\u{441}\u{43a}\u{43e}\u{432}\u{43e}\u{435} \u{43f}\u{440}\u{43e}\u{441}\u{442}\u{440}\u{430}\u{43d}\u{441}\u{442}\u{432}\u{43e}", // дисковое пространство
         "\u{441}\u{432}\u{43e}\u{431}\u{43e}\u{434}\u{43d}\u{43e}\u{435} \u{43c}\u{435}\u{441}\u{442}\u{43e}", // свободное место
@@ -391,7 +395,11 @@ pub(crate) fn write_cache(path: &Path, body: &Value) {
 }
 
 pub(crate) fn safe_lang(l: &str) -> &'static str {
-    if l == "english" { "english" } else { "russian" }
+    if l == "english" {
+        "english"
+    } else {
+        "russian"
+    }
 }
 
 /// Fetches in flight, by cache file: a second caller for the same file waits for the first and then reads its result.
@@ -468,9 +476,7 @@ fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, St
     let Some(appid) = resolve_appid(app, id) else { return Ok(Reviews::default()) };
     let dir = cache_dir(app).ok_or("store unavailable")?;
     let lang = safe_lang(lang);
-    let url = format!(
-        "https://store.steampowered.com/appreviews/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary"
-    );
+    let url = format!("https://store.steampowered.com/appreviews/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary");
     let body = cached_json(dir.join(format!("{appid}-reviews-{lang}.json")), REVIEWS_TTL, &url)?;
     Ok(parse_reviews(&body))
 }

@@ -205,7 +205,32 @@ mod tests {
     #[test]
     fn wire_keys() {
         let v = serde_json::to_value(Settings::default()).unwrap();
-        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers", "uiScale", "tray", "startMinimized", "bigScreen", "bigScreenOnPad", "vibration", "lightBar", "theme", "accent"] {
+        for k in [
+            "view",
+            "segment",
+            "sort",
+            "launcher",
+            "coverSize",
+            "showHidden",
+            "startFullscreen",
+            "rescanOnStart",
+            "reduceMotion",
+            "aiUpscale",
+            "setupDone",
+            "language",
+            "downloadArt",
+            "autostart",
+            "disabledLaunchers",
+            "uiScale",
+            "tray",
+            "startMinimized",
+            "bigScreen",
+            "bigScreenOnPad",
+            "vibration",
+            "lightBar",
+            "theme",
+            "accent",
+        ] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }
@@ -267,7 +292,10 @@ mod home_rows_tests {
         assert!(Settings::default().home_rows.is_empty());
         let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
         assert!(old.home_rows.is_empty(), "settings files from before the Home rows still load");
-        let s: Settings = serde_json::from_str(r#"{"homeRows":[{"id":"favorites","on":false},{"id":"favorites","on":true},{"id":" ","on":true},{"id":"col:Coop","on":true}]}"#).unwrap();
+        let s: Settings = serde_json::from_str(
+            r#"{"homeRows":[{"id":"favorites","on":false},{"id":"favorites","on":true},{"id":" ","on":true},{"id":"col:Coop","on":true}]}"#,
+        )
+        .unwrap();
         let s = s.clamped();
         assert_eq!(s.home_rows, vec![HomeRowPref { id: "favorites".into(), on: false }, HomeRowPref { id: "col:Coop".into(), on: true }]);
         assert!(serde_json::to_value(&s).unwrap().get("homeRows").is_some());

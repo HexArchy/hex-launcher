@@ -235,7 +235,8 @@ fn is_ours(e: &Value) -> bool {
     if uuid.eq_ignore_ascii_case(APP_UUID) {
         return true;
     }
-    e.get("name").and_then(|v| v.as_str()) == Some(APP_NAME) && e.get("cmd").and_then(|v| v.as_str()).map(|c| c.contains(FLAG_BIG) && c.to_lowercase().contains("hex-launcher")).unwrap_or(false)
+    e.get("name").and_then(|v| v.as_str()) == Some(APP_NAME)
+        && e.get("cmd").and_then(|v| v.as_str()).map(|c| c.contains(FLAG_BIG) && c.to_lowercase().contains("hex-launcher")).unwrap_or(false)
 }
 
 fn read_apps(file: &Path) -> Result<Value, String> {
@@ -527,11 +528,17 @@ fn lock_dll_search() {}
 pub(crate) fn helper_location_ok(exe: &Path, env: &dyn Fn(&str) -> Option<String>) -> bool {
     let under = |root: Option<String>, sub: Option<&str>| -> bool {
         let Some(r) = root.filter(|r| !r.is_empty()) else { return false };
-        let base = match sub { Some(s) => Path::new(&r).join(s), None => PathBuf::from(r) };
+        let base = match sub {
+            Some(s) => Path::new(&r).join(s),
+            None => PathBuf::from(r),
+        };
         let (a, b) = (exe.to_string_lossy().to_ascii_lowercase().replace('/', "\\"), base.to_string_lossy().to_ascii_lowercase().replace('/', "\\"));
         a.starts_with(&format!("{}\\", b.trim_end_matches('\\')))
     };
-    under(env("ProgramFiles"), None) || under(env("ProgramW6432"), None) || under(env("ProgramFiles(x86)"), None) || under(env("LOCALAPPDATA"), Some("Hex Launcher"))
+    under(env("ProgramFiles"), None)
+        || under(env("ProgramW6432"), None)
+        || under(env("ProgramFiles(x86)"), None)
+        || under(env("LOCALAPPDATA"), Some("Hex Launcher"))
 }
 
 /// `hex-launcher.exe --vibepollo add|remove` (the elevated re-run). Works on the real host, no window.
@@ -1008,7 +1015,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&a);
         let _ = std::fs::remove_dir_all(&b);
     }
-
 
     #[test]
     fn host_guards() {

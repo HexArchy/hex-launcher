@@ -4,11 +4,11 @@
 //! On disk (the data root (`HEX_DATA`, else `<exe dir>\data`, else `%USERPROFILE%\.hex-launcher`)): `library.json`, `settings.json`, `covers/`. Every JSON file has
 //! `schemaVersion` and is written atomically (temp file + rename).
 
-mod error;
 pub mod artlink;
 pub mod components;
 pub mod custom;
 pub mod enhance;
+mod error;
 pub mod group;
 pub mod heroes;
 pub mod images;
@@ -19,9 +19,9 @@ pub mod playnite;
 pub mod procs;
 pub mod quit;
 pub mod squareart;
-pub mod sysdir;
 pub mod steamart;
 mod store;
+pub mod sysdir;
 
 pub use error::StoreError;
 pub use group::normalize_title;
@@ -33,7 +33,7 @@ pub use store::{now_unix, run_pending_cover_checks, ArtSet, ImageIndex, Paths, S
 pub fn is_unc(path: &std::path::Path) -> bool {
     let s = path.to_string_lossy();
     if let Some(rest) = s.strip_prefix("\\\\?\\") {
-        return rest.to_ascii_uppercase().starts_with("UNC\\");   // `\\?\C:\x` is a local path
+        return rest.to_ascii_uppercase().starts_with("UNC\\"); // `\\?\C:\x` is a local path
     }
     s.starts_with("\\\\") || s.starts_with("//")
 }

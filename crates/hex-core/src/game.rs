@@ -211,8 +211,7 @@ mod tests {
 
     #[test]
     fn scanned_minimal_json() {
-        let s: ScannedGame =
-            serde_json::from_str(r#"{"source":"gog","nativeId":"1","title":"T","installed":true}"#).unwrap();
+        let s: ScannedGame = serde_json::from_str(r#"{"source":"gog","nativeId":"1","title":"T","installed":true}"#).unwrap();
         assert_eq!(s.id(), "gog:1");
         assert_eq!(s.playtime_secs, 0);
     }

@@ -239,7 +239,11 @@ mod tests {
 
     #[test]
     fn new_games_ignores_first_scan_and_fresh_launchers() {
-        let after = vec![("steam:1".to_string(), "Old".to_string(), true), ("steam:2".to_string(), "New".to_string(), true), ("gog:3".to_string(), "From new launcher".to_string(), false)];
+        let after = vec![
+            ("steam:1".to_string(), "Old".to_string(), true),
+            ("steam:2".to_string(), "New".to_string(), true),
+            ("gog:3".to_string(), "From new launcher".to_string(), false),
+        ];
         assert!(new_games(&HashSet::new(), &after).is_empty());
         let before: HashSet<String> = ["steam:1".to_string()].into();
         assert_eq!(new_games(&before, &after), vec!["New".to_string()]);

@@ -14,9 +14,9 @@ pub fn valid_host_rule(rule: &str) -> bool {
     if name.len() > 120 || !name.contains('.') || name.starts_with('.') || name.ends_with('.') {
         return false;
     }
-    let labels_ok = name.split('.').all(|l| {
-        !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    });
+    let labels_ok = name
+        .split('.')
+        .all(|l| !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
     if !labels_ok {
         return false;
     }
@@ -47,7 +47,14 @@ pub fn is_private_ip(ip: &IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => {
             let o = v.octets();
-            v.is_loopback() || v.is_private() || v.is_link_local() || v.is_unspecified() || v.is_multicast() || v.is_broadcast() || (o[0] == 100 && (64..128).contains(&o[1])) || o[0] == 0
+            v.is_loopback()
+                || v.is_private()
+                || v.is_link_local()
+                || v.is_unspecified()
+                || v.is_multicast()
+                || v.is_broadcast()
+                || (o[0] == 100 && (64..128).contains(&o[1]))
+                || o[0] == 0
         }
         IpAddr::V6(v) => {
             if let Some(m) = v.to_ipv4_mapped() {
@@ -161,7 +168,13 @@ pub fn http_get(url: &str, max: u64) -> Result<Vec<u8>, String> {
         return Err("only https".into());
     }
     let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
-    let agent = ureq::AgentBuilder::new().resolver(PublicOnly).tls_connector(std::sync::Arc::new(tls)).redirects(0).timeout(std::time::Duration::from_secs(20)).user_agent("HexLauncher-Registry/1").build();
+    let agent = ureq::AgentBuilder::new()
+        .resolver(PublicOnly)
+        .tls_connector(std::sync::Arc::new(tls))
+        .redirects(0)
+        .timeout(std::time::Duration::from_secs(20))
+        .user_agent("HexLauncher-Registry/1")
+        .build();
     let resp = agent.get(url).call().map_err(|e| e.to_string())?;
     let mut buf = Vec::new();
     resp.into_reader().take(max + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
@@ -187,7 +200,7 @@ mod tests {
         assert!(!valid_host_rule("a.localhost"));
         assert!(!valid_host_rule("printer.local"));
         assert!(!valid_host_rule("10.0.0.1"));
-        assert!(!valid_host_rule("*.com.")); 
+        assert!(!valid_host_rule("*.com."));
         assert!(!valid_host_rule("exa_mple.com"));
         assert!(!valid_host_rule("-a.example.com"));
         assert!(!valid_host_rule("*"));
@@ -223,7 +236,8 @@ mod tests {
 
     #[test]
     fn private_addresses() {
-        for ip in ["127.0.0.1", "10.1.2.3", "192.168.0.9", "172.16.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fc00::1", "fe80::1", "::ffff:10.0.0.1"] {
+        for ip in ["127.0.0.1", "10.1.2.3", "192.168.0.9", "172.16.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fc00::1", "fe80::1", "::ffff:10.0.0.1"]
+        {
             assert!(is_private_ip(&ip.parse().unwrap()), "{ip}");
         }
         for ip in ["8.8.8.8", "1.1.1.1", "2606:4700::1111"] {

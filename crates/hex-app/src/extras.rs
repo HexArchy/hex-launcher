@@ -174,7 +174,12 @@ pub(crate) fn forget_failed(key: &str) {
 }
 
 /// Cache-first fetch shared by all blocks: fresh cache, else the network (when allowed), else a stale copy, else nothing.
-pub(crate) fn cached<T: Serialize + for<'d> Deserialize<'d>>(path: &Path, ttl: i64, fail_key: &str, fetch: impl FnOnce() -> Result<Option<T>, ()>) -> Option<T> {
+pub(crate) fn cached<T: Serialize + for<'d> Deserialize<'d>>(
+    path: &Path,
+    ttl: i64,
+    fail_key: &str,
+    fetch: impl FnOnce() -> Result<Option<T>, ()>,
+) -> Option<T> {
     let from = |v: Value| serde_json::from_value::<Option<T>>(v).ok().flatten();
     if let Some(v) = read_cache(path, ttl, false) {
         return from(v);
@@ -327,7 +332,12 @@ fn readable_path(raw: &str) -> String {
                 "username" => "<user name>",
                 "hkcu" => "HKEY_CURRENT_USER",
                 "hklm" => "HKEY_LOCAL_MACHINE",
-                other => { out.push('<'); out.push_str(other); out.push('>'); "" }
+                other => {
+                    out.push('<');
+                    out.push_str(other);
+                    out.push('>');
+                    ""
+                }
             };
             out.push_str(known);
         }
@@ -354,9 +364,17 @@ pub fn parse_pcgw(title: &str, wt: &str) -> Pcgw {
             break;
         }
     }
-    const CLOUDS: [(&str, &str); 6] = [("steam cloud", "Steam"), ("epic games launcher", "Epic"), ("gog galaxy", "GOG Galaxy"), ("ubisoft connect", "Ubisoft Connect"), ("origin", "EA app"), ("xbox cloud", "Xbox")];
+    const CLOUDS: [(&str, &str); 6] = [
+        ("steam cloud", "Steam"),
+        ("epic games launcher", "Epic"),
+        ("gog galaxy", "GOG Galaxy"),
+        ("ubisoft connect", "Ubisoft Connect"),
+        ("origin", "EA app"),
+        ("xbox cloud", "Xbox"),
+    ];
     let known: Vec<(&str, Option<String>)> = CLOUDS.iter().map(|(k, n)| (*n, state_of(f.get(*k)))).collect();
-    let cloud = known.iter().any(|(_, s)| s.is_some()).then(|| known.iter().filter(|(_, s)| s.as_deref() == Some("true")).map(|(n, _)| n.to_string()).collect());
+    let cloud =
+        known.iter().any(|(_, s)| s.is_some()).then(|| known.iter().filter(|(_, s)| s.as_deref() == Some("true")).map(|(n, _)| n.to_string()).collect());
     let (cs, full) = (state_of(f.get("controller support")), state_of(f.get("full controller support")));
     let controller = if full.as_deref() == Some("true") {
         Some("full".to_string())
@@ -457,7 +475,13 @@ pub fn local_screenshots(steam_root: &Path, appid: u32, limit: usize) -> Vec<Sho
             if !p.is_file() || !is_image(&p) {
                 continue;
             }
-            let at = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0);
+            let at = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
             out.push(Shot { path: p.to_string_lossy().into_owned(), taken_at: at });
         }
     }
@@ -514,13 +538,20 @@ fn hours(v: Option<&Value>) -> Option<f32> {
 pub fn parse_hltb(body: &Value, title: &str) -> Option<Hltb> {
     let list = body.get("data")?.as_array()?;
     let want = fold(title);
-    let hit = list.iter().find(|g| g.get("game_name").and_then(Value::as_str).is_some_and(|n| fold(n) == want)).or_else(|| list.first().filter(|g| {
-        g.get("game_name").and_then(Value::as_str).is_some_and(|n| {
-            let n = fold(n);
-            !want.is_empty() && (n.starts_with(&want) || want.starts_with(&n)) && n.len().min(want.len()) * 10 >= n.len().max(want.len()) * 7
+    let hit = list.iter().find(|g| g.get("game_name").and_then(Value::as_str).is_some_and(|n| fold(n) == want)).or_else(|| {
+        list.first().filter(|g| {
+            g.get("game_name").and_then(Value::as_str).is_some_and(|n| {
+                let n = fold(n);
+                !want.is_empty() && (n.starts_with(&want) || want.starts_with(&n)) && n.len().min(want.len()) * 10 >= n.len().max(want.len()) * 7
+            })
         })
-    }))?;
-    let r = Hltb { name: hit.get("game_name")?.as_str()?.to_string(), main: hours(hit.get("comp_main")), plus: hours(hit.get("comp_plus")), full: hours(hit.get("comp_100")) };
+    })?;
+    let r = Hltb {
+        name: hit.get("game_name")?.as_str()?.to_string(),
+        main: hours(hit.get("comp_main")),
+        plus: hours(hit.get("comp_plus")),
+        full: hours(hit.get("comp_100")),
+    };
     (r.main.is_some() || r.plus.is_some() || r.full.is_some()).then_some(r)
 }
 
@@ -542,7 +573,11 @@ fn fetch_hltb(http: &dyn Http, title: &str) -> Result<Option<Hltb>, ()> {
         "useCache": true,
     });
     body[hp_key.as_str()] = Value::String(hp_val.clone());
-    let out = match http.post_json("https://howlongtobeat.com/api/search", &[("x-auth-token", &token), ("x-hp-key", &hp_key), ("x-hp-val", &hp_val)], &body.to_string()) {
+    let out = match http.post_json(
+        "https://howlongtobeat.com/api/search",
+        &[("x-auth-token", &token), ("x-hp-key", &hp_key), ("x-hp-val", &hp_val)],
+        &body.to_string(),
+    ) {
         Ok(b) => b,
         Err(NetError::NotFound) => return Ok(None),
         Err(_) => return Err(()),
@@ -731,7 +766,7 @@ fn fetch_ach(http: &dyn Http, key: &str, steamid: &str, appid: u32, lang: &str) 
     };
     match res {
         Ok(v) => Ok(v),
-        Err(NetError::NotFound | NetError::Forbidden) => Ok(None),   // private profile / game without achievements
+        Err(NetError::NotFound | NetError::Forbidden) => Ok(None), // private profile / game without achievements
         Err(_) => Err(()),
     }
 }
@@ -789,7 +824,12 @@ pub fn parse_friends(players: &Value, total: u32, appid: u32) -> Friends {
             continue;
         }
         let avatar = p.get("avatarmedium").and_then(Value::as_str).filter(|u| u.starts_with("https://") && u.contains(".steamstatic.com/")).map(str::to_string);
-        playing.push(Friend { name, game: p.get("gameextrainfo").and_then(Value::as_str).unwrap_or("").to_string(), same_game: gid == appid.to_string(), avatar });
+        playing.push(Friend {
+            name,
+            game: p.get("gameextrainfo").and_then(Value::as_str).unwrap_or("").to_string(),
+            same_game: gid == appid.to_string(),
+            avatar,
+        });
     }
     playing.sort_by(|a, b| b.same_game.cmp(&a.same_game).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     playing.truncate(8);
@@ -799,11 +839,15 @@ pub fn parse_friends(players: &Value, total: u32, appid: u32) -> Friends {
 fn fetch_friends(http: &dyn Http, key: &str, steamid: &str, appid: u32) -> Result<Option<Friends>, ()> {
     let list = match http.get(&format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key={key}&steamid={steamid}&relationship=friend")) {
         Ok(b) => b,
-        Err(NetError::NotFound | NetError::Forbidden) => return Ok(None),   // private friend list
+        Err(NetError::NotFound | NetError::Forbidden) => return Ok(None), // private friend list
         Err(_) => return Err(()),
     };
     let v: Value = serde_json::from_slice(&list).map_err(|_| ())?;
-    let ids: Vec<String> = v.pointer("/friendslist/friends").and_then(Value::as_array).map(|a| a.iter().filter_map(|f| f.get("steamid").and_then(Value::as_str)).filter(|i| steam_id64(i)).take(300).map(str::to_string).collect()).unwrap_or_default();
+    let ids: Vec<String> = v
+        .pointer("/friendslist/friends")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|f| f.get("steamid").and_then(Value::as_str)).filter(|i| steam_id64(i)).take(300).map(str::to_string).collect())
+        .unwrap_or_default();
     if ids.is_empty() {
         return Ok(None);
     }
@@ -814,7 +858,9 @@ fn fetch_friends(http: &dyn Http, key: &str, steamid: &str, appid: u32) -> Resul
             Err(_) => return Err(()),
         };
         let part: Value = serde_json::from_slice(&b).map_err(|_| ())?;
-        if let (Some(dst), Some(src)) = (players.pointer_mut("/response/players").and_then(Value::as_array_mut), part.pointer("/response/players").and_then(Value::as_array)) {
+        if let (Some(dst), Some(src)) =
+            (players.pointer_mut("/response/players").and_then(Value::as_array_mut), part.pointer("/response/players").and_then(Value::as_array))
+        {
             dst.extend(src.iter().cloned());
         }
     }
@@ -827,7 +873,7 @@ pub async fn get_friends(app: AppHandle, id: String) -> CmdResult<Option<Friends
         let state = app.state::<AppState>();
         let cfg = state.extras.data();
         if !cfg.enabled || cfg.key.is_empty() {
-            return None;   // friends need the key; without one the block stays hidden
+            return None; // friends need the key; without one the block stays hidden
         }
         let appid = resolve_appid(&app, &id)?;
         let h = http()?;
@@ -848,7 +894,13 @@ pub fn get_extras_settings(state: State<'_, AppState>) -> CfgView {
 }
 
 #[tauri::command(async)]
-pub fn set_extras_settings(state: State<'_, AppState>, enabled: Option<bool>, key: Option<String>, profile: Option<String>, hltb: Option<bool>) -> CmdResult<CfgView> {
+pub fn set_extras_settings(
+    state: State<'_, AppState>,
+    enabled: Option<bool>,
+    key: Option<String>,
+    profile: Option<String>,
+    hltb: Option<bool>,
+) -> CmdResult<CfgView> {
     state.extras.patch(enabled, key, profile, hltb)?;
     Ok(state.extras.view())
 }
@@ -885,7 +937,10 @@ mod tests {
         let p = fetch_pcgw(&http, 1245620).unwrap().unwrap();
         assert_eq!(p.title, "Elden Ring");
         assert_eq!(fetch_pcgw(&http, 999).unwrap(), None, "unknown id: no page");
-        let other = FakeHttp::new().with_contains("appid.php", page).with_contains("action=parse", serde_json::to_string(&json!({ "parse": { "wikitext": { "*": "{{Infobox game\n|steam appid = 5\n}}\n|hdr = true" } } })).unwrap());
+        let other = FakeHttp::new().with_contains("appid.php", page).with_contains(
+            "action=parse",
+            serde_json::to_string(&json!({ "parse": { "wikitext": { "*": "{{Infobox game\n|steam appid = 5\n}}\n|hdr = true" } } })).unwrap(),
+        );
         assert_eq!(fetch_pcgw(&other, 1245620).unwrap(), None, "a page that lists another appid is not used");
         let down = FakeHttp::new();
         assert_eq!(fetch_pcgw(&down, 1), Ok(None), "NotFound is no page, not an outage");
@@ -978,7 +1033,8 @@ mod tests {
         let http = FakeHttp::new().with_contains("steamcommunity.com/profiles/76561198000000000/stats/7?xml=1", xml);
         assert_eq!(fetch_ach(&http, "", "76561198000000000", 7, "english").unwrap().unwrap().total, 1);
         assert!(http.calls.lock().unwrap().iter().all(|u| !u.contains("key=")));
-        let api = FakeHttp::new().with_contains("GetPlayerAchievements", r#"{"playerstats":{"success":true,"achievements":[{"apiname":"A","achieved":1,"name":"A"}]}}"#);
+        let api = FakeHttp::new()
+            .with_contains("GetPlayerAchievements", r#"{"playerstats":{"success":true,"achievements":[{"apiname":"A","achieved":1,"name":"A"}]}}"#);
         assert_eq!(fetch_ach(&api, "00000000000000000000000000000000", "76561198000000000", 7, "english").unwrap().unwrap().unlocked, 1);
         assert_eq!(fetch_ach(&FakeHttp::new(), "", "76561198000000000", 7, "english"), Ok(None), "private profile: nothing, not an error");
     }

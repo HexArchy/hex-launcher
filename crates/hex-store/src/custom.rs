@@ -53,7 +53,32 @@ fn stem(p: &Path) -> String {
 pub fn is_interpreter(path: &Path) -> bool {
     // by string, so a Windows path read on another OS (a shortcut target) still gives its file name
     let name = path.to_string_lossy().rsplit(['/', '\\']).next().unwrap_or("").to_ascii_lowercase();
-    const BAD: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe", "bash.exe", "wsl.exe", "conhost.exe", "forfiles.exe", "certutil.exe", "bitsadmin.exe", "schtasks.exe", "reg.exe", "sc.exe", "net.exe", "curl.exe", "python.exe", "pythonw.exe", "node.exe", "java.exe"];
+    const BAD: &[&str] = &[
+        "cmd.exe",
+        "powershell.exe",
+        "pwsh.exe",
+        "wscript.exe",
+        "cscript.exe",
+        "mshta.exe",
+        "rundll32.exe",
+        "regsvr32.exe",
+        "msiexec.exe",
+        "bash.exe",
+        "wsl.exe",
+        "conhost.exe",
+        "forfiles.exe",
+        "certutil.exe",
+        "bitsadmin.exe",
+        "schtasks.exe",
+        "reg.exe",
+        "sc.exe",
+        "net.exe",
+        "curl.exe",
+        "python.exe",
+        "pythonw.exe",
+        "node.exe",
+        "java.exe",
+    ];
     BAD.contains(&name.as_str())
 }
 
@@ -101,7 +126,8 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
             Ok(Resolved { def: CustomDef { kind: "exe".into(), target: target.to_string_lossy().into_owned(), cwd, args, source_file }, name_hint: stem(path) })
         }
         "url" => {
-            let text = std::fs::read_to_string(path).or_else(|_| std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned())).map_err(|e| e.to_string())?;
+            let text =
+                std::fs::read_to_string(path).or_else(|_| std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned())).map_err(|e| e.to_string())?;
             let uri = parse_url_file(&text).ok_or("the link is not a game link")?;
             Ok(Resolved { def: CustomDef { kind: "uri".into(), target: uri, cwd: None, args: vec![], source_file }, name_hint: stem(path) })
         }
@@ -165,7 +191,29 @@ fn expand_env(s: &str) -> String {
 
 /// `URL=` of an Internet shortcut when it is a protocol link the launch service would accept (not `http(s)`, not `file`).
 /// Game-launcher protocols a `.url` may open (anything else, e.g. `search-ms://`, is refused).
-pub(crate) const GAME_SCHEMES: &[&str] = &["steam", "com.epicgames.launcher", "uplay", "ubisoft", "goggalaxy", "origin", "origin2", "battlenet", "ea", "eadesktop", "xbox", "msxbox", "ms-xbl", "minecraft", "rockstar", "amazon-games", "itch", "heroic", "playnite", "hydralauncher", "hydra"];
+pub(crate) const GAME_SCHEMES: &[&str] = &[
+    "steam",
+    "com.epicgames.launcher",
+    "uplay",
+    "ubisoft",
+    "goggalaxy",
+    "origin",
+    "origin2",
+    "battlenet",
+    "ea",
+    "eadesktop",
+    "xbox",
+    "msxbox",
+    "ms-xbl",
+    "minecraft",
+    "rockstar",
+    "amazon-games",
+    "itch",
+    "heroic",
+    "playnite",
+    "hydralauncher",
+    "hydra",
+];
 
 pub fn parse_url_file(text: &str) -> Option<String> {
     let uri = text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case("url")).map(|(_, v)| v.trim())?;
@@ -227,7 +275,8 @@ pub fn parse_lnk(b: &[u8]) -> Option<Lnk> {
             };
             let base = base?;
             let suffix = suffix.unwrap_or_default();
-            out.target = Some(if suffix.is_empty() { base } else { format!("{}{}", base.trim_end_matches('\\').to_string() + "\\", suffix.trim_start_matches('\\')) });
+            out.target =
+                Some(if suffix.is_empty() { base } else { format!("{}{}", base.trim_end_matches('\\').to_string() + "\\", suffix.trim_start_matches('\\')) });
         }
         pos = info + size;
     }
@@ -254,17 +303,54 @@ pub fn parse_lnk(b: &[u8]) -> Option<Lnk> {
 }
 
 const GENERIC_PRODUCTS: [&str; 14] = [
-    "unity", "unreal", "unreal engine", "microsoft windows", "windows", "microsoft", "electron", "godot engine", "game", "application", "setup", "launcher", "nwjs", "chromium",
+    "unity",
+    "unreal",
+    "unreal engine",
+    "microsoft windows",
+    "windows",
+    "microsoft",
+    "electron",
+    "godot engine",
+    "game",
+    "application",
+    "setup",
+    "launcher",
+    "nwjs",
+    "chromium",
 ];
 const GENERIC_DIRS: [&str; 22] = [
-    "bin", "bin32", "bin64", "binaries", "win64", "win32", "x64", "x86", "game", "games", "release", "debug", "app", "build", "client", "program files", "program files (x86)", "downloads", "desktop",
-    "common", "steamapps", "windowsnoeditor",
+    "bin",
+    "bin32",
+    "bin64",
+    "binaries",
+    "win64",
+    "win32",
+    "x64",
+    "x86",
+    "game",
+    "games",
+    "release",
+    "debug",
+    "app",
+    "build",
+    "client",
+    "program files",
+    "program files (x86)",
+    "downloads",
+    "desktop",
+    "common",
+    "steamapps",
+    "windowsnoeditor",
 ];
 
 fn usable(s: &str) -> bool {
     let t = s.trim();
     let l = t.to_lowercase();
-    t.chars().count() >= 2 && !GENERIC_PRODUCTS.contains(&l.as_str()) && !l.starts_with("unity ") && !l.starts_with("unreal ") && t.chars().any(|c| c.is_alphabetic())
+    t.chars().count() >= 2
+        && !GENERIC_PRODUCTS.contains(&l.as_str())
+        && !l.starts_with("unity ")
+        && !l.starts_with("unreal ")
+        && t.chars().any(|c| c.is_alphabetic())
 }
 
 /// "ShooterGame-Win64-Shipping" / "my_game" -> "Shooter Game Win64 Shipping" / "my game".
@@ -397,7 +483,10 @@ mod tests {
     #[test]
     fn internet_shortcut_only_gives_protocol_links() {
         assert_eq!(parse_url_file("[InternetShortcut]\r\nURL=steam://rungameid/1145360\r\nIconFile=x.ico\r\n").as_deref(), Some("steam://rungameid/1145360"));
-        assert_eq!(parse_url_file("[InternetShortcut]\nurl = com.epicgames.launcher://apps/x?action=launch").as_deref(), Some("com.epicgames.launcher://apps/x?action=launch"));
+        assert_eq!(
+            parse_url_file("[InternetShortcut]\nurl = com.epicgames.launcher://apps/x?action=launch").as_deref(),
+            Some("com.epicgames.launcher://apps/x?action=launch")
+        );
         assert_eq!(parse_url_file("[InternetShortcut]\nURL=https://example.com/game"), None);
         assert_eq!(parse_url_file("[InternetShortcut]\nURL=file:///C:/Windows/notepad.exe"), None);
         assert_eq!(parse_url_file("[InternetShortcut]\nURL=C:\\Windows\\notepad.exe"), None);

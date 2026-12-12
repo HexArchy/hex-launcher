@@ -200,20 +200,30 @@ impl ShopService {
                 let points = w.points(&e.key, &region);
                 let same_currency = raw.is_some_and(|r| w.currency(&e.key, &region) == Some(r.currency.as_str()));
                 let (low, verdict) = match raw {
-                    Some(r) if same_currency => {
-                        (low_of(points, ctx.now).map(|m| Money::new(m, &r.currency)), price_verdict(r.fin, points, ctx.now))
-                    }
+                    Some(r) if same_currency => (low_of(points, ctx.now).map(|m| Money::new(m, &r.currency)), price_verdict(r.fin, points, ctx.now)),
                     _ => (None, Verdict::Unknown),
                 };
                 let drop = last_drop(e, &region, ctx.now);
                 let mut item = match appid {
                     Some(id) => self.steam_item_nolock(ctx, id, &e.title, price.clone(), owned, true),
-                    None => StoreItem { key: e.key.clone(), title: e.title.clone(), ownership: owned.check(&e.key, &e.title), in_wishlist: true, ..empty_item(ctx) },
+                    None => {
+                        StoreItem { key: e.key.clone(), title: e.title.clone(), ownership: owned.check(&e.key, &e.title), in_wishlist: true, ..empty_item(ctx) }
+                    }
                 };
                 item.in_wishlist = true;
                 let target = e.target.clone();
                 let target_hit = target.as_ref().zip(price.as_ref()).is_some_and(|(t, p)| p.money.currency == t.currency && p.money.minor <= t.minor);
-                WishItem { item, added_at: e.added_at, price_now: price, low, verdict, dropped: drop.is_some(), dropped_from: drop.map(|d| d.0), target, target_hit }
+                WishItem {
+                    item,
+                    added_at: e.added_at,
+                    price_now: price,
+                    low,
+                    verdict,
+                    dropped: drop.is_some(),
+                    dropped_from: drop.map(|d| d.0),
+                    target,
+                    target_hit,
+                }
             })
             .collect();
         out.sort_by(|a, b| {
@@ -388,7 +398,8 @@ impl ShopService {
         let appid = steam_app_id(key).filter(|_| valid_key(key)).ok_or("only steam:<appid> can be added to the wishlist")?;
         let title = title.trim();
         let name = if title.is_empty() {
-            self.with_ctx(true, |ctx| steam::meta(ctx, &[appid], &ctx.settings.region, "ru", true).remove(&appid).map(|m| m.name)).unwrap_or_else(|| key.to_string())
+            self.with_ctx(true, |ctx| steam::meta(ctx, &[appid], &ctx.settings.region, "ru", true).remove(&appid).map(|m| m.name))
+                .unwrap_or_else(|| key.to_string())
         } else {
             title.to_string()
         };
@@ -601,7 +612,8 @@ impl ShopService {
             let specials = steam::specials(ctx, &region, true);
             self.prefetch_catalog(ctx);
             let _ = self.wish_items(ctx, owned, true);
-            let ok = ctx.rates.is_some_and(|r| hex_core::age_secs(ctx.now, r.fetched_at) < crate::cache::TTL_RATES) || specials.value.is_some() && !specials.stale;
+            let ok =
+                ctx.rates.is_some_and(|r| hex_core::age_secs(ctx.now, r.fetched_at) < crate::cache::TTL_RATES) || specials.value.is_some() && !specials.stale;
             self.offline.store(!ok && free.is_empty(), Ordering::SeqCst);
             let free_now: Vec<String> = free.iter().filter(|g| g.state == FreeState::Now && !g.ownership.owned).map(|g| g.key.clone()).collect();
             let mut w = self.lock();
@@ -648,7 +660,10 @@ pub fn pick_hero(wish: &[WishItem], free: &[FreeGame]) -> Option<Hero> {
     if let Some(w) = wish.iter().filter(open).find(|w| w.verdict == Verdict::AtLow) {
         return Some(Hero { kind: HeroKind::YearLow, item: Some(w.item.clone()), free: None, text: "store.heroLow".into() });
     }
-    free.iter()
-        .find(|g| g.state == FreeState::Now && !g.ownership.owned)
-        .map(|g| Hero { kind: HeroKind::FreeGame, item: None, free: Some(g.clone()), text: "store.heroFree".into() })
+    free.iter().find(|g| g.state == FreeState::Now && !g.ownership.owned).map(|g| Hero {
+        kind: HeroKind::FreeGame,
+        item: None,
+        free: Some(g.clone()),
+        text: "store.heroFree".into(),
+    })
 }

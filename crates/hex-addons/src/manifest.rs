@@ -201,7 +201,11 @@ pub fn valid_id(id: &str) -> bool {
     let labels: Vec<&str> = id.split('.').collect();
     labels.len() >= 2
         && labels.iter().all(|l| {
-            !l.is_empty() && l.len() <= 32 && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            !l.is_empty()
+                && l.len() <= 32
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         })
 }
 
@@ -234,7 +238,8 @@ impl Manifest {
         if json.len() > MAX_MANIFEST {
             return bad("manifest", "too large");
         }
-        let m: Manifest = serde_json::from_str(json.trim_start_matches('\u{feff}')).map_err(|e| ManifestError { field: "manifest".into(), message: e.to_string() })?;
+        let m: Manifest =
+            serde_json::from_str(json.trim_start_matches('\u{feff}')).map_err(|e| ManifestError { field: "manifest".into(), message: e.to_string() })?;
         m.validate()?;
         Ok(m)
     }
@@ -294,7 +299,10 @@ impl Manifest {
             || !c.commands.is_empty()
             || !c.tasks.is_empty();
         if needs_code && self.entry.is_none() {
-            return bad("entry", "required when the addon contributes anything that runs code (sections, actions, sources, a provider, panels, hooks, commands, tasks)");
+            return bad(
+                "entry",
+                "required when the addon contributes anything that runs code (sections, actions, sources, a provider, panels, hooks, commands, tasks)",
+            );
         }
         let need = |cond: bool, field: &str, p: Permission| -> Result<(), ManifestError> {
             if cond && !perms.contains(&p) {
@@ -522,7 +530,10 @@ mod tests {
 
     #[test]
     fn code_contributions_need_an_entry() {
-        assert!(with(|v| { v.as_object_mut().unwrap().remove("entry"); }).is_err());
+        assert!(with(|v| {
+            v.as_object_mut().unwrap().remove("entry");
+        })
+        .is_err());
     }
 
     #[test]
@@ -547,14 +558,30 @@ mod tests {
     fn overrides_need_the_permission_and_a_provider_declaration() {
         assert!(with_ea(|_| {}).is_ok());
         assert!(with_ea(|v| v["permissions"] = serde_json::json!([])).is_err(), "no override:ea permission");
-        assert!(with_ea(|v| { v["contributes"].as_object_mut().unwrap().remove("provider"); }).is_err());
+        assert!(with_ea(|v| {
+            v["contributes"].as_object_mut().unwrap().remove("provider");
+        })
+        .is_err());
         assert!(with_ea(|v| v["overrides"] = serde_json::json!(["nope"])).is_err());
         assert!(with_ea(|v| v["overrides"] = serde_json::json!(["ea", "ea"])).is_err());
         assert!(with_ea(|v| v["overrides"] = serde_json::json!([])).is_err(), "permission and provider without overrides");
-        assert!(with_ea(|v| { v["overrides"] = serde_json::json!([]); v["permissions"] = serde_json::json!([]); }).is_err(), "provider without overrides");
+        assert!(
+            with_ea(|v| {
+                v["overrides"] = serde_json::json!([]);
+                v["permissions"] = serde_json::json!([]);
+            })
+            .is_err(),
+            "provider without overrides"
+        );
         assert!(with_ea(|v| v["contributes"]["provider"]["capabilities"] = serde_json::json!(["signIn"])).is_err());
         assert!(with_ea(|v| v["contributes"]["provider"]["capabilities"] = serde_json::json!(["storeData"])).is_err());
-        assert!(with_ea(|v| { v["permissions"] = serde_json::json!(["override:ea", "override:gog"]); }).is_err(), "permission for something it does not override");
+        assert!(
+            with_ea(|v| {
+                v["permissions"] = serde_json::json!(["override:ea", "override:gog"]);
+            })
+            .is_err(),
+            "permission for something it does not override"
+        );
         assert!(Permission::parse("override:custom").is_none());
         assert_eq!(Permission::parse("override:ea").unwrap().risk(), crate::perms::Risk::High);
     }

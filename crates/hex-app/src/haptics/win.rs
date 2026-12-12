@@ -3,15 +3,16 @@
 use super::report::{self, Conn, Lights};
 use super::{Bus, Pad, PadKind};
 use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
 use std::ffi::c_void;
+use std::time::{Duration, Instant};
 use windows_sys::core::GUID;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT,
     SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
 };
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{
-    HidD_FreePreparsedData, HidD_GetAttributes, HidD_GetFeature, HidD_GetHidGuid, HidD_GetPreparsedData, HidD_SetOutputReport, HidP_GetCaps, HIDD_ATTRIBUTES, HIDP_CAPS,
+    HidD_FreePreparsedData, HidD_GetAttributes, HidD_GetFeature, HidD_GetHidGuid, HidD_GetPreparsedData, HidD_SetOutputReport, HidP_GetCaps, HIDD_ATTRIBUTES,
+    HIDP_CAPS,
 };
 use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{CreateFileW, WriteFile, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
@@ -74,7 +75,11 @@ impl Pad for SonyPad {
         self.kind
     }
     fn conn(&self) -> &'static str {
-        if self.conn == Conn::Usb { "usb" } else { "bluetooth" }
+        if self.conn == Conn::Usb {
+            "usb"
+        } else {
+            "bluetooth"
+        }
     }
     fn alive(&self) -> bool {
         self.alive
@@ -148,7 +153,8 @@ enum Opened {
 fn open_sony(path: &str) -> Opened {
     unsafe {
         let w = wide(path);
-        let h = CreateFileW(w.as_ptr(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut());
+        let h =
+            CreateFileW(w.as_ptr(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut());
         if h == INVALID_HANDLE_VALUE || h.is_null() {
             return Opened::Busy; // locked (Steam Input, DS4Windows) or still connecting: tried again later
         }

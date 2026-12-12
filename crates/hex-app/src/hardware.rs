@@ -29,7 +29,17 @@ pub fn parse_requirements(html: &str) -> Requirements {
         let low = line.to_lowercase().replace('\u{451}', "\u{435}");
         // "Memory: 8 GB RAM", "Оперативная память: 8 ГБ"
         if r.ram_gb.is_none() {
-            if let Some(rest) = labelled(&low, &low, &["memory", "ram", "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430}\u{44f} \u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}", "\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}", "\u{43e}\u{437}\u{443}"]) {
+            if let Some(rest) = labelled(
+                &low,
+                &low,
+                &[
+                    "memory",
+                    "ram",
+                    "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430}\u{44f} \u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
+                    "\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
+                    "\u{43e}\u{437}\u{443}",
+                ],
+            ) {
                 r.ram_gb = number_with_unit(rest).map(gb_ceil).filter(|g| (1..=256).contains(g));
             }
         }
@@ -37,7 +47,18 @@ pub fn parse_requirements(html: &str) -> Requirements {
             r.cpu = labelled(&line, &low, &["processor", "cpu", "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{441}\u{43e}\u{440}"]).map(|s| clip(s));
         }
         if r.gpu.is_none() {
-            r.gpu = labelled(&line, &low, &["graphics", "video card", "gpu", "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43a}\u{430}\u{440}\u{442}\u{430}", "\u{433}\u{440}\u{430}\u{444}\u{438}\u{43a}\u{430}"]).map(|s| clip(s));
+            r.gpu = labelled(
+                &line,
+                &low,
+                &[
+                    "graphics",
+                    "video card",
+                    "gpu",
+                    "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43a}\u{430}\u{440}\u{442}\u{430}",
+                    "\u{433}\u{440}\u{430}\u{444}\u{438}\u{43a}\u{430}",
+                ],
+            )
+            .map(|s| clip(s));
         }
     }
     r
@@ -99,7 +120,12 @@ pub fn verdict(pc: &PcSpec, min: &Requirements) -> HwVerdict {
 
 /// Field-wise: the minimum block, with the recommended one filling what it does not state.
 fn merged(min: &Requirements, rec: &Requirements) -> Requirements {
-    Requirements { ram_gb: min.ram_gb.or(rec.ram_gb), storage_gb: min.storage_gb.or(rec.storage_gb), cpu: min.cpu.clone().or_else(|| rec.cpu.clone()), gpu: min.gpu.clone().or_else(|| rec.gpu.clone()) }
+    Requirements {
+        ram_gb: min.ram_gb.or(rec.ram_gb),
+        storage_gb: min.storage_gb.or(rec.storage_gb),
+        cpu: min.cpu.clone().or_else(|| rec.cpu.clone()),
+        gpu: min.gpu.clone().or_else(|| rec.gpu.clone()),
+    }
 }
 
 #[cfg(windows)]
@@ -162,15 +188,13 @@ fn free_gb_at(path: &std::path::Path) -> Option<u32> {
 fn install_drive_free_gb(app: &AppHandle) -> Option<u32> {
     use tauri::Manager;
     let steam = hex_store::steamart::steam_root_from(&app.state::<crate::state::AppState>().sources);
-    steam
-        .and_then(|p| free_gb_at(&p))
-        .or_else(|| {
-            if cfg!(windows) {
-                std::env::var_os("SystemDrive").and_then(|d| free_gb_at(&std::path::PathBuf::from(format!("{}\\", d.to_string_lossy()))))
-            } else {
-                crate::platform::get().paths().home_dir().and_then(|h| free_gb_at(&h))
-            }
-        })
+    steam.and_then(|p| free_gb_at(&p)).or_else(|| {
+        if cfg!(windows) {
+            std::env::var_os("SystemDrive").and_then(|d| free_gb_at(&std::path::PathBuf::from(format!("{}\\", d.to_string_lossy()))))
+        } else {
+            crate::platform::get().paths().home_dir().and_then(|h| free_gb_at(&h))
+        }
+    })
 }
 
 pub fn pc_spec() -> PcSpec {

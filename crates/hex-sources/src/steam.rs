@@ -188,9 +188,7 @@ pub fn find_art(dir: &Path) -> Art {
             }
         }
     }
-    let pick = |names: &[&str]| -> Option<PathBuf> {
-        names.iter().find_map(|n| files.iter().find(|(f, _)| f == n).map(|(_, p)| p.clone()))
-    };
+    let pick = |names: &[&str]| -> Option<PathBuf> { names.iter().find_map(|n| files.iter().find(|(f, _)| f == n).map(|(_, p)| p.clone())) };
     Art {
         cover: pick(&["library_600x900.jpg", "library_capsule.jpg", "library_600x900_2x.jpg", "library_capsule.png"]),
         hero: pick(&["library_hero.jpg", "library_hero.png", "library_header.jpg", "header.jpg"]),
@@ -389,10 +387,7 @@ mod tests {
 
     #[test]
     fn libraries() {
-        assert_eq!(
-            parse_library_folders(LIBS),
-            vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]
-        );
+        assert_eq!(parse_library_folders(LIBS), vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]);
         let old = "\"LibraryFolders\" { \"TimeNextStatsReport\" \"1\" \"1\" \"E:\\\\Games\" }";
         assert_eq!(parse_library_folders(old), vec![PathBuf::from(r"E:\Games")]);
         assert!(parse_library_folders("garbage {").is_empty());
@@ -423,14 +418,8 @@ mod tests {
     fn data() -> SteamData {
         let mut d = SteamData { root: PathBuf::from(r"Z:\nonexistent-steam"), ..Default::default() };
         let lib = PathBuf::from(r"Z:\nonexistent-lib");
-        let mk = |id, name: &str, flags| Manifest {
-            appid: id,
-            name: name.into(),
-            state_flags: flags,
-            install_dir: "x".into(),
-            size_on_disk: 10,
-            last_played: 5,
-        };
+        let mk =
+            |id, name: &str, flags| Manifest { appid: id, name: name.into(), state_flags: flags, install_dir: "x".into(), size_on_disk: 10, last_played: 5 };
         d.manifests.push((lib.clone(), mk(228980, "Steamworks Common Redistributables", 4)));
         d.manifests.push((lib.clone(), mk(1493710, "Proton Experimental", 4)));
         d.manifests.push((lib.clone(), mk(431960, "Wallpaper Engine", 4)));
@@ -468,7 +457,15 @@ mod tests {
 
     #[test]
     fn non_game_names() {
-        for n in ["Wallpaper Engine", "Proton 9.0", "Steam Linux Runtime 3.0 (sniper)", "PUBG: Test Server", "Dune: Awakening Public Test Client", "SMITE - Public Test", "Foo Dedicated Server"] {
+        for n in [
+            "Wallpaper Engine",
+            "Proton 9.0",
+            "Steam Linux Runtime 3.0 (sniper)",
+            "PUBG: Test Server",
+            "Dune: Awakening Public Test Client",
+            "SMITE - Public Test",
+            "Foo Dedicated Server",
+        ] {
             assert!(is_non_game_name(n), "{n}");
         }
         for n in ["Counter-Strike 2", "Back 4 Blood Beta", "Test Drive Unlimited", "Protonwood"] {

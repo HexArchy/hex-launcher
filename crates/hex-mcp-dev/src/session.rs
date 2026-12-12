@@ -66,7 +66,8 @@ impl Builder {
             match c.try_wait() {
                 Ok(Some(status)) => {
                     *g = None;
-                    *state.lock().unwrap_or_else(|p| p.into_inner()) = if status.success() { Build::Done { secs } } else { Build::Failed { code: status.code(), secs } };
+                    *state.lock().unwrap_or_else(|p| p.into_inner()) =
+                        if status.success() { Build::Done { secs } } else { Build::Failed { code: status.code(), secs } };
                     return;
                 }
                 Ok(None) if since.elapsed() > BUILD_LIMIT => {
@@ -195,12 +196,17 @@ impl App {
     }
 }
 
-
 /// Kills a process this server started together with its children (cargo -> rustc, build scripts); never touches anything else.
 fn kill_tree(c: &mut Child) {
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill").args(["/T", "/F", "/PID"]).arg(c.id().to_string()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID"])
+            .arg(c.id().to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
     let _ = c.kill();
     let _ = c.wait();

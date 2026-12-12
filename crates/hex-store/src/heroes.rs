@@ -55,13 +55,7 @@ pub fn rank(list: &mut [HeroArt]) {
             1
         }
     };
-    list.sort_by(|a, b| {
-        tier(a)
-            .cmp(&tier(b))
-            .then(b.width.cmp(&a.width))
-            .then(b.height.cmp(&a.height))
-            .then(a.path.cmp(&b.path))
-    });
+    list.sort_by(|a, b| tier(a).cmp(&tier(b)).then(b.width.cmp(&a.width)).then(b.height.cmp(&a.height)).then(a.path.cmp(&b.path)));
 }
 
 /// Everything usable in `dir`, plus `extra` (a picture outside the cache, e.g. the one a launcher scan supplied). Best first.

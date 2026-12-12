@@ -3,7 +3,10 @@
 
 use crate::state::AppState;
 use hex_core::{LaunchCmd, Source};
-use hex_shop::{CatalogItem, CatalogMeta, SaleEvent, CatalogPage, CatalogQuery, Deal, DropReport, FreeGame, ImportResult, Owned, OwnedRef, Related, ShopSettings, StoreFront, StoreHome, StoreItem, StorePage, WishItem};
+use hex_shop::{
+    CatalogItem, CatalogMeta, CatalogPage, CatalogQuery, Deal, DropReport, FreeGame, ImportResult, Owned, OwnedRef, Related, SaleEvent, ShopSettings,
+    StoreFront, StoreHome, StoreItem, StorePage, WishItem,
+};
 use serde::Serialize;
 use std::sync::Arc;
 use std::time::Duration;
@@ -292,7 +295,13 @@ pub fn epic_deeplink(url: &str) -> Option<String> {
     let path = rest.split(['?', '#']).next()?;
     let mut it = path.split('/').filter(|p| !p.is_empty());
     let first = it.next()?;
-    let slug = if first == "p" { it.next()? } else if it.next()? == "p" { it.next()? } else { return None };
+    let slug = if first == "p" {
+        it.next()?
+    } else if it.next()? == "p" {
+        it.next()?
+    } else {
+        return None;
+    };
     let ok = !slug.is_empty() && slug.len() <= 120 && slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     ok.then(|| format!("com.epicgames.launcher://store/p/{slug}"))
 }
@@ -333,7 +342,13 @@ pub fn start_background(app: &AppHandle) {
             if ready && !playing {
                 run_refresh(&app);
             }
-            std::thread::sleep(if !ready { Duration::from_secs(60) } else if playing { Duration::from_secs(300) } else { REFRESH_EVERY });
+            std::thread::sleep(if !ready {
+                Duration::from_secs(60)
+            } else if playing {
+                Duration::from_secs(300)
+            } else {
+                REFRESH_EVERY
+            });
         }
     });
 }

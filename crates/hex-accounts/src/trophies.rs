@@ -91,7 +91,12 @@ pub fn icon_url(raw: &str) -> Option<String> {
     let tail = path.strip_prefix("steamcommunity/public/images/apps/").or_else(|| path.strip_prefix("community_assets/images/apps/"))?;
     let (app, file) = tail.split_once('/')?;
     let (hash, ext) = file.rsplit_once('.')?;
-    let ok = !app.is_empty() && app.len() <= 10 && app.bytes().all(|b| b.is_ascii_digit()) && hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(ext, "jpg" | "png");
+    let ok = !app.is_empty()
+        && app.len() <= 10
+        && app.bytes().all(|b| b.is_ascii_digit())
+        && hash.len() == 40
+        && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        && matches!(ext, "jpg" | "png");
     ok.then(|| format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app}/{}.{ext}", hash.to_ascii_lowercase()))
 }
 
@@ -214,10 +219,20 @@ pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<Str
         .map(|p| {
             let s = schema.get(&p.id);
             let hidden = s.and_then(|s| s.hidden).or(p.hidden).unwrap_or(false);
-            let pick = |own: &str, other: Option<&Raw>, f: fn(&Raw) -> &str| if !own.is_empty() { own.to_string() } else { other.map(|o| f(o).to_string()).unwrap_or_default() };
+            let pick = |own: &str, other: Option<&Raw>, f: fn(&Raw) -> &str| {
+                if !own.is_empty() {
+                    own.to_string()
+                } else {
+                    other.map(|o| f(o).to_string()).unwrap_or_default()
+                }
+            };
             let name = pick(&p.name, s, |r| &r.name);
             let desc = pick(&p.desc, s, |r| &r.desc);
-            let icon = if p.unlocked { p.icon.clone().or_else(|| s.and_then(|s| s.icon.clone())) } else { p.icon_locked.clone().or_else(|| s.and_then(|s| s.icon_locked.clone())).or_else(|| s.and_then(|s| s.icon.clone())) };
+            let icon = if p.unlocked {
+                p.icon.clone().or_else(|| s.and_then(|s| s.icon.clone()))
+            } else {
+                p.icon_locked.clone().or_else(|| s.and_then(|s| s.icon_locked.clone())).or_else(|| s.and_then(|s| s.icon.clone()))
+            };
             let rarity = global.get(&p.id).map(|r| (r * 10.0).round() / 10.0);
             let secret = hidden && !p.unlocked;
             Trophy {
@@ -236,12 +251,26 @@ pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<Str
     items.sort_by(|a, b| {
         b.unlocked
             .cmp(&a.unlocked)
-            .then_with(|| if a.unlocked { b.at.cmp(&a.at) } else { a.hidden.cmp(&b.hidden).then(b.rarity.unwrap_or(0.0).partial_cmp(&a.rarity.unwrap_or(0.0)).unwrap_or(std::cmp::Ordering::Equal)) })
+            .then_with(|| {
+                if a.unlocked {
+                    b.at.cmp(&a.at)
+                } else {
+                    a.hidden.cmp(&b.hidden).then(b.rarity.unwrap_or(0.0).partial_cmp(&a.rarity.unwrap_or(0.0)).unwrap_or(std::cmp::Ordering::Equal))
+                }
+            })
             .then_with(|| a.id.cmp(&b.id))
     });
     let total = items.len() as u32;
     let unlocked = items.iter().filter(|t| t.unlocked).count() as u32;
-    GameTrophies { appid, unlocked, total, percent: if total == 0 { 0 } else { unlocked * 100 / total }, platinum: total > 0 && unlocked == total, source: source.into(), items }
+    GameTrophies {
+        appid,
+        unlocked,
+        total,
+        percent: if total == 0 { 0 } else { unlocked * 100 / total },
+        platinum: total > 0 && unlocked == total,
+        source: source.into(),
+        items,
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ fetching
@@ -259,7 +288,11 @@ fn auth_param(a: Auth) -> Option<String> {
 }
 
 fn lang_ok(l: &str) -> &str {
-    if l == "english" { "english" } else { "russian" }
+    if l == "english" {
+        "english"
+    } else {
+        "russian"
+    }
 }
 
 /// Rarity of one game (public, no key). Failure = no rarity, never an error for the caller.
@@ -294,7 +327,11 @@ pub fn parse_page_icons(html: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
     for block in html.split("class=\"achieveRow").skip(1).take(2000) {
         let Some(src) = block.split_once("<img").and_then(|(_, r)| r.split_once("src=\"")).and_then(|(_, r)| r.split_once('"')).map(|x| x.0) else { continue };
-        let Some(name) = block.split_once("<h3").and_then(|(_, r)| r.split_once('>')).and_then(|(_, r)| r.split_once("</h3>")).map(|x| clean(&unescape(x.0), 120)) else { continue };
+        let Some(name) =
+            block.split_once("<h3").and_then(|(_, r)| r.split_once('>')).and_then(|(_, r)| r.split_once("</h3>")).map(|x| clean(&unescape(x.0), 120))
+        else {
+            continue;
+        };
         if let (false, Some(u)) = (name.is_empty(), icon_url(&unescape(src))) {
             out.entry(name.to_lowercase()).or_insert(u);
         }
@@ -344,14 +381,35 @@ impl Meta {
     pub fn schema_raw(&self) -> HashMap<String, Raw> {
         self.schema
             .iter()
-            .map(|(k, s)| (k.clone(), Raw { id: k.clone(), name: s.name.clone(), desc: s.desc.clone(), icon: s.icon.clone(), icon_locked: s.icon_locked.clone(), hidden: Some(s.hidden), ..Default::default() }))
+            .map(|(k, s)| {
+                (
+                    k.clone(),
+                    Raw {
+                        id: k.clone(),
+                        name: s.name.clone(),
+                        desc: s.desc.clone(),
+                        icon: s.icon.clone(),
+                        icon_locked: s.icon_locked.clone(),
+                        hidden: Some(s.hidden),
+                        ..Default::default()
+                    },
+                )
+            })
             .collect()
     }
 }
 
 /// The player's list from the best source that answers. `Ok(None)` = nothing to show (no achievements, private and no other way).
 /// The error is the one that matters when everything failed (`NeedsSession` when the token was refused).
-pub fn fetch_player(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, steamid: &str, appid: u32, lang: &str, meta: &mut Meta) -> Result<Option<(Vec<Raw>, &'static str)>> {
+pub fn fetch_player(
+    http: &dyn Http,
+    auth: Auth,
+    fallback_key: Option<&str>,
+    steamid: &str,
+    appid: u32,
+    lang: &str,
+    meta: &mut Meta,
+) -> Result<Option<(Vec<Raw>, &'static str)>> {
     let lang = lang_ok(lang);
     let mut failure: Option<AccError> = None;
     let mut tries: Vec<(Auth, &'static str)> = Vec::new();
@@ -365,13 +423,19 @@ pub fn fetch_player(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, ste
     }
     for (a, label) in tries {
         let Some(p) = auth_param(a) else { continue };
-        let url = format!("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/?{p}&steamid={}&appid={appid}&l={lang}", urlencode(steamid));
+        let url =
+            format!("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/?{p}&steamid={}&appid={appid}&l={lang}", urlencode(steamid));
         match get(http, &url) {
             Ok(r) if r.status == 200 => match parse_player(&r.body) {
                 Ok(Some(list)) => {
                     if meta.schema.is_empty() {
                         if let Some(s) = fetch_schema(http, a, appid, lang) {
-                            meta.schema = s.into_iter().map(|(k, r)| (k, SchemaLook { name: r.name, desc: r.desc, icon: r.icon, icon_locked: r.icon_locked, hidden: r.hidden.unwrap_or(false) })).collect();
+                            meta.schema = s
+                                .into_iter()
+                                .map(|(k, r)| {
+                                    (k, SchemaLook { name: r.name, desc: r.desc, icon: r.icon, icon_locked: r.icon_locked, hidden: r.hidden.unwrap_or(false) })
+                                })
+                                .collect();
                         }
                     }
                     return Ok(Some((list, label)));
@@ -409,7 +473,15 @@ pub fn fetch_player(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, ste
 }
 
 /// One game, all sources: player list, looks (schema, or the XML's own icons) and rarity.
-pub fn fetch_game(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, steamid: &str, appid: u32, lang: &str, meta_in: Option<Meta>) -> Result<Option<(GameTrophies, Meta)>> {
+pub fn fetch_game(
+    http: &dyn Http,
+    auth: Auth,
+    fallback_key: Option<&str>,
+    steamid: &str,
+    appid: u32,
+    lang: &str,
+    meta_in: Option<Meta>,
+) -> Result<Option<(GameTrophies, Meta)>> {
     let mut meta = meta_in.unwrap_or_default();
     let Some((mut list, source)) = fetch_player(http, auth, fallback_key, steamid, appid, lang, &mut meta)? else { return Ok(None) };
     if !meta.global_asked && meta.global.is_empty() {
@@ -429,7 +501,7 @@ pub fn fetch_game(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, steam
         for r in list.iter_mut().filter(|r| r.icon.is_none()) {
             if let Some(u) = meta.page_icons.get(&r.name.to_lowercase()) {
                 r.icon = Some(u.clone());
-                r.icon_locked = Some(u.clone());   // the UI greys a locked one
+                r.icon_locked = Some(u.clone()); // the UI greys a locked one
             }
         }
     }
@@ -470,7 +542,13 @@ mod tests {
             {{"name":"A_LATE","displayName":"Late","hidden":0,"icon":"{}","icongray":"https://evil.example/x.jpg"}},
             {{"name":"A_LOCKED","displayName":"Locked easy","hidden":0,"icon":"{}","icongray":"{}"}},
             {{"name":"A_SECRET","displayName":"Real secret name","hidden":1,"description":"","icon":"{}","icongray":"{}"}}]}}}}}}"#,
-            icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH)
+            icon(10, HASH),
+            icon(10, HASH),
+            icon(10, HASH),
+            icon(10, HASH),
+            icon(10, HASH),
+            icon(10, HASH),
+            icon(10, HASH)
         )
     }
 
@@ -504,7 +582,11 @@ mod tests {
         h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json());
         h.on("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/", 403, "Forbidden");
         h.on("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/", 200, GLOBAL);
-        let page = format!("<div class=\"achieveRow\"><img src=\"{}\"><h3>First blood</h3></div><div class=\"achieveRow\"><img src=\"{}\"><h3>Late</h3></div>", icon(10, HASH), icon(10, HASH));
+        let page = format!(
+            "<div class=\"achieveRow\"><img src=\"{}\"><h3>First blood</h3></div><div class=\"achieveRow\"><img src=\"{}\"><h3>Late</h3></div>",
+            icon(10, HASH),
+            icon(10, HASH)
+        );
         h.on("https://steamcommunity.com/stats/10/achievements/", 200, &page);
         let (g, meta) = fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "english", None).unwrap().unwrap();
         assert!(meta.page_asked);
@@ -621,7 +703,11 @@ mod tests {
         assert!(matches!(fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None), Err(AccError::NeedsSession)));
         // "no stats" is a real answer: the game has no trophies
         let h = MockHttp::default();
-        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 400, r#"{"playerstats":{"error":"Requested app has no stats","success":false}}"#);
+        h.on(
+            "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/",
+            400,
+            r#"{"playerstats":{"error":"Requested app has no stats","success":false}}"#,
+        );
         assert!(fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None).unwrap().is_none());
         // a network failure is an error (the caller keeps the old cache)
         let h = MockHttp::default();

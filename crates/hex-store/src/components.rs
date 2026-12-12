@@ -162,14 +162,7 @@ impl Components {
         } else {
             (ComponentState::Absent, 0.0, None)
         };
-        ComponentInfo {
-            id: self.spec.id.to_string(),
-            version: self.spec.version.to_string(),
-            state,
-            progress,
-            error,
-            size_bytes: None,
-        }
+        ComponentInfo { id: self.spec.id.to_string(), version: self.spec.version.to_string(), state, progress, error, size_bytes: None }
     }
 
     /// Ask a running install to stop (checked on every downloaded chunk and before the files are moved into place). The state

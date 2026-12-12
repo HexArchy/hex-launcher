@@ -109,9 +109,28 @@ pub fn clean_args(s: &str) -> Result<String, String> {
 
 fn is_noise(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    ["unins", "uninst", "crashhandler", "crashreport", "crashpad", "unitycrash", "vc_redist", "vcredist", "dxsetup", "dotnet", "ndp", "setup", "installer", "redist", "updater", "easyanticheat", "beclient", "bootstrap"]
-        .iter()
-        .any(|p| n.contains(p))
+    [
+        "unins",
+        "uninst",
+        "crashhandler",
+        "crashreport",
+        "crashpad",
+        "unitycrash",
+        "vc_redist",
+        "vcredist",
+        "dxsetup",
+        "dotnet",
+        "ndp",
+        "setup",
+        "installer",
+        "redist",
+        "updater",
+        "easyanticheat",
+        "beclient",
+        "bootstrap",
+    ]
+    .iter()
+    .any(|p| n.contains(p))
 }
 
 /// `.exe` files inside the install folder (two levels deep at most), relative paths with `/`, shortest first.
@@ -244,7 +263,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         let state = app.state::<AppState>();
         let g = game_of(&state, &id)?;
         let o = state.launch_opts.get(&id).unwrap_or_default();
-        let own_file = matches!(g.source, Source::Custom | Source::Hydra);   // started by its own file: no other exe to pick, no folder scan
+        let own_file = matches!(g.source, Source::Custom | Source::Hydra); // started by its own file: no other exe to pick, no folder scan
         let exes = g.install_dir.as_deref().filter(|d| d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = g.source == Source::Steam
             || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))

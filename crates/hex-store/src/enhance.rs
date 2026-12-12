@@ -192,7 +192,13 @@ pub fn lanczos_enlarge(img: &DynamicImage) -> Option<RgbImage> {
 }
 
 fn do_lanczos(src: &Path, dest: &Path) -> Result<(), String> {
-    let img = image::ImageReader::open(src).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?.lim().decode().map_err(|e| e.to_string())?;
+    let img = image::ImageReader::open(src)
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .lim()
+        .decode()
+        .map_err(|e| e.to_string())?;
     let out = lanczos_enlarge(&img).ok_or("nothing to enlarge")?;
     save_jpeg(&out, dest, 90).map_err(|e| e.to_string())
 }
@@ -266,9 +272,8 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
         }
         let ai_key = format!("ai:{}", g.key);
         let lz_key = format!("lz:{}", g.key);
-        let failed_recently = |k: &str| {
-            cx.store.lock().ok().and_then(|s| s.art_failed_at(k)).is_some_and(|t| hex_core::age_secs(now_unix(), t) < RETRY_AFTER_SECS)
-        };
+        let failed_recently =
+            |k: &str| cx.store.lock().ok().and_then(|s| s.art_failed_at(k)).is_some_and(|t| hex_core::age_secs(now_unix(), t) < RETRY_AFTER_SECS);
         let mut produced = false;
         if let Some(eng) = engine() {
             if !failed_recently(&ai_key) {

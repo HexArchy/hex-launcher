@@ -46,7 +46,13 @@ pub fn listen(name: String, token: SharedToken, server: UserServer) -> std::io::
     Ok(Listener { stop })
 }
 
-async fn accept_loop(name: String, mut next: tokio::net::windows::named_pipe::NamedPipeServer, token: SharedToken, server: UserServer, mut stop: watch::Receiver<bool>) {
+async fn accept_loop(
+    name: String,
+    mut next: tokio::net::windows::named_pipe::NamedPipeServer,
+    token: SharedToken,
+    server: UserServer,
+    mut stop: watch::Receiver<bool>,
+) {
     let live = Arc::new(AtomicUsize::new(0));
     let throttle = Arc::new(Mutex::new(auth::Throttle::new()));
     loop {
@@ -99,7 +105,13 @@ where
     matches!(tokio::time::timeout(HANDSHAKE_TIMEOUT, go).await, Ok(Some(())))
 }
 
-async fn session(conn: tokio::net::windows::named_pipe::NamedPipeServer, token: SharedToken, server: UserServer, throttle: Arc<Mutex<auth::Throttle>>, mut stop: watch::Receiver<bool>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+async fn session(
+    conn: tokio::net::windows::named_pipe::NamedPipeServer,
+    token: SharedToken,
+    server: UserServer,
+    throttle: Arc<Mutex<auth::Throttle>>,
+    mut stop: watch::Receiver<bool>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if throttle.lock().unwrap_or_else(|p| p.into_inner()).blocked(Instant::now()) {
         return Ok(());
     }

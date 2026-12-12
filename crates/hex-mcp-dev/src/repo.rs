@@ -40,7 +40,11 @@ impl Repo {
         let target = match std::env::var_os("HEX_MCP_TARGET_DIR").filter(|v| !v.is_empty()) {
             Some(t) => {
                 let t = PathBuf::from(t);
-                if t.is_absolute() { t } else { root.join(t) }
+                if t.is_absolute() {
+                    t
+                } else {
+                    root.join(t)
+                }
             }
             None => root.join("target").join("mcp-selftest"),
         };
@@ -100,7 +104,11 @@ pub fn routes(hashstate_js: &str) -> serde_json::Value {
             }
         }
     }
-    let examples: Vec<String> = syntax.split(", #").map(|s| s.trim().trim_start_matches('#').trim_start_matches("Design-time only (mock backend): #").trim_end_matches('.').to_string()).filter(|s| !s.is_empty()).collect();
+    let examples: Vec<String> = syntax
+        .split(", #")
+        .map(|s| s.trim().trim_start_matches('#').trim_start_matches("Design-time only (mock backend): #").trim_end_matches('.').to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
     serde_json::json!({ "views": views, "examples": examples, "syntax": syntax, "flags": flags, "note": "navigate(route) takes the text after '#', e.g. settings/mcp or home/0&lang=en" })
 }
 
@@ -128,7 +136,11 @@ pub fn i18n_keys(i18n_js: &str) -> (BTreeSet<String>, BTreeSet<String>) {
                 let head = &rest[..i];
                 if let Some(s) = head.rfind('\'') {
                     let k = &head[s + 1..];
-                    if !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-') && k.contains('.') && (s == 0 || head[..s].trim_end().ends_with(',') || head[..s].trim().is_empty()) {
+                    if !k.is_empty()
+                        && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
+                        && k.contains('.')
+                        && (s == 0 || head[..s].trim_end().ends_with(',') || head[..s].trim().is_empty())
+                    {
                         set.insert(k.to_string());
                     }
                 }
@@ -138,9 +150,18 @@ pub fn i18n_keys(i18n_js: &str) -> (BTreeSet<String>, BTreeSet<String>) {
                     let mut esc = false;
                     let mut end = None;
                     for (n, c) in q.char_indices() {
-                        if esc { esc = false; continue; }
-                        if c == '\\' { esc = true; continue; }
-                        if c == '\'' { end = Some(n); break; }
+                        if esc {
+                            esc = false;
+                            continue;
+                        }
+                        if c == '\\' {
+                            esc = true;
+                            continue;
+                        }
+                        if c == '\'' {
+                            end = Some(n);
+                            break;
+                        }
                     }
                     match end {
                         Some(n) => rest = &q[n + 1..],

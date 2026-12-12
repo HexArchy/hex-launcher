@@ -172,7 +172,13 @@ impl Controller {
     }
 
     pub fn info(&mut self, prefs: BTreeMap<String, Pref>) -> Info {
-        Info { hdr_supported: self.backend.hdr_supported(), hdr_on: self.backend.hdr_enabled().unwrap_or(false), current: self.backend.current_mode(), modes: pick_modes(self.backend.modes(), self.backend.current_mode()), prefs }
+        Info {
+            hdr_supported: self.backend.hdr_supported(),
+            hdr_on: self.backend.hdr_enabled().unwrap_or(false),
+            current: self.backend.current_mode(),
+            modes: pick_modes(self.backend.modes(), self.backend.current_mode()),
+            prefs,
+        }
     }
 }
 
@@ -286,7 +292,9 @@ pub mod win {
             paths.truncate(np as usize);
             let at_origin = |p: &DISPLAYCONFIG_PATH_INFO| {
                 let idx = p.sourceInfo.Anonymous.modeInfoIdx as usize;
-                modes.get(idx).is_some_and(|m| m.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE && m.Anonymous.sourceMode.position.x == 0 && m.Anonymous.sourceMode.position.y == 0)
+                modes.get(idx).is_some_and(|m| {
+                    m.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE && m.Anonymous.sourceMode.position.x == 0 && m.Anonymous.sourceMode.position.y == 0
+                })
             };
             let p = paths.iter().find(|p| at_origin(p)).or(paths.first())?;
             Some(Target { adapter: p.targetInfo.adapterId, id: p.targetInfo.id })
@@ -388,12 +396,24 @@ pub fn global(base_root: &Path) -> &'static Mutex<Controller> {
 struct NoDisplay;
 #[cfg(not(windows))]
 impl Backend for NoDisplay {
-    fn hdr_supported(&mut self) -> bool { false }
-    fn hdr_enabled(&mut self) -> Option<bool> { None }
-    fn set_hdr(&mut self, _: bool) -> bool { false }
-    fn current_mode(&mut self) -> Option<Mode> { None }
-    fn modes(&mut self) -> Vec<Mode> { Vec::new() }
-    fn set_mode(&mut self, _: Mode) -> bool { false }
+    fn hdr_supported(&mut self) -> bool {
+        false
+    }
+    fn hdr_enabled(&mut self) -> Option<bool> {
+        None
+    }
+    fn set_hdr(&mut self, _: bool) -> bool {
+        false
+    }
+    fn current_mode(&mut self) -> Option<Mode> {
+        None
+    }
+    fn modes(&mut self) -> Vec<Mode> {
+        Vec::new()
+    }
+    fn set_mode(&mut self, _: Mode) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]
@@ -413,14 +433,29 @@ mod tests {
     #[derive(Clone)]
     struct Fake(Arc<Mutex<Screen>>);
     impl Backend for Fake {
-        fn hdr_supported(&mut self) -> bool { self.0.lock().unwrap().supported }
-        fn hdr_enabled(&mut self) -> Option<bool> { Some(self.0.lock().unwrap().hdr) }
-        fn set_hdr(&mut self, on: bool) -> bool { let mut s = self.0.lock().unwrap(); s.hdr = on; s.log.push(format!("hdr {on}")); true }
-        fn current_mode(&mut self) -> Option<Mode> { self.0.lock().unwrap().mode }
-        fn modes(&mut self) -> Vec<Mode> { self.0.lock().unwrap().modes.clone() }
+        fn hdr_supported(&mut self) -> bool {
+            self.0.lock().unwrap().supported
+        }
+        fn hdr_enabled(&mut self) -> Option<bool> {
+            Some(self.0.lock().unwrap().hdr)
+        }
+        fn set_hdr(&mut self, on: bool) -> bool {
+            let mut s = self.0.lock().unwrap();
+            s.hdr = on;
+            s.log.push(format!("hdr {on}"));
+            true
+        }
+        fn current_mode(&mut self) -> Option<Mode> {
+            self.0.lock().unwrap().mode
+        }
+        fn modes(&mut self) -> Vec<Mode> {
+            self.0.lock().unwrap().modes.clone()
+        }
         fn set_mode(&mut self, m: Mode) -> bool {
             let mut s = self.0.lock().unwrap();
-            if s.fail_mode { return false; }
+            if s.fail_mode {
+                return false;
+            }
             s.mode = Some(m);
             s.log.push(format!("mode {}x{}@{}", m.w, m.h, m.hz));
             true

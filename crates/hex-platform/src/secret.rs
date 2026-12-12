@@ -4,7 +4,7 @@
 //! blobs with XChaCha20-Poly1305: `b"HXS1" | nonce(24) | ciphertext+tag`. The blob on disk is useless without the
 //! user's unlocked keyring, which is what DPAPI gives on Windows. The master key is created on the first `seal`.
 
-use crate::caps::{SecretStore, Sealer, Support};
+use crate::caps::{Sealer, SecretStore, Support};
 use crate::error::{PlatformError, Result};
 use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
@@ -69,9 +69,7 @@ impl<S: SecretStore> Sealer for KeySealer<S> {
     fn seal(&self, plain: &[u8]) -> Result<Vec<u8>> {
         let key = self.key(true)?;
         let nonce = random::<NONCE>()?;
-        let ct = XChaCha20Poly1305::new((&key).into())
-            .encrypt(XNonce::from_slice(&nonce), plain)
-            .map_err(|_| secret_err("encryption failed"))?;
+        let ct = XChaCha20Poly1305::new((&key).into()).encrypt(XNonce::from_slice(&nonce), plain).map_err(|_| secret_err("encryption failed"))?;
         let mut out = Vec::with_capacity(4 + NONCE + ct.len());
         out.extend_from_slice(MAGIC);
         out.extend_from_slice(&nonce);

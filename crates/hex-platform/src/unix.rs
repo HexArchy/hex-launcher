@@ -7,13 +7,13 @@ use std::time::{Duration, Instant};
 
 /// Runs a helper (`xdg-open`, `open`, `notify-send`) detached from our stdio and reaps it on a thread, so no zombie stays.
 pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<()> {
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { PlatformError::NotFound(program.to_string()) } else { e.into() })?;
+    let mut child = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            PlatformError::NotFound(program.to_string())
+        } else {
+            e.into()
+        }
+    })?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });

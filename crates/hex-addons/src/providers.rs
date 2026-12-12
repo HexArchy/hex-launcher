@@ -287,7 +287,16 @@ pub fn sanitize_store_items(v: &Value) -> Vec<StoreItem> {
             Launch::Url { url } if url.starts_with("https://") => Some(url),
             _ => None,
         });
-        out.push(StoreItem { id: id.to_string(), title, url, art: art_field(o, "art"), currency, price, regular: regular.filter(|r| price.is_some_and(|p| *r > p)), discount });
+        out.push(StoreItem {
+            id: id.to_string(),
+            title,
+            url,
+            art: art_field(o, "art"),
+            currency,
+            price,
+            regular: regular.filter(|r| price.is_some_and(|p| *r > p)),
+            discount,
+        });
         if out.len() >= 60 {
             break;
         }
@@ -384,7 +393,9 @@ mod tests {
 
     #[test]
     fn metadata_is_plain_and_short() {
-        let m = sanitize_metadata(&json!({ "description": "a\u{0}b".repeat(900), "genres": ["RPG", 5, "x".repeat(60)], "art": { "cover": "data:text/html;base64,AA" } }));
+        let m = sanitize_metadata(
+            &json!({ "description": "a\u{0}b".repeat(900), "genres": ["RPG", 5, "x".repeat(60)], "art": { "cover": "data:text/html;base64,AA" } }),
+        );
         assert!(m.description.unwrap().chars().count() <= 1000);
         assert_eq!(m.genres.len(), 2);
         assert!(m.art.cover.is_none());

@@ -228,7 +228,10 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
     let Some(note) = st.notes.push(kind, key, title, body, hex_store::now_unix()) else { return };
     let _ = app.emit("notes-changed", st.notes.list().unread);
     let toast_on = st.shop.settings().notify_toast;
-    let in_front = app.get_webview_window("main").map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false)).unwrap_or(false);
+    let in_front = app
+        .get_webview_window("main")
+        .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+        .unwrap_or(false);
     if toast_on && !in_front {
         let (t, b) = toast_text(ui_ru(app), &note.kind, &note.title, &note.body);
         notify::windows_toast(&t, &b);
@@ -512,8 +515,19 @@ pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
         };
         let mut out = String::new();
         let now = hex_store::now_unix();
-        out.push_str(&format!("Hex Launcher diagnostics\nversion: {}\ncreated: {} (UTC)\nos: {}\nwebview2: {}\n", env!("CARGO_PKG_VERSION"), stamp(now), os_line(), tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
-        out.push_str(&format!("data dir: {}\nprofile: {}\nportable: {}\n", root.display(), crate::profiles::load(&base_root()).active, std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == base_root())));
+        out.push_str(&format!(
+            "Hex Launcher diagnostics\nversion: {}\ncreated: {} (UTC)\nos: {}\nwebview2: {}\n",
+            env!("CARGO_PKG_VERSION"),
+            stamp(now),
+            os_line(),
+            tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))
+        ));
+        out.push_str(&format!(
+            "data dir: {}\nprofile: {}\nportable: {}\n",
+            root.display(),
+            crate::profiles::load(&base_root()).active,
+            std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == base_root())
+        ));
         out.push_str(&format!("\ngames: {} installed of {}\n", installed, counts.values().map(|c| c.0).sum::<u32>()));
         for (s, (n, i)) in &counts {
             out.push_str(&format!("  {s}: {n} ({i} installed)\n"));
@@ -618,7 +632,11 @@ pub async fn import_settings(app: AppHandle, name: String) -> CmdResult<ImportRe
             merged = state.store.lock().map_err(err)?.settings();
         }
         merged.autostart = crate::setup::autostart_enabled();
-        { let a = app.clone(); let on = merged.tray; let _ = app.run_on_main_thread(move || sync_tray(&a, on)); }
+        {
+            let a = app.clone();
+            let on = merged.tray;
+            let _ = app.run_on_main_thread(move || sync_tray(&a, on));
+        }
         let (mut added, mut updated) = (0, 0);
         if let Some(shop) = &file.shop {
             let r = state.shop.import_backup(shop);
@@ -656,7 +674,8 @@ pub fn list_wallpapers(state: State<'_, AppState>) -> CmdResult<Vec<Wallpaper>> 
         .filter_map(|e| {
             let p = e.path();
             let ext = p.extension()?.to_str()?.to_ascii_lowercase();
-            (e.metadata().ok()?.is_file() && matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp")).then(|| Wallpaper { name: p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), path: p.display().to_string() })
+            (e.metadata().ok()?.is_file() && matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp"))
+                .then(|| Wallpaper { name: p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), path: p.display().to_string() })
         })
         .collect();
     v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -795,7 +814,16 @@ mod tests {
     #[test]
     fn import_keeps_machine_specific_settings() {
         let cur = Settings { autostart: true, wallpaper: Some("C:\\w\\a.png".into()), setup_done: true, ..Default::default() };
-        let theirs = portable_settings(Settings { theme: "black".into(), accent: "grey".into(), tray: true, language: "en".into(), ui_scale: 120, setup_done: false, autostart: false, ..Default::default() });
+        let theirs = portable_settings(Settings {
+            theme: "black".into(),
+            accent: "grey".into(),
+            tray: true,
+            language: "en".into(),
+            ui_scale: 120,
+            setup_done: false,
+            autostart: false,
+            ..Default::default()
+        });
         let m = merge_imported(&cur, theirs);
         assert_eq!((m.theme.as_str(), m.accent.as_str(), m.tray, m.language.as_str(), m.ui_scale), ("black", "grey", true, "en", 120));
         assert!(m.autostart && m.setup_done);
@@ -808,7 +836,14 @@ mod tests {
     fn backup_roundtrip_through_json() {
         let mut display = BTreeMap::new();
         display.insert("steam:1".to_string(), Pref { hdr: true, mode: None });
-        let f = BackupFile { version: "0.3.0".into(), created_at: 5, settings: Some(Settings::default()), shop: Some(ShopBackup::default()), display, ..Default::default() };
+        let f = BackupFile {
+            version: "0.3.0".into(),
+            created_at: 5,
+            settings: Some(Settings::default()),
+            shop: Some(ShopBackup::default()),
+            display,
+            ..Default::default()
+        };
         let back = parse_backup(&serde_json::to_vec(&f).unwrap()).unwrap();
         assert_eq!(back.display.len(), 1);
         assert_eq!(back.settings.unwrap().theme, "dark");

@@ -30,7 +30,8 @@ fn valid_value(kind: Kind, v: &str) -> bool {
         }
         Kind::Channels => {
             let parts: Vec<&str> = v.split(' ').collect();
-            parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|n| n <= 255))
+            parts.len() == 3
+                && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|n| n <= 255))
         }
     }
 }

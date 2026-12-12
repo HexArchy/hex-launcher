@@ -13,10 +13,15 @@ fn main() {
     if st.all_sessions().is_empty() && !pool.is_empty() {
         let now = now_unix();
         let mut seed: u64 = 7;
-        let mut rnd = move || { seed = (seed.wrapping_mul(1103515245).wrapping_add(12345)) & 0x7fff_ffff; seed as f64 / 2147483647.0 };
+        let mut rnd = move || {
+            seed = (seed.wrapping_mul(1103515245).wrapping_add(12345)) & 0x7fff_ffff;
+            seed as f64 / 2147483647.0
+        };
         let mut n = 0;
         for d in 0..430i64 {
-            if rnd() < 0.42 && d > 1 { continue; }
+            if rnd() < 0.42 && d > 1 {
+                continue;
+            }
             for _ in 0..(1 + (rnd() < 0.3) as usize) {
                 let g = pool[(rnd() * rnd() * pool.len() as f64) as usize];
                 let mins = 20.0 + rnd() * if rnd() < 0.15 { 260.0 } else { 110.0 };

@@ -101,11 +101,7 @@ pub fn activation_regions(name: &str, description_eng: &str) -> Vec<String> {
     }
     let mut out: Vec<String> = Vec::new();
     for (i, w) in words.iter().enumerate() {
-        let alias = if w == "REGION" && words.get(i + 1).map(String::as_str) == Some("FREE") {
-            Some("GLOBAL")
-        } else {
-            token_alias(w)
-        };
+        let alias = if w == "REGION" && words.get(i + 1).map(String::as_str) == Some("FREE") { Some("GLOBAL") } else { token_alias(w) };
         if let Some(a) = alias {
             if !out.iter().any(|x| x == a) {
                 out.push(a.to_string());
@@ -154,8 +150,30 @@ pub struct Classified {
 }
 
 const DROP_WORDS: [&str; 24] = [
-    "аккаунт", "account", "offline", "оффлайн", "офлайн", "аренд", "rent", "прокат", "пополн", "top up", "top-up", "topup", "wallet",
-    "кошел", "подписк", "subscription", "gamepass", "game pass", "xbox live", "psn", "random", "рандом", "семейн", "family",
+    "аккаунт",
+    "account",
+    "offline",
+    "оффлайн",
+    "офлайн",
+    "аренд",
+    "rent",
+    "прокат",
+    "пополн",
+    "top up",
+    "top-up",
+    "topup",
+    "wallet",
+    "кошел",
+    "подписк",
+    "subscription",
+    "gamepass",
+    "game pass",
+    "xbox live",
+    "psn",
+    "random",
+    "рандом",
+    "семейн",
+    "family",
 ];
 
 /// Latin single words match as whole words (plural `s` allowed): "Accounting+" or "Family Feud" are games, not accounts.
@@ -190,10 +208,59 @@ pub fn classify_plati_item(name: &str, name_eng: &str, wanted: &str) -> Option<O
 }
 
 const NOISE: &[&str] = &[
-    "steam", "key", "keys", "ключ", "ключи", "gift", "gifts", "подарок", "подарком", "ru", "cis", "рф", "снг", "россия", "russia", "region",
-    "regions", "free", "global", "worldwide", "ww", "pc", "пк", "digital", "цифровая", "version", "версия", "license", "лицензия", "activation",
-    "активация", "instant", "auto", "autodelivery", "автодоставка", "автовыдача", "delivery", "доставка", "tr", "kz", "ua", "by", "eu", "us",
-    "turkey", "турция", "регион", "standard", "edition", "и", "and", "для", "аккаунт",
+    "steam",
+    "key",
+    "keys",
+    "ключ",
+    "ключи",
+    "gift",
+    "gifts",
+    "подарок",
+    "подарком",
+    "ru",
+    "cis",
+    "рф",
+    "снг",
+    "россия",
+    "russia",
+    "region",
+    "regions",
+    "free",
+    "global",
+    "worldwide",
+    "ww",
+    "pc",
+    "пк",
+    "digital",
+    "цифровая",
+    "version",
+    "версия",
+    "license",
+    "лицензия",
+    "activation",
+    "активация",
+    "instant",
+    "auto",
+    "autodelivery",
+    "автодоставка",
+    "автовыдача",
+    "delivery",
+    "доставка",
+    "tr",
+    "kz",
+    "ua",
+    "by",
+    "eu",
+    "us",
+    "turkey",
+    "турция",
+    "регион",
+    "standard",
+    "edition",
+    "и",
+    "and",
+    "для",
+    "аккаунт",
 ];
 
 fn title_words(s: &str) -> Vec<String> {
@@ -393,7 +460,18 @@ mod tests {
     }
 
     fn item(id: u64, name: &str, price: i64, pos: u32, neg: u32, sold: u32) -> PlatiItem {
-        PlatiItem { id, name: name.into(), name_eng: name.into(), price_rub_minor: price, url: String::new(), description_eng: String::new(), seller_name: "s".into(), positive: pos, negative: neg, sold }
+        PlatiItem {
+            id,
+            name: name.into(),
+            name_eng: name.into(),
+            price_rub_minor: price,
+            url: String::new(),
+            description_eng: String::new(),
+            seller_name: "s".into(),
+            positive: pos,
+            negative: neg,
+            sold,
+        }
     }
 
     #[test]

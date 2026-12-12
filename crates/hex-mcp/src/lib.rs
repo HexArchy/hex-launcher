@@ -6,16 +6,16 @@
 //!   No TCP port is ever opened. See `docs/mcp.md` for the security model.
 //! * The app plugs in through [`backend::Backend`]; this crate knows nothing about Tauri or the library format.
 
+#[cfg(windows)]
+mod acl;
 pub mod args;
 pub mod audit;
 pub mod auth;
 pub mod backend;
 pub mod limits;
-pub mod server;
 #[cfg(windows)]
 pub mod pipe;
-#[cfg(windows)]
-mod acl;
+pub mod server;
 
 pub use audit::{AuditEntry, AuditLog};
 pub use auth::TokenStore;

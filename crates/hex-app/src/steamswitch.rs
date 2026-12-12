@@ -320,7 +320,11 @@ fn run_switch(app: &AppHandle, steam_id: &str, play_id: Option<&str>) -> CmdResu
                 std::thread::sleep(Duration::from_secs(1));
             }
             emit_view(app);
-            if sw::is_signed_in(&env, steam_id) { "switched" } else { "login" }
+            if sw::is_signed_in(&env, steam_id) {
+                "switched"
+            } else {
+                "login"
+            }
         }
     };
     let mut played = false;

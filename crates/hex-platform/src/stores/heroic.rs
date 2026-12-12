@@ -166,11 +166,17 @@ mod tests {
             r#"{"Fortnite":{"app_name":"Fortnite","title":"Fortnite","install_path":"/home/u/Games/Heroic/Fortnite","platform":"Windows","install_size":31000000000,"is_dlc":false},
                 "DLC1":{"app_name":"DLC1","title":"Some DLC","is_dlc":true}}"#,
         );
-        w("gog_store/installed.json", r#"{"installed":[{"appName":"1423049311","install_path":"/home/u/Games/Heroic/Cyberpunk 2077","platform":"linux","is_dlc":false},{"appName":"999","platform":"windows"}]}"#);
+        w(
+            "gog_store/installed.json",
+            r#"{"installed":[{"appName":"1423049311","install_path":"/home/u/Games/Heroic/Cyberpunk 2077","platform":"linux","is_dlc":false},{"appName":"999","platform":"windows"}]}"#,
+        );
         w("store_cache/gog_library.json", r#"{"games":[{"app_name":"1423049311","title":"Cyberpunk 2077"}]}"#);
         w("nile_config/nile/installed.json", r#"[{"id":"amzn1.adg.product.x","path":"/home/u/Games/Heroic/Amz","size":1000}]"#);
         w("store_cache/nile_library.json", r#"{"library":[{"app_name":"amzn1.adg.product.x","title":"Amazon Game"}]}"#);
-        w("sideload_apps/library.json", r#"{"games":[{"app_name":"abc","title":"My Emulator","folder_name":"/opt/emu","is_installed":true,"install":{"platform":"linux"}},{"app_name":"gone","title":"Removed","is_installed":false}]}"#);
+        w(
+            "sideload_apps/library.json",
+            r#"{"games":[{"app_name":"abc","title":"My Emulator","folder_name":"/opt/emu","is_installed":true,"install":{"platform":"linux"}},{"app_name":"gone","title":"Removed","is_installed":false}]}"#,
+        );
         r
     }
 

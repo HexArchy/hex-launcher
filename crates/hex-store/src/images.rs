@@ -95,7 +95,6 @@ pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::R
     Ok((dest, Outcome::Resized))
 }
 
-
 // ---- display-size copies for the image protocol (`heximg://...?w=<px>`)
 
 /// Widths a thumbnail may have: requests are rounded up to one of these so the cache stays small and is shared between screens.
@@ -161,7 +160,8 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
 /// Keeps the thumbnail folder under `max_bytes`: the least recently written files go first.
 pub fn prune_thumbs(dir: &Path, max_bytes: u64) {
     let Ok(rd) = fs::read_dir(dir) else { return };
-    let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = rd.flatten().filter_map(|e| e.metadata().ok().map(|m| (m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len(), e.path()))).collect();
+    let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> =
+        rd.flatten().filter_map(|e| e.metadata().ok().map(|m| (m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len(), e.path()))).collect();
     let mut total: u64 = files.iter().map(|f| f.1).sum();
     if total <= max_bytes {
         return;
@@ -319,7 +319,13 @@ pub fn header_match(cover: &image::DynamicImage, header: &image::DynamicImage) -
 /// The `header.jpg` next to a Steam library cover (same folder, or one of its hash-named sub folders).
 pub fn steam_header_beside(cover: &Path) -> Option<PathBuf> {
     // header.jpg, or a localised header_<language>.jpg, flat in the app folder or in one of its hash-named sub folders
-    let is_header = |p: &Path| p.is_file() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| { let n = n.to_ascii_lowercase(); n == "header.jpg" || (n.starts_with("header_") && n.ends_with(".jpg")) });
+    let is_header = |p: &Path| {
+        p.is_file()
+            && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                let n = n.to_ascii_lowercase();
+                n == "header.jpg" || (n.starts_with("header_") && n.ends_with(".jpg"))
+            })
+    };
     let dir = cover.parent()?;
     let mut dirs = vec![dir.to_path_buf()];
     if let Some(app) = dir.parent().filter(|a| a.file_name().is_some_and(|n| n.to_string_lossy().chars().all(|c| c.is_ascii_digit()))) {
@@ -331,13 +337,17 @@ pub fn steam_header_beside(cover: &Path) -> Option<PathBuf> {
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
-                if let Ok(sub) = fs::read_dir(&p) { found.extend(sub.flatten().map(|s| s.path()).filter(|s| is_header(s))); }
+                if let Ok(sub) = fs::read_dir(&p) {
+                    found.extend(sub.flatten().map(|s| s.path()).filter(|s| is_header(s)));
+                }
             } else if is_header(&p) {
                 found.push(p);
             }
         }
         found.sort();
-        if let Some(h) = found.into_iter().next() { return Some(h); }
+        if let Some(h) = found.into_iter().next() {
+            return Some(h);
+        }
     }
     None
 }
@@ -413,12 +423,18 @@ mod placeholder_tests {
     #[test]
     fn dark_real_cover_is_not_a_stand_in_of_a_dark_header() {
         // dark, low contrast header with some texture
-        let hd = RgbImage::from_fn(460, 215, |x, y| { let v = 8 + ((x / 60 + y / 40) % 3) as u8 * 12; Rgb([v, v, v + 2]) });
+        let hd = RgbImage::from_fn(460, 215, |x, y| {
+            let v = 8 + ((x / 60 + y / 40) % 3) as u8 * 12;
+            Rgb([v, v, v + 2])
+        });
         let h = DynamicImage::ImageRgb8(hd.clone());
         // the synthetic stand-in of this dark header is still found
         assert!(header_match(&DynamicImage::ImageRgb8(stand_in_of(&hd)), &h) < PLACEHOLDER_MAX_SCORE);
         // a dark real cover with detail all over is close in mean difference but is not smeared
-        let real = RgbImage::from_fn(600, 900, |x, y| { let v = 6 + ((x / 40 + y / 25) % 5) as u8 * 6; Rgb([v, v, v]) });
+        let real = RgbImage::from_fn(600, 900, |x, y| {
+            let v = 6 + ((x / 40 + y / 25) % 5) as u8 * 6;
+            Rgb([v, v, v])
+        });
         let real = DynamicImage::ImageRgb8(real);
         assert!(header_match(&real, &h) > PLACEHOLDER_MAX_SCORE);
         // an all black real cover against an all black header: the header has nothing to match

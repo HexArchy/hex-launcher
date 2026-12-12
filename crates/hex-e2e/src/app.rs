@@ -5,8 +5,6 @@ use std::process::{Child, Command, Stdio};
 
 pub struct App {
     child: Child,
-
-
 }
 
 /// A port nobody listens on right now.

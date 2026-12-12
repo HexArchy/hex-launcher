@@ -10,15 +10,31 @@ use crate::procs::ProcInfo;
 
 /// File names (lowercase) that are never closed even when they sit in the game folder.
 const NEVER_EXACT: &[&str] = &[
-    "steam.exe", "steamwebhelper.exe", "steamservice.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "eadesktop.exe",
-    "eabackgroundservice.exe", "origin.exe", "battle.net.exe", "agent.exe", "riotclientservices.exe", "riotclientux.exe",
-    "upc.exe", "ubisoftconnect.exe", "galaxyclient.exe", "galaxyclientservice.exe", "vgc.exe", "vgtray.exe", "beservice.exe",
-    "beservice_x64.exe", "gameguard.des", "xigncode.exe",
+    "steam.exe",
+    "steamwebhelper.exe",
+    "steamservice.exe",
+    "epicgameslauncher.exe",
+    "epicwebhelper.exe",
+    "eadesktop.exe",
+    "eabackgroundservice.exe",
+    "origin.exe",
+    "battle.net.exe",
+    "agent.exe",
+    "riotclientservices.exe",
+    "riotclientux.exe",
+    "upc.exe",
+    "ubisoftconnect.exe",
+    "galaxyclient.exe",
+    "galaxyclientservice.exe",
+    "vgc.exe",
+    "vgtray.exe",
+    "beservice.exe",
+    "beservice_x64.exe",
+    "gameguard.des",
+    "xigncode.exe",
 ];
 /// Prefixes (lowercase) of anti-cheat component names.
-const NEVER_PREFIX: &[&str] = &[
-    "easyanticheat", "eac_", "eaanticheat", "battleye", "vanguard", "xigncode", "gameguard", "pnkbstr", "uncheater",
-];
+const NEVER_PREFIX: &[&str] = &["easyanticheat", "eac_", "eaanticheat", "battleye", "vanguard", "xigncode", "gameguard", "pnkbstr", "uncheater"];
 
 fn protected_name(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -27,11 +43,7 @@ fn protected_name(name: &str) -> bool {
 
 /// Pids of the game's own processes: image inside the install folder, not `me`, not protected.
 pub fn select_pids(matcher: &Matcher, procs: &[ProcInfo], me: u32) -> Vec<u32> {
-    let mut v: Vec<u32> = procs
-        .iter()
-        .filter(|p| p.pid != me && p.pid > 4 && matcher.matches_dir(p) && !protected_name(&p.name))
-        .map(|p| p.pid)
-        .collect();
+    let mut v: Vec<u32> = procs.iter().filter(|p| p.pid != me && p.pid > 4 && matcher.matches_dir(p) && !protected_name(&p.name)).map(|p| p.pid).collect();
     v.sort_unstable();
     v.dedup();
     v

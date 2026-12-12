@@ -19,17 +19,8 @@ pub enum Source {
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 9] = [
-        Source::Steam,
-        Source::Epic,
-        Source::Ea,
-        Source::Riot,
-        Source::Gog,
-        Source::BattleNet,
-        Source::Ubisoft,
-        Source::Hydra,
-        Source::Custom,
-    ];
+    pub const ALL: [Source; 9] =
+        [Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra, Source::Custom];
 
     /// Lowercase wire / id-prefix form.
     pub fn as_str(self) -> &'static str {

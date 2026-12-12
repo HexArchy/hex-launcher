@@ -42,7 +42,10 @@ pub fn parts() -> Parts {
         elevation: Arc::new(Pkexec),
         system: Arc::new(LinuxSystem),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
-        stores: stores_for(Os::Linux).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Linux, home.clone(), xdg_config.clone())) as Arc<dyn StoreLocator>).collect(),
+        stores: stores_for(Os::Linux)
+            .iter()
+            .map(|&s| Arc::new(FsLocator::new(s, Os::Linux, home.clone(), xdg_config.clone())) as Arc<dyn StoreLocator>)
+            .collect(),
         tray: Support::Partial("needs libayatana-appindicator3; GNOME needs the AppIndicator extension"),
     }
 }
@@ -79,7 +82,16 @@ impl ProcessLauncher for XdgLauncher {
         let item = format!("array:string:{}", file_uri(path));
         let shown = unix::run_capture(
             "dbus-send",
-            &["--session", "--print-reply", "--dest=org.freedesktop.FileManager1", "--type=method_call", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", &item, "string:"],
+            &[
+                "--session",
+                "--print-reply",
+                "--dest=org.freedesktop.FileManager1",
+                "--type=method_call",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1.ShowItems",
+                &item,
+                "string:",
+            ],
             Duration::from_secs(3),
         );
         if shown.is_some() {
@@ -137,11 +149,8 @@ pub fn proc_snapshot(root: &Path) -> Vec<ProcInfo> {
             let exe_name = exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
             let wine = exe_name.as_deref().map(is_wine_loader).unwrap_or(false) || comm.to_ascii_lowercase().ends_with(".exe");
             let image = if wine { argv0.as_deref().and_then(wine_image).or(exe) } else { exe };
-            let name = image
-                .as_ref()
-                .and_then(|p| p.to_string_lossy().rsplit(['/', '\\']).next().map(str::to_string))
-                .filter(|n| !n.is_empty())
-                .unwrap_or(comm);
+            let name =
+                image.as_ref().and_then(|p| p.to_string_lossy().rsplit(['/', '\\']).next().map(str::to_string)).filter(|n| !n.is_empty()).unwrap_or(comm);
             (!name.is_empty()).then_some(ProcInfo { pid, name, image })
         })
         .collect();
@@ -163,7 +172,10 @@ impl Notifier for NotifySend {
     }
     fn notify(&self, title: &str, body: &str) -> Result<()> {
         // `--` so a title starting with '-' is never read as an option
-        unix::run_detached("notify-send", &[OsStr::new("--app-name=Hex Launcher"), OsStr::new("--icon=hex-launcher"), OsStr::new("--"), OsStr::new(title), OsStr::new(body)])
+        unix::run_detached(
+            "notify-send",
+            &[OsStr::new("--app-name=Hex Launcher"), OsStr::new("--icon=hex-launcher"), OsStr::new("--"), OsStr::new(title), OsStr::new(body)],
+        )
     }
 }
 
@@ -193,7 +205,12 @@ pub struct LinuxSystem;
 
 /// `PRETTY_NAME="Ubuntu 24.04.1 LTS"` -> `Ubuntu 24.04.1 LTS`.
 pub fn parse_os_release(text: &str) -> Option<String> {
-    let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).map(|v| v.trim().trim_matches('"').trim_matches('\'').to_string()).filter(|v| !v.is_empty());
+    let get = |k: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(k)?.strip_prefix('='))
+            .map(|v| v.trim().trim_matches('"').trim_matches('\'').to_string())
+            .filter(|v| !v.is_empty())
+    };
     get("PRETTY_NAME").or_else(|| get("NAME"))
 }
 
@@ -231,7 +248,10 @@ mod tests {
     #[test]
     fn wine_and_proton_images() {
         assert_eq!(wine_image(r"Z:\home\u\Games\Hades\Hades.exe").unwrap(), Path::new("/home/u/Games/Hades/Hades.exe"));
-        assert_eq!(wine_image("/home/u/.steam/steam/steamapps/common/Game/game.exe").unwrap(), Path::new("/home/u/.steam/steam/steamapps/common/Game/game.exe"));
+        assert_eq!(
+            wine_image("/home/u/.steam/steam/steamapps/common/Game/game.exe").unwrap(),
+            Path::new("/home/u/.steam/steam/steamapps/common/Game/game.exe")
+        );
         assert!(wine_image(r"C:\windows\system32\services.exe").is_some());
         assert!(wine_image("/usr/bin/bash").is_none());
     }

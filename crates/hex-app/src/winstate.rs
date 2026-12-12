@@ -60,16 +60,12 @@ fn save(win: &WebviewWindow) {
 /// Applies the saved geometry (window is still hidden) and starts watching for changes.
 pub fn restore_and_track(win: &WebviewWindow) {
     if let Some(s) = load() {
-        let on_screen = win
-            .available_monitors()
-            .unwrap_or_default()
-            .iter()
-            .any(|m| {
-                let (mp, ms) = (m.position(), m.size());
-                // the title area (top-left + 80px) must be visible on some monitor
-                let (px, py) = (s.x + 80, s.y + 20);
-                px >= mp.x && px < mp.x + ms.width as i32 && py >= mp.y && py < mp.y + ms.height as i32
-            });
+        let on_screen = win.available_monitors().unwrap_or_default().iter().any(|m| {
+            let (mp, ms) = (m.position(), m.size());
+            // the title area (top-left + 80px) must be visible on some monitor
+            let (px, py) = (s.x + 80, s.y + 20);
+            px >= mp.x && px < mp.x + ms.width as i32 && py >= mp.y && py < mp.y + ms.height as i32
+        });
         if s.w >= 600 && s.h >= 400 && s.w < 20000 && s.h < 20000 && on_screen {
             let _ = win.set_size(PhysicalSize::new(s.w, s.h));
             let _ = win.set_position(PhysicalPosition::new(s.x, s.y));

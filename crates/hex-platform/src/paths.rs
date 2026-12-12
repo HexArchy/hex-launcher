@@ -60,11 +60,8 @@ fn absolute(p: &Option<PathBuf>) -> Option<PathBuf> {
 /// The rules. `portable_exists` tells whether `<exe dir>/data` is a directory (injected for tests).
 pub fn resolve(os: Os, env: &PathEnv, portable_exists: impl Fn(&std::path::Path) -> bool) -> AppPaths {
     let home = env.home.clone().filter(|h| !h.as_os_str().is_empty());
-    let pinned = env
-        .hex_data
-        .clone()
-        .filter(|p| !p.as_os_str().is_empty())
-        .or_else(|| env.exe_dir.as_ref().map(|d| d.join("data")).filter(|d| portable_exists(d)));
+    let pinned =
+        env.hex_data.clone().filter(|p| !p.as_os_str().is_empty()).or_else(|| env.exe_dir.as_ref().map(|d| d.join("data")).filter(|d| portable_exists(d)));
     if let Some(data) = pinned {
         return AppPaths { home, cache: data.clone(), logs: data.join("logs"), data };
     }

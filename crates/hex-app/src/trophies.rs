@@ -274,7 +274,15 @@ fn aggregate(items: &[(Cand, GameTrophies)]) -> Overview {
                 Tier::Common => o.totals.common += 1,
             }
             if let Some(at) = t.at {
-                recent.push(Recent { game_id: c.id.clone(), game: c.title.clone(), name: t.name.clone(), icon: t.icon.clone(), tier: t.tier, rarity: t.rarity, at });
+                recent.push(Recent {
+                    game_id: c.id.clone(),
+                    game: c.title.clone(),
+                    name: t.name.clone(),
+                    icon: t.icon.clone(),
+                    tier: t.tier,
+                    rarity: t.rarity,
+                    at,
+                });
             }
         }
         if g.platinum {

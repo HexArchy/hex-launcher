@@ -150,8 +150,11 @@ pub fn parse_catalog(json: &str) -> Result<BTreeMap<String, CatalogEntry>> {
     let mut out = BTreeMap::new();
     for (id, e) in obj {
         let Some(title) = e.get("title").and_then(|t| t.as_str()).filter(|t| !t.trim().is_empty()) else { continue };
-        let paths: Vec<&str> = e.get("categories").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|c| c.get("path")?.as_str()).collect()).unwrap_or_default();
-        let bad = paths.iter().any(|p| matches!(*p, "addons" | "digitalextras" | "editors" | "plugins" | "addons/durable" | "addons/consumable" | "assets" | "assets/uepluginsfiles"));
+        let paths: Vec<&str> =
+            e.get("categories").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|c| c.get("path")?.as_str()).collect()).unwrap_or_default();
+        let bad = paths.iter().any(|p| {
+            matches!(*p, "addons" | "digitalextras" | "editors" | "plugins" | "addons/durable" | "addons/consumable" | "assets" | "assets/uepluginsfiles")
+        });
         let is_game = paths.is_empty() || paths.iter().any(|p| *p == "games" || p.starts_with("games/") || *p == "applications");
         let is_dlc = e.get("mainGameItem").is_some_and(|m| !m.is_null());
         out.insert(id.clone(), CatalogEntry { title: title.to_string(), game: is_game && !bad && !is_dlc });
@@ -162,7 +165,10 @@ pub fn parse_catalog(json: &str) -> Result<BTreeMap<String, CatalogEntry>> {
 /// Best effort: ends the access token on Epic's side at sign-out. Errors are ignored by the caller (and never printed: the token is in the URL).
 pub fn revoke(http: &dyn Http, cred: &Credential) {
     if let Some(t) = cred.access_token.as_deref().filter(|t| t.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'~' | b'.' | b'-' | b'_'))) {
-        let _ = http.delete(&format!("https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/sessions/kill/{t}"), &[("Authorization", &format!("bearer {t}"))]);
+        let _ = http.delete(
+            &format!("https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/sessions/kill/{t}"),
+            &[("Authorization", &format!("bearer {t}"))],
+        );
     }
 }
 

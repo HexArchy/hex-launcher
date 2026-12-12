@@ -107,7 +107,17 @@ fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
 }
 
 fn safe(name: &str) -> String {
-    name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else if c == '&' { '-' } else { '_' }).collect()
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                c
+            } else if c == '&' {
+                '-'
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 fn variant_name(v: &str) -> &str {
@@ -133,14 +143,26 @@ fn jobs(f: &Flows, filters: &[String]) -> Vec<Job> {
     for s in &f.screen {
         for lang in s.langs.clone().unwrap_or_else(|| f.defaults.langs.clone()) {
             for var in s.variants.clone().unwrap_or_else(|| f.defaults.variants.clone()) {
-                v.push(Job { name: format!("{}.{}.{}", s.name, variant_name(&var), lang), screen: Some(s.clone()), flow: None, variant: var, lang: lang.clone() });
+                v.push(Job {
+                    name: format!("{}.{}.{}", s.name, variant_name(&var), lang),
+                    screen: Some(s.clone()),
+                    flow: None,
+                    variant: var,
+                    lang: lang.clone(),
+                });
             }
         }
     }
     for fl in &f.flow {
         for lang in fl.langs.clone().unwrap_or_else(|| f.defaults.langs.clone()) {
             for var in fl.variants.clone().unwrap_or_else(|| f.defaults.variants.clone()) {
-                v.push(Job { name: format!("flow-{}.{}.{}", fl.name, variant_name(&var), lang), screen: None, flow: Some(fl.clone()), variant: var, lang: lang.clone() });
+                v.push(Job {
+                    name: format!("flow-{}.{}.{}", fl.name, variant_name(&var), lang),
+                    screen: None,
+                    flow: Some(fl.clone()),
+                    variant: var,
+                    lang: lang.clone(),
+                });
             }
         }
     }
@@ -209,7 +231,14 @@ impl Runner<'_> {
     }
 
     fn allow_for(&self, screen: &str) -> Value {
-        Value::Array(self.flows.allow.iter().filter(|a| a.screen.as_deref().is_none_or(|s| s == screen)).map(|a| json!({ "check": a.check, "selector": a.selector })).collect())
+        Value::Array(
+            self.flows
+                .allow
+                .iter()
+                .filter(|a| a.screen.as_deref().is_none_or(|s| s == screen))
+                .map(|a| json!({ "check": a.check, "selector": a.selector }))
+                .collect(),
+        )
     }
 
     fn checks(&mut self, skip: &[String], screen: &str, lang: &str, focus_only: bool, only: Option<&[&str]>) -> Res<(Vec<Finding>, usize)> {
@@ -249,7 +278,14 @@ impl Runner<'_> {
     /// Reachability of the top layer: graph search with the arrows (keyboard or the fake gamepad), then the mouse wheel over every
     /// scroll container, the right stick, and (overlays) Back. See `reach*` in js/checks.js. `closes`: Back is allowed to close the layer
     /// (the last probe: it leaves the layer).
-    fn reach_probe(&mut self, screen: &str, pad: bool, skip: &[String], closes: bool, renav: Option<(&str, &str, &str, Option<&str>, u64)>) -> Res<(Vec<Finding>, usize)> {
+    fn reach_probe(
+        &mut self,
+        screen: &str,
+        pad: bool,
+        skip: &[String],
+        closes: bool,
+        renav: Option<(&str, &str, &str, Option<&str>, u64)>,
+    ) -> Res<(Vec<Finding>, usize)> {
         let via = if pad { "pad" } else { "kbd" };
         let mut out = vec![];
         let mut avoid: Vec<String> = vec![];
@@ -299,10 +335,16 @@ impl Runner<'_> {
                 let r = self.cdp.eval(&format!("window.__e2e.wheelCheck({})", t["k"]))?;
                 let moved = r["ctx"] != t["ctx"] || r["foc"] != t["foc"];
                 if r["ok"] != true && !moved {
-                    out.push(Finding { check: "wheel".into(), severity: "error".into(), msg: format!("the mouse wheel does not scroll {} (overflow-y: {})", t["desc"].as_str().unwrap_or(""), t["oy"].as_str().unwrap_or("")), sel: String::new() });
+                    out.push(Finding {
+                        check: "wheel".into(),
+                        severity: "error".into(),
+                        msg: format!("the mouse wheel does not scroll {} (overflow-y: {})", t["desc"].as_str().unwrap_or(""), t["oy"].as_str().unwrap_or("")),
+                        sel: String::new(),
+                    });
                 }
             }
-            self.cdp.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": 0, "y": 0 }))?;   // park the mouse: a pointer left over a list steals the focus from the next screen's keys
+            self.cdp.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": 0, "y": 0 }))?;
+            // park the mouse: a pointer left over a list steals the focus from the next screen's keys
         }
         if closes && !skip.iter().any(|k| k == "reachback") {
             let b = self.cdp.eval(&format!("window.__e2e.reachBack({})", js_str(via)))?;
@@ -357,7 +399,14 @@ impl Runner<'_> {
                 std::fs::write(self.img_dir.join(format!("{id}.diff.png")), &d.image)?;
                 sh.diff = Some(format!("img/{id}.diff.png"));
                 sh.status = "changed".into();
-                out.push(Finding::new("visual", sev, format!("'{name}': {:.3}% of the picture changed ({} of {} blocks; limit {}%)", d.changed_pct, d.changed_blocks, d.total_blocks, defaults_threshold.0)));
+                out.push(Finding::new(
+                    "visual",
+                    sev,
+                    format!(
+                        "'{name}': {:.3}% of the picture changed ({} of {} blocks; limit {}%)",
+                        d.changed_pct, d.changed_blocks, d.total_blocks, defaults_threshold.0
+                    ),
+                ));
             } else {
                 sh.status = "ok".into();
             }
@@ -367,7 +416,11 @@ impl Runner<'_> {
             sh.layout_changed = n;
             sh.layout_notes = notes.clone();
             if n > defaults_threshold.2 {
-                out.push(Finding::new("layout", sev, format!("'{name}': {n} elements moved, resized, appeared or vanished (e.g. {})", notes.first().cloned().unwrap_or_default())));
+                out.push(Finding::new(
+                    "layout",
+                    sev,
+                    format!("'{name}': {n} elements moved, resized, appeared or vanished (e.g. {})", notes.first().cloned().unwrap_or_default()),
+                ));
             }
         }
         Ok((sh, out))
@@ -408,7 +461,11 @@ impl Runner<'_> {
                 }
             }
             if !s.skip.iter().any(|k| k == "focus") && focusables >= 3 && sigs.len() <= 1 {
-                c.findings.push(Finding::new("focus", "error", format!("the arrow keys never moved the focus ({focusables} buttons are on screen): focus trap or unreachable controls")));
+                c.findings.push(Finding::new(
+                    "focus",
+                    "error",
+                    format!("the arrow keys never moved the focus ({focusables} buttons are on screen): focus trap or unreachable controls"),
+                ));
             }
         }
 
@@ -416,7 +473,8 @@ impl Runner<'_> {
             let (f, sup) = self.reach_probe(&s.name, pad, &s.skip, s.back.is_none(), Some((&s.route, &j.variant, &j.lang, s.wait_for.as_deref(), settle)))?;
             c.findings.extend(f);
             c.suppressed += sup;
-            if s.back.is_some() {   // the exploration left the screen somewhere else: the Back check starts from the entry state
+            if s.back.is_some() {
+                // the exploration left the screen somewhere else: the Back check starts from the entry state
                 let _ = self.navigate(&s.route, &j.variant, &j.lang, s.wait_for.as_deref(), settle)?;
             }
         }
@@ -565,7 +623,11 @@ fn step_desc(s: &Step) -> String {
 /// Compares two layout snapshots ([{k,x,y,w,h}]); returns the number of differing elements and a few notes.
 fn layout_diff(old: &str, new: &str, tol: f64) -> (usize, Vec<String>) {
     let parse = |s: &str| -> std::collections::HashMap<String, [f64; 4]> {
-        serde_json::from_str::<Vec<Value>>(s).unwrap_or_default().into_iter().filter_map(|e| Some((e["k"].as_str()?.to_string(), [e["x"].as_f64()?, e["y"].as_f64()?, e["w"].as_f64()?, e["h"].as_f64()?]))).collect()
+        serde_json::from_str::<Vec<Value>>(s)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|e| Some((e["k"].as_str()?.to_string(), [e["x"].as_f64()?, e["y"].as_f64()?, e["w"].as_f64()?, e["h"].as_f64()?])))
+            .collect()
     };
     let (a, b) = (parse(old), parse(new));
     let mut notes = vec![];

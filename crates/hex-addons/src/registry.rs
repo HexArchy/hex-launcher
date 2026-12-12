@@ -169,7 +169,14 @@ pub fn check_updates(index: &Index, installed: &[(String, String)]) -> Vec<Updat
         let Some(e) = index.addons.iter().find(|a| &a.id == id) else { continue };
         let Some(r) = latest_compatible(e) else { continue };
         if crate::semver::newer(&r.version, have) {
-            out.push(Update { id: id.clone(), name: e.name.clone(), from: have.clone(), to: r.version.clone(), url: r.url.clone(), sha256: r.sha256.to_ascii_lowercase() });
+            out.push(Update {
+                id: id.clone(),
+                name: e.name.clone(),
+                from: have.clone(),
+                to: r.version.clone(),
+                url: r.url.clone(),
+                sha256: r.sha256.to_ascii_lowercase(),
+            });
         }
     }
     out
@@ -201,7 +208,14 @@ pub enum Trust {
 /// * a signature, when present, must verify with one of the publisher's keys, or the archive is refused;
 /// * `trusted` (base64 keys: the built-in ones plus the user's) decides whether that counts as [`Trust::Verified`];
 /// * `require_signature` (a marketplace policy) refuses everything that is not `Verified`.
-pub fn verify_archive(bytes: &[u8], id: &str, rel: &Release, publisher_keys: &[String], trusted: &[String], require_signature: bool) -> Result<Trust, RegistryError> {
+pub fn verify_archive(
+    bytes: &[u8],
+    id: &str,
+    rel: &Release,
+    publisher_keys: &[String],
+    trusted: &[String],
+    require_signature: bool,
+) -> Result<Trust, RegistryError> {
     if rel.size.is_some_and(|s| s != bytes.len() as u64) {
         return Err(RegistryError::SizeMismatch);
     }
@@ -263,7 +277,14 @@ mod tests {
     }
 
     fn release(version: &str, bytes: &[u8], sig: Option<String>) -> Release {
-        Release { version: version.into(), api_version: 1, url: "https://dl.example.com/a.hexaddon".into(), sha256: sha256_hex(bytes), size: Some(bytes.len() as u64), signature: sig }
+        Release {
+            version: version.into(),
+            api_version: 1,
+            url: "https://dl.example.com/a.hexaddon".into(),
+            sha256: sha256_hex(bytes),
+            size: Some(bytes.len() as u64),
+            signature: sig,
+        }
     }
 
     #[test]

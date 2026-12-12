@@ -44,7 +44,9 @@ pub trait Fetcher: Send + Sync {
 pub fn url_allowed(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
+    !host.is_empty()
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
 }
 
 enum Hop {
@@ -565,13 +567,7 @@ pub fn apply_local_overrides(store: &SharedStore) -> bool {
 /// Progress callback of [`run_pass_progress`]: `(apps done, apps total, title just finished, network looks offline)`.
 pub type StepFn<'a> = &'a (dyn Fn(u32, u32, Option<String>, bool) + Sync);
 
-pub fn run_pass(
-    store: &SharedStore,
-    steam_root: Option<PathBuf>,
-    fetcher: Arc<dyn Fetcher>,
-    opts: &Options,
-    on_change: &(dyn Fn() + Sync),
-) -> Report {
+pub fn run_pass(store: &SharedStore, steam_root: Option<PathBuf>, fetcher: Arc<dyn Fetcher>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
     run_pass_progress(store, steam_root, fetcher, opts, on_change, &|_, _, _, _| {})
 }
 
@@ -719,11 +715,7 @@ pub fn spawn_pass_progress(
 }
 
 /// Same as [`run_pass`] on a background thread (the app's call).
-pub fn spawn_pass(
-    store: SharedStore,
-    steam_root: Option<PathBuf>,
-    on_change: impl Fn() + Send + Sync + 'static,
-) -> std::thread::JoinHandle<Report> {
+pub fn spawn_pass(store: SharedStore, steam_root: Option<PathBuf>, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let Ok(f) = HttpFetcher::new() else { return Report::default() };
         let _ = crate::artlink::auto_link_pass(&store, &f, Duration::from_millis(250));
@@ -799,9 +791,7 @@ mod tests {
         // app 10: local hero already 4K -> no download; local logo small -> CDN logo_2x wins
         std::fs::write(lc.join("library_hero.jpg"), {
             let mut o = Vec::new();
-            image::DynamicImage::ImageRgb8(image::RgbImage::new(3840, 1240))
-                .write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Jpeg)
-                .unwrap();
+            image::DynamicImage::ImageRgb8(image::RgbImage::new(3840, 1240)).write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Jpeg).unwrap();
             o
         })
         .unwrap();
@@ -852,7 +842,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-
     #[test]
     fn override_list_replaces_a_cached_update_cover_without_network() {
         let d = tmp("local-override");
@@ -863,7 +852,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         for (n, w, h) in [("art-hero.jpg", 1920, 620), ("art-cover.jpg", 600, 900)] {
             let mut b = Vec::new();
-            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([40, 60, 90]))).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Jpeg).unwrap();
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([40, 60, 90])))
+                .write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Jpeg)
+                .unwrap();
             std::fs::write(dir.join(n), b).unwrap();
         }
         std::fs::write(dir.join("art-logo.png"), logo_png(640, 300)).unwrap();

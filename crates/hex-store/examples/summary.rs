@@ -16,5 +16,7 @@ fn main() {
     for g in lib.games.iter().filter(|g| !g.installed && (g.cover.is_none() || g.hero.is_none())).take(40) {
         println!("MISSING {} {} cover={} hero={}", g.id, g.title, g.cover.is_some(), g.hero.is_some());
     }
-    for (s, e) in st.scan_errors() { println!("ERR {:?}: {}", s, e); }
+    for (s, e) in st.scan_errors() {
+        println!("ERR {:?}: {}", s, e);
+    }
 }

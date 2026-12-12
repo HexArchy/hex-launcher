@@ -52,9 +52,8 @@ impl AuditLog {
 
     pub fn open(root: &std::path::Path) -> AuditLog {
         let path = root.join(FILE);
-        let mut v: VecDeque<AuditEntry> = std::fs::read_to_string(&path)
-            .map(|s| s.lines().filter_map(|l| serde_json::from_str(l).ok()).collect())
-            .unwrap_or_default();
+        let mut v: VecDeque<AuditEntry> =
+            std::fs::read_to_string(&path).map(|s| s.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()).unwrap_or_default();
         while v.len() > KEEP {
             v.pop_front();
         }

@@ -66,7 +66,9 @@ return {{ count: els.length, items: els.slice(0, {limit}).map((e) => ({{ el: pat
 }
 
 pub fn read_text(selector_json: &str) -> String {
-    format!(r#"(() => {{ let e; try {{ e = document.querySelector({selector_json}); }} catch (x) {{ return {{ error: 'invalid selector' }}; }} if (!e) return {{ error: 'no such element' }}; const t = (e.innerText || '').trim(); return {{ text: t.slice(0, 6000), truncated: t.length > 6000 }}; }})()"#)
+    format!(
+        r#"(() => {{ let e; try {{ e = document.querySelector({selector_json}); }} catch (x) {{ return {{ error: 'invalid selector' }}; }} if (!e) return {{ error: 'no such element' }}; const t = (e.innerText || '').trim(); return {{ text: t.slice(0, 6000), truncated: t.length > 6000 }}; }})()"#
+    )
 }
 
 /// Replays real keydown / keyup events on `window` (the same path `&keys=` uses in the app).

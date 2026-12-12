@@ -54,7 +54,13 @@ pub fn tools(friends: bool) -> Vec<Tool> {
         tool::<GameId>("launch_game", "Start an installed game. Hex always asks the user in the app first (once, or always for this assistant); without an answer nothing starts. Rate limited.", "Launch a game", false, false),
     ];
     if friends {
-        v.push(tool::<NoArgs>("friends_online", "Friends who are online or in a game right now (names, status, game title). Only when the user switched the Friends panel on.", "Friends online", true, true));
+        v.push(tool::<NoArgs>(
+            "friends_online",
+            "Friends who are online or in a game right now (names, status, game title). Only when the user switched the Friends panel on.",
+            "Friends online",
+            true,
+            true,
+        ));
     }
     v
 }
@@ -82,7 +88,16 @@ fn parse<T: serde::de::DeserializeOwned>(args: Option<serde_json::Map<String, Va
 
 impl UserServer {
     pub fn new(backend: Arc<dyn Backend>, audit: Arc<AuditLog>, limits: Limits) -> UserServer {
-        UserServer { s: Arc::new(Shared { backend, limiter: Mutex::new(RateLimiter::new(limits.clone())), audit, launch_gate: tokio::sync::Mutex::new(()), cooldown_until: Mutex::new(None), cooldown: limits.launch_cooldown }) }
+        UserServer {
+            s: Arc::new(Shared {
+                backend,
+                limiter: Mutex::new(RateLimiter::new(limits.clone())),
+                audit,
+                launch_gate: tokio::sync::Mutex::new(()),
+                cooldown_until: Mutex::new(None),
+                cooldown: limits.launch_cooldown,
+            }),
+        }
     }
 
     async fn blocking<T: Send + 'static>(&self, f: impl FnOnce(Arc<dyn Backend>) -> T + Send + 'static) -> Result<T, String> {

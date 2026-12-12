@@ -101,7 +101,8 @@ impl ProcessLauncher for OpenLauncher {
         unix::spawn_detached(exe, args, cwd.or_else(|| exe.parent().filter(|p| !p.as_os_str().is_empty())))
     }
     fn processes(&self) -> Result<Vec<ProcInfo>> {
-        let text = unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,comm="], Duration::from_secs(5)).ok_or_else(|| PlatformError::Other("ps failed".into()))?;
+        let text =
+            unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,comm="], Duration::from_secs(5)).ok_or_else(|| PlatformError::Other("ps failed".into()))?;
         Ok(parse_ps(&text))
     }
     fn close_gracefully(&self, pids: &[u32]) -> Result<usize> {

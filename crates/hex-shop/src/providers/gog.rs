@@ -41,12 +41,9 @@ pub fn parse_catalog(bytes: &[u8]) -> Vec<GogProduct> {
                     let currency = fin.get("currency")?.as_str()?.to_ascii_uppercase();
                     let final_minor = dec_minor(fin.get("amount")?.as_str()?)?;
                     let base_minor = p.pointer("/price/baseMoney/amount").and_then(Value::as_str).and_then(dec_minor).unwrap_or(final_minor);
-                    let link = p
-                        .get("storeLink")
-                        .and_then(Value::as_str)
-                        .map(str::to_string)
-                        .unwrap_or_else(|| format!("https://www.gog.com/game/{slug}"));
-                    let cover = p.get("coverHorizontal").and_then(Value::as_str).filter(|u| u.starts_with("https://images.gog-statics.com/")).map(str::to_string);
+                    let link = p.get("storeLink").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("https://www.gog.com/game/{slug}"));
+                    let cover =
+                        p.get("coverHorizontal").and_then(Value::as_str).filter(|u| u.starts_with("https://images.gog-statics.com/")).map(str::to_string);
                     Some(GogProduct { slug, title: p.get("title")?.as_str()?.to_string(), link, currency, base_minor, final_minor, cover })
                 })
                 .collect()
@@ -79,10 +76,7 @@ pub fn search(ctx: &Ctx, term: &str, region: &str, network: bool) -> Cached<Vec<
     if !network || (c.value.is_some() && !c.stale) {
         return c;
     }
-    let url = format!(
-        "https://catalog.gog.com/v1/catalog?query=like:{}&countryCode={cc}&currencyCode={cur}&productType=in:game&limit=5",
-        enc(term)
-    );
+    let url = format!("https://catalog.gog.com/v1/catalog?query=like:{}&countryCode={cc}&currencyCode={cur}&productType=in:game&limit=5", enc(term));
     match ctx.http.get(&url) {
         Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.get("products").is_some()) => {
             let p = parse_catalog(&b);
@@ -154,10 +148,8 @@ mod tests {
 
     #[test]
     fn quote_builds_a_buyable_official_offer() {
-        let http = FakeHttp::new().with(
-            "https://catalog.gog.com/v1/catalog?query=like:witcher%203%20wild%20hunt&countryCode=RU&currencyCode=RUB&productType=in:game&limit=5",
-            fx(),
-        );
+        let http = FakeHttp::new()
+            .with("https://catalog.gog.com/v1/catalog?query=like:witcher%203%20wild%20hunt&countryCode=RU&currencyCode=RUB&productType=in:game&limit=5", fx());
         let cache = temp_cache("gog");
         let s = ShopSettings::default();
         let ctx = Ctx { http: &http, cache: &cache, now: 9, rates: None, settings: &s };
@@ -169,7 +161,8 @@ mod tests {
         assert!(o[0].url.starts_with("https://www.gog.com/"));
         // free product: no price row
         let q2 = Query { steam_app_id: None, title: "Free Thing".into(), gog_slug: None };
-        let http2 = FakeHttp::new().with("https://catalog.gog.com/v1/catalog?query=like:free%20thing&countryCode=RU&currencyCode=RUB&productType=in:game&limit=5", fx());
+        let http2 = FakeHttp::new()
+            .with("https://catalog.gog.com/v1/catalog?query=like:free%20thing&countryCode=RU&currencyCode=RUB&productType=in:game&limit=5", fx());
         let ctx2 = Ctx { http: &http2, ..ctx };
         assert!(GogProvider.quote(&ctx2, &q2, "RU").is_empty());
         // endpoint down: no data, no panic

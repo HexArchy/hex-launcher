@@ -164,7 +164,13 @@ pub fn build(rows: &[Row], now: i64, tz_min: i32, month: Option<&str>) -> Stats 
     latest.sort_by(|a, b| b.start.cmp(&a.start));
     s.recent = latest.iter().take(8).map(|r| out(r)).collect();
 
-    let mut months: BTreeSet<(i32, u32)> = rows.iter().map(|r| { let c = civil(day_of(r.start, tz_min)); (c.0, c.1) }).collect();
+    let mut months: BTreeSet<(i32, u32)> = rows
+        .iter()
+        .map(|r| {
+            let c = civil(day_of(r.start, tz_min));
+            (c.0, c.1)
+        })
+        .collect();
     let now_c = civil(today);
     months.insert((now_c.0, now_c.1));
     s.months = months.iter().rev().map(|(y, m)| format!("{y:04}-{m:02}")).collect();
@@ -285,13 +291,7 @@ mod tests {
 
     #[test]
     fn monthly_view() {
-        let rows = vec![
-            row("A", 0, 1, 3600),
-            row("A", 1, 1, 7200),
-            row("B", 2, 1, 600),
-            row("B", 5, 1, 600),
-            row("A", 400, 1, 999),
-        ];
+        let rows = vec![row("A", 0, 1, 3600), row("A", 1, 1, 7200), row("B", 2, 1, 600), row("B", 5, 1, 600), row("A", 400, 1, 999)];
         let s = build(&rows, NOW, 0, None);
         assert_eq!(s.monthly.month, "2026-12");
         assert_eq!((s.monthly.secs, s.monthly.sessions, s.monthly.games, s.monthly.active_days), (12_000, 4, 2, 4));

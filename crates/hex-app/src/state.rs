@@ -1,8 +1,8 @@
 use hex_core::{GameStateEvent, PrepareState, Session, Source, EVENT_GAME_STATE};
 use hex_sources::{all_sources_with, SourceOptions};
-use hex_store::procs::{ProcInfo, ProcessSource};
 use hex_store::components::Components;
 use hex_store::enhance::ArtService;
+use hex_store::procs::{ProcInfo, ProcessSource};
 use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -118,12 +118,7 @@ impl AppState {
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
         let dry_run = crate::devenv::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
         let launch = Arc::new(if dry_run {
-            let opts = LaunchOptions {
-                dry_run: true,
-                poll: Duration::from_millis(500),
-                start_timeout: Duration::from_secs(4),
-                ..LaunchOptions::default()
-            };
+            let opts = LaunchOptions { dry_run: true, poll: Duration::from_millis(500), start_timeout: Duration::from_secs(4), ..LaunchOptions::default() };
             LaunchService::with_options(sink, opts, Arc::new(NoProcesses))
         } else {
             LaunchService::new(sink)

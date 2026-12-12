@@ -218,7 +218,9 @@ pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> Cm
 
 #[cfg(windows)]
 fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
-    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_DONTADDTORECENT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NODEREFERENCELINKS, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, OFN_DONTADDTORECENT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NODEREFERENCELINKS, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+    };
     let clean = |s: &str| s.replace('\0', " ");
     // "label\0*.exe;*.lnk;*.url\0All files\0*.*\0\0"
     let mut f: Vec<u16> = Vec::new();

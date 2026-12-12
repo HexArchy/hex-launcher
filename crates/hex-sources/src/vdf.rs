@@ -260,13 +260,7 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
         let Ok(root) = bin_object(&mut br, strings.as_deref(), 0) else { continue };
         let tree = Vdf::Obj(root);
         let Some(common) = tree.path(&["appinfo", "common"]) else { continue };
-        out.insert(
-            appid,
-            AppMeta {
-                name: common.get_str("name").map(str::to_string),
-                kind: common.get_str("type").map(str::to_string),
-            },
-        );
+        out.insert(appid, AppMeta { name: common.get_str("name").map(str::to_string), kind: common.get_str("type").map(str::to_string) });
     }
     Ok(out)
 }
@@ -288,10 +282,7 @@ mod tests {
     #[test]
     fn text_paths_and_bom() {
         let v = parse_text("\u{feff}\"libraryfolders\" { \"0\" { \"path\" \"C:\\\\Program Files (x86)\\\\Steam\" } }").unwrap();
-        assert_eq!(
-            v.path(&["libraryfolders", "0"]).unwrap().get_str("path"),
-            Some(r"C:\Program Files (x86)\Steam")
-        );
+        assert_eq!(v.path(&["libraryfolders", "0"]).unwrap().get_str("path"), Some(r"C:\Program Files (x86)\Steam"));
     }
 
     #[test]

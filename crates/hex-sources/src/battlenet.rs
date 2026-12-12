@@ -17,11 +17,8 @@ impl BattleNetSource {
 
     fn exe() -> Option<PathBuf> {
         let from_handler = reg::protocol_command("battlenet").and_then(|c| exe_from_command(&c));
-        let from_un = reg::uninstall_entries()
-            .into_iter()
-            .find(|u| u.key == "Battle.net")
-            .and_then(|u| u.location)
-            .map(|l| win_path(&l).join("Battle.net.exe"));
+        let from_un =
+            reg::uninstall_entries().into_iter().find(|u| u.key == "Battle.net").and_then(|u| u.location).map(|l| win_path(&l).join("Battle.net.exe"));
         let default = crate::util::program_files_x86().map(|p| p.join("Battle.net").join("Battle.net.exe"));
         from_handler.into_iter().chain(from_un).chain(default).find(|p| p.is_file())
     }

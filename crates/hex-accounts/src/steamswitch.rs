@@ -421,7 +421,7 @@ pub fn forget(env: &dyn SteamEnv, steam_id: &str) -> Result<(), ForgetError> {
     let text = std::fs::read_to_string(&path).map_err(|_| ForgetError::WriteFailed)?;
     let edited = remove_user(&text, steam_id).ok_or(ForgetError::WriteFailed)?;
     if env.running() {
-        return Err(ForgetError::SteamRunning);   // Steam may have started since the first check
+        return Err(ForgetError::SteamRunning); // Steam may have started since the first check
     }
     write_loginusers(&path, &text, &edited).map_err(|_| ForgetError::WriteFailed)
 }
@@ -797,7 +797,11 @@ mod tests {
         let lib2 = f.root.join("lib2");
         std::fs::create_dir_all(lib2.join("steamapps")).unwrap();
         let esc = lib2.to_string_lossy().replace('\\', "\\\\");
-        std::fs::write(f.root.join("steamapps").join("libraryfolders.vdf"), format!("\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{esc}\"\n\t}}\n}}\n")).unwrap();
+        std::fs::write(
+            f.root.join("steamapps").join("libraryfolders.vdf"),
+            format!("\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{esc}\"\n\t}}\n}}\n"),
+        )
+        .unwrap();
         std::fs::write(f.root.join("steamapps").join("appmanifest_10.acf"), manifest(10, B)).unwrap();
         std::fs::write(lib2.join("steamapps").join("appmanifest_20.acf"), manifest(20, A)).unwrap();
         std::fs::write(lib2.join("steamapps").join("appmanifest_30.acf"), manifest(30, "0")).unwrap();

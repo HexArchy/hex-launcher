@@ -111,11 +111,18 @@ pub struct Sample {
 }
 
 pub fn sample(pid: u32) -> Res<Sample> {
-    let out = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &format!("& {{ {PS} }} {pid}")]).stderr(Stdio::null()).output()?;
+    let out =
+        Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &format!("& {{ {PS} }} {pid}")]).stderr(Stdio::null()).output()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let v: Value = serde_json::from_str(text.trim()).map_err(|e| format!("process sample: {e}: {text}"))?;
     let mb = |b: i64| b as f64 / 1048576.0;
-    let mut s = Sample { at: Some(Instant::now()), gpu_dedicated_mb: v["gpuDedicated"].as_f64().unwrap_or(0.0) / 1048576.0, gpu_shared_mb: v["gpuShared"].as_f64().unwrap_or(0.0) / 1048576.0, gpu_util: v["gpuUtil"].as_f64().unwrap_or(0.0), ..Default::default() };
+    let mut s = Sample {
+        at: Some(Instant::now()),
+        gpu_dedicated_mb: v["gpuDedicated"].as_f64().unwrap_or(0.0) / 1048576.0,
+        gpu_shared_mb: v["gpuShared"].as_f64().unwrap_or(0.0) / 1048576.0,
+        gpu_util: v["gpuUtil"].as_f64().unwrap_or(0.0),
+        ..Default::default()
+    };
     let list: Vec<Value> = match &v["procs"] {
         Value::Array(a) => a.clone(),
         Value::Null => vec![],
@@ -172,6 +179,9 @@ pub fn limit_cores(pid: u32, n: u32) -> Res<()> {
 
 /// Priority class of the app process ("Normal", "BelowNormal", ...).
 pub fn priority_class(pid: u32) -> String {
-    let out = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &format!("(Get-Process -Id {pid}).PriorityClass")]).stderr(Stdio::null()).output();
+    let out = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &format!("(Get-Process -Id {pid}).PriorityClass")])
+        .stderr(Stdio::null())
+        .output();
     out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
 }

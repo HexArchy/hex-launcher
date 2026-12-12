@@ -4,7 +4,7 @@ use hex_mcp::args::ListGames;
 use hex_mcp::limits::{Limit, Limits};
 use hex_mcp::{AuditLog, Backend, Decision, UserServer};
 use rmcp::model::*;
-use rmcp::{ServiceExt};
+use rmcp::ServiceExt;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -20,7 +20,14 @@ struct Fake {
 }
 impl Fake {
     fn new(answer: Decision) -> Arc<Fake> {
-        Arc::new(Fake { friends: AtomicBool::new(false), answer: Mutex::new(answer), asked: AtomicUsize::new(0), launched: Mutex::new(vec![]), listed: AtomicUsize::new(0), trusted: Mutex::new(vec![]) })
+        Arc::new(Fake {
+            friends: AtomicBool::new(false),
+            answer: Mutex::new(answer),
+            asked: AtomicUsize::new(0),
+            launched: Mutex::new(vec![]),
+            listed: AtomicUsize::new(0),
+            trusted: Mutex::new(vec![]),
+        })
     }
 }
 impl Backend for Fake {
@@ -140,7 +147,16 @@ async fn tools_have_strict_schemas_and_honest_annotations() {
 async fn bad_arguments_never_reach_the_app() {
     let fake = Fake::new(Decision::Deny);
     let (c, _) = connect(fake.clone(), Limits::default()).await;
-    for args in [json!({ "limit": 101 }), json!({ "limit": 0 }), json!({ "limit": -1 }), json!({ "text": "x".repeat(81) }), json!({ "exe": "C:/x.exe" }), json!({ "status": "bogus" }), json!({ "source": "../etc" }), json!({ "limit": "5" })] {
+    for args in [
+        json!({ "limit": 101 }),
+        json!({ "limit": 0 }),
+        json!({ "limit": -1 }),
+        json!({ "text": "x".repeat(81) }),
+        json!({ "exe": "C:/x.exe" }),
+        json!({ "status": "bogus" }),
+        json!({ "source": "../etc" }),
+        json!({ "limit": "5" }),
+    ] {
         let r = c.call_tool(call("list_games", args.clone())).await.unwrap();
         assert!(is_err(&r), "{args} must be refused: {}", text(&r));
     }
@@ -157,7 +173,9 @@ async fn bad_arguments_never_reach_the_app() {
 #[tokio::test]
 async fn launching_is_always_confirmed_in_the_app() {
     let fake = Fake::new(Decision::Deny);
-    let (c, audit) = connect(fake.clone(), Limits { launch: Limit { max: 100, window: Duration::from_secs(600) }, launch_cooldown: Duration::ZERO, ..Limits::default() }).await;
+    let (c, audit) =
+        connect(fake.clone(), Limits { launch: Limit { max: 100, window: Duration::from_secs(600) }, launch_cooldown: Duration::ZERO, ..Limits::default() })
+            .await;
     let r = c.call_tool(call("launch_game", json!({ "id": "steam:1" }))).await.unwrap();
     assert!(is_err(&r));
     assert_eq!(fake.asked.load(Ordering::SeqCst), 1);
@@ -191,7 +209,8 @@ async fn launching_is_always_confirmed_in_the_app() {
 #[tokio::test]
 async fn rate_limit_and_audit() {
     let fake = Fake::new(Decision::Once);
-    let limits = Limits { read: Limit { max: 3, window: Duration::from_secs(60) }, launch: Limit { max: 1, window: Duration::from_secs(600) }, ..Limits::default() };
+    let limits =
+        Limits { read: Limit { max: 3, window: Duration::from_secs(60) }, launch: Limit { max: 1, window: Duration::from_secs(600) }, ..Limits::default() };
     let (c, audit) = connect(fake.clone(), limits).await;
     for _ in 0..3 {
         assert!(!is_err(&c.call_tool(call("list_games", json!({}))).await.unwrap()));
@@ -264,7 +283,10 @@ mod pipe {
         let fake = Fake::new(Decision::Deny);
         let server = UserServer::new(fake, Arc::new(AuditLog::memory()), Limits::default());
         let listener = listen(name.clone(), shared.clone(), server).expect("pipe");
-        assert!(listen(name.clone(), shared.clone(), UserServer::new(Fake::new(Decision::Deny), Arc::new(AuditLog::memory()), Limits::default())).is_err(), "the name is taken: a second owner is refused");
+        assert!(
+            listen(name.clone(), shared.clone(), UserServer::new(Fake::new(Decision::Deny), Arc::new(AuditLog::memory()), Limits::default())).is_err(),
+            "the name is taken: a second owner is refused"
+        );
 
         // a wrong token gets nothing
         let p = ClientOptions::new().open(&name).unwrap();

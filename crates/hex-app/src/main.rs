@@ -3,6 +3,7 @@
 
 mod accounts;
 mod addons;
+mod background;
 mod commands;
 mod customgames;
 mod details;
@@ -11,27 +12,26 @@ mod diag;
 mod display;
 mod extras;
 mod friends;
-mod trophies;
-mod steamswitch;
+mod haptics;
+mod hardware;
+mod images;
 mod launchopts;
-mod stats;
 mod mcp;
 mod notify;
 mod platform;
+mod prepare;
 mod profiles;
-mod background;
+mod setup;
+mod shop;
+mod state;
+mod stats;
+mod steamswitch;
 mod sysmod;
+mod trophies;
 mod updater;
 mod vibepollo;
 mod webview_block;
 mod webview_rt;
-mod images;
-mod prepare;
-mod setup;
-mod hardware;
-mod haptics;
-mod shop;
-mod state;
 mod winstate;
 
 use state::AppState;
@@ -52,7 +52,9 @@ mod nav_tests {
     use super::nav_allowed;
     #[test]
     fn the_main_window_stays_on_its_own_pages() {
-        for u in ["http://tauri.localhost/index.html#home", "https://tauri.localhost/", "tauri://localhost/index.html", "http://hexaddon.localhost/a/frame.html"] {
+        for u in
+            ["http://tauri.localhost/index.html#home", "https://tauri.localhost/", "tauri://localhost/index.html", "http://hexaddon.localhost/a/frame.html"]
+        {
             assert!(nav_allowed(&u.parse().unwrap()), "{u}");
         }
         for u in ["https://evil.example/", "http://tauri.localhost.evil.example/", "file:///C:/x.html", "ms-msdt://id", "https://store.steampowered.com/"] {
@@ -133,7 +135,11 @@ fn main() {
             }
             // No system WebView2 at all: install it now (Microsoft's bootstrapper, signed, with a progress window).
             let mut repaired = false;
-            if tauri::webview_version().is_err() && webview_rt::system_version().is_none() && !webview_rt::preferred() && !crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL") {
+            if tauri::webview_version().is_err()
+                && webview_rt::system_version().is_none()
+                && !webview_rt::preferred()
+                && !crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL")
+            {
                 diag::step("WebView2 missing: installing");
                 diag::set_busy(true);
                 let r = webview_rt::repair_with_progress();
@@ -345,7 +351,9 @@ fn main() {
                 // shown without taking focus from the foreground app
                 #[cfg(windows)]
                 if let Ok(hwnd) = win.hwnd() {
-                    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd.0 as _, windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE) };
+                    unsafe {
+                        windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd.0 as _, windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE)
+                    };
                 }
                 #[cfg(not(windows))]
                 let _ = win.show();

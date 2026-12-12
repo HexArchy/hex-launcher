@@ -25,7 +25,10 @@ impl EpicSource {
     }
     /// Windows: `%ProgramData%\Epic\EpicGamesLauncher\Data`; macOS: the same folder under Application Support; Linux has no Epic client.
     fn data(&self) -> Option<PathBuf> {
-        self.data_root.clone().or_else(|| program_data().map(|p| p.join("Epic").join("EpicGamesLauncher").join("Data"))).or_else(|| crate::util::unix_store_root(hex_platform::StoreId::Epic))
+        self.data_root
+            .clone()
+            .or_else(|| program_data().map(|p| p.join("Epic").join("EpicGamesLauncher").join("Data")))
+            .or_else(|| crate::util::unix_store_root(hex_platform::StoreId::Epic))
     }
     fn exe(&self) -> Option<PathBuf> {
         let from_handler = reg::protocol_command("com.epicgames.launcher").and_then(|c| exe_from_command(&c));
@@ -67,7 +70,8 @@ pub fn parse_item(text: &str) -> Option<ScannedGame> {
         g.install_dir = Some(loc);
     }
     g.size_bytes = v.get("InstallSize").and_then(|x| x.as_u64()).filter(|&n| n > 0);
-    g.exe_hint = v.get("LaunchExecutable").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(|s| if cfg!(windows) { s.replace('/', "\\") } else { s.to_string() });
+    g.exe_hint =
+        v.get("LaunchExecutable").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(|s| if cfg!(windows) { s.replace('/', "\\") } else { s.to_string() });
     if !g.installed {
         g.install_dir = None;
         g.size_bytes = None;
@@ -138,7 +142,8 @@ impl LibrarySource for EpicSource {
     fn detect(&self) -> LauncherInfo {
         let exe = self.exe();
         // the macOS client is an app bundle, not an exe: its manifests folder is the proof
-        let installed = exe.is_some() || (!cfg!(windows) && (self.data().is_some_and(|d| d.join("Manifests").is_dir()) || crate::heroic::installed().is_some()));
+        let installed =
+            exe.is_some() || (!cfg!(windows) && (self.data().is_some_and(|d| d.join("Manifests").is_dir()) || crate::heroic::installed().is_some()));
         LauncherInfo { installed, exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
@@ -159,7 +164,9 @@ impl LibrarySource for EpicSource {
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
         match self.exe() {
             Some(e) => Ok(LaunchCmd::exe(e.to_string_lossy(), vec![])),
-            None if !cfg!(windows) && crate::heroic::installed().is_some_and(|p| p.is_file()) => Ok(LaunchCmd::exe(crate::heroic::installed().unwrap_or_default().to_string_lossy(), vec![])),
+            None if !cfg!(windows) && crate::heroic::installed().is_some_and(|p| p.is_file()) => {
+                Ok(LaunchCmd::exe(crate::heroic::installed().unwrap_or_default().to_string_lossy(), vec![]))
+            }
             None => Ok(LaunchCmd::uri("com.epicgames.launcher://apps")),
         }
     }
@@ -188,7 +195,10 @@ mod tests {
         assert!(g.installed);
         assert_eq!(g.native_id, "Sugar");
         assert_eq!(g.size_bytes, Some(1234));
-        assert_eq!(g.exe_hint.as_deref(), Some(if cfg!(windows) { r"FortniteGame\Binaries\Win64\FortniteClient.exe" } else { "FortniteGame/Binaries/Win64/FortniteClient.exe" }));
+        assert_eq!(
+            g.exe_hint.as_deref(),
+            Some(if cfg!(windows) { r"FortniteGame\Binaries\Win64\FortniteClient.exe" } else { "FortniteGame/Binaries/Win64/FortniteClient.exe" })
+        );
         assert!(parse_item(r#"{"AppName":"dlc","DisplayName":"X","MainGameAppName":"Sugar"}"#).is_none());
         assert!(parse_item(r#"{"AppName":"UE_5.3","DisplayName":"Unreal Engine","AppCategories":["engines"]}"#).is_none());
         assert!(parse_item("not json").is_none());

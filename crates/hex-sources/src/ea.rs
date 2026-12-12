@@ -59,12 +59,7 @@ fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
 
 pub fn parse_installerdata(xml: &str) -> InstallerData {
     let titles = elements(xml, "gameTitle");
-    let title = titles
-        .iter()
-        .find(|(a, _)| a.contains("\"en_US\""))
-        .or_else(|| titles.first())
-        .map(|(_, t)| xml_unescape(t.trim()))
-        .filter(|t| !t.is_empty());
+    let title = titles.iter().find(|(a, _)| a.contains("\"en_US\"")).or_else(|| titles.first()).map(|(_, t)| xml_unescape(t.trim())).filter(|t| !t.is_empty());
     let content_id = elements(xml, "contentID").first().map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty());
     let main_exe = elements(xml, "include")
         .into_iter()
@@ -116,10 +111,7 @@ struct OfferCache {
 fn read_cache(path: &std::path::Path) -> Vec<(String, String)> {
     let Ok(t) = std::fs::read_to_string(path) else { return Vec::new() };
     let c: OfferCache = serde_json::from_str(t.trim_start_matches('\u{feff}')).unwrap_or_default();
-    c.offers
-        .into_iter()
-        .filter(|(o, s)| o.starts_with("Origin.OFR.") && o.len() <= 40 && !s.is_empty() && s.len() <= 120)
-        .collect()
+    c.offers.into_iter().filter(|(o, s)| o.starts_with("Origin.OFR.") && o.len() <= 40 && !s.is_empty() && s.len() <= 120).collect()
 }
 
 /// Merge `(offer id, slug)` pairs into the cache file (`<data root>\ea-offers.json`): remembered evidence survives log rotation, so a
@@ -305,11 +297,9 @@ impl LibrarySource for EaSource {
         }
         // No id the EA app knows: start the game's own launcher through its installer manifest.
         match found {
-            Some(Found { launcher_exe: Some(exe), game: g, .. }) => Ok(LaunchCmd::Exe {
-                exe: exe.to_string_lossy().into_owned(),
-                args: vec![],
-                cwd: g.install_dir.map(|d| d.to_string_lossy().into_owned()),
-            }),
+            Some(Found { launcher_exe: Some(exe), game: g, .. }) => {
+                Ok(LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: vec![], cwd: g.install_dir.map(|d| d.to_string_lossy().into_owned()) })
+            }
             _ => Err(SourceError::Unsupported(format!("no EA offer id or launcher for {}", game.id))),
         }
     }
@@ -340,13 +330,10 @@ fn launch_uri(id: &str) -> LaunchCmd {
 
 /// Registry value helper used by diagnostics: the install dir a vendor key points at.
 pub fn registry_install_dir(vendor_key: &str) -> Option<PathBuf> {
-    [
-        format!(r"SOFTWARE\{vendor_key}"),
-        format!(r"SOFTWARE\WOW6432Node\{vendor_key}"),
-    ]
-    .iter()
-    .find_map(|k| reg::string(Hive::Lm, k, "Install Dir"))
-    .map(|s| win_path(&s))
+    [format!(r"SOFTWARE\{vendor_key}"), format!(r"SOFTWARE\WOW6432Node\{vendor_key}")]
+        .iter()
+        .find_map(|k| reg::string(Hive::Lm, k, "Install Dir"))
+        .map(|s| win_path(&s))
 }
 
 #[cfg(test)]
@@ -378,10 +365,7 @@ mod tests {
         assert_eq!(d.title.as_deref(), Some("Apex Legends"));
         assert_eq!(d.content_id.as_deref(), Some("194908"));
         assert_eq!(d.main_exe.as_deref(), Some("r5apex_dx12.exe"));
-        assert_eq!(
-            d.launcher_path.as_deref(),
-            Some(r"[HKEY_LOCAL_MACHINE\SOFTWARE\Respawn\Apex\Install Dir]EAAntiCheat.GameServiceLauncher.exe")
-        );
+        assert_eq!(d.launcher_path.as_deref(), Some(r"[HKEY_LOCAL_MACHINE\SOFTWARE\Respawn\Apex\Install Dir]EAAntiCheat.GameServiceLauncher.exe"));
         assert_eq!(parse_installerdata("<x/>"), InstallerData::default());
     }
 
@@ -402,10 +386,7 @@ mod tests {
     fn commands() {
         let s = EaSource::new();
         let g = Game::merge(ScannedGame::new(Source::Ea, "Origin.OFR.50.9999999", "Hex Not Installed", true), &UserState::default());
-        assert_eq!(
-            s.launch_cmd(&g).unwrap(),
-            LaunchCmd::uri("origin2://game/launch/?offerIds=Origin.OFR.50.9999999&autoDownload=1")
-        );
+        assert_eq!(s.launch_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/launch/?offerIds=Origin.OFR.50.9999999&autoDownload=1"));
         assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/download?offerId=Origin.OFR.50.9999999"));
         let no_offer = Game::merge(ScannedGame::new(Source::Ea, "zzz-not-installed", "Z", true), &UserState::default());
         assert!(s.launch_cmd(&no_offer).is_err());

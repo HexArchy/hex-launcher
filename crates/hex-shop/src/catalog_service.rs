@@ -1,7 +1,6 @@
 //! Catalogue side of [`ShopService`]: paged catalogue with filters, store-front rows, tag lists, facts and related games of one
 //! game, and the local "не интересует" list.
 
-
 use crate::offers::expected_currency;
 use crate::providers::catalog::{self, RawGame, GENRE_IDS, HIDDEN_TAGS};
 use crate::providers::{steam, Ctx};
@@ -35,7 +34,11 @@ pub fn validate(q: &CatalogQuery) -> Result<(), String> {
 impl ShopService {
     fn catalog_item(&self, ctx: &Ctx, g: &RawGame, owned: &Owned, wl: &Wishlist, at: i64, stale: bool) -> CatalogItem {
         let key = format!("steam:{}", g.id);
-        let price = g.price.as_ref().filter(|r| expected_currency(&ctx.settings.region).is_none_or(|c| c == r.currency) && r.fin > 0).map(|r| steam::to_price(r, ctx, at, stale));
+        let price = g
+            .price
+            .as_ref()
+            .filter(|r| expected_currency(&ctx.settings.region).is_none_or(|c| c == r.currency) && r.fin > 0)
+            .map(|r| steam::to_price(r, ctx, at, stale));
         let mut item = self.steam_item_nolock(ctx, g.id, &g.name, price, owned, wl.contains(&key));
         item.free = g.free && !g.coming_soon && item.price.is_none();
         if let Some(u) = catalog::tile_image(&g.art) {
@@ -146,7 +149,15 @@ impl ShopService {
                     .filter(|i| !wl.is_ignored(&format!("steam:{}", i.id)))
                     .map(|i| {
                         let name = catalog::prefer_english_name(&i.name, en.get(&i.id).map(String::as_str)).to_string();
-                        let g = RawGame { id: i.id, name, price: i.price.clone(), free: !soon && i.free, coming_soon: soon, art: i.art.clone(), ..Default::default() };
+                        let g = RawGame {
+                            id: i.id,
+                            name,
+                            price: i.price.clone(),
+                            free: !soon && i.free,
+                            coming_soon: soon,
+                            art: i.art.clone(),
+                            ..Default::default()
+                        };
                         self.catalog_item(ctx, &g, owned, &wl, at, stale)
                     })
                     .take(10)
@@ -280,4 +291,3 @@ impl ShopService {
         }
     }
 }
-

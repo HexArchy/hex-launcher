@@ -109,7 +109,16 @@ pub struct Engine<B: Bus> {
 
 impl<B: Bus> Engine<B> {
     pub fn new(bus: B) -> Self {
-        Engine { bus, pads: Vec::new(), player: Player::new(), level: Level::Soft, lights: LightMode::Keep, last_scan: None, last_start: [None; 9], next_wake: None }
+        Engine {
+            bus,
+            pads: Vec::new(),
+            player: Player::new(),
+            level: Level::Soft,
+            lights: LightMode::Keep,
+            last_scan: None,
+            last_start: [None; 9],
+            next_wake: None,
+        }
     }
 
     pub fn next_wake(&self) -> Option<Instant> {
@@ -368,7 +377,11 @@ pub fn haptic(window: tauri::WebviewWindow, name: String) -> bool {
 pub async fn haptic_status() -> Vec<PadInfo> {
     tauri::async_runtime::spawn_blocking(|| {
         let (tx, rx) = mpsc::channel();
-        if send(Msg::Status(tx)) { rx.recv_timeout(Duration::from_millis(2500)).unwrap_or_default() } else { Vec::new() }
+        if send(Msg::Status(tx)) {
+            rx.recv_timeout(Duration::from_millis(2500)).unwrap_or_default()
+        } else {
+            Vec::new()
+        }
     })
     .await
     .unwrap_or_default()

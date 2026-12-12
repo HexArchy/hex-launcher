@@ -86,7 +86,9 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
     let body = if ru {
         format!("Вышла новая версия Hex Launcher: {new} (у вас {cur}).\n\n{notes}\n\nОбновить сейчас? Hex Launcher закроется, установит обновление и откроется снова.")
     } else {
-        format!("A new version of Hex Launcher is out: {new} (you have {cur}).\n\n{notes}\n\nUpdate now? Hex Launcher closes, installs the update and opens again.")
+        format!(
+            "A new version of Hex Launcher is out: {new} (you have {cur}).\n\n{notes}\n\nUpdate now? Hex Launcher closes, installs the update and opens again."
+        )
     };
     if !crate::setup::ask_yes_no(&body) {
         crate::diag::step("update declined");

@@ -12,10 +12,10 @@ pub mod epic;
 pub mod gog;
 pub mod heroic;
 pub mod hydra;
+pub mod reg;
 pub mod riot;
 pub mod steam;
 pub mod ubisoft;
-pub mod reg;
 pub mod util;
 pub mod vdf;
 
@@ -130,9 +130,6 @@ mod tests {
     #[test]
     fn ids_unique_and_ordered() {
         let ids: Vec<_> = all_sources().iter().map(|s| s.id()).collect();
-        assert_eq!(
-            ids,
-            vec![Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra]
-        );
+        assert_eq!(ids, vec![Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra]);
     }
 }

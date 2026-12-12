@@ -181,7 +181,16 @@ impl ShopService {
                 let discount = if base > fin && base > 0 { (100.0 - fin as f64 * 100.0 / base as f64).round() as u32 } else { 0 };
                 let price = make_price(Money::new(fin, cur), Some(Money::new(base, cur)), discount, ctx.rates, at, stale);
                 CatalogItem {
-                    item: StoreItem { ownership: owned.check(&key, &title), in_wishlist: wl.contains(&key), key, title, image: image.clone(), hero: image, price: Some(price), ..empty_item(ctx) },
+                    item: StoreItem {
+                        ownership: owned.check(&key, &title),
+                        in_wishlist: wl.contains(&key),
+                        key,
+                        title,
+                        image: image.clone(),
+                        hero: image,
+                        price: Some(price),
+                        ..empty_item(ctx)
+                    },
                     score: None,
                     release_at: None,
                     coming_soon: false,
@@ -203,7 +212,11 @@ impl ShopService {
                     let lang = if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UA") { "ru" } else { "en" };
                     let c = epic::catalog(ctx, &country(&region), lang, true);
                     let (at, stale) = (c.fetched_at, c.stale);
-                    c.value.unwrap_or_default().into_iter().map(|p| mk(format!("epic:{}", p.slug), p.title, p.image, &p.currency, p.base_minor, p.final_minor, at, stale)).collect()
+                    c.value
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|p| mk(format!("epic:{}", p.slug), p.title, p.image, &p.currency, p.base_minor, p.final_minor, at, stale))
+                        .collect()
                 }
             }
         })
@@ -223,7 +236,16 @@ mod tests {
         assert_eq!(parse_profile("https://steamcommunity.com/id/some_name/"), Some(ProfileRef::Vanity("some_name".into())));
         assert_eq!(parse_profile("http://www.steamcommunity.com/id/Some-Name/wishlist"), Some(ProfileRef::Vanity("Some-Name".into())));
         assert_eq!(parse_profile("some_name"), Some(ProfileRef::Vanity("some_name".into())));
-        for bad in ["", " ", "https://evil.com/id/x", "https://steamcommunity.com/id/", "https://steamcommunity.com/groups/x", "a b", "x", "https://steamcommunity.com/id/a/../../b?"] {
+        for bad in [
+            "",
+            " ",
+            "https://evil.com/id/x",
+            "https://steamcommunity.com/id/",
+            "https://steamcommunity.com/groups/x",
+            "a b",
+            "x",
+            "https://steamcommunity.com/id/a/../../b?",
+        ] {
             assert_eq!(parse_profile(bad), None, "{bad}");
         }
     }

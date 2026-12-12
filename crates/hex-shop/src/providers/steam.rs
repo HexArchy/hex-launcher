@@ -112,7 +112,11 @@ pub fn parse_storesearch(bytes: &[u8]) -> Vec<SearchHit> {
                         id: u32::try_from(num(i.get("id")?)?).ok()?,
                         name: i.get("name")?.as_str()?.to_string(),
                         price: i.get("price").and_then(|p| raw_from(p, "final")),
-                        image: i.get("tiny_image").and_then(Value::as_str).filter(|u| u.starts_with("https://shared.akamai.steamstatic.com/")).map(str::to_string),
+                        image: i
+                            .get("tiny_image")
+                            .and_then(Value::as_str)
+                            .filter(|u| u.starts_with("https://shared.akamai.steamstatic.com/"))
+                            .map(str::to_string),
                     })
                 })
                 .collect()
@@ -231,12 +235,7 @@ pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashM
 pub fn parse_wishlist(bytes: &[u8]) -> Option<Vec<u32>> {
     let v: Value = serde_json::from_slice(bytes).ok()?;
     let r = v.get("response")?;
-    Some(
-        r.get("items")
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|i| u32::try_from(num(i.get("appid")?)?).ok()).collect())
-            .unwrap_or_default(),
-    )
+    Some(r.get("items").and_then(Value::as_array).map(|a| a.iter().filter_map(|i| u32::try_from(num(i.get("appid")?)?).ok()).collect()).unwrap_or_default())
 }
 
 pub fn to_price(raw: &Raw, ctx: &Ctx, fetched_at: i64, stale: bool) -> Price {
@@ -489,12 +488,20 @@ mod tests {
         let http = FakeHttp::new();
         let s = ShopSettings::default();
         let ctx = Ctx { http: &http, cache: &cache, now: 5, rates: None, settings: &s };
-        let c = Cached { value: Some(PriceEntry { price: Some(Raw { currency: "RUB".into(), initial: 359900, fin: 359900, discount: 0 }) }), fetched_at: 5, stale: false };
+        let c = Cached {
+            value: Some(PriceEntry { price: Some(Raw { currency: "RUB".into(), initial: 359900, fin: 359900, discount: 0 }) }),
+            fetched_at: 5,
+            stale: false,
+        };
         let o = offer(&ctx, 1245620, "ELDEN RING", "RU", &c).unwrap();
         assert!(o.buyable && o.price.rub == Some(359900) && !o.price.approx);
         assert_eq!(o.url, "https://store.steampowered.com/app/1245620/");
         // Turkey is priced in USD by Steam: a real regional price
-        let c2 = Cached { value: Some(PriceEntry { price: Some(Raw { currency: "USD".into(), initial: 4999, fin: 4999, discount: 0 }) }), fetched_at: 5, stale: false };
+        let c2 = Cached {
+            value: Some(PriceEntry { price: Some(Raw { currency: "USD".into(), initial: 4999, fin: 4999, discount: 0 }) }),
+            fetched_at: 5,
+            stale: false,
+        };
         assert!(offer(&ctx, 1, "X", "TR", &c2).unwrap().buyable);
         // a currency other than the region's: reference only
         assert!(!offer(&ctx, 1, "X", "JP", &c2).unwrap().buyable);

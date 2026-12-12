@@ -3,8 +3,8 @@
 //! The blob is sealed by the platform's [`Sealer`]: Windows DPAPI (entropy `HexLauncher.accounts.v1`, the format of every file
 //! written so far), XChaCha20-Poly1305 with a master key from the Secret Service / Keychain on Linux and macOS.
 use crate::error::{AccError, Result};
-use hex_platform::Sealer;
 use hex_core::Source;
+use hex_platform::Sealer;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

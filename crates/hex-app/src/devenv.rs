@@ -24,7 +24,11 @@ pub fn on() -> bool {
 
 /// The variable's value, or None when unset or when switches are off in this build.
 pub fn var(name: &str) -> Option<String> {
-    if on() { std::env::var(name).ok() } else { None }
+    if on() {
+        std::env::var(name).ok()
+    } else {
+        None
+    }
 }
 
 pub fn is_set(name: &str) -> bool {

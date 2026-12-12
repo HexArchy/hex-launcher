@@ -40,7 +40,11 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
     let path = request.uri().path().trim_start_matches('/').to_string();
     let Some((first, rest)) = path.split_once('/') else { return plain(404, "text/plain", Vec::new()) };
     if first == "__rt" {
-        return if rest == "frame.js" { plain(200, "text/javascript; charset=utf-8", FRAME_JS.as_bytes().to_vec()) } else { plain(404, "text/plain", Vec::new()) };
+        return if rest == "frame.js" {
+            plain(200, "text/javascript; charset=utf-8", FRAME_JS.as_bytes().to_vec())
+        } else {
+            plain(404, "text/plain", Vec::new())
+        };
     }
     let state = ctx.app_handle().state::<AppState>();
     if rest == "frame.html" {
@@ -57,7 +61,13 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
             .unwrap();
     }
     match state.addons.asset(first, &percent_decode(rest)) {
-        Some((bytes, mime)) => Response::builder().status(200).header("Content-Type", mime).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "max-age=300").body(bytes).unwrap(),
+        Some((bytes, mime)) => Response::builder()
+            .status(200)
+            .header("Content-Type", mime)
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Cache-Control", "max-age=300")
+            .body(bytes)
+            .unwrap(),
         None => plain(404, "text/plain", Vec::new()),
     }
 }
@@ -155,14 +165,24 @@ pub async fn addons_call(app: tauri::AppHandle, id: String, method: String, para
             let list = tauri::async_runtime::spawn_blocking(move || {
                 let state = app2.state::<AppState>();
                 let lib = state.store.lock().map(|s| s.library()).ok();
-                lib.map(|l| l.games.iter().filter(|g| !g.hidden).take(2000).map(|g| json!({ "id": g.id, "title": g.title, "source": g.source.as_str(), "installed": g.installed })).collect::<Vec<_>>()).unwrap_or_default()
+                lib.map(|l| {
+                    l.games
+                        .iter()
+                        .filter(|g| !g.hidden)
+                        .take(2000)
+                        .map(|g| json!({ "id": g.id, "title": g.title, "source": g.source.as_str(), "installed": g.installed }))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
             })
             .await
             .unwrap_or_default();
             CallReply { value: Value::Array(list), effect: None }
         }
         Outcome::Fetch(req) => {
-            let r = tauri::async_runtime::spawn_blocking(move || hex_addons::net::execute(&req)).await.map_err(|e| ApiError { code: "failed", message: e.to_string() })?;
+            let r = tauri::async_runtime::spawn_blocking(move || hex_addons::net::execute(&req))
+                .await
+                .map_err(|e| ApiError { code: "failed", message: e.to_string() })?;
             let r = r.map_err(|e| ApiError { code: "failed", message: e })?;
             CallReply { value: serde_json::to_value(r).unwrap_or(Value::Null), effect: None }
         }
@@ -419,7 +439,10 @@ mod tests {
         let csp = conf.split("\"csp\"").nth(1).expect("csp in tauri.conf.json").split('"').nth(1).unwrap();
         let frame = csp.split(';').map(str::trim).find(|d| d.starts_with("frame-src")).expect("an explicit frame-src");
         let srcs: Vec<&str> = frame.split_whitespace().skip(1).collect();
-        assert!(!srcs.is_empty() && srcs.iter().all(|s| matches!(*s, "http://hexaddon.localhost" | "hexaddon:" | "https://www.youtube-nocookie.com")), "{frame}");
+        assert!(
+            !srcs.is_empty() && srcs.iter().all(|s| matches!(*s, "http://hexaddon.localhost" | "hexaddon:" | "https://www.youtube-nocookie.com")),
+            "{frame}"
+        );
     }
 
     #[test]
@@ -429,5 +452,4 @@ mod tests {
         assert!(e.contains("not found") || e.contains("outside"), "{e}");
         assert!(start_exe("C:\\Windows\\System32\\notepad.exe", &[], &[]).is_err());
     }
-
 }

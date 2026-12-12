@@ -59,13 +59,7 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
             if (src == Source::Custom && game_count == 0) || (src == Source::Hydra && game_count == 0 && !launcher_installed) {
                 return None;
             }
-            Some(LauncherSummary {
-                source: src,
-                name: src.display_name().to_string(),
-                installed: launcher_installed,
-                game_count,
-                installed_count,
-            })
+            Some(LauncherSummary { source: src, name: src.display_name().to_string(), installed: launcher_installed, game_count, installed_count })
         })
         .collect()
 }
@@ -76,20 +70,13 @@ mod tests {
     use crate::{ScannedGame, UserState};
 
     fn g(src: Source, id: &str, inst: bool, hidden: bool) -> Game {
-        Game::merge(
-            ScannedGame::new(src, id, id, inst),
-            &UserState { hidden, ..Default::default() },
-        )
+        Game::merge(ScannedGame::new(src, id, id, inst), &UserState { hidden, ..Default::default() })
     }
 
     #[test]
     fn counts() {
-        let games = vec![
-            g(Source::Steam, "1", true, false),
-            g(Source::Steam, "2", false, false),
-            g(Source::Steam, "3", true, true),
-            g(Source::Epic, "a", true, false),
-        ];
+        let games =
+            vec![g(Source::Steam, "1", true, false), g(Source::Steam, "2", false, false), g(Source::Steam, "3", true, true), g(Source::Epic, "a", true, false)];
         let det = vec![(Source::Steam, LauncherInfo { installed: true, exe: None })];
         let s = summarize_launchers(&games, &det);
         assert_eq!(s.len(), 7);

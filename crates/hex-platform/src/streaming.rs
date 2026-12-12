@@ -38,10 +38,9 @@ pub struct StreamingHostInfo {
 pub fn sunshine_candidates(os: Os, home: &Path, xdg_config: Option<&Path>) -> Vec<(PathBuf, InstallVariant)> {
     let cfg = xdg_config.map(Path::to_path_buf).unwrap_or_else(|| home.join(".config"));
     match os {
-        Os::Linux => vec![
-            (cfg.join("sunshine"), InstallVariant::Native),
-            (home.join(".var/app/dev.lizardbyte.app.Sunshine/config/sunshine"), InstallVariant::Flatpak),
-        ],
+        Os::Linux => {
+            vec![(cfg.join("sunshine"), InstallVariant::Native), (home.join(".var/app/dev.lizardbyte.app.Sunshine/config/sunshine"), InstallVariant::Flatpak)]
+        }
         Os::Macos => vec![(cfg.join("sunshine"), InstallVariant::Native)],
         Os::Windows => Vec::new(),
     }
@@ -49,17 +48,16 @@ pub fn sunshine_candidates(os: Os, home: &Path, xdg_config: Option<&Path>) -> Ve
 
 /// First candidate holding `sunshine.conf` or `apps.json`.
 pub fn find_sunshine(os: Os, home: &Path, xdg_config: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<StreamingHostInfo> {
-    sunshine_candidates(os, home, xdg_config)
-        .into_iter()
-        .find(|(d, _)| exists(&d.join("sunshine.conf")) || exists(&d.join("apps.json")))
-        .map(|(d, variant)| StreamingHostInfo {
+    sunshine_candidates(os, home, xdg_config).into_iter().find(|(d, _)| exists(&d.join("sunshine.conf")) || exists(&d.join("apps.json"))).map(|(d, variant)| {
+        StreamingHostInfo {
             product: StreamingProduct::Sunshine,
             apps_json: d.join("apps.json"),
             config_dir: d,
             web_ui: SUNSHINE_WEB_UI.to_string(),
             variant,
             needs_elevation: false,
-        })
+        }
+    })
 }
 
 pub struct Sunshine {

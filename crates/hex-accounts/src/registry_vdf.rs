@@ -206,8 +206,14 @@ mod tests {
     #[test]
     fn registry_file_locations() {
         let home = Path::new("/home/u");
-        assert_eq!(candidates(Path::new("/home/u/.local/share/Steam"), home, false), vec![PathBuf::from("/home/u/.steam/registry.vdf"), PathBuf::from("/home/u/.local/share/Steam/registry.vdf")]);
-        assert_eq!(candidates(Path::new("/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam"), home, false), vec![PathBuf::from("/home/u/.var/app/com.valvesoftware.Steam/.steam/registry.vdf")]);
+        assert_eq!(
+            candidates(Path::new("/home/u/.local/share/Steam"), home, false),
+            vec![PathBuf::from("/home/u/.steam/registry.vdf"), PathBuf::from("/home/u/.local/share/Steam/registry.vdf")]
+        );
+        assert_eq!(
+            candidates(Path::new("/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam"), home, false),
+            vec![PathBuf::from("/home/u/.var/app/com.valvesoftware.Steam/.steam/registry.vdf")]
+        );
         let mac = Path::new("/Users/u/Library/Application Support/Steam");
         assert_eq!(candidates(mac, Path::new("/Users/u"), true), vec![mac.join("registry.vdf")]);
     }

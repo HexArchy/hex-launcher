@@ -156,7 +156,9 @@ fn set_phase(s: &str) {
 
 /// Downloads the Fixed Version runtime with a progress window.
 pub fn install_with_progress() -> Result<PathBuf, String> {
-    with_progress(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" }, || install_inner(&|s| crate::diag::step(s)))
+    with_progress(if ru() { "Загрузка WebView2 от Microsoft" } else { "Downloading WebView2 from Microsoft" }, || {
+        install_inner(&|s| crate::diag::step(s))
+    })
 }
 
 /// Installs or repairs the system (Evergreen) WebView2 Runtime with Microsoft's bootstrapper, with a progress window.
@@ -278,7 +280,12 @@ fn repair_inner() -> Result<(), String> {
     TOTAL.store(0, Ordering::SeqCst);
     // run only Microsoft-signed code
     let sig = std::process::Command::new(hex_store::sysdir::powershell())
-        .args(["-NoProfile", "-NonInteractive", "-Command", "$s = Get-AuthenticodeSignature -LiteralPath $env:HEX_SIG_FILE; \"$($s.Status)|$($s.SignerCertificate.Subject)\""])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$s = Get-AuthenticodeSignature -LiteralPath $env:HEX_SIG_FILE; \"$($s.Status)|$($s.SignerCertificate.Subject)\"",
+        ])
         .env("HEX_SIG_FILE", &exe)
         .creation_flags_no_window()
         .output()

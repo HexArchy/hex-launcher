@@ -108,7 +108,9 @@ const ASSET_HOST: &str = "https://shared.akamai.steamstatic.com/store_item_asset
 /// `apps/<id>/header.jpg` addresses do not serve): header, 616x353 capsule, library hero, page background.
 pub fn art_urls(i: &Value) -> Vec<String> {
     let Some(a) = i.get("assets") else { return Vec::new() };
-    let Some(fmt) = a.get("asset_url_format").and_then(Value::as_str).filter(|f| f.starts_with("steam/apps/") && f.contains("${FILENAME}")) else { return Vec::new() };
+    let Some(fmt) = a.get("asset_url_format").and_then(Value::as_str).filter(|f| f.starts_with("steam/apps/") && f.contains("${FILENAME}")) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for k in ["header", "main_capsule", "library_hero", "page_background"] {
         if let Some(f) = a.get(k).and_then(Value::as_str).filter(|f| !f.is_empty() && !f.contains("..") && !f.starts_with('/')) {
@@ -119,9 +121,7 @@ pub fn art_urls(i: &Value) -> Vec<String> {
 }
 
 fn names(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|x| x.get("name").and_then(Value::as_str)).map(str::to_string).collect())
-        .unwrap_or_default()
+    v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.get("name").and_then(Value::as_str)).map(str::to_string).collect()).unwrap_or_default()
 }
 
 fn ids(v: Option<&Value>) -> Vec<u32> {
@@ -144,7 +144,8 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32) -> Option<RawGame> {
     let rev = i.pointer("/reviews/summary_filtered");
     let count = rev.and_then(|r| r.get("review_count")).and_then(num).unwrap_or(0).max(0) as u64;
     let pct = rev.and_then(|r| r.get("percent_positive")).and_then(num).map(|p| p.clamp(0, 100) as u32);
-    let coming_soon = i.get("is_coming_soon").and_then(Value::as_bool).unwrap_or(false) || i.pointer("/release/is_coming_soon").and_then(Value::as_bool).unwrap_or(false);
+    let coming_soon =
+        i.get("is_coming_soon").and_then(Value::as_bool).unwrap_or(false) || i.pointer("/release/is_coming_soon").and_then(Value::as_bool).unwrap_or(false);
     let langs = i.get("supported_languages").and_then(Value::as_array).cloned().unwrap_or_default();
     let ru = langs.iter().find(|l| l.get("elanguage").and_then(num) == Some(LANG_RUSSIAN));
     let flag = |l: Option<&Value>, k: &str| l.and_then(|l| l.get(k)).and_then(Value::as_bool).unwrap_or(false);
@@ -445,7 +446,12 @@ fn featured_list(v: &Value, key: &str) -> Vec<FeaturedItem> {
                     let name = i.get("name")?.as_str()?.trim().to_string();
                     let price = raw_from(i, "final_price").filter(|r| r.fin > 0);
                     let free = i.get("final_price").and_then(num) == Some(0);
-                    let art = ["header_image", "large_capsule_image"].iter().filter_map(|k| i.get(*k).and_then(Value::as_str)).filter(|u| u.starts_with("https://") && u.contains(".steamstatic.com/")).map(str::to_string).collect();
+                    let art = ["header_image", "large_capsule_image"]
+                        .iter()
+                        .filter_map(|k| i.get(*k).and_then(Value::as_str))
+                        .filter(|u| u.starts_with("https://") && u.contains(".steamstatic.com/"))
+                        .map(str::to_string)
+                        .collect();
                     (!name.is_empty()).then_some(FeaturedItem { id, name, price, free, art })
                 })
                 .take(12)
@@ -468,7 +474,11 @@ pub fn prefer_english_name<'a>(local: &'a str, english: Option<&'a str>) -> &'a 
 pub fn parse_featured(bytes: &[u8]) -> Option<Featured> {
     let v: Value = serde_json::from_slice(bytes).ok()?;
     v.as_object()?;
-    Some(Featured { top_sellers: featured_list(&v, "top_sellers"), new_releases: featured_list(&v, "new_releases"), coming_soon: featured_list(&v, "coming_soon") })
+    Some(Featured {
+        top_sellers: featured_list(&v, "top_sellers"),
+        new_releases: featured_list(&v, "new_releases"),
+        coming_soon: featured_list(&v, "coming_soon"),
+    })
 }
 
 /// Top sellers / new releases / coming soon for the region. Cached 6 h.
@@ -633,7 +643,6 @@ pub fn language_name(id: u16, lang: &str) -> Option<&'static str> {
     let (en, ru) = NAMES.get(usize::from(id))?;
     Some(if lang.eq_ignore_ascii_case("en") { en } else { ru })
 }
-
 
 #[cfg(test)]
 mod tests {

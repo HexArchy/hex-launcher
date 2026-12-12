@@ -32,7 +32,8 @@ mod tests {
         assert!(snap.len() > 10, "got {} processes", snap.len());
         let mine = snap.iter().find(|p| p.pid == me).expect("own pid in snapshot");
         let img = mine.image.as_ref().expect("image path resolved without a handle");
-        let norm = |p: &std::path::Path| if cfg!(windows) { p.to_string_lossy().to_lowercase().replace("\\\\?\\", "") } else { p.to_string_lossy().into_owned() };
+        let norm =
+            |p: &std::path::Path| if cfg!(windows) { p.to_string_lossy().to_lowercase().replace("\\\\?\\", "") } else { p.to_string_lossy().into_owned() };
         assert_eq!(norm(img), norm(&exe));
         let resolved = snap.iter().filter(|p| p.image.is_some()).count();
         assert!(resolved * 2 > snap.len(), "only {resolved}/{} resolved", snap.len());

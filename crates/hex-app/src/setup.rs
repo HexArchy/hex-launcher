@@ -134,16 +134,23 @@ fn vulkan_candidates() -> Vec<PathBuf> {
         return vec![root.join("System32").join("vulkan-1.dll")];
     }
     if cfg!(target_os = "macos") {
-        return ["/usr/local/lib/libvulkan.1.dylib", "/opt/homebrew/lib/libvulkan.1.dylib", "/usr/local/lib/libMoltenVK.dylib", "/opt/homebrew/lib/libMoltenVK.dylib"].map(PathBuf::from).to_vec();
+        return [
+            "/usr/local/lib/libvulkan.1.dylib",
+            "/opt/homebrew/lib/libvulkan.1.dylib",
+            "/usr/local/lib/libMoltenVK.dylib",
+            "/opt/homebrew/lib/libMoltenVK.dylib",
+        ]
+        .map(PathBuf::from)
+        .to_vec();
     }
-    ["/usr/lib", "/usr/lib64", "/lib", "/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib/i386-linux-gnu"].iter().map(|d| Path::new(d).join("libvulkan.so.1")).collect()
+    ["/usr/lib", "/usr/lib64", "/lib", "/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib/i386-linux-gnu"]
+        .iter()
+        .map(|d| Path::new(d).join("libvulkan.so.1"))
+        .collect()
 }
 
 pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
-    let portable = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|p| p.join("data")))
-        .is_some_and(|d| d == data_dir);
+    let portable = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == data_dir);
     Environment {
         version: env!("CARGO_PKG_VERSION").to_string(),
         system_language: system_language().to_string(),
@@ -154,7 +161,6 @@ pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
         sandbox_off: crate::webview_rt::SANDBOX_OFF.load(std::sync::atomic::Ordering::SeqCst),
     }
 }
-
 
 /// Is the per-user autostart entry present? (Windows: the `HKCU\...\Run` value "Hex Launcher"; Linux: an XDG autostart file;
 /// macOS: a LaunchAgent. Same name as the product, so the NSIS uninstaller, which deletes `Run\<product name>`, cleans it up.)
@@ -190,7 +196,6 @@ pub fn heal_autostart() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn autostart_is_only_repaired_when_its_target_is_gone() {

@@ -52,7 +52,8 @@ pub struct Features {
 pub fn info_for(p: &Platform) -> PlatformInfo {
     let caps = p.capabilities();
     // `ProvidedByApp`: the Windows adapter leaves the capability to code that lives in this app (display, haptics, toast, UAC, Vibepollo)
-    let usable = |c: Capability| caps.iter().any(|s| s.capability == c && (s.support.is_usable() || matches!(s.support, Support::Unsupported(Reason::ProvidedByApp))));
+    let usable =
+        |c: Capability| caps.iter().any(|s| s.capability == c && (s.support.is_usable() || matches!(s.support, Support::Unsupported(Reason::ProvidedByApp))));
     let windows = p.os() == Os::Windows;
     let features = Features {
         display: usable(Capability::DisplayControl),
@@ -95,7 +96,15 @@ mod tests {
         assert_eq!(i.capabilities.len(), Capability::ALL.len());
         if cfg!(windows) {
             // everything Windows has today stays on
-            assert!(i.features.display && i.features.haptics && i.features.notifications && i.features.streaming && i.features.mcp && i.features.playnite && i.features.webview_repair);
+            assert!(
+                i.features.display
+                    && i.features.haptics
+                    && i.features.notifications
+                    && i.features.streaming
+                    && i.features.mcp
+                    && i.features.playnite
+                    && i.features.webview_repair
+            );
         } else {
             assert!(!i.features.mcp && !i.features.playnite && !i.features.webview_repair && !i.features.windows_games);
         }

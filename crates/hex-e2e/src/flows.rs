@@ -63,12 +63,24 @@ fn d_tol() -> f64 {
     2.0
 }
 fn d_walk() -> Vec<String> {
-    ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp", "ArrowLeft"].iter().map(|s| s.to_string()).collect()
+    ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp", "ArrowLeft"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
 }
 
 impl Default for Defaults {
     fn default() -> Self {
-        Defaults { langs: d_langs(), variants: d_variants(), settle_ms: d_settle(), visual_threshold: d_threshold(), layout_tolerance_px: d_tol(), layout_max_changed: 0, focus_markers: None, walk: d_walk() }
+        Defaults {
+            langs: d_langs(),
+            variants: d_variants(),
+            settle_ms: d_settle(),
+            visual_threshold: d_threshold(),
+            layout_tolerance_px: d_tol(),
+            layout_max_changed: 0,
+            focus_markers: None,
+            walk: d_walk(),
+        }
     }
 }
 

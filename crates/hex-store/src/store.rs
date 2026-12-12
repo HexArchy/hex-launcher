@@ -1,13 +1,11 @@
 use crate::group::normalize_title;
 use crate::{persist, StoreError};
-use hex_core::{
-    summarize_launchers, Game, HeroArt, LauncherInfo, LibraryPayload, ScannedGame, Session, Settings, Source, UserState,
-};
+use hex_core::{summarize_launchers, Game, HeroArt, LauncherInfo, LibraryPayload, ScannedGame, Session, Settings, Source, UserState};
 use hex_sources::ScanReport;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, RwLock};
 
 /// The store as the app shares it between commands, the launch sink and background rescans.
@@ -79,10 +77,7 @@ pub fn run_pending_cover_checks(store: &SharedStore) -> bool {
 }
 
 pub fn now_unix() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 /// Art files of one game (absolute paths), see [`Store::set_art`].
@@ -214,9 +209,7 @@ impl Store {
         let (lib, w1) = persist::read_json_lenient::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_lenient::<SettingsFile>(&paths.settings())?;
         let lib = lib.unwrap_or_default();
-        let had_setup_key = std::fs::read_to_string(paths.settings())
-            .map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\""))
-            .unwrap_or(false);
+        let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
         let mut settings = settings.map(|f| f.settings.clamped());
         // Migration: data from before the wizard existed (a library, settings without the flag) counts as set up.
         if let Some(s) = settings.as_mut() {
@@ -365,7 +358,9 @@ impl Store {
             .lib
             .art
             .values()
-            .flat_map(|a| [a.cover.clone(), a.square.clone(), a.hero.clone(), a.logo.clone()].into_iter().flatten().chain(a.heroes.iter().map(|h| h.path.clone())))
+            .flat_map(|a| {
+                [a.cover.clone(), a.square.clone(), a.hero.clone(), a.logo.clone()].into_iter().flatten().chain(a.heroes.iter().map(|h| h.path.clone()))
+            })
             .filter(|p| p.starts_with(&covers))
             .collect();
         v.sort();
@@ -402,7 +397,7 @@ impl Store {
         let s = self.effective(id)?;
         let mut g = Game::merge(s, &self.lib.user.get(id).cloned().unwrap_or_default());
         if self.lib.custom.get(id).is_some_and(|d| d.is_exe() && !Path::new(&d.target).is_file()) {
-            g.installed = false;   // the exe was deleted or its drive is gone
+            g.installed = false; // the exe was deleted or its drive is gone
         }
         g.owned = g.installed || self.lib.owned.contains_key(id);
         g.heroes = self.lib.art.get(id).map(|a| a.heroes.clone()).unwrap_or_default();
@@ -414,11 +409,7 @@ impl Store {
     /// Leftovers of the Playnite import that are not real games (betas, test servers, extras).
     fn is_junk_import(title: &str) -> bool {
         let n = title.to_ascii_lowercase();
-        hex_sources::is_non_game_name(title)
-            || n.ends_with(" beta")
-            || n.ends_with("beta")
-            || n.contains("digital goodies")
-            || n.contains("soundtrack")
+        hex_sources::is_non_game_name(title) || n.ends_with(" beta") || n.ends_with("beta") || n.contains("digital goodies") || n.contains("soundtrack")
     }
 
     /// A not-installed game the local scan guessed (Steam keeps art and playtime of games seen in the store, played on
@@ -437,7 +428,11 @@ impl Store {
     fn all_copies_raw(&self) -> Vec<Game> {
         let ids: BTreeSet<&String> = self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).collect();
         ids.into_iter()
-            .filter(|id| self.lib.scanned.contains_key(*id) || self.lib.owned.contains_key(*id) || !self.lib.imported.get(*id).is_some_and(|i| Self::is_junk_import(&i.title)))
+            .filter(|id| {
+                self.lib.scanned.contains_key(*id)
+                    || self.lib.owned.contains_key(*id)
+                    || !self.lib.imported.get(*id).is_some_and(|i| Self::is_junk_import(&i.title))
+            })
             .filter(|id| !self.is_unowned_leftover(id))
             .filter_map(|id| self.merged(id))
             .collect()
@@ -981,11 +976,7 @@ impl ImageIndex {
 /// Best copy first: installed, then launcher-bar order, then most played, then id.
 fn pref_cmp(a: &Game, b: &Game) -> std::cmp::Ordering {
     let order = |s: Source| Source::ALL.iter().position(|x| *x == s).unwrap_or(usize::MAX);
-    b.installed
-        .cmp(&a.installed)
-        .then(order(a.source).cmp(&order(b.source)))
-        .then(b.playtime_secs.cmp(&a.playtime_secs))
-        .then(a.id.cmp(&b.id))
+    b.installed.cmp(&a.installed).then(order(a.source).cmp(&order(b.source))).then(b.playtime_secs.cmp(&a.playtime_secs)).then(a.id.cmp(&b.id))
 }
 
 fn make_tile(members: &[Game]) -> Game {
@@ -1043,37 +1034,44 @@ mod tests {
         std::fs::write(&f, b"x").unwrap();
         let mut st = Store::open(Paths::new(&d)).unwrap();
         let p = f.to_string_lossy().to_string();
-        let (id, _) = st.add_custom(&Resolved { def: CustomDef { kind: "exe".into(), target: p.clone(), cwd: None, args: vec![], source_file: p }, name_hint: "x".into() }, "G").unwrap();
+        let (id, _) = st
+            .add_custom(
+                &Resolved { def: CustomDef { kind: "exe".into(), target: p.clone(), cwd: None, args: vec![], source_file: p }, name_hint: "x".into() },
+                "G",
+            )
+            .unwrap();
         assert!(st.game(&id).unwrap().installed);
         std::fs::remove_file(&f).unwrap();
         assert!(!st.game(&id).unwrap().installed);
     }
 
-
     #[test]
     fn custom_games_are_added_edited_removed_and_survive_a_rescan() {
         use crate::custom::{CustomDef, Resolved};
-    /// A Windows-style fixture path as this OS writes it: `D:\Games\Hades` stays on Windows and becomes `/Games/Hades` elsewhere.
-    fn p(s: &'static str) -> &'static str {
-        if cfg!(windows) {
-            return s;
+        /// A Windows-style fixture path as this OS writes it: `D:\Games\Hades` stays on Windows and becomes `/Games/Hades` elsewhere.
+        fn p(s: &'static str) -> &'static str {
+            if cfg!(windows) {
+                return s;
+            }
+            let s = s.replace('\\', "/");
+            let s = match s.as_bytes() {
+                [d, b':', ..] if d.is_ascii_alphabetic() => s[2..].to_string(),
+                _ => s,
+            };
+            Box::leak(s.into_boxed_str())
         }
-        let s = s.replace('\\', "/");
-        let s = match s.as_bytes() {
-            [d, b':', ..] if d.is_ascii_alphabetic() => s[2..].to_string(),
-            _ => s,
-        };
-        Box::leak(s.into_boxed_str())
-    }
 
         let d = tmp("custom");
         let mut st = Store::open(Paths::new(&d)).unwrap();
-        let exe = |p: &str| Resolved { def: CustomDef { kind: "exe".into(), target: p.into(), cwd: None, args: vec![], source_file: p.into() }, name_hint: "x".into() };
+        let exe = |p: &str| Resolved {
+            def: CustomDef { kind: "exe".into(), target: p.into(), cwd: None, args: vec![], source_file: p.into() },
+            name_hint: "x".into(),
+        };
         let w = |s: &'static str| p(s);
         let (id, existing) = st.add_custom(&exe(w(r"D:\Games\Hades\Hades.exe")), "  Hades   II ").unwrap();
         assert!(!existing && id.starts_with("custom:"));
         let g = st.game(&id).unwrap();
-        assert_eq!((g.title.as_str(), g.installed, g.source), ("Hades II", false, Source::Custom));   // the fake path does not exist: not installed
+        assert_eq!((g.title.as_str(), g.installed, g.source), ("Hades II", false, Source::Custom)); // the fake path does not exist: not installed
         assert_eq!((g.exe_hint.as_deref(), g.install_dir.as_deref()), (Some("Hades.exe"), Some(Path::new(w(r"D:\Games\Hades")))));
         assert_eq!(st.add_custom(&exe(&w(r"d:\games\hades\HADES.EXE").to_lowercase()), "Again").unwrap(), (id.clone(), true), "the same file is the same game");
         assert!(st.add_custom(&exe(w(r"D:\x.exe")), "   ").is_err());
@@ -1123,7 +1121,8 @@ mod tests {
         assert_eq!(st.library().collections, vec!["Co op".to_string()]);
         assert_eq!(st.game("steam:1").unwrap().status.as_deref(), Some("playing"));
         assert_eq!(st.game("steam:1").unwrap().added_at, None, "first run: everything was already there");
-        st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "1", "A", true), ScannedGame::new(Source::Steam, "2", "B", true)]))]).unwrap();
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "1", "A", true), ScannedGame::new(Source::Steam, "2", "B", true)]))])
+            .unwrap();
         assert!(st.game("steam:2").unwrap().added_at.is_some(), "a game that shows up later is new");
         assert_eq!(st.game("steam:1").unwrap().added_at, None);
         st.apply_scan(vec![report(Source::Epic, Ok(vec![ScannedGame::new(Source::Epic, "e", "E", true)]))]).unwrap();
@@ -1149,7 +1148,12 @@ mod tests {
         let jobs = st.pending_cover_jobs();
         assert_eq!(jobs.len(), 1);
         let header = PathBuf::from("C:\\steam\\appcache\\librarycache\\1\\header.jpg");
-        let chk = CoverCheck { header: Some(header.clone()), stand_in: HashMap::from([(lc.clone(), true)]), stamps: HashMap::from([(lc.clone(), None), (header.clone(), None)]), ..Default::default() };
+        let chk = CoverCheck {
+            header: Some(header.clone()),
+            stand_in: HashMap::from([(lc.clone(), true)]),
+            stamps: HashMap::from([(lc.clone(), None), (header.clone(), None)]),
+            ..Default::default()
+        };
         assert!(st.apply_cover_checks(vec![(jobs[0].key.clone(), chk)]));
         assert!(st.pending_cover_jobs().is_empty());
         assert_eq!(st.game("steam:1").unwrap().cover, Some(header));
@@ -1205,11 +1209,7 @@ mod tests {
         assert!(st.set_favorite("nope:1", true).is_err());
 
         // failing source keeps old games; other source updates
-        st.apply_scan(vec![
-            report(Source::Steam, Err(SourceError::Io("locked".into()))),
-            report(Source::Epic, Ok(vec![])),
-        ])
-        .unwrap();
+        st.apply_scan(vec![report(Source::Steam, Err(SourceError::Io("locked".into()))), report(Source::Epic, Ok(vec![]))]).unwrap();
         assert!(st.game("steam:1").is_some());
         assert!(st.game("epic:e").is_none());
         assert!(st.scan_errors().contains_key(&Source::Steam));
@@ -1262,12 +1262,7 @@ mod tests {
         epic.playtime_secs = 50;
         epic.last_played = Some(900);
         let other = ScannedGame::new(Source::Gog, "g", "Something Else", false);
-        st.apply_scan(vec![
-            report(Source::Steam, Ok(vec![steam])),
-            report(Source::Epic, Ok(vec![epic])),
-            report(Source::Gog, Ok(vec![other])),
-        ])
-        .unwrap();
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![steam])), report(Source::Epic, Ok(vec![epic])), report(Source::Gog, Ok(vec![other]))]).unwrap();
 
         let games = st.games();
         assert_eq!(games.len(), 2);
@@ -1392,7 +1387,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-
     #[test]
     fn playtime_is_the_max_of_the_layers_and_partial_owned_never_removes() {
         let d = tmp("ptime");
@@ -1406,7 +1400,11 @@ mod tests {
         let dota = st.games().into_iter().find(|g| g.id == "steam:570").unwrap();
         assert_eq!((dota.playtime_secs, dota.last_played), (500 * 3600, Some(1_700_000_000)));
         // a degraded fetch (only one game, no playtime) adds and updates but removes nothing and lowers nothing
-        st.merge_owned(Source::Steam, vec![ScannedGame::new(Source::Steam, "570", "Dota 2", false), ScannedGame::new(Source::Steam, "10", "Counter-Strike", false)]).unwrap();
+        st.merge_owned(
+            Source::Steam,
+            vec![ScannedGame::new(Source::Steam, "570", "Dota 2", false), ScannedGame::new(Source::Steam, "10", "Counter-Strike", false)],
+        )
+        .unwrap();
         assert_eq!(st.owned_count(Source::Steam), 3);
         st.apply_scan(vec![report(Source::Steam, Ok(vec![]))]).unwrap();
         assert_eq!(st.games().into_iter().find(|g| g.id == "steam:570").unwrap().playtime_secs, 500 * 3600);

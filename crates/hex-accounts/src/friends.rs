@@ -6,7 +6,7 @@
 //! Contract and research notes: docs/ARCHITECTURE.md ("Friends"), docs/ACCOUNTS-RESEARCH.md (section 9).
 use crate::error::{AccError, Result};
 use crate::http::Http;
-use crate::util::{urlencode, now_unix};
+use crate::util::{now_unix, urlencode};
 use crate::vault::Credential;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -127,7 +127,8 @@ pub fn parse_steam_summaries(json: &str) -> Result<Vec<Friend>> {
         .filter_map(|p| {
             let id = p.get("steamid")?.as_str().filter(|s| is_digits(s))?.to_string();
             let name = clean_name(p.get("personaname").and_then(|n| n.as_str()).unwrap_or(""));
-            let appid = p.get("gameid").and_then(|g| g.as_str().and_then(|s| s.parse::<u32>().ok()).or_else(|| g.as_u64().map(|n| n as u32))).filter(|a| *a != 0);
+            let appid =
+                p.get("gameid").and_then(|g| g.as_str().and_then(|s| s.parse::<u32>().ok()).or_else(|| g.as_u64().map(|n| n as u32))).filter(|a| *a != 0);
             let title = p.get("gameextrainfo").and_then(|g| g.as_str()).map(clean_name).filter(|t| !t.is_empty());
             let game = match (title, appid) {
                 (Some(title), appid) => Some(FriendGame { title, appid }),
@@ -168,7 +169,10 @@ pub fn fetch_steam_key(http: &dyn Http, key: &str, steamid: &str) -> Result<Vec<
 
 /// Does the key see this profile's friend list (it is public, and not empty)? One request, nothing is kept.
 pub fn steam_key_covers(http: &dyn Http, key: &str, steamid: &str) -> Result<bool> {
-    let r = http.get(&format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key={}&steamid={}&relationship=friend", urlencode(key), urlencode(steamid)), &[])?;
+    let r = http.get(
+        &format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key={}&steamid={}&relationship=friend", urlencode(key), urlencode(steamid)),
+        &[],
+    )?;
     match r.status {
         200 => Ok(!parse_steam_friend_ids(&r.body)?.is_empty()),
         401 | 403 => Ok(false),
@@ -190,10 +194,8 @@ fn fetch_steam_with(http: &dyn Http, param: &str, token: &str, me: &str) -> Resu
     let ids = parse_steam_friend_ids(&r.body)?;
     let mut out = Vec::new();
     for chunk in ids.chunks(100) {
-        let r = http.get(
-            &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")),
-            &[],
-        )?;
+        let r = http
+            .get(&format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")), &[])?;
         if r.status != 200 {
             return Err(match status_error("steam", r.status) {
                 AccError::Auth(_) => AccError::NeedsSession,
@@ -224,7 +226,10 @@ pub fn parse_local_steam_friends(text: &str) -> Vec<Friend> {
             if name.is_empty() {
                 return None;
             }
-            let avatar = v.get_str("avatar").filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).map(|h| format!("https://avatars.steamstatic.com/{}_full.jpg", h.to_ascii_lowercase()));
+            let avatar = v
+                .get_str("avatar")
+                .filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+                .map(|h| format!("https://avatars.steamstatic.com/{}_full.jpg", h.to_ascii_lowercase()));
             Some(Friend { platform: "steam".into(), id: (STEAM_ID64_BASE + id32).to_string(), name, avatar, state: Presence::Unknown, game: None })
         })
         .collect()
@@ -418,7 +423,9 @@ pub fn merge(friends: &[Friend], links: &[Vec<String>], apart: &[String]) -> Vec
         let n = norm(&f.name);
         let free = n.chars().count() >= 2 && !apart.contains(&f.key());
         let target = if free {
-            by_name.get(&n).and_then(|gs| gs.iter().copied().find(|gi| groups[*gi].iter().all(|m| m.platform != f.platform) && groups[*gi].iter().all(|m| !apart.contains(&m.key()))))
+            by_name.get(&n).and_then(|gs| {
+                gs.iter().copied().find(|gi| groups[*gi].iter().all(|m| m.platform != f.platform) && groups[*gi].iter().all(|m| !apart.contains(&m.key())))
+            })
         } else {
             None
         };
@@ -432,14 +439,25 @@ pub fn merge(friends: &[Friend], links: &[Vec<String>], apart: &[String]) -> Vec
     }
     let mut people: Vec<Person> = groups.into_iter().filter(|g| !g.is_empty()).map(person_of).collect();
     people.sort_by(|a, b| {
-        let tier = |p: &Person| if p.game.is_some() { 0 } else if p.state.is_up() { 1 } else { 2 };
-        tier(a).cmp(&tier(b)).then_with(|| {
-            if a.game.is_some() && b.game.is_some() {
-                norm(&a.game.as_ref().unwrap().title).cmp(&norm(&b.game.as_ref().unwrap().title))
+        let tier = |p: &Person| {
+            if p.game.is_some() {
+                0
+            } else if p.state.is_up() {
+                1
             } else {
-                std::cmp::Ordering::Equal
+                2
             }
-        }).then_with(|| norm(&a.name).cmp(&norm(&b.name)))
+        };
+        tier(a)
+            .cmp(&tier(b))
+            .then_with(|| {
+                if a.game.is_some() && b.game.is_some() {
+                    norm(&a.game.as_ref().unwrap().title).cmp(&norm(&b.game.as_ref().unwrap().title))
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
+            .then_with(|| norm(&a.name).cmp(&norm(&b.name)))
     });
     people
 }
@@ -458,7 +476,13 @@ fn person_of(mut g: Vec<&Friend>) -> Person {
         game_platform: shown.map(|f| f.platform.clone()),
         accounts: g
             .iter()
-            .map(|f| PersonAccount { platform: f.platform.clone(), id: f.id.clone(), name: f.name.clone(), can_chat: can_link(&f.platform, "chat"), can_profile: can_link(&f.platform, "profile") })
+            .map(|f| PersonAccount {
+                platform: f.platform.clone(),
+                id: f.id.clone(),
+                name: f.name.clone(),
+                can_chat: can_link(&f.platform, "chat"),
+                can_profile: can_link(&f.platform, "profile"),
+            })
             .collect(),
     }
 }
@@ -503,7 +527,14 @@ mod tests {
     }
 
     fn f(platform: &str, id: &str, name: &str, state: Presence, game: Option<&str>) -> Friend {
-        Friend { platform: platform.into(), id: id.into(), name: name.into(), avatar: None, state, game: game.map(|t| FriendGame { title: t.into(), appid: None }) }
+        Friend {
+            platform: platform.into(),
+            id: id.into(),
+            name: name.into(),
+            avatar: None,
+            state,
+            game: game.map(|t| FriendGame { title: t.into(), appid: None }),
+        }
     }
 
     #[test]
@@ -526,7 +557,11 @@ mod tests {
     #[test]
     fn steam_fetch_uses_the_token_for_api_host_only_and_batches() {
         let http = MockHttp::default();
-        http.on("https://api.steampowered.com/ISteamUser/GetFriendList/", 200, FRIEND_LIST).on("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/", 200, SUMMARIES);
+        http.on("https://api.steampowered.com/ISteamUser/GetFriendList/", 200, FRIEND_LIST).on(
+            "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/",
+            200,
+            SUMMARIES,
+        );
         let list = fetch_steam(&http, &cred(4_000_000_000)).unwrap();
         assert_eq!(list.len(), 4);
         assert!(http.log.lock().unwrap().iter().all(|u| u.starts_with("https://api.steampowered.com/")));
@@ -545,7 +580,11 @@ mod tests {
     #[test]
     fn steam_key_route_sends_key_not_token() {
         let http = MockHttp::default();
-        http.on("https://api.steampowered.com/ISteamUser/GetFriendList/", 200, FRIEND_LIST).on("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/", 200, SUMMARIES);
+        http.on("https://api.steampowered.com/ISteamUser/GetFriendList/", 200, FRIEND_LIST).on(
+            "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/",
+            200,
+            SUMMARIES,
+        );
         assert_eq!(fetch_steam_key(&http, "0123456789abcdef0123456789abcdef", "76561198000000001").unwrap().len(), 4);
         assert!(http.full_urls.lock().unwrap().iter().all(|u| u.contains("key=0123456789abcdef0123456789abcdef") && !u.contains("access_token")));
         let private = MockHttp::default();
@@ -612,7 +651,8 @@ mod tests {
         let list = fetch_epic(&http, &c).unwrap();
         assert_eq!(list.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), vec!["Anna", "Ded Moroz", "Epic"]);
         assert!(list.iter().all(|x| x.state == Presence::Unknown && x.game.is_none()));
-        assert!(http.log.lock().unwrap().iter().all(|u| u.starts_with("https://friends-public-service-prod.ol.epicgames.com/") || u.starts_with("https://account-public-service-prod03.ol.epicgames.com/")));
+        assert!(http.log.lock().unwrap().iter().all(|u| u.starts_with("https://friends-public-service-prod.ol.epicgames.com/")
+            || u.starts_with("https://account-public-service-prod03.ol.epicgames.com/")));
         let h2 = MockHttp::default();
         h2.on(EPIC_FRIENDS, 401, "");
         assert!(matches!(fetch_epic(&h2, &c), Err(AccError::Auth(_))));
@@ -640,7 +680,11 @@ mod tests {
 
     #[test]
     fn manual_links_and_apart() {
-        let all = vec![f("steam", "1", "Rytsar", Presence::Online, None), f("xbox", "x1", "KnightX", Presence::Offline, None), f("epic", "e1", "Rytsar", Presence::Unknown, None)];
+        let all = vec![
+            f("steam", "1", "Rytsar", Presence::Online, None),
+            f("xbox", "x1", "KnightX", Presence::Offline, None),
+            f("epic", "e1", "Rytsar", Presence::Unknown, None),
+        ];
         let links = add_link(&[], &["steam:1".to_string(), "xbox:x1".to_string()]);
         let p = merge(&all, &links, &[]);
         assert_eq!(p.len(), 1, "linked by hand, and the Epic Rytsar joins them by name");

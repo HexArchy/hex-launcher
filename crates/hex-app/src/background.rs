@@ -59,7 +59,11 @@ fn webview_memory(w: &tauri::WebviewWindow, low: bool) {
             use windows_core::Interface;
             if let Ok(core) = wv.controller().CoreWebView2() {
                 if let Ok(c19) = core.cast::<ICoreWebView2_19>() {
-                    let _ = c19.SetMemoryUsageTargetLevel(if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
+                    let _ = c19.SetMemoryUsageTargetLevel(if low {
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                    } else {
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                    });
                 }
             }
         });

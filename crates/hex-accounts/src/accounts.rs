@@ -425,7 +425,11 @@ mod tests {
     fn epic_http() -> MockHttp {
         let h = MockHttp::default();
         h.on("https://account-public-service-prod03.ol.epicgames.com/", 200, include_str!("../tests/fixtures/epic_token.json"))
-            .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=", 200, include_str!("../tests/fixtures/epic_library_page2.json"))
+            .on(
+                "https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=",
+                200,
+                include_str!("../tests/fixtures/epic_library_page2.json"),
+            )
             .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items", 200, include_str!("../tests/fixtures/epic_library_page1.json"))
             .on("https://catalog-public-service-prod06.ol.epicgames.com/", 200, include_str!("../tests/fixtures/epic_catalog.json"));
         h
@@ -449,7 +453,11 @@ mod tests {
         assert_eq!(card.display_name.as_deref(), Some("Knight"));
         assert_eq!(card.owned_count, Some(2));
         assert!(card.last_sync.is_some() && card.local_name.is_none() && card.error.is_none());
-        assert_eq!(card.account_id.as_deref(), Some("8a1b2c3d4e5f60718293a4b5c6d7e8f9"), "the card carries the store account id (the UI merges same accounts by it)");
+        assert_eq!(
+            card.account_id.as_deref(),
+            Some("8a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+            "the card carries the store account id (the UI merges same accounts by it)"
+        );
         assert!(acc.info(Source::Gog, true, None).account_id.is_none(), "signed out: no id");
 
         // the card survives a restart, the key too
@@ -464,7 +472,11 @@ mod tests {
 
         // dead refresh token -> "нужно войти снова", key stays so the card can say so
         let dead = MockHttp::default();
-        dead.on("https://account-public-service-prod03.ol.epicgames.com/", 400, r#"{"errorCode":"errors.com.epicgames.account.auth_token.invalid_refresh_token"}"#);
+        dead.on(
+            "https://account-public-service-prod03.ol.epicgames.com/",
+            400,
+            r#"{"errorCode":"errors.com.epicgames.account.auth_token.invalid_refresh_token"}"#,
+        );
         let mut c = acc.credential(Source::Epic).unwrap();
         c.expires_at = Some(5);
         acc.store_credential(Source::Epic, c).unwrap();
@@ -590,7 +602,11 @@ mod tests {
         // Epic: the catalog answers 500 -> games missing -> incomplete, card keeps the count and says so
         let h = MockHttp::default();
         h.on("https://account-public-service-prod03.ol.epicgames.com/", 200, include_str!("../tests/fixtures/epic_token.json"))
-            .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=", 200, include_str!("../tests/fixtures/epic_library_page2.json"))
+            .on(
+                "https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true&platform=Windows&cursor=",
+                200,
+                include_str!("../tests/fixtures/epic_library_page2.json"),
+            )
             .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items", 200, include_str!("../tests/fixtures/epic_library_page1.json"))
             .on("https://catalog-public-service-prod06.ol.epicgames.com/", 500, "");
         acc.complete_with_code(Source::Epic, "CODE", &h).unwrap();

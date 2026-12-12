@@ -83,8 +83,18 @@ impl Pattern {
             Pattern::Error => steps![s(32, 150, 90), s(70, 0, 0), s(32, 150, 90)],
             // a celebration: three growing pulses and a swell
             Pattern::Trophy => steps![
-                s(40, 80, 120), s(60, 0, 0), s(45, 110, 150), s(60, 0, 0), s(50, 150, 190), s(90, 0, 0),
-                s(60, 60, 0), s(60, 110, 40), s(70, 170, 80), s(70, 200, 110), s(60, 120, 60), s(40, 40, 0),
+                s(40, 80, 120),
+                s(60, 0, 0),
+                s(45, 110, 150),
+                s(60, 0, 0),
+                s(50, 150, 190),
+                s(90, 0, 0),
+                s(60, 60, 0),
+                s(60, 110, 40),
+                s(70, 170, 80),
+                s(70, 200, 110),
+                s(60, 120, 60),
+                s(40, 40, 0),
             ],
             // the settings preview: a click, a pause, a short swell
             Pattern::Preview => steps![s(22, 70, 210), s(140, 0, 0), s(45, 40, 0), s(45, 90, 30), s(55, 140, 60), s(45, 80, 20)],
@@ -130,7 +140,11 @@ impl Level {
     /// Motors do not turn below a certain drive: a value that low is dropped instead of whining.
     pub fn scale(self, v: u8) -> u8 {
         let x = (v as u32 * self.percent() / 100).min(255) as u8;
-        if x < 18 { 0 } else { x }
+        if x < 18 {
+            0
+        } else {
+            x
+        }
     }
 }
 

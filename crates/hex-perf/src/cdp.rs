@@ -55,7 +55,8 @@ impl Cdp {
     pub fn page_target(port: u16) -> Option<(String, String)> {
         let body = http_get(port, "/json/list").ok()?;
         let Ok(Value::Array(list)) = serde_json::from_str::<Value>(&body) else { return None };
-        let t = list.iter().find(|t| t["type"] == "page" && t["webSocketDebuggerUrl"].is_string() && t["url"].as_str().is_some_and(|u| u.starts_with("http")))?;
+        let t =
+            list.iter().find(|t| t["type"] == "page" && t["webSocketDebuggerUrl"].is_string() && t["url"].as_str().is_some_and(|u| u.starts_with("http")))?;
         Some((t["webSocketDebuggerUrl"].as_str()?.to_string(), t["url"].as_str()?.to_string()))
     }
 
@@ -80,9 +81,15 @@ impl Cdp {
         let m = v["method"].as_str().unwrap_or("");
         if m == "Runtime.exceptionThrown" {
             let d = &v["params"]["exceptionDetails"];
-            self.console.push(format!("uncaught: {}", d["exception"]["description"].as_str().or(d["text"].as_str()).unwrap_or("exception").lines().next().unwrap_or("")));
+            self.console.push(format!(
+                "uncaught: {}",
+                d["exception"]["description"].as_str().or(d["text"].as_str()).unwrap_or("exception").lines().next().unwrap_or("")
+            ));
         } else if m == "Runtime.consoleAPICalled" && v["params"]["type"] == "error" {
-            let a = v["params"]["args"].as_array().map(|a| a.iter().map(|x| x["value"].as_str().or(x["description"].as_str()).unwrap_or("").to_string()).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+            let a = v["params"]["args"]
+                .as_array()
+                .map(|a| a.iter().map(|x| x["value"].as_str().or(x["description"].as_str()).unwrap_or("").to_string()).collect::<Vec<_>>().join(" "))
+                .unwrap_or_default();
             self.console.push(format!("console.error: {a}"));
         } else if self.keep.iter().any(|k| m.starts_with(k.as_str())) {
             self.events.push(v);

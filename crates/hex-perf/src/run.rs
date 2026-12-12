@@ -75,7 +75,8 @@ impl Run {
             self.cdp.eval("__perf.enablePad()")?;
         }
         if let Some(css) = self.inject.clone() {
-            self.cdp.eval(&format!("(()=>{{const s=document.createElement('style');s.textContent={};document.head.append(s);return true}})()", js_str(&css)))?;
+            self.cdp
+                .eval(&format!("(()=>{{const s=document.createElement('style');s.textContent={};document.head.append(s);return true}})()", js_str(&css)))?;
         }
         self.cdp.pump(settle_ms)?;
         Ok(())

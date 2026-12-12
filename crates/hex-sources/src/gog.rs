@@ -65,12 +65,7 @@ pub fn entry_to_game(e: &Entry, dir_exists: impl Fn(&PathBuf) -> bool) -> Option
     let dir = e.path.clone().filter(|p| dir_exists(p))?;
     let mut g = ScannedGame::new(Source::Gog, e.id.clone(), e.name.clone(), true);
     g.install_dir = Some(dir);
-    g.exe_hint = e
-        .exe
-        .as_deref()
-        .and_then(|x| x.rsplit(['\\', '/']).next())
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
+    g.exe_hint = e.exe.as_deref().and_then(|x| x.rsplit(['\\', '/']).next()).filter(|s| !s.is_empty()).map(str::to_string);
     Some(g)
 }
 
@@ -111,9 +106,7 @@ impl LibrarySource for GogSource {
         if let Some(c) = crate::heroic::launch_cmd(Source::Gog, game.native_id()) {
             return Ok(c);
         }
-        Self::read(game.native_id())
-            .and_then(|e| launch_from_entry(&e))
-            .ok_or_else(|| SourceError::Unsupported(format!("no launch info for {}", game.id)))
+        Self::read(game.native_id()).and_then(|e| launch_from_entry(&e)).ok_or_else(|| SourceError::Unsupported(format!("no launch info for {}", game.id)))
     }
     fn install_cmd(&self, _game: &Game) -> Result<LaunchCmd, SourceError> {
         // GOG Galaxy has no documented install URI; open the client so the user can install there.

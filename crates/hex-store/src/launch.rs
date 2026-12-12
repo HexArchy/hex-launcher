@@ -180,7 +180,11 @@ impl LaunchService {
         if pids.is_empty() || self.opts.dry_run {
             return 0;
         }
-        if force { crate::quit::terminate(&pids) } else { crate::quit::close_windows(&pids) }
+        if force {
+            crate::quit::terminate(&pids)
+        } else {
+            crate::quit::close_windows(&pids)
+        }
     }
 
     fn execute(&self, cmd: &LaunchCmd) -> Result<(), LaunchError> {
@@ -225,9 +229,7 @@ fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {
     match cmd {
         LaunchCmd::Uri { uri } => {
             let ok = uri.split_once("://").map_or(false, |(scheme, rest)| {
-                !scheme.is_empty()
-                    && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-                    && !rest.is_empty()
+                !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) && !rest.is_empty()
             });
             // Only protocol URIs: a bare path or `file://` would run arbitrary files through the shell.
             if !ok || uri.to_ascii_lowercase().starts_with("file:") || uri.chars().any(|c| c.is_control()) {
@@ -367,9 +369,12 @@ impl Matcher {
                 let dir = Path::new(exe).parent().filter(|p| !p.as_os_str().is_empty());
                 let mut m = Matcher::new(dir, game.exe_hint.as_deref());
                 m.dir_trusted = false;
-                m.quit_exe = game.exe_hint.as_deref().map(norm_hint).filter(|h| !h.is_empty()).or_else(|| {
-                    Path::new(exe).file_name().map(|n| norm_hint(&n.to_string_lossy())).filter(|n| !n.is_empty())
-                });
+                m.quit_exe = game
+                    .exe_hint
+                    .as_deref()
+                    .map(norm_hint)
+                    .filter(|h| !h.is_empty())
+                    .or_else(|| Path::new(exe).file_name().map(|n| norm_hint(&n.to_string_lossy())).filter(|n| !n.is_empty()));
                 m
             }
             LaunchCmd::Uri { .. } => Matcher::new(None, game.exe_hint.as_deref()),
@@ -596,8 +601,8 @@ mod tests {
     }
 
     use super::*;
-    use std::path::PathBuf;
     use hex_core::{ScannedGame, Source, UserState};
+    use std::path::PathBuf;
 
     fn game(id_native: &str, dir: Option<&str>, hint: Option<&str>) -> Game {
         let mut s = ScannedGame::new(Source::Steam, id_native, "T", true);
@@ -651,7 +656,18 @@ mod tests {
 
     #[test]
     fn shared_and_shallow_folders_are_not_trusted() {
-        for d in [p("C:\\"), p("C:\\Games"), p("D:\\Downloads"), p("C:\\Users\\Bob"), p("C:\\Users\\Bob\\Downloads"), p("C:\\Users\\Bob\\Desktop"), p("C:\\Program Files"), p("C:\\Program Files (x86)"), p("C:\\Windows"), p("D:\\Share")] {
+        for d in [
+            p("C:\\"),
+            p("C:\\Games"),
+            p("D:\\Downloads"),
+            p("C:\\Users\\Bob"),
+            p("C:\\Users\\Bob\\Downloads"),
+            p("C:\\Users\\Bob\\Desktop"),
+            p("C:\\Program Files"),
+            p("C:\\Program Files (x86)"),
+            p("C:\\Windows"),
+            p("D:\\Share"),
+        ] {
             assert!(!Matcher::new(Some(Path::new(d)), None).dir_trusted, "{d}");
         }
         #[cfg(windows)]
@@ -782,10 +798,7 @@ mod tests {
         wait_for(|| !svc.is_active("steam:1"));
         wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Stopped")));
 
-        assert_eq!(
-            *rec.events.lock().unwrap(),
-            ["steam:1:Launching", "steam:1:Running", "session", "steam:1:Stopped"]
-        );
+        assert_eq!(*rec.events.lock().unwrap(), ["steam:1:Launching", "steam:1:Running", "session", "steam:1:Stopped"]);
         let s = rec.sessions.lock().unwrap();
         assert_eq!(s.len(), 1);
         assert_eq!(s[0].0, "steam:1");

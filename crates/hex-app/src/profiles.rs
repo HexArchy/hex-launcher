@@ -52,9 +52,11 @@ impl ProfilesFile {
     /// Heals a hand-edited or damaged file: default profile always present, active one always exists, ids sane and unique.
     fn healed(mut self) -> Self {
         let mut seen = Vec::<String>::new();
-        self.list.retain(|p| valid_id(&p.id) && !seen.contains(&p.id) && {
-            seen.push(p.id.clone());
-            true
+        self.list.retain(|p| {
+            valid_id(&p.id) && !seen.contains(&p.id) && {
+                seen.push(p.id.clone());
+                true
+            }
         });
         if !self.list.iter().any(|p| p.id == DEFAULT_ID) {
             self.list.insert(0, Profile { id: DEFAULT_ID.into(), name: String::new() });
@@ -208,11 +210,7 @@ mod tests {
         }
         assert!(create(&d, "one more", 9999).is_err());
         // a hand-edited file: no default, active points nowhere, bad and duplicate ids
-        std::fs::write(
-            file(&d),
-            r#"{"active":"ghost","list":[{"id":"../evil","name":"x"},{"id":"a1","name":"A"},{"id":"a1","name":"dup"}]}"#,
-        )
-        .unwrap();
+        std::fs::write(file(&d), r#"{"active":"ghost","list":[{"id":"../evil","name":"x"},{"id":"a1","name":"A"},{"id":"a1","name":"dup"}]}"#).unwrap();
         let f = load(&d);
         assert_eq!(f.active, DEFAULT_ID);
         assert_eq!(f.list.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec![DEFAULT_ID, "a1"]);

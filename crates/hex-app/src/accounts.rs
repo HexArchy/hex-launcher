@@ -354,11 +354,7 @@ pub fn steam_key_for_friends(app: &AppHandle, reread: bool) -> Option<Credential
 fn steam_known_names(app: &AppHandle) -> BTreeMap<u32, String> {
     let st = app.state::<AppState>();
     let Ok(store) = st.store.lock() else { return BTreeMap::new() };
-    store
-        .copy_ids()
-        .into_iter()
-        .filter_map(|id| Some((id.strip_prefix("steam:")?.parse::<u32>().ok()?, store.title_of(&id)?)))
-        .collect()
+    store.copy_ids().into_iter().filter_map(|id| Some((id.strip_prefix("steam:")?.parse::<u32>().ok()?, store.title_of(&id)?))).collect()
 }
 
 /// Fetch the owned games with the stored key (refreshing it first) and merge them into the library. Blocking.
@@ -665,7 +661,8 @@ pub fn probe_from_env(app: &AppHandle) {
             match open_web(&app, s, &url, SIGNIN_LABEL, false, "probe") {
                 Ok(run) => {
                     std::thread::sleep(Duration::from_secs(14));
-                    let now = run.win.url().map(|u| nav::host_line(u.as_str()).map(|(h, https)| format!("{h} https={https} path={}", u.path())).unwrap_or_default());
+                    let now =
+                        run.win.url().map(|u| nav::host_line(u.as_str()).map(|(h, https)| format!("{h} https={https} path={}", u.path())).unwrap_or_default());
                     eprintln!("[probe] {} -> {:?}; cookies-visible={}", s.as_str(), now, run.win.cookies().map(|c| c.len()).unwrap_or(0));
                     // navigation gate: a foreign host must not load; the bridge URL must be captured (value never printed)
                     let _ = run.win.eval("location.href='https://example.com/'");

@@ -1,7 +1,7 @@
 //! The development MCP server: tools to build the selftest, drive it off-screen and look at it. See AGENTS.md and docs/mcp.md.
+use crate::checks;
 use crate::repo::{self, Repo, DOCS};
 use crate::session::{App, Build, Builder, IDENTIFIER};
-use crate::checks;
 use base64::Engine;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::*;
@@ -285,7 +285,11 @@ impl DevServer {
             Build::Idle => ("idle", 0, None),
         };
         let v = json!({ "state": state, "startedNow": started, "secs": secs, "exitCode": code, "exe": i.repo.exe().to_string_lossy(), "logTail": i.builder.tail(if state == "failed" { 40 } else { 8 }) });
-        if state == "failed" { Ok(CallToolResult::error(vec![text(&v)])) } else { ok(v) }
+        if state == "failed" {
+            Ok(CallToolResult::error(vec![text(&v)]))
+        } else {
+            ok(v)
+        }
     }
 
     #[tool(
@@ -299,7 +303,10 @@ impl DevServer {
         }
         if let Some(l) = a.lang {
             route.push_str(if route.is_empty() { "home/0" } else { "" });
-            route.push_str(match l { Lang::Ru => "&lang=ru", Lang::En => "&lang=en" });
+            route.push_str(match l {
+                Lang::Ru => "&lang=ru",
+                Lang::En => "&lang=en",
+            });
         }
         let size = (a.width.unwrap_or(1920).clamp(640, 3840), a.height.unwrap_or(1080).clamp(360, 2160));
         let i = self.i.clone();
@@ -335,7 +342,10 @@ impl DevServer {
                 app.cdp.eval(checks::state_probe()).map_err(e2s)
             })
             .await;
-        match r { Ok(v) => ok(v), Err(e) => fail(e) }
+        match r {
+            Ok(v) => ok(v),
+            Err(e) => fail(e),
+        }
     }
 
     #[tool(
@@ -355,7 +365,10 @@ impl DevServer {
                 app.cdp.eval(checks::state_probe()).map_err(e2s)
             })
             .await;
-        match r { Ok(v) => ok(v), Err(e) => fail(e) }
+        match r {
+            Ok(v) => ok(v),
+            Err(e) => fail(e),
+        }
     }
 
     #[tool(
@@ -385,7 +398,10 @@ impl DevServer {
             return fail("selector: 1 to 200 characters");
         }
         let js = checks::read_dom(&serde_json::to_string(&a.selector).unwrap_or_default(), a.limit.unwrap_or(10).clamp(1, 30));
-        match self.with_app(move |app, _| app.cdp.eval(&js).map_err(e2s)).await { Ok(v) => ok(v), Err(e) => fail(e) }
+        match self.with_app(move |app, _| app.cdp.eval(&js).map_err(e2s)).await {
+            Ok(v) => ok(v),
+            Err(e) => fail(e),
+        }
     }
 
     #[tool(
@@ -398,7 +414,10 @@ impl DevServer {
             return fail("selector: 1 to 200 characters");
         }
         let js = checks::read_text(&serde_json::to_string(&sel).unwrap_or_default());
-        match self.with_app(move |app, _| app.cdp.eval(&js).map_err(e2s)).await { Ok(v) => ok(v), Err(e) => fail(e) }
+        match self.with_app(move |app, _| app.cdp.eval(&js).map_err(e2s)).await {
+            Ok(v) => ok(v),
+            Err(e) => fail(e),
+        }
     }
 
     #[tool(
@@ -411,8 +430,12 @@ impl DevServer {
         let r = self
             .with_app(move |app, repo| {
                 let mut out = serde_json::Map::new();
-                if clip { out.insert("clipping".into(), app.cdp.eval(&checks::clipping()).map_err(e2s)?); }
-                if foc { out.insert("focus".into(), app.cdp.eval(&checks::focus()).map_err(e2s)?); }
+                if clip {
+                    out.insert("clipping".into(), app.cdp.eval(&checks::clipping()).map_err(e2s)?);
+                }
+                if foc {
+                    out.insert("focus".into(), app.cdp.eval(&checks::focus()).map_err(e2s)?);
+                }
                 if i18n {
                     let mut v = app.cdp.eval(&checks::i18n_runtime()).map_err(e2s)?;
                     let (ru, en) = repo::i18n_keys(&repo.read("crates/hex-app/ui/js/i18n.js")?);
@@ -431,7 +454,9 @@ impl DevServer {
                         for e in rd.flatten() {
                             let n = e.file_name().to_string_lossy().to_string();
                             if n.starts_with("mock") && n.ends_with(".js") {
-                                if let Ok(s) = repo.read(&format!("crates/hex-app/ui/{n}")) { mocks.push(s); }
+                                if let Ok(s) = repo.read(&format!("crates/hex-app/ui/{n}")) {
+                                    mocks.push(s);
+                                }
                             }
                         }
                     }
@@ -456,7 +481,10 @@ impl DevServer {
         annotations(title = "List routes", read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
     async fn list_routes(&self, Parameters(_): Parameters<NoArgs>) -> Result<CallToolResult, McpError> {
-        match self.i.repo.read("crates/hex-app/ui/js/hashstate.js") { Ok(s) => ok(repo::routes(&s)), Err(e) => fail(e) }
+        match self.i.repo.read("crates/hex-app/ui/js/hashstate.js") {
+            Ok(s) => ok(repo::routes(&s)),
+            Err(e) => fail(e),
+        }
     }
 
     #[tool(
@@ -474,7 +502,13 @@ impl DevServer {
         let app = tokio::task::spawn_blocking(move || {
             let mut g = i.app.lock().unwrap_or_else(|p| p.into_inner());
             match g.as_mut() {
-                Some(a) => { if a.alive() { json!({ "running": true, "pid": a.pid, "route": a.route }) } else { json!({ "running": false }) } }
+                Some(a) => {
+                    if a.alive() {
+                        json!({ "running": true, "pid": a.pid, "route": a.route })
+                    } else {
+                        json!({ "running": false })
+                    }
+                }
                 None => json!({ "running": false }),
             }
         })
@@ -505,7 +539,16 @@ impl DevServer {
 
 fn count_findings(v: &Value) -> usize {
     match v {
-        Value::Object(o) => o.iter().map(|(k, x)| if matches!(k.as_str(), "findings" | "errors" | "commandsWithoutMock" | "missingInEn" | "missingInRu") { x.as_array().map(|a| a.len()).unwrap_or(0) } else { count_findings(x) }).sum(),
+        Value::Object(o) => o
+            .iter()
+            .map(|(k, x)| {
+                if matches!(k.as_str(), "findings" | "errors" | "commandsWithoutMock" | "missingInEn" | "missingInRu") {
+                    x.as_array().map(|a| a.len()).unwrap_or(0)
+                } else {
+                    count_findings(x)
+                }
+            })
+            .sum(),
         _ => 0,
     }
 }

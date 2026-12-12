@@ -70,7 +70,9 @@ impl Cache {
     pub fn get<T: DeserializeOwned>(&self, key: &str, ttl: i64, now: i64) -> Cached<T> {
         let Ok(bytes) = fs::read(self.path(key)) else { return Cached::none() };
         match serde_json::from_slice::<Envelope<T>>(&bytes) {
-            Ok(e) if e.schema_version <= SCHEMA => Cached { stale: hex_core::age_secs(now, e.fetched_at) > ttl, fetched_at: e.fetched_at, value: Some(e.value) },
+            Ok(e) if e.schema_version <= SCHEMA => {
+                Cached { stale: hex_core::age_secs(now, e.fetched_at) > ttl, fetched_at: e.fetched_at, value: Some(e.value) }
+            }
             _ => Cached::none(),
         }
     }
@@ -100,10 +102,7 @@ impl Cache {
     pub fn prune(&self, dir: &str, max: usize) {
         let d = self.root.join(dir);
         let Ok(rd) = fs::read_dir(&d) else { return };
-        let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
-            .flatten()
-            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
-            .collect();
+        let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
         if files.len() <= max {
             return;
         }

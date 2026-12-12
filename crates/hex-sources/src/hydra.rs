@@ -74,11 +74,7 @@ impl HydraSource {
     /// The `hydra-db` folder to read: among the existing candidates the one changed most recently
     /// (the native copy wins once Hydra has been used after the import, the Electron folder before).
     fn db_dir(&self) -> Option<PathBuf> {
-        self.dbs
-            .iter()
-            .filter(|d| d.join("CURRENT").is_file())
-            .max_by_key(|d| stamp(d).and_then(|s| s.newest))
-            .cloned()
+        self.dbs.iter().filter(|d| d.join("CURRENT").is_file()).max_by_key(|d| stamp(d).and_then(|s| s.newest)).cloned()
     }
 
     fn exe(&self) -> Option<PathBuf> {
@@ -371,11 +367,17 @@ mod tests {
         let dir = fixture(
             &root,
             &[
-                ("steam:1145360", serde_json::json!({"title":"Hades","shop":"steam","objectId":"1145360","executablePath":hades,"playTimeInMilliseconds":7_200_000,"lastTimePlayed":"2025-03-04T12:00:00.000Z","isDeleted":false,"customCoverImageUrl":format!("local:{}", cover.display())})),
+                (
+                    "steam:1145360",
+                    serde_json::json!({"title":"Hades","shop":"steam","objectId":"1145360","executablePath":hades,"playTimeInMilliseconds":7_200_000,"lastTimePlayed":"2025-03-04T12:00:00.000Z","isDeleted":false,"customCoverImageUrl":format!("local:{}", cover.display())}),
+                ),
                 ("steam:2", serde_json::json!({"title":"Removed","shop":"steam","objectId":"2","executablePath":exe_in(&root, "r"),"isDeleted":true})),
                 ("steam:3", serde_json::json!({"title":"Downloading only","shop":"steam","objectId":"3","executablePath":null})),
                 ("steam:4", serde_json::json!({"title":"Moved away","shop":"steam","objectId":"4","executablePath":gone})),
-                ("epic:abc", serde_json::json!({"title":"Epic Thing","shop":"epic","objectId":"abc","executablePath":exe_in(&root, "e"),"playTimeInMilliseconds":1500})),
+                (
+                    "epic:abc",
+                    serde_json::json!({"title":"Epic Thing","shop":"epic","objectId":"abc","executablePath":exe_in(&root, "e"),"playTimeInMilliseconds":1500}),
+                ),
             ],
         );
         let before = files(&dir);

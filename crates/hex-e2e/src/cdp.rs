@@ -54,7 +54,9 @@ impl Cdp {
         loop {
             if let Ok(body) = http_get(port, "/json/list") {
                 if let Ok(Value::Array(list)) = serde_json::from_str::<Value>(&body) {
-                    let page = list.iter().find(|t| t["type"] == "page" && t["webSocketDebuggerUrl"].is_string() && t["url"].as_str().is_some_and(|u| u.starts_with("http")));
+                    let page = list
+                        .iter()
+                        .find(|t| t["type"] == "page" && t["webSocketDebuggerUrl"].is_string() && t["url"].as_str().is_some_and(|u| u.starts_with("http")));
                     if let Some(t) = page {
                         let url = t["webSocketDebuggerUrl"].as_str().unwrap_or_default().to_string();
                         let page_url = t["url"].as_str().unwrap_or_default().to_string();
@@ -83,7 +85,15 @@ impl Cdp {
             Some("Runtime.consoleAPICalled") => {
                 let ty = v["params"]["type"].as_str().unwrap_or("");
                 if ty == "error" || ty == "assert" {
-                    let args = v["params"]["args"].as_array().map(|a| a.iter().map(|x| x["value"].as_str().map(str::to_string).or_else(|| x["description"].as_str().map(str::to_string)).unwrap_or_default()).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+                    let args = v["params"]["args"]
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .map(|x| x["value"].as_str().map(str::to_string).or_else(|| x["description"].as_str().map(str::to_string)).unwrap_or_default())
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                        .unwrap_or_default();
                     self.console.push(format!("console.{ty}: {args}"));
                 }
             }

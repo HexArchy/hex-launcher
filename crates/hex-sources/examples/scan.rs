@@ -12,8 +12,12 @@ fn main() {
     let verbose = std::env::args().any(|a| a == "-v" || a == "--verbose");
     let mut all = Vec::new();
     for (s, r) in sources.iter().zip(&reports) {
-        println!("== {} | launcher installed: {} | exe: {}", r.source.display_name(), r.info.installed,
-            r.info.exe.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into()));
+        println!(
+            "== {} | launcher installed: {} | exe: {}",
+            r.source.display_name(),
+            r.info.installed,
+            r.info.exe.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into())
+        );
         match &r.result {
             Err(e) => println!("   ERROR: {e}"),
             Ok(games) => {
@@ -25,14 +29,26 @@ fn main() {
                     }
                     let game = Game::merge(g.clone(), &UserState::default());
                     let launch = if g.installed { s.launch_cmd(&game).ok() } else { None };
-                    println!("   [{}] {} ({})  size={} play={}h dir={}",
-                        if g.installed { "x" } else { " " }, g.title, g.id(),
+                    println!(
+                        "   [{}] {} ({})  size={} play={}h dir={}",
+                        if g.installed { "x" } else { " " },
+                        g.title,
+                        g.id(),
                         g.size_bytes.map(fmt_size).unwrap_or_else(|| "-".into()),
                         g.playtime_secs / 3600,
-                        g.install_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into()));
+                        g.install_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into())
+                    );
                     if verbose {
-                        println!("       key='{}' cover={} hero={} logo={} icon={} exeHint={:?} last={:?}",
-                            normalize_title(&g.title), g.cover.is_some(), g.hero.is_some(), g.logo.is_some(), g.icon.is_some(), g.exe_hint, g.last_played);
+                        println!(
+                            "       key='{}' cover={} hero={} logo={} icon={} exeHint={:?} last={:?}",
+                            normalize_title(&g.title),
+                            g.cover.is_some(),
+                            g.hero.is_some(),
+                            g.logo.is_some(),
+                            g.icon.is_some(),
+                            g.exe_hint,
+                            g.last_played
+                        );
                     }
                     if let Some(l) = launch {
                         println!("       launch: {}", serde_json::to_string(&l).unwrap());

@@ -71,7 +71,16 @@ li{{margin:2px 0}}small{{color:#889}}</style><h1>{t}</h1><p>{n} cases, <span cla
         ec = if e > 0 { "bad" } else { "ok" },
     );
     for c in cases {
-        let _ = write!(s, "<tr><td><a href=\"#{id}\">{n}</a><td class={cl}>{e} err<td class=warn>{w} warn<td>{m} ms", id = esc(&c.name), n = esc(&c.name), cl = if c.errors() > 0 { "bad" } else { "ok" }, e = c.errors(), w = c.warns(), m = c.ms);
+        let _ = write!(
+            s,
+            "<tr><td><a href=\"#{id}\">{n}</a><td class={cl}>{e} err<td class=warn>{w} warn<td>{m} ms",
+            id = esc(&c.name),
+            n = esc(&c.name),
+            cl = if c.errors() > 0 { "bad" } else { "ok" },
+            e = c.errors(),
+            w = c.warns(),
+            m = c.ms
+        );
     }
     s.push_str("</table>");
     for c in cases {
@@ -87,12 +96,25 @@ li{{margin:2px 0}}small{{color:#889}}</style><h1>{t}</h1><p>{n} cases, <span cla
                     "warn" => "warn",
                     _ => "",
                 };
-                let _ = write!(s, "<li class={cl}><b>{ck}</b> {m}{sel}", ck = esc(&f.check), m = esc(&f.msg), sel = if f.sel.is_empty() { String::new() } else { format!(" <code>{}</code>", esc(&f.sel)) });
+                let _ = write!(
+                    s,
+                    "<li class={cl}><b>{ck}</b> {m}{sel}",
+                    ck = esc(&f.check),
+                    m = esc(&f.msg),
+                    sel = if f.sel.is_empty() { String::new() } else { format!(" <code>{}</code>", esc(&f.sel)) }
+                );
             }
             s.push_str("</ul>");
         }
         for sh in &c.shots {
-            let _ = write!(s, "<p>shot <b>{}</b>: {} ({:.3}% blocks changed, {} layout changes)</p>", esc(&sh.name), esc(&sh.status), sh.changed_pct, sh.layout_changed);
+            let _ = write!(
+                s,
+                "<p>shot <b>{}</b>: {} ({:.3}% blocks changed, {} layout changes)</p>",
+                esc(&sh.name),
+                esc(&sh.status),
+                sh.changed_pct,
+                sh.layout_changed
+            );
             for n in sh.layout_notes.iter().take(12) {
                 let _ = write!(s, "<small>layout: {}</small><br>", esc(n));
             }

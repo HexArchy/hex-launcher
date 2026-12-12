@@ -146,7 +146,13 @@ mod tests {
         fn get_url(&self, url: &str) -> Result<Vec<u8>, FetchError> {
             if url.contains("storesearch") {
                 let t = url.split("term=").nth(1).unwrap_or("");
-                Ok(if t.starts_with("Hades&") { BODY.as_bytes().to_vec() } else if t.starts_with("Zzz") { br#"{"total":0,"items":[]}"#.to_vec() } else { BODY.replace("\"Hades\"", "\"Hades Remix\"").into_bytes() })
+                Ok(if t.starts_with("Hades&") {
+                    BODY.as_bytes().to_vec()
+                } else if t.starts_with("Zzz") {
+                    br#"{"total":0,"items":[]}"#.to_vec()
+                } else {
+                    BODY.replace("\"Hades\"", "\"Hades Remix\"").into_bytes()
+                })
             } else {
                 Err(FetchError::NotFound)
             }
@@ -171,11 +177,20 @@ mod tests {
         let d = std::env::temp_dir().join(format!("hex-artlink-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let mut st = Store::open(Paths::new(&d)).unwrap();
-        let r = crate::custom::Resolved { def: crate::custom::CustomDef { kind: "uri".into(), target: "steam://rungameid/1".into(), ..Default::default() }, name_hint: "x".into() };
+        let r = crate::custom::Resolved {
+            def: crate::custom::CustomDef { kind: "uri".into(), target: "steam://rungameid/1".into(), ..Default::default() },
+            name_hint: "x".into(),
+        };
         let (a, _) = st.add_custom(&r, "Hades").unwrap();
-        let r2 = crate::custom::Resolved { def: crate::custom::CustomDef { kind: "uri".into(), target: "steam://rungameid/2".into(), ..Default::default() }, name_hint: "x".into() };
+        let r2 = crate::custom::Resolved {
+            def: crate::custom::CustomDef { kind: "uri".into(), target: "steam://rungameid/2".into(), ..Default::default() },
+            name_hint: "x".into(),
+        };
         let (b, _) = st.add_custom(&r2, "Hades Fan Edit").unwrap();
-        let r3 = crate::custom::Resolved { def: crate::custom::CustomDef { kind: "uri".into(), target: "steam://rungameid/3".into(), ..Default::default() }, name_hint: "x".into() };
+        let r3 = crate::custom::Resolved {
+            def: crate::custom::CustomDef { kind: "uri".into(), target: "steam://rungameid/3".into(), ..Default::default() },
+            name_hint: "x".into(),
+        };
         let (c, _) = st.add_custom(&r3, "Zzz Unknown").unwrap();
         assert_eq!(st.needs_art_link().len(), 3);
         let store: SharedStore = Arc::new(Mutex::new(st));

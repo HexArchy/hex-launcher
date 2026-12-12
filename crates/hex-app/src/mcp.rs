@@ -9,9 +9,9 @@
 use crate::state::AppState;
 #[cfg(windows)]
 use hex_mcp::pipe::{self, Listener, SharedToken};
+use hex_mcp::{AuditEntry, AuditLog, Backend, Decision, Limits, TokenStore, UserServer};
 #[cfg(not(windows))]
 use pipe_stub::{self as pipe, Listener, SharedToken};
-use hex_mcp::{AuditEntry, AuditLog, Backend, Decision, Limits, TokenStore, UserServer};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -141,7 +141,7 @@ impl Mcp {
     fn stop(&self) {
         let l = self.listener.lock().unwrap_or_else(|p| p.into_inner()).take();
         drop(l); // closes the pipe and every session
-        // a question that is still open is answered "no"
+                 // a question that is still open is answered "no"
         if let Some(p) = self.pending.lock().unwrap_or_else(|p| p.into_inner()).take() {
             let _ = p.tx.send(Decision::Deny);
         }
@@ -195,7 +195,13 @@ impl AppBackend {
     fn owned(&self) -> hex_shop::Owned {
         let state = self.state();
         let Ok(st) = state.store.lock() else { return hex_shop::Owned::default() };
-        let list = st.copy_ids().into_iter().filter_map(|id| st.game(&id)).filter(|g| g.owned).map(|g| hex_shop::OwnedRef { id: g.id, title: g.title, installed: g.installed }).collect();
+        let list = st
+            .copy_ids()
+            .into_iter()
+            .filter_map(|id| st.game(&id))
+            .filter(|g| g.owned)
+            .map(|g| hex_shop::OwnedRef { id: g.id, title: g.title, installed: g.installed })
+            .collect();
         hex_shop::Owned::new(list)
     }
 }
@@ -249,7 +255,12 @@ impl Backend for AppBackend {
 
     fn not_played_for(&self, days: u32, limit: usize, installed_only: bool) -> Result<Value, String> {
         let cutoff = hex_store::now_unix() - days as i64 * 86_400;
-        let mut v: Vec<_> = self.games()?.into_iter().filter(|g| if installed_only { g.installed } else { g.owned }).filter(|g| g.last_played.is_none_or(|t| t < cutoff)).collect();
+        let mut v: Vec<_> = self
+            .games()?
+            .into_iter()
+            .filter(|g| if installed_only { g.installed } else { g.owned })
+            .filter(|g| g.last_played.is_none_or(|t| t < cutoff))
+            .collect();
         // never played first, then the longest idle
         v.sort_by(|a, b| a.last_played.cmp(&b.last_played).then(a.title.cmp(&b.title)));
         let total = v.len();
@@ -273,8 +284,10 @@ impl Backend for AppBackend {
         let y = year.unwrap_or_else(|| s.monthly.month.get(..4).and_then(|v| v.parse().ok()).unwrap_or(1970));
         let months: Vec<crate::stats::MonthView> = (1..=12).map(|m| crate::stats::build(&rows, now, tz, Some(&format!("{y:04}-{m:02}"))).monthly).collect();
         let p = |x: &crate::stats::Period| json!({ "minutes": x.secs / 60, "sessions": x.sessions, "games": x.games });
-        let top = |t: &[crate::stats::TopGame]| t.iter().map(|g| json!({ "title": g.title, "minutes": g.secs / 60, "sessions": g.sessions })).collect::<Vec<_>>();
-        let years: Vec<i32> = s.months.iter().filter_map(|m| m.get(..4).and_then(|v| v.parse().ok())).collect::<std::collections::BTreeSet<i32>>().into_iter().rev().collect();
+        let top =
+            |t: &[crate::stats::TopGame]| t.iter().map(|g| json!({ "title": g.title, "minutes": g.secs / 60, "sessions": g.sessions })).collect::<Vec<_>>();
+        let years: Vec<i32> =
+            s.months.iter().filter_map(|m| m.get(..4).and_then(|v| v.parse().ok())).collect::<std::collections::BTreeSet<i32>>().into_iter().rev().collect();
         Ok(json!({
             "totalMinutes": s.total_secs / 60, "totalSessions": s.total_sessions,
             "today": p(&s.today), "week": p(&s.week), "month": p(&s.month),
@@ -376,7 +389,13 @@ impl Backend for AppBackend {
                     if !w.is_visible().unwrap_or(true) {
                         ShowWindow(hw, SW_SHOWNOACTIVATE);
                     }
-                    let fi = FLASHWINFO { cbSize: std::mem::size_of::<FLASHWINFO>() as u32, hwnd: hw, dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG, uCount: 8, dwTimeout: 0 };
+                    let fi = FLASHWINFO {
+                        cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+                        hwnd: hw,
+                        dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG,
+                        uCount: 8,
+                        dwTimeout: 0,
+                    };
                     FlashWindowEx(&fi);
                 }
             }
@@ -442,7 +461,10 @@ fn view(mcp: &Mcp) -> View {
         generic: format!("command: {exe}\nargs: --mcp\ntransport: stdio"),
         claude_desktop: desktop,
         exe,
-        trusted: { let now = hex_store::now_unix(); mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).always.iter().filter(|x| x.until > now).map(|x| x.name.clone()).collect() },
+        trusted: {
+            let now = hex_store::now_unix();
+            mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).always.iter().filter(|x| x.until > now).map(|x| x.name.clone()).collect()
+        },
     }
 }
 

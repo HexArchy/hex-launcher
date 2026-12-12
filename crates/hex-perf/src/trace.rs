@@ -2,7 +2,17 @@
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const SCRIPT: &[&str] = &["FunctionCall", "EvaluateScript", "FireAnimationFrame", "TimerFire", "EventDispatch", "v8.callFunction", "RunMicrotasks", "FireIdleCallback", "V8.Execute"];
+const SCRIPT: &[&str] = &[
+    "FunctionCall",
+    "EvaluateScript",
+    "FireAnimationFrame",
+    "TimerFire",
+    "EventDispatch",
+    "v8.callFunction",
+    "RunMicrotasks",
+    "FireIdleCallback",
+    "V8.Execute",
+];
 const LAYOUT: &[&str] = &["Layout", "UpdateLayoutTree", "RecalcStyle", "UpdateLayerTree"];
 
 pub fn summarize(text: &str) -> Value {
@@ -57,7 +67,10 @@ pub fn summarize(text: &str) -> Value {
             }
         }
     }
-    let mut top: Vec<_> = total.into_iter().filter(|(n, _)| !matches!(n.as_str(), "RunTask" | "ThreadControllerImpl::RunTask" | "ThreadPool_RunTask" | "ThreadControllerImpl::DoWork")).collect();
+    let mut top: Vec<_> = total
+        .into_iter()
+        .filter(|(n, _)| !matches!(n.as_str(), "RunTask" | "ThreadControllerImpl::RunTask" | "ThreadPool_RunTask" | "ThreadControllerImpl::DoWork"))
+        .collect();
     top.sort_by(|a, b| b.1 .1.partial_cmp(&a.1 .1).unwrap());
     slowest.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
     json!({

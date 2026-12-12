@@ -56,7 +56,10 @@ pub enum Outcome {
     /// The UI shows a quiet message (the addon gets `true`).
     Toast(String),
     /// The UI shows the message as a toast too (a notification-centre entry may follow later).
-    Notify { title: String, body: String },
+    Notify {
+        title: String,
+        body: String,
+    },
     /// The app fills in the library list (titles only).
     Games,
     Fetch(FetchRequest),
@@ -173,8 +176,7 @@ fn restrict_exe(l: Option<Launch>, roots: &Option<Vec<String>>) -> Option<Launch
     }
 }
 
-fn to_json<T: Serialize>
-(v: &T) -> Value {
+fn to_json<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
@@ -251,7 +253,10 @@ fn load_state(root: &Path, warnings: &mut Vec<String>) -> StateFile {
                     s
                 }
                 Err(_) => {
-                    note(warnings, format!("state.json is damaged ({e}) and there is no usable backup: starting empty, the damaged file is kept as state.json.corrupt"));
+                    note(
+                        warnings,
+                        format!("state.json is damaged ({e}) and there is no usable backup: starting empty, the damaged file is kept as state.json.corrupt"),
+                    );
                     StateFile::default()
                 }
             }
@@ -548,7 +553,8 @@ impl AddonHost {
         let m = g.addons.get(id).ok_or("not installed")?;
         // "Allow and turn on" never covers the two permissions that reach outside the addon: starting programs and replacing an
         // integration. Those are granted one by one, on purpose.
-        let all: Vec<String> = m.declared().into_iter().filter(|p| !matches!(p, Permission::LaunchExe | Permission::Override(_))).map(|p| p.to_string()).collect();
+        let all: Vec<String> =
+            m.declared().into_iter().filter(|p| !matches!(p, Permission::LaunchExe | Permission::Override(_))).map(|p| p.to_string()).collect();
         let st = g.state.addons.entry(id.to_string()).or_default();
         let keep: Vec<String> = st.granted.iter().filter(|p| p.as_str() == "launch.exe" || p.starts_with("override:")).cloned().collect();
         st.granted = all;
@@ -639,7 +645,11 @@ impl AddonHost {
                 Ok(None)
             }
             Some((addon, theme)) => {
-                let t = self.themes().into_iter().find(|t| t.addon == addon && t.id == theme).ok_or("no such theme (is the addon on, with the theme permission?)")?;
+                let t = self
+                    .themes()
+                    .into_iter()
+                    .find(|t| t.addon == addon && t.id == theme)
+                    .ok_or("no such theme (is the addon on, with the theme permission?)")?;
                 let mut g = self.lock();
                 g.state.theme = Some(format!("{addon}/{theme}"));
                 self.save(&mut g);
@@ -701,8 +711,13 @@ impl AddonHost {
             items
         };
         match kind {
-            "tiles" if granted.contains(&Permission::HomeSections) => Ok(fix(content::sanitize_items(value, ItemRules { require_launch: false, allow_exe, allow_game: granted.contains(&Permission::GamesRead), max: 30 }), false)),
-            "games" if granted.contains(&Permission::LibrarySource) => Ok(fix(content::sanitize_items(value, ItemRules { require_launch: true, allow_exe, allow_game: false, max: 500 }), true)),
+            "tiles" if granted.contains(&Permission::HomeSections) => Ok(fix(
+                content::sanitize_items(value, ItemRules { require_launch: false, allow_exe, allow_game: granted.contains(&Permission::GamesRead), max: 30 }),
+                false,
+            )),
+            "games" if granted.contains(&Permission::LibrarySource) => {
+                Ok(fix(content::sanitize_items(value, ItemRules { require_launch: true, allow_exe, allow_game: false, max: 500 }), true))
+            }
             "tiles" | "games" => Err(ApiError::new("denied", "permission not granted")),
             _ => Err(ApiError::new("bad_params", "unknown kind")),
         }
@@ -716,7 +731,10 @@ impl AddonHost {
         }
         let granted = Self::declared_granted(&g, id);
         let provider = granted.iter().any(|p| matches!(p, Permission::Override(_)));
-        let wanted = granted.contains(&Permission::HomeSections) || granted.contains(&Permission::LibrarySource) || granted.contains(&Permission::GameActions) || granted.contains(&Permission::Commands);
+        let wanted = granted.contains(&Permission::HomeSections)
+            || granted.contains(&Permission::LibrarySource)
+            || granted.contains(&Permission::GameActions)
+            || granted.contains(&Permission::Commands);
         if !wanted && !provider {
             return Err(ApiError::new("denied", "permission not granted"));
         }
@@ -791,7 +809,8 @@ impl AddonHost {
         if !st.enabled {
             return Err(ApiError::new("disabled", "the addon is off"));
         }
-        let need = method_need(method).ok_or_else(|| ApiError::new("unknown_method", format!("no such method: {}", method.chars().take(40).collect::<String>())))?;
+        let need =
+            method_need(method).ok_or_else(|| ApiError::new("unknown_method", format!("no such method: {}", method.chars().take(40).collect::<String>())))?;
         let granted = Self::declared_granted(&g, id);
         let version = manifest.version.clone();
         let mut net_rules: Vec<String> = Vec::new();
@@ -1107,7 +1126,9 @@ impl AddonHost {
                 }
                 Ok(to_json(&games))
             }
-            Some(Capability::Launch) => restrict_exe(providers::sanitize_launch_answer(value, allow_exe), &roots).map(|l| to_json(&l)).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed")),
+            Some(Capability::Launch) => restrict_exe(providers::sanitize_launch_answer(value, allow_exe), &roots)
+                .map(|l| to_json(&l))
+                .ok_or_else(|| ApiError::new("bad_params", "launch target not allowed")),
             Some(Capability::Art) => Ok(to_json(&providers::sanitize_art(value))),
             Some(Capability::StoreData) => Ok(to_json(&providers::sanitize_store_items(value))),
             _ => Err(ApiError::new("bad_params", "capability cannot be overridden")),
@@ -1144,7 +1165,9 @@ impl AddonHost {
             }
             "command" => {
                 need(Permission::Commands)?;
-                Ok(json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)), "launch": value.get("launch").and_then(|l| { let roots = Self::exe_policy(&g, id); restrict_exe(content::sanitize_launch(l, roots.is_some()), &roots) }) }))
+                Ok(
+                    json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)), "launch": value.get("launch").and_then(|l| { let roots = Self::exe_policy(&g, id); restrict_exe(content::sanitize_launch(l, roots.is_some()), &roots) }) }),
+                )
             }
             _ => Err(ApiError::new("bad_params", "unknown kind")),
         }
@@ -1194,7 +1217,16 @@ impl AddonHost {
             m.contributes.wallpapers.iter().find(|w| w.id == id).map(|w| w.image.clone()).ok_or_else(|| ApiError::new("not_found", "no such wallpaper"))?
         };
         let (bytes, mime) = self.asset(addon, &rel).ok_or_else(|| ApiError::new("not_found", "image missing"))?;
-        Ok((bytes, if mime == "image/png" { "png" } else if mime == "image/webp" { "webp" } else { "jpg" }))
+        Ok((
+            bytes,
+            if mime == "image/png" {
+                "png"
+            } else if mime == "image/webp" {
+                "webp"
+            } else {
+                "jpg"
+            },
+        ))
     }
 
     /// `hex.i18n.t(key, vars)`: the addon's own language files (`contributes.locales`), the requested language first, then `en`, then any.
@@ -1209,7 +1241,12 @@ impl AddonHost {
                         .filter(|m| m.len() <= 64 * 1024)
                         .and_then(|_| std::fs::read_to_string(&p).ok())
                         .and_then(|s| serde_json::from_str::<BTreeMap<String, Value>>(s.trim_start_matches('\u{feff}')).ok())
-                        .map(|m| m.into_iter().filter_map(|(k, v)| Some((k, v.as_str()?.chars().filter(|c| !c.is_control() || *c == '\n').take(400).collect::<String>()))).take(300).collect::<BTreeMap<_, _>>());
+                        .map(|m| {
+                            m.into_iter()
+                                .filter_map(|(k, v)| Some((k, v.as_str()?.chars().filter(|c| !c.is_control() || *c == '\n').take(400).collect::<String>())))
+                                .take(300)
+                                .collect::<BTreeMap<_, _>>()
+                        });
                     if let Some(map) = parsed {
                         all.insert(l.clone(), map);
                     }
@@ -1235,7 +1272,6 @@ impl AddonHost {
         out
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -1316,7 +1352,14 @@ mod tests {
         let e = env("gate");
         let id = full(&e);
         e.host.set_enabled(id, true).unwrap(); // enabled, but nothing granted
-        for (m, p) in [("storage.get", json!({"key":"a"})), ("storage.set", json!({"key":"a","value":1})), ("notify", json!({"title":"x"})), ("toast", json!({"text":"x"})), ("games.list", json!({})), ("net.fetch", json!({"url":"https://api.example.com/"}))] {
+        for (m, p) in [
+            ("storage.get", json!({"key":"a"})),
+            ("storage.set", json!({"key":"a","value":1})),
+            ("notify", json!({"title":"x"})),
+            ("toast", json!({"text":"x"})),
+            ("games.list", json!({})),
+            ("net.fetch", json!({"url":"https://api.example.com/"})),
+        ] {
             assert_eq!(err_code(e.host.call(id, m, &p, 0)), "denied", "{m}");
         }
         // calls that need nothing still work
@@ -1403,7 +1446,10 @@ mod tests {
         let id = full(&e);
         enable(&e, id);
         let clock = std::cell::Cell::new(0u64);
-        let tick = || { clock.set(clock.get() + 10_000); clock.get() };
+        let tick = || {
+            clock.set(clock.get() + 10_000);
+            clock.get()
+        };
         let f = |u: &str| e.host.call(id, "net.fetch", &json!({"url": u}), tick());
         match f("https://api.example.com/x?y=1").unwrap() {
             Outcome::Fetch(r) => {
@@ -1463,7 +1509,10 @@ mod tests {
         let id = full(&e);
         enable(&e, id);
         let clock = std::cell::Cell::new(0u64);
-        let f = |p: Value| { clock.set(clock.get() + 10_000); e.host.call(id, "net.fetch", &p, clock.get()) };
+        let f = |p: Value| {
+            clock.set(clock.get() + 10_000);
+            e.host.call(id, "net.fetch", &p, clock.get())
+        };
         assert!(f(json!({"url":"https://api.example.com/","method":"POST","body":"{}","headers":{"Content-Type":"application/json"}})).is_ok());
         assert_eq!(err_code(f(json!({"url":"https://api.example.com/","method":"DELETE"}))), "bad_params");
         assert_eq!(err_code(f(json!({"url":"https://api.example.com/","body":"x"}))), "bad_params"); // body needs POST
@@ -1498,7 +1547,12 @@ mod tests {
     #[test]
     fn settings_are_validated_against_the_schema() {
         let e = env("set");
-        put(&e, "dev.t.set", r#", "contributes": {"settings": [{"key":"n","type":"number","label":"N","min":1,"max":5,"default":3},{"key":"on","type":"toggle","label":"On"}]}"#, &[]);
+        put(
+            &e,
+            "dev.t.set",
+            r#", "contributes": {"settings": [{"key":"n","type":"number","label":"N","min":1,"max":5,"default":3},{"key":"on","type":"toggle","label":"On"}]}"#,
+            &[],
+        );
         enable(&e, "dev.t.set");
         assert_eq!(e.host.info("dev.t.set").unwrap().settings["n"], json!(3.0));
         let s = e.host.set_setting("dev.t.set", "n", &json!(4)).unwrap();
@@ -1512,7 +1566,8 @@ mod tests {
     #[test]
     fn themes_follow_the_permission_and_the_switch() {
         let e = env("theme");
-        let m = r##", "permissions": ["theme"], "contributes": {"themes": [{"id":"dusk","name":"Dusk","vars":{"--bg-base":"#101820","--accent":"200 210 255"}}]}"##;
+        let m =
+            r##", "permissions": ["theme"], "contributes": {"themes": [{"id":"dusk","name":"Dusk","vars":{"--bg-base":"#101820","--accent":"200 210 255"}}]}"##;
         put(&e, "dev.t.theme", m, &[]);
         assert!(e.host.themes().is_empty());
         enable(&e, "dev.t.theme");
@@ -1857,7 +1912,17 @@ mod tests {
 
     fn rich(e: &Env) -> &'static str {
         // the manifest above also needs the permission list to include background etc.; locales and wallpaper files go with it
-        put(e, "dev.t.rich", RICH, &[("main.js", "1"), ("w.png", "\u{89}PNG"), ("ru.json", r#"{"hello":"Привет, {name}!","only_ru":"только ru"}"#), ("en.json", r#"{"hello":"Hello, {name}!","only_en":"only en"}"#)]);
+        put(
+            e,
+            "dev.t.rich",
+            RICH,
+            &[
+                ("main.js", "1"),
+                ("w.png", "\u{89}PNG"),
+                ("ru.json", r#"{"hello":"Привет, {name}!","only_ru":"только ru"}"#),
+                ("en.json", r#"{"hello":"Hello, {name}!","only_en":"only en"}"#),
+            ],
+        );
         "dev.t.rich"
     }
 
@@ -1868,7 +1933,10 @@ mod tests {
         assert_eq!(e.host.sanitize_rich(id, "panel", &json!({})).unwrap_err().code, "disabled");
         e.host.grant_all(id).unwrap();
         e.host.set_enabled(id, true).unwrap();
-        let panel = e.host.sanitize_rich(id, "panel", &json!({ "ui": { "type": "stack", "children": [{ "type": "text", "text": "hi" }, { "type": "script", "src": "x" }] } })).unwrap();
+        let panel = e
+            .host
+            .sanitize_rich(id, "panel", &json!({ "ui": { "type": "stack", "children": [{ "type": "text", "text": "hi" }, { "type": "script", "src": "x" }] } }))
+            .unwrap();
         assert_eq!(panel["children"].as_array().unwrap().len(), 1);
         let store = e.host.sanitize_rich(id, "store", &json!([{ "id": "a", "title": "A", "currency": "EUR", "price": 5, "regular": 10 }])).unwrap();
         assert_eq!(store[0]["discount"], json!(50));
@@ -1917,7 +1985,6 @@ mod tests {
 
     #[test]
     fn addon_texts_are_localised_with_fallbacks() {
-
         let e = env("i18n");
         let id = rich(&e);
         e.host.set_enabled(id, true).unwrap(); // i18n needs no permission
@@ -1944,7 +2011,12 @@ mod tests {
         assert!(e.host.install_path(&dir).is_err());
         std::fs::write(dir.join("en.json"), r#"{"a":"b"}"#).unwrap();
         assert!(e.host.install_path(&dir).is_ok());
-        std::fs::write(dir.join("hexaddon.json"), manifest("dev.t.bad", r#", "permissions": ["wallpapers"], "contributes": {"wallpapers": [{"id":"w","name":"W","image":"nope.png"}]}"#).replace("1.0.0", "1.0.1")).unwrap();
+        std::fs::write(
+            dir.join("hexaddon.json"),
+            manifest("dev.t.bad", r#", "permissions": ["wallpapers"], "contributes": {"wallpapers": [{"id":"w","name":"W","image":"nope.png"}]}"#)
+                .replace("1.0.0", "1.0.1"),
+        )
+        .unwrap();
         assert!(e.host.install_path(&dir).unwrap_err().contains("wallpaper"));
     }
 
@@ -1999,7 +2071,12 @@ mod tests {
         assert_eq!(g.len(), 1, "only the program inside the picked folder");
         assert_eq!(g[0].launch, Some(Launch::Exe { exe: "C:\\Games\\a\\a.exe".into(), args: vec!["-x".into(), "y z".into()] }));
         assert!(e.host.check_launch(id, &json!({ "exe": "C:\\Games\\a\\a.exe", "args": ["-x"] })).is_ok());
-        for bad in [json!({ "exe": "D:\\Other\\b.exe" }), json!({ "exe": "C:\\GamesEvil\\a.exe" }), json!({ "exe": "C:\\Games\\cmd.exe" }), json!({ "exe": "C:\\Games\\a\\a.exe", "args": "-x -y" })] {
+        for bad in [
+            json!({ "exe": "D:\\Other\\b.exe" }),
+            json!({ "exe": "C:\\GamesEvil\\a.exe" }),
+            json!({ "exe": "C:\\Games\\cmd.exe" }),
+            json!({ "exe": "C:\\Games\\a\\a.exe", "args": "-x -y" }),
+        ] {
             assert!(e.host.check_launch(id, &bad).is_err(), "{bad}");
         }
         // a command answer cannot smuggle a program either
@@ -2046,5 +2123,4 @@ mod tests {
         let v = e.host.sanitize_provider(id, "ea", "library", &json!([{ "id": "g", "title": "G", "launch": { "exe": "D:\\x\\g.exe" } }])).unwrap();
         assert!(v[0]["launch"].is_null());
     }
-
 }

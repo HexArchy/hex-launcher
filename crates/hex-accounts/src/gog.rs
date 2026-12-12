@@ -84,7 +84,10 @@ pub fn parse_releases(json: &str) -> Result<(Vec<String>, Option<String>)> {
 /// `embed.gog.com/user/data/games` -> owned ids.
 pub fn parse_owned_ids(json: &str) -> Result<Vec<String>> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("gog owned: not json".into()))?;
-    Ok(v.get("owned").and_then(|o| o.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n.to_string()).or_else(|| x.as_str().map(str::to_string))).collect()).unwrap_or_default())
+    Ok(v.get("owned")
+        .and_then(|o| o.as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n.to_string()).or_else(|| x.as_str().map(str::to_string))).collect())
+        .unwrap_or_default())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -255,9 +258,11 @@ mod tests {
     #[test]
     fn falls_back_to_embed_when_galaxy_library_is_down() {
         let http = MockHttp::default();
-        http.on("https://galaxy-library.gog.com/", 503, "")
-            .on("https://embed.gog.com/user/data/games", 200, r#"{"owned":[1207658930]}"#)
-            .on("https://api.gog.com/products/1207658930", 200, include_str!("../tests/fixtures/gog_product_game.json"));
+        http.on("https://galaxy-library.gog.com/", 503, "").on("https://embed.gog.com/user/data/games", 200, r#"{"owned":[1207658930]}"#).on(
+            "https://api.gog.com/products/1207658930",
+            200,
+            include_str!("../tests/fixtures/gog_product_game.json"),
+        );
         let g = fetch_owned(&http, &parse_token(TOKEN).unwrap(), &mut BTreeMap::new()).unwrap();
         assert_eq!(g.len(), 1);
     }

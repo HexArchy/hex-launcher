@@ -75,7 +75,8 @@ pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageE
             return Err(PackageError::FileType(format!("{p} (binary content)")));
         }
     }
-    let raw = files.iter().find(|(p, _)| p == MANIFEST_FILE).ok_or_else(|| PackageError::Format(format!("{MANIFEST_FILE} not found at the top of the package")))?;
+    let raw =
+        files.iter().find(|(p, _)| p == MANIFEST_FILE).ok_or_else(|| PackageError::Format(format!("{MANIFEST_FILE} not found at the top of the package")))?;
     let text = std::str::from_utf8(&raw.1).map_err(|_| PackageError::Manifest("not UTF-8".into()))?;
     let manifest = Manifest::parse(text).map_err(|e| PackageError::Manifest(e.to_string()))?;
     let has = |p: &str| files.iter().any(|(q, _)| q == p);

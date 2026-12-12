@@ -48,12 +48,7 @@ pub fn init() {
     }
     let _ = std::fs::create_dir_all(log_dir());
     let _ = std::fs::rename(log_file(), log_dir().join("startup.prev.log"));
-    append(&format!(
-        "Hex Launcher {} start; exe {:?}; data {:?}",
-        env!("CARGO_PKG_VERSION"),
-        std::env::current_exe().ok(),
-        hex_store::Paths::default_root()
-    ));
+    append(&format!("Hex Launcher {} start; exe {:?}; data {:?}", env!("CARGO_PKG_VERSION"), std::env::current_exe().ok(), hex_store::Paths::default_root()));
     std::panic::set_hook(Box::new(|info| {
         let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         let msg = info
@@ -114,7 +109,17 @@ pub fn environment_report() -> String {
     let name = std::env::var("USERNAME").unwrap_or_default();
     out.push(format!("user: {name} {sid} (built-in Administrator: {builtin_admin})"));
     let groups = run_hidden("whoami.exe", &["/groups", "/fo", "csv", "/nh"]);
-    let level = groups.lines().filter_map(|l| l.split(',').map(|c| c.trim_matches('"')).find(|c| c.starts_with("S-1-16-"))).next().map(|s| match s { "S-1-16-8192" => "medium".to_string(), "S-1-16-12288" => "HIGH (elevated)".to_string(), "S-1-16-16384" => "SYSTEM".to_string(), o => o.to_string() }).unwrap_or_default();
+    let level = groups
+        .lines()
+        .filter_map(|l| l.split(',').map(|c| c.trim_matches('"')).find(|c| c.starts_with("S-1-16-")))
+        .next()
+        .map(|s| match s {
+            "S-1-16-8192" => "medium".to_string(),
+            "S-1-16-12288" => "HIGH (elevated)".to_string(),
+            "S-1-16-16384" => "SYSTEM".to_string(),
+            o => o.to_string(),
+        })
+        .unwrap_or_default();
     out.push(format!("integrity: {level}"));
     #[cfg(windows)]
     {
@@ -131,7 +136,12 @@ pub fn environment_report() -> String {
     }
     let av = run_hidden(
         "powershell.exe",
-        &["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { $_.displayName + '|' + $_.productState }"],
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { $_.displayName + '|' + $_.productState }",
+        ],
     );
     // productState bits 12..15 = 1: real-time protection on. A product removed badly stays listed but off.
     let products: Vec<(String, bool)> = av

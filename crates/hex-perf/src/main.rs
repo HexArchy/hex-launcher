@@ -17,7 +17,8 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const TRAILER_URL: &str = "https://video.akamai.steamstatic.com/store_trailers/1245620/468149/7d588828f80907ca97efdcb1e6ef72b4ce2b1d0d/1750650511/dash_h264.mpd?t=1654109241";
+const TRAILER_URL: &str =
+    "https://video.akamai.steamstatic.com/store_trailers/1245620/468149/7d588828f80907ca97efdcb1e6ef72b4ce2b1d0d/1750650511/dash_h264.mpd?t=1654109241";
 
 struct Opts {
     names: Vec<String>,
@@ -41,8 +42,42 @@ struct Opts {
     reps: usize,
 }
 
-const ALL: &[&str] = &["lint", "start-cold", "start-warm", "home-keys", "home-pad", "home-rows", "library-scroll", "game-page", "store", "screens", "overlays", "trailer", "idle-visible", "idle-visible-nopad", "idle-hidden", "idle-anim", "soak"];
-const DEFAULT: &[&str] = &["lint", "start-cold", "start-warm", "home-keys", "home-pad", "home-rows", "library-scroll", "game-page", "store", "screens", "overlays", "trailer", "idle-visible", "idle-visible-nopad", "idle-hidden"];
+const ALL: &[&str] = &[
+    "lint",
+    "start-cold",
+    "start-warm",
+    "home-keys",
+    "home-pad",
+    "home-rows",
+    "library-scroll",
+    "game-page",
+    "store",
+    "screens",
+    "overlays",
+    "trailer",
+    "idle-visible",
+    "idle-visible-nopad",
+    "idle-hidden",
+    "idle-anim",
+    "soak",
+];
+const DEFAULT: &[&str] = &[
+    "lint",
+    "start-cold",
+    "start-warm",
+    "home-keys",
+    "home-pad",
+    "home-rows",
+    "library-scroll",
+    "game-page",
+    "store",
+    "screens",
+    "overlays",
+    "trailer",
+    "idle-visible",
+    "idle-visible-nopad",
+    "idle-hidden",
+];
 
 fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
     let mut o = Opts {
@@ -155,7 +190,9 @@ impl Env<'_> {
                 break t0.elapsed();
             }
             if t0.elapsed() > Duration::from_secs(60) {
-                let d = cdp.eval("JSON.stringify({u:location.href,f:document.getElementById('fatal')?.textContent,b:document.body.innerText.slice(0,200)})").unwrap_or_default();
+                let d = cdp
+                    .eval("JSON.stringify({u:location.href,f:document.getElementById('fatal')?.textContent,b:document.body.innerText.slice(0,200)})")
+                    .unwrap_or_default();
                 return Err(format!("not ready in 60 s: {d} {:?}", cdp.take_console()).into());
             }
             cdp.pump(30)?;
@@ -200,13 +237,13 @@ impl Env<'_> {
                 app::hide_window(app.pid)?;
                 run.cdp.pump(3000)?;
             } else {
-            let _ = run.cdp.eval("window.__TAURI__.core.invoke('window_close')");
-            std::thread::sleep(Duration::from_millis(1500));
-            if !app.alive() {
-                return Err("the app exited when its window was closed: the tray is not on?".into());
-            }
-            run = Run::connect(port, app.pid, false, false)?;
-            run.cdp.pump(2000)?;
+                let _ = run.cdp.eval("window.__TAURI__.core.invoke('window_close')");
+                std::thread::sleep(Duration::from_millis(1500));
+                if !app.alive() {
+                    return Err("the app exited when its window was closed: the tray is not on?".into());
+                }
+                run = Run::connect(port, app.pid, false, false)?;
+                run.cdp.pump(2000)?;
             }
             run.cdp.pump(5000)?;
         }
@@ -240,7 +277,13 @@ impl Env<'_> {
         r.set("heap_mb", snap["heapMB"].as_f64().unwrap_or(0.0));
         r.set("nodes", snap["nodes"].as_f64().unwrap_or(0.0));
         // hidden: 0.5 %; a visible window is composited by the GPU process: 1 %; with a pad the permanent poll is a known finding (2 %)
-        let cap = if hidden { scen::IDLE_CPU_PCT } else if pad { 2.0 } else { 1.0 };
+        let cap = if hidden {
+            scen::IDLE_CPU_PCT
+        } else if pad {
+            2.0
+        } else {
+            1.0
+        };
         if pct >= cap {
             r.fails.push(format!("idle CPU {pct:.2} % of one core >= {cap} %"));
         }
@@ -279,7 +322,9 @@ fn soak(run: &mut Run, minutes: f64, pid: u32, hz: f64) -> Res<Row> {
     let mut cycle = 0;
     while Instant::now() < t_end || series.len() < 3 {
         for (name, js) in steps {
-            let code = format!("(async()=>{{const {{set,homeGames}}=await import('/js/state.js');const {{openStats}}=await import('/js/views/stats.js');{js};return true}})()");
+            let code = format!(
+                "(async()=>{{const {{set,homeGames}}=await import('/js/state.js');const {{openStats}}=await import('/js/views/stats.js');{js};return true}})()"
+            );
             if let Err(e) = run.cdp.eval(&code) {
                 r.warns.push(format!("step {name}: {e}"));
             }
@@ -302,13 +347,18 @@ fn soak(run: &mut Run, minutes: f64, pid: u32, hz: f64) -> Res<Row> {
             "heapMB": (m["JSHeapUsedSize"].as_f64().unwrap_or(0.0) / 1048576.0 * 10.0).round() / 10.0, "nodes": dom["nodes"], "listeners": dom["jsEventListeners"], "documents": dom["documents"],
             "rssMB": (s.rss_mb * 10.0).round() / 10.0, "privateMB": (s.private_mb * 10.0).round() / 10.0, "gpuMB": (s.gpu_dedicated_mb * 10.0).round() / 10.0,
             "intervals": snap["intervalCount"], "timeouts": snap["timeoutCount"], "anims": snap["runningAnims"], "imgs": snap["imgs"], "procs": s.procs });
-        eprintln!("  soak cycle {cycle}: heap {} MB, nodes {}, listeners {}, rss {} MB, intervals {}", row["heapMB"], row["nodes"], row["listeners"], row["rssMB"], row["intervals"]);
+        eprintln!(
+            "  soak cycle {cycle}: heap {} MB, nodes {}, listeners {}, rss {} MB, intervals {}",
+            row["heapMB"], row["nodes"], row["listeners"], row["rssMB"], row["intervals"]
+        );
         series.push(row);
     }
     // growth from the warm state (cycle 4: the image / DOM caches have filled; cycle 2 on a short run) to the last cycle
     let base = &series[(if series.len() >= 10 { 3 } else { 1 }).min(series.len() - 1)];
     let last = series.last().unwrap();
-    for (k, floor) in [("heapMB", 2.0), ("nodes", 50.0), ("listeners", 20.0), ("rssMB", 20.0), ("privateMB", 20.0), ("gpuMB", 20.0), ("intervals", 1.0), ("timeouts", 3.0)] {
+    for (k, floor) in
+        [("heapMB", 2.0), ("nodes", 50.0), ("listeners", 20.0), ("rssMB", 20.0), ("privateMB", 20.0), ("gpuMB", 20.0), ("intervals", 1.0), ("timeouts", 3.0)]
+    {
         let (b, l) = (base[k].as_f64().unwrap_or(0.0), last[k].as_f64().unwrap_or(0.0));
         let pct = if b > 0.0 { (l - b) / b * 100.0 } else { 0.0 };
         r.set(&format!("{k}_growth_pct"), pct);
@@ -327,25 +377,75 @@ fn md_table(rows: &[Row]) -> String {
     let fmt = |r: &Row, k: &str, d: usize| r.get(k).map(|v| format!("{v:.d$}")).unwrap_or_else(|| "-".into());
     s.push_str("| scenario | hz | frames | p50 | p95 | p99 | max | >16.7 | >33 | >50 | input p95 (n) | long tasks | layout ms | result |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     for r in rows.iter().filter(|r| r.group == "transition" || r.group == "trailer") {
-        s.push_str(&format!("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} ({}) | {} | {} | {} |\n", r.name, fmt(r, "hz", 0), fmt(r, "frames", 0), fmt(r, "p50", 1), fmt(r, "p95", 1), fmt(r, "p99", 1), fmt(r, "max", 0), fmt(r, "over16_7", 0), fmt(r, "over33", 0), fmt(r, "over50", 0), fmt(r, "lat_p95", 0), fmt(r, "lat_n", 0), fmt(r, "longtasks", 0), fmt(r, "layout_ms", 0), if r.fails.is_empty() { "ok" } else { "FAIL" }));
+        s.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} ({}) | {} | {} | {} |\n",
+            r.name,
+            fmt(r, "hz", 0),
+            fmt(r, "frames", 0),
+            fmt(r, "p50", 1),
+            fmt(r, "p95", 1),
+            fmt(r, "p99", 1),
+            fmt(r, "max", 0),
+            fmt(r, "over16_7", 0),
+            fmt(r, "over33", 0),
+            fmt(r, "over50", 0),
+            fmt(r, "lat_p95", 0),
+            fmt(r, "lat_n", 0),
+            fmt(r, "longtasks", 0),
+            fmt(r, "layout_ms", 0),
+            if r.fails.is_empty() { "ok" } else { "FAIL" }
+        ));
     }
     let st: Vec<_> = rows.iter().filter(|r| r.group == "start").collect();
     if !st.is_empty() {
         s.push_str("\n| start | DevTools target s | ready s | interactive s | FCP s | RSS MB (+3 s) | GPU MB |\n|---|---|---|---|---|---|---|\n");
         for r in st {
-            s.push_str(&format!("| {} | {} | {} | {} | {} | {} | {} |\n", r.name, fmt(r, "target_s", 2), fmt(r, "ready_s", 2), fmt(r, "interactive_s", 2), fmt(r, "fcp_s", 2), fmt(r, "rss_mb", 0), fmt(r, "gpu_dedicated_mb", 0)));
+            s.push_str(&format!(
+                "| {} | {} | {} | {} | {} | {} | {} |\n",
+                r.name,
+                fmt(r, "target_s", 2),
+                fmt(r, "ready_s", 2),
+                fmt(r, "interactive_s", 2),
+                fmt(r, "fcp_s", 2),
+                fmt(r, "rss_mb", 0),
+                fmt(r, "gpu_dedicated_mb", 0)
+            ));
         }
     }
     let id: Vec<_> = rows.iter().filter(|r| r.group == "idle").collect();
     if !id.is_empty() {
         s.push_str("\n| idle | CPU % of 1 core | RSS MB | private MB | renderer MB | GPU proc MB | GPU dedicated MB | GPU shared MB | GPU util % | rAF/s | intervals | running anims |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         for r in id {
-            s.push_str(&format!("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n", r.name, fmt(r, "cpu_pct", 2), fmt(r, "rss_mb", 0), fmt(r, "private_mb", 0), fmt(r, "renderer_mb", 0), fmt(r, "gpu_proc_mb", 0), fmt(r, "gpu_dedicated_mb", 0), fmt(r, "gpu_shared_mb", 0), fmt(r, "gpu_util_pct", 1), fmt(r, "raf_per_s", 1), fmt(r, "intervals", 0), fmt(r, "running_anims", 0)));
+            s.push_str(&format!(
+                "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+                r.name,
+                fmt(r, "cpu_pct", 2),
+                fmt(r, "rss_mb", 0),
+                fmt(r, "private_mb", 0),
+                fmt(r, "renderer_mb", 0),
+                fmt(r, "gpu_proc_mb", 0),
+                fmt(r, "gpu_dedicated_mb", 0),
+                fmt(r, "gpu_shared_mb", 0),
+                fmt(r, "gpu_util_pct", 1),
+                fmt(r, "raf_per_s", 1),
+                fmt(r, "intervals", 0),
+                fmt(r, "running_anims", 0)
+            ));
         }
     }
     for r in rows.iter().filter(|r| r.group == "soak") {
         s.push_str("\n| soak | cycles | heap % | nodes % | listeners % | RSS % | GPU % | intervals % |\n|---|---|---|---|---|---|---|---|\n");
-        s.push_str(&format!("| {} | {} | {} | {} | {} | {} | {} | {} |\n", r.name, fmt(r, "cycles", 0), fmt(r, "heapMB_growth_pct", 1), fmt(r, "nodes_growth_pct", 1), fmt(r, "listeners_growth_pct", 1), fmt(r, "rssMB_growth_pct", 1), fmt(r, "gpuMB_growth_pct", 1), fmt(r, "intervals_growth_pct", 1)));
+        s.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            r.name,
+            fmt(r, "cycles", 0),
+            fmt(r, "heapMB_growth_pct", 1),
+            fmt(r, "nodes_growth_pct", 1),
+            fmt(r, "listeners_growth_pct", 1),
+            fmt(r, "rssMB_growth_pct", 1),
+            fmt(r, "gpuMB_growth_pct", 1),
+            fmt(r, "intervals_growth_pct", 1)
+        ));
     }
     s
 }
@@ -354,7 +454,27 @@ fn compare(prev: &Value, rows: &[Row]) -> String {
     let mut s = String::from("\n### Before -> after\n\n| scenario | metric | before | after |\n|---|---|---|---|\n");
     for r in rows {
         let Some(p) = prev["rows"].as_array().and_then(|a| a.iter().find(|x| x["name"] == r.name.as_str())) else { continue };
-        for k in ["p50", "p95", "p99", "max", "over33", "over50", "lat_p95", "longtasks", "layout_ms", "style_ms", "script_ms", "nodes", "ready_s", "interactive_s", "cpu_pct", "rss_mb", "gpu_dedicated_mb", "heap_mb", "raf_per_s"] {
+        for k in [
+            "p50",
+            "p95",
+            "p99",
+            "max",
+            "over33",
+            "over50",
+            "lat_p95",
+            "longtasks",
+            "layout_ms",
+            "style_ms",
+            "script_ms",
+            "nodes",
+            "ready_s",
+            "interactive_s",
+            "cpu_pct",
+            "rss_mb",
+            "gpu_dedicated_mb",
+            "heap_mb",
+            "raf_per_s",
+        ] {
             if let (Some(a), Some(b)) = (p["m"][k].as_f64(), r.get(k)) {
                 if (a - b).abs() > 1e-9 {
                     s.push_str(&format!("| {} | {k} | {a:.2} | {b:.2} |\n", r.name));
@@ -387,7 +507,8 @@ fn real_main() -> Res<i32> {
     std::fs::create_dir_all(&work)?;
     let env = Env { o: &o, root: root.clone(), exe, work: work.clone() };
     let mut rows: Vec<Row> = vec![];
-    let mut env_info = json!({ "label": o.label, "data": o.data.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| format!("synthetic {} games", o.games)) });
+    let mut env_info =
+        json!({ "label": o.label, "data": o.data.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| format!("synthetic {} games", o.games)) });
 
     let names = o.names.clone();
     let mut refresh_ms = 16.67;
@@ -562,7 +683,8 @@ impl Env<'_> {
 /// Of two runs of the same scenario the one with fewer long frames (then the shorter longest frame); counts how many repetitions had a frame over 50 ms.
 fn quieter(a: Row, b: Row) -> Row {
     let key = |r: &Row| (r.get("over50").unwrap_or(0.0), r.get("max").unwrap_or(0.0));
-    let bad = a.get("reps_over50").unwrap_or(if a.get("over50").unwrap_or(0.0) > 0.0 { 1.0 } else { 0.0 }) + if b.get("over50").unwrap_or(0.0) > 0.0 { 1.0 } else { 0.0 };
+    let bad = a.get("reps_over50").unwrap_or(if a.get("over50").unwrap_or(0.0) > 0.0 { 1.0 } else { 0.0 })
+        + if b.get("over50").unwrap_or(0.0) > 0.0 { 1.0 } else { 0.0 };
     let n = a.get("reps").unwrap_or(1.0) + 1.0;
     let mut r = if key(&b) < key(&a) { b } else { a };
     r.set("reps", n);

@@ -64,8 +64,6 @@ pub fn spawn_cover_checks(app: &AppHandle) {
     });
 }
 
-
-
 #[tauri::command]
 pub async fn get_library(app: AppHandle) -> CmdResult<LibraryPayload> {
     spawn_cover_checks(&app);
@@ -110,12 +108,7 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
 }
 
 fn source_of<'a>(state: &'a AppState, s: Source) -> CmdResult<&'a dyn hex_core::LibrarySource> {
-    state
-        .sources
-        .iter()
-        .find(|x| x.id() == s)
-        .map(|b| b.as_ref())
-        .ok_or_else(|| format!("no adapter for {}", s.as_str()))
+    state.sources.iter().find(|x| x.id() == s).map(|b| b.as_ref()).ok_or_else(|| format!("no adapter for {}", s.as_str()))
 }
 
 #[tauri::command(async)]
@@ -510,7 +503,13 @@ mod tests {
 
     #[test]
     fn patch_changes_only_what_it_names() {
-        let cur = Settings { start_fullscreen: true, theme: "graphite".into(), wallpaper: Some("C:\\w\\a.png".into()), disabled_sources: vec![hex_core::Source::Epic], ..Settings::default() };
+        let cur = Settings {
+            start_fullscreen: true,
+            theme: "graphite".into(),
+            wallpaper: Some("C:\\w\\a.png".into()),
+            disabled_sources: vec![hex_core::Source::Epic],
+            ..Settings::default()
+        };
         let s = merge_settings(&cur, json!({ "sort": "name" })).unwrap();
         assert_eq!(s.sort, hex_core::SortKey::Name);
         assert!(s.start_fullscreen, "a field the patch does not mention is never reset");

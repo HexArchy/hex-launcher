@@ -106,7 +106,9 @@ pub fn parse_free(bytes: &[u8], lang: &str, now: i64) -> Vec<FreeGame> {
             out.push(base(FreeState::Now, s, en));
             continue;
         }
-        if let Some((s, en)) = free_windows(e, "upcomingPromotionalOffers").into_iter().filter(|(s, _)| s.is_none_or(|s| s > now)).min_by_key(|(s, _)| s.unwrap_or(i64::MAX)) {
+        if let Some((s, en)) =
+            free_windows(e, "upcomingPromotionalOffers").into_iter().filter(|(s, _)| s.is_none_or(|s| s > now)).min_by_key(|(s, _)| s.unwrap_or(i64::MAX))
+        {
             out.push(base(FreeState::Upcoming, s, en));
         }
     }
@@ -165,7 +167,18 @@ mod tests {
 
     #[test]
     fn cached_state_follows_the_clock() {
-        let g = |state, s, e| FreeGame { key: "epic:x".into(), title: "x".into(), image: None, starts_at: s, ends_at: e, state, url: String::new(), store: "epic".into(), ownership: Ownership::default(), mystery: false };
+        let g = |state, s, e| FreeGame {
+            key: "epic:x".into(),
+            title: "x".into(),
+            image: None,
+            starts_at: s,
+            ends_at: e,
+            state,
+            url: String::new(),
+            store: "epic".into(),
+            ownership: Ownership::default(),
+            mystery: false,
+        };
         let v = vec![g(FreeState::Now, Some(0), Some(100)), g(FreeState::Upcoming, Some(150), Some(300))];
         assert_eq!(rederive(v.clone(), 50).len(), 2);
         let at = rederive(v.clone(), 120);

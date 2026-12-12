@@ -13,9 +13,7 @@ use std::path::PathBuf;
 
 use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::QueryDosDeviceW;
-use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
-};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 
 #[repr(C)]
 struct UnicodeString {
@@ -61,11 +59,7 @@ fn nt_image_path(pid: u32) -> Option<String> {
         let mut buf = vec![0u16; cap_u16];
         let mut info = SystemProcessIdInformation {
             process_id: pid as usize,
-            image_name: UnicodeString {
-                length: 0,
-                maximum_length: (cap_u16 * 2).min(u16::MAX as usize - 1) as u16,
-                buffer: buf.as_mut_ptr(),
-            },
+            image_name: UnicodeString { length: 0, maximum_length: (cap_u16 * 2).min(u16::MAX as usize - 1) as u16, buffer: buf.as_mut_ptr() },
         };
         let mut ret = 0u32;
         let st = unsafe {

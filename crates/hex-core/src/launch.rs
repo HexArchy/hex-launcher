@@ -34,12 +34,7 @@ mod tests {
     fn json_shape() {
         let j = serde_json::to_value(LaunchCmd::uri("steam://rungameid/1")).unwrap();
         assert_eq!(j, serde_json::json!({"kind":"uri","uri":"steam://rungameid/1"}));
-        let j = serde_json::to_value(LaunchCmd::Exe {
-            exe: "a.exe".into(),
-            args: vec!["-x".into()],
-            cwd: Some("C:\\g".into()),
-        })
-        .unwrap();
+        let j = serde_json::to_value(LaunchCmd::Exe { exe: "a.exe".into(), args: vec!["-x".into()], cwd: Some("C:\\g".into()) }).unwrap();
         assert_eq!(j["kind"], "exe");
         assert_eq!(j["cwd"], "C:\\g");
     }

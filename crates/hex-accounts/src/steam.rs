@@ -19,12 +19,7 @@ pub fn credential_from_cookie(value: &str) -> Option<Credential> {
     if id.len() < 15 || !id.bytes().all(|b| b.is_ascii_digit()) || jwt.split('.').count() != 3 {
         return None;
     }
-    Some(Credential {
-        access_token: Some(jwt.to_string()),
-        expires_at: jwt_exp(jwt),
-        user_id: Some(id.to_string()),
-        ..Default::default()
-    })
+    Some(Credential { access_token: Some(jwt.to_string()), expires_at: jwt_exp(jwt), user_id: Some(id.to_string()), ..Default::default() })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,7 +138,10 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u3
             200 => {
                 let apps = parse_owned_games(&r.body)?;
                 // `{"response":{}}` (private profile, or Steam hiccup) is not proof of an empty library
-                let games: Vec<ScannedGame> = apps.iter().filter_map(|a| a.name.as_deref().filter(|n| !is_tool_appid(a.appid) && !hex_sources::is_non_game_name(n)).map(|n| to_scanned(a, n))).collect();
+                let games: Vec<ScannedGame> = apps
+                    .iter()
+                    .filter_map(|a| a.name.as_deref().filter(|n| !is_tool_appid(a.appid) && !hex_sources::is_non_game_name(n)).map(|n| to_scanned(a, n)))
+                    .collect();
                 return Ok(if apps.is_empty() { Owned::partial(games) } else { Owned::full(games) });
             }
             401 | 403 => return Err(AccError::NeedsSession),

@@ -290,13 +290,8 @@ pub fn detect_location() -> (Option<Location>, &'static str) {
     if find_script().is_none() {
         return (Some(loc), "no-exporter");
     }
-    let ps = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-        .join("System32")
-        .join("WindowsPowerShell")
-        .join("v1.0")
-        .join("powershell.exe");
+    let ps =
+        std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_default().join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe");
     if !ps.is_file() {
         return (Some(loc), "no-powershell");
     }
@@ -321,10 +316,7 @@ pub fn run_export(loc: &Location, scratch: &Path) -> Result<PathBuf, StoreError>
     }
     let o = cmd.output()?;
     if !o.status.success() {
-        return Err(StoreError::Other(format!(
-            "export script failed: {}",
-            String::from_utf8_lossy(&o.stderr).trim()
-        )));
+        return Err(StoreError::Other(format!("export script failed: {}", String::from_utf8_lossy(&o.stderr).trim())));
     }
     Ok(out)
 }

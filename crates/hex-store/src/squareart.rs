@@ -123,7 +123,22 @@ pub fn parse_suggest(body: &[u8]) -> Vec<Suggest> {
 
 /// The one product that is this game: type `Game` and the very same normalised title. Anything else (a sequel, an edition with extra
 /// words, DLC, a bundle, a different game with a similar name) is rejected; with several equal ones the first (best ranked) wins.
-const EDITION_WORDS: [&str; 14] = ["edition", "deluxe", "ultimate", "definitive", "complete", "premium", "goty", "gold", "collector", "collectors", "bundle", "pack", "anniversary", "enhanced"];
+const EDITION_WORDS: [&str; 14] = [
+    "edition",
+    "deluxe",
+    "ultimate",
+    "definitive",
+    "complete",
+    "premium",
+    "goty",
+    "gold",
+    "collector",
+    "collectors",
+    "bundle",
+    "pack",
+    "anniversary",
+    "enhanced",
+];
 
 fn edition_words(t: &str) -> Vec<String> {
     let mut v: Vec<String> = t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| EDITION_WORDS.contains(w)).map(String::from).collect();
@@ -152,7 +167,11 @@ fn extra_words(t: &str) -> Vec<String> {
 /// The one product that is this game: type `Game` and the very same normalised title, never an edition (unless ours is one). Anything
 /// else (a sequel, a DLC, a bundle, a different game with a similar name) is rejected; among equals the plainest title (fewest words) wins.
 pub fn pick_exact<'a>(title: &str, list: &'a [Suggest]) -> Option<&'a Suggest> {
-    list.iter().enumerate().filter(|(_, s)| s.kind == "Game" && title_ok(&s.title, title)).min_by_key(|(i, s)| (s.title.split_whitespace().count(), *i)).map(|(_, s)| s)
+    list.iter()
+        .enumerate()
+        .filter(|(_, s)| s.kind == "Game" && title_ok(&s.title, title))
+        .min_by_key(|(i, s)| (s.title.split_whitespace().count(), *i))
+        .map(|(_, s)| s)
 }
 
 /// URL of the best square key art of a product answer, after checking again that it is a game with this title.
@@ -182,7 +201,10 @@ pub fn parse_box_art(body: &[u8], title: &str) -> Option<String> {
 
 fn suggest_url(title: &str) -> String {
     let t: String = title.chars().filter(|c| !matches!(c, '\u{2122}' | '\u{00AE}' | '\u{00A9}')).collect();
-    format!("https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=US&languages=en-US&productFamilyNames=Games&query={}", pct(t.trim()))
+    format!(
+        "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=US&languages=en-US&productFamilyNames=Games&query={}",
+        pct(t.trim())
+    )
 }
 
 fn product_url(id: &str) -> String {
@@ -525,7 +547,18 @@ fn plan(store: &SharedStore) -> Vec<Job> {
         }
         let steam_dir = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0).map(|n| art_dir(&covers, n));
         let g = st.game(&id);
-        let j = by.entry(key.clone()).or_insert_with(|| Job { key, title, ids: Vec::new(), installed: false, dir: covers.join(dir_name(&id)), hero: None, logo: None, composed_only: false, base_keep: None, base_bg: false });
+        let j = by.entry(key.clone()).or_insert_with(|| Job {
+            key,
+            title,
+            ids: Vec::new(),
+            installed: false,
+            dir: covers.join(dir_name(&id)),
+            hero: None,
+            logo: None,
+            composed_only: false,
+            base_keep: None,
+            base_bg: false,
+        });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
                 j.dir = d;
@@ -574,7 +607,12 @@ fn apply(store: &SharedStore, job: &Job) -> bool {
         // nothing usable any more (an old composed square with a bad logo is dropped, the tile falls back to the cover / hero)
         for id in &job.ids {
             let mut a = st.art(id).cloned().unwrap_or_default();
-            let stale = a.square.as_deref().and_then(|p| p.file_name()).and_then(|n| n.to_str()).is_some_and(|n| (n.starts_with("art-sq-c") && n != job.composed_name()) || (job.composed_only && n == XBOX));
+            let stale = a
+                .square
+                .as_deref()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| (n.starts_with("art-sq-c") && n != job.composed_name()) || (job.composed_only && n == XBOX));
             if stale {
                 a.square = None;
                 st.set_art(id, a);
@@ -643,7 +681,10 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
         match lookup_xbox(net.as_ref(), &j.title, opts.delay) {
             Lookup::Hit(bytes) => {
                 consecutive_net = 0;
-                let ok = crate::images::decode_bytes(&bytes).ok().map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8()).is_some_and(|img| save_jpeg(&img, &j.dir.join(XBOX)).is_ok());
+                let ok = crate::images::decode_bytes(&bytes)
+                    .ok()
+                    .map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8())
+                    .is_some_and(|img| save_jpeg(&img, &j.dir.join(XBOX)).is_ok());
                 if ok {
                     rep.xbox += 1;
                     if apply(store, j) {
@@ -687,9 +728,9 @@ pub fn spawn_pass(store: SharedStore, network: bool, on_change: impl Fn() + Send
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::Rgba;
     use crate::{Paths, Store};
     use hex_core::{ScannedGame, Source};
+    use image::Rgba;
     use std::sync::Mutex;
 
     fn tmp(name: &str) -> PathBuf {
@@ -726,7 +767,9 @@ mod tests {
         assert_eq!(pick_exact("Back 4 Blood", &b).map(|s| s.id.as_str()), Some("P"));
         assert!(pick_exact("Back 4 Blood", &b[..2]).is_none());
         assert_eq!(pick_exact("Back 4 Blood Deluxe Edition", &b[..1]).map(|s| s.id.as_str()), Some("D"));
-        let s = parse_suggest(br#"{"Results":[{"Products":[{"Title":"Hades","ProductId":"9P8","Type":"Game"}]},{"Products":[{"Title":"X","ProductId":"2","Type":"Durable"}]}]}"#);
+        let s = parse_suggest(
+            br#"{"Results":[{"Products":[{"Title":"Hades","ProductId":"9P8","Type":"Game"}]},{"Products":[{"Title":"X","ProductId":"2","Type":"Durable"}]}]}"#,
+        );
         assert_eq!(s.len(), 2);
         assert_eq!(s[0], sug("Hades", "9P8", "Game"));
         assert!(parse_suggest(b"not json").is_empty());
@@ -819,7 +862,9 @@ mod tests {
     fn logo_sits_in_the_lower_third_centred_and_stays_readable() {
         let out = compose_square(&hero(), &logo([255, 255, 255]), 720).unwrap();
         assert_eq!(out.dimensions(), (720, 720));
-        let bright = |x0: u32, x1: u32, y0: u32, y1: u32| (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| out.get_pixel(x, y)[0] > 235 && out.get_pixel(x, y)[2] > 235).count();
+        let bright = |x0: u32, x1: u32, y0: u32, y1: u32| {
+            (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| out.get_pixel(x, y)[0] > 235 && out.get_pixel(x, y)[2] > 235).count()
+        };
         assert!(bright(80, 640, 480, 700) > 30_000, "white logo in the lower third");
         assert_eq!(bright(0, 720, 0, 300), 0, "nothing white up top");
         // horizontally centred
@@ -887,7 +932,9 @@ mod tests {
 
     fn jpeg(w: u32, h: u32) -> Vec<u8> {
         let mut o = Vec::new();
-        DynamicImage::ImageRgb8(RgbImage::from_pixel(w, h, image::Rgb([90, 20, 20]))).write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Jpeg).unwrap();
+        DynamicImage::ImageRgb8(RgbImage::from_pixel(w, h, image::Rgb([90, 20, 20])))
+            .write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Jpeg)
+            .unwrap();
         o
     }
 
@@ -909,7 +956,10 @@ mod tests {
     fn pass_composes_then_upgrades_from_xbox_and_never_refetches() {
         let (d, store) = setup("pass");
         let mut answers = BTreeMap::new();
-        answers.insert("autosuggest".to_string(), br#"{"Results":[{"Products":[{"Title":"Hades II","ProductId":"BAD","Type":"Game"},{"Title":"Hades","ProductId":"GOOD","Type":"Game"}]}]}"#.to_vec());
+        answers.insert(
+            "autosuggest".to_string(),
+            br#"{"Results":[{"Products":[{"Title":"Hades II","ProductId":"BAD","Type":"Game"},{"Title":"Hades","ProductId":"GOOD","Type":"Game"}]}]}"#.to_vec(),
+        );
         answers.insert("bigIds=GOOD".to_string(), br#"{"Products":[{"ProductType":"Game","LocalizedProperties":[{"ProductTitle":"Hades","Images":[{"ImagePurpose":"BoxArt","Width":1080,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/sq"}]}]}]}"#.to_vec());
         answers.insert("/image/sq".to_string(), jpeg(800, 800));
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down: false });

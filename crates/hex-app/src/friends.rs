@@ -155,7 +155,15 @@ impl Friends {
             last: Mutex::new(BTreeMap::new()),
             run: Mutex::new(()),
             xsts: Mutex::new(None),
-            art: Mutex::new(persist::read_json_lenient::<BTreeMap<String, u32>>(&read("friends-art.json")).ok().and_then(|(v, _)| v).unwrap_or_default().into_iter().filter(|(_, a)| *a != 0).collect()),
+            art: Mutex::new(
+                persist::read_json_lenient::<BTreeMap<String, u32>>(&read("friends-art.json"))
+                    .ok()
+                    .and_then(|(v, _)| v)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(_, a)| *a != 0)
+                    .collect(),
+            ),
             key_probe: Mutex::new(None),
             key_probing: AtomicBool::new(false),
             art_busy: AtomicBool::new(false),
@@ -275,7 +283,12 @@ impl Friends {
             .filter(|p| !cfg.off.iter().any(|o| o == *p))
             .filter_map(|p| {
                 let s = c.status.get(*p)?;
-                Some(PlatView { platform: p.to_string(), state: s.state.clone(), note: s.note.clone(), count: visible.iter().filter(|f| f.platform == *p).count() as u32 })
+                Some(PlatView {
+                    platform: p.to_string(),
+                    state: s.state.clone(),
+                    note: s.note.clone(),
+                    count: visible.iter().filter(|f| f.platform == *p).count() as u32,
+                })
             })
             .collect();
         let in_game = people.iter().filter(|p| p.game.is_some()).count() as u32;
@@ -438,7 +451,7 @@ fn key_covers(app: &AppHandle, has_cred: bool) -> bool {
                     self.0.store(false, Ordering::SeqCst);
                 }
             }
-            let _reset = Reset(&st.friends.key_probing);   // reset on every path, a panic included
+            let _reset = Reset(&st.friends.key_probing); // reset on every path, a panic included
             let ok = steam_key_and_id(&app2)
                 .and_then(|(key, id)| {
                     let http = UreqHttp::new(Source::Steam).ok()?;
@@ -537,7 +550,7 @@ fn resolve_art(app: &AppHandle) {
             let key = hex_sources::normalize_title(&title);
             let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc=us", hex_shop::net::enc(title.trim()));
             use hex_shop::net::Http as _;
-            let Ok(body) = g.get(&url) else { break };   // offline or over the courtesy cap: try again next time
+            let Ok(body) = g.get(&url) else { break }; // offline or over the courtesy cap: try again next time
             if serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("items").cloned()).is_none() {
                 continue; // not a store answer (an error page): neither a hit nor a miss
             }
@@ -837,7 +850,14 @@ mod tests {
     }
 
     fn fx(platform: &str, id: &str, name: &str, state: Presence, game: Option<&str>) -> Friend {
-        Friend { platform: platform.into(), id: id.into(), name: name.into(), avatar: None, state, game: game.map(|t| FriendGame { title: t.into(), appid: None }) }
+        Friend {
+            platform: platform.into(),
+            id: id.into(),
+            name: name.into(),
+            avatar: None,
+            state,
+            game: game.map(|t| FriendGame { title: t.into(), appid: None }),
+        }
     }
 
     fn on(d: &Path) -> Friends {

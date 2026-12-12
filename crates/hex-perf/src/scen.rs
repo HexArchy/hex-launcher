@@ -43,7 +43,18 @@ pub fn frame_row(name: &str, v: &Value, refresh_ms: f64) -> Row {
     let mut r = Row::new(name, "transition");
     let f = &v["frames"];
     let g = |x: &Value| x.as_f64().unwrap_or(0.0);
-    for (k, s) in [("frames", "n"), ("p50", "p50"), ("p95", "p95"), ("p99", "p99"), ("max", "max"), ("over16_7", "over16_7"), ("over33", "over33"), ("over50", "over50"), ("missed", "missed"), ("hz", "hz")] {
+    for (k, s) in [
+        ("frames", "n"),
+        ("p50", "p50"),
+        ("p95", "p95"),
+        ("p99", "p99"),
+        ("max", "max"),
+        ("over16_7", "over16_7"),
+        ("over33", "over33"),
+        ("over50", "over50"),
+        ("missed", "missed"),
+        ("hz", "hz"),
+    ] {
         r.set(k, g(&f[s]));
     }
     r.set("lat_n", g(&v["inputLatency"]["n"]));
@@ -53,7 +64,17 @@ pub fn frame_row(name: &str, v: &Value, refresh_ms: f64) -> Row {
     let lts = v["longTasks"].as_array().cloned().unwrap_or_default();
     r.set("longtasks", lts.len() as f64);
     r.set("longtask_max", lts.iter().map(|t| g(&t["ms"])).fold(0.0, f64::max));
-    for (k, s) in [("layouts", "layouts"), ("layout_ms", "layoutMs"), ("style_recalcs", "styleRecalcs"), ("style_ms", "styleMs"), ("script_ms", "scriptMs"), ("task_ms", "taskMs"), ("nodes", "nodes"), ("listeners", "listeners"), ("heap_mb", "heapMB")] {
+    for (k, s) in [
+        ("layouts", "layouts"),
+        ("layout_ms", "layoutMs"),
+        ("style_recalcs", "styleRecalcs"),
+        ("style_ms", "styleMs"),
+        ("script_ms", "scriptMs"),
+        ("task_ms", "taskMs"),
+        ("nodes", "nodes"),
+        ("listeners", "listeners"),
+        ("heap_mb", "heapMB"),
+    ] {
         r.set(k, g(&v["cdp"][s]));
     }
     r.set("raf_per_s", g(&v["rafPerSec"]));
@@ -82,7 +103,21 @@ pub fn frame_row(name: &str, v: &Value, refresh_ms: f64) -> Row {
             r.fails.push(format!("the external opener was called {} time(s) during the window", e.len()));
         }
     }
-    let bad: Vec<String> = v["animations"].as_array().cloned().unwrap_or_default().iter().filter(|a| a["bad"].as_array().is_some_and(|b| !b.is_empty())).map(|a| format!("{} {} [{}]", a["name"].as_str().unwrap_or(""), a["sel"].as_str().unwrap_or(""), a["bad"].as_array().unwrap().iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(","))).collect();
+    let bad: Vec<String> = v["animations"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .filter(|a| a["bad"].as_array().is_some_and(|b| !b.is_empty()))
+        .map(|a| {
+            format!(
+                "{} {} [{}]",
+                a["name"].as_str().unwrap_or(""),
+                a["sel"].as_str().unwrap_or(""),
+                a["bad"].as_array().unwrap().iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(",")
+            )
+        })
+        .collect();
     if !bad.is_empty() {
         r.warns.push(format!("animates non-compositor properties: {}", bad.join("; ")));
     }
@@ -98,7 +133,11 @@ pub fn frame_row(name: &str, v: &Value, refresh_ms: f64) -> Row {
 
 fn walk(run: &mut Run, pad: bool) -> Res<()> {
     for k in ["ArrowDown", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"] {
-        if pad { run.pad_tap(k, 260)?; } else { run.tap(k, 260)?; }
+        if pad {
+            run.pad_tap(k, 260)?;
+        } else {
+            run.tap(k, 260)?;
+        }
     }
     Ok(())
 }
@@ -110,8 +149,12 @@ pub fn home_keys(run: &mut Run, hz: f64) -> Res<Vec<Row>> {
     let v = run.measure("home-keys", |r| {
         r.hold("ArrowRight", 3000)?;
         r.hold("ArrowLeft", 3000)?;
-        for _ in 0..10 { r.tap("ArrowRight", 160)?; }
-        for _ in 0..10 { r.tap("ArrowLeft", 160)?; }
+        for _ in 0..10 {
+            r.tap("ArrowRight", 160)?;
+        }
+        for _ in 0..10 {
+            r.tap("ArrowLeft", 160)?;
+        }
         Ok(())
     })?;
     Ok(vec![frame_row("home-keys", &v, hz)])
@@ -123,8 +166,12 @@ pub fn home_pad(run: &mut Run, hz: f64) -> Res<Vec<Row>> {
     let v = run.measure("home-pad", |r| {
         r.pad_hold("ArrowRight", 3000)?;
         r.pad_hold("ArrowLeft", 3000)?;
-        for _ in 0..10 { r.pad_tap("ArrowRight", 160)?; }
-        for _ in 0..10 { r.pad_tap("ArrowLeft", 160)?; }
+        for _ in 0..10 {
+            r.pad_tap("ArrowRight", 160)?;
+        }
+        for _ in 0..10 {
+            r.pad_tap("ArrowLeft", 160)?;
+        }
         Ok(())
     })?;
     run.pad = false;
@@ -134,8 +181,12 @@ pub fn home_pad(run: &mut Run, hz: f64) -> Res<Vec<Row>> {
 pub fn home_rows(run: &mut Run, hz: f64) -> Res<Vec<Row>> {
     run.go("home/0&rows", 2200)?;
     let v = run.measure("home-rows", |r| {
-        for _ in 0..8 { r.tap("ArrowDown", 380)?; }
-        for _ in 0..8 { r.tap("ArrowUp", 380)?; }
+        for _ in 0..8 {
+            r.tap("ArrowDown", 380)?;
+        }
+        for _ in 0..8 {
+            r.tap("ArrowUp", 380)?;
+        }
         r.hold("ArrowDown", 2500)?;
         r.hold("ArrowUp", 2500)?;
         Ok(())
@@ -175,8 +226,12 @@ pub fn store(run: &mut Run, hz: f64) -> Res<Vec<Row>> {
     run.go("store/wishlist", 2000)?;
     let v = run.measure("store", |r| {
         r.tap("ArrowUp", 300)?;
-        for _ in 0..3 { r.tap("ArrowRight", 700)?; }
-        for _ in 0..3 { r.tap("ArrowLeft", 700)?; }
+        for _ in 0..3 {
+            r.tap("ArrowRight", 700)?;
+        }
+        for _ in 0..3 {
+            r.tap("ArrowLeft", 700)?;
+        }
         r.tap("ArrowRight", 700)?;
         r.tap("ArrowDown", 400)?;
         r.hold("ArrowDown", 2000)?;
@@ -263,7 +318,12 @@ pub fn trailer(run: &mut Run, hz: f64, url: &str) -> Res<Vec<Row>> {
         row.fails.push(format!("{left} <video>/<iframe> element(s) left in the DOM after close"));
     }
     if after.rss_mb > before.rss_mb + 120.0 {
-        row.fails.push(format!("RSS after closing the player is {:.0} MB above the start ({:.0} -> {:.0})", after.rss_mb - before.rss_mb, before.rss_mb, after.rss_mb));
+        row.fails.push(format!(
+            "RSS after closing the player is {:.0} MB above the start ({:.0} -> {:.0})",
+            after.rss_mb - before.rss_mb,
+            before.rss_mb,
+            after.rss_mb
+        ));
     }
     let ext = run.cdp.eval("__perf.external()")?;
     if ext.as_array().is_some_and(|a| !a.is_empty()) {

@@ -172,7 +172,18 @@ mod tests {
 
     #[test]
     fn parse_roundtrip() {
-        for s in ["storage", "notifications", "games.read", "home.sections", "game.actions", "library.source", "theme", "launch.exe", "net:api.example.com", "net:*.example.com"] {
+        for s in [
+            "storage",
+            "notifications",
+            "games.read",
+            "home.sections",
+            "game.actions",
+            "library.source",
+            "theme",
+            "launch.exe",
+            "net:api.example.com",
+            "net:*.example.com",
+        ] {
             assert_eq!(Permission::parse(s).unwrap().to_string(), s);
         }
         for s in ["", "fs", "net:", "net:localhost", "net:127.0.0.1", "net:exa mple.com", "net:*", "net:http://a.com", "STORAGE"] {

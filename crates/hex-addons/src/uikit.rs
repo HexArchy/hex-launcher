@@ -23,17 +23,39 @@ pub enum Tone {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Node {
     /// A vertical group (the root is one too).
-    Stack { children: Vec<Node> },
-    Heading { text: String },
-    Text { text: String, tone: Tone },
+    Stack {
+        children: Vec<Node>,
+    },
+    Heading {
+        text: String,
+    },
+    Text {
+        text: String,
+        tone: Tone,
+    },
     /// `label ... value` on one line.
-    Row { label: String, value: String },
-    Badge { text: String, tone: Tone },
+    Row {
+        label: String,
+        value: String,
+    },
+    Badge {
+        text: String,
+        tone: Tone,
+    },
     /// 0..=1.
-    Progress { value: f64, label: Option<String> },
-    Image { src: String, alt: String },
+    Progress {
+        value: f64,
+        label: Option<String>,
+    },
+    Image {
+        src: String,
+        alt: String,
+    },
     /// Calls the panel handler again with `{ action: id }`.
-    Button { id: String, label: String },
+    Button {
+        id: String,
+        label: String,
+    },
     Divider,
 }
 
@@ -132,7 +154,8 @@ mod tests {
             { "type": "html", "text": "<script>" },
             { "type": "button", "id": "open", "label": "Open" },
             { "type": "button", "id": "bad id", "label": "x" },
-            { "type": "text", "text": "<b>plain</b>" } ] } })).unwrap();
+            { "type": "text", "text": "<b>plain</b>" } ] } }))
+        .unwrap();
         let Node::Stack { children } = &n else { panic!() };
         assert_eq!(children.len(), 7);
         assert!(matches!(children[2], Node::Progress { value, .. } if value == 1.0));
