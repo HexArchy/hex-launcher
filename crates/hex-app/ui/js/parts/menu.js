@@ -39,8 +39,12 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
   let H = innerHeight - Math.round(150 * unitPx());
   const info = state.screen === "page" ? document.querySelector(".page") : null;
   const sec = info ? info.querySelector(".psec") : null;
-  if (sec) H = Math.min(H, Math.round(sec.getBoundingClientRect().top - info.getBoundingClientRect().top - 24 * unitPx()));   // never over the info row
-  box.style.maxHeight = Math.min(900 * unitPx(), H - 2 * m) + 'px';
+  if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
+  const gart0 = info ? info.querySelector('.gart') : null;
+  let cap = H - 2 * m;
+  // a menu opened at a pointer left of the logo block's right edge starts below it, so it must fit under it
+  if (at && gart0 && at.x < gart0.getBoundingClientRect().right + m) cap = Math.min(cap, H - gart0.getBoundingClientRect().bottom - 2 * m);
+  box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), cap)) + 'px';
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
   if (at) {

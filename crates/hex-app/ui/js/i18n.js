@@ -219,7 +219,7 @@ const ru = {
   'hint.select': 'Выбрать', 'hint.open': 'Открыть', 'hint.menu': 'Меню', 'hint.search': 'Поиск', 'hint.tabs': 'Разделы', 'hint.exit': 'Выход', 'hint.back': 'Назад',
   'hint.page': 'Страница', 'hint.filters': 'Фильтры', 'hint.more': 'Ещё', 'hint.close': 'Закрыть', 'hint.cancel': 'Отмена', 'hint.change': 'Изменить', 'hint.apply': 'Применить',
   'osk.title': 'Экранная клавиатура', 'osk.space': 'Пробел', 'osk.done': 'Готово', 'osk.bksp': 'Стереть', 'osk.shift': 'Заглавная', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
-  'osk.hType': 'Ввод', 'osk.hDel': 'Стереть', 'osk.hSpace': 'Пробел', 'osk.hMode': 'Знаки', 'osk.hDone': 'Готово', 'osk.hClose': 'Закрыть',
+  'osk.hType': 'Ввод', 'osk.hDel': 'Стереть', 'osk.hSpace': 'Пробел', 'osk.hMode': 'Знаки', 'osk.hDone': 'Готово', 'osk.hClose': 'Отмена',
   'set.w.scale': 'Размер интерфейса', 'set.w.scaleHint': 'Крупнее или мельче все надписи и плитки.', 'set.w.scaleStd': 'как задумано',
   'store.targetCustom': 'Своя цена…', 'store.priceTitle': 'Ждать цену не выше', 'store.priceHint': 'Число в {cur}. Скажу, когда цена упадёт до неё или ниже.', 'store.priceOk': 'Поставить цель', 'store.priceBad': 'Нужна цена цифрами',
   // system: notification centre, look, startup, data, profiles, display per game
@@ -501,7 +501,7 @@ const en = {
   'hint.select': 'Select', 'hint.open': 'Open', 'hint.menu': 'Menu', 'hint.search': 'Search', 'hint.tabs': 'Tabs', 'hint.exit': 'Exit', 'hint.back': 'Back',
   'hint.page': 'Page', 'hint.filters': 'Filters', 'hint.more': 'More', 'hint.close': 'Close', 'hint.cancel': 'Cancel', 'hint.change': 'Change', 'hint.apply': 'Apply',
   'osk.title': 'On-screen keyboard', 'osk.space': 'Space', 'osk.done': 'Done', 'osk.bksp': 'Backspace', 'osk.shift': 'Capital', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
-  'osk.hType': 'Type', 'osk.hDel': 'Delete', 'osk.hSpace': 'Space', 'osk.hMode': 'Symbols', 'osk.hDone': 'Done', 'osk.hClose': 'Close',
+  'osk.hType': 'Type', 'osk.hDel': 'Delete', 'osk.hSpace': 'Space', 'osk.hMode': 'Symbols', 'osk.hDone': 'Done', 'osk.hClose': 'Cancel',
   'set.w.scale': 'Interface size', 'set.w.scaleHint': 'Makes all text and tiles larger or smaller.', 'set.w.scaleStd': 'as designed',
   'store.targetCustom': 'Custom price…', 'store.priceTitle': 'Wait for a price of', 'store.priceHint': 'A number in {cur}. I will tell you when the price drops to it or below.', 'store.priceOk': 'Set target', 'store.priceBad': 'Enter the price as a number',
   // system: notification centre, look, startup, data, profiles, display per game

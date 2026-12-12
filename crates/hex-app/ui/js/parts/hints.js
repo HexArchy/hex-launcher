@@ -11,7 +11,7 @@ import { hintNodes } from './glyphs.js';
 export function currentHints() {
   if (isOskOpen()) return [];                       // the keyboard carries its own line
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
-  if (isSheetOpen()) return [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.close']];
+  if (isSheetOpen()) return [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.cancel']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
