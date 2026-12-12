@@ -141,7 +141,7 @@ export function mountStats(root) {
     body.replaceChildren();
     if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('det.loading')));
     else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
-    else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'home' }); }));
+    else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {
       const parts = page === 'year' ? yearView(data) : overview(data);
       body.append(h('div', { class: 'stt-cols' }, ...parts));
