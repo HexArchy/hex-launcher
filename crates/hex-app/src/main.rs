@@ -38,13 +38,14 @@ fn main() {
         // the elevated step of "Add to Vibepollo": no window, only the file work
         std::process::exit(vibepollo::run_helper(args.get(2).map(|s| s.as_str()).unwrap_or("")));
     }
-    if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) && !vibepollo::instance_running() {
+    let context = tauri::generate_context!();
+    if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) && !vibepollo::instance_running(&context.config().identifier) {
         return; // nothing to close: never start the app just to quit it
     }
     if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
         vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    diag::init();
+    // diag::init() runs in `setup`: a second start is stopped by the single-instance plugin before that and must not rotate the log
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) {
@@ -64,6 +65,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
         .setup(|app| {
+            diag::init();
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {
                 Ok(s) => s,
@@ -434,7 +436,7 @@ fn main() {
             vibepollo::enter_big_screen_cmd,
             diag::ui_log,
         ])
-        .build(tauri::generate_context!());
+        .build(context);
     let result = result.map(|app| {
         app.run(|app, event| {
             // whatever way the app ends, the display goes back to what the user had

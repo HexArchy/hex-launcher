@@ -194,6 +194,9 @@ fn quote(p: &Path) -> String {
 
 /// The one entry we own. `cmd` starts the exe in big-screen mode; a second start only wakes the running window and exits
 /// (Vibepollo's auto-detach treats that as "already running"); the undo command closes Hex Launcher when the stream ends.
+/// Security: the entry points at our exe, which sits in a user-writable folder, while apps.json belongs to an admin-installed host.
+/// So nothing here asks for elevation (`elevated: false` on the app and on its prep command): whatever replaces the exe can then
+/// only run with the rights of the streaming user. See docs/ARCHITECTURE.md ("Vibepollo entry and elevation").
 pub fn build_entry(exe: &Path, cover: &Path) -> Value {
     json!({
         "name": APP_NAME,
@@ -459,16 +462,27 @@ pub fn make_cover() -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Is Hex Launcher already running (its window exists, hidden or not)? `--close` must not start a new instance.
+/// Is Hex Launcher already running (in the tray or hidden too)? `--close` must not start a new instance.
+/// Asks for the named mutex of the single-instance plugin (`<identifier>-sim`): a window title such as "Hex Launcher" is
+/// also carried by an Explorer window of a folder with that name, the mutex only exists while the real instance runs.
 #[cfg(windows)]
-pub fn instance_running() -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
-    let title: Vec<u16> = APP_NAME.encode_utf16().chain(std::iter::once(0)).collect();
-    unsafe { !FindWindowW(std::ptr::null(), title.as_ptr()).is_null() }
+pub fn instance_running(identifier: &str) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::OpenMutexW;
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    let name: Vec<u16> = format!("{identifier}-sim").encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let h = OpenMutexW(SYNCHRONIZE, 0, name.as_ptr());
+        if h.is_null() {
+            return false;
+        }
+        CloseHandle(h);
+        true
+    }
 }
 
 #[cfg(not(windows))]
-pub fn instance_running() -> bool {
+pub fn instance_running(_identifier: &str) -> bool {
     false
 }
 
@@ -688,13 +702,36 @@ fn foreign_fullscreen() -> bool {
     false
 }
 
+const PAD_POLL: std::time::Duration = std::time::Duration::from_millis(1500);
+/// After a resume from sleep new pads are ignored for this long.
+const PAD_QUIET_AFTER_RESUME: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A poll that took more than 10 s instead of 1.5 s: the machine slept.
+fn slept_through_suspend(elapsed: std::time::Duration) -> bool {
+    elapsed > PAD_POLL + std::time::Duration::from_secs(10)
+}
+
+/// A new pad opens big-screen mode only with the option on, while no game started from here is running (a pad that wakes up or
+/// reconnects mid-game must not pull the launcher over a windowed game) and not right after a resume.
+fn pad_opens_big_screen(option_on: bool, game_active: bool, just_resumed: bool) -> bool {
+    option_on && !game_active && !just_resumed
+}
+
 /// A pad that appears after start (XInput, so it works while the window is in the tray) opens big-screen mode, if the option is on. Not over a fullscreen app.
 pub fn start_pad_watch(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let mut known = connected_pads();
+        let mut last = std::time::SystemTime::now();
+        let mut quiet_until = last;
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(1500));
+            std::thread::sleep(PAD_POLL);
+            let now_t = std::time::SystemTime::now();
+            // the loop slept far longer than asked: the PC was suspended. Pads re-appear on wake-up; that is not a new pad.
+            if slept_through_suspend(now_t.duration_since(last).unwrap_or_default()) {
+                quiet_until = now_t + PAD_QUIET_AFTER_RESUME;
+            }
+            last = now_t;
             let now = connected_pads();
             let added = now & !known;
             known = now;
@@ -702,7 +739,8 @@ pub fn start_pad_watch(app: &AppHandle) {
                 continue;
             }
             let on = app.state::<AppState>().store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
-            if on && !foreign_fullscreen() {
+            let game_active = app.state::<AppState>().launch.any_active();
+            if pad_opens_big_screen(on, game_active, now_t < quiet_until) && !foreign_fullscreen() {
                 crate::diag::step("pad connected: big-screen mode");
                 enter_big_screen(&app, false);
             }
@@ -745,6 +783,17 @@ mod tests {
     const EXE: &str = r"C:\Users\x\AppData\Local\Hex Launcher\hex-launcher.exe";
 
     #[test]
+    fn pads_do_not_pull_the_launcher_over_a_game_or_after_sleep() {
+        use std::time::Duration;
+        assert!(pad_opens_big_screen(true, false, false));
+        assert!(!pad_opens_big_screen(false, false, false));
+        assert!(!pad_opens_big_screen(true, true, false), "a game is running");
+        assert!(!pad_opens_big_screen(true, false, true), "just resumed");
+        assert!(!slept_through_suspend(Duration::from_millis(1600)));
+        assert!(slept_through_suspend(Duration::from_secs(90)));
+    }
+
+    #[test]
     fn flags() {
         let a: Vec<String> = ["hex-launcher.exe", "--Big-Screen"].iter().map(|s| s.to_string()).collect();
         assert!(has_flag(&a, FLAG_BIG));
@@ -761,6 +810,9 @@ mod tests {
         assert!(e["cmd"].as_str().unwrap().ends_with("hex-launcher.exe\" --big-screen"));
         assert!(e["prep-cmd"][0]["undo"].as_str().unwrap().ends_with("hex-launcher.exe\" --close"));
         assert_eq!(e["prep-cmd"][0]["do"], "");
+        // never elevated: apps.json is admin-owned but the exe it names is user-writable
+        assert_eq!(e["elevated"], false);
+        assert!(e["prep-cmd"].as_array().unwrap().iter().all(|p| p["elevated"] == false));
     }
 
     #[test]
