@@ -98,6 +98,9 @@ pub struct WishItem {
     pub verdict: Verdict,
     pub dropped: bool,
     pub dropped_from: Option<Money>,
+    /// "Ждать ≤ N" and whether the price is at or below it now.
+    pub target: Option<Money>,
+    pub target_hit: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,7 +229,70 @@ pub struct StorePage {
     pub settings: ShopSettings,
     /// Genres, tags, score, date, languages, Deck (None when Steam gave nothing).
     pub info: Option<GameInfo>,
+    /// Local price history of a wishlist game (region currency), oldest first. Empty otherwise.
+    pub history: Vec<HistoryPoint>,
+    pub history_currency: Option<String>,
+    pub target: Option<Money>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryPoint {
+    pub at: i64,
+    pub minor: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PcSpec {
+    pub ram_gb: Option<u32>,
+    pub cpu: Option<String>,
+    pub gpu: Option<String>,
+    pub vram_gb: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Requirements {
+    pub ram_gb: Option<u32>,
+    pub storage_gb: Option<u32>,
+    pub cpu: Option<String>,
+    pub gpu: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HwVerdict {
+    Ok,
+    LowRam,
+    Unknown,
+}
+
+/// Only memory is compared with a number; CPU / GPU names are shown side by side (their models cannot be ranked reliably).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardwareCheck {
+    pub pc: PcSpec,
+    pub min: Requirements,
+    pub rec: Requirements,
+    pub verdict: HwVerdict,
+}
+
+/// One entry of the static sale calendar (`sales.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaleEvent {
+    /// Stable id; the UI names it through i18n (`sale.<id>`).
+    pub id: String,
+    pub store: String,
+    pub starts_at: i64,
+    pub ends_at: i64,
+    /// Dates announced in advance; the store may shift them.
+    pub approx: bool,
+    pub active: bool,
+}
+
+/// Tiny rows of "recently viewed" and extra catalogue sources use `CatalogItem` / `StoreItem`.
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -234,11 +300,15 @@ pub struct ShopSettings {
     pub region: String,
     pub hide_risky_sellers: bool,
     pub notify_toast: bool,
+    /// GOG catalogue rows (public catalog.gog.com, no key).
+    pub gog_catalog: bool,
+    /// Epic catalogue rows (unofficial graphql, may stop working): off by default, fails quietly.
+    pub epic_catalog: bool,
 }
 
 impl Default for ShopSettings {
     fn default() -> Self {
-        ShopSettings { region: "RU".into(), hide_risky_sellers: true, notify_toast: false }
+        ShopSettings { region: "RU".into(), hide_risky_sellers: true, notify_toast: false, gog_catalog: true, epic_catalog: false }
     }
 }
 
@@ -249,6 +319,9 @@ pub struct DropInfo {
     pub title: String,
     pub from: Money,
     pub to: Money,
+    /// The target price was reached (`from` is then the target).
+    #[serde(default)]
+    pub target: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -265,6 +338,8 @@ pub enum ImportStatus {
     Ok,
     NotSignedIn,
     PrivateOrEmpty,
+    /// The pasted text is not a profile link / id / name (or the name does not exist).
+    BadLink,
     Failed,
 }
 

@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-const DETAILS_TTL: i64 = 24 * 3600;
+pub(crate) const DETAILS_TTL: i64 = 24 * 3600;
 const REVIEWS_TTL: i64 = 6 * 3600;
 
 // ------------------------------------------------------------------ output types
@@ -195,7 +195,7 @@ fn to_bytes(value: f64, unit: &str) -> Option<u64> {
 }
 
 /// Number + unit right after a storage label. Handles "50 GB", "50GB", "50,5 ГБ", "1 TB".
-fn number_with_unit(s: &str) -> Option<u64> {
+pub(crate) fn number_with_unit(s: &str) -> Option<u64> {
     let chars: Vec<char> = s.chars().take(60).collect();
     let mut i = 0;
     while i < chars.len() {
@@ -398,7 +398,7 @@ fn in_flight(path: &Path) -> std::sync::Arc<std::sync::Mutex<()>> {
     m.entry(path.to_path_buf()).or_default().clone()
 }
 
-fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, String> {
+pub(crate) fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, String> {
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
     }
@@ -443,7 +443,7 @@ fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
     appid_for(id, &title, &titles)
 }
 
-fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
+pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
     let state = app.state::<AppState>();
     let st = state.store.lock().ok()?;
     Some(st.paths().root.join("store-cache"))

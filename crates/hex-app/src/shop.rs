@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use hex_core::{LaunchCmd, Source};
-use hex_shop::{CatalogMeta, CatalogPage, CatalogQuery, Deal, DropReport, FreeGame, ImportResult, Owned, OwnedRef, Related, ShopSettings, StoreFront, StoreHome, StoreItem, StorePage, WishItem};
+use hex_shop::{CatalogItem, CatalogMeta, SaleEvent, CatalogPage, CatalogQuery, Deal, DropReport, FreeGame, ImportResult, Owned, OwnedRef, Related, ShopSettings, StoreFront, StoreHome, StoreItem, StorePage, WishItem};
 use serde::Serialize;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +14,8 @@ type CmdResult<T> = Result<T, String>;
 const REFRESH_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// The tab asks for a home many times; a network pass is started at most this often.
 const REFRESH_MIN_AGE_SECS: i64 = 10 * 60;
+/// Coming back to the window refreshes free games and prices when the data is older than this.
+const FOCUS_MIN_AGE_SECS: i64 = 2 * 60;
 
 #[derive(Serialize, Clone)]
 struct Changed {
@@ -69,6 +71,10 @@ fn run_refresh(app: &AppHandle) -> Option<DropReport> {
     let report = shop(app).refresh_all(&owned)?;
     emit_changed(app, "home");
     let _ = app.emit("shop-badge", report.badge);
+    let hits: Vec<_> = report.drops.iter().filter(|d| d.target).collect();
+    if !hits.is_empty() {
+        let _ = app.emit("shop-target-hit", hits);
+    }
     Some(report)
 }
 
@@ -194,6 +200,57 @@ pub async fn shop_set_settings(app: AppHandle, settings: ShopSettings) -> CmdRes
     Ok(s)
 }
 
+/// "Ждать ≤ N": target price in minor units of the region currency (`None` clears it).
+#[tauri::command]
+pub async fn shop_wishlist_target(app: AppHandle, key: String, minor: Option<i64>) -> CmdResult<Option<hex_shop::money::Money>> {
+    let a = app.clone();
+    let r = blocking(move || shop(&a).set_target(&key, minor)).await??;
+    emit_changed(&app, "wishlist");
+    Ok(r)
+}
+
+/// Recently opened store pages.
+#[tauri::command]
+pub async fn shop_recent(app: AppHandle) -> CmdResult<Vec<StoreItem>> {
+    blocking(move || shop(&app).recent(&owned_snapshot(&app))).await
+}
+
+/// Import a public wishlist by profile link / id / custom URL name.
+#[tauri::command]
+pub async fn shop_wishlist_import_profile(app: AppHandle, input: String) -> CmdResult<ImportResult> {
+    let a = app.clone();
+    let r = blocking(move || shop(&a).import_profile(&input, &owned_snapshot(&a))).await?;
+    emit_changed(&app, "wishlist");
+    Ok(r)
+}
+
+/// Rows of an extra catalogue source (`gog` | `epic`); empty when disabled or unreachable.
+#[tauri::command]
+pub async fn shop_catalog_extra(app: AppHandle, source: String) -> CmdResult<Vec<CatalogItem>> {
+    blocking(move || shop(&app).extra_catalog(&source, &owned_snapshot(&app))).await
+}
+
+/// The sale calendar (static list): running and upcoming sales.
+#[tauri::command]
+pub async fn shop_sales() -> CmdResult<Vec<SaleEvent>> {
+    Ok(hex_shop::extras::upcoming_sales(hex_store::now_unix(), 5))
+}
+
+/// The window came back to the front: a network pass, at most once per `FOCUS_MIN_AGE_SECS` (free games, prices, drops).
+#[tauri::command]
+pub async fn shop_refresh(app: AppHandle, force: Option<bool>) -> CmdResult<()> {
+    if force == Some(true) {
+        refresh_in_background(&app);
+        return Ok(());
+    }
+    let a = app.clone();
+    let age = blocking(move || hex_store::now_unix() - shop(&a).store_home(&owned_snapshot(&a), false).updated_at).await?;
+    if age > FOCUS_MIN_AGE_SECS {
+        refresh_in_background(&app);
+    }
+    Ok(())
+}
+
 /// Hosts whose pages the Store may open in the browser (https only, no credentials / ports).
 const EXTERNAL_HOSTS: [&str; 5] = ["store.epicgames.com", "store.steampowered.com", "www.gog.com", "plati.market", "plati.io"];
 
@@ -212,7 +269,27 @@ pub fn shop_open_external(app: AppHandle, url: String) -> CmdResult<()> {
     if !external_allowed(&url) {
         return Err("this address cannot be opened from the store".into());
     }
-    app.state::<AppState>().launch.run_untracked(&LaunchCmd::uri(url)).map_err(|e| e.to_string())
+    let target = match epic_deeplink(&url) {
+        Some(link) if epic_launcher_installed() => link,
+        _ => url,
+    };
+    app.state::<AppState>().launch.run_untracked(&LaunchCmd::uri(target)).map_err(|e| e.to_string())
+}
+
+/// `https://store.epicgames.com/<locale>/p/<slug>` -> `com.epicgames.launcher://store/p/<slug>` (opens the page inside the Epic launcher).
+pub fn epic_deeplink(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://store.epicgames.com/")?;
+    let path = rest.split(['?', '#']).next()?;
+    let mut it = path.split('/').filter(|p| !p.is_empty());
+    let first = it.next()?;
+    let slug = if first == "p" { it.next()? } else if it.next()? == "p" { it.next()? } else { return None };
+    let ok = !slug.is_empty() && slug.len() <= 120 && slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    ok.then(|| format!("com.epicgames.launcher://store/p/{slug}"))
+}
+
+/// The Epic launcher registered its protocol handler.
+fn epic_launcher_installed() -> bool {
+    hex_sources::reg::protocol_command("com.epicgames.launcher").is_some_and(|c| !c.trim().is_empty())
 }
 
 /// Cheap, disk only.
@@ -268,5 +345,18 @@ mod tests {
         assert!(!ok("steam://run/1"));
         assert!(!ok("https://plati.market/\nx"));
         assert!(!ok(""));
+    }
+
+    #[test]
+    fn epic_links_open_in_the_launcher() {
+        use super::epic_deeplink as dl;
+        assert_eq!(dl("https://store.epicgames.com/ru/p/cloud-gardens").as_deref(), Some("com.epicgames.launcher://store/p/cloud-gardens"));
+        assert_eq!(dl("https://store.epicgames.com/p/dysmantle?x=1#a").as_deref(), Some("com.epicgames.launcher://store/p/dysmantle"));
+        assert_eq!(dl("https://store.epicgames.com/en-US/p/x/").as_deref(), Some("com.epicgames.launcher://store/p/x"));
+        assert_eq!(dl("https://store.epicgames.com/ru/browse"), None);
+        assert_eq!(dl("https://store.epicgames.com/ru/p/"), None);
+        assert_eq!(dl("https://store.epicgames.com/ru/p/a%20b"), None);
+        assert_eq!(dl("https://store.epicgames.com/ru/p/../x"), None);
+        assert_eq!(dl("https://www.gog.com/en/game/x"), None);
     }
 }

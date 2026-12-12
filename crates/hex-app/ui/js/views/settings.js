@@ -111,6 +111,8 @@ export function mountSettings(root) {
         { key: 'intro', kind: 'info', label: t('set.shop.regionHint') },
         { key: 'region', kind: 'action', label: t('set.shop.region'), value: regionName(s.region), run: () => openMenu(els.get('region'), REGIONS.map((r) => ({ label: regionName(r), run: () => saveShopSettings({ region: r }) }))) },
         { key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) },
+        { key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) },
+        { key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) },
         { key: 'note', kind: 'info', quiet: true, label: t('set.shop.note') },
       ];
     },

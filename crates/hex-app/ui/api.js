@@ -86,6 +86,13 @@ export const api = {
   shopOpenExternal: (url) => call('shop_open_external', { url }),
   shopBadge: () => call('shop_badge'),
   shopMarkSeen: () => call('shop_mark_seen'),
+  shopWishlistTarget: (key, minor) => call('shop_wishlist_target', { key, minor }),
+  shopRecent: () => call('shop_recent'),
+  shopWishlistImportProfile: (input) => call('shop_wishlist_import_profile', { input }),
+  shopCatalogExtra: (source) => call('shop_catalog_extra', { source }),
+  shopSales: () => call('shop_sales'),
+  shopRefresh: (force) => call('shop_refresh', { force: !!force }),
+  shopHardware: (key) => call('shop_hardware', { key }),
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
@@ -121,6 +128,10 @@ export async function onPrepareProgress(fn) {
 /** Subscribe to `shop-changed` (payload: { what: home|wishlist|free|badge }). */
 export async function onShopChanged(fn) {
   return (await getBackend()).listen('shop-changed', (e) => fn(e.payload));
+}
+/** Subscribe to `shop-target-hit` (payload: [{ key, title, to }]): wishlist games that reached their target price. */
+export async function onShopTargetHit(fn) {
+  return (await getBackend()).listen('shop-target-hit', (e) => fn(e.payload));
 }
 /** Subscribe to `shop-badge` (payload: boolean). */
 export async function onShopBadge(fn) {

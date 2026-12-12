@@ -32,6 +32,10 @@ pub struct WishEntry {
     pub added_at: i64,
     /// Per region (`RU`, `US`...): one point per price change.
     pub history: BTreeMap<String, PriceHistory>,
+    /// "Ждать ≤ N": notify when the price is at or below this (same currency as the history).
+    pub target: Option<Money>,
+    /// The current dip below the target was already announced (re-armed when the price goes back above).
+    pub target_notified: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,10 +50,22 @@ pub struct Wishlist {
     pub last_check_at: i64,
     /// "Не интересует": store keys the user hid from the catalogue.
     pub ignored: Vec<String>,
+    /// Recently opened store pages, newest first (capped).
+    pub recent: Vec<RecentEntry>,
     /// The stored file could not be read: never written in this session.
     #[serde(skip)]
     pub read_only: bool,
 }
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RecentEntry {
+    pub key: String,
+    pub title: String,
+    pub at: i64,
+}
+
+pub const RECENT_MAX: usize = 12;
 
 /// A fall seen in the history: price before and now.
 pub fn last_drop(entry: &WishEntry, region: &str, now: i64) -> Option<(Money, Money, i64)> {
@@ -98,7 +114,7 @@ impl Wishlist {
         if self.contains(key) {
             return false;
         }
-        self.items.push(WishEntry { key: key.into(), title: title.into(), added_at: now, history: BTreeMap::new() });
+        self.items.push(WishEntry { key: key.into(), title: title.into(), added_at: now, history: BTreeMap::new(), target: None, target_notified: false });
         true
     }
 
@@ -152,22 +168,56 @@ impl Wishlist {
         self.find(key).and_then(|e| e.history.get(region)).map(|h| h.currency.as_str())
     }
 
-    /// Drops that happened since the previous check. Sets the badge when there are some.
+    /// Drops that happened since the previous check, plus wishlist games that reached their target price (once per dip).
+    /// Sets the badge when there are some.
     pub fn check_drops(&mut self, region: &str, now: i64) -> Vec<DropInfo> {
         let since = self.last_check_at;
-        let drops: Vec<DropInfo> = self
+        let mut drops: Vec<DropInfo> = self
             .items
             .iter()
             .filter_map(|e| {
                 let (from, to, at) = last_drop(e, region, now)?;
-                (at > since).then(|| DropInfo { key: e.key.clone(), title: e.title.clone(), from, to })
+                (at > since).then(|| DropInfo { key: e.key.clone(), title: e.title.clone(), from, to, target: false })
             })
             .collect();
+        for e in self.items.iter_mut() {
+            let Some(t) = e.target.clone() else { continue };
+            let Some(h) = e.history.get(region).filter(|h| h.currency == t.currency) else { continue };
+            let Some(last) = h.points.last().copied() else { continue };
+            if last.minor <= t.minor {
+                if !e.target_notified {
+                    e.target_notified = true;
+                    let cur = Money::new(last.minor, &h.currency);
+                    if !drops.iter().any(|d| d.key == e.key) {
+                        drops.push(DropInfo { key: e.key.clone(), title: e.title.clone(), from: t.clone(), to: cur, target: true });
+                    } else if let Some(d) = drops.iter_mut().find(|d| d.key == e.key) {
+                        d.target = true;
+                    }
+                }
+            } else {
+                e.target_notified = false;
+            }
+        }
         self.last_check_at = now;
         if !drops.is_empty() {
             self.badge_since = Some(now);
         }
         drops
+    }
+
+    /// "Ждать ≤ N": `None` clears it. `false` when the game is not on the wishlist.
+    pub fn set_target(&mut self, key: &str, target: Option<Money>) -> bool {
+        let Some(e) = self.items.iter_mut().find(|e| e.key == key) else { return false };
+        e.target = target;
+        e.target_notified = false;
+        true
+    }
+
+    /// Remember an opened store page (newest first, no duplicates, capped).
+    pub fn record_recent(&mut self, key: &str, title: &str, now: i64) {
+        self.recent.retain(|r| r.key != key);
+        self.recent.insert(0, RecentEntry { key: key.into(), title: title.into(), at: now });
+        self.recent.truncate(RECENT_MAX);
     }
 
     /// Free games not seen yet; sets the badge when there are some.
@@ -243,6 +293,40 @@ mod tests {
         w.record_price("steam:1", "RU", &Money::rub(900), 600);
         assert!(w.check_drops("RU", 700).is_empty());
         assert!(last_drop(w.find("steam:1").unwrap(), "RU", 700).is_none());
+    }
+
+    #[test]
+    fn target_price_fires_once_per_dip() {
+        let mut w = Wishlist::default();
+        w.add("steam:1", "A", 0);
+        assert!(w.set_target("steam:1", Some(Money::rub(900))));
+        assert!(!w.set_target("steam:9", None), "not on the wishlist");
+        w.record_price("steam:1", "RU", &Money::rub(1000), 100);
+        assert!(w.check_drops("RU", 150).is_empty());
+        w.record_price("steam:1", "RU", &Money::rub(850), 200);
+        let d = w.check_drops("RU", 250);
+        assert_eq!(d.len(), 1);
+        assert!(d[0].target);
+        assert_eq!(d[0].to.minor, 850);
+        w.record_price("steam:1", "RU", &Money::rub(800), 300);
+        assert!(w.check_drops("RU", 350).iter().all(|d| !d.target), "same dip: announced once");
+        w.record_price("steam:1", "RU", &Money::rub(1000), 400);
+        w.check_drops("RU", 450);
+        w.record_price("steam:1", "RU", &Money::rub(700), 500);
+        assert!(w.check_drops("RU", 550).iter().any(|d| d.target), "re-armed after a rise");
+    }
+
+    #[test]
+    fn recent_is_newest_first_deduped_and_capped() {
+        let mut w = Wishlist::default();
+        for i in 0..20 {
+            w.record_recent(&format!("steam:{i}"), "T", i);
+        }
+        assert_eq!(w.recent.len(), RECENT_MAX);
+        assert_eq!(w.recent[0].key, "steam:19");
+        w.record_recent("steam:15", "T", 99);
+        assert_eq!(w.recent[0].key, "steam:15");
+        assert_eq!(w.recent.iter().filter(|r| r.key == "steam:15").count(), 1);
     }
 
     #[test]

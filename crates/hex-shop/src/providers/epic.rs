@@ -237,3 +237,104 @@ mod tests {
         let _ = std::fs::remove_dir_all(&cache.root);
     }
 }
+
+// ---- catalogue (unofficial graphql `searchStore`; may stop working or sit behind a bot check: then it is simply empty) ----
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpicProduct {
+    pub slug: String,
+    pub title: String,
+    pub image: Option<String>,
+    pub currency: String,
+    pub base_minor: i64,
+    pub final_minor: i64,
+}
+
+const SEARCH_QUERY: &str = "query($c:String,$l:String){Catalog{searchStore(count:14,country:$c,locale:$l,sortBy:\"currentPrice\",sortDir:\"DESC\",category:\"games/edition/base\",onSale:true){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
+
+/// Slugs may only contain `[a-z0-9-/]`, which also keeps them safe in links.
+fn clean_slug(s: &str) -> Option<String> {
+    let s = s.trim().trim_matches('/');
+    (!s.is_empty() && s.len() <= 120 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))).then(|| s.to_string())
+}
+
+pub fn parse_catalog(bytes: &[u8]) -> Vec<EpicProduct> {
+    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
+    let Some(list) = v.pointer("/data/Catalog/searchStore/elements").and_then(Value::as_array) else { return vec![] };
+    list.iter()
+        .filter_map(|e| {
+            let title = e.get("title")?.as_str()?.trim().to_string();
+            let slug = e
+                .get("offerMappings")
+                .and_then(Value::as_array)
+                .and_then(|m| m.iter().find(|x| x.get("pageType").and_then(Value::as_str) == Some("productHome")))
+                .and_then(|m| m.get("pageSlug"))
+                .and_then(Value::as_str)
+                .or_else(|| e.get("productSlug").and_then(Value::as_str).filter(|s| !s.is_empty()))
+                .or_else(|| e.get("urlSlug").and_then(Value::as_str))
+                .and_then(|s| clean_slug(s.split('/').next().unwrap_or(s)))?;
+            let tp = e.pointer("/price/totalPrice")?;
+            let dec = tp.pointer("/currencyInfo/decimals").and_then(Value::as_i64).unwrap_or(2);
+            let scale = |n: i64| if dec == 2 { n } else { (n as f64 * 100.0 / 10f64.powi(dec as i32)).round() as i64 };
+            let fin = scale(tp.get("discountPrice")?.as_i64()?);
+            let base = scale(tp.get("originalPrice").and_then(Value::as_i64).unwrap_or(0)).max(fin);
+            let currency = tp.get("currencyCode")?.as_str()?.to_ascii_uppercase();
+            let image = e
+                .get("keyImages")
+                .and_then(Value::as_array)
+                .and_then(|a| {
+                    ["OfferImageWide", "DieselStoreFrontWide", "Thumbnail", "OfferImageTall"]
+                        .iter()
+                        .find_map(|t| a.iter().find(|i| i.get("type").and_then(Value::as_str) == Some(t)))
+                })
+                .and_then(|i| i.get("url"))
+                .and_then(Value::as_str)
+                .filter(|u| u.starts_with("https://cdn1.epicgames.com/") || u.starts_with("https://cdn2.unrealengine.com/"))
+                .map(str::to_string);
+            (fin > 0).then_some(EpicProduct { slug, title, image, currency, base_minor: base, final_minor: fin })
+        })
+        .collect()
+}
+
+/// Discounted base games of the Epic store. Cached 6 h; any failure keeps the cache (or nothing).
+pub fn catalog(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<EpicProduct>> {
+    let key = format!("epic-catalog/{}", country.to_ascii_uppercase());
+    let c: Cached<Vec<EpicProduct>> = ctx.cache.get(&key, crate::cache::TTL_PRICE, ctx.now);
+    if !network || (c.value.is_some() && !c.stale) {
+        return c;
+    }
+    let vars = format!("{{\"c\":\"{}\",\"l\":\"{}\"}}", country.to_ascii_uppercase(), lang);
+    let url = format!("https://store.epicgames.com/graphql?query={}&variables={}", crate::net::enc(SEARCH_QUERY), crate::net::enc(&vars));
+    match ctx.http.get(&url) {
+        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.pointer("/data/Catalog/searchStore/elements").is_some()) => {
+            let p = parse_catalog(&b);
+            ctx.cache.put(&key, &p, ctx.now);
+            Cached { value: Some(p), fetched_at: ctx.now, stale: false }
+        }
+        _ => c,
+    }
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+
+    #[test]
+    fn parses_elements_and_ignores_junk() {
+        let body = br#"{"data":{"Catalog":{"searchStore":{"elements":[
+          {"title":"Game A","offerMappings":[{"pageSlug":"game-a","pageType":"productHome"}],"keyImages":[{"type":"Thumbnail","url":"https://cdn1.epicgames.com/a.jpg"}],
+           "price":{"totalPrice":{"discountPrice":79900,"originalPrice":199900,"currencyCode":"RUB","currencyInfo":{"decimals":2}}}},
+          {"title":"Free","urlSlug":"free","price":{"totalPrice":{"discountPrice":0,"originalPrice":100,"currencyCode":"RUB"}}},
+          {"title":"Bad slug","urlSlug":"../../x","price":{"totalPrice":{"discountPrice":5,"originalPrice":5,"currencyCode":"RUB"}}},
+          {"title":"Evil image","urlSlug":"evil","keyImages":[{"type":"Thumbnail","url":"https://evil.example/x.jpg"}],"price":{"totalPrice":{"discountPrice":500,"originalPrice":900,"currencyCode":"USD","currencyInfo":{"decimals":2}}}}
+        ]}}}}"#;
+        let p = parse_catalog(body);
+        assert_eq!(p.len(), 2);
+        assert_eq!((p[0].slug.as_str(), p[0].final_minor, p[0].base_minor), ("game-a", 79900, 199900));
+        assert_eq!(p[0].image.as_deref(), Some("https://cdn1.epicgames.com/a.jpg"));
+        assert_eq!(p[1].slug, "evil");
+        assert!(p[1].image.is_none(), "images only from Epic hosts");
+        assert!(parse_catalog(b"<html>cloudflare</html>").is_empty());
+    }
+}

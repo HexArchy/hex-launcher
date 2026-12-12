@@ -23,7 +23,9 @@ const byKey = (key) => POOL.find((p) => p.key === key);
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9а-я]+/g, ' ').trim();
 
 export function makeShopCommands({ games, art, emit, NOW }) {
-  const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false };
+  const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: flag('epiccat') };
+  const targets = new Map([['steam:1145350', 129900]]);   // key -> minor
+  const recent = ['steam:1086940', 'steam:892970', 'steam:1332010'];
   const steamIn = !flag('nosteam');
   let badge = flag('badge');
   // wishlist: key -> { addedAt, verdict, dropped }
@@ -52,7 +54,8 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const w = wish.get(p.key);
     const it = storeItem(p);
     return { ...it, addedAt: w.addedAt, priceNow: it.price, low: w.verdict === 'normal' || w.verdict === 'unknown' ? null : rubM(p.now), verdict: w.verdict,
-      dropped: w.dropped, droppedFrom: w.dropped ? rubM(p.was || p.now) : null };
+      dropped: w.dropped, droppedFrom: w.dropped ? rubM(p.was || p.now) : null,
+      target: targets.has(p.key) ? { minor: targets.get(p.key), currency: 'RUB' } : null, targetHit: targets.has(p.key) && p.now * 100 <= targets.get(p.key) };
   }
 
   // Epic free games: two now (ending in 7 days), one mystery upcoming
@@ -89,9 +92,16 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     return { region: settings.region, ratesDate: '12.12.2026', hero, badge, wishlist: wl, free: fr, deals: deals(), steamSignedIn: steamIn, updatedAt: NOW - age, offline: off };
   }
 
+  // a price history that went 100% -> 80% -> 100% -> now (minor units), over ~5 months
+  function history(p) {
+    const hi = (p.was || p.now) * 100, lo = Math.round(p.now * 0.88) * 100, now = p.now * 100;
+    return [[150, hi], [110, Math.round(hi * 0.8)], [92, hi], [60, lo], [41, hi], [12, now]].map(([d, minor]) => ({ at: NOW - d * DAY, minor }));
+  }
+
   // ---- store page
   const REG = [['TR', 'TRY', 0.52, 'TR'], ['AR', 'ARS', 38, 'AR'], ['US', 'USD', 0.0155, 'US'], ['KZ', 'KZT', 8.1, 'KZ']];
   function page(key, titleHint, lang = 'ru') {
+    if (byKey(key)) { const i = recent.indexOf(key); if (i >= 0) recent.splice(i, 1); recent.unshift(key); recent.length = Math.min(recent.length, 12); }
     const soon = COMING.find((c) => 'steam:' + c[0] === key);
     const p = byKey(key) || (soon ? { key, title: soon[1], appid: soon[0], now: 2999, was: null, i: 5, generic: true } : { key, title: titleHint || key, appid: null, now: 2999, was: null, i: 9, generic: true });
     const own = ownership(key, p.title);
@@ -126,6 +136,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       best: own.owned ? null : best, steam, low: lowR && w && verdict !== 'unknown' ? rubM(lowR) : null, verdict,
       plati: { offers: offers.filter((o) => o.buyable || !settings.hideRiskySellers), hiddenCount: 3, note: flag('plati-none') ? 'noData' : 'ok' },
       official, regions, ratesDate: '12.12.2026', settings: { ...settings }, info: flag('noinfo') ? null : info(p, lang),
+      history: w && steam ? history(p) : [], historyCurrency: w && steam ? 'RUB' : null, target: targets.has(key) ? { minor: targets.get(key), currency: 'RUB' } : null,
     };
   }
 
@@ -255,7 +266,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       changed('wishlist');
       return wishItem(p);
     },
-    shop_wishlist_remove: async ({ key }) => { wish.delete(key); changed('wishlist'); },
+    shop_wishlist_remove: async ({ key }) => { wish.delete(key); targets.delete(key); changed('wishlist'); },
     shop_wishlist_import_steam: async () => {
       await sleep(900);
       if (!steamIn) return { added: 0, total: 0, status: 'notSignedIn' };
@@ -263,6 +274,45 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       ['steam:1623730', 'steam:1868140', 'steam:892970'].forEach((k) => { if (!wish.has(k)) wish.set(k, { addedAt: Math.floor(Date.now() / 1000), verdict: 'unknown', dropped: false }); });
       changed('wishlist');
       return { added: 3, total: wish.size, status: 'ok' };
+    },
+    shop_wishlist_target: async ({ key, minor }) => {
+      if (!wish.has(key)) throw 'the game is not on the wishlist';
+      if (minor == null) targets.delete(key); else targets.set(key, minor);
+      changed('wishlist');
+      return minor == null ? null : { minor, currency: 'RUB' };
+    },
+    shop_recent: async () => recent.map(byKey).filter(Boolean).map(storeItem),
+    shop_wishlist_import_profile: async ({ input }) => {
+      await sleep(700);
+      const s = String(input || '').trim();
+      if (!/steamcommunity\.com\/(id|profiles)\/[\w-]+/i.test(s) && !/^\w{2,32}$/.test(s)) return { added: 0, total: 0, status: 'badLink' };
+      if (flag('privateprofile')) return { added: 0, total: 0, status: 'privateOrEmpty' };
+      ['steam:1623730', 'steam:1868140', 'steam:892970', 'steam:271590'].forEach((k) => { if (!wish.has(k)) wish.set(k, { addedAt: Math.floor(Date.now() / 1000), verdict: 'unknown', dropped: false }); });
+      changed('wishlist');
+      return { added: 4, total: wish.size, status: 'ok' };
+    },
+    shop_catalog_extra: async ({ source }) => {
+      await sleep(300);
+      if (flag('offline') || (source === 'gog' && !settings.gogCatalog) || (source === 'epic' && !settings.epicCatalog)) return [];
+      const mk = (slug, title, now, was, n) => ({ key: source + ':' + slug, title, image: art(920, 430, n + 6, title), hero: art(1920, 1080, n + 6, title), steamAppId: null, free: false,
+        price: price(now, was), ownership: { owned: false, gameId: null, installed: false }, inWishlist: false, score: null, releaseAt: null, comingSoon: false, ignored: false });
+      return source === 'gog'
+        ? [mk('the_witcher_3_wild_hunt_game_of_the_year_edition', 'The Witcher 3: Wild Hunt GOTY', 599, 1999, 1), mk('cyberpunk_2077', 'Cyberpunk 2077', 1799, 2999, 2), mk('disco_elysium_the_final_cut', 'Disco Elysium', 899, 1799, 3), mk('baldurs_gate_3', "Baldur's Gate 3", 3199, null, 4), mk('stardew_valley', 'Stardew Valley', 349, 499, 5)]
+        : [mk('alan-wake-2', 'Alan Wake 2', 2499, 3999, 1), mk('control', 'Control', 399, 1999, 2), mk('lies-of-p', 'Lies of P', 1799, 2999, 3)];
+    },
+    shop_sales: async () => [
+      { id: 'steamWinter', store: 'steam', startsAt: NOW - 2 * DAY, endsAt: NOW + 17 * DAY, approx: true, active: true },
+      { id: 'epicHoliday', store: 'epic', startsAt: NOW + 1 * DAY, endsAt: NOW + 24 * DAY, approx: true, active: false },
+      { id: 'steamNextFest', store: 'steam', startsAt: NOW + 72 * DAY, endsAt: NOW + 79 * DAY, approx: true, active: false },
+    ],
+    shop_refresh: async () => { changed('home'); },
+    shop_hardware: async ({ key }) => {
+      await sleep(500);
+      if (!key.startsWith('steam:') || flag('nohw')) return null;
+      const low = flag('lowram');
+      return { pc: { ramGb: low ? 8 : 32, cpu: 'AMD Ryzen 7 5800X 8-Core Processor', gpu: 'NVIDIA GeForce RTX 3070', vramGb: 8 },
+        min: { ramGb: 12, storageGb: 60, cpu: 'Intel Core i5-8400 or AMD Ryzen 3 3300X', gpu: 'NVIDIA GeForce GTX 1060 3 GB' }, rec: { ramGb: 16, storageGb: 60, cpu: 'Intel Core i7-8700K', gpu: 'NVIDIA GeForce GTX 1070' },
+        verdict: low ? 'lowRam' : 'ok' };
     },
     shop_get_settings: async () => ({ ...settings }),
     shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase() }); changed('home'); return { ...settings }; },

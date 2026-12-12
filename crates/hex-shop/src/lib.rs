@@ -3,6 +3,7 @@
 
 pub mod cache;
 pub mod catalog_service;
+pub mod extras;
 pub mod money;
 pub mod net;
 pub mod offers;

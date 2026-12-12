@@ -1,4 +1,4 @@
-// Design-time only (mock backend): #home/<index>, #page/<index>, #library/<segment>, #store/<wishlist|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings.
+// Design-time only (mock backend): #home/<index>, #page/<index>, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings.
 import { state, set, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { openFilters } from './parts/filtersheet.js';
@@ -17,6 +17,7 @@ export function applyHash() {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
     if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid({ tags: [19] }); else loadFront(); }
     if (a === 'catalog' && b === 'sheet') setTimeout(() => openFilters(JSON.parse(JSON.stringify(cat.query)), cat.meta, () => {}), 900);
+    if (a === 'wishlist' && b === 'ask') setTimeout(() => import('./shop.js').then((m) => m.importProfileLink()), 900);
   } else if (view === 'storepage') {
     set({ storePageKey: a || 'steam:1245620', storePageTitle: null, storeFrom: 'store', screen: 'storepage' });
   } else if (view === 'library') {

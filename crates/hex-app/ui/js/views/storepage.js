@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace } from '../parts/storecard.js';
 import { priceLine, moneyText, ageText } from '../parts/priceline.js';
-import { openExternal, toggleWish, setBackdrop, openStorePage } from '../shop.js';
+import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu } from '../shop.js';
 import { createDetails } from './details.js';
 import { lang } from '../i18n.js';
 import { dateText } from '../parts/priceline.js';
@@ -33,7 +33,7 @@ export function mountStorePage(root) {
   const app = document.getElementById('app');
   let inDetails = false;
 
-  let page = null, token = 0, regOpen = false;
+  let page = null, token = 0, regOpen = false, hw = null;
   let rows = [];             // focusable rows of the right column: { el, activate }
   let f = 0;                 // focused row; -1 = the wishlist button
   let lastRight = 0;
@@ -90,7 +90,63 @@ export function mountStorePage(root) {
     else line.push(h('span', { class: 'sdim' }, t('store.noHistory')));
     if (page.verdict === 'goodPrice' || page.verdict === 'atLow') line.push(chip(t(page.verdict === 'atLow' ? 'store.atLow' : 'store.goodPrice'), 'sgood'));
     kids.push(h('div', { class: 'sverdict' }, line));
+    if (page.inWishlist && page.steam) kids.push(targetRow());
+    const chart = historyChart();
+    if (chart) kids.push(chart);
     return section(t('store.steamPrice', { region }), ...kids);
+  }
+
+  // "Ждать ≤ N": opens the menu of ready-made targets (no typing)
+  function targetRow() {
+    const t0 = page.target;
+    const money = page.steam && page.steam.price.money;
+    const hit = t0 && money && t0.currency === money.currency && money.minor <= t0.minor;
+    return rowBtn('starget', [
+      h('span', { class: 'srow-l' }, h('b', null, t0 ? t('store.targetNote', { price: moneyText(t0) }) : t('store.targetSet0')), h('span', { class: 'sdim' }, hit ? t('store.targetReached') : t('store.targetHint'))),
+      h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' }, ico('chevron'))),
+    ], () => openTargetMenu({ key: page.key, title: page.title, priceNow: page.steam.price, target: t0 }, rows.find((r) => r.el.classList.contains('starget')).el));
+  }
+
+  // price history (only wishlist games collect it): a plain line chart, white on grey
+  function historyChart() {
+    const pts = page.history || [];
+    const cur = page.historyCurrency;
+    if (!page.inWishlist || pts.length < 2 || !cur) return null;
+    const W = 900, H = 260, P = 18;
+    const lo = Math.min(...pts.map((p) => p.minor), page.target ? page.target.minor : Infinity), hi = Math.max(...pts.map((p) => p.minor));
+    const t0 = pts[0].at, t1 = pts[pts.length - 1].at, now = Math.max(t1, Date.now() / 1000);
+    const span = Math.max(1, now - t0), range = Math.max(1, hi - lo);
+    const X = (at) => P + ((at - t0) / span) * (W - 2 * P), Y = (m) => H - P - ((m - lo) / range) * (H - 2 * P);
+    // a price holds until the next change: step line, extended to "now"
+    let d = `M${X(pts[0].at).toFixed(1)} ${Y(pts[0].minor).toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) d += ` H${X(pts[i].at).toFixed(1)} V${Y(pts[i].minor).toFixed(1)}`;
+    d += ` H${X(now).toFixed(1)}`;
+    const NS = 'http://www.w3.org/2000/svg';
+    const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'schart', role: 'img', 'aria-label': t('store.history') });
+    if (page.target) svg.append(el('line', { x1: P, x2: W - P, y1: Y(page.target.minor), y2: Y(page.target.minor), class: 'tg' }));
+    svg.append(el('path', { d, class: 'ln' }));
+    const last = pts[pts.length - 1];
+    svg.append(el('circle', { cx: X(now), cy: Y(last.minor), r: 7, class: 'dot' }));
+    const m = (n) => moneyText({ minor: n, currency: cur });
+    return section(t('store.history'), h('div', { class: 'schart-box' }, svg,
+      h('div', { class: 'schart-l' }, h('span', null, t('store.histLow', { price: m(Math.min(...pts.map((p) => p.minor))) })), h('span', null, t('store.histHigh', { price: m(hi) })),
+        h('span', null, t('store.histSince', { date: dateText(t0) })))));
+  }
+
+  // this PC next to the requirements: memory is compared, CPU / GPU are shown side by side
+  function hwBlock() {
+    if (!hw) return null;
+    const { pc, min, rec, verdict } = hw;
+    const need = min.ramGb || rec.ramGb;
+    const line = (label, mine, theirs) => (mine || theirs) ? h('div', { class: 'shw' }, h('b', null, label), h('span', null, mine ? t('store.hwYou', { v: mine }) : t('store.hwUnknown')), h('span', { class: 'sdim' }, theirs ? t('store.hwNeed', { v: theirs }) : '')) : null;
+    const status = verdict === 'ok' ? t('store.hwOk') : verdict === 'lowRam' ? t('store.hwLow') : t('store.hwNoVerdict');
+    const gb = (n) => (n ? t('store.hwGb', { n }) : null);
+    return section(t('store.hwTitle'), h('p', { class: 'sinfo shw-v ' + verdict }, status),
+      line(t('store.hwRam'), gb(pc.ramGb), gb(need)),
+      line(t('store.hwCpu'), pc.cpu, min.cpu || rec.cpu),
+      line(t('store.hwGpu'), pc.gpu ? pc.gpu + (pc.vramGb ? ' · ' + gb(pc.vramGb) : '') : null, min.gpu || rec.gpu),
+      min.storageGb || rec.storageGb ? line(t('store.hwDisk'), null, gb(min.storageGb || rec.storageGb)) : null);
   }
 
   // owned game: plain text only, nothing to buy or open
@@ -153,6 +209,8 @@ export function mountStorePage(root) {
       kids.push(bestBlock(), steamBlock(), platiBlock());
       const off = officialBlock();
       if (off) kids.push(off);
+      const hwb = hwBlock();
+      if (hwb) kids.push(hwb);
       const reg = regionsBlock();
       if (reg) kids.push(reg);
       if (anyApprox()) kids.push(info(t('store.rates', { date: page.ratesDate || '' }), 'sdim small'));
@@ -235,7 +293,9 @@ export function mountStorePage(root) {
     if (!page) return;
     const on = await toggleWish(page.key, page.title, page.inWishlist);
     page.inWishlist = on;
+    if (!on) { page.target = null; page.history = []; }
     paintHeader();
+    build(f);
   }
 
   let loadingFailed = false;
@@ -243,7 +303,7 @@ export function mountStorePage(root) {
     const key = state.storePageKey;
     if (!key) return;
     const my = ++token;
-    page = null; loadingFailed = false; regOpen = false; lastRight = 0;
+    page = null; hw = null; loadingFailed = false; regOpen = false; lastRight = 0;
     peek.style.display = 'none';
     closeDetails();
     paintHeader(); paintInfo(); build(0);
@@ -255,6 +315,9 @@ export function mountStorePage(root) {
     paintHeader(); paintInfo();
     build(0);
     if (p) setBackdrop({ key: p.key, hero: p.hero || p.image, image: p.image });
+    if (p && String(p.key).startsWith('steam:') && !(p.ownership && p.ownership.owned)) {
+      api.shopHardware(key).then((r) => { if (my === token && r) { hw = r; build(f); } }).catch(() => {});
+    }
     if (state.screen === 'storepage') enter([...blocks.children].slice(0, 6), 0);
   }
 

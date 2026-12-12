@@ -3,6 +3,7 @@ import { api } from './ipc.js';
 import { state, set } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
+import { isAskOpen, askCommand } from './parts/ask.js';
 import { toggleFullscreen } from './parts/topbar.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
@@ -45,6 +46,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   }
 
   function dispatch(cmd) {
+    if (isAskOpen()) return askCommand(cmd);             // the one-line text dialog
     if (isSheetOpen()) return sheetCommand(cmd);        // the catalogue filters sheet sits above everything
     if (isMenuOpen()) return menuCommand(cmd);
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
@@ -101,7 +103,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
       if (dispatch(cmd)) e.preventDefault();
       return;
     }
-    if (e.key.length === 1 && e.key !== ' ' && !isMenuOpen() && !isSheetOpen() && !state.overlay) {   // typing anywhere = search
+    if (e.key.length === 1 && e.key !== ' ' && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !state.overlay) {   // typing anywhere = search
       e.preventDefault();
       v.search.open(e.key);
     }
@@ -119,7 +121,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   // wheel: Home row (upper part) moves focus by one tile; lower part of Home: down opens the game page; the page: down opens the details, up goes back
   let wheelAcc = 0, wheelAt = 0;
   window.addEventListener('wheel', (e) => {
-    if (isMenuOpen() || isSheetOpen()) { return; }
+    if (isMenuOpen() || isSheetOpen() || isAskOpen()) { return; }
     if (state.overlay) return;
     const now = performance.now();
     if (now - wheelAt > 250) wheelAcc = 0;

@@ -211,7 +211,9 @@ impl ShopService {
                     None => StoreItem { key: e.key.clone(), title: e.title.clone(), ownership: owned.check(&e.key, &e.title), in_wishlist: true, ..empty_item(ctx) },
                 };
                 item.in_wishlist = true;
-                WishItem { item, added_at: e.added_at, price_now: price, low, verdict, dropped: drop.is_some(), dropped_from: drop.map(|d| d.0) }
+                let target = e.target.clone();
+                let target_hit = target.as_ref().zip(price.as_ref()).is_some_and(|(t, p)| p.money.currency == t.currency && p.money.minor <= t.minor);
+                WishItem { item, added_at: e.added_at, price_now: price, low, verdict, dropped: drop.is_some(), dropped_from: drop.map(|d| d.0), target, target_hit }
             })
             .collect();
         out.sort_by(|a, b| {
@@ -427,6 +429,11 @@ impl ShopService {
             let wl_title = self.lock().find(key).map(|e| e.title.clone());
             let title = meta.as_ref().map(|m| m.name.clone()).or(hint).or(wl_title).unwrap_or_else(|| rest.replace('_', " "));
             let ownership = owned.check(key, &title);
+            {
+                let mut w = self.lock();
+                w.record_recent(key, &title, ctx.now);
+                self.save(&w);
+            }
 
             let steam_c = appid.map(|id| steam::price_of(ctx, id, &region, true));
             let steam_offer = appid.zip(steam_c.as_ref()).and_then(|(id, c)| steam::offer(ctx, id, &title, &region, c));
@@ -482,6 +489,12 @@ impl ShopService {
                 }
             }
 
+            let (history, target) = {
+                let w = self.lock();
+                let pts = w.points(key, &region).iter().map(|p| HistoryPoint { at: p.at, minor: p.minor }).collect::<Vec<_>>();
+                (pts, w.find(key).and_then(|e| e.target.clone()))
+            };
+            let history_currency = self.lock().currency(key, &region).map(str::to_string);
             StorePage {
                 key: key.to_string(),
                 title,
@@ -500,6 +513,9 @@ impl ShopService {
                 rates_date: ctx.rates.map(|r| r.date.clone()).filter(|d| !d.is_empty()),
                 settings: ctx.settings.clone(),
                 info: appid.and_then(|id| crate::providers::catalog::game_info(ctx, id, &region, lang, true).value).map(|g| self.build_info(ctx, &g, lang)),
+                history,
+                history_currency,
+                target,
             }
         }))
     }

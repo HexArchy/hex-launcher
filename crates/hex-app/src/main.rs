@@ -11,6 +11,7 @@ mod webview_rt;
 mod images;
 mod prepare;
 mod setup;
+mod hardware;
 mod shop;
 mod state;
 mod winstate;
@@ -272,6 +273,13 @@ fn main() {
             shop::shop_front,
             shop::shop_related,
             shop::shop_ignore,
+            shop::shop_wishlist_target,
+            shop::shop_recent,
+            shop::shop_wishlist_import_profile,
+            shop::shop_catalog_extra,
+            shop::shop_sales,
+            shop::shop_refresh,
+            hardware::shop_hardware,
             commands::get_data_notices,
             commands::quit_game,
             commands::game_process_count,

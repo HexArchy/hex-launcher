@@ -135,7 +135,7 @@ fn wishlist_survives_a_restart() {
     let http = net();
     let (s, d) = svc("restart", http.clone());
     s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
-    s.set_settings(ShopSettings { region: "kz".into(), hide_risky_sellers: false, notify_toast: false }).unwrap();
+    s.set_settings(ShopSettings { region: "kz".into(), hide_risky_sellers: false, ..Default::default() }).unwrap();
     drop(s);
     let s2 = ShopService::with_http(&Paths::new(&d), http);
     assert_eq!(s2.settings().region, "KZ");
@@ -149,7 +149,9 @@ fn history_is_not_recorded_for_other_games() {
     let (s, d) = svc("nohist", net());
     let _ = s.game_page("steam:1245620", None, &nothing()).unwrap();
     let file = std::fs::read_to_string(d.join("shop").join("wishlist.json")).unwrap_or_default();
-    assert!(!file.contains("1245620"));
+    let v: serde_json::Value = serde_json::from_str(&file).unwrap();
+    assert!(v["items"].as_array().is_none_or(|a| a.is_empty()), "no history entry for a game that is not on the wishlist");
+    assert_eq!(v["recent"][0]["key"], "steam:1245620", "only the \"recently viewed\" list remembers it");
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -348,5 +350,74 @@ fn store_page_info_and_related_games() {
     assert!(demo.free && demo.key == "steam:3730120");
     assert!(!r.similar.is_empty() && r.similar.iter().all(|c| c.item.key != "steam:1245620"));
     assert!(s.related("epic:x", "ru", &nothing()).is_err());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn target_price_history_and_recent_on_the_page() {
+    let (s, d) = svc("target", net());
+    assert!(s.set_target("steam:1245620", Some(300000)).is_err(), "not on the wishlist");
+    s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    assert!(s.set_target("steam:1245620", Some(0)).is_err());
+    let t = s.set_target("steam:1245620", Some(300000)).unwrap().unwrap();
+    assert_eq!((t.minor, t.currency.as_str()), (300000, "RUB"));
+    let w = s.wishlist(&nothing());
+    assert_eq!(w[0].target.as_ref().map(|m| m.minor), Some(300000));
+    assert!(!w[0].target_hit, "3 599 > 3 000");
+    s.set_target("steam:1245620", Some(400000)).unwrap();
+    assert!(s.wishlist(&nothing())[0].target_hit);
+    let p = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert_eq!(p.history.len(), 1);
+    assert_eq!(p.history_currency.as_deref(), Some("RUB"));
+    assert_eq!(p.target.as_ref().map(|m| m.minor), Some(400000));
+    s.set_target("steam:1245620", None).unwrap();
+    assert!(s.game_page("steam:1245620", None, &nothing()).unwrap().target.is_none());
+    // the page that was opened is "recently viewed"
+    let r = s.recent(&nothing());
+    assert_eq!(r.len(), 1);
+    assert_eq!((r[0].key.as_str(), r[0].title.as_str()), ("steam:1245620", "ELDEN RING"));
+    assert!(r[0].in_wishlist);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn import_by_profile_link() {
+    let http = net();
+    http.set_contains("steamcommunity.com/id/someone/?xml=1", b"<profile><steamID64>76561198000000000</steamID64></profile>".to_vec());
+    let (s, d) = svc("profile", http);
+    assert_eq!(s.import_profile("not a link at all", &nothing()).status, ImportStatus::BadLink);
+    assert_eq!(s.import_profile("https://evil.example/id/x", &nothing()).status, ImportStatus::BadLink);
+    let by_id = s.import_profile("https://steamcommunity.com/profiles/76561198000000000/", &nothing());
+    assert_eq!(by_id.status, ImportStatus::Ok);
+    assert!(by_id.added > 0);
+    let again = s.import_profile("https://steamcommunity.com/id/someone/", &nothing());
+    assert_eq!((again.status, again.added), (ImportStatus::Ok, 0), "vanity resolved through the profile XML; nothing new to add");
+    // a name Steam does not know
+    assert_eq!(s.import_profile("nobodyhere", &nothing()).status, ImportStatus::BadLink);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn extra_catalogues_are_flagged_and_fail_quietly() {
+    let gog = br#"{"products":[{"slug":"diablo","title":"Diablo + Hellfire","coverHorizontal":"https://images.gog-statics.com/a.png","price":{"finalMoney":{"amount":"359","currency":"RUB"},"baseMoney":{"amount":"449","currency":"RUB"}}}]}"#;
+    let http = Arc::new(FakeHttp::new().with_contains("cbr.ru", fx("cbr_xml_daily.xml")).with_contains("catalog.gog.com", gog.to_vec()));
+    let (s, d) = svc("extra", http);
+    let mut st = s.settings();
+    st.gog_catalog = false;
+    s.set_settings(st.clone()).unwrap();
+    assert!(s.extra_catalog("gog", &nothing()).is_empty(), "flag off = no request, no rows");
+    st.gog_catalog = true;
+    s.set_settings(st.clone()).unwrap();
+    let rows = s.extra_catalog("gog", &nothing());
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].item.key, "gog:diablo");
+    assert_eq!(rows[0].item.price.as_ref().map(|p| (p.money.minor, p.discount_percent)), Some((35900, 20)));
+    assert_eq!(rows[0].item.image.as_deref(), Some("https://images.gog-statics.com/a.png"));
+    // Epic: flag on but the endpoint answers with a bot-check page -> empty, no error
+    assert!(s.extra_catalog("epic", &nothing()).is_empty());
+    st.epic_catalog = true;
+    s.set_settings(st).unwrap();
+    assert!(s.extra_catalog("epic", &nothing()).is_empty());
+    assert!(s.extra_catalog("bogus", &nothing()).is_empty());
     let _ = std::fs::remove_dir_all(d);
 }

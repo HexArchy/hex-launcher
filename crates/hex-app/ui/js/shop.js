@@ -1,10 +1,13 @@
 // Store state glue: load / refresh StoreHome, open a store page, wishlist toggle, external links, background art.
 // Every backend call here is allowed to fail: the UI then keeps what it had (or shows "нет данных"), never an error screen.
-import { api, onShopChanged, onShopBadge } from './ipc.js';
+import { api, onShopChanged, onShopBadge, onShopTargetHit } from './ipc.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
 import { play, install } from './actions.js';
 import { t } from './i18n.js';
+import { askText } from './parts/ask.js';
+import { openMenu } from './parts/menu.js';
+import { moneyText } from './parts/priceline.js';
 
 const EMPTY_HOME = { region: 'RU', ratesDate: null, hero: null, badge: false, wishlist: [], free: [], deals: [], steamSignedIn: false, updatedAt: 0, offline: true };
 
@@ -38,6 +41,17 @@ export function markSeen() {
 export function bindShopEvents() {
   onShopChanged(() => loadStore());
   onShopBadge((b) => { if (state.screen === 'store') return; set({ storeBadge: !!b }); });
+  onShopTargetHit((hits) => (hits || []).slice(0, 2).forEach((d, i) => setTimeout(() => toast(t('store.targetHit', { title: d.title, price: moneyText(d.to) })), i * 3400)));
+  // coming back to the window: re-read ownership and ask the backend for fresh free games / prices (it rate-limits itself)
+  let lastFocus = 0;
+  const back = () => {
+    const now = Date.now();
+    if (document.hidden || now - lastFocus < 20000) return;
+    lastFocus = now;
+    if (state.screen === 'store' || state.screen === 'storepage') { api.shopRefresh(false).catch(() => {}); loadStore(); }
+  };
+  window.addEventListener('focus', back);
+  document.addEventListener('visibilitychange', back);
 }
 
 /** Open the store game page for `key` (steam:<appid>); Esc returns to the screen it was opened from. */
@@ -98,3 +112,48 @@ export function storeBackdrop() {
   const b = state.backdrop;
   return b ? { id: 'store:' + b.id, hero: b.hero, cover: b.cover, heroes: null, logo: null } : null;
 }
+
+// ---- wishlist import by profile link
+const IMPORT_MSG = { ok: null, notSignedIn: 'store.importNoSteam', privateOrEmpty: 'store.importPrivate', badLink: 'store.importBadLink', failed: 'store.importFail' };
+/** Ask for a profile link / id / custom URL name and import that public wishlist (no login). */
+export async function importProfileLink() {
+  const input = await askText({ title: t('store.importLinkTitle'), hint: t('store.importLinkHint'), placeholder: 'steamcommunity.com/id/...', okLabel: t('store.importDo') });
+  if (!input) return null;
+  let r;
+  try { r = await api.shopWishlistImportProfile(input); } catch (e) { console.error(e); toast(t('store.importFail')); return null; }
+  toast(r.status === 'ok' ? (r.added > 0 ? t('store.importOk', { n: r.added }) : t('store.importNone')) : t(IMPORT_MSG[r.status] || 'store.importFail'));
+  if (r.added > 0) loadStore();
+  return r;
+}
+
+// ---- target price ("Ждать ≤ N")
+const TARGET_CUTS = [10, 25, 40, 50];
+/** Menu with ready-made targets: a cut below today's price (no typing, works with a gamepad). `item` needs key, and a price or an old target. */
+export function openTargetMenu(item, anchor, opts) {
+  const now = (item.priceNow || item.price || {}).money;
+  const rows = [];
+  if (now && now.minor > 0) {
+    for (const cut of TARGET_CUTS) {
+      const minor = Math.max(100, Math.round(now.minor * (100 - cut) / 100 / 100) * 100);
+      rows.push({ label: t('store.targetCut', { price: moneyText({ minor, currency: now.currency }), n: cut }), run: () => setTarget(item, minor) });
+    }
+  }
+  if (item.target) rows.push({ label: t('store.targetClear'), run: () => setTarget(item, null) });
+  if (!rows.length) { toast(t('store.targetNoPrice')); return; }
+  openMenu(anchor || null, rows, { ...(opts || {}), title: t('store.targetTitle') });
+}
+
+export async function setTarget(item, minor) {
+  try { await api.shopWishlistTarget(item.key, minor); } catch (e) { console.error(e); toast(t('toast.saveFail')); return false; }
+  toast(minor == null ? t('store.targetCleared') : t('store.targetSet', { price: moneyText({ minor, currency: ((item.priceNow || item.price || {}).money || {}).currency || 'RUB' }) }));
+  loadStore();
+  return true;
+}
+
+/** A store url for any store key (steam:<id> | gog:<slug> | epic:<slug>), or null. */
+export function storeUrl(key) {
+  const m = /^(steam|gog|epic):([A-Za-z0-9_-]+)$/.exec(key || '');
+  if (!m) return null;
+  return m[1] === 'steam' ? `https://store.steampowered.com/app/${m[2]}` : m[1] === 'gog' ? `https://www.gog.com/game/${m[2]}` : `https://store.epicgames.com/p/${m[2]}`;
+}
+export const isSteamKey = (key) => /^steam:\d+$/.test(key || '');

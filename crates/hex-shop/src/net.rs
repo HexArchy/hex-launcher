@@ -21,7 +21,9 @@ pub trait Http: Send + Sync {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError>;
 }
 
-const HOSTS: [&str; 7] = [
+const HOSTS: [&str; 9] = [
+    "steamcommunity.com",
+    "store.epicgames.com",
     "store.steampowered.com",
     "api.steampowered.com",
     "store-site-backend-static.ak.epicgames.com",
