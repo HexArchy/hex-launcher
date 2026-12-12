@@ -300,7 +300,7 @@ pub fn trailer(run: &mut Run, hz: f64, url: &str) -> Res<Vec<Row>> {
     row.group = "trailer".into();
     if ok.as_bool() != Some(true) {
         let why = run.cdp.eval("window.__viewer.el.querySelector('.vfail')?.textContent||'did not start in 25 s'")?;
-        row.fails.push(format!("the built-in player did not play the trailer ({}). Offline? use --trailer-url", why));
+        row.fails.push(format!("the built-in player did not play the trailer ({why}). Offline? use --trailer-url"));
     }
     run.cdp.eval("window.__viewer.close()")?;
     run.cdp.pump(1500)?;
