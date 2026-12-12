@@ -3,7 +3,7 @@ import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgr
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, currentSettings } from './state.js';
 import { toast } from './parts/toast.js';
-import { openMenu, openSub } from './parts/menu.js';
+import { openMenu } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 import { askText } from './parts/ask.js';
@@ -237,41 +237,6 @@ export async function removeCollection(name) {
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
 
-export async function launchOptionsMenu(id) {
-  const g = gameById(id);
-  if (!g) return;
-  let info;
-  try { info = await api.getLaunchOptions(id); } catch (e) { console.error(e); toast(t('lo.loadFail')); return; }
-  showLaunchMenu(g, info);
-}
-
-function showLaunchMenu(g, info) {
-  const items = [
-    { label: t('lo.args', { v: info.args ? (info.args.length > 40 ? info.args.slice(0, 40) + '…' : info.args) : t('lo.none') }), run: () => editArgs(g, info) },
-    { label: t('lo.exe', { v: info.exe || t('lo.auto') }), run: () => pickExe(g, info) },
-  ];
-  if (info.args || info.exe) items.push({ label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null }) });
-  openSub(items, t('menu.launch') + ': ' + g.title);
-}
-
-async function editArgs(g, info) {
-  const hint = t('lo.argsHint') + (info.exe || info.argsDirect ? '' : '  ' + t('lo.argsHintUri'));
-  const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args });
-  if (v == null) return showLaunchMenu(g, info);
-  saveLaunch(g, { ...info, args: v });
-}
-
-function pickExe(g, info) {
-  if (!info.exes.length) { toast(t('lo.noExes')); return showLaunchMenu(g, info); }
-  openSub([{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
-    ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))], t('lo.exeTitle'));
-}
-
-async function saveLaunch(g, next) {
-  try { await api.setLaunchOptions(g.id, next.args, next.exe); toast(t('lo.saved')); showLaunchMenu(g, next); }
-  catch (e) { console.error(e); toast(t('lo.fail')); }
-}
-
 export async function verifyGame(id) {
   const g = gameById(id);
   if (!g) return;
@@ -279,10 +244,10 @@ export async function verifyGame(id) {
   catch (e) { console.error(e); toast(t('verify.fail')); }
 }
 
-export function uninstallGame(id) {
+export function uninstallGame(id, anchor) {
   const g = gameById(id);
   if (!g) return;
-  openSub([{ label: t('uninstall.do'), run: () => doUninstall(g) }, { label: t('ask.cancel'), run: () => {} }], t('uninstall.ask', { t: g.title }));
+  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g) }], { title: t('uninstall.ask', { t: g.title }) });
 }
 
 async function doUninstall(g) {

@@ -164,6 +164,7 @@ export const api = {
   steamAccounts: () => call('steam_accounts'),
   steamGameOwner: (id) => call('steam_game_owner', { id }).catch(() => null),
   steamSwitch: (steamId, playId) => call('steam_switch', { steamId, playId: playId || null }),
+  steamForget: (steamId) => call('steam_forget', { steamId }),
   // trophies: Steam achievements the PS5 way (one game / the whole library)
   getTrophies: (id, lang) => call('get_trophies', { id, lang }).catch(() => null),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),

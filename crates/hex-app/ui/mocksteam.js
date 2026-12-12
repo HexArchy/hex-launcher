@@ -1,7 +1,7 @@
 // Mock of the Steam account switcher (same names / shapes as crates/hex-app/src/steamswitch.rs + hex-accounts/src/steamswitch.rs).
 // Design-time flags in the hash: #...&nosteam (no Steam accounts on this PC), #...&steamone (one account: nothing to switch),
 // #...&steamlogin (Steam asks for the password itself after the restart), #...&steamfail (Steam does not exit in time),
-// #...&steamrun (a Steam game is running: the switch is refused).
+// #...&steamrun (a Steam game is running: the switch is refused), #...&steam2 (exactly two accounts).
 
 const flag = (f) => location.hash.includes(f);   // read when asked: a design-time route sets the hash after the page loaded
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,30 +21,33 @@ function avatar(name, i) {
 }
 
 export function makeSteamCommands({ games, find, emit }) {
-  let active = 0;
-  const people = () => (flag('steamone') ? PEOPLE.slice(0, 1) : PEOPLE);
-  const view = () => ({
-    available: !flag('nosteam'), running: true, active: flag('nosteam') ? null : people()[active][0],
-    accounts: flag('nosteam') ? [] : people().map(([steamId, accountName, name], i) => ({
-      steamId, accountName, name, remembered: REMEMBERED[i], active: i === active, avatar: avatar(name, i),
-    })),
-  });
+  let active = 0;                       // index into PEOPLE
+  const gone = new Set();               // saved sign-ins the user removed (steam_forget)
+  // indexes into PEOPLE that exist now: #...&steamone = 1 account, #...&steam2 = 2 accounts (the two-account check), default 5
+  const alive = () => PEOPLE.map((p, i) => i).filter((i) => !gone.has(i) && i < (flag('steamone') ? 1 : flag('steam2') ? 2 : PEOPLE.length));
   // installed Steam games are spread over the accounts: the 3rd and 5th belong to others (the first ones stay with the active account)
   const steamInstalled = () => games.filter((g) => g.source === 'steam' && g.installed);
-  const ownerIdx = (g) => [0, 0, 1, 0, 3, 2, 1][steamInstalled().indexOf(g) % 7];
+  const ownerIdx = (g) => { const a = alive(), k = [0, 0, 1, 0, 3, 2, 1][steamInstalled().indexOf(g) % 7]; return a.includes(k) ? k : a[k % a.length]; };
+  const view = () => ({
+    available: !flag('nosteam'), running: true, active: flag('nosteam') ? null : PEOPLE[active][0],
+    accounts: flag('nosteam') ? [] : alive().map((i) => ({
+      steamId: PEOPLE[i][0], accountName: PEOPLE[i][1], name: PEOPLE[i][2], remembered: REMEMBERED[i], active: i === active, avatar: avatar(PEOPLE[i][2], i),
+      games: steamInstalled().filter((g) => ownerIdx(g) === i).length,
+    })),
+  });
   return {
     steam_accounts: async () => { await sleep(120); return view(); },
     steam_game_owner: async ({ id }) => {
       await sleep(80);
       const g = find(id) || (flag('smock') ? { id, source: 'steam', installed: true } : null);   // inside the real app (&smock) the library is not the mock one
       if (flag('nosteam') || flag('steamone') || !g || g.source !== 'steam' || !g.installed) return null;
-      const known = steamInstalled().indexOf(g) >= 0;
-      const i = known ? ownerIdx(g) : 1 + ([...id].reduce((s, c) => s + c.charCodeAt(0), 0) % 4), p = PEOPLE[i];
+      const known = steamInstalled().indexOf(g) >= 0, a = alive();
+      const i = known ? ownerIdx(g) : a[1 % a.length], p = PEOPLE[i];
       return { steamId: p[0], name: p[2], active: i === active, remembered: REMEMBERED[i] };
     },
     steam_switch: async ({ steamId, playId }) => {
-      const i = people().findIndex((p) => p[0] === steamId);
-      if (i < 0) throw 'unknown-account';
+      const i = alive().find((k) => PEOPLE[k][0] === steamId);
+      if (i == null) throw 'unknown-account';
       if (flag('steamrun')) throw 'game-running';
       if (i === active) return { status: 'already', played: false };
       await sleep(1800);
@@ -55,6 +58,14 @@ export function makeSteamCommands({ games, find, emit }) {
       let played = false;
       if (playId) { try { await commands_play(playId); played = true; } catch (e) { played = false; } }
       return { status: 'switched', played };
+    },
+    steam_forget: async ({ steamId }) => {
+      const i = alive().find((k) => PEOPLE[k][0] === steamId);
+      if (i == null) throw 'unknown-account';
+      if (i === active) throw 'active-account';
+      await sleep(200);
+      gone.add(i);
+      emit('steam-accounts-changed', view());
     },
   };
   async function commands_play(id) { return mockPlay(id); }

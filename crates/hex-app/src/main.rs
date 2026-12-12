@@ -385,6 +385,7 @@ fn main() {
             steamswitch::steam_accounts,
             steamswitch::steam_game_owner,
             steamswitch::steam_switch,
+            steamswitch::steam_forget,
             extras::get_friends,
             extras::get_extras_settings,
             extras::set_extras_settings,

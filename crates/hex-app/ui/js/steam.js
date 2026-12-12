@@ -116,3 +116,10 @@ export async function steamPlayGate(g, anchor) {
   if (choice === 'switch') await switchSteam(acc, { play: g.id });
   return false;
 }
+
+const FORGET_ERR = { 'steam-running': 'sw.forget.running', 'active-account': 'sw.forget.active' };
+/** Remove a saved Steam sign-in from this PC (Steam must be closed, and it is never the active account). */
+export async function forgetSteam(acc) {
+  try { await api.steamForget(acc.steamId); toast(t('sw.forgot', { name: acc.name })); loadSteamAccounts(true); return true; }
+  catch (e) { console.error(e); toast(t(FORGET_ERR[String(e)] || 'sw.err.other')); return false; }
+}

@@ -171,6 +171,8 @@ pub struct SteamAccountView {
     pub remembered: bool,
     pub active: bool,
     pub avatar: Option<String>,
+    /// Installed games whose manifest says this account owns them (`LastOwner`).
+    pub games: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, Default)]
@@ -205,6 +207,7 @@ pub fn view(env: &dyn SteamEnv) -> SteamAccountsView {
         return SteamAccountsView::default();
     }
     let active = active_user(env, &users).map(|u| u.steam_id.clone());
+    let owners = game_owners(&root);
     SteamAccountsView {
         available: true,
         running: env.running(),
@@ -217,6 +220,7 @@ pub fn view(env: &dyn SteamEnv) -> SteamAccountsView {
                 remembered: u.remembered,
                 active: active.as_deref() == Some(&u.steam_id),
                 avatar: avatar_path(&root, &u.steam_id).and_then(|p| data_url(&p)),
+                games: owners.values().filter(|o| **o == u.steam_id).count() as u32,
             })
             .collect(),
         active,
@@ -341,6 +345,82 @@ pub fn mark_most_recent(text: &str, steam_id: &str) -> Option<String> {
     // what we wrote must read back as intended
     let users = parse_users(&out);
     (users.iter().any(|u| u.steam_id == steam_id && u.most_recent) && users.iter().filter(|u| u.most_recent).count() == 1).then_some(out)
+}
+
+/// `loginusers.vdf` without the block of `steam_id` (Steam forgets that saved sign-in); everything else stays byte for byte.
+/// `None` when the account is not there, the shape is unexpected, or the result does not read back as "the same list minus one".
+pub fn remove_user(text: &str, steam_id: &str) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let (mut depth, mut skipping, mut found) = (0usize, false, false);
+    for line in text.split_inclusive('\n') {
+        let body = line.trim();
+        if body == "{" {
+            depth += 1;
+        } else if body == "}" {
+            depth = depth.saturating_sub(1);
+            if skipping && depth == 1 {
+                skipping = false;
+                continue;
+            }
+        } else if depth == 1 && !skipping {
+            if let Some(k) = block_key(line) {
+                if k == steam_id {
+                    skipping = true;
+                    found = true;
+                    continue;
+                }
+            }
+        }
+        if !skipping {
+            out.push_str(line);
+        }
+    }
+    if !found || depth != 0 || skipping {
+        return None;
+    }
+    let (before, after) = (parse_users(text), parse_users(&out));
+    (after.len() + 1 == before.len() && !after.iter().any(|u| u.steam_id == steam_id)).then_some(out)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForgetError {
+    UnknownAccount,
+    /// Steam runs: it would write its own list back.
+    SteamRunning,
+    /// The account Steam signs in with now stays.
+    ActiveAccount,
+    WriteFailed,
+}
+
+impl ForgetError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            ForgetError::UnknownAccount => "unknown-account",
+            ForgetError::SteamRunning => "steam-running",
+            ForgetError::ActiveAccount => "active-account",
+            ForgetError::WriteFailed => "write-failed",
+        }
+    }
+}
+
+/// Remove an account from the list Steam remembers on this PC (only the saved sign-in; the account itself is untouched).
+/// Never while Steam runs and never the active account. The first `.bak` is Steam's own file.
+pub fn forget(env: &dyn SteamEnv, steam_id: &str) -> Result<(), ForgetError> {
+    let root = env.root();
+    let users = read_users(&root);
+    if !users.iter().any(|u| u.steam_id == steam_id) {
+        return Err(ForgetError::UnknownAccount);
+    }
+    if env.running() {
+        return Err(ForgetError::SteamRunning);
+    }
+    if active_user(env, &users).is_some_and(|u| u.steam_id == steam_id) {
+        return Err(ForgetError::ActiveAccount);
+    }
+    let path = loginusers_path(&root);
+    let text = std::fs::read_to_string(&path).map_err(|_| ForgetError::WriteFailed)?;
+    let edited = remove_user(&text, steam_id).ok_or(ForgetError::WriteFailed)?;
+    write_loginusers(&path, &text, &edited).map_err(|_| ForgetError::WriteFailed)
 }
 
 // ------------------------------------------------------------------------------------------------ the switch
@@ -731,5 +811,33 @@ mod tests {
         assert!(owner_of(&f, 99).is_none());
         assert!(is_signed_in(&f, A) && !is_signed_in(&f, B));
         let _ = lib2;
+        let v = view(&f);
+        assert_eq!(v.accounts.iter().map(|a| a.games).collect::<Vec<_>>(), vec![1, 1, 0], "installed games per account");
+    }
+
+    #[test]
+    fn remove_drops_one_account_and_keeps_the_rest_untouched() {
+        for eol in ["\n", "\r\n"] {
+            let old = users_text(eol);
+            let new = remove_user(&old, B).unwrap();
+            let left: Vec<_> = parse_users(&new).into_iter().map(|u| u.steam_id).collect();
+            assert_eq!(left, vec![A.to_string(), C.to_string()]);
+            assert!(new.contains("knight_acc") && new.contains("third") && !new.contains("other_acc"));
+            assert_eq!(new.matches(eol).count() + 9, old.matches(eol).count(), "only the block's 9 lines are gone");
+        }
+        assert!(remove_user(&users_text("\n"), "76561198000000099").is_none(), "unknown account");
+        assert!(remove_user("\"users\"\n{\n", A).is_none(), "broken file");
+    }
+
+    #[test]
+    fn forget_refuses_the_running_steam_and_the_active_account() {
+        let f = Fake::new("forget", true);
+        assert_eq!(forget(&f, B), Err(ForgetError::SteamRunning));
+        f.running.set(false);
+        assert_eq!(forget(&f, A), Err(ForgetError::ActiveAccount), "MostRecent / AutoLoginUser");
+        assert_eq!(forget(&f, "76561198000000099"), Err(ForgetError::UnknownAccount));
+        assert_eq!(forget(&f, B), Ok(()));
+        assert_eq!(read_users(&f.root).len(), 2);
+        assert!(loginusers_path(&f.root).with_extension("vdf.bak").exists(), "Steam's own file is kept");
     }
 }

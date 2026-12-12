@@ -333,6 +333,21 @@ const ru = {
   'set.cat.friends': 'Друзья', 'set.cat.friendsHint': 'Кто в сети и во что играет',
   'set.f.conn': 'Аккаунт подключён', 'set.f.viaKey': 'Видно по вашему ключу Steam Web API', 'set.f.notConn': 'Аккаунт не подключён', 'set.f.xboxIn': 'Войти в Xbox', 'set.f.xboxOut': 'Выйти из Xbox', 'set.f.xboxOutAsk': 'Выйти из Xbox? Друзья Xbox пропадут из списка.',
   'set.f.linked': 'Объединённые профили: {n}', 'set.f.open': 'Открыть друзей', 'set.f.xboxNote': 'Вход в Xbox нужен только для друзей: игр Xbox Hex не показывает.',
+  // game menu (short) and "Управление игрой"
+  'menu.statusColl': 'Статус и коллекции', 'menu.manage': 'Управление игрой…',
+  'mg.title': 'Управление игрой', 'mg.launch': 'Запуск', 'mg.args': 'Аргументы запуска', 'mg.argsHint': 'Например -windowed. Передаются игре при каждом запуске из Hex',
+  'mg.exe': 'Файл запуска', 'mg.exeHint': 'Какой файл из папки игры запускать', 'mg.screen': 'Экран', 'mg.screenHint': 'HDR и режим экрана только на время игры',
+  'mg.account': 'Аккаунт', 'mg.files': 'Файлы', 'mg.verifyHint': 'Проверку выполнит {app}', 'mg.remove': 'Удаление', 'mg.uninstallHint': 'Игру удалит {app}',
+  'info.account': 'Аккаунт', 'sw.ownerAway': 'не активен — переключим при запуске',
+  'sw.forgot': 'Аккаунт {name} убран из списка Steam на этом ПК', 'sw.forget.running': 'Сначала закройте Steam: пока он запущен, список аккаунтов менять нельзя',
+  'sw.forget.active': 'Это активный аккаунт. Сначала переключитесь на другой',
+  // Settings > Accounts
+  'acc.games': '{n} {w}', 'acc.gamesPc': '{n} {w} на этом ПК', 'acc.inShort': 'Вошли', 'acc.syncShort': 'Обновляю список...', 'acc.xboxSub': 'Друзья и профиль Xbox',
+  'acc.count': '{n} {w}', 'acc.activeIs': 'активный: {name}', 'acc.active': 'Активный', 'u.account': 'аккаунт|аккаунта|аккаунтов',
+  'acc.add': 'Добавить аккаунт', 'acc.makeActive': 'Сделать активным', 'acc.reLogin': 'Войти заново', 'acc.remove': 'Удалить',
+  'acc.removeAsk': 'Выйти из {name} и убрать аккаунт из Hex? Игры в библиотеке останутся', 'acc.removeSteamAsk': 'Убрать {name} из списка Steam на этом ПК? Сам аккаунт останется',
+  'acc.replaceAsk': 'В {app} уже вошли как {name}. Новый вход заменит этот аккаунт', 'acc.replaceDo': 'Войти другим аккаунтом',
+  'acc.noSignIn': 'В {name} вход пока недоступен: установленные игры видны вместе с лаунчером',
 };
 
 const en = {
@@ -656,6 +671,21 @@ const en = {
   'set.cat.friends': 'Friends', 'set.cat.friendsHint': 'Who is online and what they play',
   'set.f.conn': 'Account connected', 'set.f.viaKey': 'Seen through your Steam Web API key', 'set.f.notConn': 'Account not connected', 'set.f.xboxIn': 'Sign in to Xbox', 'set.f.xboxOut': 'Sign out of Xbox', 'set.f.xboxOutAsk': 'Sign out of Xbox? Xbox friends will leave the list.',
   'set.f.linked': 'Joined profiles: {n}', 'set.f.open': 'Open friends', 'set.f.xboxNote': 'The Xbox sign-in is used only for friends: Hex does not show Xbox games.',
+  // game menu (short) and "Manage game"
+  'menu.statusColl': 'Status and collections', 'menu.manage': 'Manage game…',
+  'mg.title': 'Manage game', 'mg.launch': 'Launch', 'mg.args': 'Launch arguments', 'mg.argsHint': 'For example -windowed. Passed to the game on every start from Hex',
+  'mg.exe': 'Executable', 'mg.exeHint': 'Which file in the game folder to start', 'mg.screen': 'Screen', 'mg.screenHint': 'HDR and display mode only while this game runs',
+  'mg.account': 'Account', 'mg.files': 'Files', 'mg.verifyHint': '{app} does the check', 'mg.remove': 'Removal', 'mg.uninstallHint': '{app} removes the game',
+  'info.account': 'Account', 'sw.ownerAway': 'not active: we will switch on launch',
+  'sw.forgot': 'Account {name} removed from the Steam list on this PC', 'sw.forget.running': 'Close Steam first: the account list cannot change while it runs',
+  'sw.forget.active': 'This is the active account. Switch to another one first',
+  // Settings > Accounts
+  'acc.games': '{n} {w}', 'acc.gamesPc': '{n} {w} on this PC', 'acc.inShort': 'Signed in', 'acc.syncShort': 'Updating the list...', 'acc.xboxSub': 'Xbox friends and profile',
+  'acc.count': '{n} {w}', 'acc.activeIs': 'active: {name}', 'acc.active': 'Active', 'u.account': 'account|accounts|accounts',
+  'acc.add': 'Add account', 'acc.makeActive': 'Make active', 'acc.reLogin': 'Sign in again', 'acc.remove': 'Remove',
+  'acc.removeAsk': 'Sign out of {name} and remove the account from Hex? Games stay in the library', 'acc.removeSteamAsk': 'Remove {name} from the Steam list on this PC? The account itself stays',
+  'acc.replaceAsk': 'Already signed in to {app} as {name}. A new sign-in replaces this account', 'acc.replaceDo': 'Sign in with another account',
+  'acc.noSignIn': 'Sign-in for {name} is not available yet: installed games show up with the launcher',
 };
 
 const DICTS = { ru, en };

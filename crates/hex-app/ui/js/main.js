@@ -22,6 +22,7 @@ import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountWizard } from './views/wizard.js';
 import { mountFriends } from './views/friends.js';
+import { mountManage } from './views/manage.js';
 import { bindFriendsEvents } from './friends.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
@@ -61,7 +62,8 @@ async function boot() {
   const trophies = mountTrophies($('trophies'));
   const wizard = mountWizard($('wizard'));
   const friends = mountFriends($('friends'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, wizard, friends });
+  const manage = mountManage($('manage'));
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, wizard, friends, manage });
   mountHints($('hints'));
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };

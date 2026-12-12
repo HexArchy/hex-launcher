@@ -245,3 +245,19 @@ fn run_switch(app: &AppHandle, steam_id: &str, play_id: Option<&str>) -> CmdResu
     }
     Ok(SwitchReply { status, played })
 }
+
+/// Forget a saved Steam sign-in on this PC (the account itself is not touched). Refused while Steam runs and for the active account.
+#[tauri::command]
+pub async fn steam_forget(app: AppHandle, steam_id: String) -> CmdResult<()> {
+    if std::env::var_os("HEX_DRY_RUN").is_some() {
+        return Err("dry-run".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let e = env(&app).ok_or_else(|| "no-steam".to_string())?;
+        let r = sw::forget(&e, &steam_id).map_err(|x| x.code().to_string());
+        emit_view(&app);
+        r
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

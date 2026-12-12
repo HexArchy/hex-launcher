@@ -3,11 +3,10 @@ import { h } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state } from '../state.js';
 import { sourceApp } from '../util.js';
+import { openManage } from '../views/manage.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, launchOptionsMenu, verifyGame, uninstallGame, canManage } from '../actions.js';
+import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection } from '../actions.js';
 import { STATUSES } from '../state.js';
-import { displayItems, allModeItems, prefText } from '../system.js';
-import { canSwitchSteam, steamActive, steamAccountItems } from '../steam.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -38,7 +37,7 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
   // the bottom strip belongs to the hint bar: the menu ends at least 48u above it (a taller menu scrolls)
   const W = innerWidth, m = 12;
   let H = innerHeight - Math.round(150 * unitPx());
-  const info = state.screen === "page" ? document.querySelector(".page") : null;
+  const info = state.screen === "page" && !state.overlay ? document.querySelector(".page") : null;
   const sec = info ? info.querySelector(".psec") : null;
   if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
   const gart0 = info ? info.querySelector('.gart') : null;
@@ -129,30 +128,27 @@ function confirmRemove(name) {
     { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
 }
 
-/** The "Screen while playing" submenu of one game (HDR on, desktop mode). */
-export function displayMenu(g) {
-  const cur = prefText(g.id);
-  const title = t('disp.title') + (cur ? ': ' + cur : '');
-  openSub(displayItems(g, () => openSub(allModeItems(g), t('disp.title'))), title);
+/** Status first, then the collections: one list, one picker. */
+function statusAndCollections(g) {
+  const st = statusItems(g), co = collectionItems(g);
+  if (co.length) co[0] = { ...co[0], sep: true };
+  return [...st, ...co];
 }
 
-/** Items for one game. */
+/**
+ * The short "…" menu of one game: a few everyday rows. Launch options, file checks, uninstall, the per-game screen setting and the
+ * Steam account live on the calm "Управление игрой" screen (views/manage.js), which the last row opens.
+ */
 export function gameMenuItems(g, { page, onPage } = {}) {
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
   if (state.running[g.id]) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
-  list.push({ label: t('menu.status'), run: () => openSub(statusItems(g), t('menu.status')) });
-  if (g.source === 'steam' && canSwitchSteam()) list.push({ label: t('sw.menu', { name: (steamActive() || {}).name || '—' }), run: () => openSub(steamAccountItems({ play: null }), t('sw.title')) });
-  list.push({ label: t('menu.collections'), run: () => openSub(collectionItems(g), t('menu.collections')) });
-  if (g.installed && state.display) list.push({ label: t('menu.display'), run: () => displayMenu(g) });
+  list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
-  if (g.installed) list.push({ label: t('menu.launch'), run: () => launchOptionsMenu(g.id) });
-  if (canManage(g)) list.push({ label: t('menu.verify'), run: () => verifyGame(g.id) });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
-  list.push({ label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (canManage(g)) list.push({ label: t('menu.uninstall'), sep: true, run: () => uninstallGame(g.id) });
+  list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
   return list;
 }
 
