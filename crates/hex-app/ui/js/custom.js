@@ -13,6 +13,7 @@ async function findArt(id) {
     if (r.linked != null) return;
     if (r.offline) { toast(t('cg.artOffline')); return; }
     if (!r.candidates.length) { toast(t('cg.artNone')); return; }
+    if (state.overlay) { toast(t('cg.artNone')); return; }   // never replace an open screen (Settings, Stats...)
     openArtPick(id, r);
   } catch (e) { console.error(e); }
 }

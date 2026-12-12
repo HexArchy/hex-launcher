@@ -144,12 +144,15 @@ fn expand_env(s: &str) -> String {
 }
 
 /// `URL=` of an Internet shortcut when it is a protocol link the launch service would accept (not `http(s)`, not `file`).
+/// Game-launcher protocols a `.url` may open (anything else, e.g. `search-ms://`, is refused).
+const GAME_SCHEMES: &[&str] = &["steam", "com.epicgames.launcher", "uplay", "ubisoft", "goggalaxy", "origin", "origin2", "battlenet", "ea", "eadesktop", "xbox", "msxbox", "ms-xbl", "minecraft", "rockstar", "amazon-games", "itch", "heroic", "playnite", "hydralauncher", "hydra"];
+
 pub fn parse_url_file(text: &str) -> Option<String> {
     let uri = text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case("url")).map(|(_, v)| v.trim())?;
     let (scheme, rest) = uri.split_once("://")?;
     let ok = !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) && !rest.is_empty();
     let lower = scheme.to_ascii_lowercase();
-    (ok && !matches!(lower.as_str(), "http" | "https" | "file" | "ftp") && !uri.chars().any(|c| c.is_control())).then(|| uri.to_string())
+    (ok && GAME_SCHEMES.contains(&lower.as_str()) && !uri.chars().any(|c| c.is_control())).then(|| uri.to_string())
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -354,6 +357,7 @@ mod tests {
         assert_eq!(parse_url_file("[InternetShortcut]\nURL=https://example.com/game"), None);
         assert_eq!(parse_url_file("[InternetShortcut]\nURL=file:///C:/Windows/notepad.exe"), None);
         assert_eq!(parse_url_file("[InternetShortcut]\nURL=C:\\Windows\\notepad.exe"), None);
+        assert_eq!(parse_url_file("[InternetShortcut]\nURL=search-ms://query=x"), None);
         assert_eq!(parse_url_file("nothing"), None);
     }
 

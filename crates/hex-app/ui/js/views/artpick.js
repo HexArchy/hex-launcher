@@ -11,7 +11,8 @@ import { toast } from '../parts/toast.js';
 
 let target = null;   // { id, preload }
 /** Open the screen for a game. `preload` = an ArtChoice already fetched by the caller (no second search). */
-export const openArtPick = (id, preload = null) => { target = { id, preload }; set({ overlay: 'artpick', artPickId: id }); };
+let prev = null;   // the overlay to return to on leave
+export const openArtPick = (id, preload = null) => { target = { id, preload }; if (state.overlay !== 'artpick') prev = state.overlay; set({ overlay: 'artpick', artPickId: id }); };
 
 export function mountArtPick(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
@@ -22,7 +23,7 @@ export function mountArtPick(root) {
   const rl = createRows(list);
 
   let choice = null, busy = false, failed = false, query = null;
-  const leave = () => set({ overlay: null });
+  const leave = () => { const p = prev; prev = null; set({ overlay: p }); };
   const game = () => gameById(state.artPickId);
 
   async function load(q = null, auto = false) {

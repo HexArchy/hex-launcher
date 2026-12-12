@@ -390,6 +390,9 @@ impl Store {
     fn merged(&self, id: &str) -> Option<Game> {
         let s = self.effective(id)?;
         let mut g = Game::merge(s, &self.lib.user.get(id).cloned().unwrap_or_default());
+        if self.lib.custom.get(id).is_some_and(|d| d.is_exe() && !Path::new(&d.target).is_file()) {
+            g.installed = false;   // the exe was deleted or its drive is gone
+        }
         g.owned = g.installed || self.lib.owned.contains_key(id);
         g.heroes = self.lib.art.get(id).map(|a| a.heroes.clone()).unwrap_or_default();
         g.square = self.lib.art.get(id).and_then(|a| a.square.clone());
@@ -955,6 +958,21 @@ mod tests {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: games }
     }
 
+    #[test]
+    fn custom_exe_is_installed_only_while_the_file_exists() {
+        use crate::custom::{CustomDef, Resolved};
+        let d = tmp("custom-exe");
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("Game.exe");
+        std::fs::write(&f, b"x").unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let p = f.to_string_lossy().to_string();
+        let (id, _) = st.add_custom(&Resolved { def: CustomDef { kind: "exe".into(), target: p.clone(), cwd: None, args: vec![], source_file: p }, name_hint: "x".into() }, "G").unwrap();
+        assert!(st.game(&id).unwrap().installed);
+        std::fs::remove_file(&f).unwrap();
+        assert!(!st.game(&id).unwrap().installed);
+    }
+
 
     #[test]
     fn custom_games_are_added_edited_removed_and_survive_a_rescan() {
@@ -965,7 +983,7 @@ mod tests {
         let (id, existing) = st.add_custom(&exe(r"D:\Games\Hades\Hades.exe"), "  Hades   II ").unwrap();
         assert!(!existing && id.starts_with("custom:"));
         let g = st.game(&id).unwrap();
-        assert_eq!((g.title.as_str(), g.installed, g.source), ("Hades II", true, Source::Custom));
+        assert_eq!((g.title.as_str(), g.installed, g.source), ("Hades II", false, Source::Custom));   // the fake path does not exist: not installed
         assert_eq!((g.exe_hint.as_deref(), g.install_dir.as_deref()), (Some("Hades.exe"), Some(Path::new(r"D:\Games\Hades"))));
         assert_eq!(st.add_custom(&exe(r"d:\games\hades\HADES.EXE"), "Again").unwrap(), (id.clone(), true), "the same file is the same game");
         assert!(st.add_custom(&exe(r"D:\x.exe"), "   ").is_err());

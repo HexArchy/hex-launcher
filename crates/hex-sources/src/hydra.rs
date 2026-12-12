@@ -229,7 +229,7 @@ pub fn game_from_entry(key: &str, json: &[u8], exe_exists: impl Fn(&Path) -> boo
     }
     let title = text(o, "title")?;
     let exe = PathBuf::from(text(o, "executablePath")?);
-    if !exe_exists(&exe) {
+    if !exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) || !exe_exists(&exe) {
         return None;
     }
     let dir = exe.parent().filter(|p| !p.as_os_str().is_empty())?.to_path_buf();

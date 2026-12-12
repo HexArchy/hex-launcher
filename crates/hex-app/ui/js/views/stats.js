@@ -34,9 +34,14 @@ export function mountStats(root) {
 
   const tabBtn = (label, on, run) => h('button', { class: 'stt-tab' + (on ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': String(on), onclick: run }, label);
 
+  let seq = 0;
   async function load() {
+    const my = ++seq;
     loading = true; failed = false; render();
-    try { data = await api.getStats(month); } catch (e) { console.error(e); failed = true; }
+    let d = null, bad = false;
+    try { d = await api.getStats(month); } catch (e) { console.error(e); bad = true; }
+    if (my !== seq) return;   // a newer month was requested meanwhile
+    if (!bad) data = d; failed = bad;
     loading = false;
     if (month == null && data) month = data.monthly.month;
     render(true);
@@ -146,7 +151,7 @@ export function mountStats(root) {
     mk(t('stats.tabMonths'), page === 'months', () => switchTo('months'));
     if (page === 'months' && data && data.monthly) {
       const ms = data.months || [], i = ms.indexOf(data.monthly.month);
-      const arrow = (dir, ok) => { const b = mk('', false, () => stepMonth(dir), 'stt-pick'); b.setAttribute('aria-label', t(dir < 0 ? 'stats.prevMonth' : 'stats.nextMonth')); b.append(ico('back')); if (dir > 0) b.classList.add('next'); b.classList.toggle('dim', !ok); return b; };
+      const arrow = (dir, ok) => { const b = mk('', false, () => stepMonth(dir), 'stt-pick'); if (dir < 0) b.classList.add('first'); b.setAttribute('aria-label', t(dir < 0 ? 'stats.prevMonth' : 'stats.nextMonth')); b.append(ico('back')); if (dir > 0) b.classList.add('next'); b.classList.toggle('dim', !ok); return b; };
       arrow(-1, i >= 0 && i < ms.length - 1);
       tabs.append(h('span', { class: 'stt-monthname' }, monthName(data.monthly.month)));
       arrow(1, i > 0);
