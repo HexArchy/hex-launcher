@@ -133,3 +133,4 @@
 .wz-rows.fr { display: grid; grid-template-columns: 1fr 1fr; gap: calc(20 * var(--u)) calc(24 * var(--u)); }
 .wz-rows.fr > :first-child, .wz-rows.fr > :last-child { grid-column: 1 / -1; }
 .wz-rows.fr + .wz-note { margin-top: calc(20 * var(--u)); }
+.wz-keyhow { margin-top: calc(8 * var(--u)); display: flex; }

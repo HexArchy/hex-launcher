@@ -172,8 +172,9 @@ export function mountWizard(root) {
         title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
         body: [
           h('div', { class: 'wz-rows fr' }, [...rows, keyRow]),
+          h('div', { class: 'wz-keyhow' }, btn(t('wz.f.keyHow'), { on: openSteamKeyHelp, k: 'keyhow', cls: 'quiet' })),
           note(t('wz.f.local'))],
-        foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn(), btn(t('wz.f.keyHow'), { on: openSteamKeyHelp, k: 'keyhow', cls: 'quiet' })],
+        foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
     },
 

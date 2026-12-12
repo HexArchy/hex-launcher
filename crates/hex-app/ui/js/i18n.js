@@ -332,7 +332,7 @@ const ru = {
   'wz.f.xboxBusy': 'Жду вход в окне Microsoft...', 'wz.f.xboxCancel': 'Отмена',
   'set.cat.friends': 'Друзья', 'set.cat.friendsHint': 'Кто в сети и во что играет',
   'set.f.conn': 'Аккаунт подключён', 'set.f.viaKey': 'Видно по вашему ключу Steam Web API', 'set.f.notConn': 'Аккаунт не подключён', 'set.f.xboxIn': 'Войти в Xbox', 'set.f.xboxOut': 'Выйти из Xbox', 'set.f.xboxOutAsk': 'Выйти из Xbox? Друзья Xbox пропадут из списка.',
-  'wz.f.key': 'Использовать мой ключ Steam', 'wz.f.keyHint': 'Для друзей со скрытым профилем, без входа в Steam. Ключ остаётся на этом ПК', 'wz.f.keySet': 'Ключ задан: друзья читаются по нему, даже при скрытом профиле', 'wz.f.keyEnter': 'Ввести', 'wz.f.keyChange': 'Изменить', 'wz.f.keyHow': 'Как получить ключ', 'set.f.steamNeed': 'Нужен вход в Steam',
+  'wz.f.key': 'Использовать мой ключ Steam', 'wz.f.keyHint': 'Для друзей со скрытым профилем, без входа в Steam. Ключ остаётся на этом ПК', 'wz.f.keySet': 'Ключ задан: друзья читаются по нему, даже при скрытом профиле', 'wz.f.keyEnter': 'Ввести', 'wz.f.keyChange': 'Изменить', 'wz.f.keyHow': 'Как получить ключ', 'set.f.steamNeed': 'Нужен вход для друзей',
   'set.f.linked': 'Объединённые профили: {n}', 'set.f.open': 'Открыть друзей', 'set.f.xboxNote': 'Вход в Xbox нужен только для друзей: игр Xbox Hex не показывает.',
   // game menu (short) and "Управление игрой"
   'menu.statusColl': 'Статус и коллекции', 'menu.manage': 'Управление игрой…',
@@ -671,7 +671,7 @@ const en = {
   'wz.f.xboxBusy': 'Waiting for the Microsoft window...', 'wz.f.xboxCancel': 'Cancel',
   'set.cat.friends': 'Friends', 'set.cat.friendsHint': 'Who is online and what they play',
   'set.f.conn': 'Account connected', 'set.f.viaKey': 'Seen through your Steam Web API key', 'set.f.notConn': 'Account not connected', 'set.f.xboxIn': 'Sign in to Xbox', 'set.f.xboxOut': 'Sign out of Xbox', 'set.f.xboxOutAsk': 'Sign out of Xbox? Xbox friends will leave the list.',
-  'wz.f.key': 'Use my Steam key', 'wz.f.keyHint': 'For friends with hidden profiles, no Steam sign-in needed. The key stays on this PC', 'wz.f.keySet': 'Key set: friends are read with it, even with a hidden profile', 'wz.f.keyEnter': 'Enter', 'wz.f.keyChange': 'Change', 'wz.f.keyHow': 'How to get a key', 'set.f.steamNeed': 'Steam sign-in needed',
+  'wz.f.key': 'Use my Steam key', 'wz.f.keyHint': 'For friends with hidden profiles, no Steam sign-in needed. The key stays on this PC', 'wz.f.keySet': 'Key set: friends are read with it, even with a hidden profile', 'wz.f.keyEnter': 'Enter', 'wz.f.keyChange': 'Change', 'wz.f.keyHow': 'How to get a key', 'set.f.steamNeed': 'Sign-in needed for friends',
   'set.f.linked': 'Joined profiles: {n}', 'set.f.open': 'Open friends', 'set.f.xboxNote': 'The Xbox sign-in is used only for friends: Hex does not show Xbox games.',
   // game menu (short) and "Manage game"
   'menu.statusColl': 'Status and collections', 'menu.manage': 'Manage game…',
