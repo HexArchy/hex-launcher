@@ -22,9 +22,13 @@ export function platformAccounts(p) {
   if (p === 'steam') {
     const list = steamList();
     const web = state.accounts.find((a) => a.source === 'steam');
+    const storeIn = web && (web.state === 'signedIn' || web.state === 'syncing' || web.state === 'expired');
     if (list.length) {
-      return list.map((a) => ({ id: a.steamId, name: a.name, avatar: a, active: a.active, steam: a,
+      const rows = list.map((a) => ({ id: a.steamId, name: a.name, avatar: a, active: a.active, steam: a,
         sub: gamesPc(a.games || 0) + (a.remembered ? '' : '  ·  ' + t('sw.needsPw')) }));
+      // the store sign-in (owned games list) is its own row, with refresh and sign-out
+      if (storeIn) rows.push({ id: 'web', name: t('acc.store'), active: false, web, sub: (web.displayName ? web.displayName + '  ·  ' : '') + (web.ownedCount != null ? games(web.ownedCount) : t('acc.inShort')) });
+      return rows;
     }
     // Steam's client has no saved accounts on this PC, but the store sign-in knows one
     if (web && (web.state === 'signedIn' || web.state === 'syncing' || web.state === 'expired')) {
@@ -76,7 +80,6 @@ export function accountItems(p, acc, anchor) {
   const items = [];
   if (acc.steam) {
     if (!acc.active) items.push({ label: t('acc.makeActive'), run: () => switchSteam(acc.steam) });
-    else items.push({ label: t('acc.reLogin'), run: () => accountSignIn('steam') });
     items.push({ label: t('acc.remove'), run: () => confirm(anchor, t('acc.removeSteamAsk', { name: acc.name }), t('acc.remove'), () => forgetSteam(acc.steam)) });
     return items;
   }

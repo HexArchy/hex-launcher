@@ -62,6 +62,7 @@ export function makeSteamCommands({ games, find, emit }) {
     steam_forget: async ({ steamId }) => {
       const i = alive().find((k) => PEOPLE[k][0] === steamId);
       if (i == null) throw 'unknown-account';
+      if (flag('steamrun')) throw 'steam-running';
       if (i === active) throw 'active-account';
       await sleep(200);
       gone.add(i);

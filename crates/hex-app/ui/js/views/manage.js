@@ -107,7 +107,8 @@ export function mountManage(root) {
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer'))) render();
+    } else if (state.overlay === 'manage' && !game()) leave();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer'))) render();
   });
 
   return {

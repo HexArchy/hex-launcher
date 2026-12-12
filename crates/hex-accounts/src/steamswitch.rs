@@ -420,6 +420,9 @@ pub fn forget(env: &dyn SteamEnv, steam_id: &str) -> Result<(), ForgetError> {
     let path = loginusers_path(&root);
     let text = std::fs::read_to_string(&path).map_err(|_| ForgetError::WriteFailed)?;
     let edited = remove_user(&text, steam_id).ok_or(ForgetError::WriteFailed)?;
+    if env.running() {
+        return Err(ForgetError::SteamRunning);   // Steam may have started since the first check
+    }
     write_loginusers(&path, &text, &edited).map_err(|_| ForgetError::WriteFailed)
 }
 
