@@ -7,11 +7,11 @@
   // ---- fixed clock: relative dates ("yesterday", "5 min ago") must not change between runs. Ticks from 2026-12-12 12:00 UTC.
   {
     const R = Date, off = Date.UTC(2026, 11, 12, 12, 0, 0) - R.now();
-    class FixedDate extends R {
+    class Base extends R {
       constructor(...a) { if (a.length === 0) super(R.now() + off); else super(...a); }
       static now() { return R.now() + off; }
     }
-    window.Date = FixedDate;
+    window.Date = new Proxy(Base, { apply: () => new Base().toString() });   // plain Date() keeps working
   }
 
   // ---- fake gamepad: the real polling code in input.js reads navigator.getGamepads()
@@ -284,9 +284,9 @@
   }
 
   function key(spec) {
-    const parts = spec.split('+');
+    const parts = spec.endsWith('+') ? [...spec.slice(0, -1).split('+').filter(Boolean), '+'] : spec.split('+');
     const k = parts.pop();
-    const init = { key: k.length === 1 ? k : k, bubbles: true, cancelable: true, ctrlKey: parts.includes('ctrl'), shiftKey: parts.includes('shift'), altKey: parts.includes('alt') };
+    const init = { key: k, bubbles: true, cancelable: true, ctrlKey: parts.includes('ctrl'), shiftKey: parts.includes('shift'), altKey: parts.includes('alt') };
     const target = document.activeElement && document.activeElement !== document.documentElement ? document.activeElement : document.body;
     target.dispatchEvent(new KeyboardEvent('keydown', init));
     target.dispatchEvent(new KeyboardEvent('keyup', init));

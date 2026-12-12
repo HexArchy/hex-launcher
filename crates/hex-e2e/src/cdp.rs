@@ -140,10 +140,18 @@ impl Cdp {
     /// Lets events arrive for `ms` (console errors are collected meanwhile).
     pub fn pump(&mut self, ms: u64) -> Res<()> {
         let t0 = Instant::now();
-        while t0.elapsed() < Duration::from_millis(ms) {
+        let total = Duration::from_millis(ms);
+        while t0.elapsed() < total {
+            let left = total.saturating_sub(t0.elapsed()).clamp(Duration::from_millis(10), Duration::from_millis(500));
+            if let MaybeTlsStream::Plain(s) = self.ws.get_ref() {
+                s.set_read_timeout(Some(left))?;
+            }
             if let Some(v) = self.read_one()? {
                 self.note(&v);
             }
+        }
+        if let MaybeTlsStream::Plain(s) = self.ws.get_ref() {
+            s.set_read_timeout(Some(Duration::from_millis(500)))?;
         }
         Ok(())
     }

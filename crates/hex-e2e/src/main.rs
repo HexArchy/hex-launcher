@@ -245,7 +245,7 @@ impl Runner<'_> {
     }
 
     /// Screenshot + layout snapshot, compared with the baseline (or written as the baseline).
-    fn shot(&mut self, name: &str, check_visual: bool, defaults_threshold: (f64, f64, usize)) -> Res<(Shot, Vec<Finding>)> {
+    fn shot(&mut self, name: &str, check_visual: bool, has_errors: bool, defaults_threshold: (f64, f64, usize)) -> Res<(Shot, Vec<Finding>)> {
         let id = safe(name);
         let png = self.cdp.screenshot()?;
         let layout = self.cdp.eval("JSON.stringify(window.__e2e.snapshot())")?.as_str().unwrap_or("[]").to_string();
@@ -254,6 +254,10 @@ impl Runner<'_> {
         let mut sh = Shot { name: name.to_string(), actual: actual_rel, status: "skipped".into(), ..Default::default() };
         let mut out = vec![];
         let (bpng, blay) = (self.o.baseline.join(format!("{id}.png")), self.o.baseline.join(format!("{id}.layout.json")));
+        if self.o.update_baseline && check_visual && has_errors {
+            out.push(Finding::new("visual", "warn", format!("baseline for '{name}' not updated: the case has errors")));
+            return Ok((sh, out));
+        }
         if self.o.update_baseline && check_visual {
             std::fs::create_dir_all(&self.o.baseline)?;
             std::fs::write(&bpng, &png)?;
@@ -311,7 +315,7 @@ impl Runner<'_> {
         let (f, sup) = self.checks(&s.skip, &s.name, &j.lang, false, None)?;
         c.findings.extend(f);
         c.suppressed += sup;
-        let (sh, f) = self.shot(&j.name, s.visual, (d.visual_threshold, d.layout_tolerance_px, d.layout_max_changed))?;
+        let (sh, f) = self.shot(&j.name, s.visual, c.errors() > 0, (d.visual_threshold, d.layout_tolerance_px, d.layout_max_changed))?;
         c.shots.push(sh);
         c.findings.extend(f);
 
@@ -462,7 +466,7 @@ impl Runner<'_> {
             c.suppressed += sup;
         }
         if let Some(name) = &st.shot {
-            let (sh, f) = self.shot(&format!("{job}.{name}"), true, thr)?;
+            let (sh, f) = self.shot(&format!("{job}.{name}"), true, c.errors() > 0, thr)?;
             c.shots.push(sh);
             c.findings.extend(f);
         }
@@ -548,7 +552,7 @@ fn real_main() -> Res<i32> {
         return Err(format!("{} does not exist (use --build)", exe.display()).into());
     }
 
-    let _ = std::fs::remove_dir_all(&o.out);
+    prepare_out(&o.out, &root)?;
     let img_dir = o.out.join("img");
     std::fs::create_dir_all(&img_dir)?;
     let work = o.out.join("work");
@@ -635,4 +639,21 @@ mod tests {
         assert_eq!(jobs(&f, &["pad.en".into()]).len(), 1);
         assert_eq!(safe("a b&c.d"), "a_b-c.d");
     }
+}
+
+/// Empties only what a previous run wrote into `out`; refuses a folder that holds the repo or the current directory.
+fn prepare_out(out: &Path, root: &Path) -> Res<()> {
+    std::fs::create_dir_all(out)?;
+    let abs = out.canonicalize()?;
+    let cwd = std::env::current_dir().ok().and_then(|c| c.canonicalize().ok());
+    if root.starts_with(&abs) || cwd.is_some_and(|c| c.starts_with(&abs)) {
+        return Err(format!("--out {} contains the repository or the current directory; pick a separate report folder", abs.display()).into());
+    }
+    for d in ["img", "work"] {
+        let _ = std::fs::remove_dir_all(abs.join(d));
+    }
+    for f in ["index.html", "report.json"] {
+        let _ = std::fs::remove_file(abs.join(f));
+    }
+    Ok(())
 }
