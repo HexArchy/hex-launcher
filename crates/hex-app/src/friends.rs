@@ -24,8 +24,6 @@ const MIN_GAP: Duration = Duration::from_secs(45);
 const BACKGROUND_EVERY: Duration = Duration::from_secs(10 * 60);
 const SIGNIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const XBOX_LABEL: &str = "xbox-signin";
-/// EA: no friends endpoint is reachable with the token Hex has (docs/ACCOUNTS-RESEARCH.md, section 9). Hidden until one is verified.
-pub const EA_SOON_VISIBLE: bool = false;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -65,6 +63,11 @@ pub struct Friends {
     last: Mutex<BTreeMap<String, Instant>>,
     run: Mutex<()>,
     xsts: Mutex<Option<hex_accounts::xbox::Xsts>>,
+    /// Game title (normalised) -> Steam appid, found by a public store search so a game of another platform gets art (0 = none).
+    art: Mutex<BTreeMap<String, u32>>,
+    /// Does the user's optional Web API key see the Steam friend list? (when it was asked, hash of the key, answer)
+    key_probe: Mutex<Option<(Instant, u64, bool)>>,
+    key_probing: AtomicBool,
     xbox_busy: AtomicBool,
     xbox_cancel: AtomicBool,
     epoch: AtomicU64,
@@ -97,6 +100,10 @@ pub struct PlatConfig {
     pub on: bool,
     pub connected: bool,
     pub name: Option<String>,
+    /// Beta platform (EA): shown with a "beta" mark, fails quietly.
+    pub beta: bool,
+    /// Not signed in, but the optional Steam Web API key reads this friend list (so it counts as connected).
+    pub via_key: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -106,7 +113,6 @@ pub struct ConfigView {
     pub platforms: Vec<PlatConfig>,
     pub linked: u32,
     pub xbox_busy: bool,
-    pub ea_soon: bool,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -146,6 +152,9 @@ impl Friends {
             last: Mutex::new(BTreeMap::new()),
             run: Mutex::new(()),
             xsts: Mutex::new(None),
+            art: Mutex::new(persist::read_json_lenient::<BTreeMap<String, u32>>(&read("friends-art.json")).ok().and_then(|(v, _)| v).unwrap_or_default()),
+            key_probe: Mutex::new(None),
+            key_probing: AtomicBool::new(false),
             xbox_busy: AtomicBool::new(false),
             xbox_cancel: AtomicBool::new(false),
             epoch: AtomicU64::new(0),
@@ -235,6 +244,8 @@ impl Friends {
         *c = Cache::default();
         self.save_cache(&c);
         let _ = std::fs::remove_file(self.dir.join("friends-cache.json"));
+        self.art.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        let _ = std::fs::remove_file(self.dir.join("friends-art.json"));
     }
 
     pub fn has_friends_of(&self, p: &str) -> bool {
@@ -247,7 +258,11 @@ impl Friends {
         if !cfg.enabled {
             return View { enabled: false, people: vec![], platforms: vec![], in_game: 0, online: 0, updated_at: 0 };
         }
-        let visible: Vec<Friend> = c.friends.iter().filter(|f| !cfg.off.contains(&f.platform)).cloned().collect();
+        let art = self.art.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut visible: Vec<Friend> = c.friends.iter().filter(|f| !cfg.off.contains(&f.platform)).cloned().collect();
+        for g in visible.iter_mut().filter_map(|f| f.game.as_mut()).filter(|g| g.appid.is_none()) {
+            g.appid = art.get(&hex_sources::normalize_title(&g.title)).copied().filter(|a| *a != 0);
+        }
         let people = fr::merge(&visible, &cfg.links, &cfg.apart);
         let platforms = PLATFORMS
             .iter()
@@ -308,7 +323,7 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
     let acc = st.accounts.clone();
     match p {
         "steam" => {
-            let Some(cred) = crate::accounts::steam_key_for_friends(app, interactive) else { return Ok(None) };
+            let Some(cred) = crate::accounts::steam_key_for_friends(app, interactive) else { return fetch_steam_by_key(app) };
             let http = UreqHttp::new(Source::Steam).map_err(|e| status_code(&e))?;
             match fr::fetch_steam(&http, &cred) {
                 Ok(list) => Ok(Some((list, None))),
@@ -333,6 +348,14 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
             let cred = acc.fresh_epic(&http).map_err(|e| status_code(&e))?;
             fr::fetch_epic(&http, &cred).map(|l| Some((l, Some("noPresence")))).map_err(|e| status_code(&e))
         }
+        "ea" => {
+            // Beta: any failure is a quiet state; nothing is shown to the user about it.
+            let Some(cred) = acc.credential(Source::Ea) else { return Ok(None) };
+            let gate = acc.sync_lock(Source::Ea);
+            let Ok(_g) = gate.try_lock() else { return Ok(None) };
+            let http = UreqHttp::new(Source::Ea).map_err(|e| status_code(&e))?;
+            fr::fetch_ea(&http, &cred).map(|l| Some((l, None))).map_err(|e| status_code(&e))
+        }
         "xbox" => {
             let Some(cred) = acc.named_credential(hex_accounts::xbox::VAULT_KEY) else { return Ok(None) };
             let http = UreqHttp::for_hosts(hex_accounts::xbox::API_HOSTS).map_err(|e| status_code(&e))?;
@@ -353,6 +376,68 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
         }
         _ => Ok(None),
     }
+}
+
+/// The user's optional Web API key + the Steam id of this PC (profile from Settings, the signed-in account or Steam's own login file).
+fn steam_key_and_id(app: &AppHandle) -> Option<(String, String)> {
+    let key = app.state::<AppState>().extras.data().key;
+    if key.is_empty() {
+        return None;
+    }
+    let h = crate::extras::http()?;
+    let g = crate::extras::Gated { http: h, gate: crate::extras::gate("steam") };
+    Some((key, crate::extras::steam_account(app, &g)?))
+}
+
+fn hash_of(s: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
+}
+
+/// Steam without a sign-in: only with the key; a hidden friend list is a plain "key-private" state.
+fn fetch_steam_by_key(app: &AppHandle) -> Result<Option<(Vec<Friend>, Option<&'static str>)>, &'static str> {
+    let Some((key, id)) = steam_key_and_id(app) else { return Ok(None) };
+    let http = UreqHttp::new(Source::Steam).map_err(|e| status_code(&e))?;
+    match fr::fetch_steam_key(&http, &key, &id) {
+        Ok(list) => Ok(Some((list, Some("key")))),
+        Err(AccError::NeedsSession | AccError::Auth(_)) => Err("key-private"),
+        Err(e) => Err(status_code(&e)),
+    }
+}
+
+/// Does the key see the friend list? Asked at most every 10 minutes (and when the key changes), in the background; the UI is told when it knows.
+fn key_covers(app: &AppHandle, has_cred: bool) -> bool {
+    let st = app.state::<AppState>();
+    let f = &st.friends;
+    let key = st.extras.data().key;
+    if has_cred || key.is_empty() {
+        return false;
+    }
+    let kh = hash_of(&key);
+    let known = *lock(&f.key_probe);
+    if let Some((at, h, ok)) = known {
+        if h == kh && at.elapsed() < Duration::from_secs(600) {
+            return ok;
+        }
+    }
+    if !f.key_probing.swap(true, Ordering::SeqCst) {
+        let app2 = app.clone();
+        std::thread::spawn(move || {
+            let st = app2.state::<AppState>();
+            let ok = steam_key_and_id(&app2)
+                .and_then(|(key, id)| {
+                    let http = UreqHttp::new(Source::Steam).ok()?;
+                    fr::steam_key_covers(&http, &key, &id).ok()
+                })
+                .unwrap_or(false);
+            *lock(&st.friends.key_probe) = Some((Instant::now(), kh, ok));
+            st.friends.key_probing.store(false, Ordering::SeqCst);
+            let _ = app2.emit(EVENT, st.friends.count());
+        });
+    }
+    known.is_some_and(|(_, h, ok)| h == kh && ok)
 }
 
 fn local_steam(app: &AppHandle, cred: &Credential) -> Option<Vec<Friend>> {
@@ -389,7 +474,39 @@ pub fn refresh(app: &AppHandle, interactive: bool) {
             }
         }
     }
+    resolve_art(app);
     let _ = app.emit(EVENT, f.count());
+}
+
+/// Games of other platforms have no Steam appid: find it by title with the public store search (cached on disk, at most a few lookups per refresh),
+/// so the friends panel can show real art. Title and nothing else is sent; a miss is remembered as 0.
+fn resolve_art(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    let f = &st.friends;
+    let todo: Vec<String> = {
+        let c = f.cache.lock().unwrap_or_else(|e| e.into_inner());
+        let art = f.art.lock().unwrap_or_else(|e| e.into_inner());
+        let mut v: Vec<String> = c.friends.iter().filter_map(|x| x.game.as_ref()).filter(|g| g.appid.is_none() && !art.contains_key(&hex_sources::normalize_title(&g.title))).map(|g| g.title.clone()).collect();
+        v.sort();
+        v.dedup();
+        v.truncate(6);
+        v
+    };
+    if todo.is_empty() {
+        return;
+    }
+    let Some(h) = crate::extras::http() else { return };
+    let g = crate::extras::Gated { http: h, gate: crate::extras::gate("steam") };
+    for title in todo {
+        let key = hex_sources::normalize_title(&title);
+        let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc=us", hex_shop::net::enc(title.trim()));
+        use hex_shop::net::Http as _;
+        let Ok(body) = g.get(&url) else { return };   // offline or over the courtesy cap: try again next time
+        let hit = hex_shop::providers::steam::parse_storesearch(&body).into_iter().find(|x| hex_sources::normalize_title(&x.name) == key);
+        f.art.lock().unwrap_or_else(|e| e.into_inner()).insert(key, hit.map(|x| x.id).unwrap_or(0));
+    }
+    let art = f.art.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let _ = persist::write_json_atomic(&f.dir.join("friends-art.json"), &art);
 }
 
 pub fn start_background(app: &AppHandle) {
@@ -518,15 +635,20 @@ fn config_view(app: &AppHandle) -> ConfigView {
     let platforms = PLATFORMS
         .iter()
         .map(|p| {
-            let (connected, name) = match *p {
-                "steam" => (st.accounts.credential(Source::Steam).is_some(), None),
-                "epic" => (st.accounts.credential(Source::Epic).is_some(), None),
-                _ => (xbox.is_some(), xbox.as_ref().and_then(|c| c.display_name.clone())),
+            let (mut connected, name, mut via_key) = match *p {
+                "steam" => (st.accounts.credential(Source::Steam).is_some(), None, false),
+                "epic" => (st.accounts.credential(Source::Epic).is_some(), None, false),
+                "ea" => (st.accounts.credential(Source::Ea).is_some(), None, false),
+                _ => (xbox.is_some(), xbox.as_ref().and_then(|c| c.display_name.clone()), false),
             };
-            PlatConfig { platform: p.to_string(), on: !cfg.off.iter().any(|o| o == p), connected, name }
+            if *p == "steam" && key_covers(app, connected) {
+                connected = true;
+                via_key = true;
+            }
+            PlatConfig { platform: p.to_string(), on: !cfg.off.iter().any(|o| o == p), connected, name, beta: *p == "ea", via_key }
         })
         .collect();
-    ConfigView { enabled: cfg.enabled, platforms, linked: cfg.links.len() as u32, xbox_busy: st.friends.xbox_busy.load(Ordering::SeqCst), ea_soon: EA_SOON_VISIBLE }
+    ConfigView { enabled: cfg.enabled, platforms, linked: cfg.links.len() as u32, xbox_busy: st.friends.xbox_busy.load(Ordering::SeqCst) }
 }
 
 #[tauri::command]
@@ -739,6 +861,25 @@ mod tests {
         assert_eq!(g.view().people.len(), 1, "the link was read back from friends.json");
         assert!(g.unlink("steam:1"));
         assert_eq!(g.view().people.len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_found_by_title_gets_its_steam_appid_and_ea_is_a_platform() {
+        let d = tmp("art");
+        let f = on(&d);
+        f.apply("xbox", Ok(vec![fx("xbox", "9", "HaloFan", Presence::Online, Some("Halo Infinite"))]), None);
+        f.apply("ea", Ok(vec![fx("ea", "7", "Vik", Presence::Online, Some("Apex Legends"))]), None);
+        assert!(f.view().people.iter().all(|p| p.game.as_ref().is_some_and(|g| g.appid.is_none())));
+        f.art.lock().unwrap().insert(hex_sources::normalize_title("Halo Infinite"), 1240440);
+        f.art.lock().unwrap().insert(hex_sources::normalize_title("Apex Legends"), 0);
+        let v = f.view();
+        let halo = v.people.iter().find(|p| p.name == "HaloFan").unwrap();
+        assert_eq!(halo.game.as_ref().unwrap().appid, Some(1240440));
+        assert_eq!(v.people.iter().find(|p| p.name == "Vik").unwrap().game.as_ref().unwrap().appid, None, "0 = looked up, nothing found");
+        assert!(PLATFORMS.contains(&"ea") && v.platforms.iter().any(|p| p.platform == "ea"));
+        f.forget_all();
+        assert!(f.art.lock().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 

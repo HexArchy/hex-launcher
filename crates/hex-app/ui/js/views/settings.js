@@ -16,7 +16,8 @@ import { THEMES, ACCENTS } from '../theme.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES } from '../scale.js';
 import { openStats } from './stats.js';
-import { loadFriendsCfg, setFriendsCfg, xboxSignIn, xboxCancel, xboxSignOut, platformName } from '../friends.js';
+import { loadFriendsCfg, setFriendsCfg, xboxSignOut } from '../friends.js';
+import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
 import { loadSteamAccounts, steamList, steamActive, avatarEl, openSteamAccountMenu } from '../steam.js';
@@ -117,14 +118,10 @@ export function mountSettings(root) {
       const rows = [{ key: 'intro', kind: 'info', label: t('wz.f.local') }];
       if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('wz.f.master'), desc: t('wz.f.masterHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) });
-      for (const p of c.platforms) {
-        const name = platformName(p.platform);
-        if (p.platform === 'xbox' && !p.connected) {
-          rows.push({ key: 'xbox-in', kind: 'action', lead: 'xbox', label: name, desc: c.xboxBusy ? t('wz.f.xboxBusy') : t('wz.f.xboxHint'), value: c.xboxBusy ? t('wz.f.xboxCancel') : t('set.f.xboxIn'), run: c.xboxBusy ? xboxCancel : xboxSignIn });
-          continue;
-        }
-        rows.push({ key: 'p-' + p.platform, kind: 'toggle', lead: p.platform, label: name + (p.name ? ` (${p.name})` : ''), desc: p.connected ? t('set.f.conn') : t('set.f.notConn'),
-          on: p.on && p.connected, run: () => (p.connected ? setFriendsCfg({ platform: p.platform, on: !p.on }) : open('accounts')) });
+      for (const m of friendPlatforms(c)) {
+        // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
+        if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', lead: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.act });
+        else rows.push({ key: 'p-' + m.platform, kind: 'toggle', lead: m.platform, label: m.name, desc: m.status, on: m.on, run: () => setFriendsCfg({ platform: m.platform, on: !m.on }) });
       }
       if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', label: t('set.f.xboxOut'), run: () => confirm(els.get('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
       rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });

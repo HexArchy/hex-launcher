@@ -49,6 +49,8 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-dot { position: absolute; right: calc(-4 * var(--u)); bottom: calc(-2 * var(--u)); z-index: 2; width: calc(30 * var(--u)); height: calc(30 * var(--u)); border-radius: 50%; border: calc(5 * var(--u)) solid rgb(13, 16, 22); background: rgba(255, 255, 255, .3); }
 .fr-dot.online { background: #fff; }
 .fr-dot.away { background: rgba(255, 255, 255, .62); }
+.fr-dot.ing { background: #fff; box-shadow: 0 0 0 calc(3 * var(--u)) rgb(13, 16, 22), 0 0 0 calc(6 * var(--u)) #fff; }   /* in game: a solid dot with a ring, whatever the platform status says */
+.fr-row.on .fr-dot.ing { box-shadow: 0 0 0 calc(3 * var(--u)) rgb(40, 43, 49), 0 0 0 calc(6 * var(--u)) #fff; }
 .fr-row.on .fr-dot { border-color: rgb(40, 43, 49); }
 .fr-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
 .fr-n { display: flex; align-items: center; gap: calc(14 * var(--u)); min-width: 0; }
@@ -59,7 +61,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-s { font-size: calc(30 * var(--u)); font-weight: 400; line-height: 1.25; color: rgba(255, 255, 255, .7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-s.game { color: #fff; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .fr-art { flex: none; position: relative; width: calc(264 * var(--u)); height: calc(124 * var(--u)); border-radius: calc(20 * var(--u)); overflow: hidden; background: rgba(255, 255, 255, .1); }
-.fr-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.fr-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; display: block; }
 .fr-art img.fade-in { animation: fadein 300ms ease both; }
 .fr-art-ph { position: absolute; inset: 0; display: grid; place-items: center; }
 .fr-art-ph .lmark { width: calc(64 * var(--u)); height: calc(64 * var(--u)); background: rgba(255, 255, 255, .14); }

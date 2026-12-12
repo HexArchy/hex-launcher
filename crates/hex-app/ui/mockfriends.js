@@ -1,11 +1,38 @@
 // Mock of the friends commands (same names / shapes as crates/hex-app/src/friends.rs, merge as in hex-accounts/src/friends.rs).
 // Design-time flags in the hash: #...&nofriends (switched off), #...&nofacc (nothing connected), #...&fempty (no friends),
-// #...&ferr (Epic key expired, Xbox offline), #...&floading (slow first answer), #...&fmock (use this mock inside the real app).
+// #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmock (use this mock inside the real app).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PLATFORMS = ['steam', 'xbox', 'epic'];
+const PLATFORMS = ['steam', 'xbox', 'epic', 'ea'];
+
+// Avatars: small generated pictures (like the ones people upload), so the mock looks like the real data. Same name = same picture.
+const hashOf = (str) => { let x = 2166136261; for (const ch of String(str)) { x ^= ch.codePointAt(0); x = Math.imul(x, 16777619); } return x >>> 0; };
+const rng = (seed) => () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return (seed >>> 8) / 16777216; };
+const PAL = [[212, 78], [28, 72], [150, 58], [262, 62], [340, 66], [48, 80], [188, 70], [10, 70]];
+function avatarFor(name) {
+  const r = rng(hashOf(String(name).toLowerCase()));
+  const [h0, s0] = PAL[Math.floor(r() * PAL.length)];
+  const c = (dh, l) => `hsl(${(h0 + dh) % 360} ${s0}% ${l}%)`;
+  const kind = Math.floor(r() * 4);
+  let body = '';
+  if (kind === 0) {   // portrait silhouette
+    body = `<circle cx='92' cy='74' r='30' fill='${c(20, 86)}'/><path d='M32 184c4-44 28-66 60-66s56 22 60 66z' fill='${c(20, 86)}'/>`;
+  } else if (kind === 1) {   // landscape: sun and hills
+    body = `<circle cx='${60 + Math.floor(r() * 64)}' cy='60' r='22' fill='${c(40, 90)}'/><path d='M0 150c30-44 62-50 92-24 24-26 60-30 92 8v50H0z' fill='${c(-20, 26)}'/><path d='M0 172c34-26 70-26 104-4 28-14 54-12 80 2v14H0z' fill='${c(-35, 16)}'/>`;
+  } else if (kind === 2) {   // symmetric pixel emblem
+    const cell = 28, ox = 22;
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) if (r() > 0.45) for (const xx of x === 2 ? [2] : [x, 4 - x]) body += `<rect x='${ox + xx * cell + 6}' y='${ox + y * cell + 6}' width='${cell}' height='${cell}' fill='${c(30, 88)}'/>`;
+  } else {   // rings
+    body = `<circle cx='92' cy='92' r='66' fill='none' stroke='${c(25, 80)}' stroke-width='12'/><circle cx='92' cy='92' r='40' fill='${c(-25, 30)}'/><circle cx='${70 + Math.floor(r() * 44)}' cy='${70 + Math.floor(r() * 44)}' r='16' fill='${c(40, 92)}'/>`;
+  }
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 184 184'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${c(0, 46)}'/><stop offset='1' stop-color='${c(-30, 18)}'/></linearGradient></defs><rect width='184' height='184' fill='url(#g)'/>${body}</svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+// What the backend finds for games of other platforms (a public store search by title): the Steam appid, so the tile gets real art.
+const ART = { 'Halo Infinite': 1240440, 'Forza Horizon 5': 1551360, 'Apex Legends': 1172470 };
 
 const G = (title, appid) => ({ title, appid: appid || null });
 // [platform, id, name, state, game]
@@ -26,6 +53,9 @@ const RAW = [
   ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e01', 'Maria', 'unknown', null],
   ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e02', 'Ded Moroz', 'unknown', null],
   ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e03', 'Kate', 'unknown', null],
+  ['ea', '1000412907', 'Maria', 'online', null],
+  ['ea', '1000412911', 'Vik_Storm', 'online', G('Apex Legends', null)],
+  ['ea', '1000412915', 'Dmitry R', 'offline', null],
 ];
 
 const rank = { online: 3, away: 2, offline: 1, unknown: 0 };
@@ -36,12 +66,14 @@ const PROFILE = { steam: true, xbox: true, epic: true };
 
 export function makeFriendsCommands({ emit }) {
   const cfg = { enabled: !flag('nofriends') && (flag('fmock') || flag('friends') || flag('fempty') || flag('ferr') || flag('floading') || flag('nofacc') || flag('fon')), off: [], links: [], apart: [] };
-  const connected = { steam: !flag('nofacc'), epic: !flag('nofacc'), xbox: !flag('nofacc') && !flag('noxbox') };
+  const connected = { steam: !flag('nofacc') && !flag('nosteam') && !flag('viakey'), epic: !flag('nofacc') && !flag('noepic'), ea: !flag('nofacc') && !flag('noea'), xbox: !flag('nofacc') && !flag('noxbox') };
+  const viaKey = () => flag('viakey') && !flag('nofacc') && !connected.steam;   // Steam is not signed in, but the optional Web API key sees the friend list
+  const live = (p) => connected[p] || (p === 'steam' && viaKey());
   let xboxName = connected.xbox ? 'KnightX' : null;
   let busyXbox = false;
   const status = () => {
     const s = {};
-    for (const p of PLATFORMS) if (connected[p] && !cfg.off.includes(p)) s[p] = { state: 'ok', note: p === 'epic' ? 'noPresence' : null };
+    for (const p of PLATFORMS) if (live(p) && !cfg.off.includes(p)) s[p] = { state: 'ok', note: p === 'epic' ? 'noPresence' : p === 'steam' && viaKey() ? 'key' : null };
     if (flag('ferr')) { if (s.epic) s.epic = { state: 'expired', note: 'noPresence' }; if (s.xbox) s.xbox = { state: 'network', note: null }; }
     return s;
   };
@@ -76,11 +108,11 @@ export function makeFriendsCommands({ emit }) {
     return people.sort((a, b) => tier(a) - tier(b) || (a.game && b.game ? norm(a.game.title).localeCompare(norm(b.game.title)) : 0) || norm(a.name).localeCompare(norm(b.name)));
   }
 
-  const friends = () => (flag('fempty') ? [] : RAW.filter(([p]) => connected[p] && !cfg.off.includes(p)).map(([platform, id, name, state, game]) => {
+  const friends = () => (flag('fempty') ? [] : RAW.filter(([p]) => live(p) && !cfg.off.includes(p)).map(([platform, id, name, state, game]) => {
     // with a failing platform the list stays (stale); its state shows in the lines
     let st = state, g = game;
     if (platform === 'steam' && flag('fempty')) { st = 'offline'; g = null; }
-    return { platform, id, name, state: st, game: g, avatar: platform === 'xbox' ? null : null };
+    return { platform, id, name, state: st, game: g && { ...g, appid: g.appid || ART[g.title] || null }, avatar: avatarFor(name) };
   }));
 
   const view = () => {
@@ -98,12 +130,14 @@ export function makeFriendsCommands({ emit }) {
   const count = () => { const v = view(); return { enabled: v.enabled, inGame: v.inGame, online: v.online }; };
   const cfgView = () => ({
     enabled: cfg.enabled,
-    platforms: PLATFORMS.map((p) => ({ platform: p, on: !cfg.off.includes(p), connected: connected[p], name: p === 'xbox' ? xboxName : null })),
-    linked: cfg.links.length, xboxBusy: busyXbox, eaSoon: false,
+    platforms: PLATFORMS.map((p) => ({ platform: p, on: !cfg.off.includes(p), connected: live(p), name: p === 'xbox' ? xboxName : null, beta: p === 'ea', viaKey: p === 'steam' && viaKey() })),
+    linked: cfg.links.length, xboxBusy: busyXbox,
   });
   const changed = () => emit('friends-changed', count());
 
   return {
+    // the design-time sign-in of mock.js (Steam, Epic, EA) connects the platform for friends too
+    friends_mock_connect: ({ source, on }) => { if (source in connected) { connected[source] = !!on; changed(); } },
     friends_get: async () => { if (flag('floading')) await sleep(4000); else await sleep(250); return view(); },
     friends_count: () => count(),
     friends_get_config: () => cfgView(),

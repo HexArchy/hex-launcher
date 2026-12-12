@@ -5,9 +5,10 @@ import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
 import { t } from './i18n.js';
 import { normalize } from './util.js';
+import { accountSignIn } from './actions.js';
 
-export const FRIEND_PLATFORMS = ['steam', 'xbox', 'epic'];
-const NAMES = { steam: 'Steam', xbox: 'Xbox', epic: 'Epic Games' };
+export const FRIEND_PLATFORMS = ['steam', 'xbox', 'epic', 'ea'];
+const NAMES = { steam: 'Steam', xbox: 'Xbox', epic: 'Epic Games', ea: 'EA' };
 export const platformName = (p) => NAMES[p] || p;
 
 /** The two numbers of the top-bar icon (no list, no network: the backend answers from its cache). */
@@ -42,6 +43,15 @@ export async function xboxSignIn() {
   xboxBusy = false;
   await loadFriendsCount();
 }
+/** The platform's normal sign-in: Xbox has its own window; Steam, Epic and EA use the same store sign-in as the Accounts page. */
+export async function friendSignIn(platform) {
+  if (platform === 'xbox') return xboxSignIn();
+  await accountSignIn(platform);
+  await loadFriendsCfg();
+  const now = state.friendsCfg && state.friendsCfg.platforms.find((p) => p.platform === platform);
+  if (now && now.connected) await setFriendsCfg({ platform, on: true });   // just signed in: its friends are read at once
+  await loadFriendsCount();
+}
 export async function xboxCancel() { try { await api.friendsXboxCancel(); } catch (e) { console.error(e); } }
 export async function xboxSignOut() {
   try { set({ friendsCfg: await api.friendsXboxSignOut() }); toast(t('toast.signedOut', { name: 'Xbox' })); await loadFriendsCount(); }
@@ -49,7 +59,7 @@ export async function xboxSignOut() {
 }
 
 export function bindFriendsEvents() {
-  onFriendsChanged((c) => { if (c) set({ friends: c }); });
+  onFriendsChanged((c) => { if (c) set({ friends: c }); if (state.friendsCfg) loadFriendsCfg(); });   // also tells when the Web API key was found to see the list
   loadFriendsCount();
 }
 
@@ -66,15 +76,17 @@ export function ownedGameFor(fg) {
   return k ? live.find((g) => key(g.title) === k) || null : null;
 }
 
-/** Picture candidates for a friend's game, best first: the library's own art, then the Steam header when the appid is known. */
+/** Picture candidates for a friend's game, best first. The tile is wide (about 2.1 : 1) and always filled:
+ *  the Steam header (logo and subject already framed for that shape; the appid is known or was found by title), then the library's
+ *  own hero or cover for a game the user owns. Nothing loads: the caller shows the platform mark. */
 export function gameArtSources(fg, imgUrl) {
   const out = [];
+  if (fg && fg.appid) out.push(`https://cdn.akamai.steamstatic.com/steam/apps/${fg.appid}/header.jpg`);
   const g = ownedGameFor(fg);
   if (g) {
     const hp = g.hero || (g.heroes && g.heroes[0] && g.heroes[0].path);
     if (hp) out.push(imgUrl(hp));
     if (g.cover) out.push(imgUrl(g.cover));
   }
-  if (fg && fg.appid) out.push(`https://cdn.akamai.steamstatic.com/steam/apps/${fg.appid}/header.jpg`);
   return out.filter(Boolean);
 }

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Platforms that deliver friends, in name priority order (the merged person is named after the first one that knows them).
-pub const PLATFORMS: [&str; 3] = ["steam", "xbox", "epic"];
+pub const PLATFORMS: [&str; 4] = ["steam", "xbox", "epic", "ea"];
 const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -158,8 +158,27 @@ pub fn fetch_steam(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
     if cred.expires_at.is_some_and(|e| e <= now_unix() + 30) {
         return Err(AccError::NeedsSession);
     }
+    fetch_steam_with(http, "access_token", token, me)
+}
+
+/// The same two calls with the user's optional Web API key instead of a sign-in: works while the friend list of that profile is public.
+pub fn fetch_steam_key(http: &dyn Http, key: &str, steamid: &str) -> Result<Vec<Friend>> {
+    fetch_steam_with(http, "key", key, steamid)
+}
+
+/// Does the key see this profile's friend list (it is public, and not empty)? One request, nothing is kept.
+pub fn steam_key_covers(http: &dyn Http, key: &str, steamid: &str) -> Result<bool> {
+    let r = http.get(&format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key={}&steamid={}&relationship=friend", urlencode(key), urlencode(steamid)), &[])?;
+    match r.status {
+        200 => Ok(!parse_steam_friend_ids(&r.body)?.is_empty()),
+        401 | 403 => Ok(false),
+        s => Err(status_error("steam", s)),
+    }
+}
+
+fn fetch_steam_with(http: &dyn Http, param: &str, token: &str, me: &str) -> Result<Vec<Friend>> {
     let r = http.get(
-        &format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?access_token={}&steamid={}&relationship=friend", urlencode(token), urlencode(me)),
+        &format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?{param}={}&steamid={}&relationship=friend", urlencode(token), urlencode(me)),
         &[],
     )?;
     if r.status != 200 {
@@ -172,7 +191,7 @@ pub fn fetch_steam(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
     let mut out = Vec::new();
     for chunk in ids.chunks(100) {
         let r = http.get(
-            &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?access_token={}&steamids={}", urlencode(token), chunk.join(",")),
+            &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")),
             &[],
         )?;
         if r.status != 200 {
@@ -266,6 +285,72 @@ pub fn fetch_epic(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
             Friend { platform: "epic".into(), id, name, avatar: None, state: Presence::Unknown, game: None }
         })
         .collect())
+}
+
+// ------------------------------------------------------------------------------------------------ EA (beta)
+
+/// GraphQL document for the signed-in player's friends on the juno gateway (the one the owned-games call already uses).
+/// UNVERIFIED against a real account (nobody signs in during development): the parser below is deliberately tolerant and any
+/// surprise is a quiet "error" state, never a message on screen. Everything that can break is in these constants.
+const EA_FRIENDS_QUERY: &str = "{me{friends{items{player{pd psd displayName avatar{medium{path}}}presence{status game{name}}}}}}";
+
+fn ea_text<'a>(v: &'a serde_json::Value, paths: &[&str]) -> Option<&'a str> {
+    paths.iter().find_map(|p| v.pointer(p).and_then(|x| x.as_str())).map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// Juno answer -> friends. Tolerant of the exact nesting (`friends.items[]` or a plain list, each item with or without a `player`).
+pub fn parse_ea_friends(json: &str) -> Result<Vec<Friend>> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("ea friends: not json".into()))?;
+    let list = ["/data/me/friends/items", "/data/me/friends", "/data/me/player/friends/items", "/data/me/player/friends"]
+        .iter()
+        .find_map(|p| v.pointer(p).and_then(|l| l.as_array()))
+        .ok_or_else(|| AccError::Parse("ea friends: no list".into()))?;
+    Ok(list
+        .iter()
+        .filter_map(|it| {
+            let id = ea_text(it, &["/player/pd", "/player/psd", "/player/id", "/pd", "/psd", "/id"])?;
+            if id.len() > 40 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+                return None;
+            }
+            let name = clean_name(ea_text(it, &["/player/displayName", "/player/nickname", "/displayName", "/nickname", "/name"]).unwrap_or(""));
+            let status = ea_text(it, &["/presence/status", "/presence/onlineStatus", "/status"]).map(|s| s.to_ascii_uppercase());
+            let state = match status.as_deref() {
+                Some("ONLINE" | "IN_GAME" | "INGAME" | "PLAYING") => Presence::Online,
+                Some("AWAY" | "IDLE" | "BUSY") => Presence::Away,
+                Some("OFFLINE" | "INVISIBLE") => Presence::Offline,
+                _ => Presence::Unknown,
+            };
+            let title = ea_text(it, &["/presence/game/name", "/presence/gameTitle", "/game/name"]).map(clean_name).filter(|t| !t.is_empty());
+            let game = title.filter(|_| state != Presence::Offline).map(|title| FriendGame { title, appid: None });
+            let state = if game.is_some() && state == Presence::Unknown { Presence::Online } else { state };
+            Some(Friend {
+                platform: "ea".into(),
+                id: id.to_string(),
+                name: if name.is_empty() { "EA".into() } else { name },
+                avatar: clean_avatar(ea_text(it, &["/player/avatar/medium/path", "/player/avatar/large/path", "/avatar/medium/path", "/avatar"])),
+                state,
+                game,
+            })
+        })
+        .collect())
+}
+
+/// Friends over the EA sign-in Hex already holds (the Bearer token of the owned-games call). Beta: the caller keeps it quiet on failure.
+pub fn fetch_ea(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
+    let token = cred.access_token.as_deref().ok_or(AccError::NeedsSession)?;
+    if cred.expires_at.is_some_and(|e| e <= now_unix() + 30) {
+        return Err(AccError::NeedsSession);
+    }
+    let bearer = format!("Bearer {token}");
+    let url = format!("{}?query={}", crate::ea::GATEWAY, urlencode(EA_FRIENDS_QUERY));
+    let r = http.get(&url, &[("Authorization", &bearer), ("Accept", "application/json")])?;
+    match r.status {
+        200 => {}
+        401 | 403 => return Err(AccError::NeedsSession),
+        400 | 404 => return Err(AccError::Parse(format!("ea-site-changed: http {}", r.status))),
+        s => return Err(status_error("ea", s)),
+    }
+    parse_ea_friends(&r.body)
 }
 
 // ------------------------------------------------------------------------------------------------ merging
@@ -455,6 +540,41 @@ mod tests {
         assert_eq!(urls.len(), 3);
         assert_eq!(urls[1].split("steamids=").nth(1).unwrap().split(',').count(), 100);
         assert_eq!(urls[2].split("steamids=").nth(1).unwrap().split(',').count(), 50);
+    }
+
+    #[test]
+    fn steam_key_route_sends_key_not_token() {
+        let http = MockHttp::default();
+        http.on("https://api.steampowered.com/ISteamUser/GetFriendList/", 200, FRIEND_LIST).on("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/", 200, SUMMARIES);
+        assert_eq!(fetch_steam_key(&http, "0123456789abcdef0123456789abcdef", "76561198000000001").unwrap().len(), 4);
+        assert!(http.full_urls.lock().unwrap().iter().all(|u| u.contains("key=0123456789abcdef0123456789abcdef") && !u.contains("access_token")));
+        let private = MockHttp::default();
+        private.on("https://api.steampowered.com/", 401, "");
+        assert!(fetch_steam_key(&private, "0123456789abcdef0123456789abcdef", "76561198000000001").is_err(), "a hidden list is a plain failure");
+    }
+
+    #[test]
+    fn ea_friends_parse_tolerantly_and_fail_quietly() {
+        let json = r#"{"data":{"me":{"friends":{"items":[
+            {"player":{"pd":"1000123","displayName":"Vik_Storm","avatar":{"medium":{"path":"https://images.ea.example/a.png"}}},"presence":{"status":"ONLINE","game":{"name":"Apex Legends"}}},
+            {"player":{"pd":"1000124","displayName":"mara"},"presence":{"status":"OFFLINE"}},
+            {"player":{"displayName":"no id"}}]}}}}"#;
+        let l = parse_ea_friends(json).unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!((l[0].platform.as_str(), l[0].name.as_str(), l[0].state), ("ea", "Vik_Storm", Presence::Online));
+        assert_eq!(l[0].game.as_ref().unwrap().title, "Apex Legends");
+        assert!(l[0].avatar.is_some() && l[1].avatar.is_none() && l[1].state == Presence::Offline && l[1].game.is_none());
+        assert!(parse_ea_friends("{}").is_err() && parse_ea_friends("<html>").is_err());
+        let http = MockHttp::default();
+        http.on(crate::ea::GATEWAY, 200, json);
+        let ok = Credential { access_token: Some("T".into()), expires_at: Some(4_000_000_000), ..Default::default() };
+        assert_eq!(fetch_ea(&http, &ok).unwrap().len(), 2);
+        let bad = MockHttp::default();
+        bad.on(crate::ea::GATEWAY, 400, "");
+        assert!(matches!(fetch_ea(&bad, &ok), Err(AccError::Parse(_))));
+        let gone = MockHttp::default();
+        gone.on(crate::ea::GATEWAY, 401, "");
+        assert!(matches!(fetch_ea(&gone, &ok), Err(AccError::NeedsSession)));
     }
 
     #[test]

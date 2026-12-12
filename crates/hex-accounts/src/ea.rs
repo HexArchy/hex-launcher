@@ -10,7 +10,7 @@ use hex_core::{ScannedGame, Source};
 
 /// Page where the token is observed after sign-in.
 pub const TOKEN_PAGE: &str = "https://www.ea.com/sales/deals";
-const GATEWAY: &str = "https://service-aggregation-layer.juno.ea.com/graphql";
+pub(crate) const GATEWAY: &str = "https://service-aggregation-layer.juno.ea.com/graphql";
 const OWNED_QUERY: &str = "getPreloadedOwnedGames";
 const OWNED_HASH: &str = "779f1cd1355699752e20c0b3877847f4e3010ef5de131c248e98f8eff84f0718";
 /// What the UI shows when the shape or hash is wrong.

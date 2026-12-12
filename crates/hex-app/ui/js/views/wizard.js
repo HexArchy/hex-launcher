@@ -4,7 +4,8 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts } from '../actions.js';
-import { loadFriendsCfg, setFriendsCfg, xboxSignIn, xboxCancel, platformName } from '../friends.js';
+import { loadFriendsCfg, setFriendsCfg } from '../friends.js';
+import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
 import { toast } from '../parts/toast.js';
 import { toggleFullscreen } from '../parts/topbar.js';
@@ -59,6 +60,12 @@ export function mountWizard(root) {
     sw(on));
     return row;
   };
+  // a row whose right side is an action ("Войти") instead of a switch; same shape and width as switchRow
+  const goRow = ({ k, label, hintText, on, lead, r, action, busy = false }) =>
+    h('button', { class: 'wz-sw wz-f ringable', type: 'button', 'data-r': r || k, 'data-k': k, onclick: on },
+      lead || null,
+      h('span', { class: 'tx' }, h('span', { class: 'l' }, label), hintText ? h('span', { class: 'd' }, hintText) : null),
+      h('span', { class: 'wz-go' + (busy ? ' busy' : '') }, action));
   const note = (text, cls = '') => h('p', { class: 'wz-note ' + cls }, text);
   const bar = (key, p, ind = false) => h('div', { class: 'wz-bar' + (ind ? ' ind' : ''), 'data-bar': key }, h('i', { style: `transform: scaleX(${Math.max(0, Math.min(1, p))})` }));
   const backBtn = () => btn(t('wz.back'), { on: prev, k: 'back' });
@@ -140,27 +147,24 @@ export function mountWizard(root) {
         fd.off = new Set(plats.filter((p) => !p.on).map((p) => p.platform));
       }
       fd.seen = true;
-      const xbox = plats.find((p) => p.platform === 'xbox');
-      const connected = plats.filter((p) => p.connected);
+      const list = c ? friendPlatforms(c) : [];
+      // the same list as Settings > Друзья: the master switch, then one row per platform (icon, name, status, "Войти" or a switch)
       const rows = [
-        switchRow({ k: 'f-master', r: 'fm', label: t('wz.f.master'), hintText: t('wz.f.masterHint'), on: fd.enabled && connected.length > 0, disabled: !connected.length,
-          onToggle: (v) => { fd.enabled = v; render(false); } }),
-        ...(fd.enabled ? connected.map((p) => switchRow({ k: 'f-' + p.platform, r: 'fp' + p.platform, label: platformName(p.platform) + (p.name ? ` (${p.name})` : ''), hintText: t('set.f.conn'), lead: launcherMark(p.platform),
-          on: !fd.off.has(p.platform), onToggle: (v) => { if (v) fd.off.delete(p.platform); else fd.off.add(p.platform); } })) : []),
+        switchRow({ k: 'f-master', r: 'fm', label: t('wz.f.master'), hintText: t('wz.f.masterHint'), on: fd.enabled, onToggle: (v) => { fd.enabled = v; } }),
+        ...list.map((m) => (m.connected
+          ? switchRow({ k: 'f-' + m.platform, r: 'fp' + m.platform, label: m.name, hintText: m.status, lead: launcherMark(m.platform),
+            on: !fd.off.has(m.platform), onToggle: (v) => { if (v) fd.off.delete(m.platform); else fd.off.add(m.platform); } })
+          : goRow({ k: 'f-' + m.platform, r: 'fp' + m.platform, label: m.name, hintText: m.status, lead: launcherMark(m.platform), action: m.actionLabel, busy: m.busy, on: async () => {
+            const was = fd.enabled;
+            await m.act();
+            const now = state.friendsCfg && state.friendsCfg.platforms.find((p) => p.platform === m.platform);
+            if (now && now.connected && !was) { fd.enabled = true; render(false); }   // signed in here: the friends are wanted
+          } }))),
       ];
-      const xbtn = xbox && !xbox.connected
-        ? (c.xboxBusy
-          ? [note(t('wz.f.xboxBusy')), btn(t('wz.f.xboxCancel'), { on: xboxCancel, r: 'fx', k: 'xcancel', cls: 'small' })]
-          : [note(t('wz.f.xboxHint'), 'quiet'), btn(t('wz.f.xbox'), { on: () => { xboxSignIn(); }, r: 'fx', k: 'xbox', cls: 'small' })])
-        : [];
       return {
         title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
         body: [
-          h('ul', { class: 'wz-ul' }, ['wz.f.r1', 'wz.f.r2', 'wz.f.r3'].map((k) => h('li', null, ico('check'), t(k)))),
-          h('p', { class: 'wz-priv' }, ico('lock'), t('wz.f.local')),
-          h('div', { class: 'wz-rows' }, rows),
-          !connected.length ? note(t('wz.f.noAcc'), 'quiet') : null,
-          ...xbtn],
+          h('div', { class: 'wz-rows fr' }, rows)],
         foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
     },
@@ -341,7 +345,7 @@ export function mountWizard(root) {
   /** What changes the structure of the current step; progress ticks only patch bars in place. */
   function sig() {
     const c = comp(), p = state.prepare;
-    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) : '', step === 'friends' ? JSON.stringify(state.friendsCfg) : ''].join('|');
+    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) : ''].join('|');
   }
   function patch() {
     if (sig() !== lastSig) { render(false); return; }

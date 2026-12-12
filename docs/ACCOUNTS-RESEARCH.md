@@ -113,10 +113,10 @@ Nothing here was run against a real account (rule: nobody signs in during develo
 
 | Platform | Source | Status shipped |
 |---|---|---|
-| Steam | `api.steampowered.com/ISteamUser/GetFriendList/v1/?access_token=<JWT from steamLoginSecure>&steamid=<me>&relationship=friend`, then `ISteamUser/GetPlayerSummaries/v2/?access_token=..&steamids=<up to 100>` (personastate, gameid, gameextrainfo, avatarfull) | shipped; local fallback `userdata/<id32>/config/localconfig.vdf` -> `friends` (names, avatar hash, no status) |
+| Steam | (without a sign-in: the same two calls with the user's optional Web API key `key=`, public friend lists only) `api.steampowered.com/ISteamUser/GetFriendList/v1/?access_token=<JWT from steamLoginSecure>&steamid=<me>&relationship=friend`, then `ISteamUser/GetPlayerSummaries/v2/?access_token=..&steamids=<up to 100>` (personastate, gameid, gameextrainfo, avatarfull) | shipped; local fallback `userdata/<id32>/config/localconfig.vdf` -> `friends` (names, avatar hash, no status) |
 | Epic | `friends-public-service-prod.ol.epicgames.com/friends/api/v1/<accountId>/summary` + `account-public-service-prod03.../account/api/public/account?accountId=..` (names, 100 per call), with the launcher token Hex already holds | shipped as a list WITHOUT status: Epic presence is XMPP (`xmpp-service-prod.ol.epicgames.com`), there is no REST endpoint for "online / playing"; the panel says so ("статус недоступен") instead of guessing |
 | Xbox / Microsoft | optional separate sign-in, see below; `peoplehub.xboxlive.com/users/me/people/social/decoration/detail,presenceDetail` | shipped, off until the user signs in; response shape UNVERIFIED |
-| EA | no friends endpoint is known to be reachable with the `drop-api` Bearer / juno gateway token that Hex captures; the EA app talks to its friends service over a different protocol and sign-in | NOT shipped. `EA_SOON_VISIBLE=false` in `hex-app/src/friends.rs` keeps a "скоро" line hidden; nothing is faked |
+| EA | beta: the same juno gateway and Bearer token the owned-games call uses, a GraphQL `me { friends { items { player presence } } }` read; no friends endpoint is documented, so the shape is UNVERIFIED and the parser is tolerant | shipped as beta, fails quietly (no line on screen, the last list stays). Real EA friends may need another protocol; then the platform simply shows nothing |
 | GOG | the Galaxy friends API needs the Galaxy client's own token scopes, not the public library token Hex uses | not shipped |
 
 ### Xbox sign-in (friends only)

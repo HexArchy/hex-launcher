@@ -120,3 +120,11 @@
 .wz-acc .acts .wz-btn { white-space: nowrap; }
 .wz-accs + .wz-priv { margin-top: calc(16 * var(--u)); }
 .wz-priv + .wz-foot { margin-top: calc(40 * var(--u)); }
+
+/* friends step: one calm list (master switch + one row per platform), all rows the same width, 24u apart */
+.wz-rows.fr { width: calc(1540 * var(--u)); gap: calc(24 * var(--u)); }
+.wz-rows.fr { margin-top: calc(32 * var(--u)); }
+.wz-rows.fr .wz-sw { min-height: calc(100 * var(--u)); padding-top: calc(12 * var(--u)); padding-bottom: calc(12 * var(--u)); }
+.wz-go { flex: none; display: grid; place-items: center; min-width: calc(180 * var(--u)); min-height: calc(64 * var(--u)); padding: 0 calc(36 * var(--u)); border-radius: calc(32 * var(--u)); background: rgba(255, 255, 255, .16); font-size: calc(30 * var(--u)); font-weight: 600; color: #fff; transition: background-color 160ms ease, color 160ms ease; }
+.wz-sw:hover .wz-go, .wz-sw.is-focus .wz-go { background: #fff; color: #0a0a0a; }
+.wz-go.busy { background: rgba(255, 255, 255, .08); }

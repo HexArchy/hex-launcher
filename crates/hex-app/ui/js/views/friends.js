@@ -12,7 +12,7 @@ import { launcherMark } from '../parts/launchermark.js';
 import { ownedGameFor, gameArtSources, platformName, loadFriendsCfg } from '../friends.js';
 
 const EVERY = 150000;
-const LINE = { expired: 'fr.line.expired', network: 'fr.line.network', rate: 'fr.line.rate', error: 'fr.line.error', 'xbox-no-account': 'fr.line.noAccount', 'xbox-child': 'fr.line.child', 'xbox-denied': 'fr.line.denied' };
+const LINE = { expired: 'fr.line.expired', network: 'fr.line.network', rate: 'fr.line.rate', error: 'fr.line.error', 'xbox-no-account': 'fr.line.noAccount', 'xbox-child': 'fr.line.child', 'xbox-denied': 'fr.line.denied', 'key-private': 'fr.line.keyPrivate' };
 
 export function mountFriends(root) {
   const scrim = h('div', { class: 'fr-scrim', onclick: () => close() });
@@ -52,7 +52,7 @@ export function mountFriends(root) {
       img.addEventListener('load', () => el.prepend(img), { once: true });
       img.src = p.avatar;
     }
-    el.append(h('i', { class: 'fr-dot ' + p.state }));
+    el.append(h('i', { class: 'fr-dot ' + (p.game ? 'ing' : p.state) }));   // the dot says what the line under the name says: in game, online, away, offline
     return el;
   }
   const marks = (p) => h('span', { class: 'fr-marks', 'aria-label': p.accounts.map((a) => platformName(a.platform)).join(', ') }, p.accounts.map((a) => launcherMark(a.platform)));
@@ -112,6 +112,7 @@ export function mountFriends(root) {
   function platformLines(v) {
     const out = [];
     for (const p of v.platforms) {
+      if (p.platform === 'ea') continue;   // beta: a failed read stays quiet, the list just keeps what it had
       const name = platformName(p.platform);
       if (LINE[p.state]) out.push(t(LINE[p.state], { p: name }));
       else if (p.note === 'noPresence') out.push(t('fr.line.noPresence', { p: name }));

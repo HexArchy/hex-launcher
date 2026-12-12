@@ -277,10 +277,11 @@ const commands = {
     await sleep(location.hash.includes('slowsign') ? 60000 : 2200);
     if (my !== signRun) return { ...accOf(source) };
     if (location.hash.includes('signfail')) return setAcc(source, { state: 'signedOut', error: 'window-failed' });
+    commands.friends_mock_connect({ source, on: true });
     return setAcc(source, { state: 'signedIn', displayName: NAMES[source], ownedCount: COUNTS[source], lastSync: Math.floor(Date.now() / 1000), error: null });
   },
   cancel_sign_in: async () => { signRun++; accounts.filter((a) => a.state === 'signingIn').forEach((a) => setAcc(a.source, { state: 'signedOut' })); return null; },
-  sign_out: async ({ source }) => { accOf(source); signRun++; return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null }); },
+  sign_out: async ({ source }) => { accOf(source); signRun++; commands.friends_mock_connect({ source, on: false }); return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null }); },
   sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
   open_store_download: async ({ source }) => { accOf(source); },
   open_launcher: async ({ source }) => { if (!SOURCE_NAMES[source]) throw 'unknown source'; },
