@@ -1,6 +1,6 @@
 /* Overlays: search (dimmed, big input line) */
-.overlay { position: absolute; inset: 0; z-index: 30; opacity: 0; transition: opacity 240ms ease; }
-.overlay.shown { opacity: 1; }
+.overlay { position: absolute; inset: 0; z-index: 30; opacity: 0; transform: translate3d(0, calc(28 * var(--u)), 0); transition: opacity var(--dur-fade) ease, transform var(--dur-sheet) var(--ease); }
+.overlay.shown { opacity: 1; transform: none; }
 .search { background: rgba(4, 6, 10, .84); }
 .s-bar { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(46 * var(--u)); height: calc(120 * var(--u));
   display: flex; align-items: center; gap: calc(36 * var(--u)); border-bottom: calc(3 * var(--u)) solid rgba(255, 255, 255, .28); }

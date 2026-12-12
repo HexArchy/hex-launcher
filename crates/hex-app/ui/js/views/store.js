@@ -1,6 +1,7 @@
 // Store tab: hero (cheaper wishlist game / yearly low / free game), sub-tabs Желаемое · Бесплатно · Скидки, tiles.
 // Focus: top bar <-> hero button <-> sub-tabs (zones, driven by input.js) <-> content (rows of cells, driven here).
 import { h, ico, enter } from '../dom.js';
+import { unitPx } from '../scale.js';
 import { state, set, subscribe } from '../state.js';
 import { t } from '../i18n.js';
 import { createStoreCard, fillStoreFace, storeArt } from '../parts/storecard.js';
@@ -42,7 +43,19 @@ export function mountStore(root) {
   const hero = h('div', { class: 'shero', id: 'store-hero', hidden: true }, heroArt, h('span', { class: 'shero-scrim' }), h('div', { class: 'shero-tx' }, heroTitle, heroSub, heroBtn));
   // ---- sub-tabs
   const subBtns = SUBS.map(([k, key]) => h('button', { class: 'stab', type: 'button', dataset: { k }, onclick: () => selectSub(k) }, t(key)));
-  const tabs = h('nav', { class: 'stabs', id: 'store-tabs', 'aria-label': t('tab.store') }, subBtns);
+  const stabLine = h('i', { class: 'stab-line', 'aria-hidden': 'true' });
+  const tabs = h('nav', { class: 'stabs', id: 'store-tabs', 'aria-label': t('tab.store') }, subBtns, stabLine);
+  // the underline glides to the active sub-tab (transform only); hidden screen = no layout yet, so it parks until the first real measure
+  function moveStabLine() {
+    const a = subBtns.find((b) => b.classList.contains('active'));
+    if (!a || !tabs.offsetWidth) { stabLine.style.opacity = 0; return; }
+    const w = 56 * unitPx();
+    const first = stabLine.style.opacity !== '1';
+    if (first) stabLine.style.transition = 'none';   // first measure: appear in place, do not glide from x=0
+    stabLine.style.transform = `translate3d(${a.offsetLeft + a.offsetWidth / 2 - w / 2}px, 0, 0)`;
+    if (first) { void stabLine.offsetWidth; stabLine.style.transition = ''; }
+    stabLine.style.opacity = 1;
+  }
   const note = h('div', { class: 'snote', hidden: true }, t('store.offline'));
   const head = h('div', { class: 'shead' }, tabs, note);
   const list = h('div', { class: 'sbody' });
@@ -411,6 +424,7 @@ export function mountStore(root) {
     if (c && scrollIt) c.el.scrollIntoView({ block: 'nearest' });
     setBackdrop((c && c.item) || heroItem);
     subBtns.forEach((b) => { const on = b.dataset.k === state.storeTab; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'true' : 'false'); });
+    moveStabLine();
   }
 
   function render(animate = false) {
@@ -451,6 +465,7 @@ export function mountStore(root) {
       paint(false);
     }
   });
+  window.addEventListener('resize', () => requestAnimationFrame(moveStabLine));
   render();
 
   return {

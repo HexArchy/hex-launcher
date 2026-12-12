@@ -76,7 +76,9 @@ async function boot() {
     for (const [k, el] of Object.entries(screens)) { el.classList.toggle('active', k === state.screen); el.inert = k !== state.screen; }
     renderTop();
   };
-  const syncMotion = () => document.documentElement.classList.toggle('reduce-motion', !!state.settings.reduceMotion || location.hash.includes('static'));
+  const osReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const syncMotion = () => document.documentElement.classList.toggle('reduce-motion', !!state.settings.reduceMotion || osReduce.matches || location.hash.includes('static'));
+  osReduce.addEventListener?.('change', () => syncMotion());
 
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();

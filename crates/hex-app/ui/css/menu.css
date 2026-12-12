@@ -2,8 +2,8 @@
 .menu { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
 .menu-list { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: calc(520 * var(--u)); max-width: calc(1400 * var(--u)); max-height: calc(900 * var(--u)); overflow-y: auto; padding: calc(16 * var(--u)); box-sizing: border-box;
   background: rgb(30, 32, 37); border-radius: calc(30 * var(--u)); box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5);
-  opacity: 0; transition: opacity 160ms ease; }
-.menu-list.shown { opacity: 1; }
+  opacity: 0; scale: .94; transform-origin: 0 0; transition: opacity var(--dur-fast) ease, scale var(--dur-fast) var(--ease-spring); }
+.menu-list.shown { opacity: 1; scale: 1; }
 .menu-item { display: block; width: 100%; padding: 0 calc(32 * var(--u)); height: calc(84 * var(--u)); line-height: calc(84 * var(--u)); border-radius: calc(22 * var(--u));
   font-size: calc(34 * var(--u)); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-item.on { background: #f2f2f2; color: #000; font-weight: 600; }
