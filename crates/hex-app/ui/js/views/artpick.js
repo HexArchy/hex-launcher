@@ -26,10 +26,17 @@ export function mountArtPick(root) {
   const leave = () => { const p = prev; prev = null; set({ overlay: p }); };
   const game = () => gameById(state.artPickId);
 
+  // Every request has a ticket and the game it was for: an answer that arrives after the screen was closed or opened for another game
+  // (or after a newer search) is dropped, so game B never shows the pictures found for game A.
+  let seq = 0;
   async function load(q = null, auto = false) {
+    const ticket = ++seq, id = state.artPickId;
     busy = true; failed = false; render();
-    try { choice = await api.artCandidates(state.artPickId, q, auto); query = q; }
-    catch (e) { console.error(e); failed = true; }
+    let answer = null, bad = false;
+    try { answer = await api.artCandidates(id, q, auto); }
+    catch (e) { console.error(e); bad = true; }
+    if (ticket !== seq || id !== state.artPickId) return;
+    if (bad) failed = true; else { choice = answer; query = q; }
     busy = false;
     if (choice && choice.linked != null && state.overlay === 'artpick') { toast(t('ap.linked')); leave(); return; }
     render();
@@ -71,6 +78,7 @@ export function mountArtPick(root) {
       const on = state.overlay === 'artpick';
       root.hidden = !on;
       if (on && game() && target) {
+        seq++;   // answers still on their way belong to the previous opening
         rl.fi = 0; rl.reset();
         choice = target.preload; busy = false; failed = false; query = null;
         const pre = target.preload; target = null;

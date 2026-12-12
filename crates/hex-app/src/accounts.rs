@@ -440,6 +440,14 @@ fn signin_code(e: &AccError) -> String {
     }
 }
 
+/// Frees the one sign-in slot when dropped.
+struct SlotGuard(AppHandle);
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        *lock(&self.0.state::<AppState>().signin) = None;
+    }
+}
+
 fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let acc = accounts(app);
     // a profile left behind by an earlier sign-out would sign the old account straight back in
@@ -459,14 +467,15 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
         }
         *slot = Some(SignInSlot { source: s, cancel: cancel.clone() });
     }
-    let release = |app: &AppHandle| *lock(&app.state::<AppState>().signin) = None;
+    // the slot is freed on every way out (early return, panic), not only on the paths that remember to
+    let guard = SlotGuard(app.clone());
     acc.set_busy(s, Some(AccountState::SigningIn));
     emit_card(app, s);
     let run = match open_web(app, s, &url, SIGNIN_LABEL, true, &nonce) {
         Ok(r) => r,
         Err(e) => {
             acc.set_busy(s, None);
-            release(app);
+            drop(guard);
             acc.note_failure(s, "window-failed", false);
             emit_card(app, s);
             return Err(format!("could not open the sign-in window: {e}"));
@@ -475,7 +484,7 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let a2 = acc.clone();
     let out = wait_outcome(app, s, &run, &cancel, true, &move || a2.epoch(s) != epoch);
     close_web(&run);
-    release(app);
+    drop(guard);
     let stored: Result<(), AccError> = match out {
         Outcome::Credential(c) => acc.store_credential_at(s, c, Some(epoch)),
         Outcome::Code(code) => match UreqHttp::new(s) {

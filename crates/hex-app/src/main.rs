@@ -60,6 +60,9 @@ fn main() {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
+            } else {
+                // no main window (it was closed while the process lived on): end it, the next start is a clean one
+                sysmod::quit(app);
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -269,6 +272,11 @@ fn main() {
                         if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
                             api.prevent_close();
                             let _ = w2.hide();
+                        } else {
+                            // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
+                            // without the main window nothing could reach the process any more
+                            let a = app_dd.clone();
+                            std::thread::spawn(move || sysmod::quit(&a));
                         }
                     }
                     // files dropped on the window (an .exe, a shortcut, an Internet shortcut) are added as custom games

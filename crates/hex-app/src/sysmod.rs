@@ -253,10 +253,13 @@ pub fn show_main(app: &AppHandle) {
 /// Everything that must happen before the process ends, however it ends (quit, `--close`, profile switch, update, window gone):
 /// a running game is recorded as a session, the display and the pad go back. Runs once; later calls do nothing.
 pub fn shutdown_cleanup(app: &AppHandle) {
-    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if DONE.swap(true, Ordering::SeqCst) {
+    // held for the whole cleanup: a second caller (window close racing the Exit event) waits until it is finished
+    static DONE: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+    let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+    if *done {
         return;
     }
+    *done = true;
     if let Some(st) = app.try_state::<AppState>() {
         if st.launch.any_active() {
             crate::diag::step("closing while a game is running: its session is recorded, the display is given back");
