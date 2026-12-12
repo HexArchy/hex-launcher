@@ -404,7 +404,7 @@ export function mountStorePage(root) {
 }
 // Steam publishes some requirement lines in capitals ("INTEL CORE I5-8400 or AMD RYZEN 3 3300X"): tidy the case, and say "или" in Russian
 const REQ_UPPER = new Set(['AMD', 'NVIDIA', 'GPU', 'CPU', 'GTX', 'RTX', 'GT', 'RX', 'HD', 'UHD', 'APU', 'FX', 'XT', 'TI', 'SLI', 'DDR', 'DX', 'GB', 'MB', 'SSE', 'AVX', 'II', 'III', 'IV', 'VR', 'LE', 'SE', 'OR', 'AND']);
-const REQ_NAMES = { GEFORCE: 'GeForce', RADEON: 'Radeon', RYZEN: 'Ryzen', THREADRIPPER: 'Threadripper' };
+const REQ_NAMES = { GEFORCE: 'GeForce', RADEON: 'Radeon', RYZEN: 'Ryzen', THREADRIPPER: 'Threadripper', BIT: 'bit', WINDOWS: 'Windows', CORE: 'Core', INTEL: 'Intel' };
 export function niceReq(text, ru) {
   if (!text) return text;
   let s = String(text).trim();
@@ -418,6 +418,6 @@ export function niceReq(text, ru) {
       return u[0] + u.slice(1).toLowerCase();
     });
   }
-  return ru ? s.replace(/(\s)or(\s)/gi, '$1или$2') : s;
+  return ru ? s.replace(/(\s)or(\s)/gi, '$1или$2').replace(/(\s)and(\s)/gi, '$1и$2') : s;
 }
 

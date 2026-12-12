@@ -223,7 +223,6 @@ impl ShopService {
         out
     }
 
-    /// Same as `steam_item` but with a known wishlist flag (avoids re-locking inside loops that already hold a snapshot).
     /// Items that came without a price: the price from the shared Steam price cache (the one the store page shows), else, for a game
     /// that is not out yet, its release state ("coming soon" / date) so the tile never claims there is no price in the region.
     pub(crate) fn fill_unpriced(&self, ctx: &Ctx, items: &mut [StoreItem], network: bool) {
@@ -243,7 +242,7 @@ impl ShopService {
         if rest.is_empty() {
             return;
         }
-        let rel = steam::releases(ctx, &rest, &region, network);
+        let rel = steam::releases(ctx, &rest, &region, true);
         for it in items.iter_mut().filter(|i| i.price.is_none() && !i.free) {
             if let Some(r) = it.steam_app_id.and_then(|id| rel.get(&id)) {
                 it.coming_soon = r.coming_soon;
@@ -252,6 +251,7 @@ impl ShopService {
         }
     }
 
+    /// Same as `steam_item` but with a known wishlist flag (avoids re-locking inside loops that already hold a snapshot).
     pub(crate) fn steam_item_nolock(&self, ctx: &Ctx, appid: u32, title: &str, price: Option<Price>, owned: &Owned, in_wishlist: bool) -> StoreItem {
         let key = format!("steam:{appid}");
         StoreItem {
@@ -366,14 +366,17 @@ impl ShopService {
                 .take(12)
                 .map(|h| {
                     let price = h.price.as_ref().map(|r| steam::to_price(r, ctx, at, stale));
-                    let mut it = self.steam_item_nolock(ctx, h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)));
-                    if let Some(img) = &h.image {
-                        it.hero = Some(img.clone());
-                    }
+                    let it = self.steam_item_nolock(ctx, h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)));
                     it
                 })
                 .collect();
             self.fill_unpriced(ctx, &mut items, true);
+            // a game that is not out has no library hero: its search capsule is the only art Steam gives, used as the backdrop
+            for it in items.iter_mut().filter(|i| i.coming_soon && i.price.is_none()) {
+                if let Some(img) = hits.iter().find(|h| Some(h.id) == it.steam_app_id).and_then(|h| h.image.clone()) {
+                    it.hero = Some(img);
+                }
+            }
             items
         })
     }

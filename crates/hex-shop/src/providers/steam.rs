@@ -211,7 +211,14 @@ pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashM
             );
             let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json));
             let Ok(b) = ctx.http.get(&url) else { continue };
-            for (id, r) in parse_releases(&b) {
+            let found = parse_releases(&b);
+            // ids Steam did not return are remembered too (as "out, no date"), so a search does not repeat the call
+            let valid = serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v.get("response").is_some());
+            for id in chunk.iter().filter(|i| valid && !found.iter().any(|(f, _)| f == *i)) {
+                let r = Release { coming_soon: false, release_at: None };
+                ctx.cache.put(&format!("steam-rel/{id}"), &r, ctx.now);
+            }
+            for (id, r) in found {
                 ctx.cache.put(&format!("steam-rel/{id}"), &r, ctx.now);
                 out.insert(id, r);
             }

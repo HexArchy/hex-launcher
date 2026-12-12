@@ -248,20 +248,27 @@ fn local_files(steam_root: Option<&Path>, appid: u32) -> BTreeMap<String, PathBu
 }
 
 /// Store page background (`page_bg_raw`, base game scene) for a base-cover game; fetched once into `art-base-bg.jpg`.
-fn base_background(cx: &Ctx, appid: u32, dir: &Path) -> Option<PathBuf> {
+/// The second value is true when the CDN definitely has no usable one (remembered by the caller, retried after `RETRY_AFTER_SECS`).
+fn base_background(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool) -> (Option<PathBuf>, bool) {
     let dest = dir.join("art-base-bg.jpg");
     if dest.is_file() {
-        return Some(dest);
+        return (Some(dest), false);
     }
-    let bytes = fetch_any_host(cx.fetcher, appid, "page_bg_raw.jpg").ok()?;
+    if was_failed {
+        return (None, false);
+    }
+    let bytes = match fetch_any_host(cx.fetcher, appid, "page_bg_raw.jpg") {
+        Ok(b) => b,
+        Err(FetchError::NotFound) => return (None, true),
+        Err(_) => return (None, false),
+    };
     std::thread::sleep(cx.delay);
-    let (w, ext) = sniff(&bytes)?;
+    let Some((w, ext)) = sniff(&bytes) else { return (None, true) };
     if w < 800 || ext != "jpg" {
-        return None;
+        return (None, true);
     }
-    std::fs::create_dir_all(dir).ok()?;
-    write_atomic(&dest, &bytes).ok()?;
-    Some(dest)
+    let ok = std::fs::create_dir_all(dir).is_ok() && write_atomic(&dest, &bytes).is_ok();
+    (ok.then_some(dest), false)
 }
 
 fn fetch_any_host(f: &dyn Fetcher, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
@@ -512,7 +519,7 @@ pub fn run_pass_progress(
         let now = crate::store::now_unix();
         let failed = plan
             .keys()
-            .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)).chain(std::iter::once(format!("{a}:details"))))
+            .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)).chain([format!("{a}:details"), format!("{a}:bgbase")]))
             .filter(|key| st.art_failed_at(key).is_some_and(|t| now - t < RETRY_AFTER_SECS))
             .collect();
         (st.paths().covers(), plan, failed)
@@ -562,8 +569,13 @@ pub fn run_pass_progress(
                 let title_for_override = title_of_first.as_deref().unwrap_or("");
                 if crate::overrides::base_cover(*appid, title_for_override) {
                     let keep = crate::overrides::logo_keep(*appid, title_for_override);
-                    let bg = base_background(&cx, *appid, &dir);
-                    if let Some(c) = bg.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep)) {
+                    let (bg, bg_miss) = base_background(&cx, *appid, &dir, failed.contains(&format!("{appid}:bgbase")));
+                    if bg_miss {
+                        misses.push(format!("{appid}:bgbase"));
+                    }
+                    // no store page background: the hero is the scene, never the Steam portrait (it is the update art)
+                    let scene = bg.or_else(|| art.hero.clone());
+                    if let Some(c) = scene.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep)) {
                         art.cover = Some(c);
                     }
                 }
