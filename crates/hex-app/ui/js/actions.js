@@ -21,8 +21,13 @@ export async function play(id) {
   if (state.running[id]) return;
   set({ running: { ...state.running, [id]: 'launching' } });
   try {
+    const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;   // launch hooks of addons (docs/addons.md)
+    const hooks = !!ad && ad.hasLaunchHooks();
+    if (hooks) await ad.runLaunchHooks('before', g);
     await api.play(id);
+    if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
+
     const r = { ...state.running }; delete r[id]; set({ running: r });
     if (!quiet(e)) { console.error(e); toast(t('toast.playFail', { t: g.title })); }
   }

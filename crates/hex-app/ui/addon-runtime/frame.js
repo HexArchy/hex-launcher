@@ -10,7 +10,9 @@ function workerMain() {
   const handlers = new Map();
   const pending = new Map();
   let seq = 0;
-  const HOST_METHODS = ['home.section', 'game.action', 'library.games', 'tile.activate'];
+  const HOST_METHODS = ['home.section', 'game.action', 'library.games', 'tile.activate', 'provider.library', 'provider.launch', 'provider.art', 'provider.storeData',
+    'game.panel', 'store.data', 'metadata.get', 'launch.before', 'launch.after', 'command.run', 'task.run'];
+  let lang = 'en';   // the UI language, as the host last told it (every invoke carries it)
 
   const call = (method, params) => new Promise((resolve, reject) => {
     const id = ++seq;
@@ -31,6 +33,11 @@ function workerMain() {
       handlers.set(name, fn);
     },
     info: () => call('host.info'),
+    /** hex.i18n.t('key', { name: 'x' }): a text from the addon's own language files (contributes.locales), in the UI language. */
+    i18n: Object.freeze({
+      t: (key, vars) => call('i18n.t', { key, vars: vars || {}, lang }),
+      get lang() { return lang; },
+    }),
     storage: Object.freeze({
       get: (key) => call('storage.get', { key }),
       set: (key, value) => call('storage.set', { key, value }),
@@ -60,7 +67,9 @@ function workerMain() {
     } else if (m.t === 'ping') {
       post({ t: 'pong' });   // a worker stuck in a loop cannot get here: the host's watchdog notices the silence
     } else if (m.t === 'invoke') {
+      if (m.params && typeof m.params.lang === 'string' && m.params.lang.length <= 5) lang = m.params.lang;
       const fn = handlers.get(m.method);
+
       if (!fn) { post({ t: 'result', id: m.id, ok: false, error: 'no handler for ' + m.method }); return; }
       try { post({ t: 'result', id: m.id, ok: true, value: await fn(m.params || {}) }); }
       catch (err) { post({ t: 'result', id: m.id, ok: false, error: String((err && err.message) || err) }); }

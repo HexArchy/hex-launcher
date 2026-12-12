@@ -22,7 +22,8 @@ import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
 import { loadSteamAccounts } from '../steam.js';
 import { createAddonPages } from '../parts/addonrows.js';
-import { loadAddons, applyAddonTheme, loc } from '../addons.js';
+import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
+
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
@@ -314,6 +315,8 @@ export function mountSettings(root) {
     const cur = state.settings.wallpaper;
     const items = [{ label: mark(!cur, t('set.p.wallNone')), run: () => patchSettings({ wallpaper: null }) },
       ...data.walls.map((w) => ({ label: mark(cur === w.path, w.name), run: () => patchSettings({ wallpaper: w.path }) })),
+      // wallpapers of add-ons: the image is copied into the wallpapers folder, then it is a wallpaper like any other
+      ...addonWallpapers().map((w, i) => ({ label: loc(w.addonName) + '  ·  ' + w.name, sep: i === 0, run: async () => { try { await patchSettings({ wallpaper: await applyAddonWallpaper(w.addon, w.id) }); data.walls = await api.listWallpapers(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } })),
       { label: t('set.p.wallFolder'), run: () => { api.openWallpapersFolder().catch(() => {}); toast(t('set.p.wallFolderHint')); } }];
     openMenu(rl.el('wall'), items, { title: t('set.p.wall') });
   }

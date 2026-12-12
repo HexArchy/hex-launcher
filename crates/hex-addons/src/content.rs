@@ -16,12 +16,24 @@ pub const URL_SCHEMES: [&str; 7] = ["https", "http", "steam", "com.epicgames.lau
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Launch {
     Url { url: String },
-    Exe { exe: String, args: String },
+    /// `args` go to the program as separate arguments (never split on whitespace, never through a shell).
+    Exe { exe: String, args: Vec<String> },
+}
+
+impl Launch {
+    /// The exact command, as shown to the user before the first start: `"C:\Games\x.exe" "-windowed" "-w 1 2"`.
+    pub fn command_line(&self) -> String {
+        match self {
+            Launch::Url { url } => url.clone(),
+            Launch::Exe { exe, args } => std::iter::once(exe).chain(args.iter()).map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" "),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
+
     pub id: String,
     pub title: String,
     pub subtitle: Option<String>,
@@ -74,7 +86,7 @@ pub fn sanitize_launch(v: &Value, allow_exe: bool) -> Option<Launch> {
             return None;
         }
         let parsed = url::Url::parse(u).ok()?;
-        if !URL_SCHEMES.contains(&parsed.scheme()) {
+        if !URL_SCHEMES.contains(&parsed.scheme()) || !scheme_target_ok(u, &parsed) {
             return None;
         }
         if matches!(parsed.scheme(), "http" | "https") {
@@ -93,24 +105,85 @@ pub fn sanitize_launch(v: &Value, allow_exe: bool) -> Option<Launch> {
             return None;
         }
         let args = match o.get("args") {
-            None | Some(Value::Null) => String::new(),
-            Some(a) => {
-                let a = a.as_str()?;
-                if a.len() > 300 || a.chars().any(|c| c.is_control()) {
-                    return None;
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(a)) if a.len() <= MAX_ARGS => {
+                let mut v = Vec::new();
+                for x in a {
+                    let s = x.as_str()?;
+                    if s.len() > 200 || s.chars().any(|c| c.is_control()) {
+                        return None;
+                    }
+                    v.push(s.to_string());
                 }
-                a.to_string()
+                v
             }
+            Some(_) => return None,   // a single string would have to be split: not accepted
         };
         return Some(Launch::Exe { exe: e.to_string(), args });
     }
     None
 }
 
-/// `C:\Games\x\game.exe`: an absolute drive path to an .exe, nothing clever in it.
+pub const MAX_ARGS: usize = 16;
+
+/// Programs an addon may never start, wherever they sit: shells, script hosts and other things that run what they are told.
+pub const BLOCKED_PROGRAMS: [&str; 14] = [
+    "cmd", "powershell", "powershell_ise", "pwsh", "wscript", "cscript", "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl", "wslhost", "conhost",
+];
+
+/// Folders an addon may never start anything from (and the user cannot pick as its program folder).
+pub fn forbidden_dir(p: &str) -> bool {
+    let l = p.to_ascii_lowercase().replace('/', "\\");
+    let rest = l.get(2..).unwrap_or("");
+    rest.starts_with("\\windows\\") || rest == "\\windows" || ["\\system32", "\\syswow64", "\\windowsapps", "\\sysnative"].iter().any(|d| rest.contains(&format!("{d}\\")) || rest.ends_with(d))
+}
+
+/// The program's file name without extension, lower case.
+fn program_name(p: &str) -> String {
+    let f = p.rsplit('\\').next().unwrap_or(p).to_ascii_lowercase();
+    f.strip_suffix(".exe").unwrap_or(&f).to_string()
+}
+
+/// Is `exe` inside `root` (a folder the user picked)? Case-insensitive, whole path components only.
+pub fn within_root(exe: &str, root: &str) -> bool {
+    let (e, r) = (exe.to_ascii_lowercase(), root.trim_end_matches(['\\', '/']).to_ascii_lowercase());
+    !r.is_empty() && e.len() > r.len() + 1 && e.starts_with(&r) && e.as_bytes()[r.len()] == b'\\'
+}
+
+/// A folder the user may pick for an addon's programs: an absolute drive path, not a system place.
+pub fn valid_exe_root(p: &str) -> bool {
+    let b = p.as_bytes();
+    p.len() >= 4 && p.len() <= 240 && b[0].is_ascii_alphabetic() && p[1..].starts_with(":\\") && !p.contains("..") && !p.contains("\\\\") && !p[2..].contains(':')
+        && !p.chars().any(|c| c.is_control() || matches!(c, '"' | '<' | '>' | '|' | '*' | '?' | '%' | '/'))
+        && p[3..].trim_end_matches('\\').contains(|c: char| c != '\\')   // not a bare drive root
+        && !forbidden_dir(p)
+}
+
+/// Store links only: `steam://store/<id>`, `steam://nav/...`; nothing that starts a game or passes arguments (`steam://run/..`,
+/// `rungameid`, the `//` argument form), for any scheme.
+fn scheme_target_ok(raw: &str, u: &url::Url) -> bool {
+    let l = raw.to_ascii_lowercase();
+    if matches!(u.scheme(), "http" | "https") {
+        return true;
+    }
+    if l.contains("rungameid") || l.contains("/run/") || l.ends_with("/run") || l.contains("-applaunch") {
+        return false;
+    }
+    let after = l.split_once("://").map(|x| x.1).unwrap_or("");
+    if after.contains("//") {
+        return false;
+    }
+    if u.scheme() == "steam" {
+        return matches!(u.host_str(), Some("store") | Some("nav"));
+    }
+    true
+}
+
+/// `C:\Games\x\game.exe`: an absolute drive path to an .exe, nothing clever in it, not a system folder, not an interpreter.
 pub fn valid_exe_path(p: &str) -> bool {
     let b = p.as_bytes();
-    p.len() >= 8
+    !BLOCKED_PROGRAMS.contains(&program_name(p).as_str()) && !forbidden_dir(p) && p.len() >= 8
+
         && p.len() <= 260
         && b[0].is_ascii_alphabetic()
         && p[1..].starts_with(":\\")
@@ -202,25 +275,62 @@ mod tests {
     #[test]
     fn launch_urls() {
         let g = |u: &str| json!([{ "id": "g", "title": "G", "launch": { "url": u } }]);
-        assert_eq!(sanitize_items(&g("steam://run/730"), GAMES).len(), 1);
+        assert_eq!(sanitize_items(&g("steam://store/730"), GAMES).len(), 1);
+        assert_eq!(sanitize_items(&g("steam://nav/games"), GAMES).len(), 1);
         assert_eq!(sanitize_items(&g("https://example.com/play"), GAMES).len(), 1);
-        for bad in ["javascript:alert(1)", "file:///c:/Windows/System32/calc.exe", "ms-settings:", "http://127.0.0.1/x", "https://localhost/", "https://u:p@example.com/", "ftp://example.com/", "steam://run/1 --x", "cmd.exe"] {
+        for bad in ["steam://run/730", "steam://run/730//-console", "steam://rungameid/730", "steam://rungameid/730//-windowed", "steam://store/730//-x", "steam://open/console", "com.epicgames.launcher://apps/x//-y", "uplay://launch/1/0//x", "steam://store/1/-applaunch", "javascript:alert(1)", "file:///c:/Windows/System32/calc.exe", "ms-settings:", "http://127.0.0.1/x", "https://localhost/", "https://u:p@example.com/", "ftp://example.com/", "steam://run/1 --x", "cmd.exe"] {
             assert!(sanitize_items(&g(bad), GAMES).is_empty(), "{bad}");
         }
     }
 
     #[test]
     fn exe_needs_the_permission_and_a_clean_path() {
-        let g = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": "-windowed" } }]);
+        let g = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": ["-windowed", "-w 1 2"] } }]);
         assert!(sanitize_items(&g, GAMES).is_empty());
         let with = ItemRules { allow_exe: true, ..GAMES };
         let out = sanitize_items(&g, with);
-        assert_eq!(out[0].launch, Some(Launch::Exe { exe: "C:\\Games\\Foo\\foo.exe".into(), args: "-windowed".into() }));
+        // arguments stay separate: "-w 1 2" is ONE argument
+        assert_eq!(out[0].launch, Some(Launch::Exe { exe: "C:\\Games\\Foo\\foo.exe".into(), args: vec!["-windowed".into(), "-w 1 2".into()] }));
+        // a single string (it would need splitting) is not accepted
+        let s = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": "-windowed" } }]);
+        assert!(sanitize_items(&s, with).is_empty());
         for bad in ["foo.exe", "C:\\Games\\..\\foo.exe", "C:\\Games\\foo.bat", "\\\\server\\share\\a.exe", "C:\\a\\b.exe\" /c calc", "C:/Games/foo.exe", "C:\\%TEMP%\\a.exe", "C:\\a:b\\c.exe", "C:\\a|b\\c.exe"] {
             assert!(!valid_exe_path(bad), "{bad}");
         }
-        let ctl = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": "a\nb" } }]);
+        let ctl = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": ["a\nb"] } }]);
         assert!(sanitize_items(&ctl, with).is_empty());
+        let many = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": vec!["x"; 17] } }]);
+        assert!(sanitize_items(&many, with).is_empty());
+    }
+
+    #[test]
+    fn system_folders_and_interpreters_are_refused() {
+        for bad in [
+            "C:\\Windows\\System32\\calc.exe", "C:\\Windows\\notepad.exe", "C:\\WINDOWS\\SysWOW64\\x.exe", "D:\\Games\\System32\\x.exe", "C:\\Program Files\\WindowsApps\\a\\b.exe",
+            "C:\\Games\\cmd.exe", "C:\\Games\\PowerShell.exe", "C:\\Games\\pwsh.exe", "C:\\Games\\wscript.exe", "C:\\Games\\cscript.exe", "C:\\Games\\mshta.exe", "C:\\Games\\rundll32.exe",
+            "C:\\Games\\regsvr32.exe", "C:\\Games\\msiexec.exe", "C:\\Games\\bash.exe", "C:\\Games\\wsl.exe", "C:\\Games\\CMD.EXE",
+        ] {
+            assert!(!valid_exe_path(bad), "{bad}");
+        }
+        assert!(valid_exe_path("C:\\Games\\Windows Tycoon\\game.exe"));
+        assert!(valid_exe_path("D:\\Games\\cmdr\\cmdr.exe"));
+    }
+
+    #[test]
+    fn program_folders_are_whole_components() {
+        assert!(within_root("C:\\Games\\Foo\\foo.exe", "C:\\Games"));
+        assert!(within_root("c:\\games\\foo\\foo.exe", "C:\\Games\\"));
+        assert!(!within_root("C:\\GamesEvil\\foo.exe", "C:\\Games"));
+        assert!(!within_root("C:\\Games", "C:\\Games"));
+        assert!(!within_root("D:\\Games\\foo.exe", "C:\\Games"));
+        assert!(!within_root("C:\\a.exe", ""));
+        for ok in ["D:\\Games", "C:\\Users\\me\\Games\\"] {
+            assert!(valid_exe_root(ok), "{ok}");
+        }
+        for bad in ["C:\\", "C:", "C:\\Windows", "C:\\Windows\\Temp", "C:\\x\\System32", "D:\\a\\..\\b", "\\\\srv\\share", "Games", "C:/Games"] {
+            assert!(!valid_exe_root(bad), "{bad}");
+        }
+
     }
 
     #[test]

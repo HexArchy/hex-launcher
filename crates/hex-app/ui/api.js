@@ -192,13 +192,27 @@ export const api = {
   addonsEntry: (id) => call('addons_entry', { id }),
   addonsCall: (id, method, params) => call('addons_call', { id, method, params }),
   addonsSanitize: (id, kind, value) => call('addons_sanitize', { id, kind, value }),
-  addonsLaunch: (id, launch) => call('addons_launch', { id, launch }),
+  addonsLaunch: (id, launch, confirm) => call('addons_launch', { id, launch, confirm: confirm === true }),
+  addonsAddExeRoot: (id, path) => call('addons_add_exe_root', { id, path }),
+  addonsRemoveExeRoot: (id, path) => call('addons_remove_exe_root', { id, path }),
   addonsSetSetting: (id, key, value) => call('addons_set_setting', { id, key, value }),
   addonsThemes: () => call('addons_themes'),
   addonsActiveTheme: () => call('addons_active_theme').catch(() => null),
   addonsSetTheme: (addon, theme) => call('addons_set_theme', { addon: addon || null, theme: theme || null }),
   addonsStrike: (id, reason) => call('addons_strike', { id, reason }),
   addonsOpenFolder: () => call('addons_open_folder'),
+  // integration providers: who answers for Steam / EA / ... (built-in code, or an addon the user switched on)
+  addonsProviders: () => call('addons_providers'),
+  addonsSetOverride: (builtin, addon, acknowledged) => call('addons_set_override', { builtin, addon, acknowledged }),
+  addonsClearOverride: (builtin) => call('addons_clear_override', { builtin }),
+  addonsRoute: (builtin, cap) => call('addons_route', { builtin, cap }),
+  addonsProviderFailed: (builtin, reason) => call('addons_provider_failed', { builtin, reason }),
+  addonsProviderOk: (builtin) => call('addons_provider_ok', { builtin }),
+  addonsProviderSanitize: (addon, builtin, cap, value) => call('addons_provider_sanitize', { addon, builtin, cap, value }),
+  addonsSanitizeRich: (id, kind, value) => call('addons_sanitize_rich', { id, kind, value }),
+  addonsTasksDue: () => call('addons_tasks_due'),
+  addonsWarnings: () => call('addons_warnings'),
+  addonsWallpaperApply: (addon, id) => call('addons_wallpaper_apply', { addon, id }),
   addonsCheckUpdates: () => call('addons_check_updates'),   // hidden: only with HEX_ADDONS_REGISTRY set
 };
 

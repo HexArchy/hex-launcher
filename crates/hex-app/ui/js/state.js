@@ -66,6 +66,12 @@ export const state = {
   addonVer: 0,         // bumped whenever the addon list changes
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
   addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
+  baseGames: [],       // the library as the backend sent it (built-in integrations)
+  providers: [],       // ProviderInfo[] from addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
+  overridden: [],      // integrations whose library an addon answers right now: their built-in games are left out of `games`
+  providerGames: [],   // games the overriding addons returned (Game-shaped, `addon.kind === 'provider'`)
+  artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
+
 };
 
 const subs = new Set();
@@ -90,10 +96,19 @@ export function set(patch) {
   }
 }
 
+/** The library the UI shows: the built-in games (minus those of an integration an addon answers for, with art from an art-only override),
+ *  the overriding addons' games, and the games of addon library sources. */
+export function composeGames(base = state.baseGames) {
+  const over = state.overridden, art = state.artOverrides;
+  const own = base.filter((g) => !over.includes(g.source)).map((g) => (art[g.id] ? { ...g, ...art[g.id] } : g));
+  return [...own, ...state.providerGames, ...state.addonGames];
+}
+
 export function setLibrary(payload) {
+
   const collections = payload.collections || [];
   const f = state.libFilter;
-  set({ games: [...payload.games, ...state.addonGames], launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
+  set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
     ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...f, collection: null } } : {}) });
 }
 

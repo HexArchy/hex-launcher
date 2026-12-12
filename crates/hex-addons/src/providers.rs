@@ -364,7 +364,7 @@ mod tests {
         assert!(g[2].launch.is_none());
         assert!(sanitize_games(&v, true)[2].launch.is_some());
         assert!(sanitize_launch_answer(&json!({ "launch": { "url": "javascript:alert(1)" } }), true).is_none());
-        assert!(sanitize_launch_answer(&json!({ "launch": { "url": "steam://run/1" } }), false).is_some());
+        assert!(sanitize_launch_answer(&json!({ "launch": { "url": "steam://store/1" } }), false).is_some());
     }
 
     #[test]

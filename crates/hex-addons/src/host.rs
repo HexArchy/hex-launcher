@@ -67,6 +67,10 @@ pub enum Outcome {
 struct AddonState {
     enabled: bool,
     granted: Vec<String>,
+    /// Folders the user picked for this addon's programs (`launch.exe` works only inside them).
+    exe_roots: Vec<String>,
+    /// `exe` paths whose exact command the user has confirmed once.
+    exe_confirmed: Vec<String>,
     error: Option<String>,
     settings: Map<String, Value>,
 }
@@ -125,6 +129,8 @@ pub struct AddonInfo {
     pub description: Text,
     pub icon: Option<String>,
     pub has_entry: bool,
+    /// Folders the user picked for this addon's programs.
+    pub exe_roots: Vec<String>,
     /// Built-in integrations this addon can replace (`overrides` in the manifest).
     pub overrides: Vec<String>,
     pub enabled: bool,
@@ -159,7 +165,16 @@ pub struct ThemeInfo {
     pub vars: BTreeMap<String, String>,
 }
 
-fn to_json<T: Serialize>(v: &T) -> Value {
+/// An `exe` launch survives only inside a folder the user picked for the addon (`None` roots: no programs at all).
+fn restrict_exe(l: Option<Launch>, roots: &Option<Vec<String>>) -> Option<Launch> {
+    match l {
+        Some(Launch::Exe { ref exe, .. }) if !roots.as_ref().is_some_and(|r| r.iter().any(|x| content::within_root(exe, x))) => None,
+        other => other,
+    }
+}
+
+fn to_json<T: Serialize>
+(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
@@ -378,6 +393,7 @@ impl AddonHost {
             description: m.description.clone(),
             icon: m.icon.clone(),
             has_entry: m.entry.is_some(),
+            exe_roots: st.exe_roots.clone(),
             overrides: m.overrides.clone(),
             enabled: st.enabled,
             error: st.error.clone(),
@@ -530,8 +546,14 @@ impl AddonHost {
     pub fn grant_all(&self, id: &str) -> Result<(), String> {
         let mut g = self.lock();
         let m = g.addons.get(id).ok_or("not installed")?;
-        let all: Vec<String> = m.declared().iter().map(|p| p.to_string()).collect();
-        g.state.addons.entry(id.to_string()).or_default().granted = all;
+        // "Allow and turn on" never covers the two permissions that reach outside the addon: starting programs and replacing an
+        // integration. Those are granted one by one, on purpose.
+        let all: Vec<String> = m.declared().into_iter().filter(|p| !matches!(p, Permission::LaunchExe | Permission::Override(_))).map(|p| p.to_string()).collect();
+        let st = g.state.addons.entry(id.to_string()).or_default();
+        let keep: Vec<String> = st.granted.iter().filter(|p| p.as_str() == "launch.exe" || p.starts_with("override:")).cloned().collect();
+        st.granted = all;
+        st.granted.extend(keep);
+
         self.save(&mut g);
         Ok(())
     }
@@ -667,10 +689,20 @@ impl AddonHost {
             return Err(ApiError::new("disabled", "the addon is off"));
         }
         let granted = Self::declared_granted(&g, id);
-        let allow_exe = granted.contains(&Permission::LaunchExe);
+        let roots = Self::exe_policy(&g, id);
+        let allow_exe = roots.is_some();
+        let fix = |mut items: Vec<Item>, need_launch: bool| {
+            for it in items.iter_mut() {
+                it.launch = restrict_exe(it.launch.take(), &roots);
+            }
+            if need_launch {
+                items.retain(|it| it.launch.is_some());
+            }
+            items
+        };
         match kind {
-            "tiles" if granted.contains(&Permission::HomeSections) => Ok(content::sanitize_items(value, ItemRules { require_launch: false, allow_exe, allow_game: granted.contains(&Permission::GamesRead), max: 30 })),
-            "games" if granted.contains(&Permission::LibrarySource) => Ok(content::sanitize_items(value, ItemRules { require_launch: true, allow_exe, allow_game: false, max: 500 })),
+            "tiles" if granted.contains(&Permission::HomeSections) => Ok(fix(content::sanitize_items(value, ItemRules { require_launch: false, allow_exe, allow_game: granted.contains(&Permission::GamesRead), max: 30 }), false)),
+            "games" if granted.contains(&Permission::LibrarySource) => Ok(fix(content::sanitize_items(value, ItemRules { require_launch: true, allow_exe, allow_game: false, max: 500 }), true)),
             "tiles" | "games" => Err(ApiError::new("denied", "permission not granted")),
             _ => Err(ApiError::new("bad_params", "unknown kind")),
         }
@@ -688,7 +720,65 @@ impl AddonHost {
         if !wanted && !provider {
             return Err(ApiError::new("denied", "permission not granted"));
         }
-        content::sanitize_launch(launch, granted.contains(&Permission::LaunchExe)).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed"))
+        let roots = Self::exe_policy(&g, id);
+        restrict_exe(content::sanitize_launch(launch, roots.is_some()), &roots).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed"))
+    }
+
+    /// Programs an addon may start must sit inside a folder the user picked for it, and the permission must be granted.
+    fn exe_policy(g: &Inner, id: &str) -> Option<Vec<String>> {
+        if !Self::declared_granted(g, id).contains(&Permission::LaunchExe) {
+            return None;
+        }
+        let roots = g.state.addons.get(id)?.exe_roots.clone();
+        (!roots.is_empty()).then_some(roots)
+    }
+
+    /// The user picks a folder for an addon's programs. Only for an addon that declared `launch.exe`; never a system folder.
+    pub fn add_exe_root(&self, id: &str, path: &str) -> Result<(), String> {
+        let path = path.trim().trim_end_matches('\\').to_string();
+        if !content::valid_exe_root(&path) {
+            return Err("this folder cannot be used (an absolute folder outside Windows and system places)".into());
+        }
+        let mut g = self.lock();
+        let m = g.addons.get(id).ok_or("not installed")?;
+        if !m.declared().contains(&Permission::LaunchExe) {
+            return Err("the addon did not declare launch.exe".into());
+        }
+        let st = g.state.addons.entry(id.to_string()).or_default();
+        if st.exe_roots.len() >= 8 {
+            return Err("at most 8 folders".into());
+        }
+        if !st.exe_roots.iter().any(|r| r.eq_ignore_ascii_case(&path)) {
+            st.exe_roots.push(path);
+        }
+        self.save(&mut g);
+        Ok(())
+    }
+
+    pub fn remove_exe_root(&self, id: &str, path: &str) -> Result<(), String> {
+        let mut g = self.lock();
+        let st = g.state.addons.get_mut(id).ok_or("not installed")?;
+        st.exe_roots.retain(|r| !r.eq_ignore_ascii_case(path.trim_end_matches('\\')));
+        // programs confirmed under a removed folder must be confirmed again if the folder returns
+        let roots = st.exe_roots.clone();
+        st.exe_confirmed.retain(|e| roots.iter().any(|r| content::within_root(e, r)));
+        self.save(&mut g);
+        Ok(())
+    }
+
+    /// Has the user confirmed the exact program of this addon before? (The first start shows the command and asks.)
+    pub fn exe_confirmed(&self, id: &str, exe: &str) -> bool {
+        self.lock().state.addons.get(id).is_some_and(|s| s.exe_confirmed.iter().any(|e| e.eq_ignore_ascii_case(exe)))
+    }
+
+    pub fn confirm_exe(&self, id: &str, exe: &str) {
+        let mut g = self.lock();
+        if let Some(st) = g.state.addons.get_mut(id) {
+            if !st.exe_confirmed.iter().any(|e| e.eq_ignore_ascii_case(exe)) && st.exe_confirmed.len() < 64 {
+                st.exe_confirmed.push(exe.to_string());
+            }
+        }
+        self.save(&mut g);
     }
 
     // ---- the gate
@@ -1007,10 +1097,17 @@ impl AddonHost {
         if self.route(builtin, cap).addon.as_deref() != Some(addon) {
             return Err(ApiError::new("denied", "this addon does not answer for that integration"));
         }
-        let allow_exe = Self::declared_granted(&self.lock(), addon).contains(&Permission::LaunchExe);
+        let roots = Self::exe_policy(&self.lock(), addon);
+        let allow_exe = roots.is_some();
         match Capability::parse(cap) {
-            Some(Capability::Library) => Ok(to_json(&providers::sanitize_games(value, allow_exe))),
-            Some(Capability::Launch) => providers::sanitize_launch_answer(value, allow_exe).map(|l| to_json(&l)).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed")),
+            Some(Capability::Library) => {
+                let mut games = providers::sanitize_games(value, allow_exe);
+                for g in games.iter_mut() {
+                    g.launch = restrict_exe(g.launch.take(), &roots);
+                }
+                Ok(to_json(&games))
+            }
+            Some(Capability::Launch) => restrict_exe(providers::sanitize_launch_answer(value, allow_exe), &roots).map(|l| to_json(&l)).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed")),
             Some(Capability::Art) => Ok(to_json(&providers::sanitize_art(value))),
             Some(Capability::StoreData) => Ok(to_json(&providers::sanitize_store_items(value))),
             _ => Err(ApiError::new("bad_params", "capability cannot be overridden")),
@@ -1047,7 +1144,7 @@ impl AddonHost {
             }
             "command" => {
                 need(Permission::Commands)?;
-                Ok(json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)), "launch": value.get("launch").and_then(|l| content::sanitize_launch(l, granted.contains(&Permission::LaunchExe))) }))
+                Ok(json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)), "launch": value.get("launch").and_then(|l| { let roots = Self::exe_policy(&g, id); restrict_exe(content::sanitize_launch(l, roots.is_some()), &roots) }) }))
             }
             _ => Err(ApiError::new("bad_params", "unknown kind")),
         }
@@ -1080,6 +1177,24 @@ impl AddonHost {
             g.task_runs.insert(key.clone(), now_ms);
         }
         due.into_iter().map(|(a, t, _)| (a, t)).collect()
+    }
+
+    /// The image of an addon wallpaper (bytes, file extension), only while the addon is on and holds `wallpapers`. The app copies it
+    /// into the wallpapers folder, where the normal wallpaper rules apply.
+    pub fn wallpaper_file(&self, addon: &str, id: &str) -> Result<(Vec<u8>, &'static str), ApiError> {
+        let rel = {
+            let g = self.lock();
+            let m = g.addons.get(addon).ok_or_else(|| ApiError::new("not_found", "not installed"))?;
+            if !g.state.addons.get(addon).is_some_and(|s| s.enabled) {
+                return Err(ApiError::new("disabled", "the addon is off"));
+            }
+            if !Self::declared_granted(&g, addon).contains(&Permission::Wallpapers) {
+                return Err(ApiError::new("denied", "permission not granted"));
+            }
+            m.contributes.wallpapers.iter().find(|w| w.id == id).map(|w| w.image.clone()).ok_or_else(|| ApiError::new("not_found", "no such wallpaper"))?
+        };
+        let (bytes, mime) = self.asset(addon, &rel).ok_or_else(|| ApiError::new("not_found", "image missing"))?;
+        Ok((bytes, if mime == "image/png" { "png" } else if mime == "image/webp" { "webp" } else { "jpg" }))
     }
 
     /// `hex.i18n.t(key, vars)`: the addon's own language files (`contributes.locales`), the requested language first, then `en`, then any.
@@ -1418,7 +1533,7 @@ mod tests {
     fn sanitizing_needs_the_matching_permission() {
         let e = env("san");
         let id = full(&e);
-        let games = json!([{"id":"g","title":"G","launch":{"url":"steam://run/1"}}]);
+        let games = json!([{"id":"g","title":"G","launch":{"url":"steam://store/1"}}]);
         assert_eq!(e.host.sanitize(id, "games", &games).unwrap_err().code, "disabled");
         enable(&e, id);
         assert_eq!(e.host.sanitize(id, "games", &games).unwrap().len(), 1);
@@ -1430,7 +1545,7 @@ mod tests {
         let exe = json!([{"id":"g","title":"G","launch":{"exe":"C:\\Games\\a\\a.exe"}}]);
         assert!(e.host.sanitize(id, "tiles", &exe).unwrap()[0].launch.is_none());
         assert_eq!(e.host.check_launch(id, &json!({"exe":"C:\\Games\\a\\a.exe"})).unwrap_err().code, "bad_params");
-        assert!(e.host.check_launch(id, &json!({"url":"steam://run/1"})).is_ok());
+        assert!(e.host.check_launch(id, &json!({"url":"steam://store/1"})).is_ok());
         assert!(e.host.check_launch(id, &json!({"url":"file:///c:/a.exe"})).is_err());
     }
 
@@ -1570,6 +1685,12 @@ mod tests {
     const EA: &str = r#", "entry": "main.js", "overrides": ["ea"], "permissions": ["override:ea", "games.read"],
         "contributes": { "provider": { "capabilities": ["library", "launch", "art"] } }"#;
 
+    /// "Allow and turn on" does not cover `override:`; the user grants it on purpose.
+    fn grant_ea(e: &Env, id: &str) {
+        e.host.grant_all(id).unwrap();
+        e.host.set_permission(id, "override:ea", true).unwrap();
+    }
+
     fn ea_fix(e: &Env) -> &'static str {
         put(e, "dev.t.eafix", EA, &[("main.js", "1")]);
         "dev.t.eafix"
@@ -1615,7 +1736,7 @@ mod tests {
         let e = env("back");
         let id = ea_fix(&e);
         let on = |e: &Env| {
-            e.host.grant_all(id).unwrap();
+            grant_ea(e, id);
             e.host.set_enabled(id, true).unwrap();
             e.host.set_override("ea", id, true).unwrap();
             assert!(lib_route(e, "ea", "library").is_some());
@@ -1640,7 +1761,7 @@ mod tests {
     fn failures_fall_back_automatically() {
         let e = env("fail");
         let id = ea_fix(&e);
-        e.host.grant_all(id).unwrap();
+        grant_ea(&e, id);
         e.host.set_enabled(id, true).unwrap();
         e.host.set_override("ea", id, true).unwrap();
         // a failure that is not the last still counts, and good answers in between reset the count
@@ -1666,9 +1787,9 @@ mod tests {
 
     #[test]
     fn an_addon_switched_off_for_errors_leaves_a_note_on_the_integration() {
-        let e = env("off");
+        let e = env("offnote");
         let id = ea_fix(&e);
-        e.host.grant_all(id).unwrap();
+        grant_ea(&e, id);
         e.host.set_enabled(id, true).unwrap();
         e.host.set_override("ea", id, true).unwrap();
         for t in [1000, 2000, 3000] {
@@ -1684,9 +1805,9 @@ mod tests {
         let e = env("prov");
         let id = ea_fix(&e);
         put(&e, "dev.t.rival", EA, &[("main.js", "1")]);
-        e.host.grant_all(id).unwrap();
+        grant_ea(&e, id);
         e.host.set_enabled(id, true).unwrap();
-        e.host.grant_all("dev.t.rival").unwrap();
+        grant_ea(&e, "dev.t.rival");
         e.host.set_enabled("dev.t.rival", true).unwrap();
         let games = json!({ "items": [
             { "id": "g1", "title": "G", "installed": true, "art": { "cover": "img/a.png" }, "launch": { "url": "https://example.com/g" } },
@@ -1782,7 +1903,21 @@ mod tests {
     }
 
     #[test]
+    fn wallpapers_come_out_only_while_on_and_granted() {
+        let e = env("wall");
+        let id = rich(&e);
+        assert_eq!(e.host.wallpaper_file(id, "w").unwrap_err().code, "disabled");
+        e.host.set_enabled(id, true).unwrap();
+        assert_eq!(e.host.wallpaper_file(id, "w").unwrap_err().code, "denied");
+        e.host.set_permission(id, "wallpapers", true).unwrap();
+        let (bytes, ext) = e.host.wallpaper_file(id, "w").unwrap();
+        assert_eq!((ext, bytes.len() > 0), ("png", true));
+        assert_eq!(e.host.wallpaper_file(id, "nope").unwrap_err().code, "not_found");
+    }
+
+    #[test]
     fn addon_texts_are_localised_with_fallbacks() {
+
         let e = env("i18n");
         let id = rich(&e);
         e.host.set_enabled(id, true).unwrap(); // i18n needs no permission
@@ -1811,6 +1946,105 @@ mod tests {
         assert!(e.host.install_path(&dir).is_ok());
         std::fs::write(dir.join("hexaddon.json"), manifest("dev.t.bad", r#", "permissions": ["wallpapers"], "contributes": {"wallpapers": [{"id":"w","name":"W","image":"nope.png"}]}"#).replace("1.0.0", "1.0.1")).unwrap();
         assert!(e.host.install_path(&dir).unwrap_err().contains("wallpaper"));
+    }
+
+    // ---- starting programs (launch.exe) is narrow
+
+    const EXE: &str = r#", "entry": "main.js", "permissions": ["library.source", "launch.exe", "commands"],
+        "contributes": { "librarySources": [{"id":"l","title":"L"}], "commands": [{"id":"c","title":"C"}] }"#;
+
+    fn exe_addon(e: &Env) -> &'static str {
+        put(e, "dev.t.exe", EXE, &[("main.js", "1")]);
+        "dev.t.exe"
+    }
+
+    fn exe_games() -> Value {
+        json!([{ "id": "a", "title": "A", "launch": { "exe": "C:\\Games\\a\\a.exe", "args": ["-x", "y z"] } }, { "id": "b", "title": "B", "launch": { "exe": "D:\\Other\\b.exe" } }])
+    }
+
+    #[test]
+    fn allow_and_turn_on_never_grants_programs_or_overrides() {
+        let e = env("grantall");
+        let id = exe_addon(&e);
+        e.host.grant_all(id).unwrap();
+        let p = e.host.info(id).unwrap().permissions;
+        assert!(p.iter().find(|x| x.name == "launch.exe").is_some_and(|x| !x.granted), "launch.exe stays off");
+        assert!(p.iter().find(|x| x.name == "library.source").unwrap().granted);
+        e.host.set_permission(id, "launch.exe", true).unwrap(); // explicit, one by one
+        e.host.grant_all(id).unwrap();
+        assert!(e.host.info(id).unwrap().permissions.iter().find(|x| x.name == "launch.exe").unwrap().granted, "an explicit grant is not undone");
+        let ea = ea_fix(&e);
+        e.host.grant_all(ea).unwrap();
+        assert!(e.host.info(ea).unwrap().permissions.iter().find(|x| x.name == "override:ea").is_some_and(|x| !x.granted));
+        assert!(e.host.set_override("ea", ea, true).is_err());
+    }
+
+    #[test]
+    fn programs_start_only_inside_a_folder_the_user_picked() {
+        let e = env("roots");
+        let id = exe_addon(&e);
+        e.host.grant_all(id).unwrap();
+        e.host.set_permission(id, "launch.exe", true).unwrap();
+        e.host.set_enabled(id, true).unwrap();
+        // permission granted, but no folder picked: no programs at all
+        assert!(e.host.sanitize(id, "games", &exe_games()).unwrap().is_empty());
+        assert_eq!(e.host.check_launch(id, &json!({ "exe": "C:\\Games\\a\\a.exe" })).unwrap_err().code, "bad_params");
+        // bad folders are refused
+        for bad in ["C:\\", "C:\\Windows", "C:\\Windows\\System32", "relative", "C:\\a\\..\\b"] {
+            assert!(e.host.add_exe_root(id, bad).is_err(), "{bad}");
+        }
+        assert!(e.host.add_exe_root("dev.t.nope", "C:\\Games").is_err());
+        e.host.add_exe_root(id, "C:\\Games\\").unwrap();
+        let g = e.host.sanitize(id, "games", &exe_games()).unwrap();
+        assert_eq!(g.len(), 1, "only the program inside the picked folder");
+        assert_eq!(g[0].launch, Some(Launch::Exe { exe: "C:\\Games\\a\\a.exe".into(), args: vec!["-x".into(), "y z".into()] }));
+        assert!(e.host.check_launch(id, &json!({ "exe": "C:\\Games\\a\\a.exe", "args": ["-x"] })).is_ok());
+        for bad in [json!({ "exe": "D:\\Other\\b.exe" }), json!({ "exe": "C:\\GamesEvil\\a.exe" }), json!({ "exe": "C:\\Games\\cmd.exe" }), json!({ "exe": "C:\\Games\\a\\a.exe", "args": "-x -y" })] {
+            assert!(e.host.check_launch(id, &bad).is_err(), "{bad}");
+        }
+        // a command answer cannot smuggle a program either
+        let r = e.host.sanitize_rich(id, "command", &json!({ "launch": { "exe": "D:\\Other\\b.exe" } })).unwrap();
+        assert!(r["launch"].is_null());
+        // revoking the permission closes it again; a removed folder too
+        e.host.set_permission(id, "launch.exe", false).unwrap();
+        assert!(e.host.check_launch(id, &json!({ "exe": "C:\\Games\\a\\a.exe" })).is_err());
+        e.host.set_permission(id, "launch.exe", true).unwrap();
+        e.host.remove_exe_root(id, "C:\\Games").unwrap();
+        assert!(e.host.check_launch(id, &json!({ "exe": "C:\\Games\\a\\a.exe" })).is_err());
+    }
+
+    #[test]
+    fn the_first_start_of_a_program_is_confirmed_once() {
+        let e = env("confirm");
+        let id = exe_addon(&e);
+        assert!(!e.host.exe_confirmed(id, "C:\\Games\\a\\a.exe"));
+        e.host.confirm_exe(id, "C:\\Games\\a\\a.exe");
+        assert!(e.host.exe_confirmed(id, "c:\\games\\a\\a.exe"));
+        assert!(!e.host.exe_confirmed(id, "C:\\Games\\a\\other.exe"), "per program");
+        assert!(!e.host.exe_confirmed("dev.t.other", "C:\\Games\\a\\a.exe"), "per addon");
+        // it survives a restart
+        assert!(AddonHost::open(e.host.root()).exe_confirmed(id, "C:\\Games\\a\\a.exe"));
+        // the command shown to the user is exact, arguments quoted one by one
+        let l = Launch::Exe { exe: "C:\\Games\\a\\a.exe".into(), args: vec!["-x".into(), "y z".into()] };
+        assert_eq!(l.command_line(), "\"C:\\Games\\a\\a.exe\" \"-x\" \"y z\"");
+    }
+
+    #[test]
+    fn an_overriding_addon_cannot_start_programs_outside_its_folders_either() {
+        let e = env("provexe");
+        put(&e, "dev.t.eaexe", &EA.replace(r#""games.read""#, r#""games.read", "launch.exe""#), &[("main.js", "1")]);
+        let id = "dev.t.eaexe";
+        e.host.grant_all(id).unwrap();
+        e.host.set_permission(id, "override:ea", true).unwrap();
+        e.host.set_permission(id, "launch.exe", true).unwrap();
+        e.host.set_enabled(id, true).unwrap();
+        e.host.set_override("ea", id, true).unwrap();
+        let launch = json!({ "launch": { "exe": "C:\\Games\\a.exe" } });
+        assert!(e.host.sanitize_provider(id, "ea", "launch", &launch).is_err());
+        e.host.add_exe_root(id, "C:\\Games").unwrap();
+        assert!(e.host.sanitize_provider(id, "ea", "launch", &launch).is_ok());
+        let v = e.host.sanitize_provider(id, "ea", "library", &json!([{ "id": "g", "title": "G", "launch": { "exe": "D:\\x\\g.exe" } }])).unwrap();
+        assert!(v[0]["launch"].is_null());
     }
 
 }

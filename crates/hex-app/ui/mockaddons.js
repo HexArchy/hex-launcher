@@ -11,7 +11,7 @@ const SAMPLES = () => [
   {
     id: 'dev.hex.random-game', name: { ru: 'Случайная игра', en: 'Random game' }, version: '1.0.0', apiVersion: 1, author: 'Hex Launcher',
     description: { ru: 'Ряд на главном экране: пять случайных игр из библиотеки', en: 'A row on Home: five random games from your library' },
-    icon: null, hasEntry: true, enabled: true, error: null, storageBytes: 0,
+    icon: null, hasEntry: true, enabled: true, error: null, storageBytes: 0, overrides: [], exeRoots: [],
     permissions: [perm('home.sections', true), perm('games.read', true, 'medium'), perm('storage', true)],
     contributes: { homeSections: [{ id: 'random', title: { ru: 'Случайные', en: 'Random' } }], gameActions: [], librarySources: [], themes: [],
       settings: [{ key: 'count', type: 'number', label: { ru: 'Сколько игр показывать', en: 'How many games to show' }, min: 3, max: 12, default: 5 },
@@ -37,8 +37,22 @@ const SAMPLES = () => [
   },
 ];
 
+const EA_FIX = () => ({
+  id: 'dev.hex.ea-fix', name: { ru: 'EA fix (пример)', en: 'EA fix (example)' }, version: '1.0.0', apiVersion: 1, author: 'Hex Launcher',
+  description: { ru: 'Пример: заменяет встроенную интеграцию EA. Только для разработчиков, данные тестовые.', en: 'Example: replaces the built-in EA integration. For developers only, the data is mock.' },
+  icon: null, hasEntry: true, enabled: false, error: null, storageBytes: 0, overrides: ['ea'], exeRoots: [],
+  permissions: [perm('override:ea', false, 'high', 'ea')].map((p) => ({ ...p, key: 'override' })),
+  contributes: { homeSections: [], gameActions: [], librarySources: [], themes: [], settings: [], provider: { capabilities: ['library', 'launch', 'art'] },
+    commands: [], gamePanels: [], storeSources: [], metadata: [], wallpapers: [], launchHooks: [], tasks: [], locales: {} },
+  settings: {},
+});
+
+const BUILTIN = [['steam', 'Steam'], ['epic', 'Epic Games'], ['ea', 'EA'], ['gog', 'GOG'], ['ubisoft', 'Ubisoft'], ['battlenet', 'Battle.net'], ['xbox', 'Xbox'], ['hydra', 'Hydra']];
+
 export function makeAddonCommands() {
-  let addons = flag('noaddons') ? [] : SAMPLES();
+  let addons = flag('noaddons') ? [] : [...SAMPLES(), EA_FIX()];
+  const overrides = {};   // builtin id -> addon id
+  let fallbacks = {};
   let theme = null;   // { addon, id }
   const find = (id) => addons.find((a) => a.id === id);
   const need = (id) => { const a = find(id); if (!a) throw 'not installed'; return a; };
@@ -61,7 +75,7 @@ export function makeAddonCommands() {
     addons_remove: ({ id }) => { need(id); addons = addons.filter((a) => a.id !== id); if (theme && theme.addon === id) theme = null; },
     addons_set_enabled: ({ id, enabled }) => { const a = need(id); a.enabled = !!enabled; if (enabled) a.error = null; if (!enabled && theme && theme.addon === id) theme = null; },
     addons_set_permission: ({ id, perm: p, on }) => { const a = need(id); const x = a.permissions.find((q) => q.name === p); if (!x) throw 'the addon did not declare this permission'; x.granted = !!on; if (!on && p === 'theme' && theme && theme.addon === id) theme = null; },
-    addons_grant_all: ({ id }) => { need(id).permissions.forEach((p) => { p.granted = true; }); },
+    addons_grant_all: ({ id }) => { need(id).permissions.forEach((p) => { if (p.name !== 'launch.exe' && p.key !== 'override') p.granted = true; }); },
     addons_entry: () => '',
     addons_call: async ({ id, method, params }) => {
       const a = need(id);
@@ -102,6 +116,38 @@ export function makeAddonCommands() {
     addons_strike: () => false,
     addons_open_folder: () => {},
     addons_check_updates: () => { throw 'registry is not enabled'; },
+    addons_providers: () => BUILTIN.map(([id, name]) => {
+      const cands = addons.filter((a) => (a.overrides || []).includes(id));
+      const act = overrides[id] && find(overrides[id]);
+      const on = act && act.enabled && act.permissions.some((p) => p.name === 'override:' + id && p.granted);
+      return { id, name, capabilities: ['library', 'launch', 'art'], overridable: ['library', 'launch', 'art', 'storeData'],
+        active: on ? { addon: act.id, addonName: act.name, capabilities: act.contributes.provider.capabilities } : null,
+        candidates: cands.map((a) => ({ addon: a.id, addonName: a.name, capabilities: a.contributes.provider.capabilities, enabled: a.enabled, granted: a.permissions.some((p) => p.name === 'override:' + id && p.granted) })),
+        fallback: fallbacks[id] || null };
+    }),
+    addons_set_override: ({ builtin, addon, acknowledged }) => {
+      const a = need(addon);
+      if (!acknowledged) throw 'the warning was not confirmed';
+      if (!(a.overrides || []).includes(builtin)) throw 'the addon does not override this integration';
+      if (!a.enabled) throw 'turn the addon on first';
+      if (!a.permissions.some((p) => p.name === 'override:' + builtin && p.granted)) throw 'permission override:' + builtin + ' is not granted';
+      overrides[builtin] = addon; delete fallbacks[builtin];
+    },
+    addons_clear_override: ({ builtin }) => { delete overrides[builtin]; delete fallbacks[builtin]; },
+    addons_route: ({ builtin }) => (overrides[builtin] ? { source: 'addon', addon: overrides[builtin] } : { source: 'builtin', addon: null }),
+    addons_provider_failed: ({ builtin, reason }) => { delete overrides[builtin]; fallbacks[builtin] = 'the addon failed repeatedly (' + clip(reason, 80) + '): back to the built-in integration'; return true; },
+    addons_provider_ok: () => {},
+    addons_provider_sanitize: ({ cap, value }) => {
+      if (cap === 'launch') return value && value.launch && value.launch.url ? { kind: 'url', url: value.launch.url } : (() => { throw { code: 'bad_params', message: 'launch target not allowed' }; })();
+      const list = Array.isArray(value) ? value : (value && value.items) || [];
+      return list.filter((x) => x && typeof x.id === 'string' && x.title).map((x) => ({ id: clip(x.id, 64), title: clip(x.title, 80), installed: !!x.installed, subtitle: x.subtitle ? clip(x.subtitle, 120) : null, art: { cover: null, square: null, hero: null, logo: null, icon: null }, launch: null }));
+    },
+    addons_sanitize_rich: ({ value }) => value,
+    addons_tasks_due: () => [],
+    addons_warnings: () => [],
+    addons_wallpaper_apply: () => { throw 'no wallpapers in the preview'; },
+    addons_add_exe_root: ({ id, path }) => { const a = need(id); if (!/^[A-Za-z]:\\/.test(path) || /windows/i.test(path)) throw 'this folder cannot be used'; a.exeRoots = [...(a.exeRoots || []), path]; },
+    addons_remove_exe_root: ({ id, path }) => { const a = need(id); a.exeRoots = (a.exeRoots || []).filter((r) => r !== path); },
   };
 }
 
@@ -116,7 +162,13 @@ export async function mockHandle(id, method, params) {
     const picks = [...pool].sort((a, b) => ((a.id.length * 7919 + a.id.charCodeAt(a.id.length - 1)) % 13) - ((b.id.length * 7919 + b.id.charCodeAt(b.id.length - 1)) % 13)).slice(0, count);
     return { items: picks.map((g) => ({ id: g.id, title: g.title, game: g.id })) };
   }
+  if (id === 'dev.hex.ea-fix') {
+    if (method === 'provider.library') return { items: [{ id: 'mock-1', title: 'Mock Tactics', installed: true, subtitle: 'Установлена (тестовые данные)' }, { id: 'mock-2', title: 'Mock Racing 2', installed: false }] };
+    if (method === 'provider.launch') return { launch: { url: 'https://example.com/ea-fix/launch?game=' + encodeURIComponent(params.game) } };
+    return {};
+  }
   if (id === 'dev.example.shortcuts' && method === 'library.games') {
+
     return [{ id: 'docs', title: 'Hex Launcher: docs', subtitle: 'Ссылка', launch: { url: 'https://example.com/docs' } }];
   }
   return null;

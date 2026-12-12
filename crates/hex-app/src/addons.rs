@@ -178,12 +178,44 @@ pub fn addons_sanitize(state: State<'_, AppState>, id: String, kind: String, val
 
 /// Starts what a tile / library game of an addon points at (a web page or launcher link; a program only with `launch.exe`).
 #[tauri::command]
-pub fn addons_launch(state: State<'_, AppState>, id: String, launch: Value) -> Result<(), String> {
+pub fn addons_launch(state: State<'_, AppState>, id: String, launch: Value, confirm: Option<bool>) -> Result<(), String> {
     let l = state.addons.check_launch(&id, &launch).map_err(to_str)?;
     match l {
         Launch::Url { url } => open_url(&url),
-        Launch::Exe { exe, args } => start_exe(&exe, &args),
+        Launch::Exe { exe, args } => {
+            // the first start of a program shows the exact command and waits for a yes; the UI asks and calls again with confirm = true
+            if !state.addons.exe_confirmed(&id, &exe) {
+                if confirm != Some(true) {
+                    return Err(format!("needs_confirm:{}", Launch::Exe { exe, args }.command_line()));
+                }
+                state.addons.confirm_exe(&id, &exe);
+            }
+            let roots = state.addons.info(&id).map(|i| i.exe_roots).unwrap_or_default();
+            start_exe(&exe, &args, &roots)
+        }
     }
+}
+
+/// The user picks a folder for an addon's programs (`launch.exe` works only inside such folders).
+#[tauri::command]
+pub fn addons_add_exe_root(state: State<'_, AppState>, id: String, path: String) -> Result<(), String> {
+    let p = std::path::Path::new(path.trim().trim_matches('"'));
+    let canon = std::fs::canonicalize(p).map_err(|_| "folder not found".to_string())?;
+    if !canon.is_dir() {
+        return Err("not a folder".into());
+    }
+    state.addons.add_exe_root(&id, &plain_path(&canon))
+}
+
+#[tauri::command]
+pub fn addons_remove_exe_root(state: State<'_, AppState>, id: String, path: String) -> Result<(), String> {
+    state.addons.remove_exe_root(&id, &path)
+}
+
+/// `\\?\C:\x` -> `C:\x`.
+fn plain_path(p: &std::path::Path) -> String {
+    let s = p.display().to_string();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
 #[cfg(windows)]
@@ -197,16 +229,24 @@ fn open_url(_: &str) -> Result<(), String> {
     Err("unsupported".into())
 }
 
-fn start_exe(exe: &str, args: &str) -> Result<(), String> {
+/// Starts a program of an addon. The path is resolved first (links, `..`): the real file must still sit inside a folder the user
+/// picked for the addon and must not be a system program or an interpreter. Arguments go to the program as they are, one by one.
+fn start_exe(exe: &str, args: &[String], roots: &[String]) -> Result<(), String> {
     let p = std::path::Path::new(exe);
     if !p.is_file() {
         return Err("program not found".into());
     }
-    let mut c = std::process::Command::new(p);
-    c.args(args.split_whitespace());
-    if let Some(d) = p.parent() {
+    let real = plain_path(&std::fs::canonicalize(p).map_err(to_str)?);
+    let inside = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).any(|r| hex_addons::content::within_root(&real, &plain_path(&r)));
+    if !inside || !hex_addons::content::valid_exe_path(&real) {
+        return Err("the program is outside the folders chosen for this addon".into());
+    }
+    let mut c = std::process::Command::new(&real);
+    c.args(args);
+    if let Some(d) = std::path::Path::new(&real).parent() {
         c.current_dir(d);
     }
+
     c.spawn().map(|_| ()).map_err(to_str)
 }
 
@@ -237,6 +277,77 @@ pub fn addons_set_theme(state: State<'_, AppState>, addon: Option<String>, theme
 #[tauri::command]
 pub fn addons_strike(state: State<'_, AppState>, id: String, reason: String) -> bool {
     state.addons.strike(&id, &reason, clock_ms())
+}
+
+// ---- integration providers (docs/addons.md, "Replacing an integration")
+
+#[tauri::command]
+pub fn addons_providers(state: State<'_, AppState>) -> Vec<hex_addons::host::ProviderInfo> {
+    state.addons.providers()
+}
+
+/// Switch an integration to an addon. `acknowledged` is the user's answer to the warning the UI shows first.
+#[tauri::command]
+pub fn addons_set_override(state: State<'_, AppState>, builtin: String, addon: String, acknowledged: bool) -> Result<(), String> {
+    state.addons.set_override(&builtin, &addon, acknowledged)
+}
+
+/// Back to the built-in integration.
+#[tauri::command]
+pub fn addons_clear_override(state: State<'_, AppState>, builtin: String) -> Result<(), String> {
+    state.addons.clear_override(&builtin)
+}
+
+/// Who answers `cap` of `builtin` right now (`{ source: "builtin" | "addon", addon }`).
+#[tauri::command]
+pub fn addons_route(state: State<'_, AppState>, builtin: String, cap: String) -> hex_addons::host::Route {
+    state.addons.route(&builtin, &cap)
+}
+
+/// The overriding addon failed or timed out. The UI has already used the built-in code for that call; true = switched back for good.
+#[tauri::command]
+pub fn addons_provider_failed(state: State<'_, AppState>, builtin: String, reason: String) -> bool {
+    state.addons.provider_failed(&builtin, &reason, clock_ms())
+}
+
+#[tauri::command]
+pub fn addons_provider_ok(state: State<'_, AppState>, builtin: String) {
+    state.addons.provider_ok(&builtin)
+}
+
+/// What the overriding addon answered, reduced to plain data (games, a launch target, art, store items).
+#[tauri::command]
+pub fn addons_provider_sanitize(state: State<'_, AppState>, addon: String, builtin: String, cap: String, value: Value) -> Result<Value, ApiError> {
+    state.addons.sanitize_provider(&addon, &builtin, &cap, &value)
+}
+
+/// Answers of panels, store sources, metadata providers, hooks and commands, reduced to plain data.
+#[tauri::command]
+pub fn addons_sanitize_rich(state: State<'_, AppState>, id: String, kind: String, value: Value) -> Result<Value, ApiError> {
+    state.addons.sanitize_rich(&id, &kind, &value)
+}
+
+/// Scheduled tasks that are due now (rate-limited by the host). The UI runs each one in its sandbox.
+#[tauri::command]
+pub fn addons_tasks_due(state: State<'_, AppState>) -> Vec<Value> {
+    state.addons.due_tasks(clock_ms()).into_iter().map(|(addon, task)| json!({ "addon": addon, "task": task })).collect()
+}
+
+/// Copies an addon wallpaper into this profile's wallpapers folder (where the normal wallpaper rules apply) and returns the file path.
+#[tauri::command]
+pub fn addons_wallpaper_apply(state: State<'_, AppState>, addon: String, id: String) -> Result<String, String> {
+    let (bytes, ext) = state.addons.wallpaper_file(&addon, &id).map_err(to_str)?;
+    let dir = state.store.lock().map_err(to_str)?.paths().wallpapers();
+    std::fs::create_dir_all(&dir).map_err(to_str)?;
+    let file = dir.join(format!("{addon}-{id}.{ext}"));
+    std::fs::write(&file, bytes).map_err(to_str)?;
+    Ok(file.display().to_string())
+}
+
+/// Notes about the addon state file (restored from the backup, could not be saved).
+#[tauri::command]
+pub fn addons_warnings(state: State<'_, AppState>) -> Vec<String> {
+    state.addons.warnings()
 }
 
 #[tauri::command]
@@ -305,11 +416,30 @@ mod tests {
 
     #[test]
     fn frame_is_locked_down() {
-        for needle in ["default-src 'none'", "connect-src 'none'", "worker-src blob:"] {
+        for needle in ["default-src 'none'", "connect-src 'none'", "worker-src blob:", "frame-src 'none'", "form-action 'none'"] {
             assert!(FRAME_CSP.contains(needle), "{needle}");
         }
         assert!(!FRAME_CSP.contains("unsafe"));
         // the relay must never mention the launcher's IPC
         assert!(!FRAME_JS.contains("__TAURI__") && !FRAME_JS.contains("invoke("));
     }
+
+    /// The launcher's own page may frame nothing but the addon protocol (no web pages, no `*`).
+    #[test]
+    fn launcher_csp_frames_only_hexaddon() {
+        let conf = include_str!("../tauri.conf.json");
+        let csp = conf.split("\"csp\"").nth(1).expect("csp in tauri.conf.json").split('"').nth(1).unwrap();
+        let frame = csp.split(';').map(str::trim).find(|d| d.starts_with("frame-src")).expect("an explicit frame-src");
+        let srcs: Vec<&str> = frame.split_whitespace().skip(1).collect();
+        assert!(!srcs.is_empty() && srcs.iter().all(|s| matches!(*s, "http://hexaddon.localhost" | "hexaddon:")), "{frame}");
+    }
+
+    #[test]
+    fn addon_programs_are_started_without_a_shell_and_only_inside_a_picked_folder() {
+        // outside every picked folder: refused before anything is spawned
+        let e = start_exe("C:\\Windows\\System32\\notepad.exe", &["x".into()], &["C:\\Games".into()]).unwrap_err();
+        assert!(e.contains("not found") || e.contains("outside"), "{e}");
+        assert!(start_exe("C:\\Windows\\System32\\notepad.exe", &[], &[]).is_err());
+    }
+
 }
