@@ -702,7 +702,7 @@ fn fetch_ach(http: &dyn Http, key: &str, steamid: &str, appid: u32, lang: &str) 
     };
     match res {
         Ok(v) => Ok(v),
-        Err(NetError::NotFound) => Ok(None),   // private profile / game without achievements
+        Err(NetError::NotFound | NetError::Forbidden) => Ok(None),   // private profile / game without achievements
         Err(_) => Err(()),
     }
 }
@@ -770,7 +770,7 @@ pub fn parse_friends(players: &Value, total: u32, appid: u32) -> Friends {
 fn fetch_friends(http: &dyn Http, key: &str, steamid: &str, appid: u32) -> Result<Option<Friends>, ()> {
     let list = match http.get(&format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key={key}&steamid={steamid}&relationship=friend")) {
         Ok(b) => b,
-        Err(NetError::NotFound) => return Ok(None),   // private friend list
+        Err(NetError::NotFound | NetError::Forbidden) => return Ok(None),   // private friend list
         Err(_) => return Err(()),
     };
     let v: Value = serde_json::from_slice(&list).map_err(|_| ())?;

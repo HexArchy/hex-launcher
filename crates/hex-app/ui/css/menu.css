@@ -1,10 +1,10 @@
 /* Popup menu */
 .menu { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
-.menu-list { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: calc(520 * var(--u)); padding: calc(14 * var(--u));
+.menu-list { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: calc(520 * var(--u)); max-width: calc(1400 * var(--u)); max-height: calc(900 * var(--u)); overflow-y: auto; padding: calc(14 * var(--u));
   background: rgba(30, 32, 37, .96); border-radius: calc(30 * var(--u)); box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5);
   opacity: 0; transition: opacity 160ms ease; }
 .menu-list.shown { opacity: 1; }
 .menu-item { display: block; width: 100%; padding: 0 calc(32 * var(--u)); height: calc(84 * var(--u)); line-height: calc(84 * var(--u)); border-radius: calc(22 * var(--u));
-  font-size: calc(34 * var(--u)); font-weight: 400; white-space: nowrap; }
+  font-size: calc(34 * var(--u)); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-item.on { background: #f2f2f2; color: #000; font-weight: 600; }
 .menu-title { padding: calc(18 * var(--u)) calc(32 * var(--u)) calc(14 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 400; max-width: calc(760 * var(--u)); line-height: 1.25; color: rgba(255, 255, 255, .92); }

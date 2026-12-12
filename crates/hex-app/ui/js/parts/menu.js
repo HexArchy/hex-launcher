@@ -64,7 +64,7 @@ export function closeMenu() {
 
 function focus(i) {
   idx = i;
-  [...root().querySelectorAll('.menu-item')].forEach((b, j) => b.classList.toggle('on', j === i));
+  [...root().querySelectorAll('.menu-item')].forEach((b, j) => { b.classList.toggle('on', j === i); if (j === i) b.scrollIntoView({ block: 'nearest' }); });
 }
 function activate(i = idx) {
   const it = items[i];

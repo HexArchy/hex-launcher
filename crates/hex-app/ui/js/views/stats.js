@@ -126,7 +126,7 @@ export function mountStats(root) {
     const mk = (label, on, run) => { const b = tabBtn(label, on, run); b.addEventListener('pointerenter', () => { fi = segs.findIndex((s) => s.el === b); paint(); }); segs.push({ el: b, run }); tabs.append(b); return b; };
     mk(t('stats.tabOverview'), page === 'overview', () => switchTo('overview'));
     mk(t('stats.tabYear'), page === 'year', () => switchTo('year'));
-    if (page === 'year' && data && data.years && data.years.length > 1) {
+    if (page === 'year' && data && data.years && (data.years.length > 1 || data.years[0] !== data.year.year)) {
       const yb = mk((data.year.year) + '  ▾', false, () => yearMenu(yb));
       yb.classList.add('stt-year');
     }

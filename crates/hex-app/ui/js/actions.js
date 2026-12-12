@@ -244,7 +244,7 @@ export async function launchOptionsMenu(id) {
 
 function showLaunchMenu(g, info) {
   const items = [
-    { label: t('lo.args', { v: info.args || t('lo.none') }), run: () => editArgs(g, info) },
+    { label: t('lo.args', { v: info.args ? (info.args.length > 40 ? info.args.slice(0, 40) + '…' : info.args) : t('lo.none') }), run: () => editArgs(g, info) },
     { label: t('lo.exe', { v: info.exe || t('lo.auto') }), run: () => pickExe(g, info) },
   ];
   if (info.args || info.exe) items.push({ label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null }) });

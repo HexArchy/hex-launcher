@@ -11,6 +11,8 @@ pub enum NetError {
     Blocked,
     #[error("not found")]
     NotFound,
+    #[error("forbidden")]
+    Forbidden,
     #[error("http status {0}")]
     Status(u16),
     #[error("network: {0}")]
@@ -138,7 +140,8 @@ impl UreqHttp {
                 Some(l) => Ok(Err(resolve(url, l))),
                 None => Err(NetError::Status(code)),
             },
-            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403 | 404 | 410) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(code, _)) if matches!(code, 404 | 410) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403) => Err(NetError::Forbidden),
             Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
             Err(e) => Err(NetError::Net(e.to_string())),
         }
@@ -170,7 +173,8 @@ impl Http for UreqHttp {
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
                 Ok(buf)
             }
-            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403 | 404 | 410) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(code, _)) if matches!(code, 404 | 410) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403) => Err(NetError::Forbidden),
             Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
             Err(e) => Err(NetError::Net(e.to_string())),
         }
