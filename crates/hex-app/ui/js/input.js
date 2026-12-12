@@ -55,6 +55,13 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   /** B / Esc on Home: a small dialog instead of quitting by accident. */
   function exitDialog() {
     const at = { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.36 };
+    if (state.launchBig) {   // started by Vibepollo / --big-screen: there is no window to fall back to, Back offers to leave the mode
+      openMenu(null, [
+        { label: t('exit.leaveMode'), run: () => api.quitApp().catch(() => {}) },
+        { label: t('exit.stay'), run: () => {} },
+      ], { at, title: t('exit.title') });
+      return;
+    }
     openMenu(null, [
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
       { label: state.settings.tray ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },

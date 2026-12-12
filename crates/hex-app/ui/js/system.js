@@ -1,5 +1,6 @@
 // System features on the UI side: notification centre (load, live updates, open), per-game display choices, theme / wallpaper.
-import { api, onNotesChanged } from './ipc.js';
+import { api, onNotesChanged, onBigScreen } from './ipc.js';
+import { closeMenu } from './parts/menu.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
 import { openStorePage } from './shop.js';
@@ -32,6 +33,20 @@ export function bindSystemEvents() {
     // a quiet in-app message for something new while the window is open
     if (unread > before && fresh && state.overlay !== 'wizard') toast(noteText(fresh));
   });
+  bindBigScreen();
+}
+
+// ---- big-screen mode (started by Vibepollo with --big-screen, or a pad was plugged in)
+
+export function bindBigScreen() {
+  api.getLaunchMode().then((m) => { if (m && m.bigScreen) set({ launchBig: true, fullscreen: true }); }).catch(() => {});
+  // the window came up fullscreen: Home, nothing open on top (the first-run wizard is left alone)
+  onBigScreen((p) => {
+    closeMenu();
+    set({ fullscreen: true, screen: 'home', overlay: state.overlay === 'wizard' ? 'wizard' : null, ...(p && p.launch ? { launchBig: true } : {}) });
+  });
+  // a pad the page sees (the backend also watches XInput while the window is hidden); the backend checks the option
+  window.addEventListener('gamepadconnected', () => { if (state.settings.bigScreenOnPad && !state.fullscreen) api.enterBigScreen().catch(() => {}); });
 }
 
 /** Mark read and go where the note points. */

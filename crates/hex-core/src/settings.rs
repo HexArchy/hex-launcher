@@ -67,6 +67,8 @@ pub struct Settings {
     pub start_minimized: bool,
     /// Always open in big-screen (full screen) mode.
     pub big_screen: bool,
+    /// Open big-screen mode (fullscreen, Home) when a game pad is plugged in. Off by default.
+    pub big_screen_on_pad: bool,
     /// Colour theme: "dark", "graphite" or "black".
     pub theme: String,
     /// Accent of focus rings and switches: one of ACCENTS.
@@ -97,6 +99,7 @@ impl Default for Settings {
             tray: false,
             start_minimized: false,
             big_screen: false,
+            big_screen_on_pad: false,
             theme: "dark".into(),
             accent: "white".into(),
             wallpaper: None,
@@ -159,7 +162,7 @@ mod tests {
     #[test]
     fn wire_keys() {
         let v = serde_json::to_value(Settings::default()).unwrap();
-        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers", "uiScale", "tray", "startMinimized", "bigScreen", "theme", "accent"] {
+        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers", "uiScale", "tray", "startMinimized", "bigScreen", "bigScreenOnPad", "theme", "accent"] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }

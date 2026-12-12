@@ -140,6 +140,12 @@ export const api = {
   displayInfo: () => call('display_info'),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   quitApp: () => call('quit_app'),
+  // Vibepollo and big-screen start
+  getLaunchMode: () => call('get_launch_mode'),
+  enterBigScreen: () => call('enter_big_screen_cmd'),
+  vibepolloStatus: () => call('vibepollo_status'),
+  vibepolloAdd: () => call('vibepollo_add'),
+  vibepolloRemove: () => call('vibepollo_remove'),
   // game page: launch options, verify / uninstall through the launcher, play statistics, optional extras of the details screen
   getLaunchOptions: (id) => call('get_launch_options', { id }),
   setLaunchOptions: (id, args, exe) => call('set_launch_options', { id, args, exe: exe || null }),
@@ -235,4 +241,9 @@ export async function onFriendsChanged(fn) {
 export async function onTrophiesChanged(fn) {
   if (isTauri && TMOCK) return (await import('./mock.js')).mockListen('trophies-changed', fn);
   return (await getBackend()).listen('trophies-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `big-screen` (payload: { launch }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
+export async function onBigScreen(fn) {
+  return (await getBackend()).listen('big-screen', (e) => fn(e.payload));
 }

@@ -25,6 +25,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
   if (!flag('oneprofile')) profiles.push({ id: 'p1', name: 'Аня', active: false });
   let backups = flag('nobackups') ? [] : [{ name: 'hex-backup-20261210-190500.json', at: NOW - 2 * D, size: 9400 }];
   const displayPrefs = {};
+  const vp = { installed: flag('vpon') };
   const modes = [240, 180, 120, 100, 75, 60, 48].map((hz) => ({ w: 3840, h: 2160, hz })).concat([165, 144, 120, 60].map((hz) => ({ w: 3200, h: 1800, hz })), [165, 144, 60].map((hz) => ({ w: 2560, h: 1440, hz })), [165, 144, 60].map((hz) => ({ w: 1920, h: 1080, hz })), [60].map((hz) => ({ w: 1600, h: 900, hz })), [60].map((hz) => ({ w: 1280, h: 720, hz })), [60].map((hz) => ({ w: 1024, h: 768, hz })));
 
   // design-time: #...&notify delivers a new note a few seconds after start (the bell, the toast, the live update)
@@ -80,5 +81,11 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
       : { hdrSupported: true, hdrOn: false, current: modes[0], modes, prefs: { ...displayPrefs } }),
     display_set_pref: async ({ id, pref }) => { if (pref && (pref.hdr || pref.mode)) displayPrefs[id] = pref; else delete displayPrefs[id]; },
     quit_app: async () => {},
+    // Vibepollo + big-screen start (design-time flags: #novp = not installed, #vpon = entry exists, #bigscreen = started with --big-screen)
+    get_launch_mode: async () => ({ bigScreen: flag('bigscreen') }),
+    enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
+    vibepollo_status: async () => ({ found: !flag('novp'), name: flag('vpsun') ? 'Sunshine' : 'Vibepollo', installed: vp.installed }),
+    vibepollo_add: async () => { await sleep(700); if (flag('vpfail')) throw 'failed'; if (flag('vpdecline')) throw 'declined'; vp.installed = true; return { status: { found: true, name: 'Vibepollo', installed: true }, elevated: !flag('vpuser') }; },
+    vibepollo_remove: async () => { await sleep(500); vp.installed = false; return { status: { found: true, name: 'Vibepollo', installed: false }, elevated: false }; },
   };
 }

@@ -13,7 +13,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
     autostart: false, disabledSources: [], uiScale: 100,
-    tray: false, startMinimized: false, bigScreen: false, theme: 'dark', accent: 'white', wallpaper: null,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, theme: 'dark', accent: 'white', wallpaper: null,
   },
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
@@ -43,6 +43,7 @@ export const state = {
   refreshing: false,
   maximized: false,
   fullscreen: false,
+  launchBig: false,    // started with --big-screen (Vibepollo / a shortcut): Back on Home offers to leave the mode
   overlay: null,       // null | search | settings | wizard | stats | friends | trophies
   prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
   env: null,           // Environment from get_environment

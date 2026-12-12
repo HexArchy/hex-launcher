@@ -15,6 +15,7 @@ mod notify;
 mod profiles;
 mod sysmod;
 mod updater;
+mod vibepollo;
 mod webview_block;
 mod webview_rt;
 mod images;
@@ -29,9 +30,28 @@ use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
+        // the elevated step of "Add to Vibepollo": no window, only the file work
+        std::process::exit(vibepollo::run_helper(args.get(2).map(|s| s.as_str()).unwrap_or("")));
+    }
+    if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) && !vibepollo::instance_running() {
+        return; // nothing to close: never start the app just to quit it
+    }
+    if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
+        vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     diag::init();
     let result = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) {
+                sysmod::quit(app);
+                return;
+            }
+            if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
+                vibepollo::enter_big_screen(app, true);
+                return;
+            }
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.show();
@@ -217,7 +237,7 @@ fn main() {
                 let _ = win.center();
             } else {
                 winstate::restore_and_track(&win);
-                if boot_settings.start_fullscreen || boot_settings.big_screen {
+                if boot_settings.start_fullscreen || boot_settings.big_screen || vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) {
                     let _ = win.set_fullscreen(true);
                 }
             }
@@ -226,7 +246,7 @@ fn main() {
             let mut start_hidden = false;
             if !dev {
                 sysmod::sync_tray(app.handle(), boot_settings.tray);
-                start_hidden = boot_settings.start_minimized;
+                start_hidden = boot_settings.start_minimized && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst);
             }
             {
                 // with the tray on, the close button hides the window; the tray menu (or Quit in settings) really exits
@@ -253,6 +273,7 @@ fn main() {
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             friends::start_background(app.handle());
+            vibepollo::start_pad_watch(app.handle());
             updater::start(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
@@ -373,6 +394,11 @@ fn main() {
             friends::friends_xbox_sign_in,
             friends::friends_xbox_cancel,
             friends::friends_xbox_sign_out,
+            vibepollo::vibepollo_status,
+            vibepollo::vibepollo_add,
+            vibepollo::vibepollo_remove,
+            vibepollo::get_launch_mode,
+            vibepollo::enter_big_screen_cmd,
             diag::ui_log,
         ])
         .build(tauri::generate_context!());

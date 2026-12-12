@@ -37,8 +37,9 @@ export function mountSettings(root) {
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); } catch (e) { console.error(e); } scanning = false; render(); };
   const els = new Map();   // key -> element of the current page
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null };
+  const data = { cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '' };
   const load = {
+    window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
     data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
     notifications: () => loadNotes(),
@@ -182,7 +183,9 @@ export function mountSettings(root) {
       { key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) },
       { key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t('set.w.miniHint'), on: !!state.settings.startMinimized, run: () => patchSettings({ startMinimized: !state.settings.startMinimized }) },
       { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings({ bigScreen: !state.settings.bigScreen }) },
+      { key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) },
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
+      ...vpRows(),
     ],
 
     library: () => [
@@ -246,6 +249,32 @@ export function mountSettings(root) {
     // a row with one action shows that action as its value instead of a chevron, so Enter never surprises
     if (all.length === 1) { runAccountAction(a, all[0].id, el); return; }
     openMenu(el, all.map((x) => ({ label: x.label, run: () => runAccountAction(a, x.id, el) })));
+  }
+
+  // ---- Vibepollo (Sunshine / Apollo): one "Hex Launcher" app entry; the rows exist only when the streaming host is installed
+  function vpRows() {
+    const vp = data.vp;
+    if (!vp || !vp.found) return [];
+    const rows = [{ key: 'vp-add', kind: 'action', label: t('set.vp.add'), desc: t('set.vp.addHint', { name: vp.name }),
+      value: data.busy === 'vp' ? t('set.d.working') : vp.installed ? t('set.vp.added') : '', run: () => vpRun(true) }];
+    if (vp.installed) rows.push({ key: 'vp-del', kind: 'action', label: t('set.vp.del'), desc: t('set.vp.delHint'), run: () => vpRun(false) });
+    if (data.vpNote) rows.push({ key: 'vp-note', kind: 'info', quiet: true, label: data.vpNote });
+    return rows;
+  }
+  async function vpRun(add) {
+    if (data.busy === 'vp') return;
+    data.busy = 'vp'; render();
+    try {
+      const r = await (add ? api.vibepolloAdd() : api.vibepolloRemove());
+      data.vp = r.status;
+      data.vpNote = t(add ? 'set.vp.doneAdd' : 'set.vp.doneDel', { name: r.status.name });
+      toast(data.vpNote, 8000);
+    } catch (e) {
+      console.error('vibepollo', e);
+      toast(String(e) === 'declined' ? t('set.vp.declined') : t('set.vp.fail'), 6000);
+    }
+    data.busy = '';
+    render();
   }
 
   // ---- optional data (Steam profile / key, HowLongToBeat): the key goes to the backend and never comes back

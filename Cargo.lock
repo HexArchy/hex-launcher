@@ -1531,6 +1531,7 @@ dependencies = [
  "hex-shop",
  "hex-sources",
  "hex-store",
+ "png",
  "serde",
  "serde_json",
  "tauri",
