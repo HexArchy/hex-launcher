@@ -34,14 +34,14 @@ export const statusLabel = (s) => t('st.' + s);
 /** How many filters narrow the library right now (the badge on the Фильтры button). */
 export const filterCount = (f = state.libFilter) => (state.launcher ? 1 : 0) + (f.genre != null ? 1 : 0) + (f.status ? 1 : 0) + (f.collection ? 1 : 0) + (f.text.trim() ? 1 : 0);
 
-/** "Экшены · Играю · «dark»" (at most three parts, then "+N"). */
+/** "«dark» · Экшены · Играю" (at most three parts, then "+N"). */
 export function filterSummary(f = state.libFilter) {
   const parts = [];
+  if (f.text.trim()) parts.push('«' + f.text.trim() + '»');   // the query first: it is what gets cut last
   if (state.launcher) parts.push(sourceShort(state.launcher));
   if (f.genre != null) { const g = knownGenres().find((x) => x.id === f.genre); parts.push(g ? g.name : '#' + f.genre); }
   if (f.status) parts.push(statusLabel(f.status));
   if (f.collection) parts.push(f.collection);
-  if (f.text.trim()) parts.push('«' + f.text.trim() + '»');
   return parts.length > 3 ? [...parts.slice(0, 3), '+' + (parts.length - 3)].join(' · ') : parts.join(' · ');
 }
 

@@ -77,7 +77,7 @@ export function mountLibrary(root) {
     if (!segOn(state.segment) && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
     segBtns.forEach((b) => { b.hidden = !segOn(b.dataset.k); });
     segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
-    sortLbl.textContent = filterCount() ? t('sort.' + state.sort) : t('cat.sortBy', { s: t('sort.' + state.sort) });   // with the filter chip shown the toolbar is tight: drop the "Сортировка:" prefix
+    sortLbl.textContent = t('sort.' + state.sort);   // never the "Сортировка:" prefix here: the pill keeps one width whether or not a filter chip is shown
     const sum = filterSummary(), n = filterCount();
     chipT.textContent = sum;
     filtN.textContent = String(n);
