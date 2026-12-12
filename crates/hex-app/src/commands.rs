@@ -149,6 +149,32 @@ pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden
 }
 
 #[tauri::command]
+pub fn set_status(app: AppHandle, state: State<'_, AppState>, id: String, status: Option<String>) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.set_status(&id, status.as_deref()).map_err(err)?;
+    emit_library_changed(&app)
+}
+
+/// Create a collection (or find the one with that name); returns its canonical name.
+#[tauri::command]
+pub fn create_collection(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<String> {
+    let n = state.store.lock().map_err(err)?.create_collection(&name).map_err(err)?;
+    emit_library_changed(&app)?;
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn delete_collection(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.delete_collection(&name).map_err(err)?;
+    emit_library_changed(&app)
+}
+
+#[tauri::command]
+pub fn set_in_collection(app: AppHandle, state: State<'_, AppState>, id: String, name: String, on: bool) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.set_in_collection(&id, &name, on).map_err(err)?;
+    emit_library_changed(&app)
+}
+
+#[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
     let mut s = state.store.lock().map_err(err)?.settings();
     s.autostart = crate::setup::autostart_enabled();

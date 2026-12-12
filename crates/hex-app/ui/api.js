@@ -34,6 +34,12 @@ export const api = {
   openFolder: (id) => call('open_folder', { id }),
   setFavorite: (id, favorite) => call('set_favorite', { id, favorite }),
   setHidden: (id, hidden) => call('set_hidden', { id, hidden }),
+  setStatus: (id, status) => call('set_status', { id, status: status || null }),
+  createCollection: (name) => call('create_collection', { name }),
+  deleteCollection: (name) => call('delete_collection', { name }),
+  setInCollection: (id, name, on) => call('set_in_collection', { id, name, on }),
+  libraryGenres: (lang) => call('library_genres', { lang }),
+  warmGenres: (lang) => call('warm_genres', { lang }),
   getSettings: async () => fromBackend(await call('get_settings')),
   setSettings: async (settings) => fromBackend(await call('set_settings', { settings: toBackend(settings) })),
   windowMinimize: () => call('window_minimize'),
@@ -98,6 +104,10 @@ export const api = {
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
 export async function onLibraryChanged(fn) {
   return (await getBackend()).listen('library-changed', (e) => fn(e.payload));
+}
+/** Subscribe to `genres-updated` (the background fetch of Steam genres stored something new). */
+export async function onGenresUpdated(fn) {
+  return (await getBackend()).listen('genres-updated', (e) => fn(e.payload));
 }
 /** Subscribe to `game-state` (payload: {id, state}). Returns Promise<unlisten>. */
 export async function onGameState(fn) {

@@ -3,14 +3,17 @@
 [data-screen="library"] .library { }
 .lib-head { position: absolute; left: calc(148 * var(--u)); right: calc(148 * var(--u)); top: calc(176 * var(--u)); height: calc(84 * var(--u));
   display: flex; align-items: center; justify-content: space-between; }
-.lsegs { display: flex; gap: calc(64 * var(--u)); }
-.lseg, .drop { position: relative; font-size: calc(40 * var(--u)); font-weight: 400; color: var(--text-dim); line-height: 1.2; white-space: nowrap; transition: color 200ms ease; }
+.lsegs { display: flex; gap: calc(52 * var(--u)); }
+.lseg, .drop { position: relative; font-size: calc(36 * var(--u)); font-weight: 400; color: var(--text-dim); line-height: 1.2; white-space: nowrap; transition: color 200ms ease; }
 .lseg.active { color: #fff; font-weight: 600; }
 .lseg:hover, .drop:hover { color: #fff; }
 .lseg::after, .drop::after { content: ""; position: absolute; inset: calc(-12 * var(--u)) calc(-24 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92);
   border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }
 html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opacity: 1; }
-.ldrops { display: flex; gap: calc(72 * var(--u)); }
+.ldrops { display: flex; gap: calc(56 * var(--u)); }
+.drop .trunc { max-width: calc(380 * var(--u)); overflow: hidden; text-overflow: ellipsis; }
+.drop:not(.on) .trunc { font-weight: 400; color: var(--text-dim); }
+.xreset { font-size: calc(48 * var(--u)); line-height: 1; padding: 0 calc(6 * var(--u)); color: #fff; }
 .drop { display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(34 * var(--u)); }
 .drop b { font-weight: 600; color: #fff; }
 .drop .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
@@ -43,7 +46,11 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .lcell.focus .lface { transform: scale(1.08); }
 .lcell.focus .lring { opacity: 1; }
 .lcell.focus .lname { opacity: 1; }
-.lib-empty { text-align: center; font-size: calc(40 * var(--u)); font-weight: 300; color: var(--text-dim); padding-top: calc(260 * var(--u)); }
+.lib-empty { display: flex; flex-direction: column; align-items: center; gap: calc(18 * var(--u)); text-align: center; padding-top: calc(200 * var(--u)); }
+.lib-empty[hidden] { display: none; }
+.lib-empty b { font-size: calc(54 * var(--u)); font-weight: 600; }
+.lib-empty span { font-size: calc(32 * var(--u)); font-weight: 400; color: var(--text-dim); max-width: calc(1200 * var(--u)); }
+.lib-empty .play { margin-top: calc(28 * var(--u)); width: auto; padding: 0 calc(56 * var(--u)); font-size: calc(34 * var(--u)); font-weight: 600; }
 /* source mark: Library tiles only, a small launcher logo in the top-left corner of the cover */
 .lface .src { position: absolute; left: calc(12 * var(--u)); top: calc(12 * var(--u)); width: calc(44 * var(--u)); height: calc(44 * var(--u)); border-radius: calc(12 * var(--u)); z-index: 1;
   box-shadow: 0 1px 6px rgba(0, 0, 0, .5); opacity: .92; pointer-events: none; }

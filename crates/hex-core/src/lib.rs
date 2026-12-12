@@ -13,7 +13,7 @@ mod source;
 
 pub use accounts::{AccountInfo, AccountState};
 pub use art::{ComponentInfo, ComponentState, HeroArt};
-pub use game::{Game, GameId, ScannedGame, Session, UserState};
+pub use game::{Game, GameId, ScannedGame, Session, UserState, STATUSES};
 pub use ipc::{
     summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport,
     PlayniteInfo, PreparePhase, PrepareState, EVENT_PREPARE_PROGRESS,

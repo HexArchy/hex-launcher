@@ -25,6 +25,9 @@ pub struct LauncherSummary {
 pub struct LibraryPayload {
     pub games: Vec<Game>,
     pub launchers: Vec<LauncherSummary>,
+    /// User collection names (also the empty ones), in creation order.
+    #[serde(default)]
+    pub collections: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

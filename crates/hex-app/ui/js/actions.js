@@ -6,6 +6,7 @@ import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
+import { askText } from './parts/ask.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
@@ -194,4 +195,36 @@ async function forceQuit(id) {
     await sleep(1500);
     if (state.running[id] && (await api.gameProcessCount(id).catch(() => 1)) > 0) toast(t('toast.quitStill'));
   } catch (e) { console.error(e); toast(t('toast.quitFail')); }
+}
+
+// ---- play status and collections
+
+export async function setStatus(id, status) {
+  const g = gameById(id);
+  if (!g) return;
+  try { await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title })); }
+  catch (e) { console.error(e); toast(t('toast.collFail')); }
+}
+
+export async function toggleCollection(id, name, on) {
+  const g = gameById(id);
+  if (!g) return;
+  try { await api.setInCollection(id, name, on); toast(t(on ? 'toast.collAdd' : 'toast.collDel', { t: g.title, c: name })); }
+  catch (e) { console.error(e); toast(t('toast.collFail')); }
+}
+
+/** Ask for a name, create the collection and (when `id` is given) put that game into it. */
+export async function newCollection(id) {
+  const raw = await askText({ title: t('coll.newTitle'), hint: t('coll.newHint'), placeholder: t('coll.placeholder'), okLabel: t('coll.create'), maxLength: 40 });
+  if (!raw) return;
+  try {
+    const name = await api.createCollection(raw);
+    if (id) await api.setInCollection(id, name, true);
+    toast(t('toast.collNew', { c: name }));
+  } catch (e) { console.error(e); toast(t('toast.collFail')); }
+}
+
+export async function removeCollection(name) {
+  try { await api.deleteCollection(name); toast(t('toast.collRemoved', { c: name })); }
+  catch (e) { console.error(e); toast(t('toast.collFail')); }
 }

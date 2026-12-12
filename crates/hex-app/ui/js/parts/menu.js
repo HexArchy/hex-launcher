@@ -3,9 +3,10 @@ import { h } from '../dom.js';
 import { state } from '../state.js';
 import { sourceApp } from '../util.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame } from '../actions.js';
+import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection } from '../actions.js';
+import { STATUSES } from '../state.js';
 
-let items = [], idx = 0, open = false, onClose = null;
+let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
@@ -36,6 +37,7 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
   x = Math.max(m, Math.min(W - bw - m, x));
   y = Math.max(m, Math.min(H - bh - m, y));
   box.style.transform = `translate(${x}px, ${y}px)`;
+  lastAt = { x, y };
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 
@@ -66,6 +68,28 @@ export function menuCommand(cmd) {
   return true;
 }
 
+/** A second menu where the first one was (the first closes when an item runs). */
+export function openSub(list, title) { openMenu(null, list, { at: lastAt || { x: 200, y: 200 }, title }); }
+
+const mark = (on, label) => (on ? '\u2713  ' : '\u2003  ') + label;
+
+function statusItems(g) {
+  return [...STATUSES.map((s) => ({ label: mark(g.status === s, t('st.' + s)), run: () => setStatus(g.id, g.status === s ? null : s) })),
+    ...(g.status ? [{ label: mark(false, t('st.none')), run: () => setStatus(g.id, null) }] : [])];
+}
+
+function collectionItems(g) {
+  const mine = g.collections || [];
+  return [...state.collections.map((c) => ({ label: mark(mine.includes(c), c), run: () => toggleCollection(g.id, c, !mine.includes(c)) })),
+    { label: t('coll.new'), run: () => newCollection(g.id) },
+    ...(state.collections.length ? [{ label: t('coll.delete'), run: () => openSub(state.collections.map((c) => ({ label: c, run: () => confirmRemove(c) })), t('coll.deleteTitle')) }] : [])];
+}
+
+function confirmRemove(name) {
+  openMenu(null, [{ label: t('coll.deleteDo'), run: () => removeCollection(name) }, { label: t('ask.cancel'), run: () => {} }],
+    { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
+}
+
 /** Items for one game. */
 export function gameMenuItems(g, { page, onPage } = {}) {
   const list = [];
@@ -73,6 +97,8 @@ export function gameMenuItems(g, { page, onPage } = {}) {
   if (state.running[g.id]) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
+  list.push({ label: t('menu.status'), run: () => openSub(statusItems(g), t('menu.status')) });
+  list.push({ label: t('menu.collections'), run: () => openSub(collectionItems(g), t('menu.collections')) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
   list.push({ label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });

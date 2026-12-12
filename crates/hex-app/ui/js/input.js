@@ -9,7 +9,7 @@ import { isOskOpen, oskCommand } from './parts/osk.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 
-const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
+const ZONES = { home: ['#topbar', '#home-sec'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
 
 export function mountInput(v) {   // v = { home, page, library, search, settings }

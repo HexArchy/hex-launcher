@@ -88,3 +88,9 @@
 .home-empty { position: absolute; left: calc(230 * var(--u)); top: calc(560 * var(--u)); display: flex; flex-direction: column; gap: calc(14 * var(--u)); text-shadow: var(--shadow-text); }
 .home-empty b { font-size: calc(60 * var(--u)); font-weight: 600; }
 .home-empty span { font-size: calc(34 * var(--u)); font-weight: 400; color: var(--text-dim); }
+
+/* ---- section switcher (Продолжить / Избранное / ...): one quiet text control on the title line */
+.home-secwrap { position: absolute; right: calc(160 * var(--u)); top: calc(350 * var(--u)); z-index: 3; }
+.home-secwrap[hidden] { display: none; }
+.home-sec { font-size: calc(34 * var(--u)); }
+.titleline { right: calc(720 * var(--u)); }

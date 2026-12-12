@@ -10,6 +10,7 @@ let draft = null, meta = null, onApply = null, start = null;
 let view = 'main';           // main | tags
 let rows = [], f = 0;        // main view rows, focused row
 let tagCells = [], tf = 0;   // tag picker cells, focused cell
+let custom = null;           // another screen's sheet: { title, rows(draft, helpers), defaults(), hint }
 const COLS = 3;
 
 export const isSheetOpen = () => open;
@@ -22,13 +23,15 @@ const releaseOf = (q) => (q.comingSoon ? 'soon' : q.releasedOnly ? 'released' : 
 const RU = [['any', 'sheet.ruAny'], ['interface', 'sheet.ruInterface'], ['voice', 'sheet.ruVoice'], ['subtitles', 'sheet.ruSubs']];
 const DECK = [['any', 'sheet.deckAny'], ['playable', 'sheet.deckPlayable'], ['verified', 'sheet.deckVerified']];
 
+const choice = (id, label, list, get, set, text) => ({ id, label, kind: 'choice',
+  value: () => text(get()), step: (d) => set(cycle(list, get(), d)) });
+const toggle = (id, label, key) => ({ id, label, kind: 'toggle', value: () => t(draft[key] ? 'sheet.on' : 'sheet.off'), on: () => draft[key], flip: () => { draft[key] = !draft[key]; } });
+
 function buildRows() {
+  if (custom) return [...custom.rows(draft, { choice, toggle }), { id: 'buttons', kind: 'buttons', sel: 1 }];
   const cur = (meta && meta.currency) || 'RUB';
   const prices = [null, ...((meta && meta.priceSteps) || [300, 500, 1000, 2000, 3500]).map((n) => n * 100)];
   const tagName = (id) => { const x = meta && (meta.tags.find((y) => y.id === id) || meta.genres.find((y) => y.id === id)); return x ? x.name : '#' + id; };
-  const choice = (id, label, list, get, set, text) => ({ id, label, kind: 'choice',
-    value: () => text(get()), step: (d) => set(cycle(list, get(), d)) });
-  const toggle = (id, label, key) => ({ id, label, kind: 'toggle', value: () => t(draft[key] ? 'sheet.on' : 'sheet.off'), on: () => draft[key], flip: () => { draft[key] = !draft[key]; } });
   return [
     { id: 'tags', label: t('sheet.tags'), kind: 'tags', value: () => (!draft.tags.length ? t('sheet.tagsAny') : draft.tags.length <= 2 ? draft.tags.map(tagName).join(', ') : t('sheet.tagsN', { n: draft.tags.length })) },
     choice('release', t('sheet.release'), RELEASES.map((r) => r[0]), () => releaseOf(draft),
@@ -74,7 +77,7 @@ function drawMain() {
       const next = h('span', { class: 'fs-arrow right', onclick: (e) => { e.stopPropagation(); f = i; r.step(1); refresh(); } }, ico('chevron'));
       node = h('button', { class: 'fs-row ' + r.kind, type: 'button', tabindex: '-1', dataset: { id: r.id }, onclick: () => { f = i; activate(); } },
         h('span', { class: 'fs-label' }, r.label),
-        h('span', { class: 'fs-right' }, r.kind === 'choice' ? prev : null, val, r.kind === 'choice' ? next : null, r.kind === 'tags' ? ico('chevron', 'go') : null));
+        h('span', { class: 'fs-right' }, r.kind === 'choice' ? prev : null, val, r.kind === 'choice' ? next : null, (r.kind === 'tags' || r.kind === 'text') ? ico('chevron', 'go') : null));
       r.val = val;
       if (r.kind === 'toggle') r.node = node;
     }
@@ -82,7 +85,7 @@ function drawMain() {
     r.node = node;
     list.append(node);
   });
-  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.title')), list, h('p', { class: 'fs-hint' }, t('sheet.hint'))));
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, h('p', { class: 'fs-hint' }, custom ? custom.hint : t('sheet.hint'))));
   refresh();
 }
 
@@ -109,10 +112,12 @@ function activate() {
   if (r.kind === 'choice') { r.step(1); refresh(); }
   else if (r.kind === 'toggle') { r.flip(); refresh(); }
   else if (r.kind === 'tags') drawTags();
+  else if (r.kind === 'text') r.edit(refresh);
   else if (r.kind === 'buttons') { if (r.sel === 0) doReset(); else close(true); }
 }
 
 function doReset() {
+  if (custom) { Object.assign(draft, custom.defaults()); refresh(); return; }
   const keep = { sort: draft.sort, lang: draft.lang };
   Object.assign(draft, defaultQuery(), keep);
   refresh();
@@ -162,7 +167,8 @@ function paintTags() {
 // ---- open / close / input
 
 /** `query` is copied; `onapply(query)` runs on close when something changed. */
-export function openFilters(query, metaData, apply) {
+export function openFilters(query, metaData, apply, spec = null) {
+  custom = spec;
   draft = JSON.parse(JSON.stringify(query));
   start = JSON.parse(JSON.stringify(query));
   meta = metaData; onApply = apply; f = 0;
@@ -222,6 +228,7 @@ export function sheetCommand(cmd) {
       else if (r.kind === 'buttons') { r.sel = cmd === 'left' ? 0 : 1; paintMain(); }
       else if (r.kind === 'toggle') { r.flip(); refresh(); }
       else if (r.kind === 'tags' && cmd === 'right') drawTags();
+      else if (r.kind === 'text' && cmd === 'right') r.edit(refresh);
       break;
     case 'accept': activate(); break;
     case 'back': case 'filters': close(true); break;

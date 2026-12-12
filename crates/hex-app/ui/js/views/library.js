@@ -1,65 +1,90 @@
-// PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles.
+// PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles (virtualised: only the rows in view are in the DOM).
 import { h, ico } from '../dom.js';
-import { state, set, subscribe, libraryGames, gameById, persistView, tabLaunchers } from '../state.js';
-import { play, openLauncher } from '../actions.js';
-import { sourceShort, sourceApp } from '../util.js';
+import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount } from '../state.js';
+import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
-import { renderGrid, setFocusCell, COLS } from './grid.js';
+import { COLS } from './grid.js';
+import { createVGrid } from './vgrid.js';
+import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, loadGenres } from '../libfilter.js';
 
-const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites']];
+const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
 const SORTS = ['recent', 'name', 'time', 'size'];
 /** "All owned" only exists once there is something besides the installed games (a signed-in store, an import); before that it would be a copy of the first tab. */
 const hasAll = () => state.games.some((g) => !g.installed);
-const visibleSegments = () => SEGMENTS.filter(([k]) => k !== 'all' || hasAll());
-const EMPTY = { installed: 'lib.emptyInstalled', all: 'lib.emptyAll', favorites: 'lib.emptyFav' };
+/** "Скрытые" only exists while there are hidden games. */
+const segOn = (k) => (k === 'all' ? hasAll() : k === 'hidden' ? hiddenCount() > 0 : true);
+const visibleSegments = () => SEGMENTS.filter(([k]) => segOn(k));
 
 export function mountLibrary(root) {
   const segBtns = SEGMENTS.map(([k, key]) => h('button', { class: 'lseg', type: 'button', dataset: { k },
     onclick: () => { set({ segment: k, libFocusId: null }); persistView(); } }, t(key)));
-  const sortV = h('b'), launV = h('b');
+  const sortV = h('b'), filtV = h('b', { class: 'trunc' });
   const dropSort = h('button', { class: 'drop', type: 'button', onclick: (e) => openSort(e.currentTarget) }, h('span', null, t('lib.sort')), sortV, ico('chevron'));
-  const dropLaun = h('button', { class: 'drop', type: 'button', onclick: (e) => openLaunchers(e.currentTarget) }, h('span', null, t('lib.source')), launV, ico('chevron'));
-  const head = h('div', { class: 'lib-head', id: 'lib-head' }, h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropSort, dropLaun));
+  const dropFilt = h('button', { class: 'drop', type: 'button', onclick: () => openLibraryFilters() }, h('span', null, t('lib.filters')), filtV, ico('chevron'));
+  const dropReset = h('button', { class: 'drop xreset', type: 'button', 'aria-label': t('lib.reset'), title: t('lib.reset'), onclick: () => resetAll() }, '×');
+  const head = h('div', { class: 'lib-head', id: 'lib-head' }, h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropSort, dropFilt, dropReset));
   const grid = h('div', { class: 'lib-grid' });
-  const empty = h('div', { class: 'lib-empty' });
+  const empty = h('div', { class: 'lib-empty', hidden: true });
   const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
   root.append(head, scroll);
 
+  const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId });
   let list = [];
+  let emptyAct = null;
+
+  function resetAll() { resetLibraryFilters(); persistView(); }
 
   function openSort(anchor) {
     openMenu(anchor, SORTS.map((k) => ({ label: t('sort.' + k), run: () => { set({ sort: k }); persistView(); } })));
   }
-  function openLaunchers(anchor) {
-    openMenu(anchor, [{ label: t('lib.allLaunchers'), run: () => { set({ launcher: null }); persistView(); } },
-      ...tabLaunchers().map((l) => ({ label: sourceShort(l.source), run: () => { set({ launcher: l.source }); persistView(); } })),
-      ...(state.launcher ? [{ label: t('menu.openApp', { app: sourceApp(state.launcher) }), run: () => openLauncher(state.launcher) }] : [])]);
-  }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);
 
-  function rebuild() {
-    list = libraryGames();
-    renderGrid(grid, list, { showSource: true });
-    empty.textContent = list.length ? '' : (state.loading ? '' : t(EMPTY[state.segment]));
-    if (list.length && idx() < 0) set({ libFocusId: list[0].id });
-    paintFocus(false);
-  }
-  function paintFocus(scroll) { setFocusCell(grid, state.libFocusId, scroll); }
-  function paintHead() {
-    if (state.segment === 'all' && !hasAll() && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
-    segBtns.forEach((b) => { b.hidden = b.dataset.k === 'all' && !hasAll(); });
-    segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
-    sortV.textContent = t('sort.' + state.sort);
-    launV.textContent = state.launcher ? sourceShort(state.launcher) : t('lib.allLaunchers');
+  /** What an empty list says and the one thing to do about it. */
+  function emptyState() {
+    if (libraryFiltersActive()) return { text: t('lib.emptyFiltered'), hint: t('lib.emptyFilteredHint'), act: { label: t('lib.reset'), run: resetAll } };
+    if (state.segment === 'favorites') return { text: t('lib.emptyFav'), hint: t('lib.emptyFavHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
+    if (state.segment === 'installed' && hasAll()) return { text: t('lib.emptyInstalled'), hint: t('lib.emptyInstalledHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: 'all' }); persistView(); } } };
+    return { text: t(state.segment === 'installed' ? 'lib.emptyInstalled' : 'lib.emptyAll'), hint: t('lib.emptyScanHint'), act: { label: t('lib.rescan'), run: () => refresh() } };
   }
 
-  function focusIndex(i, scroll = true) {
+  function drawEmpty() {
+    if (list.length || state.loading) { empty.hidden = true; emptyAct = null; empty.textContent = ''; return; }
+    const e = emptyState();
+    emptyAct = e.act;
+    const b = h('button', { class: 'play sempty-btn ringable is-focus', type: 'button', tabindex: '-1', onclick: () => e.act.run() }, e.act.label);
+    empty.replaceChildren(h('b', null, e.text), h('span', null, e.hint), b);
+    empty.hidden = false;
+  }
+
+  function rebuild(top) {
+    list = libraryGames();
+    vg.setList(list, { top });
+    drawEmpty();
+    if (list.length && idx() < 0) set({ libFocusId: list[0].id });
+    vg.paintFocus(state.libFocusId);
+  }
+  function paintFocus(scrollTo) {
+    if (scrollTo) vg.reveal(idx());
+    vg.paintFocus(state.libFocusId);
+  }
+  function paintHead() {
+    if (!segOn(state.segment) && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
+    segBtns.forEach((b) => { b.hidden = !segOn(b.dataset.k); });
+    segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
+    sortV.textContent = t('sort.' + state.sort);
+    const sum = filterSummary();
+    filtV.textContent = sum || t('lib.noFilters');
+    dropFilt.classList.toggle('on', !!sum);
+    dropReset.hidden = !sum;
+  }
+
+  function focusIndex(i, scrollTo = true) {
     if (!list.length) return;
     i = Math.max(0, Math.min(list.length - 1, i));
     set({ libFocusId: list[i].id });
-    paintFocus(scroll);
+    paintFocus(scrollTo);
   }
 
   // pointer: hover = focus, double click = play, right click = menu
@@ -79,15 +104,27 @@ export function mountLibrary(root) {
 
   function openPage(id) { set({ pageId: id, pageFrom: 'library', screen: 'page' }); }
 
+  let warmed = false;
   subscribe((keys) => {
-    if (keys.has("libVer") || keys.has("segment") || keys.has("sort") || keys.has("launcher")) { paintHead(); rebuild(); }
-    if (keys.has("screen") && state.screen === "library") paintFocus(true);
+    const view = keys.has('segment') || keys.has('sort') || keys.has('launcher') || keys.has('libFilter');
+    if (keys.has('libVer') || view || (keys.has('genres') && state.libFilter.genre != null)) { paintHead(); rebuild(view); }
+    else if (keys.has('collections') || keys.has('genres')) paintHead();
+    if (keys.has('screen') && state.screen === 'library') {
+      paintFocus(true);
+      if (!warmed) { warmed = true; loadGenres({ warm: true }); }
+    }
   });
-  paintHead(); rebuild();
+  paintHead(); rebuild(false);
 
   return {
     command(cmd) {
       const i = idx();
+      if (!list.length) {
+        if (cmd === 'accept' && emptyAct) { emptyAct.run(); return true; }
+        if (cmd === 'filters') { openLibraryFilters(); return true; }
+        if (cmd === 'back') { set({ screen: 'home' }); return true; }
+        return false;
+      }
       switch (cmd) {
         case 'left': focusIndex(i - 1); return true;
         case 'right': focusIndex(i + 1); return true;
@@ -98,6 +135,7 @@ export function mountLibrary(root) {
         case 'pageLeft': focusIndex(i - COLS * 3); return true;
         case 'pageRight': focusIndex(i + COLS * 3); return true;
         case 'accept': if (list[i]) openPage(list[i].id); return true;
+        case 'filters': openLibraryFilters(); return true;
         case 'menu': { const g = list[i]; const c = g && grid.querySelector('.lcell.focus'); if (g && c) openMenu(c, gameMenuItems(g, { page: () => openPage(g.id) })); return true; }
         case 'back': set({ screen: 'home' }); return true;
         default: return false;
@@ -108,5 +146,7 @@ export function mountLibrary(root) {
       const k = keys[(keys.indexOf(state.segment) + d + keys.length) % keys.length];
       set({ segment: k, libFocusId: null }); persistView();
     },
+    /** Number of tiles in the DOM (design-time check of the virtualisation). */
+    rendered: () => vg.rendered(),
   };
 }

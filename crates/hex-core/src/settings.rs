@@ -16,6 +16,8 @@ pub enum Segment {
     Installed,
     All,
     Favorites,
+    /// Games the user hid.
+    Hidden,
 }
 
 /// Library sort: Недавние, По имени, Время, Размер.

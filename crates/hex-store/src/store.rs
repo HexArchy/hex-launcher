@@ -143,6 +143,9 @@ impl Paths {
     }
 }
 
+const MAX_COLLECTION_NAME: usize = 40;
+const MAX_COLLECTIONS: usize = 50;
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct LibraryFile {
@@ -160,6 +163,10 @@ struct LibraryFile {
     art_failed: BTreeMap<String, i64>,
     /// Last known detection result per source.
     launchers: Vec<(Source, LauncherInfo)>,
+    /// User collection names in creation order (a collection may be empty).
+    collections: Vec<String>,
+    /// Unix time a game id was first seen (0 = was there before tracking began or came with a new launcher/account: not "new").
+    first_seen: BTreeMap<String, i64>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -355,6 +362,7 @@ impl Store {
         g.owned = g.installed || self.lib.owned.contains_key(id);
         g.heroes = self.lib.art.get(id).map(|a| a.heroes.clone()).unwrap_or_default();
         g.square = self.lib.art.get(id).and_then(|a| a.square.clone());
+        g.added_at = self.lib.first_seen.get(id).copied().filter(|t| *t > 0);
         Some(g)
     }
 
@@ -473,16 +481,29 @@ impl Store {
     pub fn library(&self) -> LibraryPayload {
         let games = self.games();
         let launchers = summarize_launchers(&games, &self.lib.launchers);
-        LibraryPayload { games, launchers }
+        LibraryPayload { games, launchers, collections: self.lib.collections.clone() }
     }
     /// Errors of the last scan, per source (for diagnostics UI).
     pub fn scan_errors(&self) -> &HashMap<Source, String> {
         &self.errors
     }
 
+    /// Stamp every known id that has no first-seen time yet. `fresh` = id prefixes of a launcher / account that was just added: all its
+    /// games count as "were there already" (0), like everything on the very first run.
+    fn note_seen(&mut self, fresh: &[String]) {
+        let baseline = self.lib.first_seen.is_empty();
+        let now = now_unix();
+        let ids: Vec<String> = self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).cloned().collect();
+        for id in ids {
+            let old = baseline || fresh.iter().any(|p| id.starts_with(p.as_str()));
+            self.lib.first_seen.entry(id).or_insert(if old { 0 } else { now });
+        }
+    }
+
     /// Apply scan results. A source that failed keeps its previous games. Persists.
     pub fn apply_scan(&mut self, reports: Vec<ScanReport>) -> Result<(), StoreError> {
         self.rev += 1;
+        let mut fresh: Vec<String> = Vec::new();
         for r in reports {
             self.lib.launchers.retain(|(s, _)| *s != r.source);
             self.lib.launchers.push((r.source, r.info));
@@ -490,6 +511,9 @@ impl Store {
                 Ok(games) => {
                     self.errors.remove(&r.source);
                     let prefix = format!("{}:", r.source.as_str());
+                    if !self.lib.scanned.keys().any(|id| id.starts_with(&prefix)) {
+                        fresh.push(prefix.clone());
+                    }
                     self.lib.scanned.retain(|id, _| !id.starts_with(&prefix));
                     for g in games {
                         self.lib.scanned.insert(g.id(), g);
@@ -500,6 +524,7 @@ impl Store {
                 }
             }
         }
+        self.note_seen(&fresh);
         self.save_library()
     }
 
@@ -508,6 +533,7 @@ impl Store {
     pub fn set_owned(&mut self, source: Source, games: Vec<ScannedGame>) -> Result<(), StoreError> {
         self.rev += 1;
         let prefix = format!("{}:", source.as_str());
+        let fresh = if self.lib.owned.keys().any(|id| id.starts_with(&prefix)) { vec![] } else { vec![prefix.clone()] };
         self.lib.owned.retain(|id, _| !id.starts_with(&prefix));
         for mut g in games {
             if g.source != source {
@@ -517,6 +543,7 @@ impl Store {
             g.install_dir = None;
             self.lib.owned.insert(g.id(), g);
         }
+        self.note_seen(&fresh);
         self.save_library()
     }
 
@@ -524,6 +551,8 @@ impl Store {
     /// lower the playtime already known. Persists.
     pub fn merge_owned(&mut self, source: Source, games: Vec<ScannedGame>) -> Result<(), StoreError> {
         self.rev += 1;
+        let prefix = format!("{}:", source.as_str());
+        let fresh = if self.lib.owned.keys().any(|id| id.starts_with(&prefix)) { vec![] } else { vec![prefix] };
         for mut g in games {
             if g.source != source {
                 continue;
@@ -536,6 +565,7 @@ impl Store {
             }
             self.lib.owned.insert(g.id(), g);
         }
+        self.note_seen(&fresh);
         self.save_library()
     }
 
@@ -555,7 +585,13 @@ impl Store {
     /// call [`Store::save`] afterwards.
     pub fn set_imported(&mut self, games: Vec<ScannedGame>) {
         self.rev += 1;
+        if self.lib.first_seen.is_empty() {
+            self.note_seen(&[]);
+        }
         self.lib.imported = games.into_iter().map(|g| (g.id(), g)).collect();
+        for id in self.lib.imported.keys() {
+            self.lib.first_seen.entry(id.clone()).or_insert(0);
+        }
     }
 
     /// Ids present in the import layer.
@@ -600,7 +636,60 @@ impl Store {
         }
         self.save_library()
     }
-    /// Record a finished play session (called from the launch sink). `id` is the copy that was launched.
+    /// Play status of the whole tile; `None` clears it.
+    pub fn set_status(&mut self, id: &str, status: Option<&str>) -> Result<(), StoreError> {
+        if let Some(s) = status {
+            if !hex_core::STATUSES.contains(&s) {
+                return Err(StoreError::Other(format!("unknown status {s}")));
+            }
+        }
+        for gid in self.group_ids(id)? {
+            self.user_mut(&gid)?.status = status.map(str::to_string);
+        }
+        self.save_library()
+    }
+
+    pub fn collections(&self) -> &[String] {
+        &self.lib.collections
+    }
+    /// Create a collection (idempotent, case-insensitive); returns its canonical name.
+    pub fn create_collection(&mut self, name: &str) -> Result<String, StoreError> {
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if name.is_empty() || name.chars().count() > MAX_COLLECTION_NAME {
+            return Err(StoreError::Other("bad collection name".into()));
+        }
+        if let Some(x) = self.lib.collections.iter().find(|c| c.to_lowercase() == name.to_lowercase()) {
+            return Ok(x.clone());
+        }
+        if self.lib.collections.len() >= MAX_COLLECTIONS {
+            return Err(StoreError::Other("too many collections".into()));
+        }
+        self.lib.collections.push(name.clone());
+        self.save_library()?;
+        Ok(name)
+    }
+    pub fn delete_collection(&mut self, name: &str) -> Result<(), StoreError> {
+        self.lib.collections.retain(|c| c != name);
+        for u in self.lib.user.values_mut() {
+            u.collections.retain(|c| c != name);
+        }
+        self.save_library()
+    }
+    /// Put the whole tile into / take it out of a collection.
+    pub fn set_in_collection(&mut self, id: &str, name: &str, on: bool) -> Result<(), StoreError> {
+        if !self.lib.collections.iter().any(|c| c == name) {
+            return Err(StoreError::Other("unknown collection".into()));
+        }
+        for gid in self.group_ids(id)? {
+            let u = self.user_mut(&gid)?;
+            u.collections.retain(|c| c != name);
+            if on {
+                u.collections.push(name.to_string());
+            }
+        }
+        self.save_library()
+    }
+        /// Record a finished play session (called from the launch sink). `id` is the copy that was launched.
     pub fn record_session(&mut self, id: &str, session: Session) -> Result<(), StoreError> {
         let u = self.user_mut(id)?;
         u.playtime_secs = u.playtime_secs.saturating_add(session.secs);
@@ -677,6 +766,42 @@ mod tests {
 
     fn report(src: Source, games: Result<Vec<ScannedGame>, SourceError>) -> ScanReport {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: games }
+    }
+
+    #[test]
+    fn status_and_collections_persist_and_cascade() {
+        let d = tmp("collections");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let a = ScannedGame::new(Source::Steam, "1", "A", true);
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![a]))]).unwrap();
+        st.set_status("steam:1", Some("playing")).unwrap();
+        assert!(st.set_status("steam:1", Some("bogus")).is_err());
+        assert!(st.set_status("nope:1", Some("done")).is_err());
+        assert_eq!(st.game("steam:1").unwrap().status.as_deref(), Some("playing"));
+        assert_eq!(st.create_collection("  Co  op ").unwrap(), "Co op");
+        assert_eq!(st.create_collection("co OP").unwrap(), "Co op", "case-insensitive duplicate");
+        assert!(st.create_collection("   ").is_err());
+        assert!(st.create_collection(&"x".repeat(41)).is_err());
+        assert!(st.set_in_collection("steam:1", "missing", true).is_err());
+        st.set_in_collection("steam:1", "Co op", true).unwrap();
+        st.set_in_collection("steam:1", "Co op", true).unwrap();
+        assert_eq!(st.game("steam:1").unwrap().collections, vec!["Co op".to_string()]);
+        drop(st);
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        assert_eq!(st.library().collections, vec!["Co op".to_string()]);
+        assert_eq!(st.game("steam:1").unwrap().status.as_deref(), Some("playing"));
+        assert_eq!(st.game("steam:1").unwrap().added_at, None, "first run: everything was already there");
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "1", "A", true), ScannedGame::new(Source::Steam, "2", "B", true)]))]).unwrap();
+        assert!(st.game("steam:2").unwrap().added_at.is_some(), "a game that shows up later is new");
+        assert_eq!(st.game("steam:1").unwrap().added_at, None);
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![ScannedGame::new(Source::Epic, "e", "E", true)]))]).unwrap();
+        assert_eq!(st.game("epic:e").unwrap().added_at, None, "a launcher found later does not flood the new list");
+        st.set_status("steam:1", None).unwrap();
+        assert_eq!(st.game("steam:1").unwrap().status, None);
+        st.delete_collection("Co op").unwrap();
+        assert!(st.game("steam:1").unwrap().collections.is_empty());
+        assert!(st.collections().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

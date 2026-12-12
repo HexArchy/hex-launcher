@@ -9,7 +9,7 @@ use hex_store::steamart::{appid_for, steam_titles, Fetcher, HttpFetcher};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub(crate) const DETAILS_TTL: i64 = 24 * 3600;
 const REVIEWS_TTL: i64 = 6 * 3600;
@@ -469,6 +469,105 @@ fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, St
     Ok(parse_reviews(&body))
 }
 
+// ------------------------------------------------------------------ library genres (cached appdetails only)
+
+/// (game id, Steam appid) for every library tile that has a Steam app behind it.
+fn library_appids(app: &AppHandle) -> Vec<(String, u32, bool)> {
+    let state = app.state::<AppState>();
+    let Ok(st) = state.store.lock() else { return Vec::new() };
+    let titles = steam_titles(&st);
+    st.games().into_iter().filter_map(|g| appid_for(&g.id, &g.title, &titles).map(|a| (g.id, a, g.installed))).collect()
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Genre {
+    /// Steam store genre id (1 Action, 3 RPG, ...).
+    pub id: u32,
+    pub name: String,
+}
+
+/// Genres from an already cached `appdetails` answer (any age). Never touches the network.
+pub(crate) fn cached_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Genre>> {
+    let body = read_cache(&dir.join(format!("{appid}-{lang}.json")), 0, true)?;
+    let list = body.get(appid.to_string())?.get("data")?.get("genres")?.as_array()?;
+    Some(
+        list.iter()
+            .filter_map(|g| {
+                let id = g.get("id").and_then(|x| x.as_str().and_then(|s| s.parse().ok()).or_else(|| x.as_u64().map(|n| n as u32)))?;
+                let name = g.get("description").and_then(Value::as_str)?.trim().to_string();
+                (!name.is_empty()).then_some(Genre { id, name })
+            })
+            .collect(),
+    )
+}
+
+/// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
+#[tauri::command]
+pub async fn library_genres(app: AppHandle, lang: String) -> Result<std::collections::BTreeMap<String, Vec<Genre>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(dir) = cache_dir(&app) else { return Ok(Default::default()) };
+        let lang = safe_lang(&lang);
+        let mut out = std::collections::BTreeMap::new();
+        for (id, appid, _) in library_appids(&app) {
+            if let Some(g) = cached_genres(&dir, appid, lang).filter(|g| !g.is_empty()) {
+                out.insert(id, g);
+            }
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+static WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Pause between two Steam requests while warming, and the most games one run fetches.
+const WARM_GAP: std::time::Duration = std::time::Duration::from_millis(1500);
+const WARM_MAX: usize = 60;
+
+/// Fetch the genres of library games that have none cached yet, slowly (one request per 1.5 s, at most 60 per call), in the
+/// background. Stops at the first failure (offline). Emits `genres-updated` when new data is on disk. Returns at once.
+#[tauri::command]
+pub fn warm_genres(app: AppHandle, lang: String) -> bool {
+    use std::sync::atomic::Ordering;
+    if WARMING.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    std::thread::spawn(move || {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                WARMING.store(false, Ordering::SeqCst);
+            }
+        }
+        let _reset = Reset;
+        let Some(dir) = cache_dir(&app) else { return };
+        let lang = safe_lang(&lang);
+        let mut todo: Vec<(u32, bool)> = Vec::new();
+        for (_, appid, installed) in library_appids(&app) {
+            if !dir.join(format!("{appid}-{lang}.json")).exists() && !todo.iter().any(|t| t.0 == appid) {
+                todo.push((appid, installed));
+            }
+        }
+        todo.sort_by_key(|t| !t.1); // installed games first
+        let mut got = 0;
+        for (appid, _) in todo.into_iter().take(WARM_MAX) {
+            let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}");
+            match cached_json(dir.join(format!("{appid}-{lang}.json")), DETAILS_TTL, &url) {
+                Ok(_) => got += 1,
+                Err(_) => break,
+            }
+            if got % 10 == 0 {
+                let _ = app.emit("genres-updated", got);
+            }
+            std::thread::sleep(WARM_GAP);
+        }
+        if got > 0 {
+            let _ = app.emit("genres-updated", got);
+        }
+    });
+    true
+}
+
 #[tauri::command]
 pub async fn get_game_details(app: AppHandle, id: String, lang: String) -> Result<GameDetails, String> {
     tauri::async_runtime::spawn_blocking(move || details_blocking(&app, &id, &lang)).await.map_err(|e| e.to_string())?
@@ -510,6 +609,19 @@ pub fn open_external(url: String) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn genres_come_from_the_cache_even_when_stale_and_never_from_the_network() {
+        let d = std::env::temp_dir().join(format!("hex-genres-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let body = json!({"7": {"success": true, "data": {"genres": [{"id": "1", "description": "Action"}, {"id": "3", "description": "RPG"}]}}});
+        std::fs::write(d.join("7-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
+        assert_eq!(cached_genres(&d, 7, "english"), Some(vec![Genre { id: 1, name: "Action".into() }, Genre { id: 3, name: "RPG".into() }]));
+        assert_eq!(cached_genres(&d, 7, "russian"), None);
+        assert_eq!(cached_genres(&d, 8, "english"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn html_with_non_ascii_case_expansion_does_not_panic() {

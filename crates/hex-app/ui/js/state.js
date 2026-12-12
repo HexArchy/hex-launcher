@@ -29,10 +29,14 @@ export const state = {
   backdrop: null,      // art of the focused store item: { id, hero, cover } (see shop.js)
   focusId: null,       // focused tile on home: game id or SPECIAL_LIB
   lastGameId: null,    // last focused real game (keeps the background while a special tile is focused)
-  segment: 'installed',// library: installed | all | favorites
+  segment: 'installed',// library: installed | all | favorites | hidden
   sort: 'recent',      // library: recent | name | time | size
   launcher: null,      // library launcher filter: Source | null
   libFocusId: null,
+  libFilter: { genre: null, status: null, collection: null, text: '' },   // library filters (one sheet, one reset)
+  collections: [],     // user collection names
+  genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
+  homeSection: 'continue',   // continue | favorites | recent | notInstalled
   running: {},         // id -> launching | running
   loading: true,
   refreshing: false,
@@ -69,7 +73,10 @@ export function set(patch) {
 }
 
 export function setLibrary(payload) {
-  set({ games: payload.games, launchers: payload.launchers, libVer: state.libVer + 1, loading: false });
+  const collections = payload.collections || [];
+  const f = state.libFilter;
+  set({ games: payload.games, launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
+    ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...f, collection: null } } : {}) });
 }
 
 export const gameById = (id) => state.games.find((g) => g.id === id) || null;
@@ -92,20 +99,60 @@ export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
-/** Home row: installed games by last played; all of them only if none is installed. */
-export function homeGames() {
-  const list = state.games.filter((g) => !g.hidden && launcherOn(g.source));
+const cmpAdded = (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpName(a, b);
+const NEW_DAYS = 60;
+const liveGames = () => state.games.filter((g) => !g.hidden && launcherOn(g.source));
+
+/** Home row sections. Only the sections that have games are offered (the first one always is). */
+export const HOME_SECTIONS = ['continue', 'favorites', 'recent', 'notInstalled'];
+export function homeSectionGames(sec) {
+  const list = liveGames();
+  if (sec === 'favorites') return list.filter((g) => g.favorite).sort(cmpRecent);
+  if (sec === 'recent') {
+    const since = Date.now() / 1000 - NEW_DAYS * 86400;
+    return list.filter((g) => g.addedAt && g.addedAt > since).sort(cmpAdded).slice(0, 30);
+  }
+  if (sec === 'notInstalled') return list.filter((g) => !g.installed && g.owned !== false).sort((a, b) => b.playtimeSecs - a.playtimeSecs || cmpName(a, b)).slice(0, 60);
   const inst = list.filter((g) => g.installed);
   return (inst.length ? inst : list).sort(cmpRecent);
 }
+export const homeSections = () => HOME_SECTIONS.filter((s) => s === 'continue' || homeSectionGames(s).length);
 
-/** Library list for the current segment / launcher filter / sort. */
+/** The section the row really shows: the chosen one, or "continue" when the chosen one has run empty. */
+export const activeSection = () => (state.homeSection !== 'continue' && homeSectionGames(state.homeSection).length ? state.homeSection : 'continue');
+
+/** Home row: the games of the active section. */
+export const homeGames = () => homeSectionGames(activeSection());
+
+export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
+export const filtersActive = (f = state.libFilter) => f.genre != null || !!f.status || !!f.collection || !!f.text.trim();
+export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '' });
+
+/** Library list for the current segment / launcher / filters / sort. */
 export function libraryGames() {
-  const { segment, launcher, sort } = state;
+  const { segment, launcher, sort, libFilter: f } = state;
+  const q = normalize(f.text.trim());
   return state.games
-    .filter((g) => shown(g) && (!launcher || g.source === launcher)
-      && (segment !== 'installed' || g.installed) && (segment !== 'favorites' || g.favorite))
+    .filter((g) => {
+      if (!launcherOn(g.source) || (launcher && g.source !== launcher)) return false;
+      if (segment === 'hidden') { if (!g.hidden) return false; } else if (g.hidden && !state.settings.showHidden) return false;
+      if ((segment === 'installed' && !g.installed) || (segment === 'favorites' && !g.favorite)) return false;
+      if (f.status && g.status !== f.status) return false;
+      if (f.collection && !(g.collections || []).includes(f.collection)) return false;
+      if (f.genre != null && !(state.genres[g.id] || []).some((x) => x.id === f.genre)) return false;
+      return !q || normalize(g.title).includes(q);
+    })
     .sort(SORTS[sort] || cmpRecent);
+}
+
+/** Games hidden by the user (the "Скрытые" segment appears only when there are some). */
+export const hiddenCount = () => state.games.filter((g) => g.hidden && launcherOn(g.source)).length;
+
+/** Distinct genres known for the games of the library, by name: [{ id, name }]. */
+export function knownGenres() {
+  const m = new Map();
+  for (const l of Object.values(state.genres)) for (const x of l) if (!m.has(x.id)) m.set(x.id, x.name);
+  return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
 
 export function searchGames(query) {

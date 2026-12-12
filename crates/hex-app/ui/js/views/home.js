@@ -1,6 +1,7 @@
 // Home: tile row, title line, logo + Play, info row. Focus lives in state.focusId (game id or a special tile).
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, homeGames, SPECIAL_LIB } from '../state.js';
+import { state, set, subscribe, homeGames, homeSections, activeSection, SPECIAL_LIB } from '../state.js';
+import { recommendedTags, openRecommendations } from '../recs.js';
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { createRow } from './row.js';
@@ -25,7 +26,22 @@ export function mountHome(root) {
   const card = createInfoCard();
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => { const g = entries[idx()]?.game; g && openPage(g.id); } }, ico('chevron'));
   const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')));
-  root.append(row.el, titleline, block.el, card.el, peek, empty);
+  const secLabel = h('b');
+  const secBtn = h('button', { class: 'drop home-sec', type: 'button', onclick: (e) => openSections(e.currentTarget) }, secLabel, ico('chevron'));
+  const secWrap = h('div', { class: 'home-secwrap', id: 'home-sec', hidden: true }, secBtn);
+  root.append(secWrap, row.el, titleline, block.el, card.el, peek, empty);
+
+  /** Sections the row can show (only the ones with games), plus the shortcut to the store's recommendations. */
+  function sectionItems() {
+    const items = homeSections().map((s) => ({ label: (s === activeSection() ? '\u2713  ' : '\u2003  ') + t('home.sec.' + s), run: () => set({ homeSection: s, focusId: null }) }));
+    if (recommendedTags().length) items.push({ label: '\u2003  ' + t('home.sec.recs'), run: openRecommendations });
+    return items;
+  }
+  function openSections(anchor) { const l = sectionItems(); if (l.length > 1) openMenu(anchor, l, { title: t('home.sec.title') }); }
+  function paintSection() {
+    secLabel.textContent = t('home.sec.' + activeSection());
+    secWrap.hidden = sectionItems().length < 2;
+  }
 
   const idx = () => Math.max(0, entries.findIndex((e) => e.id === state.focusId));
 
@@ -60,7 +76,8 @@ export function mountHome(root) {
     block.el.classList.toggle('off', !g);
     card.el.classList.toggle('off', !g);
     peek.classList.toggle('off', !g);
-    badge.hidden = true;   // where a game comes from does not matter on Home
+    badge.hidden = !(g && g.status);   // where a game comes from does not matter on Home; its play status does
+    if (g && g.status) badge.textContent = t('st.' + g.status);
     if (g) {
       block.update(g, { animate }); card.update(g, { animate });
       ttext.textContent = g.title;
@@ -89,7 +106,9 @@ export function mountHome(root) {
   }
 
   subscribe((keys) => {
-    if (keys.has('libVer') || keys.has('overlay')) {
+    if (keys.has('libVer') || keys.has('homeSection')) paintSection();
+    if (keys.has('homeSection')) rebuild(true);
+    else if (keys.has('libVer') || keys.has('overlay')) {
       if (keys.has('libVer')) rebuild(false);
     } else if (keys.has('focusId')) {
       row.layout(idx());
@@ -97,6 +116,7 @@ export function mountHome(root) {
     }
     if (keys.has('running')) fillInfo();
   });
+  paintSection();
   rebuild(false);
 
   return {
@@ -111,6 +131,7 @@ export function mountHome(root) {
         case 'last': focusIndex(entries.length - 1); return true;
         case 'accept': activate(i); return true;
         case 'down': { const e = entries[i]; if (e && e.game) openPage(e.id); return true; }
+        case 'filters': openSections(secBtn); return true;
         case 'menu': { const g = entries[i] && entries[i].game; if (g) openMenu(block.more, gameMenuItems(g, { page: () => openPage(g.id) })); return true; }
         default: return false;
       }

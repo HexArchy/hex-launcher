@@ -2,6 +2,9 @@ use crate::{HeroArt, Source};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// Play statuses a user can set (wire values).
+pub const STATUSES: [&str; 4] = ["playing", "done", "planned", "dropped"];
+
 /// Stable id string, `"<source>:<native id>"`.
 pub type GameId = String;
 
@@ -78,6 +81,12 @@ pub struct UserState {
     pub favorite: bool,
     #[serde(default)]
     pub hidden: bool,
+    /// Play status: one of `STATUSES` (None = not set).
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Names of the user collections this game is in.
+    #[serde(default)]
+    pub collections: Vec<String>,
     /// Playtime tracked by Hex Launcher itself (sum of sessions plus imported).
     #[serde(default)]
     pub playtime_secs: u64,
@@ -114,6 +123,13 @@ pub struct Game {
     pub icon: Option<PathBuf>,
     pub favorite: bool,
     pub hidden: bool,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub collections: Vec<String>,
+    /// When the launcher first saw this game (unix s); None = unknown or it was already there.
+    #[serde(default)]
+    pub added_at: Option<i64>,
     pub exe_hint: Option<String>,
 }
 
@@ -141,6 +157,9 @@ impl Game {
             icon: scanned.icon,
             favorite: user.favorite,
             hidden: user.hidden,
+            status: user.status.clone(),
+            collections: user.collections.clone(),
+            added_at: None,
             exe_hint: scanned.exe_hint,
         }
     }

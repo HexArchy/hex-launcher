@@ -85,12 +85,22 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   hidden,
   exeHint: installed ? `${native}.exe` : null,
   owned: true,
+  status: null,
+  collections: [],
+  addedAt: i % 7 === 3 ? Math.floor(NOW - (i % 5 + 1) * 3 * D) : null,   // a few "recently added"
 }));
 
+// Steam store genre ids (appdetails) per game, deterministic; the real ones come from the backend's cache.
+const GENRE_NAMES = { 1: ['Action', 'Экшены'], 2: ['Strategy', 'Стратегии'], 3: ['RPG', 'Ролевые игры'], 4: ['Casual', 'Казуальные игры'], 9: ['Racing', 'Гонки'], 18: ['Sports', 'Спортивные игры'], 23: ['Indie', 'Инди'], 25: ['Adventure', 'Приключенческие игры'], 28: ['Simulation', 'Симуляторы'] };
+const GENRE_IDS = Object.keys(GENRE_NAMES).map(Number);
+const mockGenres = (g, i) => [GENRE_IDS[i % GENRE_IDS.length], GENRE_IDS[(i * 3 + 1) % GENRE_IDS.length]].filter((x, k, a) => a.indexOf(x) === k);
+let collections = location.hash.includes('colls') ? ['Кооператив', 'На вечер'] : [];
+if (collections.length) { games[0].collections = ['Кооператив']; games[2].collections = ['Кооператив', 'На вечер']; games[1].status = 'playing'; games[3].status = 'done'; games[4].status = 'planned'; }
+
 // Design-time stress (#...many): grow to ~245 games like the real library.
-if (location.hash.includes('many')) {
+if (location.hash.includes('many') || location.hash.includes('huge')) {
   const base = [...games];
-  for (let i = 0; games.length < 245; i++) {
+  for (let i = 0; games.length < (location.hash.includes('huge') ? 1800 : 245); i++) {
     const b = base[i % base.length];
     games.push({ ...b, id: `${b.id}-x${i}`, title: `${b.title} ${Math.floor(i / base.length) + 2}`, lastPlayed: b.lastPlayed ? b.lastPlayed - (i + 1) * 3600 : null });
   }
@@ -137,7 +147,7 @@ function emit(event, payload) {
 function library() {
   const off = settings.disabledSources || [];
   const all = games.filter((g) => !off.includes(g.source));
-  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers) };
+  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers), collections: [...collections] };
   const launchers = ORDER.map((s) => {
     const mine = all.filter((g) => g.source === s && !g.hidden);
     return {
@@ -145,7 +155,7 @@ function library() {
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
   }).filter((l) => l.source !== 'custom' || l.gameCount > 0);
-  return { games: structuredClone(all), launchers };
+  return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 
 const find = (id) => games.find((g) => g.id === id);
@@ -265,6 +275,23 @@ const commands = {
   open_folder: async ({ id }) => { if (!find(id)?.installDir) throw 'game has no install folder'; },
   set_favorite: async ({ id, favorite }) => { const g = find(id); if (!g) throw 'unknown game'; g.favorite = favorite; emit('library-changed', library()); },
   set_hidden: async ({ id, hidden }) => { const g = find(id); if (!g) throw 'unknown game'; g.hidden = hidden; emit('library-changed', library()); },
+  set_status: async ({ id, status }) => { const g = find(id); if (!g) throw 'unknown game'; if (status && !['playing', 'done', 'planned', 'dropped'].includes(status)) throw 'unknown status'; g.status = status || null; emit('library-changed', library()); },
+  create_collection: async ({ name }) => {
+    const n = String(name).split(/\s+/).filter(Boolean).join(' ');
+    if (!n || n.length > 40) throw 'bad collection name';
+    const old = collections.find((c) => c.toLowerCase() === n.toLowerCase());
+    if (old) return old;
+    if (collections.length >= 50) throw 'too many collections';
+    collections.push(n); emit('library-changed', library()); return n;
+  },
+  delete_collection: async ({ name }) => { collections = collections.filter((c) => c !== name); games.forEach((g) => { g.collections = g.collections.filter((c) => c !== name); }); emit('library-changed', library()); },
+  set_in_collection: async ({ id, name, on }) => {
+    const g = find(id); if (!g) throw 'unknown game'; if (!collections.includes(name)) throw 'unknown collection';
+    g.collections = g.collections.filter((c) => c !== name); if (on) g.collections.push(name);
+    emit('library-changed', library());
+  },
+  library_genres: async ({ lang }) => Object.fromEntries(games.filter((g, i) => g.source === 'steam' || i % 2 === 0).map((g) => [g.id, mockGenres(g, games.indexOf(g)).map((id) => ({ id, name: GENRE_NAMES[id][lang === 'russian' ? 1 : 0] }))])),
+  warm_genres: async () => true,
   get_settings: () => ({ ...settings }),
   set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
   get_components: () => [{ ...comp }],

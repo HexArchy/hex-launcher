@@ -191,7 +191,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-label { font-weight: 400; }
 .fs-right { display: flex; align-items: center; gap: calc(10 * var(--u)); }
 .fs-val { min-width: calc(260 * var(--u)); text-align: center; font-weight: 600; white-space: nowrap; }
-.fs-row.tags .fs-val, .fs-row.toggle .fs-val { min-width: 0; text-align: right; }
+.fs-row.tags .fs-val, .fs-row.text .fs-val, .fs-row.toggle .fs-val { min-width: 0; text-align: right; }
 .fs-row.toggle:not(.is-on) .fs-val { font-weight: 400; opacity: .6; }
 .fs-arrow { display: grid; place-items: center; width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: 50%; opacity: .55; }
 .fs-arrow:hover { opacity: 1; background: rgba(128, 128, 128, .25); }

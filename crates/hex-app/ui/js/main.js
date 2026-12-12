@@ -1,5 +1,6 @@
 // Bootstrap: load settings + library, mount the views, wire screens.
-import { api, isTauri } from './ipc.js';
+import { api, isTauri, onGenresUpdated } from './ipc.js';
+import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded } from './state.js';
 import { bindBackendEvents, refresh, loadComponents } from './actions.js';
 import { toast } from './parts/toast.js';
@@ -68,6 +69,8 @@ async function boot() {
   api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
   bindShopEvents();
+  onGenresUpdated(() => loadGenres());
+  loadGenres();   // what is already cached on disk; the fetch of the rest starts when the Library opens
   loadComponents();
   loadShopSettings();
   loadStore();   // not awaited: the Store tab fills in when the answer arrives

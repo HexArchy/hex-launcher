@@ -2,12 +2,16 @@
 // Flags after &: pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
 import { state, set, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
+import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
+import { openLibraryFilters, loadGenres } from './libfilter.js';
 
 export function applyHash() {
   // &pad / &kbd: pretend the last input was the gamepad / keyboard (hint bar glyphs, on-screen keyboard)
   const h0 = location.hash;
   if (h0.includes('&pad') || h0.includes('&kbd')) { set({ input: h0.includes('&pad') ? 'pad' : 'kbd' }); document.documentElement.classList.add('kbd'); }
+  const flag = (k) => { const m = new RegExp('[&#]' + k + '=([^&]*)').exec(decodeURIComponent(location.hash)); return m ? m[1] : null; };
+  if (flag('sec')) set({ homeSection: flag('sec') });
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
   if (view === 'home' || view === 'page') {
@@ -29,6 +33,10 @@ export function applyHash() {
     const list = libraryGames();
     const g = list[+b || 0];
     set({ screen: 'library', libFocusId: g ? g.id : null });
+    const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
+    if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: lf, libFocusId: null }));
+    if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));
+    if (flag('scrollrow')) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 507 * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings' });   // pages: add &keys=ArrowDown.Enter
   else if (view === 'wizard') set({ overlay: 'wizard' });
