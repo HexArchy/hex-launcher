@@ -11,7 +11,7 @@ use hex_store::persist;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -67,6 +67,7 @@ pub struct Friends {
     xsts: Mutex<Option<hex_accounts::xbox::Xsts>>,
     xbox_busy: AtomicBool,
     xbox_cancel: AtomicBool,
+    epoch: AtomicU64,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -147,6 +148,7 @@ impl Friends {
             xsts: Mutex::new(None),
             xbox_busy: AtomicBool::new(false),
             xbox_cancel: AtomicBool::new(false),
+            epoch: AtomicU64::new(0),
         }
     }
 
@@ -180,9 +182,29 @@ impl Friends {
         true
     }
 
+    fn ungate(&self, p: &str) {
+        self.last.lock().unwrap_or_else(|e| e.into_inner()).remove(p);
+    }
+
     /// An answer of one platform: a list replaces that platform's friends; a failure keeps the old list (shown as it was) and notes why.
     pub fn apply(&self, p: &str, res: Result<Vec<Friend>, &'static str>, note: Option<&str>) {
+        self.apply_at(None, p, res, note);
+    }
+
+    /// The reading generation: `forget`/`forget_all` bump it, so an answer that was requested before them is dropped.
+    pub fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::SeqCst)
+    }
+
+    /// Like `apply`, but with `Some(epoch)` the answer is thrown away when the feature or the platform was turned off,
+    /// or the friends were forgotten, while the request was in flight.
+    pub fn apply_at(&self, epoch: Option<u64>, p: &str, res: Result<Vec<Friend>, &'static str>, note: Option<&str>) {
         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(e) = epoch {
+            if e != self.epoch() || !self.enabled() || !self.platform_on(p) {
+                return;
+            }
+        }
         match res {
             Ok(list) => {
                 c.friends.retain(|f| f.platform != p);
@@ -201,6 +223,7 @@ impl Friends {
     /// Sign-out or "off": this platform's friends leave the disk at once.
     pub fn forget(&self, p: &str) {
         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        self.epoch.fetch_add(1, Ordering::SeqCst);
         c.friends.retain(|f| f.platform != p);
         c.status.remove(p);
         self.save_cache(&c);
@@ -208,6 +231,7 @@ impl Friends {
 
     pub fn forget_all(&self) {
         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        self.epoch.fetch_add(1, Ordering::SeqCst);
         *c = Cache::default();
         self.save_cache(&c);
         let _ = std::fs::remove_file(self.dir.join("friends-cache.json"));
@@ -279,7 +303,7 @@ impl Friends {
 // ------------------------------------------------------------------------------------------------ fetching
 
 /// One platform. `Ok(None)` = nothing to do now (not signed in, or another job holds the key).
-fn fetch_platform(app: &AppHandle, p: &str, interactive: bool) -> Result<Option<(Vec<Friend>, Option<&'static str>)>, &'static str> {
+fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Result<Option<(Vec<Friend>, Option<&'static str>)>, &'static str> {
     let st = app.state::<AppState>();
     let acc = st.accounts.clone();
     match p {
@@ -292,7 +316,7 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool) -> Result<Option<
                     // names from the Steam client's own files while there is no usable answer and nothing cached
                     if !st.friends.has_friends_of("steam") {
                         if let Some(list) = local_steam(app, &cred).filter(|l| !l.is_empty()) {
-                            st.friends.apply("steam", Ok(list), Some("local"));
+                            st.friends.apply_at(Some(epoch), "steam", Ok(list), Some("local"));
                         }
                     }
                     Err(status_code(&e))
@@ -316,7 +340,7 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool) -> Result<Option<
             match hex_accounts::xbox::friends_with(&http, &cred, cached.as_ref()) {
                 Ok((list, updated, x)) => {
                     if let Some(u) = updated {
-                        let _ = acc.put_named(hex_accounts::xbox::VAULT_KEY, u);
+                        let _ = acc.put_named_if_present(hex_accounts::xbox::VAULT_KEY, u);
                     }
                     *st.friends.xsts.lock().unwrap_or_else(|e| e.into_inner()) = Some(x);
                     Ok(Some((list, None)))
@@ -353,10 +377,16 @@ pub fn refresh(app: &AppHandle, interactive: bool) {
         if !f.gate(p) {
             continue;
         }
-        match fetch_platform(app, p, interactive) {
-            Ok(Some((list, note))) => f.apply(p, Ok(list), note),
+        let epoch = f.epoch();
+        match fetch_platform(app, p, interactive, epoch) {
+            Ok(Some((list, note))) => f.apply_at(Some(epoch), p, Ok(list), note),
             Ok(None) => {}
-            Err(code) => f.apply(p, Err(code), None),
+            Err(code) => {
+                f.apply_at(Some(epoch), p, Err(code), None);
+                if !interactive {
+                    f.ungate(p); // a failed background read must not block the panel's own try (e.g. Steam web-profile re-read)
+                }
+            }
         }
     }
     let _ = app.emit(EVENT, f.count());
@@ -553,6 +583,7 @@ pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Optio
     }
     let _ = app.emit(EVENT, f.count());
     if started {
+        lock(&f.last).clear(); // switching something on reads at once
         let app2 = app.clone();
         std::thread::spawn(move || refresh(&app2, true));
     }

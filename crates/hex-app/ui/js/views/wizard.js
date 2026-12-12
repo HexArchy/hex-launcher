@@ -62,6 +62,8 @@ export function mountWizard(root) {
   const note = (text, cls = '') => h('p', { class: 'wz-note ' + cls }, text);
   const bar = (key, p, ind = false) => h('div', { class: 'wz-bar' + (ind ? ' ind' : ''), 'data-bar': key }, h('i', { style: `transform: scaleX(${Math.max(0, Math.min(1, p))})` }));
   const backBtn = () => btn(t('wz.back'), { on: prev, k: 'back' });
+  // Skip on the friends step is a "no": nothing is read. On a re-run it just leaves the saved choice alone.
+  const skipFriends = () => { if (isOnboarded()) fd.seen = false; else { fd.enabled = false; fd.seen = true; } next(); };
   const nextBtn = () => btn(t('wz.next'), { primary: true, on: next, k: 'next' });
 
   // ---- steps: each returns { title, text?, mark?, body: [], foot: [] }
@@ -159,7 +161,7 @@ export function mountWizard(root) {
           h('div', { class: 'wz-rows' }, rows),
           !connected.length ? note(t('wz.f.noAcc'), 'quiet') : null,
           ...xbtn],
-        foot: [backBtn(), btn(t('wz.skip'), { on: next, k: 'skip', cls: 'quiet' }), nextBtn()],
+        foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
     },
 

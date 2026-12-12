@@ -131,6 +131,15 @@ impl Accounts {
         self.vault.lock().unwrap_or_else(|e| e.into_inner()).put_key(key, c)
     }
 
+    /// Stores a refreshed named sign-in only while it is still there: a sign-out that happened meanwhile stays a sign-out.
+    pub fn put_named_if_present(&self, key: &str, c: Credential) -> Result<()> {
+        let mut v = self.vault.lock().unwrap_or_else(|e| e.into_inner());
+        if v.get_key(key).is_none() {
+            return Err(AccError::Cancelled);
+        }
+        v.put_key(key, c)
+    }
+
     pub fn remove_named(&self, key: &str) -> Result<()> {
         self.vault.lock().unwrap_or_else(|e| e.into_inner()).remove_key(key)
     }
