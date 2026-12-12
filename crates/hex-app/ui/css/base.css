@@ -1,7 +1,7 @@
 /* Hex Launcher: base. Everything scales with --u (1 unit = 1 CSS px on a 2560x1440 canvas). */
 :root {
   --ui: 1;   /* "Размер интерфейса" (js/scale.js) */
-  --u: max(0.48px, calc(min(calc(100vw / 2560), calc(100vh / 1440)) * var(--ui)));
+  --u: max(0.46px, calc(min(calc(100vw / 2560), calc(100vh / 1440)) * var(--ui)));
   --ease: cubic-bezier(.2, .8, .2, 1);
   --tint: 8 11 17;
   --text-dim: rgba(255, 255, 255, .8);

@@ -117,7 +117,7 @@ export function storeBackdrop() {
 const IMPORT_MSG = { ok: null, notSignedIn: 'store.importNoSteam', privateOrEmpty: 'store.importPrivate', badLink: 'store.importBadLink', failed: 'store.importFail' };
 /** Ask for a profile link / id / custom URL name and import that public wishlist (no login). */
 export async function importProfileLink() {
-  const input = await askText({ title: t('store.importLinkTitle'), hint: t('store.importLinkHint'), placeholder: 'steamcommunity.com/id/...', okLabel: t('store.importDo') });
+  const input = await askText({ title: t('store.importLinkTitle'), hint: t('store.importLinkHint'), placeholder: 'steamcommunity.com/id/...', okLabel: t('store.importDo'), kind: 'url' });
   if (!input) return null;
   let r;
   try { r = await api.shopWishlistImportProfile(input); } catch (e) { console.error(e); toast(t('store.importFail')); return null; }
@@ -151,6 +151,7 @@ export function openTargetMenu(item, anchor, opts) {
 async function customTarget(item, cur) {
   const raw = await askText({ title: t('store.priceTitle'), hint: t('store.priceHint', { cur: cur === 'RUB' ? '₽' : cur }), placeholder: '500', okLabel: t('store.priceOk'), kind: 'number', maxLength: 9 });
   if (!raw) return;
+  if (!/^\d*[.,]?\d*$/.test(raw.trim())) { toast(t('store.priceBad')); return; }
   const v = parseFloat(raw.replace(',', '.'));
   if (!(v > 0) || v > 1e6) { toast(t('store.priceBad')); return; }
   setTarget(item, Math.max(100, Math.round(v * 100)));

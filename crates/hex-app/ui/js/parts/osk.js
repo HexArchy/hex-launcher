@@ -103,7 +103,7 @@ export function openOsk(input, opts = {}) {
   }
   target = input; kind = opts.kind || 'text'; onDone = opts.ondone || null; onClose = opts.onclose || null;
   letters = kind === 'url' ? 'en' : lang() === 'ru' ? 'ru' : 'en';
-  layout = kind === 'url' ? 'sym' : letters; shift = false; r = 0; c = 0;
+  layout = letters; shift = false; r = 0; c = 0;
   open = true;
   draw();
   el.hidden = false;
