@@ -10,7 +10,7 @@ import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../pa
 import { toast } from '../parts/toast.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
-import { sourceName, plainError, LAUNCHER_ORDER, byLauncherOrder, gamesCountText } from '../util.js';
+import { sourceName, plainError, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, byLauncherOrder, gamesCountText } from '../util.js';
 import { t, plural, setLang, lang, resolveLang } from '../i18n.js';
 
 const AI = 'realesrgan';
@@ -92,7 +92,7 @@ export function mountWizard(root) {
       const list = byLauncherOrder((det || []).filter((l) => l.source !== 'custom'));
       const foundL = list.filter((l) => l.installed || l.gameCount > 0);
       const found = foundL.map((l) => l.source);
-      const missing = list.filter((l) => !found.includes(l.source)).map((l) => sourceName(l.source));
+      const missing = list.filter((l) => !found.includes(l.source) && !OPTIONAL_LAUNCHERS.includes(l.source)).map((l) => sourceName(l.source));
       const scanning = detBusy && !found.length;
       const rows = foundL.map((l, i) => {
         const s = l.source;

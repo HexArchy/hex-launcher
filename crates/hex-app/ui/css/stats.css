@@ -4,7 +4,6 @@
   transition: background-color 140ms ease, color 140ms ease; }
 .stt-tab.active { background: rgba(255, 255, 255, .22); font-weight: 600; }
 .stt-tab.on, .stt-tab:hover { background: #fff; color: #0a0a0a; }
-.stt-tab.stt-year { font-weight: 600; display: inline-flex; align-items: center; }
 .stat-scroll { position: absolute; left: calc(200 * var(--u)); right: calc(200 * var(--u)); top: calc(300 * var(--u)); bottom: calc(90 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(10 * var(--u)) calc(42 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); }
 .stat-scroll::-webkit-scrollbar { display: none; }
 .stt-cols { display: flex; gap: calc(110 * var(--u)); align-items: flex-start; }
@@ -42,7 +41,6 @@
 .stt-none.big { font-size: calc(40 * var(--u)); color: var(--text-dim); padding: calc(20 * var(--u)) 0; }
 .stt-retry { margin-top: calc(20 * var(--u)); }
 .stt-tiles.four .stt-big { font-size: calc(54 * var(--u)); }
-.stt-months { display: flex; align-items: flex-end; gap: calc(14 * var(--u)); height: calc(330 * var(--u)); padding: calc(20 * var(--u)) calc(26 * var(--u)) 0; border-radius: calc(26 * var(--u)); background: rgba(255, 255, 255, .07); }
 .stt-m { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: calc(8 * var(--u)); min-width: 0; }
 .stt-m i { display: block; width: 72%; border-radius: calc(6 * var(--u)); }
 .stt-m i.on { background: rgba(255, 255, 255, .78); }
@@ -57,3 +55,9 @@
 .stt-tab .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin-left: calc(12 * var(--u)); vertical-align: middle; }
 .stt-tiles.four { margin-bottom: calc(48 * var(--u)); }
 .stt-tiles .stt-l { white-space: nowrap; }
+.stt-tab.stt-pick { width: calc(84 * var(--u)); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.stt-tab.stt-pick .ico { margin: 0; width: calc(36 * var(--u)); height: calc(36 * var(--u)); }
+.stt-tab.stt-pick.next .ico { transform: scaleX(-1); }
+.stt-tab.stt-pick.dim { opacity: .38; }
+.stt-monthname { align-self: center; min-width: calc(330 * var(--u)); text-align: center; font-size: calc(36 * var(--u)); font-weight: 600; white-space: nowrap; }
+.stt-tab.stt-pick.first { margin-left: calc(40 * var(--u)); }

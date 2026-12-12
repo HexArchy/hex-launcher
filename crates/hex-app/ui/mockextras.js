@@ -47,7 +47,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
   const period = (rows) => ({ secs: rows.reduce((a, r) => a + r.secs, 0), sessions: rows.length, games: new Set(rows.map((r) => r.title.toLowerCase())).size });
   const dayKey = (ts) => { const d = new Date(ts * 1000); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
 
-  function stats(year) {
+  function stats(month) {
     const today = dayKey(NOW);
     const within = (n) => LOG.filter((r) => { const d = dayKey(r.start); return d <= today && d > today - n; });
     const days = [];
@@ -55,24 +55,25 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       const dn = today - i;
       days.push({ date: ymd(new Date(dn * 86400000 + new Date().getTimezoneOffset() * 60000)), secs: LOG.filter((r) => dayKey(r.start) === dn).reduce((a, r) => a + r.secs, 0) });
     }
-    const y = year || new Date(NOW * 1000).getFullYear();
-    const mine = LOG.filter((r) => new Date(r.start * 1000).getFullYear() === y);
-    const byMonth = Array(12).fill(0);
-    const wd = Array(7).fill(0);
-    const act = new Set();
-    for (const r of mine) { const dt = new Date(r.start * 1000); byMonth[dt.getMonth()] += r.secs; wd[(dt.getDay() + 6) % 7] += r.secs; act.add(dayKey(r.start)); }
-    let streak = 0, best = 0, prev = null;
-    for (const d of [...act].sort((a, b) => a - b)) { streak = prev === d - 1 ? streak + 1 : 1; best = Math.max(best, streak); prev = d; }
-    const longest = [...mine].sort((a, b) => b.secs - a.secs)[0] || null;
-    const mx = Math.max(...wd);
+    const ym = (ts) => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
+    const cur = ym(NOW);
+    const months = [...new Set([cur, ...LOG.map((r) => ym(r.start))])].sort().reverse();
+    const mm = /^\d{4}-(0[1-9]|1[0-2])$/.test(month || '') ? month : cur;
+    const [my, mn] = mm.split('-').map(Number);
+    const mine = LOG.filter((r) => ym(r.start) === mm);
+    const mdays = [];
+    for (let d = 1; d <= new Date(my, mn, 0).getDate(); d++) {
+      const date = `${mm}-${pad2(d)}`;
+      mdays.push({ date, secs: mine.filter((r) => ymd(new Date(r.start * 1000)) === date).reduce((a, r) => a + r.secs, 0) });
+    }
     return {
       totalSecs: LOG.reduce((a, r) => a + r.secs, 0), totalSessions: LOG.length,
       today: period(within(1)), week: period(within(7)), month: period(within(30)),
       days, top: group(within(30), 8),
       recent: [...LOG].sort((a, b) => b.start - a.start).slice(0, 8),
-      year: { year: y, secs: mine.reduce((a, r) => a + r.secs, 0), sessions: mine.length, games: new Set(mine.map((r) => r.title.toLowerCase())).size, activeDays: act.size,
-        longestStreak: best, longestSession: longest, busiestWeekday: mx > 0 ? wd.indexOf(mx) : null, byMonth, top: group(mine, 5) },
-      years: [...new Set(LOG.map((r) => new Date(r.start * 1000).getFullYear()))].sort((a, b) => b - a),
+      monthly: { month: mm, secs: mine.reduce((a, r) => a + r.secs, 0), sessions: mine.length, games: new Set(mine.map((r) => r.title.toLowerCase())).size,
+        activeDays: mdays.filter((d) => d.secs > 0).length, days: mdays, top: group(mine, 8) },
+      months,
     };
   }
 
@@ -95,7 +96,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
     },
     game_verify: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; called.push(['verify', id]); },
     game_uninstall: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; called.push(['uninstall', id]); },
-    get_stats: async ({ year }) => { await sleep(150); return stats(year); },
+    get_stats: async ({ month }) => { await sleep(150); return stats(month); },
 
     get_pcgw: async ({ id }) => {
       await sleep(700);

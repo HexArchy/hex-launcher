@@ -1,6 +1,6 @@
-// Statistics screen (overlay): today / 7 days / 30 days, a bar per day, most played, the latest sessions, and the year in review.
-// Reached from Settings (and from the notifications page). Left / right switch the section, up / down walk the list of games,
-// Enter opens a game, B / Esc leaves. Mouse: everything is clickable; the wheel scrolls the page.
+// Statistics screen (overlay): today / 7 days / 30 days, a bar per day, most played, the latest sessions, and a month-by-month view.
+// Reached from Settings (and from the notifications page). Left / right switch the section (and, in the month view, the month:
+// also LB / RB), up / down walk the list of games, Enter opens a game, B / Esc leaves. Mouse: everything is clickable; the wheel scrolls the page.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
@@ -15,8 +15,9 @@ const NS = 'http://www.w3.org/2000/svg';
 const svg = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const dayText = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }); };
 const when = (ts) => new Date(ts * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const monthShort = (i) => new Date(2024, i, 1).toLocaleDateString(locale(), { month: 'long' }).slice(0, 3);   // one form for all: 3 letters (янв, фев, мар ... / Jan, Feb, Mar ...)
-const weekdayName = (i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'long' });   // i: 0 = Monday
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const monthName = (ym) => { const [y, m] = ym.split('-').map(Number); return cap(new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long' })) + ' ' + y; };   // "Декабрь 2026" / "December 2026"
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sess = (n) => t('stats.sessions', { n, w: plural('u.session', n) });
 
 export function mountStats(root) {
@@ -27,18 +28,34 @@ export function mountStats(root) {
   const scroller = h('div', { class: 'stat-scroll' }, body);
   root.append(back, title, tabs, scroller);
 
-  let data = null, loading = false, failed = false, page = 'overview', year = null;
+  let data = null, loading = false, failed = false, page = 'overview', month = null;   // month: 'YYYY-MM' of the month view (null = the current one)
   let fi = 0;         // 0..n-1: segment row buttons, then the game rows
   let segs = [], games = [];   // focusable elements: [{ el, run }]
 
   const tabBtn = (label, on, run) => h('button', { class: 'stt-tab' + (on ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': String(on), onclick: run }, label);
 
+  let seq = 0;
   async function load() {
+    const my = ++seq;
     loading = true; failed = false; render();
-    try { data = await api.getStats(year); } catch (e) { console.error(e); failed = true; }
+    let d = null, bad = false;
+    try { d = await api.getStats(month); } catch (e) { console.error(e); bad = true; }
+    if (my !== seq) return;   // a newer month was requested meanwhile
+    if (!bad) data = d; failed = bad;
     loading = false;
-    if (year == null && data) year = data.year.year;
+    if (month == null && data) month = data.monthly.month;
     render(true);
+  }
+
+  // older = -1 (←), newer = +1 (→); only months that have games (and the current one) are visited
+  function stepMonth(d) {
+    const ms = (data && data.months) || [];
+    const i = ms.indexOf(month);
+    const j = i - d;   // the list is newest first
+    if (i < 0 || j < 0 || j >= ms.length) return false;
+    month = ms[j];
+    load();
+    return true;
   }
 
   function leave() {
@@ -54,10 +71,6 @@ export function mountStats(root) {
     set({ overlay: null, pageId: g.id, pageFrom: 'home', screen: 'page' });
   }
 
-  function yearMenu(anchor) {
-    const ys = (data && data.years) || [];
-    openMenu(anchor, ys.map((y) => ({ label: (y === year ? '✓  ' : '   ') + y, run: () => { year = y; load(); } })), { title: t('stats.otherYear') });
-  }
 
   // ---- pieces
   // the one action of an empty / failed screen: a button the keyboard and the pad reach like a game row
@@ -75,7 +88,7 @@ export function mountStats(root) {
     const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'stt-svg', role: 'img', 'aria-label': t('stats.perDay') });
     days.forEach((d, i) => {
       const hh = d.secs ? Math.max(8, (d.secs / max) * (H - 16)) : 4;
-      const r = svg('rect', { x: P + i * bw + bw * 0.14, y: H - hh, width: bw * 0.72, height: hh, rx: 6, class: d.secs ? (i === n - 1 ? 'on today' : 'on') : 'off' });
+      const r = svg('rect', { x: P + i * bw + bw * 0.14, y: H - hh, width: bw * 0.72, height: hh, rx: 6, class: d.secs ? (d.date === todayIso() ? 'on today' : 'on') : 'off' });
       const tt = svg('title', {}); tt.textContent = dayText(d.date) + ': ' + fmtDur(d.secs);
       r.append(tt);
       s.append(r);
@@ -117,43 +130,38 @@ export function mountStats(root) {
     return [left, right];
   }
 
-  function yearView(d) {
-    const y = d.year;
-    if (!y.sessions) return [h('p', { class: 'stt-none big' }, t('stats.noYear', { y: y.year }))];
-    const maxM = Math.max(1, ...y.byMonth);
-    const months = h('div', { class: 'stt-months' }, y.byMonth.map((s, i) => h('div', { class: 'stt-m' }, h('span', { class: 'stt-mv' }, s ? t('fmt.h', { h: Math.max(1, Math.round(s / 3600)) }) : ''),
-      h('i', { style: `height:${s ? Math.max(4, (s / maxM) * 100) : 1}%`, class: s ? 'on' : 'off' }), h('span', { class: 'stt-ml' }, monthShort(i)))));
-    const facts = [];
-    if (y.longestSession) facts.push([t('stats.longest'), fmtDur(y.longestSession.secs) + '  ·  ' + y.longestSession.title + '  ·  ' + when(y.longestSession.start)]);
-    if (y.busiestWeekday != null) facts.push([t('stats.busiest'), weekdayName(y.busiestWeekday)]);
-    const tiles = h('div', { class: 'stt-tiles four' }, tile(fmtDur(y.secs), sess(y.sessions), t('stats.played')), tile(String(y.activeDays), '', t('stats.activeDays')),
-      tile(String(y.longestStreak), plural('u.day', y.longestStreak), t('stats.streak')), tile(String(y.games), '', t('stats.games')));
-    const left = h('div', { class: 'stt-col' },
-      h('section', { class: 'stt-sec' }, h('h2', null, t('stats.byMonth')), months),
-      h('div', { class: 'stt-facts' }, facts.map(([k, v]) => h('p', null, h('span', null, k), h('b', null, v)))));
-    const right = h('div', { class: 'stt-col' }, gamesBlock(y.top, t('stats.yearTop')));
+  function monthView(d) {
+    const m = d.monthly;
+    // the picker lives in the top row (see render); here: numbers, days of the month, top games
+    if (!m.sessions) return [h('p', { class: 'stt-none big' }, t('stats.noMonth', { m: monthName(m.month) }))];
+    const tiles = h('div', { class: 'stt-tiles four' }, tile(fmtDur(m.secs), '', t('stats.played')), tile(String(m.sessions), plural('u.session', m.sessions), t('stats.sessionsL')),
+      tile(String(m.activeDays), plural('u.day', m.activeDays), t('stats.activeDays')), tile(String(m.games), plural('u.game', m.games), t('stats.games')));
+    const left = h('div', { class: 'stt-col' }, h('section', { class: 'stt-sec' }, h('h2', null, t('stats.perDayMonth')), dayChart(m.days)));
+    const right = h('div', { class: 'stt-col' }, gamesBlock(m.top.slice(0, 6), t('stats.monthTop')));
     return [tiles, h('div', { class: 'stt-cols' }, left, right)];
   }
 
   // ---- render
   function render(animate = false) {
-    title.textContent = page === 'year' && data ? t('stats.yearTitle', { y: data.year.year }) : t('stats.title');
+    title.textContent = t('stats.title');
     segs = []; games = [];
     tabs.replaceChildren();
-    const mk = (label, on, run) => { const b = tabBtn(label, on, run); b.addEventListener('pointerenter', () => { fi = segs.findIndex((s) => s.el === b); paint(); }); segs.push({ el: b, run }); tabs.append(b); return b; };
+    const mk = (label, on, run, cls) => { const b = tabBtn(label, on, run); if (cls) b.classList.add(cls); b.addEventListener('pointerenter', () => { fi = segs.findIndex((s) => s.el === b); paint(); }); segs.push({ el: b, run }); tabs.append(b); return b; };
     mk(t('stats.tabOverview'), page === 'overview', () => switchTo('overview'));
-    mk(t('stats.tabYear'), page === 'year', () => switchTo('year'));
-    if (page === 'year' && data && data.years && (data.years.length > 1 || data.years[0] !== data.year.year)) {
-      const yb = mk(String(data.year.year), false, () => yearMenu(yb));
-      yb.classList.add('stt-year');
-      yb.append(ico('chevron', 'down'));
+    mk(t('stats.tabMonths'), page === 'months', () => switchTo('months'));
+    if (page === 'months' && data && data.monthly) {
+      const ms = data.months || [], i = ms.indexOf(data.monthly.month);
+      const arrow = (dir, ok) => { const b = mk('', false, () => stepMonth(dir), 'stt-pick'); if (dir < 0) b.classList.add('first'); b.setAttribute('aria-label', t(dir < 0 ? 'stats.prevMonth' : 'stats.nextMonth')); b.append(ico('back')); if (dir > 0) b.classList.add('next'); b.classList.toggle('dim', !ok); return b; };
+      arrow(-1, i >= 0 && i < ms.length - 1);
+      tabs.append(h('span', { class: 'stt-monthname' }, monthName(data.monthly.month)));
+      arrow(1, i > 0);
     }
     body.replaceChildren();
     if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('det.loading')));
     else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
     else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {
-      const parts = page === 'year' ? yearView(data) : [h('div', { class: 'stt-cols' }, ...overview(data))];
+      const parts = page === 'months' ? monthView(data) : [h('div', { class: 'stt-cols' }, ...overview(data))];
       body.append(...parts);
     }
     fi = Math.max(0, Math.min(fi, segs.length + games.length - 1));
@@ -172,9 +180,9 @@ export function mountStats(root) {
   function switchTo(p) {
     if (page === p) return;
     page = p; fi = segs.length ? Math.min(fi, 1) : 0;
+    if (p === 'months' && data && month == null) month = data.monthly.month;
     render(true);
   }
-
 
   // opened / closed through state.overlay
   subscribe((keys) => {
@@ -182,21 +190,32 @@ export function mountStats(root) {
     const on = state.overlay === 'stats';
     root.hidden = !on;
     if (on) {
-      page = 'overview'; year = null; fi = 0; data = null;
+      page = 'overview'; month = null; fi = 0; data = null;
+      const m = /[?&]month=(\d{4}-\d{2})/.exec(location.hash);   // design-time only: #stats&month=2026-11 opens the month view there
+      if (m) { page = 'months'; month = m[1]; }
       load();
       requestAnimationFrame(() => root.classList.add('shown'));
     } else root.classList.remove('shown');
   });
 
+  const isPick = (i) => segs[i] && segs[i].el.classList.contains('stt-pick');
   return {
     command(cmd) {
       const n = segs.length + games.length;
       switch (cmd) {
-        case 'left': if (fi > 0 && fi < segs.length) { fi--; paint(); if (!segs[fi].el.classList.contains('stt-year')) segs[fi].run(); } return true;
-        case 'right': if (fi < segs.length - 1) { fi++; paint(); if (!segs[fi].el.classList.contains('stt-year')) segs[fi].run(); } return true;
+        case 'left':
+          if (page === 'months' && fi >= segs.length) stepMonth(-1);   // month view: ← / → walk the months from anywhere on the page
+          else if (fi > 0 && fi < segs.length) { fi--; paint(); if (!isPick(fi)) segs[fi].run(); }
+          return true;
+        case 'right':
+          if (page === 'months' && fi >= segs.length) stepMonth(1);
+          else if (fi < segs.length - 1) { fi++; paint(); if (!isPick(fi)) segs[fi].run(); }
+          return true;
+        case 'prevTab': if (page === 'months') stepMonth(-1); return true;
+        case 'nextTab': if (page === 'months') stepMonth(1); return true;
         case 'up':
           if (fi > segs.length) fi--;
-          else if (fi === segs.length) fi = page === 'year' ? 1 : 0;   // from the first game back to the section buttons
+          else if (fi === segs.length) fi = page === 'months' ? 1 : 0;   // from the first game back to the section buttons
           paint(); return true;
         case 'down':
           if (fi < segs.length) { if (games.length) fi = segs.length; }

@@ -10,6 +10,7 @@ pub mod battlenet;
 pub mod ea;
 pub mod epic;
 pub mod gog;
+pub mod hydra;
 pub mod riot;
 pub mod steam;
 pub mod ubisoft;
@@ -23,6 +24,7 @@ pub use battlenet::BattleNetSource;
 pub use ea::EaSource;
 pub use epic::EpicSource;
 pub use gog::GogSource;
+pub use hydra::HydraSource;
 pub use riot::RiotSource;
 pub use steam::{is_non_game_name, SteamSource};
 pub use ubisoft::UbisoftSource;
@@ -37,6 +39,7 @@ pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
         Box::new(GogSource::new()),
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
+        Box::new(HydraSource::new()),
     ]
 }
 
@@ -61,6 +64,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(GogSource::new()),
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
+        Box::new(HydraSource::new()),
     ]
 }
 
@@ -127,7 +131,7 @@ mod tests {
         let ids: Vec<_> = all_sources().iter().map(|s| s.id()).collect();
         assert_eq!(
             ids,
-            vec![Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft]
+            vec![Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra]
         );
     }
 }

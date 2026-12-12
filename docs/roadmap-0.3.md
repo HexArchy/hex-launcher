@@ -43,7 +43,7 @@ Owner's rules: do everything below, but **do not overload the UI**. Calm PS5-lik
 
 ## Game page / data
 - Launch options (arguments, pick exe), Verify files, Uninstall via launcher URIs (steam://validate, steam://uninstall, etc. per launcher where supported).
-- Play sessions log (start/stop) → stats screen: today/week/month, top games, per-day chart; "year in review".
+- Play sessions log (start/stop) → stats screen: today/week/month, top games, per-day chart; monthly view with a month picker.
 - PCGamingWiki (Cargo API, by Steam appid): save locations, cloud saves, HDR, ultrawide, controller; shown on the details screen.
 - Steam screenshots gallery (userdata/<id>/760/remote/<appid>/screenshots).
 - HowLongToBeat (unofficial; feature-flag, fail quietly).

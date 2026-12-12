@@ -90,11 +90,16 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
         let found = crate::notify::new_games(&before, &st.games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect::<Vec<_>>());
-        Ok::<_, String>((st.library(), found))
+        // new games without pictures of their own (Hydra, custom) get the title lookup and the art pass
+        let fresh = st.copy_ids().iter().any(|id| !before.contains(id)) && !st.needs_art_link().is_empty();
+        Ok::<_, String>((st.library(), found, fresh))
     })
     .await
     .map_err(err)?
-    .map(|(lib, found)| {
+    .map(|(lib, found, fresh)| {
+        if fresh {
+            crate::state::rerun_art_passes(&app);
+        }
         let _ = app.emit(EVENT_LIBRARY_CHANGED, lib.clone());
         if let Some(first) = found.first() {
             let more = found.len() - 1;
@@ -120,7 +125,12 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
-    let mut cmd = source_of(state, game.source)?.launch_cmd(&game).map_err(err)?;
+    let mut cmd = if game.source == Source::Custom {
+        // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
+        state.store.lock().map_err(err)?.custom_def(&game.id).map(|d| d.launch_cmd()).ok_or("this custom game has no file")?
+    } else {
+        source_of(state, game.source)?.launch_cmd(&game).map_err(err)?
+    };
     if let Some(o) = state.launch_opts.get(&game.id) {
         cmd = crate::launchopts::apply(cmd, &game, &o);
     }

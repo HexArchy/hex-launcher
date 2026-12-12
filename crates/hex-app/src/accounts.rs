@@ -519,7 +519,7 @@ pub fn get_accounts(app: AppHandle) -> Vec<AccountInfo> {
 }
 
 fn parse_store(s: Source) -> Result<Source, String> {
-    if s == Source::Custom {
+    if matches!(s, Source::Custom | Source::Hydra) {
         Err("unknown source".into())
     } else {
         Ok(s)

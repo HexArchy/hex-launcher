@@ -10,6 +10,8 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 base64 = "0.22"
+# Pure-Rust LevelDB, file-compatible with the classic-level databases Hydra keeps (same crate Hydra itself uses)
+rusty-leveldb = "4"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

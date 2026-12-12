@@ -3,6 +3,7 @@
 
 mod accounts;
 mod commands;
+mod customgames;
 mod details;
 mod diag;
 mod display;
@@ -259,13 +260,17 @@ fn main() {
             {
                 // with the tray on, the close button hides the window; the tray menu (or Quit in settings) really exits
                 let w2 = win.clone();
-                win.on_window_event(move |ev| {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                let app_dd = app.handle().clone();
+                win.on_window_event(move |ev| match ev {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
                         if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
                             api.prevent_close();
                             let _ = w2.hide();
                         }
                     }
+                    // files dropped on the window (an .exe, a shortcut, an Internet shortcut) are added as custom games
+                    tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app_dd, paths),
+                    _ => {}
                 });
             }
             if start_hidden && sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
@@ -388,6 +393,13 @@ fn main() {
             launchopts::game_verify,
             launchopts::game_uninstall,
             stats::get_stats,
+            customgames::add_custom_game,
+            customgames::pick_game_file,
+            customgames::update_custom_game,
+            customgames::remove_custom_game,
+            customgames::get_custom_info,
+            customgames::art_candidates,
+            customgames::set_art_link,
             extras::get_pcgw,
             extras::get_local_screenshots,
             extras::get_hltb,

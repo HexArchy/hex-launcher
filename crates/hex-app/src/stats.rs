@@ -1,7 +1,7 @@
 //! Play statistics from the session log (every finished session is stored with the game: start time and seconds).
 //!
 //! Pure: `build` takes the sessions, "now" and the UI's time zone offset, so day / week / month borders and the
-//! year in review are tested without a clock. A session counts for the local day it started on.
+//! month view is tested without a clock. A session counts for the local day it started on.
 
 use crate::state::AppState;
 use serde::Serialize;
@@ -52,19 +52,18 @@ pub struct SessionOut {
     pub secs: u64,
 }
 
+/// One calendar month ("По месяцам").
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct YearReview {
-    pub year: i32,
+pub struct MonthView {
+    /// `YYYY-MM`.
+    pub month: String,
     pub secs: u64,
     pub sessions: u32,
     pub games: u32,
     pub active_days: u32,
-    pub longest_streak: u32,
-    pub longest_session: Option<SessionOut>,
-    /// 0 = Monday .. 6 = Sunday.
-    pub busiest_weekday: Option<u8>,
-    pub by_month: Vec<u64>,
+    /// Every day of the month, first to last.
+    pub days: Vec<DayBar>,
     pub top: Vec<TopGame>,
 }
 
@@ -82,9 +81,9 @@ pub struct Stats {
     pub top: Vec<TopGame>,
     /// The latest sessions, newest first.
     pub recent: Vec<SessionOut>,
-    pub year: YearReview,
-    /// Years that have any session, newest first.
-    pub years: Vec<i32>,
+    pub monthly: MonthView,
+    /// Months (`YYYY-MM`) with any session plus the current one, newest first.
+    pub months: Vec<String>,
 }
 
 /// Days since 1970-01-01 (local) of a unix time.
@@ -109,11 +108,6 @@ fn civil(days: i64) -> (i32, u32, u32) {
 fn date_text(days: i64) -> String {
     let (y, m, d) = civil(days);
     format!("{y:04}-{m:02}-{d:02}")
-}
-
-/// 0 = Monday (1970-01-01 was a Thursday).
-fn weekday(days: i64) -> u8 {
-    (days + 3).rem_euclid(7) as u8
 }
 
 fn top_of<'a>(rows: impl Iterator<Item = &'a Row>, n: usize) -> Vec<TopGame> {
@@ -146,7 +140,7 @@ fn out(r: &Row) -> SessionOut {
     SessionOut { id: r.id.clone(), title: r.title.clone(), start: r.start, secs: r.secs }
 }
 
-pub fn build(rows: &[Row], now: i64, tz_min: i32, year: Option<i32>) -> Stats {
+pub fn build(rows: &[Row], now: i64, tz_min: i32, month: Option<&str>) -> Stats {
     let today = day_of(now, tz_min);
     let in_last = |r: &&Row, n: i64| {
         let d = day_of(r.start, tz_min);
@@ -170,40 +164,56 @@ pub fn build(rows: &[Row], now: i64, tz_min: i32, year: Option<i32>) -> Stats {
     latest.sort_by(|a, b| b.start.cmp(&a.start));
     s.recent = latest.iter().take(8).map(|r| out(r)).collect();
 
-    let years: BTreeSet<i32> = rows.iter().map(|r| civil(day_of(r.start, tz_min)).0).collect();
-    s.years = years.iter().rev().copied().collect();
-
-    let y = year.unwrap_or_else(|| civil(today).0);
-    let mine: Vec<&Row> = rows.iter().filter(|r| civil(day_of(r.start, tz_min)).0 == y).collect();
-    let mut yr = YearReview { year: y, by_month: vec![0; 12], ..Default::default() };
-    let mut days: BTreeSet<i64> = BTreeSet::new();
-    let mut weekdays = [0u64; 7];
-    for r in &mine {
-        let d = day_of(r.start, tz_min);
-        yr.secs += r.secs;
-        yr.sessions += 1;
-        days.insert(d);
-        yr.by_month[(civil(d).1 - 1) as usize] += r.secs;
-        weekdays[weekday(d) as usize] += r.secs;
-    }
-    yr.games = period(mine.iter().copied()).games;
-    yr.active_days = days.len() as u32;
-    let (mut run, mut best, mut prev) = (0u32, 0u32, None::<i64>);
-    for &d in &days {
-        run = if prev == Some(d - 1) { run + 1 } else { 1 };
-        best = best.max(run);
-        prev = Some(d);
-    }
-    yr.longest_streak = best;
-    yr.longest_session = mine.iter().max_by_key(|r| (r.secs, std::cmp::Reverse(r.start))).map(|r| out(r));
-    yr.busiest_weekday = weekdays.iter().enumerate().filter(|(_, v)| **v > 0).max_by_key(|(i, v)| (**v, std::cmp::Reverse(*i))).map(|(i, _)| i as u8);
-    yr.top = top_of(mine.iter().copied(), 5);
-    s.year = yr;
+    let mut months: BTreeSet<(i32, u32)> = rows.iter().map(|r| { let c = civil(day_of(r.start, tz_min)); (c.0, c.1) }).collect();
+    let now_c = civil(today);
+    months.insert((now_c.0, now_c.1));
+    s.months = months.iter().rev().map(|(y, m)| format!("{y:04}-{m:02}")).collect();
+    let (y, m) = month.and_then(parse_month).unwrap_or((now_c.0, now_c.1));
+    s.monthly = month_view(rows, tz_min, y, m);
     s
 }
 
+/// `YYYY-MM` -> (year, month 1..=12).
+pub fn parse_month(s: &str) -> Option<(i32, u32)> {
+    let (y, m) = s.split_once('-')?;
+    let (y, m) = (y.parse::<i32>().ok()?, m.parse::<u32>().ok()?);
+    ((1970..=9999).contains(&y) && (1..=12).contains(&m)).then_some((y, m))
+}
+
+/// Days since 1970-01-01 of the first day of a month.
+fn first_day(y: i32, m: u32) -> i64 {
+    let y = (y - if m <= 2 { 1 } else { 0 }) as i64;
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (m as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn month_view(rows: &[Row], tz_min: i32, y: i32, m: u32) -> MonthView {
+    let first = first_day(y, m);
+    let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    let len = first_day(ny, nm) - first;
+    let mine: Vec<&Row> = rows.iter().filter(|r| (first..first + len).contains(&day_of(r.start, tz_min))).collect();
+    let mut per_day: BTreeMap<i64, u64> = BTreeMap::new();
+    for r in &mine {
+        *per_day.entry(day_of(r.start, tz_min)).or_default() += r.secs;
+    }
+    let p = period(mine.iter().copied());
+    MonthView {
+        month: format!("{y:04}-{m:02}"),
+        secs: p.secs,
+        sessions: p.sessions,
+        games: p.games,
+        active_days: per_day.len() as u32,
+        days: (first..first + len).map(|d| DayBar { date: date_text(d), secs: per_day.get(&d).copied().unwrap_or(0) }).collect(),
+        top: top_of(mine.iter().copied(), 8),
+    }
+}
+
 #[tauri::command]
-pub async fn get_stats(app: AppHandle, tz_offset_min: i32, year: Option<i32>) -> Result<Stats, String> {
+pub async fn get_stats(app: AppHandle, tz_offset_min: i32, month: Option<String>) -> Result<Stats, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let rows: Vec<Row> = state
@@ -215,7 +225,7 @@ pub async fn get_stats(app: AppHandle, tz_offset_min: i32, year: Option<i32>) ->
             .map(|(id, title, s)| Row { id, title, start: s.start, secs: s.secs })
             .collect();
         let tz = tz_offset_min.clamp(-14 * 60, 14 * 60);
-        Ok(build(&rows, hex_store::now_unix(), tz, year))
+        Ok(build(&rows, hex_store::now_unix(), tz, month.as_deref()))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -237,8 +247,6 @@ mod tests {
     fn calendar_helpers() {
         assert_eq!(date_text(0), "1970-01-01");
         assert_eq!(date_text(NOW / DAY), "2026-12-12");
-        assert_eq!(weekday(NOW / DAY), 5, "2026-12-12 is a Saturday");
-        assert_eq!(weekday(0), 3, "1970-01-01 is a Thursday");
         assert_eq!(civil(day_of(1_767_225_600, 0)), (2026, 1, 1));
         assert_eq!(civil(day_of(1_767_225_599, 0)), (2025, 12, 31));
     }
@@ -276,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn year_in_review() {
+    fn monthly_view() {
         let rows = vec![
             row("A", 0, 1, 3600),
             row("A", 1, 1, 7200),
@@ -285,23 +293,38 @@ mod tests {
             row("A", 400, 1, 999),
         ];
         let s = build(&rows, NOW, 0, None);
-        assert_eq!(s.year.year, 2026);
-        assert_eq!((s.year.secs, s.year.sessions, s.year.games, s.year.active_days), (12_000, 4, 2, 4));
-        assert_eq!(s.year.longest_streak, 3);
-        assert_eq!(s.year.longest_session.as_ref().unwrap().secs, 7200);
-        assert_eq!(s.year.by_month[11], 12_000);
-        assert_eq!(s.year.top[0].title, "A");
-        assert_eq!(s.years, vec![2026, 2025]);
-        let old = build(&rows, NOW, 0, Some(2025));
-        assert_eq!((old.year.secs, old.year.sessions), (999, 1));
+        assert_eq!(s.monthly.month, "2026-12");
+        assert_eq!((s.monthly.secs, s.monthly.sessions, s.monthly.games, s.monthly.active_days), (12_000, 4, 2, 4));
+        assert_eq!(s.monthly.days.len(), 31);
+        assert_eq!(s.monthly.days[11], DayBar { date: "2026-12-12".into(), secs: 3600 });
+        assert_eq!(s.monthly.top[0].title, "A");
+        assert_eq!(s.months, vec!["2026-12", "2025-11"]);
+        let old = build(&rows, NOW, 0, Some("2025-11"));
+        assert_eq!((old.monthly.secs, old.monthly.sessions, old.monthly.days.len()), (999, 1, 30));
+        // a month without data and a bad value still give a full, empty month / the current one
+        assert_eq!(build(&rows, NOW, 0, Some("2024-02")).monthly.days.len(), 29);
+        assert_eq!(build(&rows, NOW, 0, Some("nonsense")).monthly.month, "2026-12");
+    }
+
+    #[test]
+    fn month_edges_follow_local_time() {
+        // 23:30 UTC on 30 Nov is already 1 Dec at UTC+3
+        let dec1 = (NOW / DAY - 11) * DAY;
+        let r = Row { id: "a".into(), title: "A".into(), start: dec1 - 1800, secs: 60 };
+        assert_eq!(build(&[r.clone()], NOW, 0, Some("2026-11")).monthly.secs, 60);
+        assert_eq!(build(&[r.clone()], NOW, 180, Some("2026-12")).monthly.secs, 60);
+        assert_eq!(first_day(2026, 12), NOW / DAY - 11);
+        assert_eq!(first_day(2024, 3) - first_day(2024, 2), 29);
+        assert_eq!(first_day(1970, 1), 0);
     }
 
     #[test]
     fn empty_log() {
         let s = build(&[], NOW, 0, None);
         assert_eq!(s.total_secs, 0);
-        assert!(s.top.is_empty() && s.recent.is_empty() && s.year.longest_session.is_none() && s.year.busiest_weekday.is_none());
+        assert!(s.top.is_empty() && s.recent.is_empty() && s.monthly.top.is_empty());
         assert_eq!(s.days.len(), 30);
-        assert_eq!(s.year.by_month.len(), 12);
+        assert_eq!(s.months, vec!["2026-12"]);
+        assert_eq!(s.monthly.days.len(), 31);
     }
 }

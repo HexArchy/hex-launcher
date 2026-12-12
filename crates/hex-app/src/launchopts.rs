@@ -244,8 +244,11 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         let state = app.state::<AppState>();
         let g = game_of(&state, &id)?;
         let o = state.launch_opts.get(&id).unwrap_or_default();
-        let exes = g.install_dir.as_deref().filter(|d| d.is_dir()).map(list_exes).unwrap_or_default();
-        let direct = g.source == Source::Steam || matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. }));
+        let own_file = matches!(g.source, Source::Custom | Source::Hydra);   // started by its own file: no other exe to pick, no folder scan
+        let exes = g.install_dir.as_deref().filter(|d| d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
+        let direct = g.source == Source::Steam
+            || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))
+            || matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. }));
         let uninstall = manage_uri(g.source, g.native_id(), Manage::Uninstall).is_some();
         Ok(LaunchInfo {
             args: o.args,

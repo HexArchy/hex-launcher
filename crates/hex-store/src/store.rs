@@ -171,6 +171,12 @@ struct LibraryFile {
     collections: Vec<String>,
     /// Unix time a game id was first seen (0 = was there before tracking began or came with a new launcher/account: not "new").
     first_seen: BTreeMap<String, i64>,
+    /// How each game added by hand starts (`custom:<id>` -> file or link). The game record itself lives in `scanned`.
+    custom: BTreeMap<String, crate::custom::CustomDef>,
+    /// Game id -> Steam app id whose pictures it borrows (custom and Hydra games; chosen by the user or found by title).
+    art_links: BTreeMap<String, u32>,
+    /// Unix time of the last picture lookup per game id (so a game with no match is not searched at every start).
+    link_tried: BTreeMap<String, i64>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -384,6 +390,9 @@ impl Store {
     fn merged(&self, id: &str) -> Option<Game> {
         let s = self.effective(id)?;
         let mut g = Game::merge(s, &self.lib.user.get(id).cloned().unwrap_or_default());
+        if self.lib.custom.get(id).is_some_and(|d| d.is_exe() && !Path::new(&d.target).is_file()) {
+            g.installed = false;   // the exe was deleted or its drive is gone
+        }
         g.owned = g.installed || self.lib.owned.contains_key(id);
         g.heroes = self.lib.art.get(id).map(|a| a.heroes.clone()).unwrap_or_default();
         g.square = self.lib.art.get(id).and_then(|a| a.square.clone());
@@ -619,6 +628,150 @@ impl Store {
         }
     }
 
+    // ---- custom games (added by hand) and art links ----
+
+    /// Add (or find) a custom game for a resolved file. Returns `(id, already_there)`. The game counts as installed.
+    pub fn add_custom(&mut self, r: &crate::custom::Resolved, title: &str) -> Result<(String, bool), StoreError> {
+        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        if title.is_empty() || title.chars().count() > 120 {
+            return Err(StoreError::Other("bad title".into()));
+        }
+        let key = r.def.target.to_lowercase();
+        if let Some((id, _)) = self.lib.custom.iter().find(|(_, d)| d.target.to_lowercase() == key) {
+            return Ok((id.clone(), true));
+        }
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in key.bytes() {
+            h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+        let native = format!("{:08x}", h & 0xffff_ffff);
+        let mut g = ScannedGame::new(Source::Custom, native, title, true);
+        self.fill_custom_paths(&mut g, &r.def);
+        let id = g.id();
+        self.rev += 1;
+        self.lib.scanned.insert(id.clone(), g);
+        self.lib.custom.insert(id.clone(), r.def.clone());
+        self.note_seen(&[]);
+        self.save_library()?;
+        Ok((id, false))
+    }
+
+    fn fill_custom_paths(&self, g: &mut ScannedGame, d: &crate::custom::CustomDef) {
+        if d.is_exe() {
+            let p = Path::new(&d.target);
+            g.install_dir = p.parent().map(Path::to_path_buf);
+            g.exe_hint = p.file_name().map(|n| n.to_string_lossy().into_owned());
+        } else {
+            g.install_dir = None;
+            g.exe_hint = None;
+        }
+    }
+
+    /// Change a custom game's title and/or file. Playtime, status, art links and the rest stay.
+    pub fn update_custom(&mut self, id: &str, title: Option<&str>, file: Option<&crate::custom::Resolved>) -> Result<(), StoreError> {
+        if !self.lib.custom.contains_key(id) {
+            return Err(StoreError::UnknownGame(id.to_string()));
+        }
+        let new_title = match title {
+            Some(t) => {
+                let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+                if t.is_empty() || t.chars().count() > 120 {
+                    return Err(StoreError::Other("bad title".into()));
+                }
+                Some(t)
+            }
+            None => None,
+        };
+        if let Some(r) = file {
+            let key = r.def.target.to_lowercase();
+            if self.lib.custom.iter().any(|(i, d)| i != id && d.target.to_lowercase() == key) {
+                return Err(StoreError::Other("that file is already in the library".into()));
+            }
+        }
+        self.rev += 1;
+        let mut g = self.lib.scanned.get(id).cloned().ok_or_else(|| StoreError::UnknownGame(id.to_string()))?;
+        if let Some(t) = new_title {
+            g.title = t;
+        }
+        if let Some(r) = file {
+            self.fill_custom_paths(&mut g, &r.def);
+            self.lib.custom.insert(id.to_string(), r.def.clone());
+        }
+        self.lib.scanned.insert(id.to_string(), g);
+        self.save_library()
+    }
+
+    /// Remove a custom game with everything the launcher keeps about it (the file itself is never touched).
+    pub fn remove_custom(&mut self, id: &str) -> Result<(), StoreError> {
+        if self.lib.custom.remove(id).is_none() {
+            return Err(StoreError::UnknownGame(id.to_string()));
+        }
+        self.rev += 1;
+        self.lib.scanned.remove(id);
+        self.lib.user.remove(id);
+        self.lib.art.remove(id);
+        self.lib.first_seen.remove(id);
+        self.lib.art_links.remove(id);
+        self.lib.link_tried.remove(id);
+        self.save_library()
+    }
+
+    pub fn custom_def(&self, id: &str) -> Option<&crate::custom::CustomDef> {
+        self.lib.custom.get(id)
+    }
+
+    /// The Steam app whose pictures this game uses (custom and Hydra games without a Steam id of their own).
+    pub fn art_link(&self, id: &str) -> Option<u32> {
+        self.lib.art_links.get(id).copied()
+    }
+
+    /// Link a game to a Steam app for its pictures, or clear the link (`None`). Old pictures of the game are dropped so the
+    /// next art pass fills in the new ones.
+    pub fn set_art_link(&mut self, id: &str, appid: Option<u32>) -> Result<(), StoreError> {
+        if !self.known(id) {
+            return Err(StoreError::UnknownGame(id.to_string()));
+        }
+        self.rev += 1;
+        match appid {
+            Some(a) => {
+                self.lib.art_links.insert(id.to_string(), a);
+            }
+            None => {
+                self.lib.art_links.remove(id);
+            }
+        }
+        self.lib.art.remove(id);
+        self.lib.link_tried.insert(id.to_string(), now_unix());
+        self.save_library()
+    }
+
+    pub fn art_links(&self) -> &BTreeMap<String, u32> {
+        &self.lib.art_links
+    }
+
+    /// Games that should get an automatic picture lookup by title: custom and Hydra games that are not Steam apps, have no link yet
+    /// and were not looked up in the last 30 days. `(id, title)`.
+    pub fn needs_art_link(&self) -> Vec<(String, String)> {
+        let now = now_unix();
+        self.all_copies_raw()
+            .into_iter()
+            .filter(|g| match g.source {
+                Source::Custom => true,
+                Source::Hydra => hex_sources::hydra::steam_appid(g.native_id()).is_none(),
+                _ => false,
+            })
+            .filter(|g| !self.lib.art_links.contains_key(&g.id))
+            .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| now - *t > 30 * 24 * 3600))
+            .map(|g| (g.id, g.title))
+            .collect()
+    }
+
+    /// Remember that a lookup was made (found nothing sure) so it is not repeated at every start.
+    pub fn mark_link_tried(&mut self, id: &str) {
+        self.lib.link_tried.insert(id.to_string(), now_unix());
+        let _ = self.save_library();
+    }
+
     /// Ids present in the import layer.
     pub fn imported_ids(&self) -> Vec<String> {
         self.lib.imported.keys().cloned().collect()
@@ -805,6 +958,58 @@ mod tests {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: games }
     }
 
+    #[test]
+    fn custom_exe_is_installed_only_while_the_file_exists() {
+        use crate::custom::{CustomDef, Resolved};
+        let d = tmp("custom-exe");
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("Game.exe");
+        std::fs::write(&f, b"x").unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let p = f.to_string_lossy().to_string();
+        let (id, _) = st.add_custom(&Resolved { def: CustomDef { kind: "exe".into(), target: p.clone(), cwd: None, args: vec![], source_file: p }, name_hint: "x".into() }, "G").unwrap();
+        assert!(st.game(&id).unwrap().installed);
+        std::fs::remove_file(&f).unwrap();
+        assert!(!st.game(&id).unwrap().installed);
+    }
+
+
+    #[test]
+    fn custom_games_are_added_edited_removed_and_survive_a_rescan() {
+        use crate::custom::{CustomDef, Resolved};
+        let d = tmp("custom");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let exe = |p: &str| Resolved { def: CustomDef { kind: "exe".into(), target: p.into(), cwd: None, args: vec![], source_file: p.into() }, name_hint: "x".into() };
+        let (id, existing) = st.add_custom(&exe(r"D:\Games\Hades\Hades.exe"), "  Hades   II ").unwrap();
+        assert!(!existing && id.starts_with("custom:"));
+        let g = st.game(&id).unwrap();
+        assert_eq!((g.title.as_str(), g.installed, g.source), ("Hades II", false, Source::Custom));   // the fake path does not exist: not installed
+        assert_eq!((g.exe_hint.as_deref(), g.install_dir.as_deref()), (Some("Hades.exe"), Some(Path::new(r"D:\Games\Hades"))));
+        assert_eq!(st.add_custom(&exe(r"d:\games\hades\HADES.EXE"), "Again").unwrap(), (id.clone(), true), "the same file is the same game");
+        assert!(st.add_custom(&exe(r"D:\x.exe"), "   ").is_err());
+        // a scan of the real launchers does not drop it; user state stays through an edit
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "1", "A", true)]))]).unwrap();
+        st.set_favorite(&id, true).unwrap();
+        st.record_session(&id, Session { start: 100, secs: 60 }).unwrap();
+        st.update_custom(&id, Some("Hades 2"), Some(&exe(r"E:\New\Hades2.exe"))).unwrap();
+        let g = st.game(&id).unwrap();
+        assert_eq!((g.title.as_str(), g.exe_hint.as_deref(), g.favorite, g.playtime_secs), ("Hades 2", Some("Hades2.exe"), true, 60));
+        assert_eq!(st.custom_def(&id).unwrap().target, r"E:\New\Hades2.exe");
+        let (other, _) = st.add_custom(&exe(r"E:\Other\o.exe"), "Other").unwrap();
+        assert!(st.update_custom(&other, None, Some(&exe(r"E:\New\Hades2.exe"))).is_err(), "no two games on one file");
+        assert!(st.update_custom("custom:nope", Some("x"), None).is_err());
+        drop(st);
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        assert_eq!(st.game(&id).unwrap().title, "Hades 2");
+        assert_eq!(st.library().launchers.iter().find(|l| l.source == Source::Custom).map(|l| l.game_count), Some(2));
+        st.set_art_link(&id, Some(1145350)).unwrap();
+        st.remove_custom(&id).unwrap();
+        assert!(st.game(&id).is_none() && st.custom_def(&id).is_none() && st.art_link(&id).is_none());
+        assert!(st.all_sessions().is_empty(), "the play log goes with the game");
+        assert!(st.remove_custom(&id).is_err());
+        assert!(st.game(&other).is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn status_and_collections_persist_and_cascade() {
         let d = tmp("collections");

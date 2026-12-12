@@ -9,7 +9,7 @@ import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { createRows } from '../parts/rows.js';
 import { saveShopSettings } from '../shop.js';
-import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, byLauncherOrder, gamesCountText } from '../util.js';
+import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, byLauncherOrder, gamesCountText } from '../util.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS } from '../theme.js';
@@ -84,7 +84,7 @@ export function mountSettings(root) {
       const map = new Map(state.launchers.map((l) => [l.source, l]));
       const all = byLauncherOrder([...KNOWN, ...state.launchers.map((l) => l.source).filter((s) => !KNOWN.includes(s))], (s) => s);
       const found = all.filter((s) => s !== 'custom' && launcherFound(map.get(s)));
-      const missing = KNOWN.filter((s) => !found.includes(s)).map(sourceName);
+      const missing = KNOWN.filter((s) => !found.includes(s) && !OPTIONAL_LAUNCHERS.includes(s)).map(sourceName);
       const off = new Set(state.settings.disabledSources || []);
       const rows = [{ key: 'intro', kind: 'info', label: t('set.l.intro') }];
       if (!found.length) rows.push({ key: 'none', kind: 'info', label: t('set.l.none') });

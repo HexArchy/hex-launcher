@@ -23,6 +23,8 @@ import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountWizard } from './views/wizard.js';
 import { mountFriends } from './views/friends.js';
 import { mountManage } from './views/manage.js';
+import { mountArtPick } from './views/artpick.js';
+import { mountCustomDrop } from './custom.js';
 import { bindFriendsEvents } from './friends.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
@@ -63,7 +65,9 @@ async function boot() {
   const wizard = mountWizard($('wizard'));
   const friends = mountFriends($('friends'));
   const manage = mountManage($('manage'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, wizard, friends, manage });
+  const artpick = mountArtPick($('artpick'));
+  mountCustomDrop();
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, wizard, friends, manage, artpick });
   mountHints($('hints'));
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
