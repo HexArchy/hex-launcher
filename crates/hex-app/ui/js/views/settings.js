@@ -13,6 +13,7 @@ import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, by
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS } from '../theme.js';
+import { openTrophies } from './trophies.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES, unitPx } from '../scale.js';
 import { openStats } from './stats.js';

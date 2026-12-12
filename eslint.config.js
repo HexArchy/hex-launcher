@@ -13,6 +13,8 @@ const common = {
   "no-new-func": "error",
   "no-script-url": "error",
   "no-throw-literal": "error",
+  // control characters are matched on purpose where untrusted text is sanitised
+  "no-control-regex": "off",
   "no-dupe-keys": "error",
   "no-redeclare": "error",
   "no-shadow-restricted-names": "error",
@@ -43,6 +45,17 @@ export default [
     files: ["examples/addons/**/*.js"],
     languageOptions: { sourceType: "script", globals: { ...globals.worker, hex: "readonly" } },
     rules: common,
+  },
+  {
+    // Tauri's invoke() rejects with plain strings/objects, and the mocks and the addon bridge mirror that on purpose
+    files: ["crates/hex-app/ui/mock*.js", "crates/hex-app/ui/js/addons.js"],
+    rules: { "no-throw-literal": "off" },
+  },
+  {
+    // scripts injected over CDP by the e2e and perf harnesses (run as page scripts in the app window)
+    files: ["crates/hex-e2e/js/**/*.js", "crates/hex-perf/js/**/*.js"],
+    languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: { ...globals.browser } },
+    rules: { ...common, "no-unused-vars": ["error", { args: "none", caughtErrors: "none", varsIgnorePattern: "^_", argsIgnorePattern: "^_" }] },
   },
   {
     files: ["eslint.config.js"],

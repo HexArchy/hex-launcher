@@ -27,7 +27,7 @@ const freeTitle = (g) => (g.mystery ? t('store.mystery') : g.title);
 const DEAL_SORTS = ['discount', 'price', 'ending'];
 const DEAL_MINS = [0, 30, 50, 75];
 const dealsView = { sort: 'discount', min: 0 };
-let sales = null, recent = [], extras = { gog: [], epic: [] }, forever = null, extrasFor = '';
+let sales = null, recent = [], extras = { gog: [], epic: [] }, forever = null, _extrasFor = '';
 const priceRub = (it) => { const p = it.price; return p ? (p.rub != null ? p.rub : p.money.minor) : Infinity; };
 const sortDeals = (list) => [...list].filter((d) => d.discountPercent >= dealsView.min).sort((a, b) =>
   dealsView.sort === 'price' ? priceRub(a.item) - priceRub(b.item)

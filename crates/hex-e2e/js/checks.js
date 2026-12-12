@@ -443,7 +443,6 @@
     R.steps++;
     const o = observe();
     if (JSON.stringify(ctx()) !== ctx0) {   // the key left the screen (Up on a game page goes back): try the opposite key once to come back
-      const now = JSON.stringify(ctx());
       for (const k of [OPP[dir], "Back"].filter(Boolean)) { if (JSON.stringify(ctx()) === ctx0) break; await press(k, R.via); await settle(); await sleep(300); }
       if (JSON.stringify(ctx()) !== ctx0) { R.exits.push(from.id + "|" + dir); R.done = true; return null; }   // leaves for good (Up on a game page is Back): the next run avoids this key
       const o2 = observe(); const n2 = recordNode(o2, 'return');
@@ -494,12 +493,12 @@
       if (!d) {   // all four tried here: walk to the nearest node that still has something to try
         const path = pathTo(cur, (n) => untried(n).length > 0);
         if (!path) { R.done = true; break; }
-        let at = cur, ok = true;
+        let at = cur, _ok = true;
         for (const step of path) {
           const r = await go(at, step);
-          if (!r) { R.done = true; ok = false; break; }
+          if (!r) { R.done = true; _ok = false; break; }
           const expect = at.edges[step];
-          if (r.n.id !== expect) { at = r.n; ok = false; break; }   // the focus landed elsewhere (a list remembers its column, a carousel moved): replan from where we are
+          if (r.n.id !== expect) { at = r.n; _ok = false; break; }   // the focus landed elsewhere (a list remembers its column, a carousel moved): replan from where we are
           at = r.n;
         }
         R.cur = at;
@@ -525,7 +524,6 @@
   }
 
   function reachReport() {
-    const o = R.o;
     const found = [];   // { sev, msg, el }
     const add = (sev, msg, el) => found.push({ sev, msg, el, exact: msg.startsWith("scroll container") });
     if (R.aborted) add('error', 'exploration aborted: ' + R.aborted);

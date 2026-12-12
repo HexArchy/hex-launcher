@@ -35,10 +35,10 @@ export function createViewer() {
   const el = h('div', { class: 'pview' }, stage, prog, bar);
   el.hidden = true;
   bWeb.hidden = prog.hidden = true;
-  let kind = null, list = [], idx = 0, video = null, dash = null, gen = 0, fi = 0, failed = null, frame = false;
+  let kind = null, list = [], idx = 0, video = null, dash = null, gen = 0, _fi = 0, failed = null, frame = false;
 
   const buttons = () => [bPrev, bPlay, bMute, bNext, bClose, bWeb].filter((b) => !b.hidden);
-  const setFocus = (b) => { const bs = buttons(); fi = Math.max(0, bs.indexOf(b)); bs.forEach((x) => x.classList.toggle('is-focus', x === b)); };
+  const setFocus = (b) => { const bs = buttons(); _fi = Math.max(0, bs.indexOf(b)); bs.forEach((x) => x.classList.toggle('is-focus', x === b)); };
   const paintMute = () => {
     bMute.replaceChildren(ico(muted ? 'mute' : 'volume'));
     bMute.setAttribute('aria-label', muted ? t('det.mute') : t('det.unmute'));

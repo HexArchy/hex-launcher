@@ -14,7 +14,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
   const el = h('div', { class: 'row', role: 'listbox', 'aria-label': t('home.games') });
   el.style.setProperty('--small', SMALL);
   const nodes = new Map();   // index -> tile element
-  let entries = [], focus = 0;
+  let entries = [], _focus = 0;
 
   const tr = (i, f) => {
     // position only: the size (small / focused) is the .in layer's scale in CSS, so the row glides while the focus scale springs
@@ -43,7 +43,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
   }
 
   function layout(f) {
-    focus = f;
+    _focus = f;
     const lo = Math.max(0, f - BEFORE), hi = Math.min(entries.length - 1, f + AFTER);
     for (const [i, n] of [...nodes]) if (i < lo || i > hi) { n.remove(); nodes.delete(i); }
     for (let i = lo; i <= hi; i++) {

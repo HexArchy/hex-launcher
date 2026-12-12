@@ -35,7 +35,10 @@ mod tests {
         let norm =
             |p: &std::path::Path| if cfg!(windows) { p.to_string_lossy().to_lowercase().replace("\\\\?\\", "") } else { p.to_string_lossy().into_owned() };
         assert_eq!(norm(img), norm(&exe));
-        let resolved = snap.iter().filter(|p| p.image.is_some()).count();
-        assert!(resolved * 2 > snap.len(), "only {resolved}/{} resolved", snap.len());
+        // On Linux/macOS other users' (root) processes hide their exe path, so only Windows can resolve most of them.
+        if cfg!(windows) {
+            let resolved = snap.iter().filter(|p| p.image.is_some()).count();
+            assert!(resolved * 2 > snap.len(), "only {resolved}/{} resolved", snap.len());
+        }
     }
 }
