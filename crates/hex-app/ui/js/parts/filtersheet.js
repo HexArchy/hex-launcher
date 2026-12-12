@@ -192,7 +192,7 @@ function drawTags() {
 }
 
 /** Third view: every tag, filtered by what is typed (the on-screen keyboard comes up by itself on a gamepad). */
-function drawAllTags() {
+function drawAllTags(press = false) {
   view = 'all';
   const find = h('input', { class: 'fs-find', type: 'text', placeholder: t('sheet.tagFind'), 'aria-label': t('sheet.tagFind'), autocomplete: 'off', spellcheck: 'false', maxlength: '40' });
   const grid = h('div', { class: 'fs-tags' });
@@ -222,7 +222,7 @@ function drawAllTags() {
   tagCells = [inputCell, doneCell];
   fill();
   tf = 0; tcol = 0; paintTags(false);
-  if (state.input === 'pad') openOsk(find, { ondone: leave });
+  if (state.input === 'pad') openOsk(find, { press, ondone: leave });
   else find.focus();
 }
 
@@ -230,8 +230,8 @@ function toggleTag() {
   const c = tagCells[tf];
   if (!c) return;
   if (c.kind === 'done') { if (view === 'all') drawTags(); else drawMain(); return; }
-  if (c.kind === 'all') { drawAllTags(); return; }
-  if (c.kind === 'input') { if (state.input === 'pad') openOsk(c.b, { ondone: () => { c.b.blur(); tf = Math.min(1, tagCells.length - 1); paintTags(); } }); else c.b.focus(); return; }
+  if (c.kind === 'all') { drawAllTags(true); return; }
+  if (c.kind === 'input') { if (state.input === 'pad') openOsk(c.b, { press: true, ondone: () => { c.b.blur(); tf = Math.min(1, tagCells.length - 1); paintTags(); } }); else c.b.focus(); return; }
   if (!draft.tags.includes(c.id) && draft.tags.length >= MAX_TAGS) { toast(t('sheet.tagsMax')); return; }
   draft.tags = draft.tags.includes(c.id) ? draft.tags.filter((x) => x !== c.id) : [...draft.tags, c.id];
   c.b.classList.toggle('is-on', draft.tags.includes(c.id));

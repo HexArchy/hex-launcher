@@ -11,8 +11,8 @@ let input = null, ok = null, cancel = null, f = 0;   // f: 0 field, 1 OK, 2 Canc
 let kindNow = 'text';
 
 /** Gamepad: the on-screen keyboard types into the field; its Done key moves to the OK button. */
-function openKeys() {
-  openOsk(input, { kind: kindNow, ondone: () => { f = 1; if (document.activeElement === input) input.blur(); paint(); } });
+function openKeys(press = true) {
+  openOsk(input, { kind: kindNow, press, ondone: () => { f = 1; if (document.activeElement === input) input.blur(); paint(); } });
 }
 
 export const isAskOpen = () => open;
@@ -58,7 +58,7 @@ export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.o
   document.documentElement.classList.add('ask-open');
   open = true; f = 0; paint();
   kindNow = kind;
-  requestAnimationFrame(() => { el.classList.add('shown'); input.focus(); if (state.input === 'pad') openKeys(); });
+  requestAnimationFrame(() => { el.classList.add('shown'); input.focus(); if (state.input === 'pad') openKeys(false); });
   return new Promise((res) => { done = res; });
 }
 
