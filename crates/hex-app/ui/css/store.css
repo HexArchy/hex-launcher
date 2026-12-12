@@ -25,15 +25,15 @@
 .stabs { display: flex; gap: calc(64 * var(--u)); }
 .stab { position: relative; font-size: calc(40 * var(--u)); font-weight: 400; color: var(--text-dim); line-height: 1.2; white-space: nowrap; transition: color 200ms ease; }
 .stab.active { color: #fff; font-weight: 600; }
-.stab.active::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc(-12 * var(--u)); height: calc(4 * var(--u)); border-radius: 2px; background: #fff; }
+.stab.active::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc(-26 * var(--u)); height: calc(4 * var(--u)); border-radius: 2px; background: #fff; }
 .stab:hover { color: #fff; }
 .stab::after { content: ""; position: absolute; inset: calc(-12 * var(--u)) calc(-24 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92);
   border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }
 html.kbd .stab:focus-visible::after { opacity: 1; }
 .snote { margin-left: auto; font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .8); }
 
-.sscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(24 * var(--u)) 0 calc(60 * var(--u));
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u))); }
+.sscroll { flex: 1; min-height: 0; margin-bottom: calc(112 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(24 * var(--u)) 0 calc(40 * var(--u));   /* the strip under it belongs to the hint bar */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u)), #000 calc(100% - 30 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u)), #000 calc(100% - 30 * var(--u)), transparent); }
 .sscroll::-webkit-scrollbar { display: none; }
 .sbody.wishlist, .sbody.deals { display: grid; grid-template-columns: repeat(4, calc(530 * var(--u))); padding-left: calc(210 * var(--u)); }
 
@@ -174,7 +174,7 @@ html.reduce-motion .scard.skel * { animation: none; }
   background: #0e1117; box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .5); transform: translateX(100%); transition: transform 300ms var(--ease); }
 .fsheet.shown .fs-panel { transform: none; }
 .fs-title { margin-bottom: calc(22 * var(--u)); font-size: calc(54 * var(--u)); font-weight: 600; }
-.fs-rows { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u)); }
+.fs-rows { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) 0 calc(10 * var(--u)); }   /* rows span the panel width exactly like the buttons below */
 .fs-rows::-webkit-scrollbar, .fs-tags::-webkit-scrollbar { display: none; }
 .fs-row { display: flex; align-items: center; justify-content: space-between; flex: none; width: 100%; height: calc(86 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: calc(24 * var(--u)); font-size: calc(34 * var(--u)); transition: background-color 120ms ease; }
 .fs-row.focus { background: #f2f2f2; color: #000; }
@@ -287,6 +287,8 @@ html.reduce-motion .scard.skel * { animation: none; }
 .sphead { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(66 * var(--u)); height: calc(114 * var(--u)); display: flex; align-items: center; z-index: 4; opacity: 0; pointer-events: none;
   font-size: calc(48 * var(--u)); font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); transition: opacity 360ms ease; }
 .storepage.det .sphead { opacity: 1; }
+.sphead { gap: calc(40 * var(--u)); overflow: visible; }
+.sphead .ptitle { min-width: 0; }
 
 /* store screens: an extra veil over the background art so captions under the tiles stay readable on any picture */
 [data-screen="store"] .bg-layer::after { content: ""; position: absolute; inset: 0; background: rgba(8, 11, 16, .38); pointer-events: none; }
@@ -315,3 +317,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-more.focus { background: #fff; color: #0a0a0a; }
 .fs-find { flex: none; height: calc(88 * var(--u)); margin-bottom: calc(14 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: calc(44 * var(--u)); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: calc(34 * var(--u)); font-weight: 400; outline: none; }
 .fs-find.focus, .fs-find:focus { border-color: #fff; background: rgba(255, 255, 255, .14); }
+
+/* the same pill controls driven by the real focus (Library toolbar: tabs / zones keep the DOM focus) */
+html.kbd .cbtn:focus-visible { background: #fff; color: #0a0a0a; transform: scale(1.03); }
+html.kbd .cbtn:focus-visible .cbtn-n { background: #0a0a0a; color: #fff; }

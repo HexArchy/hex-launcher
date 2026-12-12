@@ -6,6 +6,7 @@ import { isSheetOpen, isSheetTags } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
 import { isOskOpen } from './osk.js';
 import { hintNodes } from './glyphs.js';
+import { cat } from '../catalog.js';
 
 /** Hints for the current context: [[button, label key], ...]. */
 export function currentHints() {
@@ -21,8 +22,8 @@ export function currentHints() {
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['back', 'hint.close']];
   switch (state.screen) {
     case 'home': return [['accept', 'hint.select'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['back', 'hint.exit']];
-    case 'library': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
-    case 'store': return [['accept', 'hint.open'], ['menu', 'hint.menu'], state.storeTab === 'catalog' ? ['filters', 'hint.filters'] : ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    case 'library': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    case 'store': return [['accept', 'hint.open'], ['menu', 'hint.menu'], state.storeTab === 'catalog' && cat.mode === 'grid' ? ['filters', 'hint.filters'] : ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
     case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];
     default: return [];

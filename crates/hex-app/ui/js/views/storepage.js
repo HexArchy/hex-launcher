@@ -32,7 +32,10 @@ export function mountStorePage(root) {
   const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, btns);
   const blocks = h('div', { class: 'spblocks' });
   const right = h('div', { class: 'spright' }, blocks);
-  const head = h('h1', { class: 'sphead' });   // the second screen keeps the game title on top, like the library page does
+  // the second screen keeps a small tile and the game title on top, exactly like the library page does (.ptop)
+  const headFace = h('span', { class: 'pface' });
+  const headName = h('span', { class: 'ptitle' });
+  const head = h('div', { class: 'sphead' }, h('span', { class: 'ptile' }, headFace), headName);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('sp.hint'), onclick: () => openDetails() }, ico('chevron'));
   const det = createDetails({ onUp: () => closeDetails(), onOpenItem: (it) => { closeDetails(); openStorePage(it.key, it.title); } });
   root.append(left, right, peek, head, det.el);
@@ -297,7 +300,8 @@ export function mountStorePage(root) {
   function paintHeader() {
     const name = (page && page.title) || state.storePageTitle || '';
     title.textContent = name;
-    head.textContent = name;
+    headName.textContent = name;
+    fillStoreFace(headFace, page ? [page.image, page.hero] : null, name, { fit: false });
     desc.textContent = (page && page.description) || '';
     desc.hidden = !desc.textContent;
     fillStoreFace(art, page ? [page.image, page.hero] : null, name, { fit: true });
@@ -353,14 +357,12 @@ export function mountStorePage(root) {
     build(f);
   }
 
-  // the first focus goes to a control that is really on screen: the wishlist button when the first row is below the fold
-  // (re-checked when the hardware block lands and pushes the rows down, until the user moves)
+  // the first focus is the page's primary button (wishlist; for an owned game the Play / Install row), never an offer row
+  // (re-checked when the hardware block lands, until the user moves)
   let fresh = false;
   function settleFirst() {
-    if (!rows.length) return;
-    const rr = right.getBoundingClientRect(), br = rows[0].el.getBoundingClientRect();
-    const below = br.bottom > rr.bottom - 60 * unitPx();
-    f = !below ? 0 : !wish.hidden ? -1 : !more.hidden ? -2 : 0;
+    if (!rows.length && wish.hidden && more.hidden) return;
+    f = !wish.hidden ? -1 : rows.length ? 0 : !more.hidden ? -2 : 0;
     paintFocus(false);
   }
 

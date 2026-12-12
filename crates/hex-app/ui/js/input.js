@@ -11,6 +11,8 @@ import { toggleFullscreen } from './parts/topbar.js';
 
 const ZONES = { home: ['#topbar', '#home-sec'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
+// a zone that is reached by its own move, not by walking up / down through the zones (Home: the section pill sits under the row, Up goes straight to the tabs)
+const SIDE_ZONE = { home: '#home-sec' };
 
 export function mountInput(v) {   // v = { home, page, library, search, settings }
   const root = document.documentElement;
@@ -37,7 +39,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
 
   /** Next enterable zone in direction `step` (an empty zone, like a missing hero, is skipped). */
   function enterFrom(zi, step) {
-    for (let i = zi + step; i >= 0 && i < zones().length; i += step) if (enterZone(i)) return true;
+    for (let i = zi + step; i >= 0 && i < zones().length; i += step) { if (zones()[i] === SIDE_ZONE[state.screen]) continue; if (enterZone(i)) return true; }
     return false;
   }
 
@@ -92,6 +94,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     if (zi >= 0) {
       const ae = document.activeElement;
       const list = items(zones()[zi]);
+      if (cmd === 'left' && zones()[zi] === SIDE_ZONE[state.screen]) { leaveZone(); return true; }   // back from the section pill to the row
       if (cmd === 'left' || cmd === 'right') {
         const n = list[Math.max(0, Math.min(list.length - 1, list.indexOf(ae) + (cmd === 'left' ? -1 : 1)))];
         n && n.focus();

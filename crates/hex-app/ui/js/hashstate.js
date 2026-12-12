@@ -34,7 +34,7 @@ export function applyHash() {
     if (a) set({ segment: a });
     const list = libraryGames();
     const g = list[+b || 0];
-    set({ screen: 'library', libFocusId: g ? g.id : null });
+    set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index given: the library picks the first tile itself once the list is complete
     const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
     if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: lf, libFocusId: null }));
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // #library/all&sheet

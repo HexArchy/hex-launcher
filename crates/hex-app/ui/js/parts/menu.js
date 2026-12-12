@@ -68,7 +68,9 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
       else { x = r.right + 18; y = ry; }
     }
   }
-  x = Math.max(m, Math.min(W - bw - m, x));
+  // a menu hanging off a control stays inside the content edge (220u from the right), not on the screen border
+  const edge = at ? W - m : W - Math.round(220 * unitPx());
+  x = Math.max(m, Math.min(edge - bw, x));
   y = Math.max(m, Math.min(H - bh - m, y));
   box.style.transform = `translate(${x}px, ${y}px)`;
   lastAt = { x, y };

@@ -67,6 +67,8 @@ export function mountHome(root) {
   }
 
   function openPage(id) { set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
+  /** The section pill sits under the row on the right: Right from the last tile (or Down from the library tile) reaches it, Up goes straight to the tabs. */
+  function toPill() { if (secWrap.hidden) return false; secBtn.focus(); return true; }
 
   let lastShown = null;
   function fillInfo() {
@@ -128,13 +130,13 @@ export function mountHome(root) {
       const i = idx();
       switch (cmd) {
         case 'left': focusIndex(i - 1); return true;
-        case 'right': focusIndex(i + 1); return true;
+        case 'right': if (i >= entries.length - 1 && toPill()) return true; focusIndex(i + 1); return true;
         case 'pageLeft': focusIndex(i - 5); return true;
         case 'pageRight': focusIndex(i + 5); return true;
         case 'first': focusIndex(0); return true;
         case 'last': focusIndex(entries.length - 1); return true;
         case 'accept': activate(i); return true;
-        case 'down': { const e = entries[i]; if (e && e.game) openPage(e.id); return true; }
+        case 'down': { const e = entries[i]; if (e && e.game) openPage(e.id); else toPill(); return true; }
         case 'filters': openSections(secBtn); return true;
         case 'menu': { const g = entries[i] && entries[i].game; if (g) openMenu(block.more, gameMenuItems(g, { page: () => openPage(g.id) })); return true; }
         default: return false;

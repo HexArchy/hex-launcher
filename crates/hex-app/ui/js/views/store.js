@@ -474,7 +474,7 @@ export function mountStore(root) {
         case 'back':
           if (state.storeTab === 'catalog' && cat.mode === 'grid') { focusKey = null; backToFront(); return true; }
           set({ screen: 'home' }); return true;
-        case 'filters': if (state.storeTab !== 'catalog') return false; openSheet(); return true;
+        case 'filters': if (state.storeTab !== 'catalog' || cat.mode !== 'grid') return false; openSheet(); return true;   // the front has no filters: its hint bar does not offer them
         default: return false;
       }
     },

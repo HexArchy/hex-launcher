@@ -31,6 +31,9 @@ export function resetLibraryFilters() { set({ libFilter: NO_FILTER(), launcher: 
 
 export const statusLabel = (s) => t('st.' + s);
 
+/** How many filters narrow the library right now (the badge on the Фильтры button). */
+export const filterCount = (f = state.libFilter) => (state.launcher ? 1 : 0) + (f.genre != null ? 1 : 0) + (f.status ? 1 : 0) + (f.collection ? 1 : 0) + (f.text.trim() ? 1 : 0);
+
 /** "Экшены · Играю · «dark»" (at most three parts, then "+N"). */
 export function filterSummary(f = state.libFilter) {
   const parts = [];

@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
-import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, loadGenres } from '../libfilter.js';
+import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
 const SORTS = ['recent', 'name', 'time', 'size'];
@@ -19,11 +19,14 @@ const visibleSegments = () => SEGMENTS.filter(([k]) => segOn(k));
 export function mountLibrary(root) {
   const segBtns = SEGMENTS.map(([k, key]) => h('button', { class: 'lseg', type: 'button', dataset: { k },
     onclick: () => { set({ segment: k, libFocusId: null }); persistView(); } }, t(key)));
-  const sortV = h('b'), filtV = h('b', { class: 'trunc' });
-  const dropSort = h('button', { class: 'drop', type: 'button', onclick: (e) => openSort(e.currentTarget) }, h('span', null, t('lib.sort')), sortV, ico('chevron'));
-  const dropFilt = h('button', { class: 'drop', type: 'button', onclick: () => openLibraryFilters() }, h('span', null, t('lib.filters')), filtV, ico('chevron'));
-  const dropReset = h('button', { class: 'drop xreset', type: 'button', 'aria-label': t('lib.reset'), title: t('lib.reset'), onclick: () => resetAll() }, '×');
-  const head = h('div', { class: 'lib-head', id: 'lib-head' }, h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropSort, dropFilt, dropReset));
+  // the same pill controls as the store catalogue toolbar: Фильтры (count), the active-filters chip with ×, Сортировка
+  const filtN = h('i', { class: 'cbtn-n' });
+  const dropFilt = h('button', { class: 'cbtn', type: 'button', onclick: () => openLibraryFilters() }, t('cat.filters'), filtN);
+  const chipT = h('span', { class: 'cchip-t' });
+  const dropReset = h('button', { class: 'cbtn ghost cchip', type: 'button', 'aria-label': t('lib.reset'), title: t('lib.reset'), onclick: () => resetAll() }, chipT, h('b', null, '×'));
+  const sortLbl = h('span');
+  const dropSort = h('button', { class: 'cbtn', type: 'button', onclick: (e) => openSort(e.currentTarget) }, sortLbl, ico('chevron', 'down'));
+  const head = h('div', { class: 'lib-head', id: 'lib-head' }, h('nav', { class: 'lsegs' }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort));
   const grid = h('div', { class: 'lib-grid' });
   const empty = h('div', { class: 'lib-empty', hidden: true });
   const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
@@ -74,11 +77,12 @@ export function mountLibrary(root) {
     if (!segOn(state.segment) && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
     segBtns.forEach((b) => { b.hidden = !segOn(b.dataset.k); });
     segBtns.forEach((b) => b.classList.toggle('active', b.dataset.k === state.segment));
-    sortV.textContent = t('sort.' + state.sort);
-    const sum = filterSummary();
-    filtV.textContent = sum || t('lib.noFilters');
-    dropFilt.classList.toggle('on', !!sum);
-    dropReset.hidden = !sum;
+    sortLbl.textContent = t('cat.sortBy', { s: t('sort.' + state.sort) });
+    const sum = filterSummary(), n = filterCount();
+    chipT.textContent = sum;
+    filtN.textContent = String(n);
+    filtN.hidden = !n;
+    dropReset.hidden = !n;
   }
 
   function focusIndex(i, scrollTo = true) {
@@ -89,10 +93,16 @@ export function mountLibrary(root) {
   }
 
   // pointer: hover = focus, double click = play, right click = menu
-  grid.addEventListener('pointerover', (e) => {
+  // only a pointer that really moved takes the focus: tiles appearing or scrolling under a resting cursor must not (the library used to open on whatever lay under it)
+  let px = null, py = 0;
+  grid.addEventListener('pointermove', (e) => {
+    if (px === null) { px = e.clientX; py = e.clientY; return; }
+    if (Math.abs(e.clientX - px) + Math.abs(e.clientY - py) < 6) return;
+    px = e.clientX; py = e.clientY;
     const c = e.target.closest('.lcell');
     if (c && c.dataset.id !== state.libFocusId) { set({ libFocusId: c.dataset.id }); paintFocus(false); }
   });
+  grid.addEventListener('pointerleave', () => { px = null; });
   grid.addEventListener('click', (e) => { const c = e.target.closest('.lcell'); if (c) { set({ libFocusId: c.dataset.id }); paintFocus(false); } });
   grid.addEventListener('dblclick', (e) => { const c = e.target.closest('.lcell'); if (c) play(c.dataset.id); });
   grid.addEventListener('contextmenu', (e) => {

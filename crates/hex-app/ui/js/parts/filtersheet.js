@@ -84,7 +84,7 @@ function drawMain() {
       const next = h('span', { class: 'fs-arrow right', onclick: (e) => { e.stopPropagation(); f = i; r.step(1); refresh(); } }, ico('chevron'));
       node = h('button', { class: 'fs-row ' + r.kind, type: 'button', tabindex: '-1', dataset: { id: r.id }, onclick: () => { f = i; activate(); } },
         h('span', { class: 'fs-label' }, r.label),
-        h('span', { class: 'fs-right' }, r.kind === 'choice' ? prev : null, val, r.kind === 'choice' ? next : null, (r.kind === 'tags' || r.kind === 'text') ? ico('chevron', 'go') : null));
+        h('span', { class: 'fs-right' }, r.kind === 'choice' ? prev : r.kind === 'text' ? h('span', { class: 'fs-arrow', style: 'visibility:hidden', 'aria-hidden': 'true' }) : null, val, r.kind === 'choice' ? next : null, (r.kind === 'tags' || r.kind === 'text') ? ico('chevron', 'go') : null));
       r.val = val;
       if (r.kind === 'toggle') r.node = node;
     }
