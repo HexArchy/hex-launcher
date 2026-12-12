@@ -3,7 +3,7 @@
 All notable changes to Hex Launcher. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 The release workflow takes the GitHub release notes from the section of the tagged version, so every release needs a `## [x.y.z]` heading here.
 
-## [0.3.0] - unreleased
+## [0.3.0] - 2026-12-12
 
 The big one: the launcher grows from a library screen into a small console-style home, and becomes extensible.
 

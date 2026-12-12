@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Hex Launcher",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "mainBinaryName": "hex-launcher",
   "identifier": "local.hex.launcher",
   "build": {
@@ -32,7 +32,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ1QzFCMDA5N0I3MUNCM0EKUldRNnkzRjdDYkRCUlEvQkVpKzY1c3Q0K0d0dVZUNHo1bk92a0NwSER5cmRyWW1Id0xNMHZDVnIK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVERDI3MkVBREExOTk1QkYKUldTL2xSbmE2bkxTWGVjbUNhcHE3bUxUYlN2TlJMWFNMQlVSNkhPOGN6OXJLMnkyK0xwbHY4S2IK",
       "endpoints": ["https://github.com/HexArchy/hex-launcher/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
