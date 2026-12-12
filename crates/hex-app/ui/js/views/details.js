@@ -8,6 +8,7 @@ import { toast } from '../parts/toast.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
+import { state } from '../state.js';
 
 export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
@@ -41,15 +42,20 @@ export function createDetails({ onUp, onOpenItem = null }) {
   function scrollRow(s, btn, instant) {
     const behavior = reduced() || instant ? 'auto' : 'smooth';
     const first = rows()[0] === s;
-    scroller.scrollTo({ top: first ? 0 : Math.max(0, s.el.offsetTop - 30 * U()), behavior });
+    // the focused row is parked fully below the fixed header (its heading just under the fade, the row above out of view);
+    // a smooth scroll can be cut short by a newer one or a re-layout, so a timer finishes both moves exactly
+    const topOf = () => (first ? 0 : Math.max(0, s.el.offsetTop - 56 * U()));
+    scroller.scrollTo({ top: topOf(), behavior });
+    clearTimeout(scroller._fix);
+    scroller._fix = setTimeout(() => { const t2 = topOf(); if (Math.abs(scroller.scrollTop - t2) > 2) scroller.scrollTop = t2; }, behavior === 'auto' ? 0 : 600);
     const r = s.el.querySelector('.prow');
     if (r) {
-      // park the focused tile at the left margin (tile and ring fully inside the screen); a timer finishes the move if the smooth scroll was cut short
-      const left = Math.max(0, btn.offsetLeft - 230 * U());
-      r.scrollTo({ left, behavior });
+      // park the focused tile at the left margin (tile and ring fully inside the screen)
+      const leftOf = () => Math.max(0, Math.min(r.scrollWidth - r.clientWidth, btn.offsetLeft - 230 * U()));
+      r._to = leftOf();
+      r.scrollTo({ left: r._to, behavior });
       clearTimeout(r._fix);
-      const snap = (prev) => { const cur = r.scrollLeft; if (Math.abs(cur - left) <= 2) return; if (behavior !== 'auto' && (prev == null || Math.abs(cur - prev) > 1)) { r._fix = setTimeout(() => snap(cur), 120); return; } r.scrollLeft = left; };   // snap only once a smooth scroll has stopped moving
-      r._fix = setTimeout(() => snap(null), behavior === 'auto' ? 0 : 560);
+      r._fix = setTimeout(() => { r._to = leftOf(); if (Math.abs(r.scrollLeft - r._to) > 2) r.scrollLeft = r._to; }, behavior === 'auto' ? 0 : 600);
     }
   }
 
@@ -69,7 +75,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   // ---------------------------------------------------------------- building
   const card = (cls, ...kids) => h('button', { class: 'pcard ringable ' + cls, type: 'button' }, ...kids);
   const register = (s, btn, fn, i) => {
-    btn.addEventListener('pointerenter', () => { if (active) focusAt(s.key, s.btns.indexOf(btn), { scroll: false }); });
+    btn.addEventListener('pointerenter', () => { if (active && state.input === 'mouse') focusAt(s.key, s.btns.indexOf(btn), { scroll: false }); });
     btn.addEventListener('click', fn);
     s.btns.push(btn);
     return btn;
@@ -298,7 +304,8 @@ export function createDetails({ onUp, onOpenItem = null }) {
   function nearest(s) {
     const from = pos && by[pos.key].btns[pos.c];
     if (!from) return 0;
-    const mid = (b) => { const r = b.getBoundingClientRect(); return r.left + r.width / 2; };
+    // final on-screen centres (row scroll targets), so a running smooth scroll cannot change the choice
+    const mid = (b) => { const r = b.closest('.prow'); const sl = r ? (r._to != null ? r._to : r.scrollLeft) : 0; return b.offsetLeft + b.offsetWidth / 2 - sl; };
     const x = mid(from);
     let best = 0, bd = Infinity;
     s.btns.forEach((b, i) => { const d = Math.abs(mid(b) - x); if (d < bd) { bd = d; best = i; } });

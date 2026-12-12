@@ -1,5 +1,6 @@
 // Popup menu (glass list, white focused item). Keyboard: up/down/accept/back via command().
 import { h } from '../dom.js';
+import { unitPx } from '../scale.js';
 import { state } from '../state.js';
 import { sourceApp } from '../util.js';
 import { t } from '../i18n.js';
@@ -28,7 +29,10 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
   el.append(box);
   el.hidden = false;
   // position next to the anchor (or at a pointer position), clamped into the window
-  const bw = box.offsetWidth, bh = box.offsetHeight, W = innerWidth, H = innerHeight, m = 12;
+  // the bottom strip belongs to the hint bar: the menu stays above it (a taller menu scrolls)
+  const W = innerWidth, m = 12, H = innerHeight - Math.round(100 * unitPx());
+  box.style.maxHeight = Math.min(900 * unitPx(), H - 2 * m) + 'px';
+  const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
   if (at) { x = at.x; y = at.y; } else {
     const r = anchor.getBoundingClientRect();

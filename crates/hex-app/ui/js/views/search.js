@@ -57,8 +57,9 @@ export function mountSearch(root) {
     storeNote.textContent = shopState === 'loading' ? t('search.storeLoading') : t('search.storeNone');
     // nothing anywhere: one plain line
     const term2 = input.value.trim();
-    note.textContent = term2 && !libList.length && !shopList.length && shopState !== 'loading' ? t('search.none') : '';
-    if (note.textContent) storeNote.hidden = true, storeHead.hidden = true;
+    const none = !!term2 && !libList.length && !shopList.length && shopState !== 'loading';
+    note.replaceChildren(...(none ? [h('b', null, t('search.none'))] : []));   // same look as the other empty states
+    if (none) storeNote.hidden = true, storeHead.hidden = true;
   }
 
   function run() {

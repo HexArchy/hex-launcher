@@ -116,6 +116,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     if (e.key === ' ' && (state.overlay === 'wizard' || state.overlay === 'settings')) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
     const cmd = KEYS[e.key];
     if (cmd) {
+      if (e.repeat && cmd === 'accept' && isOskOpen()) { e.preventDefault(); return; }
       root.classList.add('kbd');
       // Enter on a focused button inside a zone is handled as a click by dispatch(); avoid double activation
       if (dispatch(cmd)) e.preventDefault();

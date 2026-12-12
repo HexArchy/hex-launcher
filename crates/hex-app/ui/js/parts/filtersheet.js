@@ -64,6 +64,7 @@ function drawMain() {
   view = 'main';
   rows = buildRows();
   const list = h('div', { class: 'fs-rows' });
+  const foot = h('div', { class: 'fs-foot' });   // Reset / Show stay whole and in view: only the rows above scroll
   rows.forEach((r, i) => {
     let node;
     if (r.kind === 'buttons') {
@@ -83,9 +84,9 @@ function drawMain() {
     }
     node.addEventListener('pointerenter', () => { if (f !== i) { f = i; paintMain(); } });
     r.node = node;
-    list.append(node);
+    (r.kind === 'buttons' ? foot : list).append(node);
   });
-  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, h('p', { class: 'fs-hint' }, custom ? custom.hint : t('sheet.hint'))));
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, foot, h('p', { class: 'fs-hint' }, custom ? custom.hint : t('sheet.hint'))));
   refresh();
 }
 

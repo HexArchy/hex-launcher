@@ -16,6 +16,7 @@ const BOTTOM = ['mode', 'lang', 'space', 'done'];
 
 let el = null, open = false, target = null, onDone = null, onClose = null;
 let layout = 'en', letters = 'en', shift = false, kind = 'text';
+let openedAt = 0;      // the press that opened the keyboard (A / Enter) must not also type the focused key
 let grid = [], r = 0, c = 0;      // grid[row][col] = { id, label, node }
 
 export const isOskOpen = () => open;
@@ -105,6 +106,7 @@ export function openOsk(input, opts = {}) {
   letters = kind === 'url' ? 'en' : lang() === 'ru' ? 'ru' : 'en';
   layout = letters; shift = false; r = 0; c = 0;
   open = true;
+  openedAt = performance.now();
   draw();
   el.hidden = false;
   document.documentElement.classList.add('osk-open');
@@ -137,7 +139,7 @@ export function oskCommand(cmd) {
       r = nr;
       break;
     }
-    case 'accept': press(grid[r][c]); if (open) paint(); return true;
+    case 'accept': if (performance.now() - openedAt < 400) return true; press(grid[r][c]); if (open) paint(); return true;
     case 'menu': backspace(); return true;                           // X
     case 'search': space(); return true;                             // Y
     case 'filters': case 'pageLeft': case 'pageRight': {             // Select/View, LT/RT: letters <-> symbols

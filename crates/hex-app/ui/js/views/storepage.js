@@ -31,9 +31,10 @@ export function mountStorePage(root) {
   const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, btns);
   const blocks = h('div', { class: 'spblocks' });
   const right = h('div', { class: 'spright' }, blocks);
+  const head = h('h1', { class: 'sphead' });   // the second screen keeps the game title on top, like the library page does
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('sp.hint'), onclick: () => openDetails() }, ico('chevron'));
   const det = createDetails({ onUp: () => closeDetails(), onOpenItem: (it) => { closeDetails(); openStorePage(it.key, it.title); } });
-  root.append(left, right, peek, det.el);
+  root.append(left, right, peek, head, det.el);
   const app = document.getElementById('app');
   let inDetails = false;
 
@@ -279,6 +280,7 @@ export function mountStorePage(root) {
   function paintHeader() {
     const name = (page && page.title) || state.storePageTitle || '';
     title.textContent = name;
+    head.textContent = name;
     desc.textContent = (page && page.description) || '';
     desc.hidden = !desc.textContent;
     fillStoreFace(art, page ? [page.image, page.hero] : null, name, { fit: true });

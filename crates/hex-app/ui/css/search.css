@@ -16,3 +16,4 @@
 .s-scroll .lname { font-size: calc(30 * var(--u)); font-weight: 400; text-align: left; }
 .s-scroll .s-head { margin-top: calc(36 * var(--u)); }
 .s-scroll .lib-grid + .s-head { margin-top: calc(70 * var(--u)); }
+.s-scroll .lib-empty { padding-top: calc(120 * var(--u)); }
