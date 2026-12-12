@@ -2,8 +2,7 @@
 
 /* ---- screen frame */
 .store { display: flex; flex-direction: column; padding-top: calc(176 * var(--u)); background: linear-gradient(180deg, rgba(5, 7, 12, .78), rgba(10, 13, 20, .88)); }
-.storepage { background: linear-gradient(90deg, rgba(5, 7, 12, .9), rgba(8, 11, 17, .8)); transform: translateY(calc(120 * var(--u))); }
-.storepage.active { transform: translateY(0); }
+.storepage { background: linear-gradient(90deg, rgba(5, 7, 12, .9), rgba(8, 11, 17, .8)); }
 
 /* ---- hero: one wide banner; text and one button on the left */
 .shero { position: relative; flex: none; margin: 0 calc(230 * var(--u)); height: calc(380 * var(--u)); border-radius: calc(40 * var(--u)); overflow: hidden; background: #141a24;

@@ -4,8 +4,9 @@ export function toast(text, ms = 3200, { pop = false } = {}) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = text;
-  el.classList.remove('show', 'pop');
-  void el.offsetWidth;   // restart the in-animation when a toast replaces another
+  const restart = !el.classList.contains('show') || el.classList.contains('pop') !== pop;
+  if (restart) el.classList.remove('show', 'pop');
+  if (restart) void el.offsetWidth;   // restart the in-animation only when the look changes (no dip when a plain toast replaces a plain toast)
   el.classList.toggle('pop', pop);
   el.classList.add('show');
   clearTimeout(timer);

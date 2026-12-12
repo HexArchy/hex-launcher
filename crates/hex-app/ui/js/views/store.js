@@ -50,8 +50,11 @@ export function mountStore(root) {
     const a = subBtns.find((b) => b.classList.contains('active'));
     if (!a || !tabs.offsetWidth) { stabLine.style.opacity = 0; return; }
     const w = 56 * unitPx();
-    stabLine.style.opacity = 1;
+    const first = stabLine.style.opacity !== '1';
+    if (first) stabLine.style.transition = 'none';   // first measure: appear in place, do not glide from x=0
     stabLine.style.transform = `translate3d(${a.offsetLeft + a.offsetWidth / 2 - w / 2}px, 0, 0)`;
+    if (first) { void stabLine.offsetWidth; stabLine.style.transition = ''; }
+    stabLine.style.opacity = 1;
   }
   const note = h('div', { class: 'snote', hidden: true }, t('store.offline'));
   const head = h('div', { class: 'shead' }, tabs, note);
