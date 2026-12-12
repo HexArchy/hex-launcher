@@ -71,17 +71,12 @@ struct WebRun {
     closed: Arc<AtomicBool>,
 }
 
-/// A fresh secret for one sign-in window (32 hex digits from the OS-seeded hasher; no extra crate).
+/// A fresh secret for one sign-in window: 32 hex digits from the OS random generator (audit L3). It is an integrity check only:
+/// every script on an allowed page can read it from the init script.
 pub(crate) fn new_nonce() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let mut out = String::new();
-    for i in 0..2u64 {
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u64(i ^ std::process::id() as u64);
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
-        out.push_str(&format!("{:016x}", h.finish()));
-    }
-    out
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("OS random generator");
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 fn app_is_ru(app: &AppHandle) -> bool {
@@ -661,7 +656,7 @@ pub fn start_background_sync(app: &AppHandle) {
 /// profile (under `HEX_DATA`), prints where it ended up after the redirects, and exits. Nothing is typed, nothing is read.
 #[cfg(debug_assertions)]
 pub fn probe_from_env(app: &AppHandle) {
-    let Ok(list) = std::env::var("HEX_ACCOUNTS_PROBE") else { return };
+    let Some(list) = crate::devenv::var("HEX_ACCOUNTS_PROBE") else { return };
     let app = app.clone();
     std::thread::spawn(move || {
         for name in list.split(',') {

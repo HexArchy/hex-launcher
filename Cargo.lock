@@ -1721,6 +1721,7 @@ dependencies = [
 name = "hex-app"
 version = "0.2.1"
 dependencies = [
+ "getrandom 0.3.4",
  "hex-accounts",
  "hex-addons",
  "hex-core",

@@ -263,7 +263,7 @@ fn hide_console(_: &mut std::process::Command) {}
 fn open_uri(uri: &str) -> Result<(), LaunchError> {
     #[cfg(windows)]
     {
-        let mut c = std::process::Command::new("rundll32.exe");
+        let mut c = std::process::Command::new(crate::sysdir::sys32("rundll32.exe"));
         c.arg("url.dll,FileProtocolHandler").arg(uri);
         hide_console(&mut c);
         c.spawn().map(drop).map_err(|e| LaunchError::Start(e.to_string()))

@@ -162,7 +162,7 @@ $t = [Windows.UI.Notifications.ToastNotification]::new($x); \
             let (tx, rx) = std::sync::mpsc::sync_channel::<(String, String)>(8);
             std::thread::spawn(move || {
                 while let Ok((title, body)) = rx.recv() {
-                    let _ = std::process::Command::new("powershell.exe")
+                    let _ = std::process::Command::new(hex_store::sysdir::powershell())
                         .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", SCRIPT])
                         .env("HEX_TOAST_TITLE", title)
                         .env("HEX_TOAST_BODY", body)

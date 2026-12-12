@@ -22,7 +22,7 @@ const LATER: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 const EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
 
 pub fn start(app: &AppHandle) {
-    if std::env::var_os("HEX_DRY_RUN").is_some() || std::env::var_os("HEX_NO_UPDATE").is_some() || std::env::var_os("HEX_ROUTE").is_some() {
+    if crate::devenv::is_set("HEX_DRY_RUN") || crate::devenv::is_set("HEX_NO_UPDATE") || crate::devenv::is_set("HEX_ROUTE") {
         return;
     }
     let app = app.clone();

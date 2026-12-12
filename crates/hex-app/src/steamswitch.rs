@@ -85,7 +85,7 @@ mod win {
 
     /// Command line of a process (read-only query through PowerShell/CIM).
     pub fn command_line(pid: u32) -> Option<String> {
-        let out = std::process::Command::new("powershell.exe")
+        let out = std::process::Command::new(hex_store::sysdir::powershell())
             .args(["-NoProfile", "-NonInteractive", "-Command", &format!("(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine")])
             .creation_flags(NO_WINDOW)
             .output()
@@ -206,7 +206,7 @@ pub struct SwitchReply {
 /// Switch Steam to `steam_id`; with `play_id` start that game once the account is signed in.
 #[tauri::command]
 pub async fn steam_switch(app: AppHandle, steam_id: String, play_id: Option<String>) -> CmdResult<SwitchReply> {
-    if std::env::var_os("HEX_DRY_RUN").is_some() {
+    if crate::devenv::is_set("HEX_DRY_RUN") {
         return Err("dry-run".into());
     }
     if BUSY.swap(true, Ordering::SeqCst) {
@@ -249,7 +249,7 @@ fn run_switch(app: &AppHandle, steam_id: &str, play_id: Option<&str>) -> CmdResu
 /// Forget a saved Steam sign-in on this PC (the account itself is not touched). Refused while Steam runs and for the active account.
 #[tauri::command]
 pub async fn steam_forget(app: AppHandle, steam_id: String) -> CmdResult<()> {
-    if std::env::var_os("HEX_DRY_RUN").is_some() {
+    if crate::devenv::is_set("HEX_DRY_RUN") {
         return Err("dry-run".into());
     }
     tauri::async_runtime::spawn_blocking(move || {

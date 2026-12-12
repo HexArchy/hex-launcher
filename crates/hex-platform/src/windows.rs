@@ -206,12 +206,12 @@ impl ProcessLauncher for WinLauncher {
         self.launch.run_untracked(&LaunchCmd::Uri { uri: uri.to_string() }).map_err(|e| PlatformError::Other(e.to_string()))
     }
     fn open_path(&self, path: &Path) -> Result<()> {
-        std::process::Command::new("explorer.exe").arg(path).spawn()?;
+        std::process::Command::new(hex_store::sysdir::explorer()).arg(path).spawn()?;
         Ok(())
     }
     /// Same call as hex-app/src/sysmod.rs `reveal`.
     fn reveal(&self, path: &Path) -> Result<()> {
-        std::process::Command::new("explorer.exe").arg(format!("/select,{}", path.display())).spawn()?;
+        std::process::Command::new(hex_store::sysdir::explorer()).arg(format!("/select,{}", path.display())).spawn()?;
         Ok(())
     }
     fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {

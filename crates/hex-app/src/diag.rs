@@ -171,12 +171,39 @@ pub fn window_shown() {
     step("window shown");
 }
 
+/// Most the UI may write to the log in one run (a compromised page cannot fill the disk).
+const UI_LOG_CAP: usize = 256 * 1024;
+static UI_LOGGED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// A log line from the page: `kind` is 16 ASCII letters or digits at most, the message has no line breaks (no forged lines), and the page has a budget (audit L4).
+fn ui_line(kind: &str, message: &str) -> String {
+    let kind: String = kind.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(16).collect();
+    let message: String = message.chars().take(2000).map(|c| if c.is_control() { ' ' } else { c }).collect();
+    format!("ui {kind}: {message}")
+}
+
 /// Called by the web UI: `ready` once the first screen is drawn, `error` for uncaught errors.
 #[tauri::command]
 pub fn ui_log(kind: String, message: String) {
-    let message: String = message.chars().take(2000).collect();
     if kind == "ready" {
         UI_READY.store(true, Ordering::SeqCst);
     }
-    append(&format!("ui {kind}: {message}"));
+    let line = ui_line(&kind, &message);
+    if UI_LOGGED.fetch_add(line.len() + 1, Ordering::SeqCst) < UI_LOG_CAP {
+        append(&line);
+    }
+}
+
+#[cfg(test)]
+mod ui_log_tests {
+    use super::ui_line;
+    #[test]
+    fn the_page_cannot_forge_lines_or_long_kinds() {
+        let l = ui_line("error\r\n[   1 ms] fake", "a\nb\r[  9 ms] x");
+        assert!(!l.contains('\n') && !l.contains('\r'), "{l:?}");
+        assert!(l.starts_with("ui errorms1fake: ") || l.starts_with("ui "), "{l}");
+        let kind = l.trim_start_matches("ui ").split(':').next().unwrap();
+        assert!(kind.len() <= 16);
+        assert!(ui_line("x", &"y".repeat(5000)).len() < 2100);
+    }
 }

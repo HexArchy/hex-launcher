@@ -122,7 +122,7 @@ pub fn webview_error(detail: &str) {
         let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
         let r = unsafe { MessageBoxW(std::ptr::null_mut(), wide(&body).as_ptr(), wide("Hex Launcher").as_ptr(), MB_YESNO | MB_ICONERROR | MB_SETFOREGROUND) };
         if r == IDYES {
-            let _ = std::process::Command::new("explorer.exe").arg(WEBVIEW2_URL).spawn();
+            let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(WEBVIEW2_URL).spawn();
         }
     }
     #[cfg(not(windows))]

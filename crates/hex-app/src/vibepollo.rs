@@ -492,8 +492,41 @@ pub const EXIT_OK: i32 = 0;
 pub const EXIT_NO_HOST: i32 = 3;
 pub const EXIT_FAILED: i32 = 4;
 
+/// Only System32 (and the application folder is dropped) is searched for DLLs from here on.
+#[cfg(windows)]
+fn lock_dll_search() {
+    use windows_sys::Win32::System::LibraryLoader::{SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    unsafe {
+        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }
+}
+#[cfg(not(windows))]
+fn lock_dll_search() {}
+
+/// The elevated helper runs only from an install folder: `Program Files` (admin-only) or the per-user install `%LOCALAPPDATA%\Hex Launcher`.
+/// A copy in Downloads, Temp, the Desktop or a game folder is refused. (The per-user install is still writable by the user: the
+/// residual risk and the advice to install to Program Files are in docs/ARCHITECTURE.md.)
+pub(crate) fn helper_location_ok(exe: &Path, env: &dyn Fn(&str) -> Option<String>) -> bool {
+    let under = |root: Option<String>, sub: Option<&str>| -> bool {
+        let Some(r) = root.filter(|r| !r.is_empty()) else { return false };
+        let base = match sub { Some(s) => Path::new(&r).join(s), None => PathBuf::from(r) };
+        let (a, b) = (exe.to_string_lossy().to_ascii_lowercase().replace('/', "\\"), base.to_string_lossy().to_ascii_lowercase().replace('/', "\\"));
+        a.starts_with(&format!("{}\\", b.trim_end_matches('\\')))
+    };
+    under(env("ProgramFiles"), None) || under(env("ProgramW6432"), None) || under(env("ProgramFiles(x86)"), None) || under(env("LOCALAPPDATA"), Some("Hex Launcher"))
+}
+
 /// `hex-launcher.exe --vibepollo add|remove` (the elevated re-run). Works on the real host, no window.
 pub fn run_helper(action: &str) -> i32 {
+    // elevated: nothing may be loaded from the exe's own folder (a planted DLL), and the exe must sit where only the installer puts it (audit H2)
+    lock_dll_search();
+    if !cfg!(debug_assertions) && !crate::devenv::on() {
+        let ok = std::env::current_exe().is_ok_and(|e| helper_location_ok(&e, &|k| std::env::var(k).ok()));
+        if !ok {
+            crate::diag::step("vibepollo helper refused: the program is not in an install folder");
+            return EXIT_FAILED;
+        }
+    }
     let Some(host) = find_host_with(true) else { return EXIT_NO_HOST };
     clear_readonly(&host.config_dir().join("apps.json"));
     let r = match action {
@@ -750,6 +783,22 @@ pub fn start_pad_watch(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_elevated_helper_runs_only_from_an_install_folder() {
+        let env = |k: &str| match k {
+            "ProgramFiles" => Some("C:\\Program Files".to_string()),
+            "LOCALAPPDATA" => Some("C:\\Users\\Bob\\AppData\\Local".to_string()),
+            _ => None,
+        };
+        let ok = |p: &str| helper_location_ok(Path::new(p), &env);
+        assert!(ok("C:\\Program Files\\Hex Launcher\\hex-launcher.exe"));
+        assert!(ok("c:\\users\\bob\\appdata\\local\\Hex Launcher\\hex-launcher.exe"));
+        assert!(!ok("C:\\Users\\Bob\\Downloads\\hex-launcher.exe"));
+        assert!(!ok("C:\\Users\\Bob\\AppData\\Local\\Temp\\hex-launcher.exe"));
+        assert!(!ok("C:\\Program Files Evil\\hex-launcher.exe"));
+        assert!(!ok("D:\\Games\\hex-launcher.exe"));
+    }
+
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {

@@ -311,7 +311,7 @@ pub fn run_export(loc: &Location, scratch: &Path) -> Result<PathBuf, StoreError>
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
     let out = scratch.join(format!("playnite-export-{}-{nanos}.json", std::process::id()));
     let _ = std::fs::remove_file(&out);
-    let mut cmd = std::process::Command::new("powershell.exe");
+    let mut cmd = std::process::Command::new(crate::sysdir::powershell());
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script);
     cmd.arg("-Out").arg(&out).arg("-PlayniteData").arg(&loc.data).arg("-PlayniteApp").arg(&loc.app);
     #[cfg(windows)]

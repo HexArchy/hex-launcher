@@ -6,6 +6,7 @@ mod addons;
 mod commands;
 mod customgames;
 mod details;
+mod devenv;
 mod diag;
 mod display;
 mod extras;
@@ -34,6 +35,30 @@ mod winstate;
 use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
 
+/// Navigations the main window may make: its own pages (`tauri://localhost`, `http(s)://tauri.localhost`), the app's two protocols, a blank page.
+fn nav_allowed(url: &tauri::Url) -> bool {
+    let host = url.host_str().unwrap_or("");
+    match url.scheme() {
+        "tauri" | "heximg" | "hexaddon" | "about" | "data" | "blob" => true,
+        "http" | "https" => matches!(host, "tauri.localhost" | "heximg.localhost" | "hexaddon.localhost"),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod nav_tests {
+    use super::nav_allowed;
+    #[test]
+    fn the_main_window_stays_on_its_own_pages() {
+        for u in ["http://tauri.localhost/index.html#home", "https://tauri.localhost/", "tauri://localhost/index.html", "http://hexaddon.localhost/a/frame.html"] {
+            assert!(nav_allowed(&u.parse().unwrap()), "{u}");
+        }
+        for u in ["https://evil.example/", "http://tauri.localhost.evil.example/", "file:///C:/x.html", "ms-msdt://id", "https://store.steampowered.com/"] {
+            assert!(!nav_allowed(&u.parse().unwrap()), "{u}");
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(|s| s.as_str()) == Some("--mcp") {
@@ -45,6 +70,7 @@ fn main() {
         std::process::exit(vibepollo::run_helper(args.get(2).map(|s| s.as_str()).unwrap_or("")));
     }
     let context = tauri::generate_context!();
+    devenv::init(&context.config().identifier);
     if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) && !vibepollo::instance_running(&context.config().identifier) {
         return; // nothing to close: never start the app just to quit it
     }
@@ -92,7 +118,7 @@ fn main() {
             let root = hex_store::Paths::default_root();
             let mut cfg = app.config().app.windows.first().cloned().ok_or("no window in tauri.conf.json")?;
             // Design-time aid: HEX_ROUTE=home/steam/3 opens the UI on that route (same hash syntax as the mock).
-            if let Ok(route) = std::env::var("HEX_ROUTE") {
+            if let Some(route) = crate::devenv::var("HEX_ROUTE") {
                 cfg.url = tauri::WebviewUrl::App(format!("index.html#{route}").into());
             }
             diag::step("creating window (WebView2)");
@@ -104,7 +130,7 @@ fn main() {
             }
             // No system WebView2 at all: install it now (Microsoft's bootstrapper, signed, with a progress window).
             let mut repaired = false;
-            if tauri::webview_version().is_err() && webview_rt::system_version().is_none() && !webview_rt::preferred() && std::env::var_os("HEX_WEBVIEW_FORCE_FAIL").is_none() {
+            if tauri::webview_version().is_err() && webview_rt::system_version().is_none() && !webview_rt::preferred() && !crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL") {
                 diag::step("WebView2 missing: installing");
                 diag::set_busy(true);
                 let r = webview_rt::repair_with_progress();
@@ -113,7 +139,7 @@ fn main() {
                 repaired = true;
             }
             diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
-            let dev = std::env::var_os("HEX_ROUTE").is_some() || std::env::var_os("HEX_WINDOW").is_some();
+            let dev = crate::devenv::is_set("HEX_ROUTE") || crate::devenv::is_set("HEX_WINDOW");
             let profile = root.join(if dev { "webview-dev" } else { "webview" });
             // The system runtime already failed on this PC once: go straight to the downloaded one.
             let mut using_fixed = false;
@@ -139,7 +165,7 @@ fn main() {
                     if i == 1 {
                         std::thread::sleep(std::time::Duration::from_millis(1500));
                     }
-                    if std::env::var_os("HEX_WEBVIEW_FORCE_FAIL").is_some() && std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_none() {
+                    if crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL") && std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_none() {
                         last_err = "forced failure (test)".into();
                         diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
                         continue;
@@ -152,6 +178,8 @@ fn main() {
                         let _ = std::fs::create_dir_all(d);
                         b = b.data_directory(d.clone());
                     }
+                    // the main window never leaves the app's own pages (audit M3): a stray link or redirect opens nothing here
+                    b = b.on_navigation(nav_allowed);
                     if *no_sandbox {
                         b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox");
                     }
@@ -249,12 +277,12 @@ fn main() {
             } else if !dev {
                 let _ = std::fs::write(&mode_file, format!("{}|0", way.0.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
             }
-            let fixed = std::env::var("HEX_WINDOW").ok().and_then(|v| {
+            let fixed = crate::devenv::var("HEX_WINDOW").and_then(|v| {
                 let (w, h) = v.split_once('x')?;
                 Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))
             });
             let boot_settings = app.state::<AppState>().store.lock().map(|s| s.settings()).unwrap_or_default();
-            let offscreen = fixed.is_some() && std::env::var_os("HEX_OFFSCREEN").is_some();
+            let offscreen = fixed.is_some() && crate::devenv::is_set("HEX_OFFSCREEN");
             if let Some((w, h)) = fixed {
                 // capture mode: fixed logical size, nothing is remembered
                 let _ = win.set_size(tauri::LogicalSize::new(w, h));

@@ -618,7 +618,7 @@ pub fn open_external(url: String) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        std::process::Command::new("rundll32.exe")
+        std::process::Command::new(hex_store::sysdir::sys32("rundll32.exe"))
             .arg("url.dll,FileProtocolHandler")
             .arg(&url)
             .creation_flags(0x0800_0000)

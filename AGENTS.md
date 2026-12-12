@@ -37,6 +37,7 @@ Release binary: `target/release/hex-launcher.exe`. Installer and release scripts
 Never look at the user's screen and never start the installed launcher. Use a separate **selftest build** with its own Tauri identifier and a throw-away data folder; the window is placed off-screen and never activated.
 
 * Preferred: the dev MCP server (`.mcp.json`, server `hex-dev`): `build_selftest`, `launch`, `navigate`, `press`, `screenshot`, `read_dom`, `run_checks`, `list_routes`, `stop`. Read the `hex://docs/*` resources first.
+* The environment switches below (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_WINDOW`, `HEX_OFFSCREEN`, ...) only work in debug builds and in builds whose Tauri identifier starts with `local.hex.selftest`; a release build with the normal identifier ignores them.
 * By hand: `TAURI_CONFIG='{"identifier":"local.hex.selftest"}' cargo build --release -p hex-app --target-dir <dir>/selftest`, then start it with `HEX_DATA=<temp dir> HEX_DRY_RUN=1 HEX_NO_ACCOUNTS=1 HEX_NO_ART=1 HEX_NO_UPDATE=1 HEX_NO_SHOP=1 HEX_WINDOW=1920x1080 HEX_OFFSCREEN=1 HEX_ROUTE=<route>` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<free port>`; capture with DevTools `Page.captureScreenshot` (page only).
 * Without Tauri the UI runs on `ui/mock.js`; routes are the hash syntax listed at the top of `ui/js/hashstate.js` (`#settings/mcp`, `#home/0&lang=en`, `&pad`, `&keys=ArrowDown.Enter`).
 * Only stop processes you started yourself.

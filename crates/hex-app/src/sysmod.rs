@@ -458,12 +458,12 @@ pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
 }
 
 fn reveal(path: &Path) {
-    let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", path.display())).spawn();
+    let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(format!("/select,{}", path.display())).spawn();
 }
 
 fn open_dir(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
-    let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
+    let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(dir).spawn();
 }
 
 fn log_tail(n: usize) -> String {

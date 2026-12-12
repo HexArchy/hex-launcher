@@ -116,7 +116,7 @@ impl AppState {
         let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone() });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
-        let dry_run = std::env::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
+        let dry_run = crate::devenv::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
         let launch = Arc::new(if dry_run {
             let opts = LaunchOptions {
                 dry_run: true,

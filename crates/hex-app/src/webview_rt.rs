@@ -61,7 +61,7 @@ fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     log("WebView2 download verified, unpacking");
     set_phase(if ru() { "Распаковка (около минуты)…" } else { "Unpacking (about a minute)…" });
     TOTAL.store(0, Ordering::SeqCst);
-    let out = std::process::Command::new("expand.exe")
+    let out = std::process::Command::new(hex_store::sysdir::sys32("expand.exe"))
         .arg(&cab)
         .arg("-F:*")
         .arg(&b)
@@ -76,7 +76,7 @@ fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     // Microsoft's note for the Fixed Version on Windows 10/11: the sandboxed renderer processes (AppContainer) need
     // read/execute on the runtime folder.
     for sid in ["*S-1-15-2-2", "*S-1-15-2-1"] {
-        let _ = std::process::Command::new("icacls.exe")
+        let _ = std::process::Command::new(hex_store::sysdir::sys32("icacls.exe"))
             .arg(&dir)
             .args(["/grant", &format!("{sid}:(OI)(CI)(RX)"), "/T", "/Q"])
             .creation_flags_no_window()
@@ -111,7 +111,7 @@ pub fn latin_profile_dir(dev: bool) -> Option<PathBuf> {
     if !pd.to_string_lossy().is_ascii() {
         return None;
     }
-    let sid = std::process::Command::new("whoami.exe")
+    let sid = std::process::Command::new(hex_store::sysdir::sys32("whoami.exe"))
         .args(["/user", "/fo", "csv", "/nh"])
         .creation_flags_no_window()
         .output()
@@ -122,7 +122,7 @@ pub fn latin_profile_dir(dev: bool) -> Option<PathBuf> {
     if !user_dir.is_dir() {
         std::fs::create_dir_all(&user_dir).ok()?;
         // only this user and SYSTEM
-        let _ = std::process::Command::new("icacls.exe")
+        let _ = std::process::Command::new(hex_store::sysdir::sys32("icacls.exe"))
             .arg(&user_dir)
             .args(["/inheritance:r", "/grant:r", &format!("*{sid}:(OI)(CI)F"), "*S-1-5-18:(OI)(CI)F", "/Q"])
             .creation_flags_no_window()
@@ -277,14 +277,14 @@ fn repair_inner() -> Result<(), String> {
     })?;
     TOTAL.store(0, Ordering::SeqCst);
     // run only Microsoft-signed code
-    let sig = std::process::Command::new("powershell.exe")
+    let sig = std::process::Command::new(hex_store::sysdir::powershell())
         .args(["-NoProfile", "-NonInteractive", "-Command", "$s = Get-AuthenticodeSignature -LiteralPath $env:HEX_SIG_FILE; \"$($s.Status)|$($s.SignerCertificate.Subject)\""])
         .env("HEX_SIG_FILE", &exe)
         .creation_flags_no_window()
         .output()
         .map_err(|e| e.to_string())?;
     let sig = String::from_utf8_lossy(&sig.stdout).trim().to_string();
-    if !(sig.starts_with("Valid|") && sig.contains("O=Microsoft Corporation")) {
+    if !signature_ok(&sig) {
         let _ = std::fs::remove_file(&exe);
         return Err(format!("WebView2 installer signature check failed: {sig}"));
     }
@@ -309,5 +309,25 @@ fn repair_inner() -> Result<(), String> {
         Some(_) if system_version().is_some() => Ok(()),
         Some(s) => Err(format!("WebView2 installer exit code {:?}", s.code())),
         None => Err("WebView2 installation cancelled or timed out".into()),
+    }
+}
+
+/// `Valid|<subject>` from Get-AuthenticodeSignature: the status must be Valid and the subject exactly Microsoft's (a substring match
+/// would accept any certificate that merely mentions it; audit L1).
+fn signature_ok(sig: &str) -> bool {
+    const SUBJECT: &str = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
+    sig.strip_prefix("Valid|").is_some_and(|s| s.trim() == SUBJECT)
+}
+
+#[cfg(test)]
+mod sig_tests {
+    use super::signature_ok;
+    #[test]
+    fn only_microsofts_exact_subject_passes() {
+        assert!(signature_ok("Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
+        assert!(!signature_ok("Valid|CN=Evil, O=Microsoft Corporation"));
+        assert!(!signature_ok("Valid|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US, E=x"));
+        assert!(!signature_ok("NotSigned|CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"));
+        assert!(!signature_ok(""));
     }
 }

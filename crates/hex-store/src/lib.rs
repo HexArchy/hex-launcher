@@ -19,6 +19,7 @@ pub mod playnite;
 pub mod procs;
 pub mod quit;
 pub mod squareart;
+pub mod sysdir;
 pub mod steamart;
 mod store;
 

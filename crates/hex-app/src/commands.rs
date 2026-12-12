@@ -157,7 +157,7 @@ pub fn open_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {
         return Err("install folder does not exist".into());
     }
     // Explorer is the one process we spawn directly; the dir comes from the store, not the UI.
-    std::process::Command::new("explorer.exe").arg(&dir).spawn().map(|_| ()).map_err(err)
+    std::process::Command::new(hex_store::sysdir::explorer()).arg(&dir).spawn().map(|_| ()).map_err(err)
 }
 
 #[tauri::command(async)]
