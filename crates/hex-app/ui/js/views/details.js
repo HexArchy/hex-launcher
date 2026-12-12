@@ -106,6 +106,8 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const short = d.shortDescription || d.about[0] || '';
     const parts = [heading(t('det.about'))];
     if (short) parts.push(h('p', { class: 'pshort' }, short));
+    // Steam has no Russian text for some games and answers l=russian in English: say so once instead of mixing languages silently
+    if (short && lang() === 'ru' && !/[Ѐ-ӿ]/.test(short + d.about.join(''))) parts.push(h('p', { class: 'pdim' }, t('det.enOnly')));
     const rest = d.about.filter((p) => p !== short);
     const hasMore = rest.join('').length > 60;
     if (hasMore) {

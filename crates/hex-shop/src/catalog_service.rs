@@ -38,7 +38,7 @@ impl ShopService {
         let price = g.price.as_ref().filter(|r| expected_currency(&ctx.settings.region).is_none_or(|c| c == r.currency) && r.fin > 0).map(|r| steam::to_price(r, ctx, at, stale));
         let mut item = self.steam_item_nolock(ctx, g.id, &g.name, price, owned, wl.contains(&key));
         item.free = g.free && !g.coming_soon && item.price.is_none();
-        if let Some(u) = g.art.first() {
+        if let Some(u) = catalog::tile_image(&g.art) {
             item.image = Some(u.clone());
         }
         if let Some(u) = g.art.get(2) {
@@ -59,7 +59,7 @@ impl ShopService {
         let region = ctx.settings.region.clone();
         let g = catalog::games_by_id(ctx, &[parent], &region, "en", true).into_iter().next();
         match g.as_ref().filter(|g| !g.art.is_empty()) {
-            Some(g) => (g.art[0].clone(), g.art.get(2).cloned().unwrap_or_else(|| steam::hero_image(parent))),
+            Some(g) => (catalog::tile_image(&g.art).unwrap_or(&g.art[0]).clone(), g.art.get(2).cloned().unwrap_or_else(|| steam::hero_image(parent))),
             None => (steam::header_image(parent), steam::hero_image(parent)),
         }
     }
@@ -76,7 +76,7 @@ impl ShopService {
         let games = catalog::games_by_id(ctx, &ids, &region, "en", true);
         for it in items.iter_mut() {
             let Some(g) = it.steam_app_id.and_then(|id| games.iter().find(|g| g.id == id)) else { continue };
-            if let Some(u) = g.art.first() {
+            if let Some(u) = catalog::tile_image(&g.art) {
                 it.image = Some(u.clone());
                 if let Some(h) = g.art.get(2) {
                     it.hero = Some(h.clone());

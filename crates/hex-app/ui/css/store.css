@@ -56,10 +56,9 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .smeta { display: block; width: 100%; min-height: calc(40 * var(--u)); }
 .sbadge { font-size: calc(28 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .7); line-height: 1.2; }
 .sowned { font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .66); }
-.sown { position: absolute; right: calc(-10 * var(--u)); top: calc(-10 * var(--u)); width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: 50%; background: #10151f; border: calc(3 * var(--u)) solid rgba(255, 255, 255, .85);
+.sown { position: absolute; right: calc(14 * var(--u)); top: calc(14 * var(--u)); width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: 50%; background: #10151f; border: calc(3 * var(--u)) solid rgba(255, 255, 255, .85);
   display: grid; place-items: center; }
 .sown .ico { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
-.scard.owned .sface > img:not(.fit-bg), .scard.owned .sface .ph { filter: saturate(.5) brightness(.65); }
 
 /* price line: [-33%] [old] now. Discount is a white pill with dark text; nothing coloured. */
 .pline { display: inline-flex; align-items: center; flex-wrap: wrap; gap: calc(6 * var(--u)) calc(12 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1.2; }

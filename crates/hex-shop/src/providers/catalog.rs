@@ -97,6 +97,11 @@ pub struct RawGame {
     pub art: Vec<String>,
 }
 
+/// The tile picture of a game: the 616x353 capsule (it carries the logo; some headers are only murky scenery), else the first art.
+pub fn tile_image(art: &[String]) -> Option<&String> {
+    art.iter().find(|u| u.contains("capsule_616x353")).or_else(|| art.first())
+}
+
 const ASSET_HOST: &str = "https://shared.akamai.steamstatic.com/store_item_assets/";
 
 /// Picture URLs of a `store_items[]` element's `assets` block (new apps keep their art under hashed paths that the plain
@@ -834,5 +839,7 @@ mod art_tests {
         assert!(art_urls(&json!({"assets": {"asset_url_format": "http://evil/${FILENAME}", "header": "x"}})).is_empty());
         assert!(art_urls(&json!({"assets": {"asset_url_format": "steam/apps/7/${FILENAME}", "header": "../x"}})).is_empty());
         assert!(art_urls(&json!({})).is_empty());
+        assert!(tile_image(&a).unwrap().ends_with("bb/capsule_616x353.jpg?t=1"));
+        assert!(tile_image(&[]).is_none());
     }
 }

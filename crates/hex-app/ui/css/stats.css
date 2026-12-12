@@ -37,6 +37,8 @@
 .stt-rt { color: rgba(255, 255, 255, .72); font-weight: 400; white-space: nowrap; }
 .stt-r b { font-weight: 600; white-space: nowrap; min-width: calc(150 * var(--u)); text-align: right; }
 .stt-none { font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .72); padding: calc(10 * var(--u)) calc(30 * var(--u)); }
+.pdim { font-size: calc(28 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .7); margin-top: calc(8 * var(--u)); text-shadow: var(--shadow-text); }
+.stt-none.flush { padding-left: 0; padding-right: 0; }
 .stt-none.big { font-size: calc(40 * var(--u)); color: var(--text-dim); padding: calc(20 * var(--u)) 0; }
 .stt-retry { margin-top: calc(20 * var(--u)); }
 .stt-tiles.four .stt-big { font-size: calc(54 * var(--u)); }
