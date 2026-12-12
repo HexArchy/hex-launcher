@@ -183,8 +183,9 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
   face.textContent = '';
   const list = candidates(game, square);
   const next = (i) => {
-    face.textContent = '';
-    if (i >= list.length) { face.append(placeholder(game ? game.title : '')); return; }
+    face.classList.remove('fit');
+    for (const el of [...face.children]) if (el.matches('img, .fit-bg, .cap, .ph')) el.remove();   // only the art: the caller's ring, source mark and download icon stay
+    if (i >= list.length) { face.prepend(placeholder(game ? game.title : '')); return; }
     const { src, kind } = list[i];
     const own = kind === 'square' && square;   // square art in a square tile is final: no crop analysis, no caption, no bars
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
@@ -215,7 +216,7 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
       img.classList.add('fade-in');
     }, { once: true });
     img.src = src;
-    face.append(img);
+    face.prepend(img);   // under the caller's ring and marks
   };
   next(0);
   return face;
