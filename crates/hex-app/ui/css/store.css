@@ -168,7 +168,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .cbtn.focus { transform: scale(1.03); }
 .cbtn-n { font-style: normal; font-size: calc(28 * var(--u)); min-width: calc(44 * var(--u)); height: calc(44 * var(--u)); line-height: calc(44 * var(--u)); text-align: center; border-radius: calc(22 * var(--u)); background: #fff; color: #0a0a0a; }
 .cbtn.focus .cbtn-n, .cbtn:hover .cbtn-n { background: #0a0a0a; color: #fff; }
-.csum { min-width: 0; font-size: calc(32 * var(--u)); color: rgba(255, 255, 255, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.csum { min-width: 0; font-size: calc(34 * var(--u)); font-weight: 500; color: rgba(255, 255, 255, .78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmore-row { grid-column: 1 / -1; display: flex; justify-content: center; padding: calc(16 * var(--u)) 0 calc(30 * var(--u)); }
 .scard.skel { pointer-events: none; }
 .scard.skel .sface { background: rgba(255, 255, 255, .08); animation: skel 1.4s ease-in-out infinite; }

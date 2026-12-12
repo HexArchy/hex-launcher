@@ -330,6 +330,10 @@ fn display_worker() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<Display
                 let Ok(mut c) = display::global(&base_root()).lock() else { continue };
                 match job {
                     DisplayJob::Apply(id, pref) => {
+                        // another game still has its changes active: leave them alone (they are given back when it stops)
+                        if c.active_game().is_some_and(|g| g != id) {
+                            continue;
+                        }
                         if c.apply(&id, &pref) {
                             crate::diag::step(&format!("display changed for {id}"));
                         }
@@ -353,7 +357,8 @@ fn display_job(job: DisplayJob) {
     }
 }
 
-/// Called with the launcher's game-state events.
+/// Called with the launcher's game-state events. The display change is applied when the launch starts, so a game can briefly see the
+/// old mode before it switches (opt-in feature, known).
 pub fn on_game_state(app: &AppHandle, id: &str, state: hex_core::GameRunState) {
     use hex_core::GameRunState::*;
     match state {
@@ -685,9 +690,9 @@ pub fn profile_delete(id: String) -> CmdResult<Vec<crate::profiles::ProfileView>
 
 /// Makes the profile active and restarts the launcher (each profile has its own data folder, opened at start).
 #[tauri::command]
-pub fn profile_switch(app: AppHandle, id: String) -> CmdResult<()> {
+pub async fn profile_switch(app: AppHandle, id: String) -> CmdResult<()> {
     crate::profiles::set_active(&base_root(), &id)?;
-    restore_display();
+    tauri::async_runtime::spawn_blocking(restore_display).await.map_err(err)?;
     app.restart();
 }
 

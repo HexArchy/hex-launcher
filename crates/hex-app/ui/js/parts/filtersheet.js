@@ -184,6 +184,7 @@ export function updateFiltersMeta(metaData) {
   if (!open) return;
   meta = metaData;
   if (view === 'main') { const keep = f; drawMain(); f = keep; paintMain(); }
+  else if (view === 'tags' && tagCells.length <= 1) drawTags();   // the picker was open while empty: fill it in
 }
 
 export function closeFilters() { close(false); }

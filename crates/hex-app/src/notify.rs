@@ -156,14 +156,25 @@ $n.Item(1).AppendChild($x.CreateTextNode($env:HEX_TOAST_BODY)) | Out-Null; \
 $t = [Windows.UI.Notifications.ToastNotification]::new($x); \
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)";
         let (title, body) = (clip(title, 120), clip(body, 240));
-        std::thread::spawn(move || {
-            let _ = std::process::Command::new("powershell.exe")
-                .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", SCRIPT])
-                .env("HEX_TOAST_TITLE", title)
-                .env("HEX_TOAST_BODY", body)
-                .creation_flags(0x0800_0000)
-                .output();
+        // One worker, one toast at a time with a gap, so a burst never spawns a pile of PowerShell processes.
+        static TX: std::sync::OnceLock<std::sync::mpsc::SyncSender<(String, String)>> = std::sync::OnceLock::new();
+        let tx = TX.get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<(String, String)>(8);
+            std::thread::spawn(move || {
+                while let Ok((title, body)) = rx.recv() {
+                    let _ = std::process::Command::new("powershell.exe")
+                        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", SCRIPT])
+                        .env("HEX_TOAST_TITLE", title)
+                        .env("HEX_TOAST_BODY", body)
+                        .creation_flags(0x0800_0000)
+                        .output();
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                }
+            });
+            tx
         });
+        // Queue full (a big burst): drop the extra toasts, they are all in the notification centre anyway.
+        let _ = tx.try_send((title, body));
     }
     #[cfg(not(windows))]
     {

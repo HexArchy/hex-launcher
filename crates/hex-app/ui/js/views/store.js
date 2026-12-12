@@ -393,7 +393,7 @@ export function mountStore(root) {
     if (focusKey) cells.forEach((row, r) => row.forEach((c, i) => { if (!found && c.item && c.item.key === focusKey) { fr = r; fc = i; found = true; } }));
     if (!found) {
       const sig = tab + (tab === 'catalog' ? cat.mode : '');
-      if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.min(fc, cells[fr].length - 1); }   // same view rebuilt: keep the place (Ещё, Sort, ...)
+      if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place (Ещё, Sort, ...)
       else { fr = 0; fc = 0; }
     }
   }
