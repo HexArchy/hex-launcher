@@ -436,11 +436,10 @@ fn main() {
         ])
         .build(tauri::generate_context!());
     let result = result.map(|app| {
-        app.run(|_app, event| {
+        app.run(|app, event| {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
-                sysmod::restore_display();
-                haptics::shutdown();
+                sysmod::shutdown_cleanup(app);
             }
         })
     });

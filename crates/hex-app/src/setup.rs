@@ -65,6 +65,12 @@ pub fn ask_yes_no(body: &str) -> bool {
     message_box(body, MB_YESNO | MB_ICONWARNING) == IDYES
 }
 
+/// A notice with one OK button.
+pub fn show_error(body: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK};
+    message_box(body, MB_OK | MB_ICONERROR);
+}
+
 /// WebView2 refused every profile folder: explain and offer Microsoft's WebView2 page.
 pub fn webview_error(detail: &str) {
     let ru = system_language() == "ru";

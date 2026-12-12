@@ -250,9 +250,28 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// Real exit: the display is given back first.
-pub fn quit(app: &AppHandle) {
+/// Everything that must happen before the process ends, however it ends (quit, `--close`, profile switch, update, window gone):
+/// a running game is recorded as a session, the display and the pad go back. Runs once; later calls do nothing.
+pub fn shutdown_cleanup(app: &AppHandle) {
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if DONE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(st) = app.try_state::<AppState>() {
+        if st.launch.any_active() {
+            crate::diag::step("closing while a game is running: its session is recorded, the display is given back");
+        }
+        if !st.launch.shutdown_and_wait(std::time::Duration::from_secs(2)) {
+            crate::diag::step("game tracker did not finish in time");
+        }
+    }
     restore_display();
+    crate::haptics::shutdown();
+}
+
+/// Real exit.
+pub fn quit(app: &AppHandle) {
+    shutdown_cleanup(app);
     app.exit(0);
 }
 
@@ -692,7 +711,8 @@ pub fn profile_delete(id: String) -> CmdResult<Vec<crate::profiles::ProfileView>
 #[tauri::command]
 pub async fn profile_switch(app: AppHandle, id: String) -> CmdResult<()> {
     crate::profiles::set_active(&base_root(), &id)?;
-    tauri::async_runtime::spawn_blocking(restore_display).await.map_err(err)?;
+    let a = app.clone();
+    tauri::async_runtime::spawn_blocking(move || shutdown_cleanup(&a)).await.map_err(err)?;
     app.restart();
 }
 

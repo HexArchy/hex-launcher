@@ -71,6 +71,8 @@ pub struct LaunchService {
     /// Matcher of every game started by `play` (used by `quit_game` only while the game is active).
     matchers: Arc<Mutex<HashMap<String, Matcher>>>,
     shutdown: Arc<AtomicBool>,
+    /// Tracker threads, joined by `shutdown_and_wait`.
+    threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
 
 impl LaunchService {
@@ -79,12 +81,15 @@ impl LaunchService {
     }
 
     pub fn with_options(sink: Arc<dyn LaunchSink>, opts: LaunchOptions, procs: Arc<dyn ProcessSource>) -> Self {
-        LaunchService { sink, procs, opts, active: Arc::default(), matchers: Arc::default(), shutdown: Arc::default() }
+        LaunchService { sink, procs, opts, active: Arc::default(), matchers: Arc::default(), shutdown: Arc::default(), threads: Mutex::default() }
     }
 
     /// Run `cmd` and track the game. Returns as soon as the command was issued; tracking continues
     /// on a background thread.
     pub fn play(&self, game: &Game, cmd: &LaunchCmd) -> Result<(), LaunchError> {
+        if self.shutdown.load(Ordering::SeqCst) {
+            return Err(LaunchError::Start("the launcher is closing".into()));
+        }
         {
             let mut a = lock(&self.active);
             if !a.insert(game.id.clone()) {
@@ -110,12 +115,37 @@ impl LaunchService {
             shutdown: self.shutdown.clone(),
         };
         let spawned = std::thread::Builder::new().name(format!("hex-track-{}", game.id)).spawn(move || job.run());
+        let spawned = spawned.map(|h| {
+            let mut t = lock(&self.threads);
+            t.retain(|h| !h.is_finished());
+            t.push(h);
+        });
         if let Err(e) = spawned {
             lock(&self.active).remove(&game.id);
             self.sink.state(GameStateEvent { id: game.id.clone(), state: GameRunState::Stopped });
             return Err(LaunchError::Start(format!("cannot start tracker thread: {e}")));
         }
         Ok(())
+    }
+
+    /// The launcher is closing (quit, restart, update): stop the trackers and wait for them, so a running game is
+    /// recorded as a session (and `Stopped` reaches the sink) before the process ends. Gives up after `max`.
+    /// New `play` calls are refused from now on. Returns false when a tracker did not finish in time.
+    pub fn shutdown_and_wait(&self, max: Duration) -> bool {
+        self.shutdown.store(true, Ordering::SeqCst);
+        let end = Instant::now() + max;
+        loop {
+            let mut t = lock(&self.threads);
+            t.retain(|h| !h.is_finished());
+            if t.is_empty() {
+                return true;
+            }
+            drop(t);
+            if Instant::now() >= end {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// Run a command with no tracking (install, open launcher).
@@ -732,6 +762,22 @@ mod tests {
         drop(svc);
         wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Stopped")));
         assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn shutdown_and_wait_records_the_session_before_returning() {
+        let rec = Arc::new(Rec::default());
+        let procs = Arc::new(Fake(Mutex::new(vec![proc(11, "C:\\Games\\Foo\\foo.exe")])));
+        let svc = LaunchService::with_options(rec.clone(), fast(), procs);
+        svc.play(&game("1", Some("C:\\Games\\Foo"), None), &LaunchCmd::uri("steam://rungameid/1")).unwrap();
+        wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
+        assert!(svc.shutdown_and_wait(Duration::from_secs(2)));
+        // no waiting here: everything is already recorded
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        assert!(rec.events.lock().unwrap().last().unwrap().ends_with("Stopped"));
+        assert!(!svc.any_active());
+        assert!(matches!(svc.play(&game("2", None, None), &LaunchCmd::uri("steam://rungameid/2")), Err(LaunchError::Start(_))));
+        assert!(svc.shutdown_and_wait(Duration::from_millis(10)), "second call is harmless");
     }
 
     #[test]
