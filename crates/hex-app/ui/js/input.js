@@ -9,10 +9,8 @@ import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 
-const ZONES = { home: ['#topbar', '#home-sec'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
+const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
-// a zone that is reached by its own move, not by walking up / down through the zones (Home: the section pill sits under the row, Up goes straight to the tabs)
-const SIDE_ZONE = { home: '#home-sec' };
 
 export function mountInput(v) {   // v = { home, page, library, search, settings }
   const root = document.documentElement;
@@ -39,7 +37,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
 
   /** Next enterable zone in direction `step` (an empty zone, like a missing hero, is skipped). */
   function enterFrom(zi, step) {
-    for (let i = zi + step; i >= 0 && i < zones().length; i += step) { if (zones()[i] === SIDE_ZONE[state.screen]) continue; if (enterZone(i)) return true; }
+    for (let i = zi + step; i >= 0 && i < zones().length; i += step) { if (enterZone(i)) return true; }
     return false;
   }
 
@@ -94,7 +92,6 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     if (zi >= 0) {
       const ae = document.activeElement;
       const list = items(zones()[zi]);
-      if (cmd === 'left' && zones()[zi] === SIDE_ZONE[state.screen]) { leaveZone(); return true; }   // back from the section pill to the row
       if (cmd === 'left' || cmd === 'right') {
         const n = list[Math.max(0, Math.min(list.length - 1, list.indexOf(ae) + (cmd === 'left' ? -1 : 1)))];
         n && n.focus();
@@ -154,9 +151,10 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     if (b && e.detail > 0) setTimeout(() => b.blur(), 0);
   }, true);
 
-  // wheel: Home row (upper part) moves focus by one tile; lower part of Home: down opens the game page; the page: down opens the details, up goes back
+  // wheel: Home row (upper part) moves focus by one tile; lower part of Home: down opens the list of rows; the page: down opens the details, up goes back
   function wheelNav(dir, e) {
     if (state.screen === 'home') {
+      if (state.homeRows) { v.home.wheel(dir, e); return; }   // the list of rows: up / down between rows, sideways along a row
       const rowBand = !e || e.clientY < 470 * unitPx();
       if (rowBand || Math.abs(e.deltaX) > Math.abs(e.deltaY)) v.home.wheel(dir);
       else if (dir > 0) v.home.command('down');

@@ -75,6 +75,16 @@ pub struct Settings {
     pub accent: String,
     /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
     pub wallpaper: Option<String>,
+    /// Home rows under the hero (Продолжить, Избранное, ...): the order the user chose and which ones are on.
+    /// Empty = the built-in defaults; ids the UI does not know (a deleted collection) are ignored there.
+    pub home_rows: Vec<HomeRowPref>,
+}
+
+/// One Home row in the user's order: a built-in id (`continue`, `favorites`, `recent`, `notInstalled`, `recs`) or `col:<collection>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HomeRowPref {
+    pub id: String,
+    pub on: bool,
 }
 
 impl Default for Settings {
@@ -103,6 +113,7 @@ impl Default for Settings {
             theme: "dark".into(),
             accent: "white".into(),
             wallpaper: None,
+            home_rows: Vec::new(),
         }
     }
 }
@@ -112,6 +123,7 @@ impl Settings {
     pub const COVER_MAX: u32 = 360;
     pub const UI_SCALE_MIN: u32 = 80;
     pub const UI_SCALE_MAX: u32 = 150;
+    pub const HOME_ROWS_MAX: usize = 80;
     pub const THEMES: [&'static str; 3] = ["dark", "graphite", "black"];
     pub const ACCENTS: [&'static str; 3] = ["white", "silver", "grey"];
 
@@ -134,6 +146,9 @@ impl Settings {
         if self.wallpaper.as_deref().is_some_and(|w| w.trim().is_empty()) {
             self.wallpaper = None;
         }
+        let mut seen = std::collections::HashSet::new();
+        self.home_rows.retain(|r| !r.id.trim().is_empty() && r.id.chars().count() <= 120 && seen.insert(r.id.clone()));
+        self.home_rows.truncate(Self::HOME_ROWS_MAX);
         self
     }
 }
@@ -212,5 +227,21 @@ mod system_tests {
         assert_eq!((s.theme.as_str(), s.accent.as_str(), s.wallpaper), ("dark", "white", None));
         let s = Settings { theme: "black".into(), accent: "grey".into(), ..Default::default() }.clamped();
         assert_eq!((s.theme.as_str(), s.accent.as_str()), ("black", "grey"));
+    }
+}
+
+#[cfg(test)]
+mod home_rows_tests {
+    use super::*;
+
+    #[test]
+    fn home_rows_default_clamp_and_wire() {
+        assert!(Settings::default().home_rows.is_empty());
+        let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
+        assert!(old.home_rows.is_empty(), "settings files from before the Home rows still load");
+        let s: Settings = serde_json::from_str(r#"{"homeRows":[{"id":"favorites","on":false},{"id":"favorites","on":true},{"id":" ","on":true},{"id":"col:Coop","on":true}]}"#).unwrap();
+        let s = s.clamped();
+        assert_eq!(s.home_rows, vec![HomeRowPref { id: "favorites".into(), on: false }, HomeRowPref { id: "col:Coop".into(), on: true }]);
+        assert!(serde_json::to_value(&s).unwrap().get("homeRows").is_some());
     }
 }

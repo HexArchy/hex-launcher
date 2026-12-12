@@ -1,7 +1,8 @@
 // "Похоже на то, во что вы играли": a catalogue query on the store genres of the most played games. No account, no key:
 // the genres come from Steam appdetails that are already cached (libfilter.loadGenres), the games from the public catalogue query.
 import { state, set } from './state.js';
-import { openGrid } from './catalog.js';
+import { openGrid, defaultQuery } from './catalog.js';
+import { api } from './ipc.js';
 
 /** Steam store genre id (appdetails) -> catalogue tag id (IStoreService/GetTagList). */
 const GENRE_TAG = { 1: 19, 2: 9, 3: 122, 9: 699, 18: 701, 25: 21, 28: 599, 29: 128 };
@@ -25,4 +26,23 @@ export function openRecommendations() {
   if (!tags.length) return;
   set({ storeTab: 'catalog', screen: 'store' });
   openGrid({ tags, hideOwned: true });
+}
+
+// ---- the Home row: a handful of catalogue games on those tags (asked once per tag set, only while the row is on)
+let recsKey = '', recsList = [];
+export const recsItems = () => recsList;
+
+/** Ask the catalogue for the Home row (no key, no account). Quiet on failure: the row just does not appear. */
+export async function loadRecs() {
+  const tags = recommendedTags();
+  const key = tags.join(',');
+  if (!tags.length || key === recsKey) return;
+  recsKey = key;
+  try {
+    const p = await api.shopCatalog({ ...defaultQuery(), tags, hideOwned: true, start: 0 });
+    if (recsKey !== key) return;
+    recsList = p && !p.offline ? (p.items || []).slice(0, 16) : [];
+    if (!recsList.length) recsKey = '';   // try again next time the row is shown
+  } catch (e) { console.error(e); recsKey = ''; recsList = []; }
+  set({ recsVer: state.recsVer + 1 });
 }

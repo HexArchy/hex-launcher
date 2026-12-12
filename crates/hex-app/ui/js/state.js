@@ -14,6 +14,7 @@ export const state = {
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
     autostart: false, disabledSources: [], uiScale: 100,
     tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, theme: 'dark', accent: 'white', wallpaper: null,
+    homeRows: [],
   },
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
@@ -37,7 +38,9 @@ export const state = {
   libFilter: { genre: null, status: null, collection: null, text: '' },   // library filters (one sheet, one reset)
   collections: [],     // user collection names
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
-  homeSection: 'continue',   // continue | favorites | recent | notInstalled
+  homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
+  homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
+  recsVer: 0,          // bumped when the store recommendations for the Home row arrive
   running: {},         // id -> launching | running
   loading: true,
   refreshing: false,
@@ -117,31 +120,56 @@ const cmpAdded = (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpName(a, b);
 const NEW_DAYS = 60;
 const liveGames = () => state.games.filter((g) => !g.hidden && launcherOn(g.source));
 
-/** Home row sections. Only the sections that have games are offered (the first one always is). */
-export const HOME_SECTIONS = ['continue', 'favorites', 'recent', 'notInstalled'];
-export function homeSectionGames(sec) {
+/** Home rows under the hero. Built-in ids; every user collection adds `col:<name>`. */
+export const HOME_ROWS = ['continue', 'favorites', 'recent', 'notInstalled', 'recs'];
+const ROW_ON = { continue: true, favorites: true, recent: true, notInstalled: false, recs: false };
+export const isColRow = (id) => id.startsWith('col:');
+
+export function homeRowGames(id) {
   const list = liveGames();
-  if (sec === 'favorites') return list.filter((g) => g.favorite).sort(cmpRecent);
-  if (sec === 'recent') {
+  if (id === 'favorites') return list.filter((g) => g.favorite).sort(cmpRecent);
+  if (id === 'recent') {
     const since = Date.now() / 1000 - NEW_DAYS * 86400;
     return list.filter((g) => g.addedAt && g.addedAt > since).sort(cmpAdded).slice(0, 30);
   }
-  if (sec === 'notInstalled') return list.filter((g) => !g.installed && g.owned !== false).sort((a, b) => b.playtimeSecs - a.playtimeSecs || cmpName(a, b)).slice(0, 60);
-  const inst = list.filter((g) => g.installed);
+  if (id === 'notInstalled') return list.filter((g) => !g.installed && g.owned !== false).sort((a, b) => b.playtimeSecs - a.playtimeSecs || cmpName(a, b)).slice(0, 60);
+  if (id === 'continue') return list.filter((g) => g.installed && g.lastPlayed).sort(cmpRecent).slice(0, 24);
+  if (isColRow(id)) { const c = id.slice(4); return list.filter((g) => (g.collections || []).includes(c)).sort(cmpRecent).slice(0, 60); }
+  return [];
+}
+
+/** Every row the user can switch on / off, in their order: [{ id, on }]. Saved choices first (rows that vanished, like a deleted collection, are dropped);
+ *  rows the user has not seen yet (a new collection) slot in after the row that precedes them by default, with their default switch. */
+export function homeRowConfig() {
+  const dflt = ['continue', 'favorites', 'recent', ...state.collections.map((c) => 'col:' + c), 'notInstalled', 'recs'];
+  const known = new Set(dflt);
+  const saved = Array.isArray(state.settings.homeRows) ? state.settings.homeRows : [];
+  const out = [], seen = new Set();
+  for (const r of saved) if (r && known.has(r.id) && !seen.has(r.id)) { seen.add(r.id); out.push({ id: r.id, on: !!r.on }); }
+  dflt.forEach((id, k) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const at = out.reduce((a, r, i) => (dflt.indexOf(r.id) < k ? i + 1 : a), 0);
+    out.splice(at, 0, { id, on: ROW_ON[id] ?? true });
+  });
+  return out;
+}
+
+/** The rows that are on and have something to show. `recs` has no library games: it is filled from the store (see recs.js) and is listed when there is a genre to go on. */
+export function homeRows(recsReady = false) {
+  return homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id) })).filter((r) => (r.id === 'recs' ? recsReady : r.games.length));
+}
+
+/** Home top row: installed games, last played first (all games when nothing is installed). */
+export function homeGames() {
+  const list = liveGames(), inst = list.filter((g) => g.installed);
   return (inst.length ? inst : list).sort(cmpRecent);
 }
-export const homeSections = () => HOME_SECTIONS.filter((s) => s === 'continue' || homeSectionGames(s).length);
-
-/** The section the row really shows: the chosen one, or "continue" when the chosen one has run empty. */
-export const activeSection = () => (state.homeSection !== 'continue' && homeSectionGames(state.homeSection).length ? state.homeSection : 'continue');
-
-/** Home row: the games of the active section. */
-export const homeGames = () => homeSectionGames(activeSection());
 
 /** Games played most recently (independent of the chosen Home section); falls back to the default Home list when nothing was played. */
 export function recentlyPlayed(n = 8) {
   const played = liveGames().filter((g) => g.lastPlayed).sort(cmpRecent);
-  return (played.length ? played : homeSectionGames('continue')).slice(0, n);
+  return (played.length ? played : homeGames()).slice(0, n);
 }
 
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];

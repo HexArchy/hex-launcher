@@ -7,7 +7,6 @@
 .row { position: absolute; left: 0; top: calc(140 * var(--u)); width: 100%; height: calc(340 * var(--u)); transition: opacity 200ms ease;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 calc(40 * var(--u)), #000 calc(100% - 340 * var(--u)), transparent calc(100% - 40 * var(--u)));
   mask-image: linear-gradient(90deg, transparent 0, #000 calc(40 * var(--u)), #000 calc(100% - 340 * var(--u)), transparent calc(100% - 40 * var(--u))); }
-.row.swap { opacity: 0; transition-duration: 130ms; }
 .tile { position: absolute; left: 0; top: calc(28 * var(--u)); width: calc(240 * var(--u)); height: calc(240 * var(--u)); transform-origin: 0 0;
   transition: transform 320ms var(--ease); border-radius: calc(34 * var(--u)); contain: layout style; will-change: transform; }
 .tile .in { position: absolute; inset: 0; border-radius: inherit; transition: transform 140ms ease; }
@@ -89,19 +88,53 @@
 .home-empty b { font-size: calc(60 * var(--u)); font-weight: 600; }
 .home-empty span { font-size: calc(34 * var(--u)); font-weight: 400; color: var(--text-dim); }
 
-/* ---- section switcher (Продолжить / Избранное / ...): one quiet text control on the title line */
-.home-secwrap { position: absolute; right: calc(160 * var(--u)); top: calc(350 * var(--u)); z-index: 3; }
-.home-secwrap[hidden] { display: none; }
-.home-sec { font-size: calc(34 * var(--u)); color: #fff; padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u)); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); -webkit-backdrop-filter: blur(calc(12 * var(--u))); backdrop-filter: blur(calc(12 * var(--u))); }
-.titleline { right: calc(720 * var(--u)); }
 
 /* library tile focused: the last game's backdrop stays, one line says what Enter does */
 .home-libline { position: absolute; left: calc(500 * var(--u)); top: calc(412 * var(--u)); font-size: calc(34 * var(--u)); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
 
-/* the section pill: the ring hugs it like the other buttons */
-.home-secwrap .home-sec::after { inset: calc(-4 * var(--u)); border-radius: calc(46 * var(--u)); }
-/* one ring at a time: while a top zone (tabs, section pill, hero button) has the focus, the content ring is off */
-html.kbd.in-zone .tile.focus .ring, html.kbd.in-zone .lcell.focus .lring, html.kbd.in-zone .scard.focus .sring { opacity: 0; }
+/* one ring at a time: while a top zone (tabs, hero button) has the focus, the content ring is off */
+html.kbd.in-zone .tile.focus .ring, html.kbd.in-zone .wtile.focus .wt-ring, html.kbd.in-zone .lcell.focus .lring, html.kbd.in-zone .scard.focus .sring { opacity: 0; }
+
+/* ---- hero -> rows: Down (or the chevron / the wheel) fades the hero out and slides the list of rows in */
+.home .row, .home .titleline, .home .gblock, .home .card, .home .peek, .home .home-libline, .home .home-empty { transition: opacity 320ms ease, transform 460ms var(--ease); }
+.home.rows .row, .home.rows .titleline, .home.rows .gblock, .home.rows .card, .home.rows .peek, .home.rows .home-libline, .home.rows .home-empty { opacity: 0; transform: translate3d(0, calc(-90 * var(--u)), 0); pointer-events: none; }
+.home.rows .gblock > * { pointer-events: none; }
+
+.hrows { position: absolute; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 340ms ease, visibility 0s linear 340ms; }
+.home.rows .hrows { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+.hr-scrim { position: absolute; inset: 0; background: linear-gradient(rgba(6, 8, 12, .5), rgba(6, 8, 12, .74) 40%, rgba(6, 8, 12, .84)); }
+.hr-view { position: absolute; left: 0; right: 0; top: calc(170 * var(--u)); bottom: 0; overflow: hidden; }
+.hr-list { position: absolute; left: 0; top: 0; width: 100%; transition: transform 460ms var(--ease); will-change: transform; }
+.hr-row { position: absolute; left: 0; top: 0; width: 100%; height: calc(480 * var(--u)); transition: transform 460ms var(--ease), opacity 300ms ease; opacity: .66; }
+.hr-row.cur { opacity: 1; }
+.hr-head { position: absolute; left: calc(230 * var(--u)); top: calc(8 * var(--u)); height: calc(64 * var(--u)); display: flex; align-items: baseline; gap: calc(24 * var(--u)); text-shadow: var(--shadow-text); }
+.hr-head b { font-size: calc(46 * var(--u)); font-weight: 600; line-height: 1.3; }
+.hr-head span { font-size: calc(30 * var(--u)); font-weight: 400; color: var(--text-dim); }
+/* the track is taller than the tiles (ring room), both edges fade out; the first tile sits on the 230 margin like everywhere on Home */
+.hr-wrap { position: absolute; left: 0; top: calc(72 * var(--u)); width: 100%; height: calc(400 * var(--u));
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 calc(150 * var(--u)), #000 calc(100% - 300 * var(--u)), transparent calc(100% - 40 * var(--u)));
+  mask-image: linear-gradient(90deg, transparent 0, #000 calc(150 * var(--u)), #000 calc(100% - 300 * var(--u)), transparent calc(100% - 40 * var(--u))); }
+.hr-track { position: absolute; left: calc(230 * var(--u)); top: 0; width: 1px; height: 100%; transition: transform 380ms var(--ease); will-change: transform; }
+.wtile { position: absolute; left: 0; top: calc(24 * var(--u)); width: calc(440 * var(--u)); text-align: left; transition: transform 380ms var(--ease); contain: layout style; }
+.wt-in { position: relative; display: block; width: 100%; height: calc(248 * var(--u)); border-radius: calc(30 * var(--u)); transition: transform 160ms ease; }
+.wtile:active .wt-in { transform: scale(.97); }
+.wtile .face { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: #1a1f28; display: block; box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .38); }
+.wtile .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.wtile .face img.fade-in { animation: fadein 300ms ease both; }
+.wtile .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(22 * var(--u)); text-align: center; font-size: calc(36 * var(--u)); font-weight: 600; line-height: 1.22; overflow: hidden; word-break: break-word; color: #fff; background: #181d26; }
+.wtile .ph span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.wt-ring { position: absolute; inset: calc(-12 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92); border-radius: calc(40 * var(--u)); opacity: 0; transition: opacity 180ms ease; pointer-events: none; }
+.wtile.focus .wt-ring { opacity: 1; }
+.wtile.focus .wt-in { transform: scale(1.03); }
+.wt-t, .wt-h { display: block; margin-top: calc(16 * var(--u)); padding: 0 calc(6 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
+.wt-t { font-size: calc(34 * var(--u)); font-weight: 600; line-height: 1.25; }
+.wt-h { margin-top: calc(2 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; line-height: 1.25; color: var(--text-dim); }
+.wt-h[hidden] { display: none; }
+/* the way back to the hero for the mouse (Up from the first row and Back do the same) */
+.hr-up { position: absolute; right: calc(120 * var(--u)); top: calc(186 * var(--u)); z-index: 3; display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u));
+  font-size: calc(32 * var(--u)); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); }
+.hr-up .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); transform: rotate(180deg); }
+.hr-up::after { inset: calc(-4 * var(--u)); border-radius: calc(46 * var(--u)); }
 /* with the hint bar showing (keyboard / gamepad) the chevron sits above it, not under it */
 html.kbd #home .peek { bottom: calc(112 * var(--u)); }
 html.osk-open #home .peek { bottom: calc(22 * var(--u)); }
