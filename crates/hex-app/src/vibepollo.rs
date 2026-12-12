@@ -53,17 +53,18 @@ impl Host {
     }
 }
 
+/// Product by name: the text must START with the product word and the word must end there ("MySunshine" is out).
+/// "Apollo Twin" still passes here; the real guard is `looks_installed` (server binary / apps.json), then the system-folder check.
 fn product_of(text: &str) -> Option<&'static str> {
-    let l = text.to_lowercase();
-    if l.contains("vibepollo") {
-        Some("Vibepollo")
-    } else if l.contains("apollo") {
-        Some("Apollo")
-    } else if l.contains("sunshine") {
-        Some("Sunshine")
-    } else {
-        None
+    let l = text.trim().to_lowercase();
+    for (word, name) in [("vibepollo", "Vibepollo"), ("apollo", "Apollo"), ("sunshine", "Sunshine")] {
+        if let Some(rest) = l.strip_prefix(word) {
+            if rest.chars().next().map(|c| !c.is_alphanumeric()).unwrap_or(true) {
+                return Some(name);
+            }
+        }
     }
+    None
 }
 
 fn rank(name: &str) -> u8 {
@@ -74,9 +75,19 @@ fn rank(name: &str) -> u8 {
     }
 }
 
-/// An install folder counts when it has the server binary or a config folder.
+/// An install folder counts only with a real server binary or an existing config\apps.json (a bare `config` folder is not enough).
 fn looks_installed(dir: &Path) -> bool {
-    dir.join("config").is_dir() || dir.join("sunshine.exe").is_file()
+    ["sunshine.exe", "apollo.exe", "vibepollo.exe"].iter().any(|b| dir.join(b).is_file()) || dir.join("config").join("apps.json").is_file()
+}
+
+/// Windows / System32 and the like: never a place we write into.
+fn is_system_dir(dir: &Path) -> bool {
+    let d = dir.to_string_lossy().to_lowercase().replace('/', "\\");
+    ["SystemRoot", "windir"].iter().filter_map(std::env::var_os).any(|w| {
+        let w = w.to_string_lossy().to_lowercase().replace('/', "\\");
+        let w = w.trim_end_matches('\\');
+        !w.is_empty() && (d == w || d.starts_with(&format!("{w}\\")))
+    })
 }
 
 /// Picks the best host out of (display name / folder name, install dir) candidates: Vibepollo, then Apollo, then Sunshine.
@@ -85,19 +96,24 @@ pub fn pick_host(cands: Vec<(String, PathBuf)>) -> Option<Host> {
         .into_iter()
         .filter_map(|(label, dir)| {
             let name = product_of(&label).or_else(|| dir.file_name().and_then(|n| n.to_str()).and_then(product_of))?;
-            looks_installed(&dir).then(|| Host { name: name.to_string(), dir })
+            (!is_system_dir(&dir) && looks_installed(&dir)).then(|| Host { name: name.to_string(), dir })
         })
         .collect();
     hosts.sort_by_key(|h| rank(&h.name));
     hosts.into_iter().next()
 }
 
+/// `elevated`: only machine-wide (HKLM) installs count, the user-writable HKCU keys are not trusted for an admin write.
 #[cfg(windows)]
-fn registry_candidates() -> Vec<(String, PathBuf)> {
+fn registry_candidates(elevated: bool) -> Vec<(String, PathBuf)> {
     use winreg::enums::*;
     use winreg::RegKey;
     let mut out = Vec::new();
-    for (root, view) in [(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY), (HKEY_CURRENT_USER, KEY_WOW64_64KEY)] {
+    let mut roots = vec![(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY)];
+    if !elevated {
+        roots.push((HKEY_CURRENT_USER, KEY_WOW64_64KEY));
+    }
+    for (root, view) in roots {
         let Ok(un) = RegKey::predef(root).open_subkey_with_flags(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", KEY_READ | view) else { continue };
         for k in un.enum_keys().flatten() {
             let Ok(sub) = un.open_subkey_with_flags(&k, KEY_READ) else { continue };
@@ -109,7 +125,7 @@ fn registry_candidates() -> Vec<(String, PathBuf)> {
             let loc: String = sub.get_value("InstallLocation").unwrap_or_default();
             let mut dir = PathBuf::from(loc.trim().trim_matches('"'));
             if dir.as_os_str().is_empty() {
-                // fall back to the folder of the uninstaller / icon
+                // fall back to the folder of the uninstaller / icon (MsiExec.exe /X{..} would give System32: filtered by is_system_dir)
                 let u: String = sub.get_value("UninstallString").or_else(|_| sub.get_value("DisplayIcon")).unwrap_or_default();
                 let u = u.trim().trim_start_matches('"');
                 let u = u.split('"').next().unwrap_or(u);
@@ -125,7 +141,7 @@ fn registry_candidates() -> Vec<(String, PathBuf)> {
 }
 
 #[cfg(not(windows))]
-fn registry_candidates() -> Vec<(String, PathBuf)> {
+fn registry_candidates(_elevated: bool) -> Vec<(String, PathBuf)> {
     Vec::new()
 }
 
@@ -141,10 +157,33 @@ fn default_folders() -> Vec<(String, PathBuf)> {
     out
 }
 
-pub fn find_host() -> Option<Host> {
-    let mut c = registry_candidates();
+fn find_host_with(elevated: bool) -> Option<Host> {
+    let mut c = registry_candidates(elevated);
     c.extend(default_folders());
     pick_host(c)
+}
+
+pub fn find_host() -> Option<Host> {
+    find_host_with(false)
+}
+
+/// Host lookup for the status page: the registry walk is cached for a minute.
+fn find_host_cached() -> Option<Host> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Option<Host>)>> = Mutex::new(None);
+    if let Ok(c) = CACHE.lock() {
+        if let Some((t, h)) = c.as_ref() {
+            if t.elapsed() < Duration::from_secs(60) {
+                return h.clone();
+            }
+        }
+    }
+    let h = find_host();
+    if let Ok(mut c) = CACHE.lock() {
+        *c = Some((Instant::now(), h.clone()));
+    }
+    h
 }
 
 // ---- apps.json ----------------------------------------------------------------------------------------------------------------
@@ -202,11 +241,26 @@ fn to_text(v: &Value) -> String {
     String::from_utf8(buf).unwrap_or_default()
 }
 
-/// `.bak` of the current file, then temp file + rename: a crash never leaves a half-written apps.json.
+/// Drops the read-only attribute (the elevated helper does this; elevation alone does not lift it).
+fn clear_readonly(file: &Path) {
+    if let Ok(m) = std::fs::metadata(file) {
+        let mut p = m.permissions();
+        if p.readonly() {
+            #[allow(clippy::permissions_set_readonly_false)]
+            p.set_readonly(false);
+            let _ = std::fs::set_permissions(file, p);
+        }
+    }
+}
+
+/// `.bak` of the user's original file (kept once, never overwritten by our own later edits), then temp file + rename:
+/// a crash never leaves a half-written apps.json.
 fn write_apps(file: &Path, v: &Value) -> Result<(), String> {
     if file.is_file() {
         let bak = file.with_file_name("apps.json.bak");
-        std::fs::copy(file, &bak).map_err(|e| format!("cannot keep a backup: {e}"))?;
+        if !bak.exists() {
+            std::fs::copy(file, &bak).map_err(|e| format!("cannot keep a backup: {e}"))?;
+        }
     }
     let tmp = file.with_file_name("apps.json.hex-tmp");
     std::fs::write(&tmp, to_text(v)).map_err(|e| e.to_string())?;
@@ -240,22 +294,37 @@ pub fn install_into(config_dir: &Path, exe: &Path, cover_png: &[u8]) -> Result<(
     let mut v = read_apps(&file)?; // an unreadable / foreign file is never overwritten
     std::fs::create_dir_all(config_dir).map_err(|e| e.to_string())?;
     let cover = config_dir.join(COVER_FILE);
+    let cover_existed = cover.exists();
     std::fs::write(&cover, cover_png).map_err(|e| format!("cannot write the cover: {e}"))?;
-    let entry = build_entry(exe, &cover);
+    let r = merge_entry(&mut v, &file, build_entry(exe, &cover));
+    if r.is_err() && !cover_existed {
+        let _ = std::fs::remove_file(&cover); // no stray cover when the file could not be written
+    }
+    r
+}
+
+fn merge_entry(v: &mut Value, file: &Path, entry: Value) -> Result<(), String> {
     let obj = v.as_object_mut().ok_or("apps.json has an unexpected shape")?;
     obj.entry("version").or_insert(json!(2));
     obj.entry("env").or_insert(json!({}));
     let apps = obj.entry("apps").or_insert(json!([])).as_array_mut().ok_or("apps.json has an unexpected shape")?;
     match apps.iter().position(is_ours) {
         Some(i) => {
-            apps[i] = entry;
+            // merge: our keys win, keys the user added in the Vibepollo UI stay
+            if let (true, Value::Object(new)) = (apps[i].is_object(), &entry) {
+                if let Some(old) = apps[i].as_object_mut() {
+                    old.extend(new.clone());
+                }
+            } else {
+                apps[i] = entry;
+            }
             // a duplicate of ours from an older run is dropped, nothing else
             let mut seen = false;
             apps.retain(|e| if is_ours(e) { !std::mem::replace(&mut seen, true) } else { true });
         }
         None => apps.push(entry),
     }
-    write_apps(&file, &v)
+    write_apps(file, v)
 }
 
 /// Removes our entry and cover. Returns false when there was nothing to remove (the file is not touched then).
@@ -411,7 +480,8 @@ pub const EXIT_FAILED: i32 = 4;
 
 /// `hex-launcher.exe --vibepollo add|remove` (the elevated re-run). Works on the real host, no window.
 pub fn run_helper(action: &str) -> i32 {
-    let Some(host) = find_host() else { return EXIT_NO_HOST };
+    let Some(host) = find_host_with(true) else { return EXIT_NO_HOST };
+    clear_readonly(&host.config_dir().join("apps.json"));
     let r = match action {
         "add" => std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| make_cover().and_then(|c| install_into(&host.config_dir(), &exe, &c))),
         "remove" => remove_from(&host.config_dir()).map(|_| ()),
@@ -484,12 +554,12 @@ fn status_of(host: &Option<Host>) -> VpStatus {
 }
 
 #[tauri::command]
-pub fn vibepollo_status() -> VpStatus {
-    status_of(&find_host())
+pub async fn vibepollo_status() -> VpStatus {
+    tauri::async_runtime::spawn_blocking(|| status_of(&find_host_cached())).await.unwrap_or_else(|_| status_of(&None))
 }
 
 fn apply(action: &str) -> CmdResult<VpResult> {
-    let host = find_host().ok_or("not found")?;
+    let host = find_host_with(false).ok_or("not found")?;
     let dir = host.config_dir();
     let mut elevated = false;
     if can_write(&dir) {
@@ -579,7 +649,46 @@ fn connected_pads() -> u32 {
     0
 }
 
-/// A pad that appears after start (XInput, so it works while the window is in the tray) opens big-screen mode, if the option is on.
+/// Another app (a running game, a stream) is fullscreen in the foreground: a new pad must not pull Hex Launcher over it.
+#[cfg(windows)]
+fn foreign_fullscreen() -> bool {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId};
+    unsafe {
+        let w = GetForegroundWindow();
+        if w.is_null() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(w, &mut pid);
+        if pid == GetCurrentProcessId() {
+            return false;
+        }
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(w, cls.as_mut_ptr(), 64).max(0) as usize;
+        let cls = String::from_utf16_lossy(&cls[..n]);
+        if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+            return false; // the desktop itself
+        }
+        let mut r: RECT = std::mem::zeroed();
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetWindowRect(w, &mut r) == 0 || GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut mi) == 0 {
+            return false;
+        }
+        let m = mi.rcMonitor;
+        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+    }
+}
+
+#[cfg(not(windows))]
+fn foreign_fullscreen() -> bool {
+    false
+}
+
+/// A pad that appears after start (XInput, so it works while the window is in the tray) opens big-screen mode, if the option is on. Not over a fullscreen app.
 pub fn start_pad_watch(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -593,7 +702,7 @@ pub fn start_pad_watch(app: &AppHandle) {
                 continue;
             }
             let on = app.state::<AppState>().store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
-            if on {
+            if on && !foreign_fullscreen() {
                 crate::diag::step("pad connected: big-screen mode");
                 enter_big_screen(&app, false);
             }
@@ -765,7 +874,9 @@ mod tests {
         let a = tmp("hostA");
         let b = tmp("hostB");
         std::fs::create_dir_all(a.join("config")).unwrap();
+        std::fs::write(a.join("sunshine.exe"), b"x").unwrap();
         std::fs::create_dir_all(b.join("config")).unwrap();
+        std::fs::write(b.join("config").join("apps.json"), "{}").unwrap();
         let h = pick_host(vec![("Sunshine".into(), b.clone()), ("Apollo".into(), a.clone())]).unwrap();
         assert_eq!(h.name, "Apollo");
         assert_eq!(h.apps_file(), a.join("config").join("apps.json"));
@@ -776,6 +887,48 @@ mod tests {
         assert!(pick_host(vec![("Something".into(), PathBuf::from("."))]).is_none());
         let _ = std::fs::remove_dir_all(&a);
         let _ = std::fs::remove_dir_all(&b);
+    }
+
+
+    #[test]
+    fn host_guards() {
+        // bare config folder, no server binary: not a host
+        let c = tmp("hostC");
+        std::fs::create_dir_all(c.join("config")).unwrap();
+        assert!(pick_host(vec![("Apollo Twin".into(), c.clone())]).is_none());
+        assert_eq!(product_of("MySunshine"), None);
+        assert_eq!(product_of("Sunshine"), Some("Sunshine"));
+        assert_eq!(product_of("Vibepollo 1.2"), Some("Vibepollo"));
+        #[cfg(windows)]
+        if let Some(w) = std::env::var_os("SystemRoot") {
+            let sys = PathBuf::from(w).join("System32");
+            assert!(is_system_dir(&sys));
+            assert!(pick_host(vec![("Apollo".into(), sys)]).is_none());
+        }
+        let _ = std::fs::remove_dir_all(&c);
+    }
+
+    #[test]
+    fn backup_is_the_original_and_user_keys_survive() {
+        let d = setup("bak");
+        install_into(&d, Path::new(EXE), b"a").unwrap();
+        // the user tweaks our entry in the Vibepollo UI
+        let mut v: Value = serde_json::from_slice(&std::fs::read(d.join("apps.json")).unwrap()).unwrap();
+        v["apps"][2]["gamepad"] = json!("ds4");
+        std::fs::write(d.join("apps.json"), v.to_string()).unwrap();
+        install_into(&d, Path::new(EXE), b"b").unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("apps.json.bak")).unwrap(), SAMPLE);
+        assert_eq!(apps(&d)[2]["gamepad"], "ds4");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn failed_write_leaves_no_cover() {
+        let d = setup("nocover");
+        std::fs::create_dir_all(d.join("apps.json.hex-tmp")).unwrap(); // the temp file cannot be created
+        assert!(install_into(&d, Path::new(EXE), b"a").is_err());
+        assert!(!d.join(COVER_FILE).exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
