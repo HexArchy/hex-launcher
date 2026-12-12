@@ -32,7 +32,7 @@ export function applyHash() {
       });
     }
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
-    if (flag('manage') && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // the "Управление игрой" screen (add &keys=... to walk it)
+    if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // the "Управление игрой" screen (add &keys=... to walk it)
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
     if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid({ tags: [19] }); else loadFront(); }
@@ -48,10 +48,10 @@ export function applyHash() {
     const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
     if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: lf, libFocusId: null }));
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // #library/all&sheet
-    if (flag('manage') && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // #library/all/0&manage
+    if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // #library/all/0&manage
     if (flag('artpick') != null && g) setTimeout(() => import('./views/artpick.js').then((m) => m.openArtPick(g.id)), 1100);   // #library/all/0&artpick: the "Картинки игры" screen
     if (flag('addgame') != null) setTimeout(() => import('./custom.js').then((m) => m.addGameFlow()), 900);   // #library&addgame: the picker, then the picture lookup (mock: add &apmulti for the pick screen)
-    if (flag('scrollrow')) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 476 * unitPx(); }, 900);
+    if (flag('scrollrow') != null) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 476 * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<notifications|pictures|window|profiles|data|...>; or add &keys=ArrowDown.Enter
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings]; add &month=2026-11 for another month, &keys=ArrowRight for the months page
