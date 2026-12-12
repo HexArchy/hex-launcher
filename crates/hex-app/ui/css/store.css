@@ -68,20 +68,10 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .pnone { color: rgba(255, 255, 255, .55); }
 .pline.stale, .stale { opacity: .5; }
 
-/* ---- free games: wide rows */
+/* ---- free games */
 .sbody.free { padding: 0 calc(210 * var(--u)); }
-.sfrow { display: flex; align-items: stretch; gap: calc(32 * var(--u)); margin-bottom: calc(26 * var(--u)); }
-.sfcard { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(40 * var(--u)); padding: calc(20 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(14, 17, 22, .6); text-align: left; transition: background-color 160ms ease; }
-.sfcard::after { content: ""; position: absolute; inset: calc(-4 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .94); border-radius: calc(40 * var(--u)); opacity: 0; transition: opacity 160ms ease; pointer-events: none; }
-.sfcard.focus { background: rgba(255, 255, 255, .12); }
-.sfcard.focus::after { opacity: 1; }
-.sfcard .sfwrap { width: calc(360 * var(--u)); height: calc(168 * var(--u)); margin: 0; }
-.sfcard .sface { border-radius: calc(18 * var(--u)); }
-.sfcard.soon .sface > img:not(.fit-bg) { filter: saturate(.6) brightness(.8); }
-.sftx { display: flex; flex-direction: column; gap: calc(10 * var(--u)); min-width: 0; }
-.sftx .sname { font-size: calc(44 * var(--u)); font-weight: 600; min-height: 0; }
+.scard.soon .sface > img:not(.fit-bg) { filter: saturate(.6) brightness(.8); }
 .sfwhen { font-size: calc(30 * var(--u)); color: rgba(255, 255, 255, .78); }
-.sclaim { align-self: center; flex: none; width: calc(460 * var(--u)); }
 .ringable.focus::after { opacity: 1; }
 .play.focus { transform: scale(1.03); }
 

@@ -172,6 +172,11 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(heading(title), row);
   };
   const clearSec = (s) => { s.el.textContent = ''; s.btns = []; };
+  // a quiet placeholder row while an optional block loads: not focusable, replaced by the real block or removed when there is nothing
+  const skeleton = (s, titleKey) => {
+    clearSec(s);
+    s.el.append(heading(t(titleKey)), h('div', { class: 'pskel-row', 'aria-hidden': 'true' }, h('i', { class: 'pskel' }), h('i', { class: 'pskel' }), h('i', { class: 'pskel' })));
+  };
 
   function fillPcgw(p) {
     const s = by.pcgw;
@@ -274,19 +279,22 @@ export function createDetails({ onUp, onOpenItem = null }) {
       fillAbout(d); fillTrailers(d); fillShots(d);
       refocus();
       enter([by.about.el, by.trailers.el, by.shots.el], 0);
+      const steam = game.source === 'steam' || /^steam:/.test(game.id);
+      if (steam) skeleton(by.reviews, 'det.reviews');
       once('r', game.id, api.getGameReviews).then((r) => {
         if (my !== token) return;
         fillReviews(r);
         refocus();
-      }).catch((e) => console.error(e));
+      }).catch((e) => { console.error(e); if (my === token) clearSec(by.reviews); });
     }
     loadOptional(game, my);
   }
 
   // PCGamingWiki, time to beat, own screenshots, achievements, friends: asked after the page is up, each on its own; a failure stays silent
   function loadOptional(game, my) {
-    const run = (kind, ask, fill) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => {});
-    run('pcgw', api.getPcgw, fillPcgw);
+    const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
+    if (game.source === 'steam' || /^steam:/.test(game.id)) skeleton(by.pcgw, 'det.pcgw');
+    run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
     run('hltb', (id) => api.getHltb(id, game.title), fillHltb);
     run('mine', api.getLocalScreenshots, fillMine);
     run('ach', (id) => api.getAchievements(id, storeLang()), fillAch);

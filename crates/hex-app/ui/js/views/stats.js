@@ -60,6 +60,13 @@ export function mountStats(root) {
   }
 
   // ---- pieces
+  // the one action of an empty / failed screen: a button the keyboard and the pad reach like a game row
+  function action(label, run) {
+    const el = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: run }, label);
+    el.addEventListener('pointerenter', () => { fi = segs.length; paint(); });
+    games.push({ el, run });
+    return el;
+  }
   const tile = (big, small, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, big), h('span', { class: 'stt-s' }, small || ' '));
 
   function dayChart(days) {
@@ -127,13 +134,14 @@ export function mountStats(root) {
     mk(t('stats.tabOverview'), page === 'overview', () => switchTo('overview'));
     mk(t('stats.tabYear'), page === 'year', () => switchTo('year'));
     if (page === 'year' && data && data.years && (data.years.length > 1 || data.years[0] !== data.year.year)) {
-      const yb = mk((data.year.year) + '  ▾', false, () => yearMenu(yb));
+      const yb = mk(String(data.year.year), false, () => yearMenu(yb));
       yb.classList.add('stt-year');
+      yb.append(ico('chevron', 'down'));
     }
     body.replaceChildren();
     if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('det.loading')));
-    else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: () => load() }, t('cat.retry')));
-    else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')));
+    else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
+    else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'home' }); }));
     else {
       const parts = page === 'year' ? yearView(data) : overview(data);
       body.append(h('div', { class: 'stt-cols' }, ...parts));

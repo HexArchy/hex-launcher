@@ -4,7 +4,7 @@
   transition: background-color 140ms ease, color 140ms ease; }
 .stt-tab.active { background: rgba(255, 255, 255, .22); font-weight: 600; }
 .stt-tab.on, .stt-tab:hover { background: #fff; color: #0a0a0a; }
-.stt-tab.stt-year { font-weight: 600; }
+.stt-tab.stt-year { font-weight: 600; display: inline-flex; align-items: center; }
 .stat-scroll { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(300 * var(--u)); bottom: calc(90 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(30 * var(--u)) 0; }
 .stat-scroll::-webkit-scrollbar { display: none; }
 .stt-cols { display: flex; gap: calc(110 * var(--u)); align-items: flex-start; }
@@ -51,3 +51,5 @@
 .stt-facts p { display: flex; flex-direction: column; gap: calc(2 * var(--u)); }
 .stt-facts span { font-size: calc(28 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .76); }
 .stt-facts b { font-size: calc(34 * var(--u)); font-weight: 600; }
+.stt-retry.on { background: #fff; color: #0a0a0a; transform: scale(1.03); }
+.stt-tab .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin-left: calc(12 * var(--u)); vertical-align: middle; }

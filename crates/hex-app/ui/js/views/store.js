@@ -88,26 +88,20 @@ export function mountStore(root) {
     const badge = d.endsAt ? t('store.freeUntil', { date: dateText(d.endsAt) }) : null;
     return itemCell(d.item, { price: d.item.price, badge });
   }
-  function freeRow(g) {
+  // an Epic freebie: a normal tile (same size as every other); the claim link lives in its "..." menu
+  function freeCell(g) {
     const owned = g.ownership && g.ownership.owned;
-    const face = storeArt(g.image, freeTitle(g), { ring: false, owned });
-    const when = g.state === 'now'
-      ? [t('store.freeNow'), g.endsAt ? t('store.freeUntil', { date: dateText(g.endsAt) }) : null]
-      : [t('store.freeSoon'), g.startsAt ? t('store.freeFrom', { date: dateText(g.startsAt) }) : null];
-    const card = h('button', { class: 'sfcard' + (g.state === 'now' ? '' : ' soon'), type: 'button', tabindex: '-1', 'aria-label': freeTitle(g) },
-      face, h('span', { class: 'sftx' }, h('span', { class: 'sname' }, freeTitle(g)),
-        h('span', { class: 'sfwhen' }, owned ? t('store.owned') : when.filter(Boolean).join(' · '))));
+    const now = g.state === 'now';
+    const title = freeTitle(g);
+    const meta = h('span', { class: 'smeta' }, owned ? h('span', { class: 'sowned' }, t('store.owned'))
+      : now ? priceLine(null, { free: true }) : h('span', { class: 'sowned' }, g.startsAt ? t('store.freeFrom', { date: dateText(g.startsAt) }) : t('sp.soon')));
+    const badge = now && !owned && g.endsAt ? h('span', { class: 'sbadge' }, t('store.freeUntil', { date: dateText(g.endsAt) })) : null;
+    const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', 'aria-label': title, dataset: { key: g.key } },
+      storeArt(g.image, title, { owned }), h('span', { class: 'sname' }, title), meta, badge);
     // a mystery game is only a promo picture (big shop logo): it never becomes the page background
-    const item = { key: g.key, title: freeTitle(g), image: g.mystery ? null : g.image, hero: g.mystery ? null : g.image };
-    const row = [{ el: card, item, activate: () => g.url && openStorePage(g.key, freeTitle(g)),
-      menu: () => (g.url ? [{ label: t('store.menu.epic'), run: () => openExternal(g.url) }] : null) }];
-    const wrap = h('div', { class: 'sfrow' }, card);
-    if (g.url && !owned) {
-      const claim = h('button', { class: 'play sclaim ringable', type: 'button', tabindex: '-1' }, t('store.claimEpic'));
-      wrap.append(claim);
-      row.push({ el: claim, item, activate: () => openExternal(g.url) });
-    }
-    return { wrap, row };
+    const item = { key: g.key, title, image: g.mystery ? null : g.image, hero: g.mystery ? null : g.image };
+    return { el: card, item, activate: () => g.url && openStorePage(g.key, title),
+      menu: () => (g.url && !owned ? [{ label: t('store.menu.epic'), run: () => openExternal(g.url) }] : null) };
   }
 
   function emptyBlock(text, hint, buttons) {
@@ -230,21 +224,14 @@ export function mountStore(root) {
       const live = items.filter((g) => g.state === 'now'), later = items.filter((g) => g.state !== 'now');
       cells = [];
       if (live.length || keep.length) {
-        list.append(h('h3', { class: 'sfh' }, t('store.freeWeek')));
-        const rows = live.map(freeRow);
-        list.append(...rows.map((r) => r.wrap));
-        cells.push(...rows.map((r) => r.row));
-        if (keep.length) {
-          const row = keep.map(dealCell);
-          list.append(h('div', { class: 'crow-items' }, row.map((c) => c.el)));
-          cells.push(row);
-        }
+        const row = [...live.map(freeCell), ...keep.map(dealCell)];
+        list.append(h('h3', { class: 'sfh' }, t('store.freeWeek')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));
+        cells.push(row);
       }
       if (later.length) {
-        list.append(h('h3', { class: 'sfh' }, t('store.freeSoon')));
-        const rows = later.map(freeRow);
-        list.append(...rows.map((r) => r.wrap));
-        cells.push(...rows.map((r) => r.row));
+        const row = later.map(freeCell);
+        list.append(h('h3', { class: 'sfh' }, t('store.freeSoon')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));
+        cells.push(row);
       }
     }
     // free forever: the catalogue's free-to-play, most popular first (hidden when it cannot be loaded)
