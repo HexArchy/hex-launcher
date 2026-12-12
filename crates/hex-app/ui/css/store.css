@@ -296,3 +296,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .pcard.pstore::after { inset: calc(-14 * var(--u)) calc(-14 * var(--u)) calc(-20 * var(--u)) calc(-14 * var(--u)); border-radius: calc(36 * var(--u)); }
 /* the first action of an empty state is the white primary pill; the others are grey so the focus ring is easy to tell apart */
 .sempty-btn.alt { background: rgba(255, 255, 255, .16); color: #fff; }
+/* dialog buttons: the primary one is the white pill, the other stays grey; the focused one gets the shared ring */
+.ask-btns .cbtn.ask-ok { background: #f2f2f2; color: #0a0a0a; }
+.ask-btns .cbtn.ghost { background: rgba(255, 255, 255, .12); }
+.ask-btns .cbtn.focus, .ask-btns .cbtn:hover { background: #fff; color: #0a0a0a; box-shadow: 0 0 0 calc(4 * var(--u)) #1e2025, 0 0 0 calc(8 * var(--u)) rgba(255, 255, 255, .94); }

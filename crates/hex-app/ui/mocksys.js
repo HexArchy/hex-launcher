@@ -25,7 +25,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
   if (!flag('oneprofile')) profiles.push({ id: 'p1', name: 'Аня', active: false });
   let backups = flag('nobackups') ? [] : [{ name: 'hex-backup-20261210-190500.json', at: NOW - 2 * D, size: 9400 }];
   const displayPrefs = {};
-  const modes = [{ w: 2560, h: 1440, hz: 165 }, { w: 2560, h: 1440, hz: 144 }, { w: 2560, h: 1440, hz: 60 }, { w: 1920, h: 1080, hz: 165 }, { w: 1920, h: 1080, hz: 60 }];
+  const modes = [240, 180, 120, 100, 75, 60, 48].map((hz) => ({ w: 3840, h: 2160, hz })).concat([165, 144, 120, 60].map((hz) => ({ w: 3200, h: 1800, hz })), [165, 144, 60].map((hz) => ({ w: 2560, h: 1440, hz })), [165, 144, 60].map((hz) => ({ w: 1920, h: 1080, hz })), [60].map((hz) => ({ w: 1600, h: 900, hz })), [60].map((hz) => ({ w: 1280, h: 720, hz })), [60].map((hz) => ({ w: 1024, h: 768, hz })));
 
   // design-time: #...&notify delivers a new note a few seconds after start (the bell, the toast, the live update)
   if (flag('notify')) setTimeout(() => { notes.unshift({ id: nextId++, kind: 'free', key: 'epic:live', title: 'Hades II Demo', body: '', at: Math.floor(Date.now() / 1000), read: false }); emit('notes-changed', unread()); }, 4000);

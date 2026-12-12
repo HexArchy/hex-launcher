@@ -25,6 +25,7 @@ function finish(value) {
   if (!open) return;
   open = false;
   el.classList.remove('shown');
+  document.documentElement.classList.remove('ask-open');
   closeOsk();
   const cb = done; done = null;
   if (document.activeElement === input) input.blur();
@@ -54,6 +55,7 @@ export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.o
   el.setAttribute('aria-label', title);
   el.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, h('div', { class: 'ask-btns' }, ok, cancel)));
   el.hidden = false;
+  document.documentElement.classList.add('ask-open');
   open = true; f = 0; paint();
   kindNow = kind;
   requestAnimationFrame(() => { el.classList.add('shown'); input.focus(); if (state.input === 'pad') openKeys(); });

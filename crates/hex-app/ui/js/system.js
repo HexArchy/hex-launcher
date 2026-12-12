@@ -75,14 +75,44 @@ export async function setDisplayPref(id, pref) {
   toast(empty ? t('disp.off') : t('disp.saved'));
 }
 
-/** Menu items of the "Screen while playing" submenu for one game (HDR on / a desktop mode); `mark` puts the check in front. */
-export function displayItems(g, mark) {
+/** One row per resolution, at its highest refresh rate (the chosen mode stands in for its resolution), at most SHORT_MODES rows. */
+const SHORT_MODES = 5;
+function shortModes(modes, cur) {
+  const best = new Map();
+  for (const m of modes) {
+    const k = m.w + 'x' + m.h;
+    const have = best.get(k);
+    if (!have || m.hz > have.hz) best.set(k, m);
+  }
+  if (cur) best.set(cur.w + 'x' + cur.h, cur);
+  let list = [...best.values()].sort((a, b) => b.w * b.h - a.w * a.h || b.hz - a.hz);
+  if (list.length > SHORT_MODES) {
+    const keep = list.slice(0, SHORT_MODES);
+    if (cur && !keep.includes(cur)) keep[SHORT_MODES - 1] = cur;
+    list = keep;
+  }
+  return list;
+}
+
+/** Menu items of the "Screen while playing" submenu for one game (HDR on / a desktop mode). `more` opens the full mode list. */
+export function displayItems(g, more) {
   const d = state.display;
   if (!d) return [];
   const p = prefOf(g.id);
   const none = !p.hdr && !p.mode;
-  const list = [{ label: mark(none, t('disp.none')), run: () => setDisplayPref(g.id, null) }];
-  if (d.hdrSupported) list.push({ label: mark(!!p.hdr, t('disp.hdr')), run: () => setDisplayPref(g.id, { ...p, hdr: !p.hdr }) });
-  for (const m of d.modes || []) list.push({ label: mark(sameMode(p.mode, m), modeText(m)), run: () => setDisplayPref(g.id, { ...p, mode: sameMode(p.mode, m) ? null : m }) });
+  const modeItem = (m) => ({ label: modeText(m), check: sameMode(p.mode, m), run: () => setDisplayPref(g.id, { ...p, mode: sameMode(p.mode, m) ? null : m }) });
+  const list = [{ label: t('disp.none'), check: none, run: () => setDisplayPref(g.id, null) }];
+  if (d.hdrSupported) list.push({ label: t('disp.hdr'), check: !!p.hdr, run: () => setDisplayPref(g.id, { ...p, hdr: !p.hdr }) });
+  const all = d.modes || [];
+  const short = shortModes(all, p.mode);
+  short.forEach((m, i) => { const it = modeItem(m); if (i === 0) it.sep = true; list.push(it); });
+  if (more && all.length > short.length) list.push({ label: t('disp.more'), run: more });
   return list;
+}
+
+/** The full list of modes (every refresh rate), for the "Other modes..." row. */
+export function allModeItems(g) {
+  const p = prefOf(g.id);
+  const modes = [...((state.display && state.display.modes) || [])].sort((a, b) => b.w * b.h - a.w * a.h || b.hz - a.hz);
+  return modes.map((m) => ({ label: modeText(m), check: sameMode(p.mode, m), run: () => setDisplayPref(g.id, { ...p, mode: sameMode(p.mode, m) ? null : m }) }));
 }

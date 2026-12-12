@@ -8,3 +8,16 @@
   font-size: calc(34 * var(--u)); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-item.on { background: #f2f2f2; color: #000; font-weight: 600; }
 .menu-title { padding: calc(18 * var(--u)) calc(32 * var(--u)) calc(14 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 400; max-width: calc(760 * var(--u)); line-height: 1.25; color: rgba(255, 255, 255, .92); }
+/* the check mark has its own column: every label starts at the same x, checked or not */
+.menu-item { display: flex; align-items: center; gap: calc(14 * var(--u)); }
+.menu-chk { flex: none; width: calc(36 * var(--u)); font-style: normal; text-align: center; }
+.menu-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu-sep { height: calc(2 * var(--u)); margin: calc(8 * var(--u)) calc(32 * var(--u)); background: rgba(255, 255, 255, .16); flex: none; }
+/* a taller list scrolls under a thin quiet bar (no native arrows) */
+.menu-list { overscroll-behavior: contain; }
+.menu-list::-webkit-scrollbar { width: calc(8 * var(--u)); }
+.menu-list::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.menu-list::-webkit-scrollbar-track { background: transparent; }
+.menu-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .28); border-radius: calc(4 * var(--u)); }
+/* a dialog dims the screen: the focus rings of what is behind it go quiet */
+html.ask-open .ringable::after { opacity: 0 !important; }

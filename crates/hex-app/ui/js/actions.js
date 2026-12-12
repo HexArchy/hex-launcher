@@ -260,9 +260,8 @@ async function editArgs(g, info) {
 
 function pickExe(g, info) {
   if (!info.exes.length) { toast(t('lo.noExes')); return showLaunchMenu(g, info); }
-  const mark = (on, label) => (on ? '✓  ' : '   ') + label;
-  openSub([{ label: mark(!info.exe, t('lo.auto')), run: () => saveLaunch(g, { ...info, exe: null }) },
-    ...info.exes.map((x) => ({ label: mark(info.exe === x, x), run: () => saveLaunch(g, { ...info, exe: x }) }))], t('lo.exeTitle'));
+  openSub([{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
+    ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))], t('lo.exeTitle'));
 }
 
 async function saveLaunch(g, next) {

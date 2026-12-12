@@ -254,7 +254,7 @@ const ru = {
   'prof.switch': 'Переключиться', 'prof.switchAsk': 'Перейти в профиль «{name}»? Hex Launcher перезапустится.', 'prof.switchDo': 'Перезапустить',
   'prof.delete': 'Удалить профиль', 'prof.deleteAsk': 'Удалить профиль «{name}» и все его данные? Игры на диске не затрагиваются.', 'prof.deleteDo': 'Удалить',
   'prof.note': 'Установленные игры и входы на сайтах общие для всех профилей. Отдельно хранятся только данные лаунчера. Если компьютером пользуются другие, выходите из аккаунтов на сайтах.',
-  'menu.display': 'Экран на время игры…', 'disp.title': 'Экран на время игры', 'disp.none': 'Не менять', 'disp.hdr': 'Включить HDR', 'disp.hz': 'Гц',
+  'menu.display': 'Экран на время игры…', 'disp.title': 'Экран на время игры', 'disp.none': 'Не менять', 'disp.more': 'Другие режимы…', 'disp.hdr': 'Включить HDR', 'disp.hz': 'Гц',
   'disp.saved': 'Сохранено: после игры экран вернётся как был', 'disp.off': 'Экран не будет меняться',
   // launch options, verify files, uninstall
   'menu.launch': 'Параметры запуска', 'menu.verify': 'Проверить файлы', 'menu.uninstall': 'Удалить игру',
@@ -536,7 +536,7 @@ const en = {
   'prof.switch': 'Switch to it', 'prof.switchAsk': 'Switch to the profile "{name}"? Hex Launcher restarts.', 'prof.switchDo': 'Restart',
   'prof.delete': 'Delete the profile', 'prof.deleteAsk': 'Delete the profile "{name}" and all its data? Games on disk are not touched.', 'prof.deleteDo': 'Delete',
   'prof.note': 'Installed games and website sign-ins are shared by all profiles. Only the launcher data is kept separately. If others use this PC, sign out of websites.',
-  'menu.display': 'Screen while playing…', 'disp.title': 'Screen while playing', 'disp.none': 'Do not change', 'disp.hdr': 'Turn HDR on', 'disp.hz': 'Hz',
+  'menu.display': 'Screen while playing…', 'disp.title': 'Screen while playing', 'disp.none': 'Do not change', 'disp.more': 'Other modes…', 'disp.hdr': 'Turn HDR on', 'disp.hz': 'Hz',
   'disp.saved': 'Saved: the screen goes back to normal after the game', 'disp.off': 'The screen will not be changed',
   // launch options, verify files, uninstall
   'menu.launch': 'Launch options', 'menu.verify': 'Verify files', 'menu.uninstall': 'Uninstall',

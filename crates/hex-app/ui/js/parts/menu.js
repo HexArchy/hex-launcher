@@ -6,7 +6,7 @@ import { sourceApp } from '../util.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, launchOptionsMenu, verifyGame, uninstallGame, canManage } from '../actions.js';
 import { STATUSES } from '../state.js';
-import { displayItems, prefText } from '../system.js';
+import { displayItems, allModeItems, prefText } from '../system.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -22,19 +22,33 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
   const el = root();
   el.textContent = '';
   const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' }, title) : null);
-  list.forEach((it, i) => box.append(h('button', {
-    class: 'menu-item' + (i === 0 ? ' on' : ''), type: 'button', role: 'menuitem',
-    onpointerenter: () => focus(i), onclick: () => { activate(i); },
-  }, it.label)));
+  // check marks (check: true / false) live in their own column, so every label starts at the same x
+  const hasCheck = list.some((it) => it.check !== undefined);
+  list.forEach((it, i) => {
+    if (it.sep && i > 0) box.append(h('div', { class: 'menu-sep', role: 'separator' }));
+    box.append(h('button', {
+      class: 'menu-item' + (i === 0 ? ' on' : ''), type: 'button', role: it.check === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': it.check === undefined ? null : String(!!it.check),
+      onpointerenter: () => focus(i), onclick: () => { activate(i); },
+    }, hasCheck ? h('i', { class: 'menu-chk', 'aria-hidden': 'true' }, it.check ? '✓' : '') : null, h('span', { class: 'menu-lbl' }, it.label)));
+  });
   el.append(box);
   el.hidden = false;
   // position next to the anchor (or at a pointer position), clamped into the window
   // the bottom strip belongs to the hint bar: the menu ends at least 48u above it (a taller menu scrolls)
-  const W = innerWidth, m = 12, H = innerHeight - Math.round(150 * unitPx());
+  const W = innerWidth, m = 12;
+  let H = innerHeight - Math.round(150 * unitPx());
+  const info = state.screen === "page" ? document.querySelector(".page") : null;
+  const sec = info ? info.querySelector(".psec") : null;
+  if (sec) H = Math.min(H, Math.round(sec.getBoundingClientRect().top - info.getBoundingClientRect().top - 24 * unitPx()));   // never over the info row
   box.style.maxHeight = Math.min(900 * unitPx(), H - 2 * m) + 'px';
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
-  if (at) { x = at.x; y = at.y; } else {
+  if (at) {
+    x = at.x; y = at.y;
+    // on the game page a menu never covers the logo / title block: it starts below it
+    const gart = info ? info.querySelector('.gart') : null;
+    if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
+  } else {
     const r = anchor.getBoundingClientRect();
     x = r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
@@ -85,18 +99,22 @@ export function menuCommand(cmd) {
 }
 
 /** A second menu where the first one was (the first closes when an item runs). */
-export function openSub(list, title) { openMenu(null, list, { at: lastAt || { x: 200, y: 200 }, title }); }
+export function openSub(list, title) {
+  let at = lastAt;
+  const more = state.screen === 'page' ? document.querySelector('.page .more') : null;
+  if (!at && more) { const r = more.getBoundingClientRect(); at = { x: r.right + 18, y: r.bottom }; }
+  openMenu(null, list, { at: at || { x: 200, y: 200 }, title });
+}
 
-const mark = (on, label) => (on ? '\u2713  ' : '\u2003  ') + label;
 
 function statusItems(g) {
-  return [...STATUSES.map((s) => ({ label: mark(g.status === s, t('st.' + s)), run: () => setStatus(g.id, g.status === s ? null : s) })),
-    ...(g.status ? [{ label: mark(false, t('st.none')), run: () => setStatus(g.id, null) }] : [])];
+  return [...STATUSES.map((s) => ({ label: t('st.' + s), check: g.status === s, run: () => setStatus(g.id, g.status === s ? null : s) })),
+    ...(g.status ? [{ label: t('st.none'), check: false, run: () => setStatus(g.id, null) }] : [])];
 }
 
 function collectionItems(g) {
   const mine = g.collections || [];
-  return [...state.collections.map((c) => ({ label: mark(mine.includes(c), c), run: () => toggleCollection(g.id, c, !mine.includes(c)) })),
+  return [...state.collections.map((c) => ({ label: c, check: mine.includes(c), run: () => toggleCollection(g.id, c, !mine.includes(c)) })),
     { label: t('coll.new'), run: () => newCollection(g.id) },
     ...(state.collections.length ? [{ label: t('coll.delete'), run: () => openSub(state.collections.map((c) => ({ label: c, run: () => confirmRemove(c) })), t('coll.deleteTitle')) }] : [])];
 }
@@ -109,7 +127,8 @@ function confirmRemove(name) {
 /** The "Screen while playing" submenu of one game (HDR on, desktop mode). */
 export function displayMenu(g) {
   const cur = prefText(g.id);
-  openSub(displayItems(g, mark), t('disp.title') + (cur ? ': ' + cur : ''));
+  const title = t('disp.title') + (cur ? ': ' + cur : '');
+  openSub(displayItems(g, () => openSub(allModeItems(g), t('disp.title'))), title);
 }
 
 /** Items for one game. */
@@ -127,7 +146,7 @@ export function gameMenuItems(g, { page, onPage } = {}) {
   if (canManage(g)) list.push({ label: t('menu.verify'), run: () => verifyGame(g.id) });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
   list.push({ label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (canManage(g)) list.push({ label: t('menu.uninstall'), run: () => uninstallGame(g.id) });
+  if (canManage(g)) list.push({ label: t('menu.uninstall'), sep: true, run: () => uninstallGame(g.id) });
   return list;
 }
 
