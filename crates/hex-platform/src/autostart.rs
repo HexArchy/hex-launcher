@@ -187,7 +187,7 @@ mod tests {
         }
         let mac = "/Applications/Hex & Co.app/Contents/MacOS/hex-launcher";
         assert_eq!(exe_in_plist(&launch_agent_plist(Path::new(mac))).unwrap(), Path::new(mac));
-        assert_eq!(exe_in_command(r#""C:\\Apps\\h.exe" --autostart"#).unwrap(), Path::new(r"C:\Apps\h.exe"));
+        assert_eq!(exe_in_command(r#""C:\Apps\h.exe" --autostart"#).unwrap(), Path::new(r"C:\Apps\h.exe"));
         assert_eq!(exe_in_command(r"C:\a\b.exe --autostart").unwrap(), Path::new(r"C:\a\b.exe"));
         assert!(exe_in_desktop_file("[Desktop Entry]\nName=x\n").is_none());
     }
