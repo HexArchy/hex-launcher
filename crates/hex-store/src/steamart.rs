@@ -487,35 +487,59 @@ fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Re
 /// portrait (which follows the latest update art). The stale portrait file is removed. Returns whether any game changed.
 /// Cheap when nothing is listed or everything is already composed; the network pass later replaces a hero-based cover.
 pub fn apply_local_overrides(store: &SharedStore) -> bool {
-    let Ok(mut st) = store.lock() else { return false };
-    let covers = st.paths().covers();
-    let titles = steam_titles(&st);
-    let mut changed = false;
-    for id in st.copy_ids() {
-        let title = st.title_of(&id).unwrap_or_default();
-        let Some(appid) = appid_for(&id, &title, &titles) else { continue };
-        if !crate::overrides::base_cover(appid, &title) {
-            continue;
+    struct Job {
+        id: String,
+        dir: PathBuf,
+        scene: Option<PathBuf>,
+        logo: Option<PathBuf>,
+        keep: f32,
+        from_bg: bool,
+    }
+    // gather under the lock, compose (JPEG decode/encode) outside it so the library is not blocked meanwhile
+    let jobs: Vec<Job> = {
+        let Ok(st) = store.lock() else { return false };
+        let covers = st.paths().covers();
+        let titles = steam_titles(&st);
+        let mut jobs = Vec::new();
+        for id in st.copy_ids() {
+            let title = st.title_of(&id).unwrap_or_default();
+            let Some(appid) = appid_for(&id, &title, &titles) else { continue };
+            if !crate::overrides::base_cover(appid, &title) {
+                continue;
+            }
+            let dir = art_dir(&covers, appid);
+            let bg = dir.join("art-base-bg.jpg");
+            let from_bg = bg.is_file();
+            let prev = st.art(&id).cloned().unwrap_or_default();
+            let hero = find_dest(&dir, "art-hero").or_else(|| prev.hero.clone());
+            let logo = find_dest(&dir, "art-logo").or_else(|| prev.logo.clone());
+            let keep = crate::overrides::logo_keep(appid, &title);
+            let scene = if from_bg { Some(bg) } else { hero };
+            jobs.push(Job { id, dir, scene, logo, keep, from_bg });
         }
-        let dir = art_dir(&covers, appid);
-        let bg = dir.join("art-base-bg.jpg");
-        let from_bg = bg.is_file();
-        let prev = st.art(&id).cloned().unwrap_or_default();
-        let hero = find_dest(&dir, "art-hero").or_else(|| prev.hero.clone());
-        let logo = find_dest(&dir, "art-logo").or_else(|| prev.logo.clone());
-        let keep = crate::overrides::logo_keep(appid, &title);
-        let scene = if from_bg { Some(bg) } else { hero };
-        let Some(c) = crate::squareart::compose_base_cover(&dir, scene.as_deref(), logo.as_deref(), keep, from_bg) else { continue };
+        jobs
+    };
+    let done: Vec<(Job, PathBuf)> = jobs
+        .into_iter()
+        .filter_map(|j| {
+            let c = crate::squareart::compose_base_cover(&j.dir, j.scene.as_deref(), j.logo.as_deref(), j.keep, j.from_bg)?;
+            Some((j, c))
+        })
+        .collect();
+    let Ok(mut st) = store.lock() else { return false };
+    let mut changed = false;
+    for (j, c) in done {
+        let prev = st.art(&j.id).cloned().unwrap_or_default();
         if prev.cover.as_deref() == Some(c.as_path()) {
             continue;
         }
         // the Steam portrait we cached earlier is the update art this override exists to avoid
-        if let Some(old) = prev.cover.as_ref().filter(|p| p.starts_with(&dir) && **p != c) {
+        if let Some(old) = prev.cover.as_ref().filter(|p| p.starts_with(&j.dir) && **p != c) {
             let _ = std::fs::remove_file(old);
         }
         let mut a = prev;
         a.cover = Some(c);
-        st.set_art(&id, a);
+        st.set_art(&j.id, a);
         changed = true;
     }
     if changed {

@@ -55,6 +55,7 @@ fn is_empty(r: &Requirements) -> bool {
 fn vram_need_gb(gpu: &str) -> Option<u32> {
     let low = gpu.to_lowercase();
     let toks: Vec<&str> = low.split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')').filter(|s| !s.is_empty()).collect();
+    let mut figures: Vec<u32> = Vec::new();
     for (i, t) in toks.iter().enumerate() {
         let (num, unit_in_tok) = match t.find(|c: char| !c.is_ascii_digit()) {
             Some(p) if p > 0 => (&t[..p], &t[p..]),
@@ -63,10 +64,13 @@ fn vram_need_gb(gpu: &str) -> Option<u32> {
         };
         let unit = if unit_in_tok.is_empty() { toks.get(i + 1).copied().unwrap_or("") } else { unit_in_tok };
         if matches!(unit, "gb" | "\u{433}\u{431}") {
-            return num.parse::<u32>().ok().filter(|g| (1..=48).contains(g));
+            if let Some(g) = num.parse::<u32>().ok().filter(|g| (1..=48).contains(g)) {
+                figures.push(g);
+            }
         }
     }
-    None
+    // "GTX 1060 (6GB) or RX 580 (4GB)": either card passes, so the smaller figure is the need
+    figures.into_iter().min()
 }
 
 /// Memory, video memory (when the requirement names it) and free disk are compared with numbers; a value missing on either side is
@@ -252,5 +256,6 @@ mod tests {
         assert_eq!(vram_need_gb("RX 580 (4GB VRAM)"), Some(4));
         assert_eq!(vram_need_gb("GeForce GTX 1060"), None);
         assert_eq!(vram_need_gb("GTX 970 or equivalent"), None);
+        assert_eq!(vram_need_gb("GTX 1060 (6GB) or RX 580 (4GB)"), Some(4));
     }
 }

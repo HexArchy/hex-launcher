@@ -91,6 +91,8 @@ pub struct RawGame {
     pub demos: Vec<u32>,
     /// The base game of a DLC / pack (`related_items.parent_appid`): its art stands in when the add-on has none.
     pub parent_appid: Option<u32>,
+    /// Set once parsed from a GetItems answer with store assets requested: an entry without art or parent is then final, not stale.
+    pub assets_checked: bool,
     /// Picture URLs from the store assets, best first: header, 616x353 capsule, library hero, page background (empty: use the plain app-id paths).
     pub art: Vec<String>,
 }
@@ -186,6 +188,7 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32) -> Option<RawGame> {
         demos: ids(i.pointer("/related_items/demo_appid")),
         parent_appid: i.pointer("/related_items/parent_appid").and_then(num).and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0),
         art: art_urls(i),
+        assets_checked: true,
     })
 }
 
@@ -522,7 +525,7 @@ pub fn games_by_id(ctx: &Ctx, wanted: &[u32], region: &str, lang: &str, network:
         let c: Cached<RawGame> = ctx.cache.get(&format!("rel/{cc}/{}/{id}", lang_name(lang)), TTL_PRICE, ctx.now);
         match c.value {
             // an entry cached before store assets / parent ids were kept has neither: ask again (the cached one stays as the fallback)
-            Some(g) if !c.stale && (!g.art.is_empty() || g.parent_appid.is_some()) => out.push(g),
+            Some(g) if !c.stale && (g.assets_checked || !g.art.is_empty() || g.parent_appid.is_some()) => out.push(g),
             Some(g) => {
                 need.push(id);
                 out.push(g);

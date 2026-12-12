@@ -246,6 +246,7 @@ export function mountStorePage(root) {
     // a release line is always there: the date, the studio's own wording ("Q4 2026"), or "date not announced"
     const future = i.releaseAt && i.releaseAt * 1000 > Date.now();
     const date = i.releaseAt && !i.comingSoon && !future ? t('sp.released', { date: dateYearText(i.releaseAt) })
+      : i.releaseAt && !future ? (i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.soon'))
       : i.releaseAt ? t('sp.soonOn', { date: dateYearText(i.releaseAt) })
       : i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.noDate');
     const nf = new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US');
