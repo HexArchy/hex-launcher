@@ -735,3 +735,6 @@ export function i18nGaps() {
   const a = Object.keys(ru), b = Object.keys(en);
   return { missingInEn: a.filter((k) => !(k in en)), missingInRu: b.filter((k) => !(k in ru)), count: a.length };
 }
+
+/** Test hook: both dictionaries (the e2e harness uses them to find raw keys and text in the wrong language). */
+export const i18nTables = () => ({ ru, en });

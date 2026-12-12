@@ -1,0 +1,43 @@
+name: ui-tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            . -> target/selftest
+
+      - name: Unit tests
+        run: cargo test --workspace
+
+      # The app under test: the normal release build with its own identifier (no clash with an installed launcher).
+      - name: Build the selftest exe
+        shell: bash
+        env:
+          TAURI_CONFIG: '{"identifier":"local.hex.selftest.e2e"}'
+        run: cargo build --release -p hex-app --target-dir target/selftest
+
+      # Screenshots of the baseline come from a developer PC; fonts and anti-aliasing differ on the runner, so the picture
+      # difference is only a warning here. Clipping, text, focus, i18n, console and layout-structure checks still fail the job.
+      - name: UI end-to-end tests
+        run: cargo run -p hex-e2e -- --no-build --visual warn
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-report
+          path: target/e2e-report
+          if-no-files-found: ignore

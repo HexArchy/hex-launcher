@@ -1,0 +1,98 @@
+# Testing
+
+## Unit tests
+
+```
+cargo test --workspace
+```
+
+Pure Rust tests of every crate (including the helpers of the UI test harness). No window is opened.
+
+## UI end-to-end tests (`hex-e2e`)
+
+`crates/hex-e2e` starts the real app (the "selftest" build), drives it over the DevTools protocol of WebView2 and
+runs the same checks on every screen, so UI regressions show up without anyone looking at screenshots.
+
+```
+cargo run -p hex-e2e -- [--update-baseline] [--filter text]
+```
+
+What it does:
+
+- Uses `<target>/selftest/release/hex-launcher.exe` (built on demand with `--build`, identifier `local.hex.selftest.e2e`,
+  override with `--identifier`). Release build with `TAURI_CONFIG='{"identifier":"..."}'` as in the screenshot workflow.
+- Starts it with `HEX_OFFSCREEN=1` + `HEX_WINDOW=1920x1080`: the window sits far outside every monitor, has no taskbar button
+  and is never activated, so nobody is disturbed. `HEX_DATA` is a fresh copy of `tests/e2e/fixture` (ten fake games, setup done,
+  no rescan), `HEX_DRY_RUN`, `HEX_NO_ACCOUNTS`, `HEX_NO_ART`, `HEX_NO_UPDATE` and `HEX_NO_SHOP` are set: nothing is launched,
+  no account is touched, no key is used. The DevTools port is a free one picked per run.
+- The page gets a fixed clock (2026-12-12 12:00, ticking), `&static` (no animation) and a fixed viewport
+  (1920x1080, device scale 1), so screenshots are reproducible.
+- Gamepad variants (`&pad`) install a fake `navigator.getGamepads()`: buttons go through the real polling code of `input.js`.
+  Keyboard variants dispatch `keydown` events.
+- Only the process it started is stopped at the end.
+
+### Checks (run on every screen and every `check` step)
+
+| check | what it finds |
+| --- | --- |
+| `clip` | buttons, inputs, pills (`pill`, `chip`, `badge`, `capsule` classes) and focus rings cut by an `overflow` ancestor or the window. The ring is the `::after` box (position/size from the computed style) and every `[class*=ring]` child. Scroll containers are not treated as cuts, except for focus rings and the focused element. |
+| `text` | text whose glyph box is cut by a clipping ancestor or itself: sideways, and vertically more than 0.1 em (descenders cut by `line-height` / `overflow:hidden`). |
+| `ellipsis` | text truncated by `text-overflow: ellipsis` or `line-clamp` (warning: whether it is intended has to be decided by a human, see `[[allow]]`). |
+| `textsize` | text under 28u (warning, roadmap rule). |
+| `i18n` | raw keys on screen, unfilled `{placeholders}`, `undefined`/`NaN`, keys missing in ru or en (`i18nGaps`), English text in the Russian UI where a Russian string exists, Russian text in the English UI. |
+| `focus` | exactly one focused element (`document.activeElement`, `.focus`, `.is-focus`; a focused tile and its inner button count once); also after each arrow of the walk; the walk must move the focus (no trap) and every step is re-checked for a cut focus ring. |
+| `back` | `back = "home"`: up to four Back presses (Esc, or gamepad B) must return to Home with nothing open; `back = "menu"`: Back on Home opens the exit dialog and Back closes it. |
+| `console` | `console.error`, uncaught exceptions, failed resource loads. |
+| `visual` / `layout` | screenshot per case compared with the baseline by 8x8 blocks (a block counts when its mean difference is over 5/255; limit in percent of blocks: `visual_threshold`), plus the layout snapshot (rect of every button, heading and text element, tolerance `layout_tolerance_px`). |
+
+Every finding is `error`, `warn` or `info`. Errors fail the run (exit code 1); warnings fail it with `--strict`.
+
+### Flows file
+
+`tests/e2e/flows.toml` lists `[[screen]]` entries (route from `ui/js/hashstate.js`, languages, `&kbd`/`&pad` variants,
+`wait_for`, `back`, `skip` of single checks, `visual = false` for screens with live data) and `[[flow]]` entries with steps:
+`key` (`ArrowDown`, `Enter`, `Escape`, `ctrl+k`; pad variants press the matching pad button), `click`, `wait`, `gone`,
+`expect`, `screen`, `focused`, `sleep`, `check`, `shot`. A failing step aborts that flow.
+
+Intended exceptions are listed with a reason, never silently skipped:
+
+```toml
+[[allow]]
+check = "ellipsis"
+selector = ".tile .name"
+screen = "home"          # optional
+why = "long titles are cut by design"
+```
+
+### Baseline and report
+
+- `tests/e2e/baseline/<case>.png` and `<case>.layout.json` are committed. After an intended UI change run
+  `cargo run -p hex-e2e -- --update-baseline [--filter ...]`, look at the pictures, commit them.
+- `--visual strict|warn|off` decides what a picture/layout difference does (default strict).
+- The report is `<target>/e2e-report/index.html` (baseline | actual | changed blocks in red, side by side) and `report.json`.
+
+### Options
+
+`--filter <text>` (repeatable), `--update-baseline`, `--visual`, `--strict`, `--exe`, `--build`, `--no-build`, `--flows`,
+`--baseline`, `--out`, `--window WxH`, `--identifier`, `--port`, `--list`.
+
+### CI
+
+`.github/workflows/ui-tests.yml` (windows-latest, on pull requests): unit tests, selftest build, e2e with `--visual warn`
+(fonts and anti-aliasing of the runner differ from the developer PC the baseline was made on), report uploaded as the
+`ui-report` artifact.
+
+### Writing UI that passes
+
+Keep focus rings inside their clipping ancestors (padding on the row, not on the tile), give text with `overflow:hidden`
+a line-height of at least 1.25 em, put every string into `i18n.js` in both languages, and give new screens a route in
+`hashstate.js` plus an entry in `flows.toml`.
+
+### Open findings of the first run (2026-12-12)
+
+These are real and are left failing on purpose (fix them in the UI, do not allow-list them):
+
+- `page.*`: on a game without art the title in the placeholder tile (`.ptile .ph`) is wider than the tile and cut (~5 px on the right).
+- `store.kbd`: in the empty wishlist the button "Импорт по ссылке" keeps `is-focus` while the focus moves to the tabs: two focus rings at once.
+- `ui/js/hashstate.js`: the bare flag `&manage` does nothing (`flag()` returns `''`, which is falsy); `&manage=1` works, flows.toml uses that.
+- Warnings only: very long titles end with an ellipsis in the search/stats lists.
