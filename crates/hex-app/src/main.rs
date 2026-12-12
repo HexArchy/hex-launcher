@@ -12,6 +12,7 @@ mod trophies;
 mod steamswitch;
 mod launchopts;
 mod stats;
+mod mcp;
 mod notify;
 mod profiles;
 mod sysmod;
@@ -32,6 +33,10 @@ use tauri::{Manager, WebviewWindowBuilder};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("--mcp") {
+        // the stdio end of the MCP pipe for AI assistants: no window, no single-instance hand-over, nothing written
+        std::process::exit(mcp::run_companion());
+    }
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
         // the elevated step of "Add to Vibepollo": no window, only the file work
         std::process::exit(vibepollo::run_helper(args.get(2).map(|s| s.as_str()).unwrap_or("")));
@@ -288,6 +293,7 @@ fn main() {
             friends::start_background(app.handle());
             vibepollo::start_pad_watch(app.handle());
             updater::start(app.handle());
+            mcp::start_if_enabled(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
             Ok(())
@@ -417,6 +423,13 @@ fn main() {
             vibepollo::get_launch_mode,
             vibepollo::enter_big_screen_cmd,
             diag::ui_log,
+            mcp::mcp_get,
+            mcp::mcp_set_enabled,
+            mcp::mcp_revoke,
+            mcp::mcp_forget_clients,
+            mcp::mcp_audit,
+            mcp::mcp_audit_clear,
+            mcp::mcp_answer,
         ])
         .build(tauri::generate_context!());
     let result = result.map(|app| {

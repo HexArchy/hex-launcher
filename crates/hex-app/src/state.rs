@@ -34,6 +34,8 @@ pub struct AppState {
     pub extras: crate::extras::Cfg,
     /// Friends panel: switches, manual links, last answer (this profile).
     pub friends: crate::friends::Friends,
+    /// MCP for AI assistants: off by default (see `mcp.rs`, docs/mcp.md). Lives in the base data root, shared by profiles.
+    pub mcp: Arc<crate::mcp::Mcp>,
 }
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
@@ -154,6 +156,7 @@ impl AppState {
             launch_opts: crate::launchopts::Prefs::open(&root),
             extras: crate::extras::Cfg::open(&root),
             friends: crate::friends::Friends::open(&root),
+            mcp: Arc::new(crate::mcp::Mcp::open(&base)),
         })
     }
 }

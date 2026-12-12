@@ -180,6 +180,14 @@ export const api = {
   friendsXboxSignIn: () => call('friends_xbox_sign_in'),
   friendsXboxCancel: () => call('friends_xbox_cancel'),
   friendsXboxSignOut: () => call('friends_xbox_sign_out'),
+  // MCP for AI assistants (Settings): switch, config snippets, revoke, audit log, the answer to "start this game?"
+  mcpGet: () => call('mcp_get'),
+  mcpSetEnabled: (enabled) => call('mcp_set_enabled', { enabled: !!enabled }),
+  mcpRevoke: () => call('mcp_revoke'),
+  mcpForgetClients: () => call('mcp_forget_clients'),
+  mcpAudit: (limit) => call('mcp_audit', { limit: limit || 50 }),
+  mcpAuditClear: () => call('mcp_audit_clear'),
+  mcpAnswer: (id, decision) => call('mcp_answer', { id, decision }),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
 };
@@ -261,4 +269,14 @@ export async function onBigScreen(fn) {
 export async function onSteamAccountsChanged(fn) {
   if (isTauri && smock()) return (await import('./mock.js')).mockListen('steam-accounts-changed', fn);
   return (await getBackend()).listen('steam-accounts-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
+export async function onMcpConfirm(fn) {
+  return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */
+export async function onMcpChanged(fn) {
+  return (await getBackend()).listen('mcp-changed', (e) => fn(e.payload));
 }

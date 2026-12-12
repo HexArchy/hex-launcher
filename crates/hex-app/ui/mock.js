@@ -7,6 +7,7 @@ import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
 import { makeFriendsCommands } from './mockfriends.js';
+import { makeMcpCommands } from './mockmcp.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 
@@ -232,6 +233,7 @@ const commands = {
   ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
   ...makeFriendsCommands({ emit }),
+  ...makeMcpCommands({ emit, NOW }),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeSteamCommands({ games, find, emit }),
   get_library: () => library(),
