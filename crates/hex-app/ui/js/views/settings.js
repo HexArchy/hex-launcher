@@ -63,6 +63,7 @@ export function mountSettings(root) {
       nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
+      { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),

@@ -90,6 +90,7 @@ impl LaunchSink for Sink {
             let _ = st.record_session(game_id, session);
         }
         let _ = crate::commands::emit_library_changed(&self.app);
+        crate::trophies::on_session_end(&self.app, game_id);
     }
 }
 

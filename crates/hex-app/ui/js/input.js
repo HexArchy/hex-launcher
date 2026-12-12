@@ -72,6 +72,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
     if (state.overlay === 'stats') return v.stats.command(cmd);
+    if (state.overlay === 'trophies') return v.trophies.command(cmd);
     if (state.overlay === 'friends') return v.friends.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;

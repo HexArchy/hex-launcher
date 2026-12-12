@@ -47,7 +47,8 @@ Owner's rules: do everything below, but **do not overload the UI**. Calm PS5-lik
 - PCGamingWiki (Cargo API, by Steam appid): save locations, cloud saves, HDR, ultrawide, controller; shown on the details screen.
 - Steam screenshots gallery (userdata/<id>/760/remote/<appid>/screenshots).
 - HowLongToBeat (unofficial; feature-flag, fail quietly).
-- Achievements and friends activity: only with the optional Steam Web API key or public profile XML; hidden when not configured.
+- Friends activity of a game: only with the optional Steam Web API key; hidden when not configured. (Achievements moved to Trophies below.)
+- Trophies (PS5 style achievements): Steam achievements of the signed-in account, private profiles included (`access_token=` on GetPlayerAchievements + GetSchemaForGame; optional key; public profile XML as the last fallback). Rarity from GetGlobalAchievementPercentagesForApp (no key) -> tiers Ультраредкий < 5 %, Очень редкий < 15 %, Редкий < 50 %, Обычный; a "Платина" badge at 100 %. Game page: one line "23/50 · 46%"; details: Trophies row (earned latest first, then locked, hidden ones blurred); overview screen from Settings (not a tab). Details in docs/ARCHITECTURE.md ("Trophies").
 
 ## System
 - Notification centre (wishlist price hit, new free game, new game found, update available) + optional Windows toast.

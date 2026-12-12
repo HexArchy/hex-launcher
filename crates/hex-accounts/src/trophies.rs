@@ -1,0 +1,535 @@
+//! Steam achievements as PS5-style trophies: one game at a time, from the account the user signed in with.
+//!
+//! Sources, best first:
+//! 1. the signed-in access token (`access_token=` on ISteamUserStats/GetPlayerAchievements + GetSchemaForGame) - works for private profiles,
+//! 2. the optional Web API key of the user (same two calls with `key=`),
+//! 3. the public community XML (`steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1`) - public profiles only.
+//!
+//! Rarity comes from GetGlobalAchievementPercentagesForApp (public, no key). Icons are accepted only as Steam image paths and are
+//! rebuilt on one CDN host, so a hostile answer cannot point the UI at another server. Nothing here logs or returns a token.
+
+use crate::error::{AccError, Result};
+use crate::http::Http;
+use crate::util::urlencode;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// PS5 rarity names. The glyph metal is a UI matter: common = bronze, rare = silver, very rare = gold, ultra rare = platinum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tier {
+    Common,
+    Rare,
+    VeryRare,
+    UltraRare,
+}
+
+/// Share of players who have it: < 5 % ultra rare, < 15 % very rare, < 50 % rare, otherwise common. Unknown = common.
+pub fn tier_of(percent: Option<f32>) -> Tier {
+    match percent {
+        Some(p) if p < 5.0 => Tier::UltraRare,
+        Some(p) if p < 15.0 => Tier::VeryRare,
+        Some(p) if p < 50.0 => Tier::Rare,
+        _ => Tier::Common,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Trophy {
+    pub id: String,
+    /// Empty for a hidden trophy that is still locked (the name would be a spoiler).
+    pub name: String,
+    pub desc: String,
+    pub icon: Option<String>,
+    pub hidden: bool,
+    pub unlocked: bool,
+    pub at: Option<i64>,
+    /// Global unlock share in percent, one decimal.
+    pub rarity: Option<f32>,
+    pub tier: Tier,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameTrophies {
+    pub appid: u32,
+    pub unlocked: u32,
+    pub total: u32,
+    /// Whole percent, rounded down (99.9 % is not "100").
+    pub percent: u32,
+    /// Every trophy earned: the "platinum" badge.
+    pub platinum: bool,
+    /// Which source answered: "token" | "key" | "public".
+    pub source: String,
+    /// Earned first (latest first), then locked: visible ones, easiest first, hidden ones last.
+    pub items: Vec<Trophy>,
+}
+
+/// How to ask Steam about the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Auth<'a> {
+    Token(&'a str),
+    Key(&'a str),
+    None,
+}
+
+// ------------------------------------------------------------------------------------------------ pure parsing
+
+/// Icons only from Steam's own image path (`.../steamcommunity/public/images/apps/<appid>/<40 hex>.<jpg|png>`), rebuilt on one host.
+pub fn icon_url(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let rest = raw.strip_prefix("https://").or_else(|| raw.strip_prefix("http://"))?;
+    let (host, path) = rest.split_once('/')?;
+    let host = host.to_ascii_lowercase();
+    if !(host.ends_with(".steamstatic.com") || host == "steamcdn-a.akamaihd.net" || host == "media.steampowered.com") {
+        return None;
+    }
+    let tail = path.split(['?', '#']).next()?.strip_prefix("steamcommunity/public/images/apps/")?;
+    let (app, file) = tail.split_once('/')?;
+    let (hash, ext) = file.rsplit_once('.')?;
+    let ok = !app.is_empty() && app.len() <= 10 && app.bytes().all(|b| b.is_ascii_digit()) && hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(ext, "jpg" | "png");
+    ok.then(|| format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app}/{}.{ext}", hash.to_ascii_lowercase()))
+}
+
+fn clean(s: &str, max: usize) -> String {
+    s.chars().filter(|c| !c.is_control() || *c == '\n').collect::<String>().trim().chars().take(max).collect()
+}
+
+/// What one source says about one achievement.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Raw {
+    pub id: String,
+    pub name: String,
+    pub desc: String,
+    pub unlocked: bool,
+    pub at: Option<i64>,
+    /// Icon of the earned / of the locked state, when the source has them.
+    pub icon: Option<String>,
+    pub icon_locked: Option<String>,
+    pub hidden: Option<bool>,
+}
+
+/// `ISteamUserStats/GetPlayerAchievements`. `Ok(None)` = the game has none / the profile hides them.
+pub fn parse_player(json: &str) -> Result<Option<Vec<Raw>>> {
+    let v: Value = serde_json::from_str(json).map_err(|_| AccError::Parse("achievements: not json".into()))?;
+    let p = v.get("playerstats").ok_or_else(|| AccError::Parse("achievements: no playerstats".into()))?;
+    if p.get("success").and_then(Value::as_bool) == Some(false) {
+        return Ok(None);
+    }
+    let Some(list) = p.get("achievements").and_then(Value::as_array) else { return Ok(None) };
+    let out: Vec<Raw> = list
+        .iter()
+        .filter_map(|a| {
+            let id = a.get("apiname").and_then(Value::as_str)?.to_string();
+            Some(Raw {
+                name: clean(a.get("name").and_then(Value::as_str).unwrap_or(""), 120),
+                desc: clean(a.get("description").and_then(Value::as_str).unwrap_or(""), 400),
+                unlocked: a.get("achieved").and_then(Value::as_i64) == Some(1),
+                at: a.get("unlocktime").and_then(Value::as_i64).filter(|t| *t > 0),
+                id,
+                ..Default::default()
+            })
+        })
+        .take(2000)
+        .collect();
+    Ok((!out.is_empty()).then_some(out))
+}
+
+/// `ISteamUserStats/GetSchemaForGame` -> display data by api name.
+pub fn parse_schema(json: &str) -> Result<HashMap<String, Raw>> {
+    let v: Value = serde_json::from_str(json).map_err(|_| AccError::Parse("schema: not json".into()))?;
+    let list = v.pointer("/game/availableGameStats/achievements").and_then(Value::as_array);
+    let mut out = HashMap::new();
+    for a in list.into_iter().flatten().take(2000) {
+        let Some(id) = a.get("name").and_then(Value::as_str) else { continue };
+        out.insert(
+            id.to_string(),
+            Raw {
+                id: id.to_string(),
+                name: clean(a.get("displayName").and_then(Value::as_str).unwrap_or(""), 120),
+                desc: clean(a.get("description").and_then(Value::as_str).unwrap_or(""), 400),
+                icon: a.get("icon").and_then(Value::as_str).and_then(icon_url),
+                icon_locked: a.get("icongray").and_then(Value::as_str).and_then(icon_url),
+                hidden: Some(a.get("hidden").and_then(Value::as_i64).unwrap_or(0) == 1),
+                ..Default::default()
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// `ISteamUserStats/GetGlobalAchievementPercentagesForApp` -> percent by api name (the number comes as a string or a number).
+pub fn parse_global(json: &str) -> Result<HashMap<String, f32>> {
+    let v: Value = serde_json::from_str(json).map_err(|_| AccError::Parse("percentages: not json".into()))?;
+    let list = v.pointer("/achievementpercentages/achievements").and_then(Value::as_array).ok_or_else(|| AccError::Parse("percentages: no list".into()))?;
+    Ok(list
+        .iter()
+        .filter_map(|a| {
+            let n = a.get("name").and_then(Value::as_str)?;
+            let p = a.get("percent").and_then(|p| p.as_f64().or_else(|| p.as_str().and_then(|s| s.parse().ok())))?;
+            (0.0..=100.0).contains(&p).then(|| (n.to_string(), p as f32))
+        })
+        .collect())
+}
+
+fn xml_tag(s: &str, name: &str) -> Option<String> {
+    let open = format!("<{name}>");
+    let i = s.find(&open)? + open.len();
+    let j = s[i..].find(&format!("</{name}>"))?;
+    let v = s[i..i + j].trim();
+    let v = v.strip_prefix("<![CDATA[").and_then(|x| x.strip_suffix("]]>")).unwrap_or(v);
+    Some(v.trim().to_string())
+}
+
+/// Public profile XML (`/stats/<appid>/achievements/?xml=1`). `closed="1"` is an earned one.
+pub fn parse_xml(xml: &str) -> Option<Vec<Raw>> {
+    let mut out = Vec::new();
+    for block in xml.split("<achievement ").skip(1).take(2000) {
+        let head = block.split('>').next().unwrap_or("");
+        let b = &block[..block.find("</achievement>").unwrap_or(block.len())];
+        let Some(name) = xml_tag(b, "name").filter(|n| !n.is_empty()) else { continue };
+        let id = xml_tag(b, "apiname").filter(|a| !a.is_empty()).unwrap_or_else(|| name.clone());
+        out.push(Raw {
+            id,
+            name: clean(&name, 120),
+            desc: clean(&xml_tag(b, "description").unwrap_or_default(), 400),
+            unlocked: head.contains("closed=\"1\""),
+            at: xml_tag(b, "unlockTimestamp").and_then(|t| t.parse().ok()).filter(|t| *t > 0),
+            icon: xml_tag(b, "iconClosed").as_deref().and_then(icon_url),
+            icon_locked: xml_tag(b, "iconOpen").as_deref().and_then(icon_url),
+            hidden: None,
+        });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Joins what the sources said into the game's trophies (the player's list is the truth for "earned", the schema for the looks).
+pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<String, Raw>, global: &HashMap<String, f32>) -> GameTrophies {
+    let mut items: Vec<Trophy> = player
+        .into_iter()
+        .map(|p| {
+            let s = schema.get(&p.id);
+            let hidden = s.and_then(|s| s.hidden).or(p.hidden).unwrap_or(false);
+            let pick = |own: &str, other: Option<&Raw>, f: fn(&Raw) -> &str| if !own.is_empty() { own.to_string() } else { other.map(|o| f(o).to_string()).unwrap_or_default() };
+            let name = pick(&p.name, s, |r| &r.name);
+            let desc = pick(&p.desc, s, |r| &r.desc);
+            let icon = if p.unlocked { p.icon.clone().or_else(|| s.and_then(|s| s.icon.clone())) } else { p.icon_locked.clone().or_else(|| s.and_then(|s| s.icon_locked.clone())).or_else(|| s.and_then(|s| s.icon.clone())) };
+            let rarity = global.get(&p.id).map(|r| (r * 10.0).round() / 10.0);
+            let secret = hidden && !p.unlocked;
+            Trophy {
+                id: p.id,
+                name: if secret { String::new() } else { name },
+                desc: if secret { String::new() } else { desc },
+                icon,
+                hidden,
+                unlocked: p.unlocked,
+                at: p.at,
+                rarity,
+                tier: tier_of(rarity),
+            }
+        })
+        .collect();
+    items.sort_by(|a, b| {
+        b.unlocked
+            .cmp(&a.unlocked)
+            .then_with(|| if a.unlocked { b.at.cmp(&a.at) } else { a.hidden.cmp(&b.hidden).then(b.rarity.unwrap_or(0.0).partial_cmp(&a.rarity.unwrap_or(0.0)).unwrap_or(std::cmp::Ordering::Equal)) })
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    let total = items.len() as u32;
+    let unlocked = items.iter().filter(|t| t.unlocked).count() as u32;
+    GameTrophies { appid, unlocked, total, percent: if total == 0 { 0 } else { unlocked * 100 / total }, platinum: total > 0 && unlocked == total, source: source.into(), items }
+}
+
+// ------------------------------------------------------------------------------------------------ fetching
+
+fn get(http: &dyn Http, url: &str) -> Result<crate::http::Resp> {
+    http.get(url, &[])
+}
+
+fn auth_param(a: Auth) -> Option<String> {
+    match a {
+        Auth::Token(t) => Some(format!("access_token={}", urlencode(t))),
+        Auth::Key(k) => Some(format!("key={}", urlencode(k))),
+        Auth::None => None,
+    }
+}
+
+fn lang_ok(l: &str) -> &str {
+    if l == "english" { "english" } else { "russian" }
+}
+
+/// Rarity of one game (public, no key). Failure = no rarity, never an error for the caller.
+pub fn fetch_global(http: &dyn Http, appid: u32) -> Option<HashMap<String, f32>> {
+    let r = get(http, &format!("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v0002/?gameid={appid}&format=json")).ok()?;
+    (r.status == 200).then(|| parse_global(&r.body).ok()).flatten()
+}
+
+fn fetch_schema(http: &dyn Http, a: Auth, appid: u32, lang: &str) -> Option<HashMap<String, Raw>> {
+    let p = auth_param(a)?;
+    let r = get(http, &format!("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?{p}&appid={appid}&l={}", lang_ok(lang))).ok()?;
+    (r.status == 200).then(|| parse_schema(&r.body).ok()).flatten()
+}
+
+/// The public XML. `Ok(None)` = private profile / no achievements.
+pub fn fetch_xml(http: &dyn Http, steamid: &str, appid: u32, lang: &str) -> Result<Option<Vec<Raw>>> {
+    if !(steamid.len() == 17 && steamid.bytes().all(|b| b.is_ascii_digit())) {
+        return Ok(None);
+    }
+    let r = get(http, &format!("https://steamcommunity.com/profiles/{steamid}/stats/{appid}/achievements/?xml=1&l={}", lang_ok(lang)))?;
+    match r.status {
+        200 => Ok(parse_xml(&r.body)),
+        401 | 403 | 404 => Ok(None),
+        429 => Err(AccError::RateLimited),
+        s => Err(AccError::Network(format!("steam xml http {s}"))),
+    }
+}
+
+/// Meta of the game that does not depend on the player (rarity + looks): asked once and cached by the caller.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Meta {
+    pub schema: HashMap<String, SchemaLook>,
+    pub global: HashMap<String, f32>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SchemaLook {
+    pub name: String,
+    pub desc: String,
+    pub icon: Option<String>,
+    pub icon_locked: Option<String>,
+    pub hidden: bool,
+}
+
+impl Meta {
+    pub fn schema_raw(&self) -> HashMap<String, Raw> {
+        self.schema
+            .iter()
+            .map(|(k, s)| (k.clone(), Raw { id: k.clone(), name: s.name.clone(), desc: s.desc.clone(), icon: s.icon.clone(), icon_locked: s.icon_locked.clone(), hidden: Some(s.hidden), ..Default::default() }))
+            .collect()
+    }
+}
+
+/// The player's list from the best source that answers. `Ok(None)` = nothing to show (no achievements, private and no other way).
+/// The error is the one that matters when everything failed (`NeedsSession` when the token was refused).
+pub fn fetch_player(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, steamid: &str, appid: u32, lang: &str, meta: &mut Meta) -> Result<Option<(Vec<Raw>, &'static str)>> {
+    let lang = lang_ok(lang);
+    let mut failure: Option<AccError> = None;
+    let mut tries: Vec<(Auth, &'static str)> = Vec::new();
+    match auth {
+        Auth::Token(_) => tries.push((auth, "token")),
+        Auth::Key(_) => tries.push((auth, "key")),
+        Auth::None => {}
+    }
+    if let (Some(k), Auth::Token(_)) = (fallback_key, auth) {
+        tries.push((Auth::Key(k), "key"));
+    }
+    for (a, label) in tries {
+        let Some(p) = auth_param(a) else { continue };
+        let url = format!("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/?{p}&steamid={}&appid={appid}&l={lang}", urlencode(steamid));
+        match get(http, &url) {
+            Ok(r) if r.status == 200 => match parse_player(&r.body) {
+                Ok(Some(list)) => {
+                    if meta.schema.is_empty() {
+                        if let Some(s) = fetch_schema(http, a, appid, lang) {
+                            meta.schema = s.into_iter().map(|(k, r)| (k, SchemaLook { name: r.name, desc: r.desc, icon: r.icon, icon_locked: r.icon_locked, hidden: r.hidden.unwrap_or(false) })).collect();
+                        }
+                    }
+                    return Ok(Some((list, label)));
+                }
+                Ok(None) => return Ok(None),
+                Err(e) => failure = Some(e),
+            },
+            // 400: the game has no stats (or the token was not accepted: the message is the same), 401 / 403: refused. Try the next way.
+            Ok(r) if matches!(r.status, 400 | 401 | 403) => {
+                if r.status != 400 && failure.is_none() {
+                    failure = Some(AccError::NeedsSession);
+                }
+            }
+            Ok(r) if r.status == 429 => return Err(AccError::RateLimited),
+            Ok(r) => failure = Some(AccError::Network(format!("steam http {}", r.status))),
+            Err(e) => failure = Some(e),
+        }
+    }
+    // the public profile
+    match fetch_xml(http, steamid, appid, lang) {
+        Ok(Some(list)) => Ok(Some((list, "public"))),
+        Ok(None) => match failure {
+            Some(AccError::Network(_)) | Some(AccError::RateLimited) => Err(failure.unwrap()),
+            _ => Ok(None),
+        },
+        Err(e) => Err(failure.unwrap_or(e)),
+    }
+}
+
+/// One game, all sources: player list, looks (schema, or the XML's own icons) and rarity.
+pub fn fetch_game(http: &dyn Http, auth: Auth, fallback_key: Option<&str>, steamid: &str, appid: u32, lang: &str, meta_in: Option<Meta>) -> Result<Option<(GameTrophies, Meta)>> {
+    let mut meta = meta_in.unwrap_or_default();
+    let Some((list, source)) = fetch_player(http, auth, fallback_key, steamid, appid, lang, &mut meta)? else { return Ok(None) };
+    if meta.global.is_empty() {
+        meta.global = fetch_global(http, appid).unwrap_or_default();
+    }
+    let g = assemble(appid, source, list, &meta.schema_raw(), &meta.global);
+    Ok(Some((g, meta)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::mock::MockHttp;
+
+    const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    fn icon(app: u32, h: &str) -> String {
+        format!("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{app}/{h}.jpg")
+    }
+
+    fn player_json() -> String {
+        r#"{"playerstats":{"steamID":"76561198000000001","success":true,"achievements":[
+            {"apiname":"A_FIRST","achieved":1,"unlocktime":1700000000,"name":"First blood","description":"Win once"},
+            {"apiname":"A_LATE","achieved":1,"unlocktime":1700009000,"name":"Late","description":"Later"},
+            {"apiname":"A_LOCKED","achieved":0,"unlocktime":0,"name":"Locked easy","description":"Do it"},
+            {"apiname":"A_SECRET","achieved":0,"unlocktime":0,"name":"Real secret name","description":"Spoiler"}]}}"#
+            .to_string()
+    }
+
+    fn schema_json() -> String {
+        format!(
+            r#"{{"game":{{"availableGameStats":{{"achievements":[
+            {{"name":"A_FIRST","displayName":"First blood","hidden":0,"description":"Win once","icon":"{}","icongray":"{}"}},
+            {{"name":"A_LATE","displayName":"Late","hidden":0,"icon":"{}","icongray":"https://evil.example/x.jpg"}},
+            {{"name":"A_LOCKED","displayName":"Locked easy","hidden":0,"icon":"{}","icongray":"{}"}},
+            {{"name":"A_SECRET","displayName":"Real secret name","hidden":1,"description":"","icon":"{}","icongray":"{}"}}]}}}}}}"#,
+            icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH)
+        )
+    }
+
+    const GLOBAL: &str = r#"{"achievementpercentages":{"achievements":[{"name":"A_FIRST","percent":"61.5"},{"name":"A_LATE","percent":3.04},{"name":"A_LOCKED","percent":"12.26"},{"name":"A_SECRET","percent":"0.9"}]}}"#;
+
+    #[test]
+    fn tiers_follow_the_ps5_thresholds() {
+        assert_eq!(tier_of(Some(0.0)), Tier::UltraRare);
+        assert_eq!(tier_of(Some(4.99)), Tier::UltraRare);
+        assert_eq!(tier_of(Some(5.0)), Tier::VeryRare);
+        assert_eq!(tier_of(Some(14.9)), Tier::VeryRare);
+        assert_eq!(tier_of(Some(15.0)), Tier::Rare);
+        assert_eq!(tier_of(Some(49.9)), Tier::Rare);
+        assert_eq!(tier_of(Some(50.0)), Tier::Common);
+        assert_eq!(tier_of(None), Tier::Common);
+    }
+
+    #[test]
+    fn icons_only_from_steam_image_paths() {
+        let good = icon(10, HASH);
+        assert_eq!(icon_url(&good).unwrap(), format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/10/{HASH}.jpg"));
+        assert!(icon_url(&format!("http://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/10/{HASH}.jpg")).is_some());
+        assert!(icon_url(&format!("https://evil.example/steamcommunity/public/images/apps/10/{HASH}.jpg")).is_none());
+        assert!(icon_url(&format!("https://x.steamstatic.com.evil.io/steamcommunity/public/images/apps/10/{HASH}.jpg")).is_none());
+        assert!(icon_url("https://cdn.cloudflare.steamstatic.com/other/path.jpg").is_none());
+        assert!(icon_url(&format!("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/10/{HASH}.gif")).is_none());
+        assert!(icon_url("javascript:alert(1)").is_none());
+    }
+
+    #[test]
+    fn assemble_orders_blurs_and_grades() {
+        let player = parse_player(&player_json()).unwrap().unwrap();
+        let g = assemble(10, "token", player, &parse_schema(&schema_json()).unwrap(), &parse_global(GLOBAL).unwrap());
+        assert_eq!((g.unlocked, g.total, g.percent, g.platinum), (2, 4, 50, false));
+        let ids: Vec<&str> = g.items.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["A_LATE", "A_FIRST", "A_LOCKED", "A_SECRET"], "earned latest first, then easy locked, hidden last");
+        assert_eq!(g.items[0].tier, Tier::UltraRare);
+        assert_eq!(g.items[0].rarity, Some(3.0));
+        assert_eq!(g.items[1].tier, Tier::Common);
+        assert_eq!(g.items[2].tier, Tier::VeryRare);
+        let secret = &g.items[3];
+        assert!(secret.hidden && secret.name.is_empty() && secret.desc.is_empty(), "a locked hidden trophy leaks nothing");
+        assert!(secret.icon.is_some());
+        // a hostile locked icon was dropped, the earned icon is used instead of nothing
+        assert!(g.items[0].icon.is_some());
+    }
+
+    #[test]
+    fn full_completion_is_platinum() {
+        let p = vec![Raw { id: "a".into(), name: "A".into(), unlocked: true, at: Some(5), ..Default::default() }];
+        let g = assemble(1, "public", p, &HashMap::new(), &HashMap::new());
+        assert!(g.platinum && g.percent == 100);
+        let none = assemble(1, "public", vec![], &HashMap::new(), &HashMap::new());
+        assert!(!none.platinum && none.percent == 0);
+        // 99.x % stays 99
+        let many: Vec<Raw> = (0..200).map(|i| Raw { id: i.to_string(), name: "n".into(), unlocked: i != 0, ..Default::default() }).collect();
+        assert_eq!(assemble(1, "x", many, &HashMap::new(), &HashMap::new()).percent, 99);
+    }
+
+    #[test]
+    fn xml_has_icons_and_unlock_times() {
+        let xml = format!(
+            "<playerstats><achievements><achievement closed=\"1\"><iconClosed><![CDATA[{}]]></iconClosed><iconOpen>{}</iconOpen><name><![CDATA[First blood]]></name><description>Win once</description><apiname>A_FIRST</apiname><unlockTimestamp>1700000000</unlockTimestamp></achievement>\
+<achievement closed=\"0\"><iconClosed>{}</iconClosed><iconOpen>{}</iconOpen><name>Locked</name><description>Later</description><apiname>A_LOCKED</apiname></achievement></achievements></playerstats>",
+            icon(10, HASH), icon(10, HASH), icon(10, HASH), icon(10, HASH)
+        );
+        let l = parse_xml(&xml).unwrap();
+        assert_eq!(l.len(), 2);
+        assert!(l[0].unlocked && l[0].at == Some(1_700_000_000) && l[0].icon.is_some());
+        assert!(!l[1].unlocked && l[1].at.is_none() && l[1].icon_locked.is_some());
+        assert!(parse_xml("<response><error>profile is private</error></response>").is_none());
+    }
+
+    #[test]
+    fn token_path_sends_the_token_to_the_api_only_and_assembles() {
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json());
+        h.on("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/", 200, &schema_json());
+        h.on("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/", 200, GLOBAL);
+        let (g, meta) = fetch_game(&h, Auth::Token("TOKEN-SECRET"), None, "76561198000000001", 10, "english", None).unwrap().unwrap();
+        assert_eq!((g.source.as_str(), g.unlocked, g.total), ("token", 2, 4));
+        assert!(!meta.global.is_empty() && !meta.schema.is_empty());
+        let urls = h.full_urls.lock().unwrap().clone();
+        assert_eq!(urls.len(), 3);
+        assert!(urls[0].contains("access_token=TOKEN-SECRET") && urls[0].contains("steamid=76561198000000001") && urls[0].contains("appid=10"));
+        assert!(urls[1].contains("access_token=TOKEN-SECRET"));
+        assert!(!urls[2].contains("TOKEN-SECRET") && !urls[2].contains("key="), "the rarity call is public");
+        // the logged form never has the query
+        assert!(h.log.lock().unwrap().iter().all(|u| !u.contains("TOKEN-SECRET")));
+        // with the meta already known, only the player's list is asked
+        let h2 = MockHttp::default();
+        h2.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json());
+        let (g2, _) = fetch_game(&h2, Auth::Token("T"), None, "76561198000000001", 10, "english", Some(meta)).unwrap().unwrap();
+        assert_eq!(g2.items.len(), 4);
+        assert_eq!(h2.log.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_refused_token_falls_back_to_the_key_then_the_public_profile() {
+        let xml = "<playerstats><achievements><achievement closed=\"1\"><name>N</name><apiname>A_FIRST</apiname></achievement></achievements></playerstats>";
+        // token refused, no key: public XML
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 403, "Forbidden");
+        h.on("https://steamcommunity.com/profiles/76561198000000001/stats/10/achievements/", 200, xml);
+        h.on("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/", 200, GLOBAL);
+        let (g, _) = fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None).unwrap().unwrap();
+        assert_eq!(g.source, "public");
+        // token refused, a key set: the key answers
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 400, "Required parameter 'key' is missing");
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json());
+        let key = "0123456789ABCDEF0123456789ABCDEF";
+        let (g, _) = fetch_game(&h, Auth::Token("T"), Some(key), "76561198000000001", 10, "russian", None).unwrap().unwrap();
+        assert_eq!(g.source, "key");
+        // everything refused and the profile is private: nothing, and the token problem is not an error of the screen
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 403, "Forbidden");
+        h.on("https://steamcommunity.com/profiles/", 200, "<response><error>private</error></response>");
+        assert!(fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None).unwrap().is_none());
+        // a network failure is an error (the caller keeps the old cache)
+        let h = MockHttp::default();
+        assert!(fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 10, "russian", None).is_err());
+    }
+
+    #[test]
+    fn bad_ids_never_reach_the_network() {
+        let h = MockHttp::default();
+        assert!(fetch_xml(&h, "../x", 10, "english").unwrap().is_none());
+        assert!(h.log.lock().unwrap().is_empty());
+    }
+}

@@ -281,6 +281,15 @@ const ru = {
   'pcgw.controller': 'Геймпад', 'pcgw.yes': 'Да', 'pcgw.no': 'Нет', 'pcgw.hackable': 'Только с правками', 'pcgw.limited': 'Частично', 'pcgw.full': 'Полная поддержка',
   'det.hltb': 'Сколько проходить (HowLongToBeat)', 'hltb.main': 'Сюжет', 'hltb.plus': 'Сюжет и допы', 'hltb.full': 'На 100%', 'hltb.hours': '{h} ч',
   'det.myShots': 'Мои скриншоты', 'det.ach': 'Достижения', 'ach.summary': 'Получено {u} из {n}', 'ach.locked': 'Ещё не получено', 'ach.at': 'получено {date}',
+  // trophies (Steam achievements the PS5 way)
+  'tro.title': 'Трофеи', 'det.tro': 'Трофеи', 'set.cat.trophies': 'Трофеи', 'set.cat.trophiesHint': 'Достижения Steam как трофеи: редкость, платина, итоги по играм',
+  'tro.line': '{u}/{n} · {p}%', 'tro.platinum': 'Платина', 'tro.summary': 'Получено {u} из {n}', 'tro.hidden': 'Скрытый трофей', 'tro.hiddenHint': 'Что это за трофей, станет известно после получения',
+  'tro.tier.ultraRare': 'Ультраредкий', 'tro.tier.veryRare': 'Очень редкий', 'tro.tier.rare': 'Редкий', 'tro.tier.common': 'Обычный',
+  'tro.at': 'получен {date}', 'tro.locked': 'Ещё не получен', 'tro.rarity': '{p}% игроков',
+  'tro.recent': 'Недавно получены', 'tro.byGame': 'Игры по завершённости', 'tro.earned': 'Всего получено', 'tro.platinums': 'Платиновых игр', 'tro.byTier': 'По редкости',
+  'tro.scan': 'Читаю игры: {d} из {n}', 'tro.rescan': 'Обновить', 'tro.none': 'Пока нет трофеев', 'tro.noneHint': 'Они появятся, когда вы сыграете в игры Steam с достижениями.',
+  'tro.noAccount': 'Трофеи берутся из аккаунта Steam', 'tro.noAccountHint': 'Войдите в Steam в настройках аккаунтов. Закрытый профиль тоже подойдёт.', 'tro.openAccounts': 'Аккаунты',
+  'tro.loadFail': 'Не удалось загрузить трофеи', 'toast.trophy': 'Трофей: {n}', 'toast.trophies': 'Новых трофеев: {n}. {g}', 'tro.more': 'и ещё {n}',
   'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
   // optional data settings
   'set.cat.extras': 'Дополнительные данные', 'set.cat.extrasHint': 'Достижения и друзья из Steam, время прохождения',
@@ -585,6 +594,15 @@ const en = {
   'pcgw.controller': 'Controller', 'pcgw.yes': 'Yes', 'pcgw.no': 'No', 'pcgw.hackable': 'Only with tweaks', 'pcgw.limited': 'Partial', 'pcgw.full': 'Full support',
   'det.hltb': 'Time to beat (HowLongToBeat)', 'hltb.main': 'Story', 'hltb.plus': 'Story + extras', 'hltb.full': 'Completionist', 'hltb.hours': '{h} h',
   'det.myShots': 'My screenshots', 'det.ach': 'Achievements', 'ach.summary': '{u} of {n} unlocked', 'ach.locked': 'Not unlocked yet', 'ach.at': 'unlocked {date}',
+  // trophies (Steam achievements the PS5 way)
+  'tro.title': 'Trophies', 'det.tro': 'Trophies', 'set.cat.trophies': 'Trophies', 'set.cat.trophiesHint': 'Steam achievements as trophies: rarity, platinum, progress per game',
+  'tro.line': '{u}/{n} · {p}%', 'tro.platinum': 'Platinum', 'tro.summary': '{u} of {n} earned', 'tro.hidden': 'Hidden trophy', 'tro.hiddenHint': 'What it is will show once you earn it',
+  'tro.tier.ultraRare': 'Ultra rare', 'tro.tier.veryRare': 'Very rare', 'tro.tier.rare': 'Rare', 'tro.tier.common': 'Common',
+  'tro.at': 'earned {date}', 'tro.locked': 'Not earned yet', 'tro.rarity': '{p}% of players',
+  'tro.recent': 'Recently earned', 'tro.byGame': 'Games by completion', 'tro.earned': 'Earned in total', 'tro.platinums': 'Platinum games', 'tro.byTier': 'By rarity',
+  'tro.scan': 'Reading games: {d} of {n}', 'tro.rescan': 'Refresh', 'tro.none': 'No trophies yet', 'tro.noneHint': 'They show up once you play Steam games that have achievements.',
+  'tro.noAccount': 'Trophies come from your Steam account', 'tro.noAccountHint': 'Sign in to Steam in the account settings. A private profile works too.', 'tro.openAccounts': 'Accounts',
+  'tro.loadFail': 'Could not load the trophies', 'toast.trophy': 'Trophy: {n}', 'toast.trophies': 'New trophies: {n}. {g}', 'tro.more': 'and {n} more',
   'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
   // optional data settings
   'set.cat.extras': 'Extra data', 'set.cat.extrasHint': 'Steam achievements and friends, time to beat',

@@ -7,6 +7,7 @@ import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
 import { makeFriendsCommands } from './mockfriends.js';
+import { makeTrophyCommands } from './mocktrophies.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -230,6 +231,7 @@ const commands = {
   ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
   ...makeFriendsCommands({ emit }),
+  ...makeTrophyCommands({ games, find, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);
@@ -248,6 +250,7 @@ const commands = {
       clearTimeout(runs.get(id)); runs.delete(id);
       g.lastPlayed = start; g.playtimeSecs += 60;
       emit('game-state', { id, state: 'stopped' });
+      if (g.source === 'steam') emit('trophies-changed', { gameId: id, title: g.title, gained: ['Неудержимый'], count: 1 });
       emit('library-changed', library());
     };
     runs.set(id, location.hash.includes('longplay') ? 0 : setTimeout(stop, 6000));

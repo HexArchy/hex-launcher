@@ -1,0 +1,58 @@
+/* Trophies: Steam achievements the PS5 way. White / grey everywhere; the only colour is the muted metal of the tier glyphs
+   (bronze = common, silver = rare, gold = very rare, platinum = ultra rare and the 100 % badge). Text >= 28u, art fills its square. */
+.tcup { width: calc(34 * var(--u)); height: calc(34 * var(--u)); vertical-align: middle; }
+.tcup.big { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.tier-common { color: #a67c5b; }
+.tier-rare { color: #aab2bb; }
+.tier-veryRare { color: #c2a24e; }
+.tier-ultraRare, .tier-platinum { color: #bfd1dc; }
+.trar { display: flex; align-items: center; gap: calc(10 * var(--u)); }
+.trar em { font-style: normal; }
+.trar { color: rgba(255, 255, 255, .78); }
+.trar .ico { flex: none; }
+
+/* progress bar (page line, summary card) */
+.tbar { display: block; height: calc(8 * var(--u)); border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .2); overflow: hidden; }
+.tbar i { display: block; height: 100%; background: #fff; border-radius: calc(4 * var(--u)); }
+
+/* the line under the details of the game page */
+.ptro { display: flex; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(34 * var(--u)); font-size: calc(30 * var(--u)); text-shadow: var(--shadow-text); }
+.ptro[hidden] { display: none; }
+.ptro b { font-weight: 600; white-space: nowrap; }
+.ptro .tbar { width: calc(280 * var(--u)); }
+.ptro em { font-style: normal; font-weight: 600; padding: calc(4 * var(--u)) calc(20 * var(--u)); border-radius: calc(26 * var(--u)); background: rgba(255, 255, 255, .16); }
+.tpl { display: inline-flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(36 * var(--u)); }
+.tpl b { font-weight: 600; }
+
+/* details screen */
+.pcard.pfact.tsum { width: calc(440 * var(--u)); min-width: 0; gap: calc(14 * var(--u)); justify-content: center; }
+.pcard.pfact.tsum.plat { background: rgba(255, 255, 255, .2); }
+.tsum-top { display: flex; align-items: center; gap: calc(16 * var(--u)); }
+.pcard.pfact.tsum .pfv { font-size: calc(48 * var(--u)); white-space: nowrap; }
+.pcard.pfact.trophy { flex-direction: row; align-items: flex-start; gap: calc(26 * var(--u)); width: calc(780 * var(--u)); min-width: 0; max-width: none; }
+.pcard.pfact.trophy .pfv { font-size: calc(32 * var(--u)); }
+.pcard.pfact.trophy.locked .pfv { color: rgba(255, 255, 255, .86); font-weight: 400; }
+.tbody { display: flex; flex-direction: column; gap: calc(6 * var(--u)); min-width: 0; flex: 1 1 auto; text-align: left; }
+.ticon { position: relative; flex: none; width: calc(124 * var(--u)); height: calc(124 * var(--u)); border-radius: calc(20 * var(--u)); overflow: hidden; background: rgba(255, 255, 255, .1); }
+.ticon.sm { width: calc(92 * var(--u)); height: calc(92 * var(--u)); border-radius: calc(16 * var(--u)); }
+.ticon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.ticon.off img { filter: grayscale(1) brightness(.72); }
+.ticon.secret img { filter: grayscale(1) brightness(.55) blur(calc(14 * var(--u))); transform: scale(1.3); }
+.tcorner { position: absolute; right: calc(6 * var(--u)); bottom: calc(4 * var(--u)); line-height: 0; filter: drop-shadow(0 calc(2 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, .7)); }
+.ticon.off .tcorner { opacity: .6; }
+.ticon.sm .tcorner .tcup { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+
+/* overview screen */
+.tro-tools { align-items: center; }
+.tro-scan { font-size: calc(30 * var(--u)); color: rgba(255, 255, 255, .76); white-space: nowrap; }
+.stt-retry.tro-refresh { margin-top: 0; }
+.tro-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: calc(24 * var(--u)); }
+.tro-tile .tro-th { display: flex; align-items: center; gap: calc(16 * var(--u)); }
+.tro-recent { display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
+.tro-r { position: relative; display: flex; align-items: center; gap: calc(26 * var(--u)); width: 100%; padding: calc(12 * var(--u)) calc(24 * var(--u)); border-radius: calc(22 * var(--u)); text-align: left; transition: background-color 140ms ease; }
+.tro-r::after { display: none; }
+.tro-r.on { background: rgba(255, 255, 255, .14); }
+.tro-rb { display: flex; flex-direction: column; gap: calc(2 * var(--u)); min-width: 0; }
+.tro-rb b { font-size: calc(32 * var(--u)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tro-rb > span { font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .76); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tro-gv { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); }

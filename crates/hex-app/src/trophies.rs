@@ -1,0 +1,461 @@
+//! Trophies: Steam achievements shown the PS5 way. The game page asks for one game (`get_trophies`), the overview screen for the
+//! whole library (`trophies_overview`), a finished play session refreshes that game and tells the UI what was earned.
+//!
+//! Where the data comes from (token of the signed-in account, optional key, public profile XML, public rarity) is in
+//! `hex-accounts::trophies`. This file keeps the identity, the disk cache (`store-cache/trophy-*.json`, per game and language),
+//! one courtesy rate gate for all of it, the background scan of the library and the Tauri commands. A failure hides the block;
+//! nothing here ever shows an error and no token leaves the Steam API hosts.
+
+use crate::details::{cache_dir, read_cache, resolve_appid, safe_lang, write_cache};
+use crate::extras::{http as shop_http, mark_failed, recently_failed, steam_account, Gated};
+use crate::state::AppState;
+use hex_accounts::http::Resp;
+use hex_accounts::trophies::{self as tr, Auth, GameTrophies, Meta, Tier};
+use hex_accounts::{AccError, UreqHttp};
+use hex_core::Source;
+use hex_shop::net::RateGate;
+use serde::Serialize;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::OnceLock;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager};
+
+type CmdResult<T> = Result<T, String>;
+
+pub const EVENT: &str = "trophies-changed";
+/// A game page asks again after this long; a finished session asks at once.
+const GAME_TTL: i64 = 6 * 3600;
+/// The overview scan leaves a game alone for this long.
+const SCAN_TTL: i64 = 24 * 3600;
+const META_TTL: i64 = 7 * 86_400;
+const SCAN_CAP: usize = 150;
+const FAIL_KEY: &str = "trophies";
+
+// ------------------------------------------------------------------ plumbing
+
+fn steam_http() -> Option<&'static UreqHttp> {
+    static H: OnceLock<Option<UreqHttp>> = OnceLock::new();
+    H.get_or_init(|| UreqHttp::new(Source::Steam).ok()).as_ref()
+}
+
+/// Roughly 120 calls per 5 minutes, 400 ms apart: a whole library is read in the background over some minutes.
+fn rate() -> &'static RateGate {
+    static G: OnceLock<RateGate> = OnceLock::new();
+    G.get_or_init(|| RateGate::new(Duration::from_millis(400), 120, Duration::from_secs(300)))
+}
+
+struct Paced<'a>(&'a dyn hex_accounts::Http);
+
+impl hex_accounts::Http for Paced<'_> {
+    fn get(&self, url: &str, headers: &[(&str, &str)]) -> hex_accounts::Result<Resp> {
+        if !rate().acquire() {
+            return Err(AccError::RateLimited);
+        }
+        self.0.get(url, headers)
+    }
+    fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> hex_accounts::Result<Resp> {
+        self.0.post_form(url, headers, form)
+    }
+    fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> hex_accounts::Result<Resp> {
+        self.0.post_json(url, headers, body)
+    }
+    fn delete(&self, url: &str, headers: &[(&str, &str)]) -> hex_accounts::Result<Resp> {
+        self.0.delete(url, headers)
+    }
+}
+
+/// Whose trophies and how to ask for them.
+#[derive(Clone)]
+struct Who {
+    steamid: String,
+    token: Option<String>,
+    key: Option<String>,
+    /// The answers of this identity are final (an empty one means "no trophies", not "could not ask").
+    final_answer: bool,
+}
+
+fn id64(s: &str) -> bool {
+    s.len() == 17 && s.starts_with("7656") && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The signed-in Steam account first (its token reads private profiles too); else the profile / key the user typed in the extras.
+/// `interactive`: a dead token may be re-read from the store's own web profile (only when the user is looking at the screen).
+fn who(app: &AppHandle, interactive: bool) -> Option<Who> {
+    let state = app.state::<AppState>();
+    let cfg = state.extras.data();
+    let key = Some(cfg.key.clone()).filter(|k| !k.is_empty());
+    if let Some(cred) = crate::accounts::steam_key_for_friends(app, interactive) {
+        if let Some(steamid) = cred.user_id.clone().filter(|i| id64(i)) {
+            let alive = cred.expires_at.is_none_or(|e| e > hex_accounts::util::now_unix() + 30);
+            let token = cred.access_token.clone().filter(|_| alive);
+            let final_answer = token.is_some() || key.is_some();
+            return Some(Who { steamid, token, key, final_answer });
+        }
+    }
+    if !cfg.enabled {
+        return None;
+    }
+    let h = shop_http()?;
+    let g = Gated { http: h, gate: crate::extras::gate("steam") };
+    let steamid = steam_account(app, &g)?;
+    Some(Who { steamid, token: None, key, final_answer: true })
+}
+
+fn auth_of<'a>(w: &'a Who) -> (Auth<'a>, Option<&'a str>) {
+    match (&w.token, &w.key) {
+        (Some(t), k) => (Auth::Token(t), k.as_deref()),
+        (None, Some(k)) => (Auth::Key(k), None),
+        (None, None) => (Auth::None, None),
+    }
+}
+
+fn game_path(app: &AppHandle, appid: u32, steamid: &str, lang: &str) -> Option<PathBuf> {
+    Some(cache_dir(app)?.join(format!("trophy-{appid}-{steamid}-{lang}.json")))
+}
+
+fn meta_path(app: &AppHandle, appid: u32, lang: &str) -> Option<PathBuf> {
+    Some(cache_dir(app)?.join(format!("trophy-meta-{appid}-{lang}.json")))
+}
+
+fn read_game(path: &PathBuf, ttl: i64, stale: bool) -> Option<Option<GameTrophies>> {
+    read_cache(path, ttl, stale).map(|v| serde_json::from_value::<Option<GameTrophies>>(v).ok().flatten())
+}
+
+/// The network step of one game: meta from the cache or Steam, then the player's list. Writes both caches.
+fn fetch_store(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Result<Option<GameTrophies>, ()> {
+    let (Some(h), Some(path)) = (steam_http(), game_path(app, appid, &w.steamid, lang)) else { return Err(()) };
+    let mp = meta_path(app, appid, lang);
+    let meta = mp.as_ref().and_then(|p| read_cache(p, META_TTL, false)).and_then(|v| serde_json::from_value::<Meta>(v).ok());
+    let (auth, key) = auth_of(w);
+    match tr::fetch_game(&Paced(h), auth, key, &w.steamid, appid, lang, meta) {
+        Ok(Some((g, meta))) => {
+            if let Ok(j) = serde_json::to_value(&g) {
+                write_cache(&path, &j);
+            }
+            if let (Some(p), Ok(j)) = (mp, serde_json::to_value(&meta)) {
+                write_cache(&p, &j);
+            }
+            Ok(Some(g))
+        }
+        Ok(None) => {
+            if w.final_answer {
+                write_cache(&path, &serde_json::Value::Null);
+            }
+            Ok(None)
+        }
+        Err(_) => Err(()),
+    }
+}
+
+/// Cache first; else the network (unless Steam failed lately); else an old copy.
+fn load_game(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Option<GameTrophies> {
+    let path = game_path(app, appid, &w.steamid, lang)?;
+    if let Some(v) = read_game(&path, GAME_TTL, false) {
+        return v;
+    }
+    if recently_failed(FAIL_KEY) {
+        return read_game(&path, 0, true).flatten();
+    }
+    match fetch_store(app, w, appid, lang) {
+        Ok(v) => v,
+        Err(()) => {
+            mark_failed(FAIL_KEY);
+            read_game(&path, 0, true).flatten()
+        }
+    }
+}
+
+// ------------------------------------------------------------------ the overview
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Totals {
+    pub ultra_rare: u32,
+    pub very_rare: u32,
+    pub rare: u32,
+    pub common: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Recent {
+    pub game_id: String,
+    pub game: String,
+    pub name: String,
+    pub icon: Option<String>,
+    pub tier: Tier,
+    pub rarity: Option<f32>,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GameRow {
+    pub game_id: String,
+    pub title: String,
+    pub unlocked: u32,
+    pub total: u32,
+    pub percent: u32,
+    pub platinum: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Overview {
+    /// false: no account / profile to read trophies from (the screen explains how to get them).
+    pub available: bool,
+    pub scanning: bool,
+    pub scan_done: u32,
+    pub scan_total: u32,
+    pub totals: Totals,
+    pub earned: u32,
+    pub platinums: u32,
+    pub recent: Vec<Recent>,
+    pub games: Vec<GameRow>,
+}
+
+#[derive(Debug, Clone)]
+struct Cand {
+    id: String,
+    title: String,
+    appid: u32,
+    playtime: u64,
+}
+
+fn aggregate(items: &[(Cand, GameTrophies)]) -> Overview {
+    let mut o = Overview { available: true, ..Default::default() };
+    let mut recent: Vec<Recent> = Vec::new();
+    for (c, g) in items.iter().filter(|(_, g)| g.total > 0) {
+        for t in g.items.iter().filter(|t| t.unlocked) {
+            o.earned += 1;
+            match t.tier {
+                Tier::UltraRare => o.totals.ultra_rare += 1,
+                Tier::VeryRare => o.totals.very_rare += 1,
+                Tier::Rare => o.totals.rare += 1,
+                Tier::Common => o.totals.common += 1,
+            }
+            if let Some(at) = t.at {
+                recent.push(Recent { game_id: c.id.clone(), game: c.title.clone(), name: t.name.clone(), icon: t.icon.clone(), tier: t.tier, rarity: t.rarity, at });
+            }
+        }
+        if g.platinum {
+            o.platinums += 1;
+        }
+        o.games.push(GameRow { game_id: c.id.clone(), title: c.title.clone(), unlocked: g.unlocked, total: g.total, percent: g.percent, platinum: g.platinum });
+    }
+    recent.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.name.cmp(&b.name)));
+    recent.truncate(12);
+    o.recent = recent;
+    o.games.sort_by(|a, b| b.percent.cmp(&a.percent).then(b.total.cmp(&a.total)).then_with(|| a.title.cmp(&b.title)));
+    o.games.truncate(120);
+    o
+}
+
+/// Library games that have a Steam appid, best played first, one per appid. Games never played are left out (nothing to earn yet).
+fn candidates(app: &AppHandle) -> Vec<Cand> {
+    let games = {
+        let state = app.state::<AppState>();
+        let Ok(st) = state.store.lock() else { return Vec::new() };
+        st.games()
+    };
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for g in games {
+        if g.playtime_secs < 60 {
+            continue;
+        }
+        let Some(appid) = resolve_appid(app, g.id.as_str()) else { continue };
+        if seen.insert(appid) {
+            out.push(Cand { id: g.id.to_string(), title: g.title.clone(), appid, playtime: g.playtime_secs });
+        }
+    }
+    out.sort_by(|a, b| b.playtime.cmp(&a.playtime));
+    out
+}
+
+static LANG: std::sync::Mutex<&str> = std::sync::Mutex::new("russian");
+
+/// The language the UI asked in last: the one a finished session refreshes.
+fn last_lang() -> &'static str {
+    *LANG.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn remember_lang(l: &'static str) {
+    *LANG.lock().unwrap_or_else(|e| e.into_inner()) = l;
+}
+
+static SCANNING: AtomicBool = AtomicBool::new(false);
+static SCAN_DONE: AtomicU32 = AtomicU32::new(0);
+static SCAN_TOTAL: AtomicU32 = AtomicU32::new(0);
+
+fn emit(app: &AppHandle, payload: serde_json::Value) {
+    let _ = app.emit(EVENT, payload);
+}
+
+/// Reads the games in `todo` one by one, slowly, and tells the UI after each. Stops at the first failure (offline, rate cap).
+fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
+    if todo.is_empty() || SCANNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    SCAN_DONE.store(0, Ordering::SeqCst);
+    SCAN_TOTAL.store(todo.len() as u32, Ordering::SeqCst);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for c in todo {
+            if recently_failed(FAIL_KEY) {
+                break;
+            }
+            let Some(w) = who(&app, false) else { break };
+            if fetch_store(&app, &w, c.appid, lang).is_err() {
+                mark_failed(FAIL_KEY);
+                break;
+            }
+            SCAN_DONE.fetch_add(1, Ordering::SeqCst);
+            emit(&app, serde_json::json!({ "scan": true }));
+        }
+        SCANNING.store(false, Ordering::SeqCst);
+        emit(&app, serde_json::json!({ "scan": false }));
+    });
+}
+
+fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
+    let lang = safe_lang(lang);
+    remember_lang(lang);
+    let Some(w) = who(app, mode != "view") else { return Overview::default() };
+    let cands = candidates(app);
+    let mut have = Vec::new();
+    let mut todo = Vec::new();
+    for c in cands {
+        let path = game_path(app, c.appid, &w.steamid, lang);
+        let fresh = path.as_ref().and_then(|p| read_game(p, SCAN_TTL, false)).is_some();
+        let any = path.as_ref().and_then(|p| read_game(p, 0, true));
+        if let Some(Some(g)) = &any {
+            have.push((c.clone(), g.clone()));
+        }
+        if !fresh || mode == "rescan" {
+            todo.push(c);
+        }
+    }
+    todo.truncate(SCAN_CAP);
+    if mode != "view" {
+        if mode == "rescan" {
+            crate::extras::forget_failed(FAIL_KEY);
+        }
+        start_scan(app, lang, todo);
+    }
+    let mut o = aggregate(&have);
+    o.scanning = SCANNING.load(Ordering::SeqCst);
+    o.scan_done = SCAN_DONE.load(Ordering::SeqCst);
+    o.scan_total = SCAN_TOTAL.load(Ordering::SeqCst);
+    o
+}
+
+// ------------------------------------------------------------------ after a game
+
+/// Names of the trophies that are unlocked in `new` and were not in `old`. Nothing when there was no earlier copy (first read).
+fn gained(old: Option<&GameTrophies>, new: &GameTrophies) -> Vec<String> {
+    let Some(old) = old else { return Vec::new() };
+    let had: HashSet<&str> = old.items.iter().filter(|t| t.unlocked).map(|t| t.id.as_str()).collect();
+    new.items.iter().filter(|t| t.unlocked && !had.contains(t.id.as_str())).map(|t| t.name.clone()).collect()
+}
+
+/// A play session ended: Steam syncs the unlocks a little later, so wait, then read this game again and tell the UI what is new.
+pub fn on_session_end(app: &AppHandle, game_id: &str) {
+    let (app, game_id) = (app.clone(), game_id.to_string());
+    std::thread::spawn(move || {
+        let Some(appid) = resolve_appid(&app, &game_id) else { return };
+        std::thread::sleep(Duration::from_secs(12));
+        let Some(w) = who(&app, false) else { return };
+        let lang = last_lang();
+        let Some(path) = game_path(&app, appid, &w.steamid, lang) else { return };
+        let old = read_game(&path, 0, true).flatten();
+        match fetch_store(&app, &w, appid, lang) {
+            Ok(new) => {
+                let names = new.as_ref().map(|n| gained(old.as_ref(), n)).unwrap_or_default();
+                let title = app.state::<AppState>().store.lock().ok().and_then(|s| s.title_of(&game_id)).unwrap_or_default();
+                emit(&app, serde_json::json!({ "gameId": game_id, "title": title, "gained": names.iter().take(3).collect::<Vec<_>>(), "count": names.len() }));
+            }
+            Err(()) => mark_failed(FAIL_KEY),
+        }
+    });
+}
+
+// ------------------------------------------------------------------ commands
+
+#[tauri::command]
+pub async fn get_trophies(app: AppHandle, id: String, lang: String) -> CmdResult<Option<GameTrophies>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let appid = resolve_appid(&app, &id)?;
+        let w = who(&app, true)?;
+        remember_lang(safe_lang(&lang));
+        load_game(&app, &w, appid, safe_lang(&lang))
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// `mode`: "view" = only what is on the disk, "scan" = also read the games that were never read (or are a day old), "rescan" = all.
+#[tauri::command]
+pub async fn trophies_overview(app: AppHandle, lang: String, mode: String) -> CmdResult<Overview> {
+    tauri::async_runtime::spawn_blocking(move || overview_blocking(&app, &lang, &mode)).await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_accounts::trophies::{assemble, Raw};
+    use std::collections::HashMap;
+
+    fn game(appid: u32, rows: &[(&str, bool, Option<i64>, f32)]) -> GameTrophies {
+        let player = rows.iter().map(|(id, u, at, _)| Raw { id: id.to_string(), name: id.to_string(), unlocked: *u, at: *at, ..Default::default() }).collect();
+        let global: HashMap<String, f32> = rows.iter().map(|(id, _, _, p)| (id.to_string(), *p)).collect();
+        assemble(appid, "token", player, &HashMap::new(), &global)
+    }
+
+    fn cand(id: &str, title: &str, appid: u32) -> Cand {
+        Cand { id: id.into(), title: title.into(), appid, playtime: 100 }
+    }
+
+    #[test]
+    fn totals_recent_and_completion_order() {
+        let a = game(1, &[("a1", true, Some(100), 2.0), ("a2", true, Some(300), 10.0), ("a3", false, None, 30.0)]);
+        let b = game(2, &[("b1", true, Some(200), 70.0), ("b2", true, Some(250), 20.0)]);
+        let c = game(3, &[("c1", false, None, 90.0)]);
+        let o = aggregate(&[(cand("steam:1", "Alpha", 1), a), (cand("steam:2", "Beta", 2), b), (cand("steam:3", "Gamma", 3), c)]);
+        assert_eq!((o.totals.ultra_rare, o.totals.very_rare, o.totals.rare, o.totals.common), (1, 1, 1, 1));
+        assert_eq!((o.earned, o.platinums), (4, 1));
+        assert_eq!(o.recent.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["a2", "b2", "b1", "a1"]);
+        assert_eq!(o.games.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), ["Beta", "Alpha", "Gamma"]);
+        assert!(o.games[0].platinum && !o.games[1].platinum);
+        assert_eq!(o.games[1].percent, 66);
+    }
+
+    #[test]
+    fn recent_is_capped_and_empty_games_are_skipped() {
+        let rows: Vec<(String, bool, Option<i64>, f32)> = (0..30).map(|i| (format!("t{i}"), true, Some(1000 + i as i64), 60.0)).collect();
+        let r: Vec<(&str, bool, Option<i64>, f32)> = rows.iter().map(|(a, b, c, d)| (a.as_str(), *b, *c, *d)).collect();
+        let o = aggregate(&[(cand("steam:1", "A", 1), game(1, &r)), (cand("steam:2", "Empty", 2), game(2, &[]))]);
+        assert_eq!(o.recent.len(), 12);
+        assert_eq!(o.recent[0].name, "t29");
+        assert_eq!(o.games.len(), 1);
+        assert_eq!(aggregate(&[]), Overview { available: true, ..Default::default() });
+    }
+
+    #[test]
+    fn gained_names_only_with_an_earlier_copy() {
+        let old = game(1, &[("a", true, Some(1), 50.0), ("b", false, None, 50.0)]);
+        let new = game(1, &[("a", true, Some(1), 50.0), ("b", true, Some(9), 50.0)]);
+        assert_eq!(gained(Some(&old), &new), ["b"]);
+        assert!(gained(None, &new).is_empty(), "the first read must not toast every old trophy");
+        assert!(gained(Some(&new), &new).is_empty());
+    }
+
+    #[test]
+    fn identity_ids_are_checked() {
+        assert!(id64("76561198000000001"));
+        assert!(!id64("1234"));
+        assert!(!id64("7656119800000000x"));
+    }
+}

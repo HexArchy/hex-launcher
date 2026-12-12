@@ -17,6 +17,8 @@ import { mountStorePage } from './views/storepage.js';
 import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { mountSettings } from './views/settings.js';
 import { mountStats } from './views/stats.js';
+import { mountTrophies } from './views/trophies.js';
+import { bindTrophyEvents } from './trophies.js';
 import { mountWizard } from './views/wizard.js';
 import { mountFriends } from './views/friends.js';
 import { bindFriendsEvents } from './friends.js';
@@ -55,9 +57,10 @@ async function boot() {
   const search = mountSearch($('search'));
   const settingsView = mountSettings($('settings'));
   const stats = mountStats($('stats'));
+  const trophies = mountTrophies($('trophies'));
   const wizard = mountWizard($('wizard'));
   const friends = mountFriends($('friends'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, wizard, friends });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, wizard, friends });
   mountHints($('hints'));
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
@@ -80,6 +83,7 @@ async function boot() {
   bindBackendEvents();
   bindShopEvents();
   bindFriendsEvents();
+  bindTrophyEvents();
   onGenresUpdated(() => loadGenres());
   loadGenres();   // what is already cached on disk; the fetch of the rest starts when the Library opens
   loadComponents();

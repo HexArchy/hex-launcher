@@ -8,6 +8,7 @@ mod diag;
 mod display;
 mod extras;
 mod friends;
+mod trophies;
 mod launchopts;
 mod stats;
 mod notify;
@@ -357,6 +358,8 @@ fn main() {
             extras::get_local_screenshots,
             extras::get_hltb,
             extras::get_achievements,
+            trophies::get_trophies,
+            trophies::trophies_overview,
             extras::get_friends,
             extras::get_extras_settings,
             extras::set_extras_settings,

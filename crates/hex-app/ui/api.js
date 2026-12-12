@@ -32,7 +32,10 @@ const stripMarks = (v) => {
 };
 // design-time: #...&fmock shows the friends panel from mockfriends.js inside the real app (the real backend has no friends in a clean data folder)
 const FMOCK = typeof location !== 'undefined' && /[&#]fmock(?=&|$)/.test(location.hash);
+// design-time: #...&tmock shows the trophies from mockextras.js inside the real app (a clean data folder has no signed-in Steam account)
+const TMOCK = typeof location !== 'undefined' && /[&#]tmock(?=&|$)/.test(location.hash);
 const call = async (cmd, args) => {
+  if (isTauri && TMOCK && (cmd === 'get_trophies' || cmd === 'trophies_overview')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && FMOCK && cmd.startsWith('friends_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   const r = await (await getBackend()).invoke(cmd, args);
   return cmd.startsWith('shop_') ? stripMarks(r) : r;
@@ -147,6 +150,9 @@ export const api = {
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
   getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
+  // trophies: Steam achievements the PS5 way (one game / the whole library)
+  getTrophies: (id, lang) => call('get_trophies', { id, lang }).catch(() => null),
+  trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
   getFriends: (id) => call('get_friends', { id }).catch(() => null),
   // friends panel (merged list of the accounts the user signed in with; no chat)
   friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
@@ -223,4 +229,10 @@ export async function onAccountChanged(fn) {
 export async function onFriendsChanged(fn) {
   if (isTauri && FMOCK) return (await import('./mock.js')).mockListen('friends-changed', fn);
   return (await getBackend()).listen('friends-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `trophies-changed` (payload: { scan } while the library is read, or { gameId, title, gained: [names], count } after a game). */
+export async function onTrophiesChanged(fn) {
+  if (isTauri && TMOCK) return (await import('./mock.js')).mockListen('trophies-changed', fn);
+  return (await getBackend()).listen('trophies-changed', (e) => fn(e.payload));
 }

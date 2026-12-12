@@ -40,6 +40,7 @@ const ICONS = {
   startkey: '<path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
   dpad: '<path d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5V3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  trophy: '<path d="M7 3.5h10V9a5 5 0 0 1-10 0V3.5Z" fill="currentColor"/><path d="M7 5.6H4v1.6a3.8 3.8 0 0 0 3.4 3.8M17 5.6h3v1.6a3.8 3.8 0 0 1-3.4 3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="10.9" y="13.6" width="2.2" height="3.6" fill="currentColor"/><rect x="7.8" y="17" width="8.4" height="3.4" rx="1.2" fill="currentColor"/>',
 };
 
 export function iconHTML(name) {

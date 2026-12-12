@@ -1,0 +1,61 @@
+// Trophies: shared pieces of the game page line, the details row and the overview screen.
+// The data is the backend's (hex-accounts/trophies.rs): Steam achievements with a PS5 rarity tier. Text goes in via textContent only.
+// The tier glyphs are the one place with colour: muted bronze / silver / gold / platinum tones (css/trophies.css). Everything else is white and grey.
+import { h, ico } from './dom.js';
+import { api, onTrophiesChanged } from './ipc.js';
+import { state, set } from './state.js';
+import { t, lang, locale } from './i18n.js';
+import { toast } from './parts/toast.js';
+
+export const TIERS = ['ultraRare', 'veryRare', 'rare', 'common'];
+export const tierName = (tier) => t('tro.tier.' + tier);
+export const tlang = () => (lang() === 'ru' ? 'russian' : 'english');
+
+/** The cup in the colour of a tier (a platinum badge uses the same cup, larger). */
+export const cup = (tier, cls = '') => { const e = ico('trophy', 'tcup tier-' + tier + (cls ? ' ' + cls : '')); return e; };
+
+export const percentText = (p) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, minimumFractionDigits: p < 10 ? 1 : 0 }).format(p);
+/** "3,2% игроков · Ультраредкий" */
+export const rarityText = (x) => (x.rarity == null ? tierName(x.tier) : t('tro.rarity', { p: percentText(x.rarity) }) + ' · ' + tierName(x.tier));
+
+/** "23/50 · 46%" */
+export const lineText = (g) => t('tro.line', { u: g.unlocked, n: g.total, p: g.percent });
+
+/** The platinum badge: shown instead of a plain cup when every trophy of a game is earned. */
+export const platinumBadge = () => h('span', { class: 'tpl' }, cup('platinum', 'big'), h('b', null, t('tro.platinum')));
+
+// ---- one answer per game, kept until something changes (the backend has the disk cache)
+const memo = new Map();   // `${id}|${lang}` -> Promise<GameTrophies | null>
+export function trophiesOf(id) {
+  const k = id + '|' + tlang();
+  if (!memo.has(k)) memo.set(k, api.getTrophies(id, tlang()).catch(() => null));
+  return memo.get(k);
+}
+/** Forget the answers (all, or one game): after a session, a sign-in change or a scan step. */
+export function forgetTrophies(id) {
+  for (const k of [...memo.keys()]) if (!id || k.startsWith(id + '|')) memo.delete(k);
+  set({ trophyVer: state.trophyVer + 1 });
+}
+
+/** A session ended and Steam has new unlocks: a quiet toast, and every view that shows trophies asks again. */
+export function bindTrophyEvents() {
+  onTrophiesChanged((e) => {
+    if (!e) return;
+    if (e.scan != null) { forgetTrophies(); return; }
+    if (e.gameId) forgetTrophies(e.gameId);
+    if (e.gained && e.gained.length) {
+      const rest = (e.count || e.gained.length) - e.gained.length;
+      toast(e.count > 1 ? t('toast.trophies', { n: e.count, g: e.gained.join(', ') + (rest > 0 ? ' ' + t('tro.more', { n: rest }) : '') }) : t('toast.trophy', { n: e.gained[0] }));
+    }
+  });
+}
+
+/** A trophy's picture: always fills its square (cover); a hidden locked one is blurred. */
+export function trophyIcon(x, cls = '') {
+  const box = h('span', { class: 'ticon' + (x.unlocked ? '' : ' off') + (x.hidden && !x.unlocked ? ' secret' : '') + (cls ? ' ' + cls : '') });
+  if (x.icon) { const im = h('img', { src: x.icon, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }); im.addEventListener('error', () => im.remove()); box.append(im); }
+  box.append(h('span', { class: 'tcorner' }, cup(x.unlocked || !x.hidden ? x.tier : 'common')));
+  return box;
+}
+
+export const trophyName = (x) => (x.name || t('tro.hidden'));

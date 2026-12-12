@@ -1,4 +1,4 @@
-// Design-time only (mock backend): #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
+// Design-time only (mock backend): #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
 import { state, set, setLibrary, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
@@ -42,6 +42,7 @@ export function applyHash() {
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<notifications|pictures|window|profiles|data|...>; or add &keys=ArrowDown.Enter
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings]; add &keys=ArrowRight for the year in review
+  else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (mock: add &tmock inside the real app; flags: notroacct, troempty, tscan, notrophy)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/friends opens that step
   else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock[&keys=...]: the panel from the mock (also: #friends/sheet shows the same with the offline group open)
   return view === 'search' ? a || '' : null;

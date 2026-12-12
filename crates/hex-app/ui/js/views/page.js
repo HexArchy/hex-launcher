@@ -10,6 +10,7 @@ import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
+import { trophiesOf, cup, lineText } from '../trophies.js';
 
 export function mountPage(root) {
   const app = document.getElementById('app');
@@ -28,6 +29,9 @@ export function mountPage(root) {
     h('div', { class: 'cols' },
       col(t('info.time'), v.time), col(t('info.last'), v.last), col(t('info.size'), v.size),
       col(t('info.launcher'), v.launcher), col(t('info.folder'), v.folder, 'wide')));
+  // one compact trophy line under the details: the cup, "23/50 · 46%", a thin bar; hidden when the game has no trophies for this account
+  const tline = h('div', { class: 'ptro', hidden: true });
+  sec.append(tline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   const det = createDetails({ onUp: () => closeDetails() });
@@ -71,6 +75,20 @@ export function mountPage(root) {
     }).catch(() => storeSize.delete(g.id));
   }
 
+  let troFor = null;
+  function fillTro(g) {
+    if (troFor !== g.id) tline.hidden = true;
+    troFor = g.id;
+    trophiesOf(g.id).then((r) => {
+      if (troFor !== g.id) return;
+      tline.replaceChildren();
+      tline.hidden = !r || !r.total;
+      if (tline.hidden) return;
+      tline.append(cup(r.platinum ? 'platinum' : 'common', 'big'), h('b', null, lineText(r)),
+        h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(r.unlocked ? 3 : 0, r.percent)}%` })), ...(r.platinum ? [h('em', null, t('tro.platinum'))] : []));
+    });
+  }
+
   let shown = null;
   function fill() {
     const g = gameById(state.pageId);
@@ -89,10 +107,12 @@ export function mountPage(root) {
     fillSize(g);
     v.launcher.textContent = sourceName(g.source);
     v.folder.textContent = g.installDir || t('info.notInstalled');
+    fillTro(g);
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
+    if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('screen')) {
       if (state.screen === 'page') { closeDetails(); setFocus(0); fill(); } else closeDetails();
     }

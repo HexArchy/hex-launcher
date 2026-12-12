@@ -8,7 +8,8 @@ import { toast } from '../parts/toast.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
-import { state } from '../state.js';
+import { state, subscribe } from '../state.js';
+import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 
 export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
@@ -25,7 +26,7 @@ let muted = false;   // the trailer player remembers the choice
 
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['about', 'trailers', 'shots', 'reviews', 'pcgw', 'hltb', 'mine', 'ach', 'friends', 'dlc', 'demo', 'similar'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['about', 'trailers', 'shots', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -39,6 +40,12 @@ export function createDetails({ onUp, onOpenItem = null }) {
   scroller.addEventListener('pointerdown', manual, { passive: true });
 
   let cur = null, token = 0, pos = null, active = false;
+  // a finished session or a scan step changed the trophies: the open details ask again
+  subscribe((keys) => {
+    if (!keys.has('trophyVer') || !active || !cur) return;
+    const my = token;
+    trophiesOf(cur.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } });
+  });
 
   const rows = () => secs.filter((s) => s.btns.length);
   // one ring at a time: a clicked tile also keeps DOM focus (its :focus-visible ring would stay), so that goes too
@@ -219,17 +226,26 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(heading(t('det.myShots')), row);
   }
 
-  function fillAch(a) {
-    const s = by.ach;
+  // Trophies (Steam achievements the PS5 way): a summary card (the cup, or the platinum badge at 100 %), then the earned ones, latest first,
+  // then the locked ones; a hidden one that is still locked is blurred and says "Скрытый трофей".
+  function fillTrophies(g) {
+    const s = by.tro;
     clearSec(s);
-    if (!a || !a.total) return;
-    const cards = [fact(t('det.ach'), t('ach.summary', { u: a.unlocked, n: a.total }), 'sum')];
-    for (const x of a.items) {
-      const sub = x.unlocked ? (x.at ? t('ach.at', { date: dateText(x.at) }) : '') : t('ach.locked');
-      cards.push(card('pfact ach' + (x.unlocked ? '' : ' locked'), h('b', { class: 'pfv' }, x.name), x.desc ? h('span', { class: 'pfl' }, x.desc) : null, h('span', { class: 'pfl dim' }, sub)));
+    if (!g || !g.total) return;
+    const bar = h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(g.unlocked ? 3 : 0, g.percent)}%` }));
+    const sum = card('pfact tsum' + (g.platinum ? ' plat' : ''), g.platinum ? platinumBadge() : h('span', { class: 'tsum-top' }, cup('common', 'big'), h('b', { class: 'pfv' }, lineText(g))),
+      h('span', { class: 'pfl' }, t('tro.summary', { u: g.unlocked, n: g.total })), bar);
+    const cards = [sum];
+    for (const x of g.items.slice(0, 100)) {
+      const secret = x.hidden && !x.unlocked;
+      const sub = x.unlocked ? (x.at ? t('tro.at', { date: dateText(x.at) }) : '') : t('tro.locked');
+      cards.push(card('pfact trophy' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), trophyIcon(x),
+        h('span', { class: 'tbody' }, h('b', { class: 'pfv' }, trophyName(x)), secret ? h('span', { class: 'pfl' }, t('tro.hiddenHint')) : (x.desc ? h('span', { class: 'pfl' }, x.desc) : null),
+          h('span', { class: 'pfl trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null)));
     }
-    rowOf(s, cards, t('det.ach'));
+    rowOf(s, cards, t('det.tro'));
   }
+
 
   function fillFriends(f) {
     const s = by.friends;
@@ -316,7 +332,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
     run('hltb', (id) => api.getHltb(id, game.title), fillHltb);
     run('mine', api.getLocalScreenshots, fillMine);
-    run('ach', (id) => api.getAchievements(id, storeLang()), fillAch);
+    trophiesOf(game.id).then((r) => { if (my !== token) return; fillTrophies(r); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
     run('friends', api.getFriends, fillFriends);
   }
 
@@ -471,5 +487,6 @@ function createViewer() {
 
 /** The optional blocks depend on settings the user can change: forget their (possibly empty) answers. */
 export function forgetOptional() {
-  for (const k of [...memo.keys()]) if (/^(ach|friends|hltb)\|/.test(k)) memo.delete(k);
+  forgetTrophies();
+  for (const k of [...memo.keys()]) if (/^(friends|hltb)\|/.test(k)) memo.delete(k);
 }

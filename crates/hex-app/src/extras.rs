@@ -31,13 +31,13 @@ const FAIL_PAUSE: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
-struct CfgData {
+pub(crate) struct CfgData {
     /// Achievements and friends activity (needs a profile link / id, or the key).
-    enabled: bool,
+    pub(crate) enabled: bool,
     /// Optional Steam Web API key. Never sent to the UI, never logged.
-    key: String,
+    pub(crate) key: String,
     /// Steam profile: a link, an id64 or a custom name. Empty = the account Steam is signed in with on this PC.
-    profile: String,
+    pub(crate) profile: String,
     /// HowLongToBeat lookups (unofficial service, off by default).
     hltb: bool,
 }
@@ -63,7 +63,7 @@ impl Cfg {
         let d = persist::read_json_lenient::<CfgData>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
         Cfg { path, inner: Mutex::new(d) }
     }
-    fn data(&self) -> CfgData {
+    pub(crate) fn data(&self) -> CfgData {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
     pub fn view(&self) -> CfgView {
@@ -99,9 +99,9 @@ impl Cfg {
 
 // ------------------------------------------------------------------ network plumbing
 
-struct Gated<'a> {
-    http: &'a dyn Http,
-    gate: &'a RateGate,
+pub(crate) struct Gated<'a> {
+    pub(crate) http: &'a dyn Http,
+    pub(crate) gate: &'a RateGate,
 }
 
 impl Http for Gated<'_> {
@@ -119,12 +119,12 @@ impl Http for Gated<'_> {
     }
 }
 
-fn http() -> Option<&'static UreqHttp> {
+pub(crate) fn http() -> Option<&'static UreqHttp> {
     static H: OnceLock<Option<UreqHttp>> = OnceLock::new();
     H.get_or_init(|| UreqHttp::new().ok()).as_ref()
 }
 
-fn gate(which: &str) -> &'static RateGate {
+pub(crate) fn gate(which: &str) -> &'static RateGate {
     static PCGW: OnceLock<RateGate> = OnceLock::new();
     static HLTB: OnceLock<RateGate> = OnceLock::new();
     static STEAM: OnceLock<RateGate> = OnceLock::new();
@@ -136,16 +136,19 @@ fn gate(which: &str) -> &'static RateGate {
 }
 
 /// Services that failed lately are left alone for a while (offline: no timeout on every opening of a screen).
-fn recently_failed(key: &str) -> bool {
+pub(crate) fn recently_failed(key: &str) -> bool {
     FAILED.lock().unwrap_or_else(|e| e.into_inner()).get(key).is_some_and(|t| t.elapsed() < FAIL_PAUSE)
 }
-fn mark_failed(key: &str) {
+pub(crate) fn mark_failed(key: &str) {
     FAILED.lock().unwrap_or_else(|e| e.into_inner()).insert(key.to_string(), Instant::now());
 }
 static FAILED: Mutex<std::collections::BTreeMap<String, Instant>> = Mutex::new(std::collections::BTreeMap::new());
+pub(crate) fn forget_failed(key: &str) {
+    FAILED.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+}
 
 /// Cache-first fetch shared by all blocks: fresh cache, else the network (when allowed), else a stale copy, else nothing.
-fn cached<T: Serialize + for<'d> Deserialize<'d>>(path: &Path, ttl: i64, fail_key: &str, fetch: impl FnOnce() -> Result<Option<T>, ()>) -> Option<T> {
+pub(crate) fn cached<T: Serialize + for<'d> Deserialize<'d>>(path: &Path, ttl: i64, fail_key: &str, fetch: impl FnOnce() -> Result<Option<T>, ()>) -> Option<T> {
     let from = |v: Value| serde_json::from_value::<Option<T>>(v).ok().flatten();
     if let Some(v) = read_cache(path, ttl, false) {
         return from(v);
@@ -609,7 +612,7 @@ fn resolve_vanity(http: &dyn Http, name: &str) -> Option<String> {
     xml_tag(&String::from_utf8_lossy(&b), "steamID64").filter(|i| steam_id64(i))
 }
 
-fn steam_account(app: &AppHandle, http: &dyn Http) -> Option<String> {
+pub(crate) fn steam_account(app: &AppHandle, http: &dyn Http) -> Option<String> {
     let state = app.state::<AppState>();
     let p = state.extras.data().profile;
     if !p.is_empty() {
