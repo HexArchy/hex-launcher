@@ -54,7 +54,7 @@ export function mountArtPick(root) {
 
   function rowsOf() {
     const rows = [];
-    if (busy && !choice) { rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('ap.searching') }); return rows; }
+    if (busy && !choice) { rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('ap.searching') }, { key: 'other', kind: 'action', chev: true, label: t('ap.other'), run: other }); return rows; }   // never an inert screen: another name can be typed while the first search runs
     if (failed || !choice) { rows.push({ key: 'fail', kind: 'info', quiet: true, label: t('ap.fail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => load(query, false) }); return rows; }
     if (choice.offline) rows.push({ key: 'off', kind: 'info', label: t('ap.offline') });
     else if (!choice.candidates.length) rows.push({ key: 'none', kind: 'info', label: t('ap.none', { q: choice.query }) });
