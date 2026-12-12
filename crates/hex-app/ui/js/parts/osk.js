@@ -139,7 +139,7 @@ export function oskCommand(cmd) {
       r = nr;
       break;
     }
-    case 'accept': if (performance.now() - openedAt < 400) return true; press(grid[r][c]); if (open) paint(); return true;
+    case 'accept': if (performance.now() - openedAt < 150) return true; press(grid[r][c]); if (open) paint(); return true;
     case 'menu': backspace(); return true;                           // X
     case 'search': space(); return true;                             // Y
     case 'filters': case 'pageLeft': case 'pageRight': {             // Select/View, LT/RT: letters <-> symbols

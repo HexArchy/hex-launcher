@@ -33,6 +33,10 @@ export function createDetails({ onUp, onOpenItem = null }) {
   const scroller = h('div', { class: 'pscroll' }, content);
   const viewer = createViewer();
   const el = h('div', { class: 'pdet' }, scroller, viewer.el);
+  // a manual wheel/scrollbar/touch scroll cancels the pending snap-back timers and the cached row targets
+  const manual = () => { clearTimeout(scroller._fix); scroller.querySelectorAll('.prow').forEach((r) => { clearTimeout(r._fix); r._to = null; }); };
+  scroller.addEventListener('wheel', manual, { passive: true });
+  scroller.addEventListener('pointerdown', manual, { passive: true });
 
   let cur = null, token = 0, pos = null, active = false;
 
