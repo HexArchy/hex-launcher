@@ -54,7 +54,7 @@ fn is_empty(r: &Requirements) -> bool {
 /// Memory is the only number compared; no memory figure on either side = unknown.
 pub fn verdict(pc: &PcSpec, min: &Requirements) -> HwVerdict {
     match (pc.ram_gb, min.ram_gb) {
-        (Some(have), Some(need)) if have < need => HwVerdict::LowRam,
+        (Some(have), Some(need)) if have + 1 < need => HwVerdict::LowRam, // +1: Windows hides iGPU/firmware-reserved memory
         (Some(_), Some(_)) => HwVerdict::Ok,
         _ => HwVerdict::Unknown,
     }
@@ -124,7 +124,7 @@ fn check_blocking(app: &AppHandle, key: &str) -> Option<HardwareCheck> {
         return None;
     }
     let pc = pc_spec();
-    let verdict = verdict(&pc, if is_empty(&min) { &rec } else { &min });
+    let verdict = verdict(&pc, if is_empty(&min) || (min.ram_gb.is_none() && rec.ram_gb.is_some()) { &rec } else { &min });
     Some(HardwareCheck { pc, min, rec, verdict })
 }
 

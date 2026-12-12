@@ -147,7 +147,7 @@ const ru = {
   'store.offline': 'Нет связи: показаны сохранённые данные', 'store.loading': 'Загружаю...', 'store.pageFail': 'Не удалось загрузить страницу игры',
   'store.free0': 'Бесплатно', 'store.discount': '-{n}%', 'store.lowNote': 'Минимум', 'store.sec.reference': 'Справка',
   'store.menu.open': 'Страница игры', 'store.menu.web': 'Открыть в магазине ↗', 'store.menu.epic': 'Забрать в Epic ↗',
- 'store.wishAdded': 'Добавлено в желаемое', 'store.wishRemoved': 'Убрано из желаемого',
+ 'store.openFail': 'Не удалось открыть ссылку', 'store.wishAdded': 'Добавлено в желаемое', 'store.wishRemoved': 'Убрано из желаемого',
   'search.inLibrary': 'В библиотеке', 'search.inStore': 'В магазине', 'search.storeNone': 'В магазине ничего нет', 'search.storeLoading': 'Ищу в магазине...',
   'set.cat.shop': 'Магазин', 'set.cat.shopHint': 'Регион цен и предложения', 'set.shop.region': 'Регион магазина',
   'set.shop.regionHint': 'Цены и скидки показываются для покупки с аккаунта этого региона.', 'set.shop.risky': 'Скрывать сомнительных продавцов',

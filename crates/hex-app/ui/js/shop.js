@@ -133,8 +133,11 @@ export function openTargetMenu(item, anchor, opts) {
   const now = (item.priceNow || item.price || {}).money;
   const rows = [];
   if (now && now.minor > 0) {
+    const seen = new Set();
     for (const cut of TARGET_CUTS) {
       const minor = Math.max(100, Math.round(now.minor * (100 - cut) / 100 / 100) * 100);
+      if (minor >= now.minor || seen.has(minor)) continue;
+      seen.add(minor);
       rows.push({ label: t('store.targetCut', { price: moneyText({ minor, currency: now.currency }), n: cut }), run: () => setTarget(item, minor) });
     }
   }
