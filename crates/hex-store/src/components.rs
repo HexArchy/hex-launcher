@@ -395,7 +395,6 @@ pub fn safe_unzip(zip_path: &Path, out: &Path, max_total: u64, progress: &mut dy
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as _;
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-test-comp-{}-{}", name, std::process::id()));

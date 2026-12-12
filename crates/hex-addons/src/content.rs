@@ -181,7 +181,7 @@ fn scheme_target_ok(raw: &str, u: &url::Url) -> bool {
         return false;
     }
     if u.scheme() == "steam" {
-        return matches!(u.host_str(), Some("store") | Some("nav"));
+        return matches!(u.host_str(), Some("store" | "nav"));
     }
     true
 }

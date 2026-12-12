@@ -107,7 +107,7 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
     })
 }
 
-fn source_of<'a>(state: &'a AppState, s: Source) -> CmdResult<&'a dyn hex_core::LibrarySource> {
+fn source_of(state: &AppState, s: Source) -> CmdResult<&dyn hex_core::LibrarySource> {
     state.sources.iter().find(|x| x.id() == s).map(|b| b.as_ref()).ok_or_else(|| format!("no adapter for {}", s.as_str()))
 }
 

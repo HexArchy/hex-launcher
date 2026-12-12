@@ -165,7 +165,7 @@ fn save_jpeg(img: &RgbImage, dest: &Path, quality: u8) -> std::io::Result<()> {
     {
         let f = BufWriter::new(std::fs::File::create(&tmp)?);
         let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, quality);
-        enc.encode_image(img).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        enc.encode_image(img).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     std::fs::rename(&tmp, dest)
 }

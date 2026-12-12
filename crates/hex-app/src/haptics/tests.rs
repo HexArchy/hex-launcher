@@ -40,8 +40,10 @@ impl Pad for Fake {
     }
 }
 
+type Pads = Arc<Mutex<Vec<(String, PadKind, bool, Arc<Mutex<Log>>)>>>;
+
 struct FakeBus {
-    pads: Arc<Mutex<Vec<(String, PadKind, bool, Arc<Mutex<Log>>)>>>,
+    pads: Pads,
     scans: Arc<Mutex<u32>>,
 }
 
@@ -57,8 +59,6 @@ impl Bus for FakeBus {
         }
     }
 }
-
-type Pads = Arc<Mutex<Vec<(String, PadKind, bool, Arc<Mutex<Log>>)>>>;
 
 fn rig(kinds: &[(PadKind, bool)]) -> (Engine<FakeBus>, Vec<Arc<Mutex<Log>>>, Pads, Arc<Mutex<u32>>) {
     let logs: Vec<_> = kinds.iter().map(|_| Arc::new(Mutex::new(Log::default()))).collect();
@@ -97,7 +97,7 @@ fn holding_a_direction_is_rate_limited() {
     }
     // 6 presses over ~475 ms: only the first, and the ones 150 ms apart or more
     let starts = logs[0].lock().unwrap().rumble.iter().filter(|r| **r != (0, 0)).count();
-    assert!(starts <= 3 && starts >= 2, "got {starts}");
+    assert!((2..=3).contains(&starts), "got {starts}");
 }
 
 #[test]

@@ -237,7 +237,7 @@ impl Backend for AppBackend {
         let tile = st.tile(id).filter(|g| !g.hidden).ok_or("no such game")?;
         let ids: Vec<String> = st.copies(id).into_iter().map(|g| g.id).collect();
         let mut sessions: Vec<_> = st.all_sessions().into_iter().filter(|(i, _, _)| ids.contains(i)).map(|(_, _, s)| s).collect();
-        sessions.sort_by(|a, b| b.start.cmp(&a.start));
+        sessions.sort_by_key(|s| std::cmp::Reverse(s.start));
         let mut v = game_json(&tile);
         v["addedAt"] = json!(tile.added_at);
         v["sizeBytes"] = json!(tile.size_bytes);
@@ -249,7 +249,7 @@ impl Backend for AppBackend {
 
     fn recently_played(&self, limit: usize) -> Result<Value, String> {
         let mut v: Vec<_> = self.games()?.into_iter().filter(|g| g.last_played.is_some()).collect();
-        v.sort_by(|a, b| b.last_played.cmp(&a.last_played));
+        v.sort_by_key(|g| std::cmp::Reverse(g.last_played));
         Ok(json!({ "games": v.iter().take(limit).map(game_json).collect::<Vec<_>>() }))
     }
 
@@ -385,6 +385,8 @@ impl Backend for AppBackend {
             if let Ok(h) = w.hwnd() {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, ShowWindow, FLASHWINFO, FLASHW_TIMERNOFG, FLASHW_TRAY, SW_SHOWNOACTIVATE};
                 let hw = h.0 as _;
+                #[allow(unsafe_code, reason = "Win32 ShowWindow / FlashWindowEx on the main window")]
+                // SAFETY: `hw` is the live main window handle from Tauri; FLASHWINFO is fully initialised with its size set.
                 unsafe {
                     if !w.is_visible().unwrap_or(true) {
                         ShowWindow(hw, SW_SHOWNOACTIVATE);

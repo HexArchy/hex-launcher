@@ -150,7 +150,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u3
         }
     }
     // fallback: appids from the store session
-    let cookie = format!("{COOKIE_NAME}={}%7C%7C{}", id, token);
+    let cookie = format!("{COOKIE_NAME}={id}%7C%7C{token}");
     let r = http.get("https://store.steampowered.com/dynamicstore/userdata/", &[("Cookie", &cookie)])?;
     if r.status != 200 {
         return if last == 429 { Err(AccError::RateLimited) } else { Err(AccError::Network(format!("steam http {last}/{}", r.status))) };
@@ -236,7 +236,7 @@ mod tests {
         let m = parse_loginusers(LOGINUSERS);
         assert_eq!(m.len(), 2);
         assert_eq!(m["76561198000000001"], ("Рыцарь".to_string(), true));
-        assert_eq!(m["76561198000000002"].1, false);
+        assert!(!m["76561198000000002"].1);
         let d = std::env::temp_dir().join(format!("hex-steam-{}", std::process::id()));
         std::fs::create_dir_all(d.join("config")).unwrap();
         std::fs::write(d.join("config").join("loginusers.vdf"), LOGINUSERS).unwrap();

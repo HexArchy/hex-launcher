@@ -42,6 +42,7 @@ fn device_map() -> Vec<(String, String)> {
     for letter in b'A'..=b'Z' {
         let name: [u16; 3] = [letter as u16, b':' as u16, 0];
         let mut buf = [0u16; 512];
+        // SAFETY: `name` is NUL-terminated and `buf` has the length passed.
         let n = unsafe { QueryDosDeviceW(name.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) };
         if n == 0 {
             continue;
@@ -62,6 +63,7 @@ fn nt_image_path(pid: u32) -> Option<String> {
             image_name: UnicodeString { length: 0, maximum_length: (cap_u16 * 2).min(u16::MAX as usize - 1) as u16, buffer: buf.as_mut_ptr() },
         };
         let mut ret = 0u32;
+        // SAFETY: `info` and `buf` are valid for the call; the size passed is that of `info`.
         let st = unsafe {
             NtQuerySystemInformation(
                 SYSTEM_PROCESS_ID_INFORMATION,
@@ -98,6 +100,7 @@ fn to_dos(nt: &str, map: &[(String, String)]) -> PathBuf {
 pub fn snapshot() -> Vec<ProcInfo> {
     let mut out = Vec::new();
     let map = device_map();
+    // SAFETY: a snapshot handle is checked and closed; PROCESSENTRY32W is zeroed with dwSize set before use.
     unsafe {
         let h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if h == INVALID_HANDLE_VALUE || h.is_null() {

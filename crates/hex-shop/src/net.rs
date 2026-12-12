@@ -140,8 +140,8 @@ impl UreqHttp {
                 Some(l) => Ok(Err(resolve(url, l))),
                 None => Err(NetError::Status(code)),
             },
-            Err(ureq::Error::Status(code, _)) if matches!(code, 404 | 410) => Err(NetError::NotFound),
-            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403) => Err(NetError::Forbidden),
+            Err(ureq::Error::Status(404 | 410, _)) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(400 | 403, _)) => Err(NetError::Forbidden),
             Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
             Err(e) => Err(NetError::Net(e.to_string())),
         }
@@ -173,8 +173,8 @@ impl Http for UreqHttp {
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
                 Ok(buf)
             }
-            Err(ureq::Error::Status(code, _)) if matches!(code, 404 | 410) => Err(NetError::NotFound),
-            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403) => Err(NetError::Forbidden),
+            Err(ureq::Error::Status(404 | 410, _)) => Err(NetError::NotFound),
+            Err(ureq::Error::Status(400 | 403, _)) => Err(NetError::Forbidden),
             Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
             Err(e) => Err(NetError::Net(e.to_string())),
         }

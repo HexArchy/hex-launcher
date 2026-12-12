@@ -1979,7 +1979,7 @@ mod tests {
         assert_eq!(e.host.wallpaper_file(id, "w").unwrap_err().code, "denied");
         e.host.set_permission(id, "wallpapers", true).unwrap();
         let (bytes, ext) = e.host.wallpaper_file(id, "w").unwrap();
-        assert_eq!((ext, bytes.len() > 0), ("png", true));
+        assert_eq!((ext, !bytes.is_empty()), ("png", true));
         assert_eq!(e.host.wallpaper_file(id, "nope").unwrap_err().code, "not_found");
     }
 

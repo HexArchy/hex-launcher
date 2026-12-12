@@ -8,6 +8,7 @@
 //! - display, HID / XInput haptics, toasts, UAC and Vibepollo still live in the hex-app binary until step 9:
 //!   `Reason::ProvidedByApp`, plugged in with `Platform::with_*`.
 
+#![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
 pub mod procs;
 pub mod quit;
 pub mod sysdir;
@@ -323,6 +324,7 @@ impl SystemInfo for WinSystem {
         // SAFETY: zeroed POD with dwLength set, as the API requires.
         let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
         m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        // SAFETY: `m` was initialised above with dwLength set.
         if unsafe { GlobalMemoryStatusEx(&mut m) } == 0 {
             return Err(std::io::Error::last_os_error().into());
         }

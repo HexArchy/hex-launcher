@@ -87,10 +87,12 @@ pub struct CustomInfo {
 
 /// Product name and file description from an exe's version resource.
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 file-version query")]
 fn version_strings(path: &Path) -> (Option<String>, Option<String>) {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: `wide` is NUL-terminated and outlives the calls; `buf` has the size the API reported.
     unsafe {
         let size = GetFileVersionInfoSizeW(wide.as_ptr(), std::ptr::null_mut());
         if size == 0 || size > 4 * 1024 * 1024 {
@@ -169,7 +171,7 @@ pub fn preview_custom_game(path: String) -> CmdResult<Preview> {
     if hex_store::is_unc(Path::new(&path)) || !granted(&path, false) {
         return Err("pick the file with the file picker or drop it on the window".into());
     }
-    Ok(preview_of(Path::new(&path))?)
+    preview_of(Path::new(&path))
 }
 
 fn preview_of(path: &Path) -> CmdResult<Preview> {
@@ -217,6 +219,7 @@ pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> Cm
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 Open dialog")]
 fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
     use windows_sys::Win32::UI::Controls::Dialogs::{
         GetOpenFileNameW, OFN_DONTADDTORECENT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NODEREFERENCELINKS, OFN_PATHMUSTEXIST, OPENFILENAMEW,
@@ -232,6 +235,7 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
     f.push(0);
     let t: Vec<u16> = clean(title).encode_utf16().chain([0]).collect();
     let mut file = vec![0u16; 32768];
+    // SAFETY: OPENFILENAMEW is plain data; all-zero is a valid initial value.
     let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     ofn.hwndOwner = hwnd as _;
@@ -242,6 +246,7 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
     ofn.lpstrTitle = t.as_ptr();
     // NODEREFERENCELINKS: a picked shortcut stays the shortcut (its target, arguments and folder are read by the app)
     ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_DONTADDTORECENT | OFN_NODEREFERENCELINKS;
+    // SAFETY: every pointer in `ofn` (filter, file buffer, title) points into a Vec that outlives the call; lStructSize is set.
     if unsafe { GetOpenFileNameW(&mut ofn) } == 0 {
         return None;
     }

@@ -69,10 +69,7 @@ pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::R
     if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
         return plain(if ext.is_empty() { "img" } else { &ext });
     }
-    let (w, h) = match image::image_dimensions(src) {
-        Ok(d) => d,
-        Err(_) => return plain(&ext),
-    };
+    let Ok((w, h)) = image::image_dimensions(src) else { return plain(&ext) };
     if w <= max.0 && h <= max.1 {
         return plain(&ext);
     }
@@ -80,16 +77,13 @@ pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::R
     if newer_or_equal(&dest, src) {
         return Ok((dest, Outcome::Cached));
     }
-    let img = match ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.lim().decode()) {
-        Ok(Ok(i)) => i,
-        _ => return plain(&ext),
-    };
+    let Ok(Ok(img)) = ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.lim().decode()) else { return plain(&ext) };
     let small = img.resize(max.0, max.1, FilterType::CatmullRom).to_rgb8();
     let tmp = dir.join(format!("{stem}.jpg.tmp"));
     {
         let f = io::BufWriter::new(fs::File::create(&tmp)?);
         let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, 88);
-        enc.encode_image(&small).map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+        enc.encode_image(&small).map_err(|e| io::Error::other(e.to_string()))?;
     }
     fs::rename(&tmp, &dest)?;
     Ok((dest, Outcome::Resized))
@@ -127,17 +121,11 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
             return Ok(Some(p));
         }
     }
-    let (sw, _) = match image::image_dimensions(src) {
-        Ok(d) => d,
-        Err(_) => return Ok(None),
-    };
+    let Ok((sw, _)) = image::image_dimensions(src) else { return Ok(None) };
     if (sw as u64) * 10 <= (w as u64) * 14 {
         return Ok(None);
     }
-    let img = match ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.lim().decode()) {
-        Ok(Ok(i)) => i,
-        _ => return Ok(None),
-    };
+    let Ok(Ok(img)) = ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.lim().decode()) else { return Ok(None) };
     fs::create_dir_all(dir)?;
     let small = img.resize(w, u32::MAX, FilterType::CatmullRom);
     drop(img);
@@ -147,10 +135,10 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
     {
         let f = io::BufWriter::new(fs::File::create(&tmp)?);
         if alpha {
-            small.write_to(&mut { f }, image::ImageFormat::Png).map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+            small.write_to(&mut { f }, image::ImageFormat::Png).map_err(|e| io::Error::other(e.to_string()))?;
         } else {
             let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, 88);
-            enc.encode_image(&small.to_rgb8()).map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+            enc.encode_image(&small.to_rgb8()).map_err(|e| io::Error::other(e.to_string()))?;
         }
     }
     fs::rename(&tmp, &dest)?;

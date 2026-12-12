@@ -106,7 +106,7 @@ impl Cache {
         if files.len() <= max {
             return;
         }
-        files.sort_by(|a, b| b.0.cmp(&a.0));
+        files.sort_by_key(|f| std::cmp::Reverse(f.0));
         for (_, p) in files.into_iter().skip(max) {
             let _ = fs::remove_file(p);
         }

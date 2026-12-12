@@ -131,7 +131,7 @@ pub fn money_text(minor: i64, currency: &str) -> String {
     let digits = major.abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push('\u{a0}');
         }
         out.push(c);
@@ -180,6 +180,18 @@ $t = [Windows.UI.Notifications.ToastNotification]::new($x); \
     {
         let _ = (title, body);
     }
+}
+
+/// Keys up to 80 chars are kept; longer ones keep a readable head plus a hash of the whole, so batches that share a prefix stay distinct.
+fn stable_key(key: &str) -> String {
+    if key.chars().count() <= 80 {
+        return clip(key, 80);
+    }
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in key.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    format!("{}~{h:016x}", clip(key, 60))
 }
 
 #[cfg(test)]
@@ -254,18 +266,6 @@ mod tests {
         assert_eq!(money_text(359900, "RUB"), "3\u{a0}599\u{a0}₽");
         assert_eq!(money_text(99, "RUB"), "0\u{a0}₽");
         assert_eq!(money_text(1999, "USD"), "19.99\u{a0}USD");
-        assert_eq!(money_text(100_000_00, "RUB"), "100\u{a0}000\u{a0}₽");
+        assert_eq!(money_text(10_000_000, "RUB"), "100\u{a0}000\u{a0}₽");
     }
-}
-
-/// Keys up to 80 chars are kept; longer ones keep a readable head plus a hash of the whole, so batches that share a prefix stay distinct.
-fn stable_key(key: &str) -> String {
-    if key.chars().count() <= 80 {
-        return clip(key, 80);
-    }
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in key.bytes() {
-        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
-    }
-    format!("{}~{h:016x}", clip(key, 60))
 }

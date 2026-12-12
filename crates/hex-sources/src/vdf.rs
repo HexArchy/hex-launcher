@@ -224,7 +224,7 @@ fn bin_object(r: &mut Rd, strings: Option<&[String]>, depth: usize) -> Result<Ve
 pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
     let mut r = Rd { b: data, p: 0 };
     let magic = r.u32()?;
-    if magic >> 8 != 0x0756_44 {
+    if magic >> 8 != 0x075644 {
         return Err(format!("not an appinfo file (magic {magic:#x})"));
     }
     let version = magic & 0xff;
@@ -245,8 +245,7 @@ pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
     }
     let hdr = if version >= 0x28 { 60 } else { 40 };
     let mut out = HashMap::new();
-    loop {
-        let Ok(appid) = r.u32() else { break };
+    while let Ok(appid) = r.u32() {
         if appid == 0 {
             break;
         }

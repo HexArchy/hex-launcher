@@ -441,9 +441,8 @@ mod content_id_launch {
         let s = EaSource::with_program_data(&pd);
         let found = s.find_all().into_iter().find(|f| f.game.title == "Hex Evil Game").expect("scanned");
         let g = Game::merge(found.game.clone(), &UserState::default());
-        match s.launch_cmd(&g) {
-            Ok(LaunchCmd::Uri { uri }) => panic!("a URI was built from an unsafe content id: {uri}"),
-            _ => {}
+        if let Ok(LaunchCmd::Uri { uri }) = s.launch_cmd(&g) {
+            panic!("a URI was built from an unsafe content id: {uri}")
         }
         let _ = std::fs::remove_dir_all(&root);
     }

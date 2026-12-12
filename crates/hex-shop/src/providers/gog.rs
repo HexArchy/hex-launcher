@@ -116,6 +116,26 @@ impl PriceProvider for GogProvider {
     }
 }
 
+/// "Trending" games of the public catalogue (the catalogue rows of the Store). Cached like prices; `None` value = nothing known.
+pub fn trending(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<GogProduct>> {
+    let cc = country(region);
+    let cur = crate::offers::expected_currency(region).unwrap_or("USD");
+    let key = format!("gog-trending/{cc}");
+    let c: Cached<Vec<GogProduct>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
+    if !network || (c.value.is_some() && !c.stale) {
+        return c;
+    }
+    let url = format!("https://catalog.gog.com/v1/catalog?countryCode={cc}&currencyCode={cur}&productType=in:game&order=desc:trending&limit=14");
+    match ctx.http.get(&url) {
+        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.get("products").is_some()) => {
+            let p = parse_catalog(&b);
+            ctx.cache.put(&key, &p, ctx.now);
+            Cached { value: Some(p), fetched_at: ctx.now, stale: false }
+        }
+        _ => c,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,25 +190,5 @@ mod tests {
         let ctx3 = Ctx { http: &dead, ..ctx };
         assert!(GogProvider.quote(&ctx3, &Query { title: "Zzz Zzz".into(), ..Default::default() }, "RU").is_empty());
         let _ = std::fs::remove_dir_all(&cache.root);
-    }
-}
-
-/// "Trending" games of the public catalogue (the catalogue rows of the Store). Cached like prices; `None` value = nothing known.
-pub fn trending(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<GogProduct>> {
-    let cc = country(region);
-    let cur = crate::offers::expected_currency(region).unwrap_or("USD");
-    let key = format!("gog-trending/{cc}");
-    let c: Cached<Vec<GogProduct>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
-    let url = format!("https://catalog.gog.com/v1/catalog?countryCode={cc}&currencyCode={cur}&productType=in:game&order=desc:trending&limit=14");
-    match ctx.http.get(&url) {
-        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.get("products").is_some()) => {
-            let p = parse_catalog(&b);
-            ctx.cache.put(&key, &p, ctx.now);
-            Cached { value: Some(p), fetched_at: ctx.now, stale: false }
-        }
-        _ => c,
     }
 }

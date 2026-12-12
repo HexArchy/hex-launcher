@@ -166,7 +166,7 @@ fn xerr(body: &str) -> Option<&'static str> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     match v.get("XErr").and_then(|x| x.as_u64())? {
         2148916233 => Some("xbox-no-account"),
-        2148916238 | 2148916236 | 2148916237 => Some("xbox-child"),
+        2148916236..=2148916238 => Some("xbox-child"),
         _ => Some("xbox-denied"),
     }
 }

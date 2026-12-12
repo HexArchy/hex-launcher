@@ -186,7 +186,7 @@ impl Controller {
 /// resolution at the other refresh rates. At most 8 entries, best first.
 pub fn pick_modes(mut all: Vec<Mode>, current: Option<Mode>) -> Vec<Mode> {
     all.retain(|m| m.w >= 800 && m.h >= 600 && m.hz >= 24);
-    all.sort_by(|a, b| (b.w * b.h, b.hz).cmp(&(a.w * a.h, a.hz)));
+    all.sort_by_key(|m| std::cmp::Reverse((m.w * m.h, m.hz)));
     all.dedup();
     let mut out: Vec<Mode> = Vec::new();
     let max_area = current.map(|c| c.w * c.h).unwrap_or(u32::MAX);
@@ -266,6 +266,7 @@ impl Prefs {
 
 #[cfg(windows)]
 pub mod win {
+    #![allow(unsafe_code, reason = "Win32 display configuration / mode calls")]
     use super::{Backend, Mode};
     use windows_sys::Win32::Devices::Display::*;
     use windows_sys::Win32::Graphics::Gdi::*;
@@ -279,6 +280,7 @@ pub mod win {
 
     /// The target of the primary display (the active path whose desktop position is 0,0), else the first active one.
     fn primary_target() -> Option<Target> {
+        // SAFETY: the counts and buffers are sized by GetDisplayConfigBufferSizes; the union fields are read only for the matching info type.
         unsafe {
             let (mut np, mut nm) = (0u32, 0u32);
             if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm) != 0 || np == 0 {
@@ -303,6 +305,7 @@ pub mod win {
 
     /// (supported, enabled)
     fn color_info(t: &Target) -> Option<(bool, bool)> {
+        // SAFETY: `info` is zero-initialised plain data with its header type and size set, as the API requires.
         unsafe {
             let mut info = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO::default();
             info.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
@@ -319,6 +322,7 @@ pub mod win {
     }
 
     fn devmode() -> DEVMODEW {
+        // SAFETY: DEVMODEW is plain data; all-zero is a valid initial value.
         let mut d: DEVMODEW = unsafe { std::mem::zeroed() };
         d.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
         d
@@ -333,6 +337,7 @@ pub mod win {
         }
         fn set_hdr(&mut self, on: bool) -> bool {
             let Some(t) = primary_target() else { return false };
+            // SAFETY: `s` is plain data with its header type and size set, as the API requires.
             unsafe {
                 let mut s = DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE::default();
                 s.header.r#type = DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE;
@@ -345,6 +350,7 @@ pub mod win {
         }
         fn current_mode(&mut self) -> Option<Mode> {
             let mut d = devmode();
+            // SAFETY: `d` is a valid DEVMODEW with dmSize set; a null device name means the primary display.
             let ok = unsafe { EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut d) };
             (ok != 0).then_some(Mode { w: d.dmPelsWidth, h: d.dmPelsHeight, hz: d.dmDisplayFrequency })
         }
@@ -353,6 +359,7 @@ pub mod win {
             let mut i = 0;
             loop {
                 let mut d = devmode();
+                // SAFETY: as above.
                 if unsafe { EnumDisplaySettingsW(std::ptr::null(), i, &mut d) } == 0 || i > 4000 {
                     break;
                 }
@@ -372,6 +379,7 @@ pub mod win {
             d.dmDisplayFrequency = m.hz;
             d.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
             // temporary (not stored in the registry); the test pass first, so an unsupported mode never blanks the screen
+            // SAFETY: `d` is a valid DEVMODEW with dmSize and dmFields set; null device name, window and parameter are allowed.
             unsafe {
                 ChangeDisplaySettingsExW(std::ptr::null(), &d, std::ptr::null_mut(), CDS_TEST, std::ptr::null()) == DISP_CHANGE_SUCCESSFUL
                     && ChangeDisplaySettingsExW(std::ptr::null(), &d, std::ptr::null_mut(), CDS_FULLSCREEN, std::ptr::null()) == DISP_CHANGE_SUCCESSFUL
@@ -537,7 +545,7 @@ mod tests {
         assert!(c.apply("a", &Pref { hdr: true, mode: Some(M4K) }));
         // another game starts while the first change is still there: back to the user's own state first, then the new change
         assert!(c.apply("b", &Pref { hdr: false, mode: Some(M1080) }));
-        assert!(screen.lock().unwrap().hdr == false);
+        assert!(!screen.lock().unwrap().hdr);
         assert!(c.restore());
         let s = screen.lock().unwrap();
         assert_eq!(s.mode, Some(M1440), "the user's original mode, not game a's");

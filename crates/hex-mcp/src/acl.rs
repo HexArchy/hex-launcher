@@ -1,4 +1,5 @@
 //! A pipe security descriptor that lets only the current user's SID in (no other local user, no service account).
+#![allow(unsafe_code, reason = "Win32 token / security-descriptor calls")]
 use std::ffi::c_void;
 use std::sync::OnceLock;
 use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
@@ -7,10 +8,13 @@ use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, SECURITY_ATTR
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 struct Sd(*mut c_void);
+// SAFETY: the descriptor is created once, never mutated or freed, and only read by the pipe API.
 unsafe impl Send for Sd {}
+// SAFETY: as above.
 unsafe impl Sync for Sd {}
 
 fn user_sid() -> Option<String> {
+    // SAFETY: buffers are sized by the preceding query; the token handle is closed; the SID string is copied before LocalFree.
     unsafe {
         let mut tok: HANDLE = std::ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok) == 0 {
@@ -44,6 +48,7 @@ fn descriptor() -> Option<&'static Sd> {
     SD.get_or_init(|| {
         let sddl: Vec<u16> = format!("D:P(A;;GA;;;{})", user_sid()?).encode_utf16().chain([0]).collect();
         let mut sd: *mut c_void = std::ptr::null_mut();
+        // SAFETY: `sddl` is NUL-terminated and outlives the call; `sd` is a valid out-pointer.
         let ok = unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) };
         (ok != 0 && !sd.is_null()).then_some(Sd(sd))
     })
@@ -55,5 +60,6 @@ fn descriptor() -> Option<&'static Sd> {
 pub fn create(opts: &mut tokio::net::windows::named_pipe::ServerOptions, name: &str) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
     let sd = descriptor().ok_or_else(|| std::io::Error::other("cannot build the pipe access list"))?;
     let mut sa = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd.0, bInheritHandle: 0 };
+    // SAFETY: `sa` and the descriptor it points to are valid for the call.
     unsafe { opts.create_with_security_attributes_raw(name, &mut sa as *mut _ as *mut c_void) }
 }

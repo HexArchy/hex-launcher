@@ -146,7 +146,7 @@ impl<B: Bus> Engine<B> {
     }
 
     fn scan_if_due(&mut self, now: Instant) {
-        if self.last_scan.map_or(true, |t| now.duration_since(t) >= RESCAN) {
+        if self.last_scan.is_none_or(|t| now.duration_since(t) >= RESCAN) {
             self.rescan(now);
         }
     }

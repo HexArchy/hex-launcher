@@ -17,6 +17,6 @@ fn main() {
         println!("MISSING {} {} cover={} hero={}", g.id, g.title, g.cover.is_some(), g.hero.is_some());
     }
     for (s, e) in st.scan_errors() {
-        println!("ERR {:?}: {}", s, e);
+        println!("ERR {s:?}: {e}");
     }
 }

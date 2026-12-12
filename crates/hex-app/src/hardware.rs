@@ -18,7 +18,7 @@ fn labelled<'a>(line: &'a str, low: &str, labels: &[&str]) -> Option<&'a str> {
     let hit = labels.iter().find(|x| l.starts_with(*x))?;
     let off = line.len() - line.trim_start_matches(['\u{2022}', '-', ' ']).len();
     let rest = &line[off + hit.len()..];
-    let rest = rest.trim_start_matches(|c: char| c == ':' || c == ' ' || c == '\u{a0}').trim();
+    let rest = rest.trim_start_matches([':', ' ', '\u{a0}']).trim();
     (!rest.is_empty()).then_some(rest)
 }
 
@@ -44,7 +44,7 @@ pub fn parse_requirements(html: &str) -> Requirements {
             }
         }
         if r.cpu.is_none() {
-            r.cpu = labelled(&line, &low, &["processor", "cpu", "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{441}\u{43e}\u{440}"]).map(|s| clip(s));
+            r.cpu = labelled(&line, &low, &["processor", "cpu", "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{441}\u{43e}\u{440}"]).map(clip);
         }
         if r.gpu.is_none() {
             r.gpu = labelled(
@@ -58,7 +58,7 @@ pub fn parse_requirements(html: &str) -> Requirements {
                     "\u{433}\u{440}\u{430}\u{444}\u{438}\u{43a}\u{430}",
                 ],
             )
-            .map(|s| clip(s));
+            .map(clip);
         }
     }
     r
@@ -133,8 +133,7 @@ fn read_pc() -> PcSpec {
     use winreg::enums::*;
     use winreg::RegKey;
     let lm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let mut pc = PcSpec::default();
-    pc.ram_gb = ram_gb();
+    let mut pc = PcSpec { ram_gb: ram_gb(), ..PcSpec::default() };
     pc.cpu = lm
         .open_subkey(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
         .ok()

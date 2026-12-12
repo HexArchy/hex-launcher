@@ -47,22 +47,6 @@ fn nav_allowed(url: &tauri::Url) -> bool {
     }
 }
 
-#[cfg(test)]
-mod nav_tests {
-    use super::nav_allowed;
-    #[test]
-    fn the_main_window_stays_on_its_own_pages() {
-        for u in
-            ["http://tauri.localhost/index.html#home", "https://tauri.localhost/", "tauri://localhost/index.html", "http://hexaddon.localhost/a/frame.html"]
-        {
-            assert!(nav_allowed(&u.parse().unwrap()), "{u}");
-        }
-        for u in ["https://evil.example/", "http://tauri.localhost.evil.example/", "file:///C:/x.html", "ms-msdt://id", "https://store.steampowered.com/"] {
-            assert!(!nav_allowed(&u.parse().unwrap()), "{u}");
-        }
-    }
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(|s| s.as_str()) == Some("--mcp") {
@@ -351,6 +335,8 @@ fn main() {
                 // shown without taking focus from the foreground app
                 #[cfg(windows)]
                 if let Ok(hwnd) = win.hwnd() {
+                    #[allow(unsafe_code, reason = "Win32 ShowWindow without activation")]
+                    // SAFETY: `hwnd` is the live main window handle from Tauri; ShowWindow has no other requirements.
                     unsafe {
                         windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd.0 as _, windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE)
                     };
@@ -555,11 +541,27 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 sysmod::shutdown_cleanup(app);
             }
-        })
+        });
     });
     if let Err(e) = result {
         diag::step(&format!("tauri error: {e}"));
         setup::fatal_error(&e.to_string(), &hex_store::Paths::default_root());
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod nav_tests {
+    use super::nav_allowed;
+    #[test]
+    fn the_main_window_stays_on_its_own_pages() {
+        for u in
+            ["http://tauri.localhost/index.html#home", "https://tauri.localhost/", "tauri://localhost/index.html", "http://hexaddon.localhost/a/frame.html"]
+        {
+            assert!(nav_allowed(&u.parse().unwrap()), "{u}");
+        }
+        for u in ["https://evil.example/", "http://tauri.localhost.evil.example/", "file:///C:/x.html", "ms-msdt://id", "https://store.steampowered.com/"] {
+            assert!(!nav_allowed(&u.parse().unwrap()), "{u}");
+        }
     }
 }

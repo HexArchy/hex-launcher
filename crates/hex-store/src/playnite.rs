@@ -62,6 +62,7 @@ struct Export {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[derive(Default)]
 struct PGame {
     id: Option<String>,
     title: Option<String>,
@@ -75,25 +76,6 @@ struct PGame {
     cover: Option<String>,
     background: Option<String>,
     icon: Option<String>,
-}
-
-impl Default for PGame {
-    fn default() -> Self {
-        PGame {
-            id: None,
-            title: None,
-            plugin_id: None,
-            game_id: None,
-            playtime_secs: 0,
-            last_played: None,
-            install_dir: None,
-            favorite: false,
-            hidden: false,
-            cover: None,
-            background: None,
-            icon: None,
-        }
-    }
 }
 
 fn nz(s: &Option<String>) -> Option<&str> {
@@ -486,7 +468,7 @@ mod locate_tests {
         let port = d.join("Tools").join("PlayniteLite");
         lib(&port);
         std::fs::write(port.join("LiteDB.dll"), b"x").unwrap();
-        let l = locate_in(&[port.clone()], None, None, &[]).unwrap();
+        let l = locate_in(std::slice::from_ref(&port), None, None, &[]).unwrap();
         assert_eq!((l.data, l.app), (port.clone(), port.clone()));
         // normal: app in LocalAppData, data in Roaming
         let local = d.join("Local");

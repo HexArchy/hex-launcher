@@ -206,7 +206,7 @@ pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
             LaunchCmd::Exe { exe, args: base, cwd }
         }
         LaunchCmd::Uri { uri } => match uri.strip_prefix("steam://rungameid/") {
-            Some(id) if id.chars().all(|c| c.is_ascii_digit()) => LaunchCmd::Uri { uri: format!("steam://run/{id}//{}/", pct(&o.args.trim())) },
+            Some(id) if id.chars().all(|c| c.is_ascii_digit()) => LaunchCmd::Uri { uri: format!("steam://run/{id}//{}/", pct(o.args.trim())) },
             _ => LaunchCmd::Uri { uri },
         },
     }

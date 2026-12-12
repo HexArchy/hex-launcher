@@ -161,7 +161,7 @@ pub fn build(rows: &[Row], now: i64, tz_min: i32, month: Option<&str>) -> Stats 
     s.days = (today - 29..=today).map(|d| DayBar { date: date_text(d), secs: per_day.get(&d).copied().unwrap_or(0) }).collect();
     s.top = top_of(rows.iter().filter(|r| in_last(r, 30)), 8);
     let mut latest: Vec<&Row> = rows.iter().collect();
-    latest.sort_by(|a, b| b.start.cmp(&a.start));
+    latest.sort_by_key(|r| std::cmp::Reverse(r.start));
     s.recent = latest.iter().take(8).map(|r| out(r)).collect();
 
     let mut months: BTreeSet<(i32, u32)> = rows
@@ -311,8 +311,8 @@ mod tests {
         // 23:30 UTC on 30 Nov is already 1 Dec at UTC+3
         let dec1 = (NOW / DAY - 11) * DAY;
         let r = Row { id: "a".into(), title: "A".into(), start: dec1 - 1800, secs: 60 };
-        assert_eq!(build(&[r.clone()], NOW, 0, Some("2026-11")).monthly.secs, 60);
-        assert_eq!(build(&[r.clone()], NOW, 180, Some("2026-12")).monthly.secs, 60);
+        assert_eq!(build(std::slice::from_ref(&r), NOW, 0, Some("2026-11")).monthly.secs, 60);
+        assert_eq!(build(std::slice::from_ref(&r), NOW, 180, Some("2026-12")).monthly.secs, 60);
         assert_eq!(first_day(2026, 12), NOW / DAY - 11);
         assert_eq!(first_day(2024, 3) - first_day(2024, 2), 29);
         assert_eq!(first_day(1970, 1), 0);

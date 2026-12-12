@@ -194,7 +194,7 @@ fn has_drop_word(text: &str, wanted: &str) -> bool {
 /// Key / gift / nothing (accounts, offline, rent, wallet top-ups and listings that do not say what they sell are dropped).
 /// `wanted` is the title being searched: its own words are not drop words.
 pub fn classify_plati_item(name: &str, name_eng: &str, wanted: &str) -> Option<OfferKind> {
-    let t = format!("{} {}", name, name_eng).to_lowercase();
+    let t = format!("{name} {name_eng}").to_lowercase();
     if has_drop_word(&t, wanted) {
         return None;
     }

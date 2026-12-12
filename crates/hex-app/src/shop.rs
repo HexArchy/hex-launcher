@@ -295,9 +295,7 @@ pub fn epic_deeplink(url: &str) -> Option<String> {
     let path = rest.split(['?', '#']).next()?;
     let mut it = path.split('/').filter(|p| !p.is_empty());
     let first = it.next()?;
-    let slug = if first == "p" {
-        it.next()?
-    } else if it.next()? == "p" {
+    let slug = if first == "p" || it.next()? == "p" {
         it.next()?
     } else {
         return None;

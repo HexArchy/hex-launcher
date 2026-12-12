@@ -450,13 +450,7 @@ pub fn merge(friends: &[Friend], links: &[Vec<String>], apart: &[String]) -> Vec
         };
         tier(a)
             .cmp(&tier(b))
-            .then_with(|| {
-                if a.game.is_some() && b.game.is_some() {
-                    norm(&a.game.as_ref().unwrap().title).cmp(&norm(&b.game.as_ref().unwrap().title))
-                } else {
-                    std::cmp::Ordering::Equal
-                }
-            })
+            .then_with(|| if let (Some(ga), Some(gb)) = (&a.game, &b.game) { norm(&ga.title).cmp(&norm(&gb.title)) } else { std::cmp::Ordering::Equal })
             .then_with(|| norm(&a.name).cmp(&norm(&b.name)))
     });
     people

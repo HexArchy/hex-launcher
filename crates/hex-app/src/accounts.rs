@@ -230,7 +230,7 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
             });
         }
         tick += 1;
-        if tick % 4 == 0 {
+        if tick.is_multiple_of(4) {
             // about once a second
             if s == Source::Steam {
                 if let Some(c) = steam_credential(&run.win) {

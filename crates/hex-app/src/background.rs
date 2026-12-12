@@ -51,9 +51,11 @@ fn apply(_app: &AppHandle, w: &tauri::WebviewWindow, on: bool, window_gone: bool
     }
 }
 
+#[allow(unsafe_code, reason = "WebView2 COM call")]
 fn webview_memory(w: &tauri::WebviewWindow, low: bool) {
     #[cfg(windows)]
     {
+        // SAFETY: runs on the UI thread with the live WebView2 controller; the COM calls follow the interface contract.
         let _ = w.with_webview(move |wv| unsafe {
             use webview2_com::Microsoft::Web::WebView2::Win32::*;
             use windows_core::Interface;
@@ -74,11 +76,13 @@ fn webview_memory(w: &tauri::WebviewWindow, low: bool) {
 
 #[cfg(windows)]
 mod win {
+    #![allow(unsafe_code, reason = "Win32 process / thread priority and working-set calls")]
     use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
     use windows_sys::Win32::System::Threading::*;
 
     /// BELOW_NORMAL priority class plus EcoQoS for the whole process while in the background; back to normal on leaving.
     pub fn process(on: bool) {
+        // SAFETY: the current-process pseudo-handle is always valid; `st` outlives the call and its size is passed.
         unsafe {
             let p = GetCurrentProcess();
             SetPriorityClass(p, if on { BELOW_NORMAL_PRIORITY_CLASS } else { NORMAL_PRIORITY_CLASS });
@@ -93,6 +97,7 @@ mod win {
 
     /// Gives the working set back to the system (pages come back on use).
     pub fn trim() {
+        // SAFETY: the current-process pseudo-handle is always valid.
         unsafe {
             K32EmptyWorkingSet(GetCurrentProcess());
         }
@@ -100,6 +105,7 @@ mod win {
 
     /// Worker threads that must never take a core from a game: lowest priority and background I/O for the calling thread.
     pub fn thread_priority(low: bool) {
+        // SAFETY: the current-thread pseudo-handle is always valid.
         unsafe {
             SetThreadPriority(GetCurrentThread(), if low { THREAD_PRIORITY_LOWEST } else { THREAD_PRIORITY_NORMAL });
         }

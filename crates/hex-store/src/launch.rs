@@ -228,9 +228,9 @@ pub fn scheme_allowed(uri: &str) -> bool {
 fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {
     match cmd {
         LaunchCmd::Uri { uri } => {
-            let ok = uri.split_once("://").map_or(false, |(scheme, rest)| {
-                !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) && !rest.is_empty()
-            });
+            let ok = uri
+                .split_once("://")
+                .is_some_and(|(scheme, rest)| !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) && !rest.is_empty());
             // Only protocol URIs: a bare path or `file://` would run arbitrary files through the shell.
             if !ok || uri.to_ascii_lowercase().starts_with("file:") || uri.chars().any(|c| c.is_control()) {
                 return Err(LaunchError::Start(format!("not a launcher URI: {uri}")));

@@ -11,6 +11,7 @@ pub fn system_language() -> &'static str {
 
 /// A start-up failure the user must hear about: the release build has no console, so without this the process would just vanish.
 /// Shows a native message box (text in the system language) and returns; the caller exits.
+#[allow(unsafe_code, reason = "Win32 MessageBox")]
 pub fn fatal_error(detail: &str, data_dir: &Path) {
     let ru = system_language() == "ru";
     let (title, body) = if ru {
@@ -22,6 +23,7 @@ pub fn fatal_error(detail: &str, data_dir: &Path) {
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND};
         let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        // SAFETY: both strings are NUL-terminated and live until the call returns; a null owner window is allowed.
         unsafe {
             MessageBoxW(std::ptr::null_mut(), wide(&body).as_ptr(), wide(title).as_ptr(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
         }
@@ -33,11 +35,13 @@ pub fn fatal_error(detail: &str, data_dir: &Path) {
 /// Microsoft's page with the WebView2 Runtime installer (Evergreen bootstrapper).
 pub const WEBVIEW2_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
+#[allow(unsafe_code, reason = "Win32 MessageBox")]
 fn message_box(body: &str, flags: u32) -> i32 {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_SETFOREGROUND, MB_TOPMOST};
         let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        // SAFETY: both strings are NUL-terminated and live until the call returns; a null owner window is allowed.
         unsafe { MessageBoxW(std::ptr::null_mut(), wide(body).as_ptr(), wide("Hex Launcher").as_ptr(), flags | MB_SETFOREGROUND | MB_TOPMOST) }
     }
     #[cfg(not(windows))]
@@ -65,6 +69,7 @@ pub fn show_error(body: &str) {
 }
 
 /// WebView2 refused every profile folder: explain and offer Microsoft's WebView2 page.
+#[allow(unsafe_code, reason = "Win32 MessageBox")]
 pub fn webview_error(detail: &str) {
     let ru = system_language() == "ru";
     let log = crate::diag::log_dir().join("startup.log");
@@ -113,6 +118,7 @@ pub fn webview_error(detail: &str) {
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_SETFOREGROUND, MB_YESNO};
         let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        // SAFETY: both strings are NUL-terminated and live until the call returns; a null owner window is allowed.
         let r = unsafe { MessageBoxW(std::ptr::null_mut(), wide(&body).as_ptr(), wide("Hex Launcher").as_ptr(), MB_YESNO | MB_ICONERROR | MB_SETFOREGROUND) };
         if r == IDYES {
             let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(WEBVIEW2_URL).spawn();

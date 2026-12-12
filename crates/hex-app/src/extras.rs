@@ -659,7 +659,7 @@ fn loginusers_id(steam_root: &Path) -> Option<String> {
     first
 }
 
-fn xml_tag<'a>(s: &'a str, name: &str) -> Option<String> {
+fn xml_tag(s: &str, name: &str) -> Option<String> {
     let open = format!("<{name}>");
     let i = s.find(&open)? + open.len();
     let j = s[i..].find(&format!("</{name}>"))?;
@@ -853,9 +853,8 @@ fn fetch_friends(http: &dyn Http, key: &str, steamid: &str, appid: u32) -> Resul
     }
     let mut players = json!({ "response": { "players": [] } });
     for chunk in ids.chunks(100) {
-        let b = match http.get(&format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={}", chunk.join(","))) {
-            Ok(b) => b,
-            Err(_) => return Err(()),
+        let Ok(b) = http.get(&format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={}", chunk.join(","))) else {
+            return Err(());
         };
         let part: Value = serde_json::from_slice(&b).map_err(|_| ())?;
         if let (Some(dst), Some(src)) =

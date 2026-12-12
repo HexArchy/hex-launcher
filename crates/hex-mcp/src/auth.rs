@@ -136,6 +136,7 @@ impl Default for Throttle {
 
 #[cfg(windows)]
 mod dpapi {
+    #![allow(unsafe_code, reason = "Windows DPAPI calls")]
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     const ENTROPY: &[u8] = b"HexLauncher.mcp.v1";
@@ -246,7 +247,7 @@ mod tests {
         assert!(check_client_line(&line, &other, &ns).is_err(), "wrong token");
         assert!(check_client_line(&line, &token, &random_hex(16)).is_err(), "proof is bound to the server nonce (no replay)");
         for bad in
-            ["", "x", "zz yy", &nc.to_string(), &format!("{nc} {} extra", client_proof(&token, &ns, &nc)), &format!("short {}", client_proof(&token, &ns, &nc))]
+            ["", "x", "zz yy", &nc.clone(), &format!("{nc} {} extra", client_proof(&token, &ns, &nc)), &format!("short {}", client_proof(&token, &ns, &nc))]
         {
             assert!(check_client_line(bad, &token, &ns).is_err(), "{bad:?}");
         }

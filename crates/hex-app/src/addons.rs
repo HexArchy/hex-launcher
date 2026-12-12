@@ -325,7 +325,7 @@ pub fn addons_provider_failed(state: State<'_, AppState>, builtin: String, reaso
 
 #[tauri::command]
 pub fn addons_provider_ok(state: State<'_, AppState>, builtin: String) {
-    state.addons.provider_ok(&builtin)
+    state.addons.provider_ok(&builtin);
 }
 
 /// What the overriding addon answered, reduced to plain data (games, a launch target, art, store items).

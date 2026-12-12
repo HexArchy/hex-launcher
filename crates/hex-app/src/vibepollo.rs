@@ -485,11 +485,13 @@ pub fn make_cover() -> Result<Vec<u8>, String> {
 /// Asks for the named mutex of the single-instance plugin (`<identifier>-sim`): a window title such as "Hex Launcher" is
 /// also carried by an Explorer window of a folder with that name, the mutex only exists while the real instance runs.
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 named mutex probe")]
 pub fn instance_running(identifier: &str) -> bool {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::OpenMutexW;
     const SYNCHRONIZE: u32 = 0x0010_0000;
     let name: Vec<u16> = format!("{identifier}-sim").encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `name` is NUL-terminated and outlives the call; the handle is checked for null and closed.
     unsafe {
         let h = OpenMutexW(SYNCHRONIZE, 0, name.as_ptr());
         if h.is_null() {
@@ -513,8 +515,10 @@ pub const EXIT_FAILED: i32 = 4;
 
 /// Only System32 (and the application folder is dropped) is searched for DLLs from here on.
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 DLL search path")]
 fn lock_dll_search() {
     use windows_sys::Win32::System::LibraryLoader::{SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    // SAFETY: a plain call with a constant flag.
     unsafe {
         SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     }
@@ -569,6 +573,7 @@ pub fn run_helper(action: &str) -> i32 {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 elevated ShellExecute")]
 fn run_elevated(args: &str) -> Result<i32, String> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
@@ -576,6 +581,7 @@ fn run_elevated(args: &str) -> Result<i32, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let (verb, file, par) = (wide("runas"), wide(&exe.display().to_string()), wide(args));
+    // SAFETY: SHELLEXECUTEINFOW is plain data; all-zero is a valid initial value.
     let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
     info.fMask = SEE_MASK_NOCLOSEPROCESS;
@@ -583,6 +589,7 @@ fn run_elevated(args: &str) -> Result<i32, String> {
     info.lpFile = file.as_ptr();
     info.lpParameters = par.as_ptr();
     info.nShow = 0;
+    // SAFETY: `info` points at NUL-terminated strings that outlive the call; the process handle is waited on and closed.
     unsafe {
         if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
             return Err("declined".into()); // UAC refused
@@ -705,11 +712,14 @@ pub fn enter_big_screen_cmd(app: AppHandle, state: State<'_, AppState>) -> CmdRe
 // ---- pad watcher ----------------------------------------------------------------------------------------------------------------
 
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 XInput probe")]
 fn connected_pads() -> u32 {
     use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
     let mut mask = 0u32;
     for i in 0..4u32 {
+        // SAFETY: XINPUT_STATE is plain data; all-zero is a valid initial value.
         let mut st: XINPUT_STATE = unsafe { std::mem::zeroed() };
+        // SAFETY: `st` is a valid out-pointer for the call.
         if unsafe { XInputGetState(i, &mut st) } == 0 {
             mask |= 1 << i;
         }
@@ -724,11 +734,13 @@ fn connected_pads() -> u32 {
 
 /// Another app (a running game, a stream) is fullscreen in the foreground: a new pad must not pull Hex Launcher over it.
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 foreground window query")]
 pub(crate) fn foreign_fullscreen() -> bool {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId};
+    // SAFETY: only reads foreground-window facts into local buffers sized for the calls.
     unsafe {
         let w = GetForegroundWindow();
         if w.is_null() {

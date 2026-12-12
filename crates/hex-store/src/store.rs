@@ -1016,7 +1016,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let p = Paths::new(&d);
         std::fs::write(p.library(), r#"{"schemaVersion":1,"newTopLevel":{"x":[1,2]},"user":{"steam:1":{"favorite":true,"newPerGame":"keep me"}}}"#).unwrap();
-        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let st = Store::open(Paths::new(&d)).unwrap();
         st.save().unwrap();
         let v: serde_json::Value = serde_json::from_slice(&std::fs::read(p.library()).unwrap()).unwrap();
         assert_eq!(v["newTopLevel"]["x"][1], 2);
@@ -1167,7 +1167,7 @@ mod tests {
         let lc = dir.join("library_600x900.jpg");
         let header = dir.join("header.jpg");
         std::fs::write(&lc, b"a").unwrap();
-        let mut st = Store::open(Paths::new(&d.join("data"))).unwrap();
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
         let mut a = ScannedGame::new(Source::Steam, "1", "A", true);
         a.cover = Some(lc.clone());
         st.apply_scan(vec![report(Source::Steam, Ok(vec![a.clone()]))]).unwrap();

@@ -191,6 +191,7 @@ fn with_progress<T: Send + 'static>(title: &str, job: impl FnOnce() -> Result<T,
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "Win32 task dialog")]
 fn show_progress_dialog() {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows_sys::Win32::UI::Controls::*;
@@ -204,7 +205,7 @@ fn show_progress_dialog() {
                 return 0;
             }
             let (got, total) = (GOT.load(Ordering::SeqCst), TOTAL.load(Ordering::SeqCst));
-            let pct = if total > 0 { (got * 100 / total).min(100) } else { 0 };
+            let pct = (got * 100).checked_div(total).map_or(0, |v| v.min(100));
             SendMessageW(hwnd, TDM_SET_PROGRESS_BAR_POS as u32, pct as usize, 0);
             let phase = PHASE.lock().map(|p| p.clone()).unwrap_or_default();
             let text = if total > 0 && got < total { format!("{phase}\n{} / {} {}", got >> 20, total >> 20, if ru() { "МБ" } else { "MB" }) } else { phase };
@@ -219,6 +220,7 @@ fn show_progress_dialog() {
     let title = wide("Hex Launcher");
     let main = wide(&TITLE.lock().map(|t| t.clone()).unwrap_or_default());
     let content = wide(" \n ");
+    // SAFETY: TASKDIALOGCONFIG is plain data; all-zero is a valid initial value.
     let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
     cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
     cfg.dwFlags = TDF_SHOW_PROGRESS_BAR | TDF_CALLBACK_TIMER;
@@ -228,6 +230,7 @@ fn show_progress_dialog() {
     cfg.pszContent = content.as_ptr();
     cfg.pfCallback = Some(cb);
     cfg.cxWidth = 280;
+    // SAFETY: `cfg` and the strings it points to outlive the call; the callback is `cb` below.
     unsafe {
         TaskDialogIndirect(&cfg, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
     }

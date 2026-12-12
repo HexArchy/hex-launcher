@@ -381,6 +381,7 @@ pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, lang: &str, network: bool) 
 }
 
 /// `Ok(appids)` (empty: private profile or empty list) or `Err(())` when Steam did not answer.
+#[allow(clippy::result_unit_err, reason = "the only failure is \"Steam did not answer\"; callers map it to a status")]
 pub fn fetch_wishlist(ctx: &Ctx, steamid: &str) -> Result<Vec<u32>, ()> {
     if steamid.len() != 17 || !steamid.bytes().all(|b| b.is_ascii_digit()) {
         return Err(());

@@ -1,5 +1,6 @@
 //! Windows side: Sony pads through the HID API (SetupAPI to find them, WriteFile for output reports), Xbox pads through XInput.
 
+#![allow(unsafe_code, reason = "Win32 HID / SetupAPI / XInput calls")]
 use super::report::{self, Conn, Lights};
 use super::{Bus, Pad, PadKind};
 use std::collections::{HashMap, HashSet};
@@ -19,9 +20,11 @@ use windows_sys::Win32::Storage::FileSystem::{CreateFileW, WriteFile, FILE_SHARE
 use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XInputSetState, XINPUT_STATE, XINPUT_VIBRATION};
 
 struct Handle(HANDLE);
+// SAFETY: a HANDLE is an opaque id owned by this struct only; it may move to another thread.
 unsafe impl Send for Handle {}
 impl Drop for Handle {
     fn drop(&mut self) {
+        // SAFETY: the handle was opened by this struct and is closed exactly once, here.
         unsafe { CloseHandle(self.0) };
     }
 }
@@ -47,11 +50,13 @@ impl SonyPad {
 
     fn write_once(&mut self, buf: &[u8]) -> bool {
         let mut done = 0u32;
+        // SAFETY: the handle is open; the pointer and length come from `buf`, `done` is a valid out-pointer, no OVERLAPPED is used.
         let ok = unsafe { WriteFile(self.h.0, buf.as_ptr(), buf.len() as u32, &mut done, std::ptr::null_mut()) } != 0;
         if ok {
             return true;
         }
         // Bluetooth stacks sometimes only take output reports through the HID class call
+        // SAFETY: the handle is open; the buffer is only read by the call (the cast drops const for the API's signature).
         unsafe { HidD_SetOutputReport(self.h.0, buf.as_ptr() as *mut c_void, buf.len() as u32) }
     }
 
@@ -102,6 +107,7 @@ fn wide(s: &str) -> Vec<u16> {
 /// Device paths of every present HID interface that looks like a Sony one (vendor id 054c in the path): cheap, nothing is opened.
 fn sony_paths() -> Vec<String> {
     let mut out = Vec::new();
+    // SAFETY: plain SetupAPI enumeration; every out-struct is zeroed with its size set, buffers are sized by the preceding query, and the device set is destroyed.
     unsafe {
         let mut guid: GUID = std::mem::zeroed();
         HidD_GetHidGuid(&mut guid);
@@ -119,7 +125,7 @@ fn sony_paths() -> Vec<String> {
             i += 1;
             let mut need = 0u32;
             SetupDiGetDeviceInterfaceDetailW(set, &ifd, std::ptr::null_mut(), 0, &mut need, std::ptr::null_mut());
-            if need < 8 || need > 4096 {
+            if !(8..=4096).contains(&need) {
                 continue;
             }
             let mut buf = vec![0u8; need as usize + 8];
@@ -151,6 +157,7 @@ enum Opened {
 }
 
 fn open_sony(path: &str) -> Opened {
+    // SAFETY: `w` is NUL-terminated and outlives the calls; the handle is checked and closed on every path.
     unsafe {
         let w = wide(path);
         let h =
@@ -212,9 +219,10 @@ impl Pad for XPad {
         self.alive
     }
     fn rumble(&mut self, strong: u8, weak: u8) {
-        let mut v = XINPUT_VIBRATION { wLeftMotorSpeed: strong as u16 * 257, wRightMotorSpeed: weak as u16 * 257 };
+        let v = XINPUT_VIBRATION { wLeftMotorSpeed: strong as u16 * 257, wRightMotorSpeed: weak as u16 * 257 };
         // 0 = ok; 1167 = unplugged. Impulse triggers are not reachable through XInputSetState.
-        if unsafe { XInputSetState(self.idx, &mut v) } != 0 {
+        // SAFETY: `v` is a valid XINPUT_VIBRATION for the call.
+        if unsafe { XInputSetState(self.idx, &v) } != 0 {
             self.alive = false;
         }
     }
@@ -260,7 +268,9 @@ impl Bus for WinBus {
             }
         }
         for i in 0..4u32 {
+            // SAFETY: XINPUT_STATE is plain data; all-zero is a valid initial value.
             let mut st: XINPUT_STATE = unsafe { std::mem::zeroed() };
+            // SAFETY: `st` is a valid out-pointer for the call.
             let present = unsafe { XInputGetState(i, &mut st) } == 0;
             let id = format!("xinput{i}");
             let known = have.iter().any(|p| p.id() == id);

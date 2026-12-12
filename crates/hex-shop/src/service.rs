@@ -332,7 +332,7 @@ impl ShopService {
             }
             sp.push(Deal { item, discount_percent: s.raw.discount, ends_at: s.ends_at, source: DealSource::SteamSpecial });
         }
-        sp.sort_by(|a, b| b.discount_percent.cmp(&a.discount_percent));
+        sp.sort_by_key(|d| std::cmp::Reverse(d.discount_percent));
         out.extend(sp);
         out
     }
@@ -423,9 +423,8 @@ impl ShopService {
     /// Import the public Steam wishlist of the signed-in account. Owned games and games already listed are skipped.
     pub fn import_steam_wishlist(&self, steamid: Option<&str>, owned: &Owned) -> ImportResult {
         let Some(steamid) = steamid else { return ImportResult { added: 0, total: 0, status: ImportStatus::NotSignedIn } };
-        let ids = match self.with_ctx(true, |ctx| steam::fetch_wishlist(ctx, steamid)) {
-            Ok(v) => v,
-            Err(()) => return ImportResult { added: 0, total: 0, status: ImportStatus::Failed },
+        let Ok(ids) = self.with_ctx(true, |ctx| steam::fetch_wishlist(ctx, steamid)) else {
+            return ImportResult { added: 0, total: 0, status: ImportStatus::Failed };
         };
         if ids.is_empty() {
             return ImportResult { added: 0, total: 0, status: ImportStatus::PrivateOrEmpty };

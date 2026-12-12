@@ -122,7 +122,7 @@ impl HttpFetcher {
                 Some(l) => Ok(Hop::Redirect(resolve_location(url, l))),
                 None => Err(FetchError::Net(format!("http {code} without location"))),
             },
-            Err(ureq::Error::Status(code, _)) if matches!(code, 400 | 403 | 404 | 410) => Err(FetchError::NotFound),
+            Err(ureq::Error::Status(400 | 403 | 404 | 410, _)) => Err(FetchError::NotFound),
             Err(ureq::Error::Status(code, _)) => Err(FetchError::Net(format!("http {code}"))),
             Err(e) => Err(FetchError::Net(e.to_string())),
         }
@@ -335,9 +335,9 @@ enum Got {
 fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep: &mut Report) -> Got {
     let existing = find_dest(dir, k.stem);
     let ex_w = existing.as_deref().and_then(width_of).unwrap_or(0);
-    if existing.is_some() && ex_w >= k.want_w {
+    if let Some(have) = existing.clone().filter(|_| ex_w >= k.want_w) {
         rep.cached += 1;
-        return Got::Have(existing.unwrap(), false);
+        return Got::Have(have, false);
     }
     // 1. local librarycache
     let files = local_files(cx.steam_root, appid);
@@ -345,7 +345,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
     for n in k.local {
         if let Some(p) = files.get(*n) {
             if let Some(w) = width_of(p) {
-                if best_local.as_ref().map_or(true, |(bw, _)| w > *bw) {
+                if best_local.as_ref().is_none_or(|(bw, _)| w > *bw) {
                     best_local = Some((w, p.clone()));
                 }
             }
@@ -356,7 +356,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
         if *w <= ex_w && existing.is_some() {
             return existing;
         }
-        let _ = ["jpg", "png"].iter().for_each(|e| {
+        ["jpg", "png"].iter().for_each(|e| {
             let old = dir.join(format!("{}.{e}", k.stem));
             if old.is_file() {
                 let _ = std::fs::remove_file(old);
@@ -681,7 +681,7 @@ pub fn run_pass_progress(
                 }
                 let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
                 on_step(finished as u32, apps.len() as u32, title_of_first.clone(), offline.load(Ordering::Relaxed) >= 3);
-                if finished % 20 == 0 {
+                if finished.is_multiple_of(20) {
                     if let Ok(st) = store.lock() {
                         let _ = st.save();
                     }

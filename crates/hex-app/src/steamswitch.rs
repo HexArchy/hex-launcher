@@ -120,12 +120,14 @@ mod win {
     }
 
     /// Is `pid` alive and really `steam.exe` (a stale pid in the registry may belong to anything by now)?
+    #[allow(unsafe_code, reason = "Win32 process query by pid")]
     pub fn is_steam(pid: u32) -> bool {
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
         if pid == 0 {
             return false;
         }
+        // SAFETY: the handle is checked for null, used only for the image-name query and closed; `buf` and `len` match.
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if h.is_null() {

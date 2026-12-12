@@ -192,7 +192,7 @@ fn to_bytes(value: f64, unit: &str) -> Option<u64> {
         _ => return None,
     };
     let v = value * mul;
-    (v >= 1.0 && v < 1e15).then_some(v as u64)
+    (1.0..1e15).contains(&v).then_some(v as u64)
 }
 
 /// Number + unit right after a storage label. Handles "50 GB", "50GB", "50,5 ГБ", "1 TB".
@@ -387,10 +387,8 @@ pub(crate) fn write_cache(path: &Path, body: &Value) {
     // a name of its own: two writers of the same entry never share (and corrupt) one temp file
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = path.with_extension(format!("{}-{seq}.tmp", std::process::id()));
-    if std::fs::write(&tmp, wrapped.to_string()).is_ok() {
-        if std::fs::rename(&tmp, path).is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
+    if std::fs::write(&tmp, wrapped.to_string()).is_ok() && std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 

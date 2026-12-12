@@ -16,7 +16,7 @@ use hex_core::Source;
 use hex_shop::net::RateGate;
 use serde::Serialize;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -145,7 +145,7 @@ fn meta_path(app: &AppHandle, appid: u32, lang: &str) -> Option<PathBuf> {
     Some(cache_dir(app)?.join(format!("trophy-meta-{appid}-{lang}.json")))
 }
 
-fn read_game(path: &PathBuf, ttl: i64, stale: bool) -> Option<Option<GameTrophies>> {
+fn read_game(path: &Path, ttl: i64, stale: bool) -> Option<Option<GameTrophies>> {
     read_cache(path, ttl, stale).map(|v| serde_json::from_value::<Option<GameTrophies>>(v).ok().flatten())
 }
 
@@ -313,10 +313,10 @@ fn candidates(app: &AppHandle) -> Vec<Cand> {
         }
         let Some(appid) = resolve_appid(app, g.id.as_str()) else { continue };
         if seen.insert(appid) {
-            out.push(Cand { id: g.id.to_string(), title: g.title.clone(), appid, playtime: g.playtime_secs });
+            out.push(Cand { id: g.id.clone(), title: g.title.clone(), appid, playtime: g.playtime_secs });
         }
     }
-    out.sort_by(|a, b| b.playtime.cmp(&a.playtime));
+    out.sort_by_key(|g| std::cmp::Reverse(g.playtime));
     out
 }
 

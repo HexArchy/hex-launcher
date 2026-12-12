@@ -240,7 +240,7 @@ fn u32_at(b: &[u8], i: usize) -> Option<u32> {
 fn cstr(b: &[u8], i: usize, wide: bool) -> Option<String> {
     let s = b.get(i..)?;
     if wide {
-        let units: Vec<u16> = s.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
+        let units: Vec<u16> = s.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
         String::from_utf16(&units).ok()
     } else {
         let end = s.iter().position(|c| *c == 0).unwrap_or(s.len());
@@ -290,7 +290,7 @@ pub fn parse_lnk(b: &[u8]) -> Option<Lnk> {
         let raw = b.get(*pos..*pos + bytes)?;
         *pos += bytes;
         Some(Some(if wide {
-            String::from_utf16(&raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()).ok()?
+            String::from_utf16(&raw.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()).ok()?
         } else {
             raw.iter().map(|&c| c as char).collect()
         }))

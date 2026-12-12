@@ -266,7 +266,7 @@ pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<Str
         appid,
         unlocked,
         total,
-        percent: if total == 0 { 0 } else { unlocked * 100 / total },
+        percent: (unlocked * 100).checked_div(total).unwrap_or(0),
         platinum: total > 0 && unlocked == total,
         source: source.into(),
         items,

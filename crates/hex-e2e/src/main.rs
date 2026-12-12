@@ -291,7 +291,7 @@ impl Runner<'_> {
         let mut avoid: Vec<String> = vec![];
         let allow = self.allow_for(screen);
         let total = Instant::now();
-        let t0 = Instant::now();
+        let _t0 = Instant::now();
         let v = loop {
             let t0 = Instant::now();
             self.cdp.eval(&format!("window.__e2e.reachStart({{ via: {}, avoid: {} }})", js_str(via), json!(avoid)))?;
@@ -760,6 +760,23 @@ fn main() {
     }
 }
 
+/// Empties only what a previous run wrote into `out`; refuses a folder that holds the repo or the current directory.
+fn prepare_out(out: &Path, root: &Path) -> Res<()> {
+    std::fs::create_dir_all(out)?;
+    let abs = out.canonicalize()?;
+    let cwd = std::env::current_dir().ok().and_then(|c| c.canonicalize().ok());
+    if root.starts_with(&abs) || cwd.is_some_and(|c| c.starts_with(&abs)) {
+        return Err(format!("--out {} contains the repository or the current directory; pick a separate report folder", abs.display()).into());
+    }
+    for d in ["img", "work"] {
+        let _ = std::fs::remove_dir_all(abs.join(d));
+    }
+    for f in ["index.html", "report.json"] {
+        let _ = std::fs::remove_file(abs.join(f));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -784,21 +801,4 @@ mod tests {
         assert_eq!(jobs(&f, &["pad.en".into()]).len(), 1);
         assert_eq!(safe("a b&c.d"), "a_b-c.d");
     }
-}
-
-/// Empties only what a previous run wrote into `out`; refuses a folder that holds the repo or the current directory.
-fn prepare_out(out: &Path, root: &Path) -> Res<()> {
-    std::fs::create_dir_all(out)?;
-    let abs = out.canonicalize()?;
-    let cwd = std::env::current_dir().ok().and_then(|c| c.canonicalize().ok());
-    if root.starts_with(&abs) || cwd.is_some_and(|c| c.starts_with(&abs)) {
-        return Err(format!("--out {} contains the repository or the current directory; pick a separate report folder", abs.display()).into());
-    }
-    for d in ["img", "work"] {
-        let _ = std::fs::remove_dir_all(abs.join(d));
-    }
-    for f in ["index.html", "report.json"] {
-        let _ = std::fs::remove_file(abs.join(f));
-    }
-    Ok(())
 }

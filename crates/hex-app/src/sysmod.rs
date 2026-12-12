@@ -250,9 +250,11 @@ const TRAY_ID: &str = "hex-tray";
 /// Set by every path that hides / shows the window through `set_webview_visible` (read by the background-mode supervisor).
 pub static WEBVIEW_HIDDEN: AtomicBool = AtomicBool::new(false);
 
+#[allow(unsafe_code, reason = "WebView2 COM call")]
 pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
     WEBVIEW_HIDDEN.store(!visible, Ordering::SeqCst);
     #[cfg(windows)]
+    // SAFETY: runs on the UI thread with the live WebView2 controller; SetIsVisible takes a plain bool.
     let _ = w.with_webview(move |wv| unsafe {
         let _ = wv.controller().SetIsVisible(visible);
     });
@@ -678,7 +680,7 @@ pub fn list_wallpapers(state: State<'_, AppState>) -> CmdResult<Vec<Wallpaper>> 
                 .then(|| Wallpaper { name: p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), path: p.display().to_string() })
         })
         .collect();
-    v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    v.sort_by_key(|a| a.name.to_lowercase());
     v.truncate(40);
     Ok(v)
 }

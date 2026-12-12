@@ -209,6 +209,7 @@ impl Friends {
     }
 
     /// An answer of one platform: a list replaces that platform's friends; a failure keeps the old list (shown as it was) and notes why.
+    #[cfg(test)]
     pub fn apply(&self, p: &str, res: Result<Vec<Friend>, &'static str>, note: Option<&str>) {
         self.apply_at(None, p, res, note);
     }

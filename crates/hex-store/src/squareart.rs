@@ -75,7 +75,7 @@ impl Net for HttpNet {
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;
                 Ok(buf)
             }
-            Err(ureq::Error::Status(code, _)) if matches!(code, 301 | 302 | 303 | 307 | 308 | 400 | 403 | 404 | 410) => Err(FetchError::NotFound),
+            Err(ureq::Error::Status(301 | 302 | 303 | 307 | 308 | 400 | 403 | 404 | 410, _)) => Err(FetchError::NotFound),
             Err(ureq::Error::Status(code, _)) => Err(FetchError::Net(format!("http {code}"))),
             Err(e) => Err(FetchError::Net(e.to_string())),
         }
@@ -192,7 +192,7 @@ pub fn parse_box_art(body: &[u8], title: &str) -> Option<String> {
             continue;
         }
         let url = if let Some(r) = u.strip_prefix("//") { format!("https://{r}") } else { u.to_string() };
-        if url_ok(&url) && best.as_ref().map_or(true, |(bw, _)| w > *bw) {
+        if url_ok(&url) && best.as_ref().is_none_or(|(bw, _)| w > *bw) {
             best = Some((w, url));
         }
     }
@@ -430,7 +430,7 @@ pub(crate) fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
     {
         let f = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
         let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, 90);
-        enc.encode_image(img).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        enc.encode_image(img).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     std::fs::rename(&tmp, dest)
 }

@@ -4,6 +4,7 @@ use std::process::Child;
 
 #[cfg(windows)]
 mod imp {
+    #![allow(unsafe_code, reason = "Win32 job object")]
     use std::os::windows::io::AsRawHandle;
     use std::process::Child;
     use std::sync::OnceLock;
@@ -11,11 +12,14 @@ mod imp {
     use windows_sys::Win32::System::JobObjects::*;
 
     struct Job(HANDLE);
+    // SAFETY: a job HANDLE is an opaque kernel id that is never closed; any thread may use it.
     unsafe impl Send for Job {}
+    // SAFETY: as above.
     unsafe impl Sync for Job {}
 
     fn job() -> Option<&'static Job> {
         static J: OnceLock<Option<Job>> = OnceLock::new();
+        // SAFETY: plain Win32 calls; the struct is zeroed with the flag set and its size is passed; the handle is checked.
         J.get_or_init(|| unsafe {
             let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             if h.is_null() {
@@ -34,6 +38,7 @@ mod imp {
 
     pub fn assign(c: &Child) {
         if let Some(j) = job() {
+            // SAFETY: the job handle is valid for the life of the process; the child handle is valid while `c` is borrowed.
             unsafe {
                 AssignProcessToJobObject(j.0, c.as_raw_handle() as HANDLE);
             }
@@ -43,7 +48,7 @@ mod imp {
 
 #[cfg(windows)]
 pub fn assign(c: &Child) {
-    imp::assign(c)
+    imp::assign(c);
 }
 #[cfg(not(windows))]
 pub fn assign(_c: &Child) {}
