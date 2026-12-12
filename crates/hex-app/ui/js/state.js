@@ -128,6 +128,12 @@ export const activeSection = () => (state.homeSection !== 'continue' && homeSect
 /** Home row: the games of the active section. */
 export const homeGames = () => homeSectionGames(activeSection());
 
+/** Games played most recently (independent of the chosen Home section); falls back to the default Home list when nothing was played. */
+export function recentlyPlayed(n = 8) {
+  const played = liveGames().filter((g) => g.lastPlayed).sort(cmpRecent);
+  return (played.length ? played : homeSectionGames('continue')).slice(0, n);
+}
+
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
 export const filtersActive = (f = state.libFilter) => f.genre != null || !!f.status || !!f.collection || !!f.text.trim();
 export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '' });

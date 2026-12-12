@@ -2,7 +2,7 @@
 // "В библиотеке" (games you have) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, searchGames, gameById, homeGames } from '../state.js';
+import { state, set, subscribe, searchGames, gameById, recentlyPlayed } from '../state.js';
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { debounce } from '../util.js';
@@ -64,7 +64,7 @@ export function mountSearch(root) {
   function run() {
     const q = input.value;
     const empty = !q.trim();
-    libList = empty ? homeGames().slice(0, 8) : searchGames(q);   // nothing typed yet: the games you played last
+    libList = empty ? recentlyPlayed(8) : searchGames(q);   // nothing typed yet: the games you played last
     hint.hidden = !empty;
     libHead.textContent = t(empty ? 'search.recent' : 'search.inLibrary');
     shopList = [];

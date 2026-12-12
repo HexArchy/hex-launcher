@@ -35,7 +35,16 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
     x = r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
     // the "..." button sits under the big title: the menu opens to its right so it never covers the title
-    if (anchor.classList.contains('more') && r.right + 18 + bw <= W - m) { x = r.right + 18; y = r.bottom - bh; }
+    // (y never rises above the title block's bottom edge; if it does not fit there, below / above the button, whichever clears the title)
+    const art = anchor.classList.contains('more') && anchor.closest('.gblock') ? anchor.closest('.gblock').querySelector('.gart') : null;
+    if (anchor.classList.contains('more') && r.right + 18 + bw <= W - m) {
+      const floor = art ? art.getBoundingClientRect().bottom + m : m;
+      const ry = Math.max(r.bottom - bh, floor);
+      if (ry + bh <= H - m) { x = r.right + 18; y = ry; }
+      else if (r.bottom + 14 + bh <= H - m) { x = r.left; y = r.bottom + 14; }
+      else if (r.top - bh - 14 >= floor) { x = r.left; y = r.top - bh - 14; }
+      else { x = r.right + 18; y = ry; }
+    }
   }
   x = Math.max(m, Math.min(W - bw - m, x));
   y = Math.max(m, Math.min(H - bh - m, y));
