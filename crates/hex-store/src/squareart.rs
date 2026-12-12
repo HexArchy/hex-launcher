@@ -119,12 +119,29 @@ pub fn parse_suggest(body: &[u8]) -> Vec<Suggest> {
 
 /// The one product that is this game: type `Game` and the very same normalised title. Anything else (a sequel, an edition with extra
 /// words, DLC, a bundle, a different game with a similar name) is rejected; with several equal ones the first (best ranked) wins.
-pub fn pick_exact<'a>(title: &str, list: &'a [Suggest]) -> Option<&'a Suggest> {
-    let want = norm(title);
-    if want.is_empty() {
-        return None;
+const EDITION_WORDS: [&str; 14] = ["edition", "deluxe", "ultimate", "definitive", "complete", "premium", "goty", "gold", "collector", "collectors", "bundle", "pack", "anniversary", "enhanced"];
+
+fn edition_words(t: &str) -> Vec<String> {
+    let mut v: Vec<String> = t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| EDITION_WORDS.contains(w)).map(String::from).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Same game, and the store title carries no edition words ours lacks ("Deluxe Edition" art has a banner on it).
+fn title_ok(store_title: &str, ours: &str) -> bool {
+    let want = norm(ours);
+    if want.is_empty() || norm(store_title) != want {
+        return false;
     }
-    list.iter().find(|s| s.kind == "Game" && norm(&s.title) == want)
+    let have = edition_words(ours);
+    edition_words(store_title).iter().all(|w| have.contains(w))
+}
+
+/// The one product that is this game: type `Game` and the very same normalised title, never an edition (unless ours is one). Anything
+/// else (a sequel, a DLC, a bundle, a different game with a similar name) is rejected; among equals the plainest title (fewest words) wins.
+pub fn pick_exact<'a>(title: &str, list: &'a [Suggest]) -> Option<&'a Suggest> {
+    list.iter().enumerate().filter(|(_, s)| s.kind == "Game" && title_ok(&s.title, title)).min_by_key(|(i, s)| (s.title.split_whitespace().count(), *i)).map(|(_, s)| s)
 }
 
 /// URL of the best square key art of a product answer, after checking again that it is a game with this title.
@@ -135,7 +152,7 @@ pub fn parse_box_art(body: &[u8], title: &str) -> Option<String> {
         return None;
     }
     let l = &p["LocalizedProperties"][0];
-    if norm(l["ProductTitle"].as_str()?) != norm(title) {
+    if !title_ok(l["ProductTitle"].as_str()?, title) {
         return None;
     }
     let mut best: Option<(u64, String)> = None;
@@ -275,10 +292,27 @@ fn blend(dst: &mut image::Rgb<u8>, c: [u8; 3], a: f32) {
     }
 }
 
+/// A very dark crop gets a gamma lift (mean luma towards ~70) so the art and the logo shadow stay readable.
+fn lift_dark(img: &mut RgbImage) {
+    let n = (img.width() * img.height()).max(1) as f32;
+    let mean = img.pixels().map(|p| 0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32).sum::<f32>() / n;
+    if mean >= 62.0 {
+        return;
+    }
+    let g = ((72.0f32 / 255.0).ln() / (mean.max(8.0) / 255.0).ln()).clamp(0.5, 1.0);
+    let lut: Vec<u8> = (0..256).map(|v| (255.0 * (v as f32 / 255.0).powf(g)).round() as u8).collect();
+    for p in img.pixels_mut() {
+        for c in 0..3 {
+            p[c] = lut[p[c] as usize];
+        }
+    }
+}
+
 /// The PS5-style square: key art crop, dark gradient at the bottom, the logo centred in the lower third over a soft shadow
 /// (a light glow instead for a dark logo). `None` when the logo is empty.
 pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Option<RgbImage> {
     let mut out = square_crop(hero, size);
+    lift_dark(&mut out);
     let s = size as f32;
     // bottom gradient: nothing above 45 %, 70 % black at the very bottom
     for y in 0..size {
@@ -292,7 +326,8 @@ pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Op
     }
     let logo = trim_logo(&logo.to_rgba8())?;
     let (lw, lh) = logo.dimensions();
-    let k = ((s * 0.78) / lw as f32).min((s * 0.25) / lh as f32).min(1.6);
+    // wide as the tile allows (at least ~60 % unless the logo is very tall), up to a third of the height
+    let k = ((s * 0.80) / lw as f32).min((s * 0.33) / lh as f32).min(4.0);
     let (nw, nh) = (((lw as f32 * k).round() as u32).max(1), ((lh as f32 * k).round() as u32).max(1));
     let logo = image::imageops::resize(&logo, nw, nh, FilterType::Lanczos3);
     // dark logos get a light glow, light ones a dark shadow
@@ -573,11 +608,17 @@ mod tests {
         assert!(pick_exact("Hade", &l).is_none());
         // a DLC / bundle / add-on with the very same title is never taken
         assert!(pick_exact("Hades Soundtrack", &l).is_none());
-        // edition words of the same game are the same game, a sequel number is not
+        // an edition is not the base game (its art carries a banner), a sequel number is not either
         let e = vec![sug("Tomb Raider: Definitive Edition", "T", "Game"), sug("Rise of the Tomb Raider", "R", "Game")];
-        assert_eq!(pick_exact("Tomb Raider", &e).map(|s| s.id.as_str()), Some("T"));
+        assert!(pick_exact("Tomb Raider", &e).is_none());
+        assert_eq!(pick_exact("Tomb Raider Definitive Edition", &e).map(|s| s.id.as_str()), Some("T"));
         assert!(pick_exact("Tomb Raider II", &e).is_none());
         assert!(pick_exact("", &e).is_none());
+        // editions never stand in for the base game; the plain title wins over them
+        let b = vec![sug("Back 4 Blood: Deluxe Edition", "D", "Game"), sug("Back 4 Blood: Ultimate Edition", "U", "Game"), sug("Back 4 Blood", "P", "Game")];
+        assert_eq!(pick_exact("Back 4 Blood", &b).map(|s| s.id.as_str()), Some("P"));
+        assert!(pick_exact("Back 4 Blood", &b[..2]).is_none());
+        assert_eq!(pick_exact("Back 4 Blood Deluxe Edition", &b[..1]).map(|s| s.id.as_str()), Some("D"));
         let s = parse_suggest(br#"{"Results":[{"Products":[{"Title":"Hades","ProductId":"9P8","Type":"Game"}]},{"Products":[{"Title":"X","ProductId":"2","Type":"Durable"}]}]}"#);
         assert_eq!(s.len(), 2);
         assert_eq!(s[0], sug("Hades", "9P8", "Game"));
@@ -679,6 +720,30 @@ mod tests {
         // an empty logo is no logo
         let empty = DynamicImage::ImageRgba8(RgbaImage::new(64, 64));
         assert!(compose_square(&hero(), &empty, 256).is_none());
+    }
+
+    #[test]
+    fn dark_art_is_lifted_and_a_small_logo_stays_wide() {
+        let dark = DynamicImage::ImageRgb8(RgbImage::from_pixel(1600, 600, image::Rgb([6, 8, 10])));
+        // a 300x80 logo is scaled up to at least 55 % of the tile
+        let mut small = RgbaImage::new(400, 200);
+        for y in 60..140u32 {
+            for x in 50..350u32 {
+                small.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+            }
+        }
+        let out = compose_square(&dark, &DynamicImage::ImageRgba8(small), 720).unwrap();
+        let (mut lo, mut hi) = (720u32, 0u32);
+        for y in 400..720 {
+            for x in 0..720 {
+                if out.get_pixel(x, y)[0] > 240 {
+                    lo = lo.min(x);
+                    hi = hi.max(x);
+                }
+            }
+        }
+        assert!(hi > lo && (hi - lo) as f32 >= 720.0 * 0.55, "logo width {}", hi.saturating_sub(lo));
+        assert!(out.get_pixel(360, 100)[0] > 20, "very dark art is lifted, got {}", out.get_pixel(360, 100)[0]);
     }
 
     struct Fake {
