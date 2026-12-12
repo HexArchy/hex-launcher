@@ -1,0 +1,286 @@
+//! macOS adapter (Apple Silicon and Intel).
+//!
+//! Secrets: login Keychain through the `keyring` crate. Paths: `~/Library/...`. Launching: `open` (Launch Services).
+//! Processes: `ps`. Stores: Steam, Epic, GOG Galaxy, Battle.net, Heroic. Gamepads: hidapi over IOKit (feature `hid`).
+//! Notifications: `osascript` (shown under "Script Editor" until the app uses tauri-plugin-notification, phase 2).
+//! Autostart: a LaunchAgent. Streaming: Sunshine. Display modes and HDR: none (no public HDR switch on macOS).
+
+use crate::autostart::{file_for, FileAutostart, Flavor};
+use crate::caps::*;
+use crate::error::{PlatformError, Reason, Result};
+use crate::keyring_store::KeyringStore;
+use crate::paths::{resolve, FixedPaths, PathEnv};
+use crate::platform::{Os, Parts};
+use crate::secret::KeySealer;
+use crate::stores::{stores_for, FsLocator};
+use crate::streaming::Sunshine;
+use crate::unix;
+use crate::unsupported::Unsupported;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub fn parts() -> Parts {
+    let env = PathEnv::from_process();
+    let paths = resolve(Os::Macos, &env, Path::is_dir);
+    let home = paths.home.clone().unwrap_or_default();
+    let keyring = Arc::new(KeyringStore::new(Support::Full));
+    Parts {
+        os: Os::Macos,
+        secrets: keyring.clone(),
+        sealer: Arc::new(KeySealer::new(keyring)),
+        paths: Arc::new(FixedPaths(paths)),
+        launcher: Arc::new(OpenLauncher),
+        display: Arc::new(Unsupported(Reason::NotOnThisOs)),
+        gamepad: gamepad(),
+        notifier: Arc::new(OsaNotifier),
+        autostart: Arc::new(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) }),
+        elevation: Arc::new(Unsupported(Reason::NotImplemented)),
+        system: Arc::new(MacSystem),
+        streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
+        stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
+        tray: Support::Full,
+    }
+}
+
+#[cfg(feature = "hid")]
+fn gamepad() -> Arc<dyn GamepadIo> {
+    Arc::new(hid::HidPads::default())
+}
+#[cfg(not(feature = "hid"))]
+fn gamepad() -> Arc<dyn GamepadIo> {
+    Arc::new(Unsupported(Reason::NotImplemented))
+}
+
+// ---- launching -----------------------------------------------------------------------------------------------------------------------
+
+pub struct OpenLauncher;
+
+/// `ps -axww -o pid=,comm=` lines: `  412 /Applications/Steam.app/Contents/MacOS/steam_osx`.
+pub fn parse_ps(text: &str) -> Vec<ProcInfo> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.trim_start();
+            let (pid, rest) = l.split_once(char::is_whitespace)?;
+            let pid: u32 = pid.parse().ok()?;
+            let cmd = rest.trim();
+            if cmd.is_empty() {
+                return None;
+            }
+            let image = cmd.starts_with('/').then(|| PathBuf::from(cmd));
+            let name = cmd.rsplit('/').next().unwrap_or(cmd).to_string();
+            Some(ProcInfo { pid, name, image })
+        })
+        .collect()
+}
+
+impl ProcessLauncher for OpenLauncher {
+    fn open_uri(&self, uri: &str) -> Result<()> {
+        check_uri(uri)?;
+        unix::run_detached("/usr/bin/open", &[OsStr::new(uri)])
+    }
+    fn open_path(&self, path: &Path) -> Result<()> {
+        unix::run_detached("/usr/bin/open", &[path.as_os_str()])
+    }
+    fn reveal(&self, path: &Path) -> Result<()> {
+        unix::run_detached("/usr/bin/open", &[OsStr::new("-R"), path.as_os_str()])
+    }
+    /// A `.app` bundle goes through Launch Services (`open -n -a`) and gets pid 0 (unknown): tracking works by
+    /// process list, as for every launcher-started game.
+    fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
+        if exe.extension().is_some_and(|e| e == "app") {
+            let mut a: Vec<&OsStr> = vec![OsStr::new("-n"), OsStr::new("-a"), exe.as_os_str()];
+            if !args.is_empty() {
+                a.push(OsStr::new("--args"));
+                a.extend(args.iter().map(OsStr::new));
+            }
+            unix::run_detached("/usr/bin/open", &a)?;
+            return Ok(0);
+        }
+        unix::spawn_detached(exe, args, cwd.or_else(|| exe.parent().filter(|p| !p.as_os_str().is_empty())))
+    }
+    fn processes(&self) -> Result<Vec<ProcInfo>> {
+        let text = unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,comm="], Duration::from_secs(5)).ok_or_else(|| PlatformError::Other("ps failed".into()))?;
+        Ok(parse_ps(&text))
+    }
+    fn close_gracefully(&self, pids: &[u32]) -> Result<usize> {
+        Ok(unix::signal(pids, libc::SIGTERM))
+    }
+    fn terminate(&self, pids: &[u32]) -> Result<usize> {
+        Ok(unix::signal(pids, libc::SIGKILL))
+    }
+}
+
+// ---- notifications -------------------------------------------------------------------------------------------------------------------
+
+pub struct OsaNotifier;
+
+impl Notifier for OsaNotifier {
+    fn support(&self) -> Support {
+        Support::Partial("shown as Script Editor until tauri-plugin-notification is used")
+    }
+    /// Texts go in as `argv`, never spliced into the AppleScript source (no injection through a game title).
+    fn notify(&self, title: &str, body: &str) -> Result<()> {
+        unix::run_detached(
+            "/usr/bin/osascript",
+            &[
+                OsStr::new("-e"),
+                OsStr::new("on run argv"),
+                OsStr::new("-e"),
+                OsStr::new("display notification (item 2 of argv) with title (item 1 of argv)"),
+                OsStr::new("-e"),
+                OsStr::new("end run"),
+                OsStr::new(title),
+                OsStr::new(body),
+            ],
+        )
+    }
+}
+
+// ---- system info ---------------------------------------------------------------------------------------------------------------------
+
+pub struct MacSystem;
+
+/// `defaults read -g AppleLanguages` prints `(\n    "ru-RU",\n    en\n)`; the first entry is the UI language.
+pub fn parse_apple_languages(text: &str) -> Option<String> {
+    text.lines().map(|l| l.trim().trim_end_matches(',').trim_matches('"')).find(|l| !l.is_empty() && *l != "(" && *l != ")").map(str::to_string)
+}
+
+impl SystemInfo for MacSystem {
+    fn language(&self) -> &'static str {
+        let first = unix::run_capture("/usr/bin/defaults", &["read", "-g", "AppleLanguages"], Duration::from_secs(3)).and_then(|t| parse_apple_languages(&t));
+        match first {
+            Some(l) if l.to_ascii_lowercase().starts_with("ru") => "ru",
+            Some(_) => "en",
+            None => unix::language_from_env(|k| std::env::var(k).ok()),
+        }
+    }
+    fn os_line(&self) -> String {
+        let v = unix::run_capture("/usr/bin/sw_vers", &["-productVersion"], Duration::from_secs(3)).map(|s| s.trim().to_string()).unwrap_or_default();
+        let arch = if cfg!(target_arch = "aarch64") { "Apple Silicon" } else { "Intel" };
+        format!("macOS {v} ({arch})").replace("  ", " ")
+    }
+    fn free_bytes(&self, path: &Path) -> Result<u64> {
+        unix::free_bytes(path)
+    }
+    fn total_ram_bytes(&self) -> Result<u64> {
+        unix::run_capture("/usr/sbin/sysctl", &["-n", "hw.memsize"], Duration::from_secs(3))
+            .and_then(|s| s.trim().parse().ok())
+            .ok_or_else(|| PlatformError::Other("sysctl hw.memsize failed".into()))
+    }
+}
+
+// ---- gamepads ------------------------------------------------------------------------------------------------------------------------
+
+#[cfg(feature = "hid")]
+mod hid {
+    use crate::caps::{GamepadIo, PadDevice, PadWriter, Support};
+    use crate::error::{PlatformError, Result};
+    use crate::gamepad::{identify, is_sony, PadConn};
+    use std::sync::Mutex;
+
+    /// DualSense / DualShock 4 over IOKit. The HidApi context is created on first use and refreshed on each scan.
+    #[derive(Default)]
+    pub struct HidPads {
+        api: Mutex<Option<hidapi::HidApi>>,
+    }
+
+    struct Dev(hidapi::HidDevice);
+
+    impl PadWriter for Dev {
+        fn write(&mut self, report: &[u8]) -> Result<()> {
+            self.0.write(report).map(drop).map_err(|e| PlatformError::Other(format!("hid write: {e}")))
+        }
+    }
+
+    fn hid_err(e: hidapi::HidError) -> PlatformError {
+        PlatformError::Other(format!("hidapi: {e}"))
+    }
+
+    impl GamepadIo for HidPads {
+        fn support(&self) -> Support {
+            Support::Partial("Sony pads over HID; Xbox rumble needs the GameController framework")
+        }
+
+        fn enumerate(&self) -> Result<Vec<PadDevice>> {
+            let mut g = self.api.lock().unwrap_or_else(|p| p.into_inner());
+            match g.as_mut() {
+                Some(api) => api.refresh_devices().map_err(hid_err)?,
+                None => *g = Some(hidapi::HidApi::new().map_err(hid_err)?),
+            }
+            let api = g.as_ref().expect("set above");
+            let mut out: Vec<PadDevice> = api
+                .device_list()
+                .filter(|d| is_sony(identify(d.vendor_id(), d.product_id())))
+                .map(|d| PadDevice {
+                    id: d.path().to_string_lossy().into_owned(),
+                    kind: identify(d.vendor_id(), d.product_id()),
+                    conn: match d.bus_type() {
+                        hidapi::BusType::Usb => PadConn::Usb,
+                        hidapi::BusType::Bluetooth => PadConn::Bluetooth,
+                        _ => PadConn::Unknown,
+                    },
+                    name: d.product_string().unwrap_or("Controller").to_string(),
+                })
+                .collect();
+            out.sort_by(|a, b| a.id.cmp(&b.id));
+            out.dedup_by(|a, b| a.id == b.id);
+            Ok(out)
+        }
+
+        fn open(&self, pad: &PadDevice) -> Result<Box<dyn PadWriter>> {
+            let mut g = self.api.lock().unwrap_or_else(|p| p.into_inner());
+            if g.is_none() {
+                *g = Some(hidapi::HidApi::new().map_err(hid_err)?);
+            }
+            let path = std::ffi::CString::new(pad.id.clone()).map_err(|_| PlatformError::Invalid("device path".into()))?;
+            let dev = g.as_ref().expect("set above").open_path(&path).map_err(hid_err)?;
+            Ok(Box::new(Dev(dev)))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ps_output_is_parsed() {
+        let p = parse_ps("    1 /sbin/launchd\n  412 /Applications/Steam.app/Contents/MacOS/steam_osx\n  9 kernel_task\n\n garbage\n");
+        assert_eq!(p.len(), 3);
+        assert_eq!(p[1].pid, 412);
+        assert_eq!(p[1].name, "steam_osx");
+        assert_eq!(p[1].image.as_deref(), Some(Path::new("/Applications/Steam.app/Contents/MacOS/steam_osx")));
+        assert!(p[2].image.is_none());
+    }
+
+    #[test]
+    fn apple_languages() {
+        assert_eq!(parse_apple_languages("(\n    \"ru-RU\",\n    en\n)\n").as_deref(), Some("ru-RU"));
+        assert_eq!(parse_apple_languages("(\n    \"en-US\"\n)").as_deref(), Some("en-US"));
+        assert_eq!(parse_apple_languages("()"), None);
+    }
+
+    #[test]
+    fn real_system_answers() {
+        let me = std::process::id();
+        assert!(OpenLauncher.processes().unwrap().iter().any(|p| p.pid == me));
+        let s = MacSystem;
+        assert!(s.total_ram_bytes().unwrap() > 1 << 30);
+        assert!(s.os_line().starts_with("macOS "));
+        assert!(matches!(s.language(), "ru" | "en"));
+        assert!(s.free_bytes(Path::new("/")).unwrap() > 0);
+    }
+
+    #[test]
+    fn native_parts_are_consistent() {
+        let p = crate::Platform::native();
+        assert_eq!(p.os(), Os::Macos);
+        assert!(!p.supports(crate::Capability::DisplayControl));
+        assert!(p.supports(crate::Capability::Tray));
+        assert_eq!(p.stores().len(), 5);
+        assert!(p.paths().data_dir().ends_with("Library/Application Support/Hex Launcher") || std::env::var_os("HEX_DATA").is_some());
+        assert!(matches!(OpenLauncher.open_uri("file:///etc/hosts"), Err(PlatformError::Invalid(_))));
+    }
+}

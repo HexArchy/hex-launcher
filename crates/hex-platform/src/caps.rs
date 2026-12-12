@@ -1,0 +1,228 @@
+//! Capability traits. Each adapter implements the ones its OS supports; the rest come from [`crate::unsupported`].
+//!
+//! Every trait has `support()`, a cheap static answer used by [`crate::Platform::capabilities`] (no IO, no prompts).
+
+use crate::error::{Capability, Reason, Result};
+use crate::stores::{ExternalGame, StoreId, StoreInstall};
+use crate::streaming::StreamingHostInfo;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+/// How well a capability works here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "level", content = "note", rename_all = "camelCase")]
+pub enum Support {
+    Full,
+    /// Works with limits the UI may mention (the note is English, for logs and diagnostics).
+    Partial(&'static str),
+    Unsupported(Reason),
+}
+
+impl Support {
+    pub fn is_usable(&self) -> bool {
+        !matches!(self, Support::Unsupported(_))
+    }
+}
+
+// ---- secrets ----------------------------------------------------------------------------------------------------------------------
+
+/// Small named secrets (a master key, a token) in the OS store: Credential Manager / DPAPI files, Secret Service, Keychain.
+pub trait SecretStore: Send + Sync {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn get(&self, key: &str) -> Result<Option<Vec<u8>>>;
+    fn set(&self, key: &str, value: &[u8]) -> Result<()>;
+    /// Deleting a missing key is not an error.
+    fn delete(&self, key: &str) -> Result<()>;
+}
+
+/// Encrypts whole blobs for files on disk (`accounts.dat`). Windows: DPAPI. Linux/macOS: XChaCha20-Poly1305 with a
+/// master key kept in the [`SecretStore`] (see [`crate::secret::KeySealer`]).
+pub trait Sealer: Send + Sync {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn seal(&self, plain: &[u8]) -> Result<Vec<u8>>;
+    fn open(&self, sealed: &[u8]) -> Result<Vec<u8>>;
+}
+
+// ---- paths ------------------------------------------------------------------------------------------------------------------------
+
+/// Where Hex keeps its own files. See [`crate::paths::AppPaths`] for the per-OS rules.
+pub trait Paths: Send + Sync {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn home_dir(&self) -> Option<PathBuf>;
+    /// Library, settings, profiles (today's `Paths::default_root`).
+    fn data_dir(&self) -> PathBuf;
+    /// Throw-away caches (store pages, art downloads).
+    fn cache_dir(&self) -> PathBuf;
+    fn log_dir(&self) -> PathBuf;
+}
+
+// ---- processes --------------------------------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcInfo {
+    pub pid: u32,
+    /// Executable file name.
+    pub name: String,
+    /// Full executable path when the OS tells it without opening the process.
+    pub image: Option<PathBuf>,
+}
+
+/// Starting things and watching processes. Implementations never open a handle to a game process (anti-cheat safety,
+/// see hex-store/src/procs.rs).
+pub trait ProcessLauncher: Send + Sync {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    /// Hands a `scheme://` URI to the registered handler (steam://, com.epicgames.launcher://, heroic://, https://).
+    fn open_uri(&self, uri: &str) -> Result<()>;
+    /// Opens a folder (or file) in the file manager.
+    fn open_path(&self, path: &Path) -> Result<()>;
+    /// Opens the file manager with this item selected (falls back to its folder).
+    fn reveal(&self, path: &Path) -> Result<()>;
+    /// Starts a program detached, without a console window. Returns its pid.
+    fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32>;
+    fn processes(&self) -> Result<Vec<ProcInfo>>;
+    /// Polite close (WM_CLOSE / SIGTERM). Returns how many were asked.
+    fn close_gracefully(&self, pids: &[u32]) -> Result<usize>;
+    /// Hard kill. Returns how many were killed.
+    fn terminate(&self, pids: &[u32]) -> Result<usize>;
+}
+
+// ---- display ----------------------------------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayMode {
+    pub width: u32,
+    pub height: u32,
+    pub refresh_hz: u32,
+}
+
+/// HDR and resolution of the primary display (per-game display preferences). Same shape as hex-app's `display::Backend`.
+pub trait DisplayControl: Send + Sync {
+    fn support(&self) -> Support;
+    fn hdr_supported(&self) -> Result<bool>;
+    fn hdr_enabled(&self) -> Result<bool>;
+    fn set_hdr(&self, on: bool) -> Result<()>;
+    fn current_mode(&self) -> Result<DisplayMode>;
+    fn modes(&self) -> Result<Vec<DisplayMode>>;
+    fn set_mode(&self, mode: DisplayMode) -> Result<()>;
+}
+
+// ---- gamepads ---------------------------------------------------------------------------------------------------------------------
+
+/// A pad that can take output reports (rumble, light bar). Report bytes are built by the app (hex-app/src/haptics/report.rs),
+/// which is OS-neutral; the platform only finds devices and moves bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PadDevice {
+    /// Stable for the session (device path).
+    pub id: String,
+    pub kind: crate::gamepad::PadKind,
+    pub conn: crate::gamepad::PadConn,
+    pub name: String,
+}
+
+pub trait PadWriter: Send {
+    fn write(&mut self, report: &[u8]) -> Result<()>;
+}
+
+pub trait GamepadIo: Send + Sync {
+    fn support(&self) -> Support;
+    fn enumerate(&self) -> Result<Vec<PadDevice>>;
+    fn open(&self, pad: &PadDevice) -> Result<Box<dyn PadWriter>>;
+}
+
+// ---- notifications, autostart, elevation ------------------------------------------------------------------------------------------
+
+pub trait Notifier: Send + Sync {
+    fn support(&self) -> Support;
+    fn notify(&self, title: &str, body: &str) -> Result<()>;
+}
+
+/// "Start with the system". The command line is always `"<exe>" --autostart` (as hex-app/src/setup.rs writes it today).
+pub trait Autostart: Send + Sync {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn is_enabled(&self) -> Result<bool>;
+    fn set_enabled(&self, on: bool, exe: &Path) -> Result<()>;
+}
+
+pub trait Elevation: Send + Sync {
+    fn support(&self) -> Support;
+    /// Runs a program with administrator rights after the OS prompt and waits. Returns its exit code.
+    fn run_elevated(&self, exe: &Path, args: &[String]) -> Result<i32>;
+}
+
+// ---- system info ------------------------------------------------------------------------------------------------------------------
+
+pub trait SystemInfo: Send + Sync {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    /// UI language of the user, reduced to what Hex ships: `"ru"` or `"en"`.
+    fn language(&self) -> &'static str;
+    /// One line for diagnostics ("Windows 11 Pro build 26300", "Ubuntu 24.04 LTS", "macOS 15.2").
+    fn os_line(&self) -> String;
+    fn free_bytes(&self, path: &Path) -> Result<u64>;
+    fn total_ram_bytes(&self) -> Result<u64>;
+}
+
+// ---- stores and streaming ---------------------------------------------------------------------------------------------------------
+
+/// Finds one store client and, where Hex has no hex-sources adapter for this OS, reads its installed games.
+pub trait StoreLocator: Send + Sync {
+    fn store(&self) -> StoreId;
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    /// `Ok(None)` = not installed.
+    fn locate(&self) -> Result<Option<StoreInstall>>;
+    /// Installed games. Stores whose library is read by hex-sources on this OS return `Unsupported(ProvidedByApp)`.
+    fn games(&self) -> Result<Vec<ExternalGame>> {
+        Err(crate::PlatformError::unsupported(Capability::StoreLocator, Reason::ProvidedByApp))
+    }
+}
+
+/// A Moonlight host Hex can add itself to: Vibepollo / Apollo on Windows, Sunshine on Linux and macOS.
+pub trait StreamingHost: Send + Sync {
+    fn support(&self) -> Support;
+    fn find(&self) -> Result<Option<StreamingHostInfo>>;
+}
+
+/// Same rule as hex-store's launch validation, plus `scheme:path` URIs (`lutris:rungameid/3`): a known-shaped scheme,
+/// never `file:` (that would run arbitrary programs through the file manager) and no control characters.
+pub fn check_uri(uri: &str) -> Result<()> {
+    let bad = || crate::PlatformError::Invalid("not a launcher URI".into());
+    let (scheme, rest) = uri.split_once(':').ok_or_else(bad)?;
+    let ok_scheme = scheme.len() >= 2
+        && scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    if !ok_scheme || scheme.eq_ignore_ascii_case("file") || rest.is_empty() || uri.chars().any(char::is_control) {
+        return Err(bad());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uri_check() {
+        for ok in ["steam://rungameid/570", "heroic://launch?appName=x&runner=gog", "lutris:rungameid/3", "https://store.steampowered.com/app/1"] {
+            assert!(check_uri(ok).is_ok(), "{ok}");
+        }
+        for bad in ["file:///etc/passwd", "FILE:/x", "C:\\Windows\\calc.exe", "/usr/bin/x", "steam:", "steam://a\nb", ""] {
+            assert!(check_uri(bad).is_err(), "{bad}");
+        }
+    }
+}
