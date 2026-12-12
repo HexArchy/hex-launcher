@@ -239,6 +239,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ask-btns .cbtn.focus, .ask-btns .cbtn:hover { background: #fff; color: #0a0a0a; }
 
 .sfh { margin: calc(10 * var(--u)) 0 calc(14 * var(--u)) calc(20 * var(--u)); font-size: calc(38 * var(--u)); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
+.sfnote { margin: 0 0 calc(24 * var(--u)) calc(20 * var(--u)); font-size: calc(30 * var(--u)); color: var(--text-dim); text-shadow: var(--shadow-text); }
 .sbody.free .crow-items { margin-bottom: calc(20 * var(--u)); }
 .ssales { grid-column: 1 / -1; margin: calc(40 * var(--u)) calc(20 * var(--u)) calc(60 * var(--u)); max-width: calc(1500 * var(--u)); }
 .sbody.free .ssales, .sbody.catalog .ssales { margin-left: 0; }

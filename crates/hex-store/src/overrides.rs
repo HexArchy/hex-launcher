@@ -1,6 +1,6 @@
 //! Small hand-kept list of games whose automatic art choice is known to be wrong. Keyed by Steam app id and / or normalised title.
 //!
-//! - `composed_square`: the home tile uses the composed square (`art-sq-c1`, key art + logo) and never the Xbox box art
+//! - `composed_square`: the home tile uses the composed square (`art-sq-c3`, key art + logo) and never the Xbox box art
 //!   (the Xbox picture is an event banner, e.g. The Outlast Trials shows its 'PROJECT CERBERUS' banner).
 //! - `base_cover`: the library cover is composed from hero + logo instead of Steam's `library_600x900`, which follows the
 //!   latest update art (Valheim shows 'Bog Witch'). The base cover uses the store page background (`page_bg_raw`) and the logo without its subtitle.

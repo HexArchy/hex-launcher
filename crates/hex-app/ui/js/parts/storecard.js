@@ -7,17 +7,19 @@ import { trimTile } from '../views/grid.js';
 
 const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title));
 
-/** Art urls that failed this session: not tried again on later renders. */
-const DEAD = new Set();
+/** Art urls that failed (twice) and when: skipped for a few minutes, so a tile does not wait on a dead address again and again. */
+const DEAD = new Map();
+const DEAD_MS = 3 * 60 * 1000;
+const isDead = (u) => { const at = DEAD.get(u); if (at && Date.now() - at < DEAD_MS) return true; DEAD.delete(u); return false; };
 const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/\d+\/)[^/?]+/;
-/** What to try for a tile's art, in order: the given pictures, then (for a Steam app) header -> capsule_616x353 -> library_hero -> page background. */
+/** What to try for a tile's art, in order: the given pictures, then (for a Steam app) header -> header_capsule -> capsule_616x353 -> library_hero (cropped to fill) -> page background. */
 export function artChain(...srcs) {
   const out = [];
   const add = (u) => { if (u && !out.includes(u)) out.push(u); };
   for (const s of srcs.flat()) {
     add(s);
     const m = typeof s === 'string' && STEAM_ASSET.exec(s);
-    if (m) ['header.jpg', 'capsule_616x353.jpg', 'library_hero.jpg', 'page_bg_generated_v6b.jpg'].forEach((f) => add(m[1] + f));
+    if (m) ['header.jpg', 'header_capsule.jpg', 'capsule_616x353.jpg', 'library_hero.jpg', 'page_bg_generated_v6b.jpg'].forEach((f) => add(m[1] + f));
   }
   return out;
 }
@@ -33,17 +35,29 @@ export function itemArt(item) {
 export function fillStoreFace(face, src, title, { fit = false } = {}) {
   face.textContent = '';
   face.classList.remove('fit');
-  const urls = artChain(src).map(imgUrl).filter((u) => u && !DEAD.has(u));
+  const all = artChain(src).map(imgUrl).filter(Boolean);
+  // a tile must not stay empty: urls known to be dead are skipped, but when that leaves nothing the whole chain is tried again
+  const live = all.filter((u) => !isDead(u));
+  const urls = live.length ? live : all;
   if (!urls.length) { face.append(placeholder(title)); return face; }
-  let i = 0;
+  let i = 0, retried = false, again = false;
   const tryNext = () => {
     const url = urls[i];
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy' });
     img.addEventListener('error', () => {
-      DEAD.add(url);
       face.querySelectorAll('img').forEach((x) => x.remove());
       face.classList.remove('fit');
-      if (++i < urls.length) tryNext(); else face.prepend(placeholder(title));
+      // one retry of the same picture (a dropped or throttled request), then the next one in the chain
+      if (!retried) { retried = true; setTimeout(() => { if (face.isConnected) tryNext(); }, 600); return; }
+      retried = false;
+      DEAD.set(url, Date.now());
+      if (++i < urls.length) { tryNext(); return; }
+      face.prepend(placeholder(title));
+      // everything failed: one more go at the whole chain a little later, while the tile is still on screen
+      if (!again) {
+        again = true;
+        setTimeout(() => { if (!face.isConnected) return; face.querySelectorAll('.ph').forEach((x) => x.remove()); i = 0; urls.forEach((u) => DEAD.delete(u)); tryNext(); }, 8000);
+      }
     }, { once: true });
     img.addEventListener('load', () => {
       const ar = img.naturalWidth / Math.max(1, img.naturalHeight);

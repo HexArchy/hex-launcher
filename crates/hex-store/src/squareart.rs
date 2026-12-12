@@ -1,7 +1,7 @@
 //! Square art for the home-row tiles (PS5 look): key art that fills the square with the game logo readable.
 //!
 //! Chain per game (title group), strict on the title, cached next to the other art (`covers/<game>/`), never fetched twice:
-//! 1. **Composed** (`art-sq-c1.jpg`, local, instant): a square crop of the game's key art (Steam `library_hero`, picked around the
+//! 1. **Composed** (`art-sq-c3.jpg`, local, instant): a square crop of the game's key art (Steam `library_hero`, picked around the
 //!    most detailed part) with the transparent game logo centred in the lower third over a soft shadow and a dark gradient.
 //!    Needs a hero and a logo; every Steam game has them after the Steam art pass.
 //! 2. **Xbox / Microsoft Store box art** (`art-sq-xbox.jpg`, 1:1, real key art with the title in it) found through the public
@@ -23,11 +23,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const SIZE: u32 = 720;
-pub const COMPOSED: &str = "art-sq-c1.jpg";
+pub const COMPOSED: &str = "art-sq-c3.jpg";
 /// Composed square of a base-cover game (see `overrides`): store page background + logo without the update subtitle.
-pub const COMPOSED_BASE: &str = "art-sq-c2.jpg";
+pub const COMPOSED_BASE: &str = "art-sq-c4.jpg";
 /// The same before the store page background is on disk: composed from the library hero (replaced once the background arrives).
-pub const COMPOSED_BASE_HERO: &str = "art-sq-c2h.jpg";
+pub const COMPOSED_BASE_HERO: &str = "art-sq-c4h.jpg";
 pub const XBOX: &str = "art-sq-xbox.jpg";
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 const MAX_BYTES: u64 = 12 * 1024 * 1024;
@@ -301,8 +301,17 @@ fn trim_logo(logo: &RgbaImage) -> Option<RgbaImage> {
             y1 = y1.max(y);
         }
     }
-    any.then(|| image::imageops::crop_imm(logo, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image())
+    if !any {
+        return None;
+    }
+    let t = image::imageops::crop_imm(logo, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image();
+    // a logo without alpha (or a big solid plate) would be drawn as a grey rectangle over the art: not a usable logo
+    let solid = t.pixels().filter(|p| p[3] > 200).count() as f32 / (t.width() * t.height()) as f32;
+    (solid <= MAX_SOLID_LOGO).then_some(t)
 }
+
+/// Largest share of the visible logo box that may be opaque; real logos are letters with holes around them.
+const MAX_SOLID_LOGO: f32 = 0.82;
 
 fn blend(dst: &mut image::Rgb<u8>, c: [u8; 3], a: f32) {
     for i in 0..3 {
@@ -409,9 +418,9 @@ pub(crate) fn decode(p: &Path) -> Option<DynamicImage> {
 }
 
 /// File name of the composed 2:3 library cover of a game on the `overrides` base-cover list.
-pub const BASE_COVER: &str = "art-cover-c2.jpg";
+pub const BASE_COVER: &str = "art-cover-c4.jpg";
 /// Same, composed from the library hero while the store page background is not on disk yet (the pass replaces it later).
-pub const BASE_COVER_HERO: &str = "art-cover-c2h.jpg";
+pub const BASE_COVER_HERO: &str = "art-cover-c4h.jpg";
 
 /// Composes (once) a portrait library cover from hero + logo in `dir`; returns its path, or None when there is no hero or logo.
 /// `logo_keep` < 1 keeps only that top share of the trimmed logo (drops an update subtitle).
@@ -558,9 +567,22 @@ fn best_on_disk(dir: &Path, composed_only: bool, composed: &str) -> Option<PathB
 
 /// Point every copy's `ArtSet.square` at the best file on disk. Returns whether anything changed.
 fn apply(store: &SharedStore, job: &Job) -> bool {
-    let Some(best) = best_on_disk(&job.dir, job.composed_only, job.composed_name()) else { return false };
+    let best = best_on_disk(&job.dir, job.composed_only, job.composed_name());
     let Ok(mut st) = store.lock() else { return false };
     let mut changed = false;
+    let Some(best) = best else {
+        // nothing usable any more (an old composed square with a bad logo is dropped, the tile falls back to the cover / hero)
+        for id in &job.ids {
+            let mut a = st.art(id).cloned().unwrap_or_default();
+            let stale = a.square.as_deref().and_then(|p| p.file_name()).and_then(|n| n.to_str()).is_some_and(|n| (n.starts_with("art-sq-c") && n != job.composed_name()) || (job.composed_only && n == XBOX));
+            if stale {
+                a.square = None;
+                st.set_art(id, a);
+                changed = true;
+            }
+        }
+        return changed;
+    };
     for id in &job.ids {
         let mut a = st.art(id).cloned().unwrap_or_default();
         if a.square.as_deref() != Some(best.as_path()) {
@@ -752,10 +774,25 @@ mod tests {
         let mut im = RgbaImage::new(1280, 720);
         for y in 280..440u32 {
             for x in 340..940u32 {
-                im.put_pixel(x, y, Rgba([rgb[0], rgb[1], rgb[2], 255]));
+                if x % 4 != 3 {
+                    im.put_pixel(x, y, Rgba([rgb[0], rgb[1], rgb[2], 255]));
+                }
             }
         }
         DynamicImage::ImageRgba8(im)
+    }
+
+    #[test]
+    fn a_logo_without_alpha_is_not_drawn() {
+        let solid = DynamicImage::ImageRgba8(RgbaImage::from_pixel(1280, 720, Rgba([128, 128, 128, 255])));
+        assert!(compose_square(&hero(), &solid, 256).is_none());
+        let mut plate = RgbaImage::new(1280, 720);
+        for y in 200..520u32 {
+            for x in 100..1180u32 {
+                plate.put_pixel(x, y, Rgba([90, 90, 90, 255]));
+            }
+        }
+        assert!(compose_square(&hero(), &DynamicImage::ImageRgba8(plate), 256).is_none());
     }
 
     #[test]
@@ -814,7 +851,9 @@ mod tests {
         let mut small = RgbaImage::new(400, 200);
         for y in 60..140u32 {
             for x in 50..350u32 {
-                small.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+                if x % 4 != 3 {
+                    small.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+                }
             }
         }
         let out = compose_square(&dark, &DynamicImage::ImageRgba8(small), 720).unwrap();
@@ -901,6 +940,40 @@ mod tests {
         assert_eq!(net.calls.lock().unwrap().len(), n);
         let st2 = Store::open(Paths::new(d.join("data"))).unwrap();
         assert!(st2.art("steam:10").unwrap().square.as_deref().is_some_and(|p| p.ends_with(XBOX)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn outlast_never_shows_the_xbox_banner_even_after_the_cache_is_cleared() {
+        let d = tmp("outlast");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        let art = d.join("src");
+        std::fs::create_dir_all(&art).unwrap();
+        hero().save(art.join("h.png")).unwrap();
+        logo([255, 255, 255]).save(art.join("l.png")).unwrap();
+        let mut a = ScannedGame::new(Source::Steam, "1304930", "The Outlast Trials", true);
+        a.hero = Some(art.join("h.png"));
+        a.logo = Some(art.join("l.png"));
+        st.set_imported(vec![a]);
+        let dir = art_dir(&st.paths().covers(), 1304930);
+        std::fs::create_dir_all(&dir).unwrap();
+        // an old Xbox banner is on disk and in the art set (from before the override existed)
+        std::fs::write(dir.join(XBOX), jpeg(800, 800)).unwrap();
+        let mut set = st.art("steam:1304930").cloned().unwrap_or_default();
+        set.square = Some(dir.join(XBOX));
+        st.set_art("steam:1304930", set);
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        let opts = Options { delay: Duration::ZERO, network: false };
+        run_pass(&store, None, &opts, &|| {});
+        let sq = store.lock().unwrap().game("steam:1304930").unwrap().square.unwrap();
+        assert!(sq.ends_with(COMPOSED), "composed square, not {sq:?}");
+        // cache cleared: no composed file; the Xbox file is gone too and nothing points to it
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(XBOX), jpeg(800, 800)).unwrap();
+        run_pass(&store, None, &opts, &|| {});
+        let sq = store.lock().unwrap().game("steam:1304930").unwrap().square.unwrap();
+        assert!(sq.ends_with(COMPOSED), "recomposed after the clear, never the banner");
         let _ = std::fs::remove_dir_all(&d);
     }
 

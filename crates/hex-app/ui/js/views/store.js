@@ -228,6 +228,8 @@ export function mountStore(root) {
         list.append(h('h3', { class: 'sfh' }, t('store.freeWeek')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));
         cells.push(row);
       }
+      // an announced freebie but nothing free yet: keep the section so "this week" is not simply missing
+      if (!live.length && !keep.length && later.length) list.append(h('h3', { class: 'sfh' }, t('store.freeWeek')), h('div', { class: 'sfnote' }, t('store.freeWeekNone')));
       if (later.length) {
         const row = later.map(freeCell);
         list.append(h('h3', { class: 'sfh' }, t('store.freeSoon')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));

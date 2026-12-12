@@ -744,6 +744,14 @@ mod tests {
         out
     }
 
+    /// A logo-like PNG: stripes with transparent gaps.
+    fn logo_png(w: u32, h: u32) -> Vec<u8> {
+        let im = image::RgbaImage::from_fn(w, h, |x, _| if x % 2 == 0 { image::Rgba([255, 255, 255, 255]) } else { image::Rgba([0, 0, 0, 0]) });
+        let mut out = Vec::new();
+        image::DynamicImage::ImageRgba8(im).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        out
+    }
+
     struct Fake {
         files: BTreeMap<(u32, String), Vec<u8>>,
         calls: Mutex<Vec<String>>,
@@ -842,7 +850,7 @@ mod tests {
             image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([40, 60, 90]))).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Jpeg).unwrap();
             std::fs::write(dir.join(n), b).unwrap();
         }
-        std::fs::write(dir.join("art-logo.png"), png(640, 300)).unwrap();
+        std::fs::write(dir.join("art-logo.png"), logo_png(640, 300)).unwrap();
         st.set_art("steam:892970", ArtSet { cover: Some(dir.join("art-cover.jpg")), ..Default::default() });
         let store: SharedStore = Arc::new(Mutex::new(st));
         assert!(apply_local_overrides(&store));
