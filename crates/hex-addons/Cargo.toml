@@ -15,7 +15,7 @@ base64 = "0.22"
 zip = { version = "9.9", default-features = false, features = ["deflate"] }
 url = "2"
 # hex.net.fetch: blocking HTTPS over the Windows TLS stack, same as the other crates
-ureq = { version = "2", default-features = false, features = ["native-tls"] }
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
 native-tls = "0.2"
 
 [lints]
