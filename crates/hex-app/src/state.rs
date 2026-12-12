@@ -141,6 +141,7 @@ impl AppState {
         seed_ea_offers(&store, &offers);
         let sources = all_sources_with(&SourceOptions { ea_offer_cache: Some(offers) });
         let images = store.lock().map_err(|_| "store lock")?.image_index();
+        let accounts = Arc::new(hex_accounts::Accounts::open(&root));
         Ok(AppState {
             store,
             images,
@@ -151,13 +152,13 @@ impl AppState {
             prepare: Mutex::new(PrepareState::idle()),
             prepare_running: AtomicBool::new(false),
             prepare_emit: Mutex::new(Instant::now()),
-            accounts: Arc::new(hex_accounts::Accounts::open(&root)),
+            accounts: accounts.clone(),
             signin: Mutex::new(None),
             shop: Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone()))),
             notes: Arc::new(crate::notify::Notes::open(&root)),
             display_prefs: crate::display::Prefs::open(&root),
             launch_opts: crate::launchopts::Prefs::open(&root),
-            extras: crate::extras::Cfg::open(&root),
+            extras: crate::extras::Cfg::open(&root, accounts.clone()),
             friends: crate::friends::Friends::open(&root),
         })
     }

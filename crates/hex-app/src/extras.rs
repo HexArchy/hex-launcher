@@ -2,7 +2,8 @@
 //! only when the user set it up, achievements and friends activity.
 //!
 //! Everything is public data and nothing is needed by default. The optional Steam Web API key is typed by the user in settings,
-//! lives in its own file (`extras.json`, never in settings / backups / diagnostics) and is sent to api.steampowered.com only.
+//! lives in the encrypted account vault (Windows DPAPI, same as the sign-in keys; `extras.json` keeps only the switches, an older plain-text key is moved
+//! into the vault at the first start and wiped from the file and its `.bak`; never in settings / backups / diagnostics) and is sent to api.steampowered.com only.
 //! Every fetch goes through the host allow-list of `hex_shop::net`, a courtesy rate gate per service and a disk cache;
 //! a failure hides the block (the commands answer `null`), it never shows an error.
 
@@ -15,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
 
@@ -34,7 +35,9 @@ const FAIL_PAUSE: Duration = Duration::from_secs(10 * 60);
 pub(crate) struct CfgData {
     /// Achievements and friends activity (needs a profile link / id, or the key).
     pub(crate) enabled: bool,
-    /// Optional Steam Web API key. Never sent to the UI, never logged.
+    /// Optional Steam Web API key. Never sent to the UI, never logged. Lives in the vault; this field is only READ from an old
+    /// `extras.json` (migration) and never written back.
+    #[serde(skip_serializing)]
     pub(crate) key: String,
     /// Steam profile: a link, an id64 or a custom name. Empty = the account Steam is signed in with on this PC.
     pub(crate) profile: String,
@@ -45,7 +48,11 @@ pub(crate) struct CfgData {
 pub struct Cfg {
     path: PathBuf,
     inner: Mutex<CfgData>,
+    vault: Arc<hex_accounts::Accounts>,
 }
+
+/// Name of the key in the account vault.
+const VAULT_KEY: &str = "steam-web-api-key";
 
 /// What the UI may know: whether a key exists, never the key.
 #[derive(Debug, Serialize)]
@@ -58,10 +65,20 @@ pub struct CfgView {
 }
 
 impl Cfg {
-    pub fn open(root: &Path) -> Cfg {
+    pub fn open(root: &Path, vault: Arc<hex_accounts::Accounts>) -> Cfg {
         let path = root.join("extras.json");
-        let d = persist::read_json_lenient::<CfgData>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
-        Cfg { path, inner: Mutex::new(d) }
+        let mut d = persist::read_json_lenient::<CfgData>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
+        if !d.key.is_empty() {
+            // migration: the key was kept in plain text here. Only wiped from the files once the vault has it.
+            let stored = vault.put_named(VAULT_KEY, key_credential(&d.key)).is_ok();
+            if stored {
+                let _ = persist::write_json_atomic(&path, &d);
+                let _ = std::fs::remove_file(persist::backup_path(&path));
+            }
+        } else {
+            d.key = vault.named_credential(VAULT_KEY).and_then(|c| c.access_token).unwrap_or_default();
+        }
+        Cfg { path, inner: Mutex::new(d), vault }
     }
     pub(crate) fn data(&self) -> CfgData {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -77,6 +94,11 @@ impl Cfg {
             let k = k.trim().to_string();
             if !k.is_empty() && !(k.len() == 32 && k.chars().all(|c| c.is_ascii_hexdigit())) {
                 return Err("that is not a Steam Web API key".into());
+            }
+            if k.is_empty() {
+                self.vault.remove_named(VAULT_KEY).map_err(|e| e.to_string())?;
+            } else {
+                self.vault.put_named(VAULT_KEY, key_credential(&k)).map_err(|e| e.to_string())?;
             }
             d.key = k;
         }
@@ -95,6 +117,10 @@ impl Cfg {
         }
         persist::write_json_atomic(&self.path, &*d).map_err(|e| e.to_string())
     }
+}
+
+fn key_credential(key: &str) -> hex_accounts::Credential {
+    hex_accounts::Credential { access_token: Some(key.to_string()), ..Default::default() }
 }
 
 // ------------------------------------------------------------------ network plumbing
@@ -981,17 +1007,39 @@ mod tests {
     }
 
     #[test]
+    fn an_old_plain_text_key_moves_into_the_vault() {
+        let d = std::env::temp_dir().join(format!("hex-test-extras-mig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let old = r#"{"schemaVersion":1,"enabled":true,"key":"fedcba9876543210fedcba9876543210","profile":"x","hltb":false}"#;
+        std::fs::write(d.join("extras.json"), old).unwrap();
+        std::fs::write(d.join("extras.json.bak"), old).unwrap();
+        let vault = Arc::new(hex_accounts::Accounts::open(&d));
+        let c = Cfg::open(&d, vault.clone());
+        assert!(c.view().has_key && c.view().enabled);
+        assert_eq!(c.data().key, "fedcba9876543210fedcba9876543210");
+        assert!(!std::fs::read_to_string(d.join("extras.json")).unwrap().contains("fedcba98"));
+        assert!(!d.join("extras.json.bak").exists(), "the copy with the key is gone too");
+        // next start: the key comes from the vault
+        assert_eq!(Cfg::open(&d, vault).data().key, "fedcba9876543210fedcba9876543210");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn settings_never_expose_the_key_and_reject_junk() {
         let d = std::env::temp_dir().join(format!("hex-test-extras-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        let c = Cfg::open(&d);
+        let vault = Arc::new(hex_accounts::Accounts::open(&d));
+        let c = Cfg::open(&d, vault.clone());
         assert!(!c.view().enabled && !c.view().has_key && !c.view().hltb);
         assert!(c.patch(None, Some("nope".into()), None, None).is_err());
         c.patch(Some(true), Some("0123456789abcdef0123456789ABCDEF".into()), Some("some_name".into()), Some(true)).unwrap();
         let v = serde_json::to_string(&c.view()).unwrap();
         assert!(v.contains("\"hasKey\":true") && !v.contains("0123456789abcdef"));
-        assert!(Cfg::open(&d).view().has_key);
+        assert!(Cfg::open(&d, vault.clone()).view().has_key);
+        let disk = std::fs::read_to_string(d.join("extras.json")).unwrap();
+        assert!(!disk.contains("0123456789abcdef"), "the key is not in the file");
         c.patch(None, Some(String::new()), None, None).unwrap();
         assert!(!c.view().has_key && c.view().enabled);
         assert!(c.patch(None, None, Some("has space".into()), None).is_err());
