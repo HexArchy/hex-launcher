@@ -479,15 +479,37 @@ fn library_appids(app: &AppHandle) -> Vec<(String, u32, bool)> {
     st.games().into_iter().filter_map(|g| appid_for(&g.id, &g.title, &titles).map(|a| (g.id, a, g.installed))).collect()
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Genre {
     /// Steam store genre id (1 Action, 3 RPG, ...).
     pub id: u32,
     pub name: String,
 }
 
-/// Genres from an already cached `appdetails` answer (any age). Never touches the network.
+type GenreMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Vec<Genre>>)>;
+static GENRE_MEMO: std::sync::Mutex<Option<GenreMemo>> = std::sync::Mutex::new(None);
+
+/// Genres from an already cached `appdetails` answer (any age). Never touches the network. A file is parsed again only when
+/// its modification time or size changed, so repeated library filter reads do not re-parse every cached answer.
 pub(crate) fn cached_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Genre>> {
+    let path = dir.join(format!("{appid}-{lang}.json"));
+    let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
+    let Some(key) = key else { return parse_genres(dir, appid, lang) };
+    if let Ok(g) = GENRE_MEMO.lock() {
+        if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {
+            if *k == key {
+                return v.clone();
+            }
+        }
+    }
+    let v = parse_genres(dir, appid, lang);
+    if let Ok(mut g) = GENRE_MEMO.lock() {
+        g.get_or_insert_with(Default::default).insert(path, (key, v.clone()));
+    }
+    v
+}
+
+fn parse_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Genre>> {
     let body = read_cache(&dir.join(format!("{appid}-{lang}.json")), 0, true)?;
     let list = body.get(appid.to_string())?.get("data")?.get("genres")?.as_array()?;
     Some(
@@ -556,7 +578,7 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
                 Ok(_) => got += 1,
                 Err(_) => break,
             }
-            if got % 10 == 0 {
+            if got > 0 && got % 10 == 0 {
                 let _ = app.emit("genres-updated", got);
             }
             std::thread::sleep(WARM_GAP);

@@ -7,6 +7,7 @@ const ROW_U = 507;     // pitch of one tile row in design units: 531 (cell) - 2 
 const PAD_U = 34;      // .lib-scroll top padding
 const BUFFER = 2;      // extra rows above and below the viewport
 
+// Everything a tile shows must be in the signature: add status / favourite here if tiles ever show them, or reused tiles go stale.
 const sig = (g) => [g.title, g.installed, g.cover, g.source].join('|');
 
 export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null }) {

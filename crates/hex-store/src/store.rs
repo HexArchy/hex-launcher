@@ -689,7 +689,7 @@ impl Store {
         }
         self.save_library()
     }
-        /// Record a finished play session (called from the launch sink). `id` is the copy that was launched.
+    /// Record a finished play session (called from the launch sink). `id` is the copy that was launched.
     pub fn record_session(&mut self, id: &str, session: Session) -> Result<(), StoreError> {
         let u = self.user_mut(id)?;
         u.playtime_secs = u.playtime_secs.saturating_add(session.secs);

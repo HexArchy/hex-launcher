@@ -9,11 +9,17 @@ import { askText } from './parts/ask.js';
 
 const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
+/** Same games with the same genre ids (cheap: no serialising of the whole map). */
+const sameGenres = (a, b) => {
+  const ka = Object.keys(a || {}), kb = Object.keys(b || {});
+  return ka.length === kb.length && ka.every((k) => b[k] && b[k].length === a[k].length && b[k].every((x, i) => x.id === a[k][i].id && x.name === a[k][i].name));
+};
+
 /** Read the genres that are on disk (cheap, no network) and ask the backend to fetch the missing ones slowly in the background. */
 export async function loadGenres({ warm = false } = {}) {
   try {
     const g = await api.libraryGenres(storeLang());
-    if (JSON.stringify(g) !== JSON.stringify(state.genres)) set({ genres: g });
+    if (!sameGenres(g, state.genres)) set({ genres: g });
   } catch (e) { console.error(e); }
   if (warm) api.warmGenres(storeLang()).catch(() => {});
 }
