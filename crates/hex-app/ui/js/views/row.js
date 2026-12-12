@@ -13,15 +13,17 @@ const BEFORE = 9, AFTER = 28;
 export function createRow({ onPick, onActivate, onMenu }) {
   const el = h('div', { class: 'row', role: 'listbox', 'aria-label': t('home.games') });
   el.style.setProperty('--small', SMALL);
+  // The row slides as ONE layer: every tile sits at its own index (i * PITCH) plus a small offset for its role (before / focused / after),
+  // and the track moves by -focus * PITCH. A focus move animates the track and the two tiles that change role, not all 38 tiles
+  // (38 transform transitions meant a style recalculation of about 80 elements on every frame of the slide).
+  let track = null;
+  const newTrack = () => { if (track) track.remove(); track = h('div', { class: 'track' }); el.append(track); };
+  newTrack();
   const nodes = new Map();   // index -> tile element
   let entries = [], _focus = 0;
 
-  const tr = (i, f) => {
-    // position only: the size (small / focused) is the .in layer's scale in CSS, so the row glides while the focus scale springs
-    if (i === f) return `translate3d(calc(var(--u) * ${MARGIN}), 0, 0)`;
-    const x = i < f ? BEFORE_X - (f - i - 1) * PITCH : FIRST_AFTER + (i - f - 1) * PITCH;
-    return `translate3d(calc(var(--u) * ${x}), 0, 0)`;
-  };
+  const OFF_BEFORE = BEFORE_X + PITCH, OFF_AFTER = FIRST_AFTER - PITCH;   // role offsets in track space (see above)
+  const tr = (i, f) => `translate3d(calc(var(--u) * ${i * PITCH + (i === f ? MARGIN : i < f ? OFF_BEFORE : OFF_AFTER)}), 0, 0)`;
 
   function make(i) {
     const e = entries[i];
@@ -37,7 +39,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
   /** Replace the entries (after a tab change or a library update). */
   function setEntries(list, f, { keep = false } = {}) {
     entries = list;
-    if (!keep) { for (const n of nodes.values()) n.remove(); nodes.clear(); }
+    if (!keep) { nodes.clear(); newTrack(); }   // a new track: no slide from the old position
     else { for (const [i, n] of [...nodes]) { if (!entries[i] || n.dataset.id !== entries[i].id || (n.dataset.sq || '') !== ((entries[i].game && entries[i].game.square) || '')) { n.remove(); nodes.delete(i); } } }
     layout(f);
   }
@@ -45,16 +47,17 @@ export function createRow({ onPick, onActivate, onMenu }) {
   function layout(f) {
     _focus = f;
     const lo = Math.max(0, f - BEFORE), hi = Math.min(entries.length - 1, f + AFTER);
+    track.style.transform = `translate3d(calc(var(--u) * ${-f * PITCH}), 0, 0)`;
     for (const [i, n] of [...nodes]) if (i < lo || i > hi) { n.remove(); nodes.delete(i); }
     for (let i = lo; i <= hi; i++) {
       let n = nodes.get(i);
       if (!n) {
         n = make(i);
         n.dataset.id = entries[i].id;
-        n.style.transform = tr(i, f);
+        n._tr = n._tr = n.style.transform = tr(i, f);
         nodes.set(i, n);
-        el.append(n);
-      } else n.style.transform = tr(i, f);
+        track.append(n);
+      } else { const x = tr(i, f); if (n._tr !== x) { n._tr = x; n.style.transform = x; } }
       n.classList.toggle('focus', i === f);
       n.setAttribute('aria-selected', i === f ? 'true' : 'false');
       n.style.zIndex = i === f ? 2 : 1;

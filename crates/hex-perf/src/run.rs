@@ -196,6 +196,9 @@ impl Run {
             if let Some(ev) = self.cdp.wait_event("Tracing.tracingComplete", Duration::from_secs(60))? {
                 if let Some(h) = ev["params"]["stream"].as_str() {
                     let text = self.cdp.read_stream(h)?;
+                    if let Ok(dir) = std::env::var("HEX_PERF_TRACE_DIR") {
+                        let _ = std::fs::write(std::path::Path::new(&dir).join(format!("trace-{label}.json")), &text);
+                    }
                     out["trace"] = trace::summarize(&text);
                 }
             }

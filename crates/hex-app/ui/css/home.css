@@ -10,6 +10,7 @@
 .tile { position: absolute; left: 0; top: calc(28 * var(--u)); width: calc(240 * var(--u)); height: calc(240 * var(--u)); transform-origin: 0 0;
   transition: transform 320ms var(--ease); border-radius: calc(34 * var(--u)); contain: layout style; will-change: transform; }
 .tile { pointer-events: none; }
+.row .track { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform 320ms var(--ease); will-change: transform; }
 .tile .in { pointer-events: auto; position: absolute; inset: 0; border-radius: inherit; transform: scale(var(--small, .6333)); transform-origin: 0 0; transition: transform var(--dur-focus) var(--ease-spring); }
 .tile.focus .in { transform: none; }
 .tile .face { transition: transform 140ms ease; }

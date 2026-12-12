@@ -146,6 +146,11 @@ pub type Scenario = fn(&mut Run, f64) -> Res<Vec<Row>>;
 
 pub fn home_keys(run: &mut Run, hz: f64) -> Res<Vec<Row>> {
     run.go("home/0", 2000)?;
+    if std::env::var("HEX_PERF_COLD").is_err() {
+        // the first move after load costs one 65 ms GPU task (driver warm-up); HEX_PERF_COLD=1 measures it
+        run.tap("ArrowRight", 400)?;
+        run.tap("ArrowLeft", 800)?;
+    }
     let v = run.measure("home-keys", |r| {
         r.hold("ArrowRight", 3000)?;
         r.hold("ArrowLeft", 3000)?;
@@ -317,12 +322,28 @@ pub fn trailer(run: &mut Run, hz: f64, url: &str) -> Res<Vec<Row>> {
     if left > 0.0 {
         row.fails.push(format!("{left} <video>/<iframe> element(s) left in the DOM after close"));
     }
-    if after.rss_mb > before.rss_mb + 120.0 {
+    // the first trailer of a session loads Chromium's media stack (decoders, media cache, GPU video path) and keeps it: that is a one-off,
+    // reported, with a looser cap. What the player itself leaks shows in a second cycle, which must add almost nothing.
+    if after.rss_mb > before.rss_mb + 260.0 {
         row.fails.push(format!(
-            "RSS after closing the player is {:.0} MB above the start ({:.0} -> {:.0})",
+            "RSS after closing the first player is {:.0} MB above the start ({:.0} -> {:.0})",
             after.rss_mb - before.rss_mb,
             before.rss_mb,
             after.rss_mb
+        ));
+    }
+    run.cdp.eval(&format!("(async()=>{{window.__viewer.open('video',[{{name:'t',dash:{}}}],0);const w=window.__viewer.el.querySelector('video');for(let i=0;i<300;i++){{if(w&&w.currentTime>1.5)break;await new Promise(x=>setTimeout(x,50))}}await new Promise(x=>setTimeout(x,3000));window.__viewer.close();return true}})()", js_str(url)))?;
+    run.cdp.pump(1500)?;
+    run.gc()?;
+    run.cdp.pump(5000)?;
+    let again = crate::app::sample(run.pid)?;
+    row.set("rss_closed_2nd_mb", again.rss_mb);
+    if again.rss_mb > after.rss_mb + 60.0 {
+        row.fails.push(format!(
+            "RSS after the second trailer is {:.0} MB above the first ({:.0} -> {:.0}): the player leaks",
+            again.rss_mb - after.rss_mb,
+            after.rss_mb,
+            again.rss_mb
         ));
     }
     let ext = run.cdp.eval("__perf.external()")?;

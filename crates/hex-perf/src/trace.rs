@@ -21,6 +21,7 @@ pub fn summarize(text: &str) -> Value {
     let mut total: BTreeMap<String, (u64, f64)> = BTreeMap::new();
     let mut per_thread: BTreeMap<(u64, u64), Vec<(f64, f64, String)>> = BTreeMap::new();
     let mut frames = 0u64;
+    let mut style_elems = (0.0f64, 0.0f64, 0.0f64);
     let mut slowest: Vec<(f64, String)> = vec![];
     for e in &events {
         let name = e["name"].as_str().unwrap_or("");
@@ -31,6 +32,14 @@ pub fn summarize(text: &str) -> Value {
             continue;
         }
         let (ts, dur) = (e["ts"].as_f64().unwrap_or(0.0), e["dur"].as_f64().unwrap_or(0.0));
+        if name == "UpdateLayoutTree" {
+            let ec = e["args"]["elementCount"].as_f64().unwrap_or(0.0);
+            style_elems.0 += 1.0;
+            style_elems.1 += ec;
+            if ec > style_elems.2 {
+                style_elems.2 = ec;
+            }
+        }
         let t = total.entry(name.to_string()).or_default();
         t.0 += 1;
         t.1 += dur / 1000.0;
@@ -74,7 +83,7 @@ pub fn summarize(text: &str) -> Value {
     top.sort_by(|a, b| b.1 .1.partial_cmp(&a.1 .1).unwrap());
     slowest.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
     json!({
-        "events": events.len(), "drawnFrames": frames, "forcedLayouts": forced, "forcedLayoutMs": (forced_ms * 10.0).round() / 10.0, "thrashingScripts": thrash,
+        "events": events.len(), "styleRecalcAvgElements": if style_elems.0 > 0.0 { style_elems.1 / style_elems.0 } else { 0.0 }, "styleRecalcMaxElements": style_elems.2, "drawnFrames": frames, "forcedLayouts": forced, "forcedLayoutMs": (forced_ms * 10.0).round() / 10.0, "thrashingScripts": thrash,
         "top": top.iter().take(14).map(|(n, (c, ms))| json!({"name": n, "count": c, "ms": (ms * 10.0).round() / 10.0})).collect::<Vec<_>>(),
         "slowEvents": slowest.iter().take(8).map(|(ms, n)| json!({"name": n, "ms": (ms * 10.0).round() / 10.0})).collect::<Vec<_>>(),
     })

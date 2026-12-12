@@ -25,12 +25,12 @@ why = "the art placeholder shows the game title; very long titles are clamped on
 
 [[allow]]
 check = "clip"
-selector = ".row > .tile"
+selector = ".row > .track > .tile"
 why = "the Home row slides under the window edge like the PS5 row; the focused tile is checked separately (focus ring check)"
 
 [[allow]]
 check = "text"
-selector = ".row > .tile"
+selector = ".row > .track > .tile"
 why = "same: titles of tiles that peek in from the window edge"
 
 
@@ -127,6 +127,7 @@ route = "stats"
 variants = ["&kbd"]
 wait_for = "#stats"
 back = "home"
+visual = false           # the numbers (today, 7 days, bars) are computed against the real date; the fixture sessions are dated 12 Dec 2026
 
 
 [[screen]]
