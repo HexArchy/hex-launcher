@@ -17,6 +17,7 @@ hex-accounts.workspace = true
 hex-shop.workspace = true
 hex-addons.workspace = true
 hex-mcp.workspace = true
+hex-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["image-png", "tray-icon"] }

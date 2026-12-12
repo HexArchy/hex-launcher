@@ -17,6 +17,7 @@ mod launchopts;
 mod stats;
 mod mcp;
 mod notify;
+mod platform;
 mod profiles;
 mod sysmod;
 mod updater;
@@ -357,6 +358,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            platform::platform_capabilities,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,

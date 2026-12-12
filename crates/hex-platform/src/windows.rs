@@ -251,6 +251,11 @@ impl Autostart for RunKey {
             .map(|v| !v.trim().is_empty())
             .unwrap_or(false))
     }
+    fn stored_exe(&self) -> Result<Option<PathBuf>> {
+        use winreg::{enums::*, RegKey};
+        let v = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_READ).and_then(|k| k.get_value::<String, _>(RUN_VALUE));
+        Ok(v.ok().filter(|v| !v.trim().is_empty()).and_then(|v| crate::autostart::exe_in_command(&v)))
+    }
     fn set_enabled(&self, on: bool, exe: &Path) -> Result<()> {
         use winreg::{enums::*, RegKey};
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);

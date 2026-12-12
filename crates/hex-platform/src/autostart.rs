@@ -77,11 +77,62 @@ impl FileAutostart {
     }
 }
 
+/// The program inside a `Run` value / command line written by us: `"C:\Apps\hex-launcher.exe" --autostart` or a bare path.
+pub fn exe_in_command(value: &str) -> Option<PathBuf> {
+    let v = value.trim();
+    let path = if let Some(rest) = v.strip_prefix('"') { rest.split('"').next()? } else { v.split(" --").next()?.trim() };
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
+/// The program of the `Exec=` line of a [`desktop_file`] (undoes [`desktop_exec_arg`]).
+pub fn exe_in_desktop_file(text: &str) -> Option<PathBuf> {
+    let exec = text.lines().find_map(|l| l.strip_prefix("Exec="))?.trim();
+    let unescaped = exec.replace("\\\\", "\\");
+    let prog = if let Some(rest) = unescaped.strip_prefix('"') {
+        // inside quotes a backslash escapes the next character
+        let mut out = String::new();
+        let mut it = rest.chars();
+        while let Some(c) = it.next() {
+            match c {
+                '\\' => out.push(it.next()?),
+                '"' => break,
+                c => out.push(c),
+            }
+        }
+        out
+    } else {
+        unescaped.split(' ').next()?.to_string()
+    };
+    let prog = prog.replace("%%", "%");
+    (!prog.is_empty()).then(|| PathBuf::from(prog))
+}
+
+/// The program of the first `<string>` after `ProgramArguments` in a [`launch_agent_plist`].
+pub fn exe_in_plist(text: &str) -> Option<PathBuf> {
+    let after = &text[text.find("<key>ProgramArguments</key>")?..];
+    let start = after.find("<string>")? + "<string>".len();
+    let end = start + after[start..].find("</string>")?;
+    let s = after[start..end].replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
+    (!s.is_empty()).then(|| PathBuf::from(s))
+}
+
 impl Autostart for FileAutostart {
     fn is_enabled(&self) -> Result<bool> {
         match std::fs::read_to_string(&self.file) {
             Ok(t) => Ok(t.contains(self.marker()) && !t.lines().any(|l| matches!(l.trim(), "Hidden=true" | "X-GNOME-Autostart-enabled=false"))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    fn stored_exe(&self) -> Result<Option<PathBuf>> {
+        match std::fs::read_to_string(&self.file) {
+            Ok(t) if t.contains(self.marker()) => Ok(match self.flavor {
+                Flavor::XdgDesktop => exe_in_desktop_file(&t),
+                Flavor::LaunchAgent => exe_in_plist(&t),
+            }),
+            Ok(_) => Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
         }
     }
@@ -127,6 +178,18 @@ mod tests {
         assert_eq!(desktop_exec_arg("/a/100%"), "/a/100%%");
         let f = desktop_file(Path::new("/home/u/Apps/Hex Launcher.AppImage"));
         assert!(f.contains("Exec=\"/home/u/Apps/Hex Launcher.AppImage\" --autostart\n"));
+    }
+
+    #[test]
+    fn the_stored_program_can_be_read_back() {
+        for exe in ["/opt/hex/hex-launcher", "/home/u/Apps/Hex Launcher.AppImage", "/home/u/100%/a\"b"] {
+            assert_eq!(exe_in_desktop_file(&desktop_file(Path::new(exe))).unwrap(), Path::new(exe), "{exe}");
+        }
+        let mac = "/Applications/Hex & Co.app/Contents/MacOS/hex-launcher";
+        assert_eq!(exe_in_plist(&launch_agent_plist(Path::new(mac))).unwrap(), Path::new(mac));
+        assert_eq!(exe_in_command(r#""C:\\Apps\\h.exe" --autostart"#).unwrap(), Path::new(r"C:\Apps\h.exe"));
+        assert_eq!(exe_in_command(r"C:\a\b.exe --autostart").unwrap(), Path::new(r"C:\a\b.exe"));
+        assert!(exe_in_desktop_file("[Desktop Entry]\nName=x\n").is_none());
     }
 
     #[test]

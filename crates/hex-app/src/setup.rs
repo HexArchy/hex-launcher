@@ -1,23 +1,12 @@
-//! Things the first-run wizard and the settings need from Windows: environment facts, the autostart entry, Playnite detection.
+//! Things the first-run wizard and the settings need from the OS: environment facts, the autostart entry, Playnite detection.
 //! Nothing here depends on one machine; everything is derived from the running PC.
 
 use hex_core::Environment;
 use std::path::{Path, PathBuf};
 
-/// Same name as the product, so the NSIS uninstaller (which deletes `Run\<product name>`) cleans it up.
-pub const RUN_VALUE: &str = "Hex Launcher";
-
-/// `ru` when the Windows UI language is Russian, else `en`.
+/// `ru` when the system UI language is Russian, else `en` (Windows UI language, `LANG` / `LC_ALL` on Linux and macOS).
 pub fn system_language() -> &'static str {
-    #[cfg(windows)]
-    {
-        // primary language id 0x19 = Russian (also Ukrainian-Russian mixes are not treated specially)
-        let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
-        if id & 0x3ff == 0x19 {
-            return "ru";
-        }
-    }
-    "en"
+    crate::platform::get().system().language()
 }
 
 /// A start-up failure the user must hear about: the release build has no console, so without this the process would just vanish.
@@ -133,10 +122,21 @@ pub fn webview_error(detail: &str) {
     eprintln!("{body}");
 }
 
-/// The Vulkan loader is present (the optional AI enhancer needs it).
+/// The Vulkan loader is present (the optional AI enhancer needs it): `vulkan-1.dll` on Windows, `libvulkan.so.1` on Linux,
+/// MoltenVK / the Vulkan loader from the SDK or Homebrew on macOS.
 pub fn vulkan_present() -> bool {
-    let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    root.join("System32").join("vulkan-1.dll").is_file()
+    vulkan_candidates().iter().any(|p| p.is_file())
+}
+
+fn vulkan_candidates() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        return vec![root.join("System32").join("vulkan-1.dll")];
+    }
+    if cfg!(target_os = "macos") {
+        return ["/usr/local/lib/libvulkan.1.dylib", "/opt/homebrew/lib/libvulkan.1.dylib", "/usr/local/lib/libMoltenVK.dylib", "/opt/homebrew/lib/libMoltenVK.dylib"].map(PathBuf::from).to_vec();
+    }
+    ["/usr/lib", "/usr/lib64", "/lib", "/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib/i386-linux-gnu"].iter().map(|d| Path::new(d).join("libvulkan.so.1")).collect()
 }
 
 pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
@@ -155,73 +155,34 @@ pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
     }
 }
 
-#[cfg(windows)]
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
-/// The exact string that goes into the Run key.
-pub fn run_command(exe: &Path) -> String {
-    format!("\"{}\" --autostart", exe.display())
-}
-
-/// Is the per-user autostart entry present?
+/// Is the per-user autostart entry present? (Windows: the `HKCU\...\Run` value "Hex Launcher"; Linux: an XDG autostart file;
+/// macOS: a LaunchAgent. Same name as the product, so the NSIS uninstaller, which deletes `Run\<product name>`, cleans it up.)
 pub fn autostart_enabled() -> bool {
-    #[cfg(windows)]
-    {
-        use winreg::{enums::*, RegKey};
-        return RegKey::predef(HKEY_CURRENT_USER)
-            .open_subkey_with_flags(RUN_KEY, KEY_READ)
-            .and_then(|k| k.get_value::<String, _>(RUN_VALUE))
-            .map(|v| !v.trim().is_empty())
-            .unwrap_or(false);
-    }
-    #[allow(unreachable_code)]
-    false
+    crate::platform::get().autostart().is_enabled().unwrap_or(false)
 }
 
-/// Add or remove the autostart entry (`HKCU\...\Run`, no admin rights). Returns the real state afterwards.
+/// Add or remove the autostart entry (no admin rights). Returns the real state afterwards.
 pub fn set_autostart(on: bool) -> bool {
-    #[cfg(windows)]
-    {
-        use winreg::{enums::*, RegKey};
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        if on {
-            if let (Ok(exe), Ok((key, _))) = (std::env::current_exe(), hkcu.create_subkey(RUN_KEY)) {
-                let _ = key.set_value(RUN_VALUE, &run_command(&exe));
-            }
-        } else if let Ok(key) = hkcu.open_subkey_with_flags(RUN_KEY, KEY_SET_VALUE) {
-            let _ = key.delete_value(RUN_VALUE);
-        }
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = crate::platform::get().autostart().set_enabled(on, &exe);
     }
     autostart_enabled()
 }
 
-/// The exe path inside a Run value written by [`run_command`] (`"C:\\x\\hex-launcher.exe" --autostart`).
-pub fn exe_in_run_value(value: &str) -> Option<PathBuf> {
-    let v = value.trim();
-    let path = if let Some(rest) = v.strip_prefix('"') { rest.split('"').next()? } else { v.split(" --").next()?.trim() };
-    (!path.is_empty()).then(|| PathBuf::from(path))
-}
-
-/// Should the Run entry be rewritten to `current`? Only when the program it names is gone (the app was moved or reinstalled elsewhere).
-/// A copy that merely runs from somewhere else (a portable copy, a development build) must never steal the entry of a working install.
-pub fn needs_heal(stored: &str, current: &Path, exists: impl Fn(&Path) -> bool) -> bool {
-    match exe_in_run_value(stored) {
-        Some(p) => p != current && !exists(&p),
-        None => true,
-    }
+/// Should the autostart entry be rewritten to `current`? Only when the program it names is gone (the app was moved or reinstalled
+/// elsewhere). A copy that merely runs from somewhere else (a portable copy, a development build) must never steal the entry of a
+/// working install.
+pub fn needs_heal(stored: &Path, current: &Path, exists: impl Fn(&Path) -> bool) -> bool {
+    stored != current && !exists(stored)
 }
 
 /// Repair a stale autostart entry (see [`needs_heal`]). Does nothing when autostart is off.
 pub fn heal_autostart() {
-    #[cfg(windows)]
-    {
-        use winreg::{enums::*, RegKey};
-        let Ok(current) = std::env::current_exe() else { return };
-        let stored = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_READ).and_then(|k| k.get_value::<String, _>(RUN_VALUE));
-        if let Ok(stored) = stored {
-            if !stored.trim().is_empty() && needs_heal(&stored, &current, |p| p.is_file()) {
-                set_autostart(true);
-            }
+    let Ok(current) = std::env::current_exe() else { return };
+    if let Ok(Some(stored)) = crate::platform::get().autostart().stored_exe() {
+        if needs_heal(&stored, &current, |p| p.is_file()) {
+            set_autostart(true);
         }
     }
 }
@@ -230,20 +191,14 @@ pub fn heal_autostart() {
 mod tests {
     use super::*;
 
-    #[test]
-    fn run_command_is_quoted() {
-        assert_eq!(run_command(Path::new(r"C:\Program Files\Hex Launcher\hex-launcher.exe")), "\"C:\\Program Files\\Hex Launcher\\hex-launcher.exe\" --autostart");
-    }
 
     #[test]
     fn autostart_is_only_repaired_when_its_target_is_gone() {
         let cur = Path::new(r"C:\Apps\Hex\hex-launcher.exe");
-        let installed = "\"C:\\Users\\u\\AppData\\Local\\Hex Launcher\\hex-launcher.exe\" --autostart";
-        assert_eq!(exe_in_run_value(installed).unwrap(), PathBuf::from(r"C:\Users\u\AppData\Local\Hex Launcher\hex-launcher.exe"));
+        let installed = Path::new(r"C:\Users\u\AppData\Local\Hex Launcher\hex-launcher.exe");
         assert!(!needs_heal(installed, cur, |_| true), "installed copy still exists: leave it alone");
         assert!(needs_heal(installed, cur, |_| false), "installed copy is gone: repair");
-        assert!(!needs_heal(&run_command(cur), cur, |_| false), "already points at us");
-        assert_eq!(exe_in_run_value(r"C:\a\b.exe --autostart").unwrap(), PathBuf::from(r"C:\a\b.exe"));
+        assert!(!needs_heal(cur, cur, |_| false), "already points at us");
     }
 
     #[test]
