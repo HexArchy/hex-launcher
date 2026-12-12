@@ -105,6 +105,10 @@ pub struct Screen {
     pub visual: bool,
     pub walk: Option<Vec<String>>,
     pub settle_ms: Option<u64>,
+    /// reachability graph search in the "&kbd" (keyboard) and "&pad" (gamepad) variants; `skip = ["reach"]` turns it off for a screen,
+    /// "wheel" / "stick" / "reachback" skip the mouse-wheel, right-stick and Back-closes-the-overlay probes
+    #[serde(default = "yes")]
+    pub reach: bool,
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]
@@ -129,6 +133,8 @@ pub struct Step {
     pub click: Option<String>,
     /// the focused element must match this selector
     pub focused: Option<String>,
+    /// reachability search of the layer that is open now (keyboard, or the gamepad in "&pad" variants)
+    pub reach: Option<bool>,
 }
 
 #[derive(Deserialize, Debug, Clone)]

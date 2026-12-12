@@ -33,6 +33,7 @@ check = "text"
 selector = ".row > .tile"
 why = "same: titles of tiles that peek in from the window edge"
 
+
 [[screen]]
 name = "home"
 route = "home/0"
@@ -41,11 +42,13 @@ back = "menu"
 walk = ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowDown"]
 langs = ["ru", "en"]
 
+
 [[screen]]
 name = "home-lib"
 route = "home/all/lib"
 wait_for = ".tile"
 variants = ["&kbd"]
+
 
 [[screen]]
 name = "page"
@@ -55,11 +58,13 @@ back = "home"
 walk = ["ArrowRight", "ArrowLeft", "ArrowRight", "ArrowLeft"]
 langs = ["ru", "en"]
 
+
 [[screen]]
 name = "library"
 route = "library/all"
 wait_for = ".lcell"
 back = "home"
+
 
 [[screen]]
 name = "library-filters"
@@ -68,12 +73,14 @@ variants = ["&kbd"]
 wait_for = "#fsheet"
 skip = ["back"]
 
+
 [[screen]]
 name = "store"
 route = "store/wishlist"
 variants = ["&kbd"]
 visual = false          # live network data: only the structural checks run
 back = "home"
+
 
 [[screen]]
 name = "search"
@@ -83,12 +90,14 @@ wait_for = "#search"
 back = "home"
 skip = ["walk"]
 
+
 [[screen]]
 name = "settings"
 route = "settings"
 wait_for = "#settings"
 back = "home"
 langs = ["ru", "en"]
+
 
 [[screen]]
 name = "settings-notifications"
@@ -97,6 +106,7 @@ variants = ["&kbd"]
 wait_for = "#settings"
 back = "home"
 
+
 [[screen]]
 name = "stats"
 route = "stats"
@@ -104,12 +114,14 @@ variants = ["&kbd"]
 wait_for = "#stats"
 back = "home"
 
+
 [[screen]]
 name = "trophies"
 route = "trophies"
 variants = ["&kbd"]
 wait_for = "#trophies"
 back = "home"
+
 
 [[screen]]
 name = "manage"
@@ -212,3 +224,325 @@ steps = [
   { wait = "#trophies .ticon img" },
   { expect = "#trophies .ticon img" },
 ]
+
+# ---- reachability of every screen: graph search with the arrows / the fake gamepad (see docs/testing.md). Store, friends, accounts, trophies run on the UI mock (&mock=...).
+
+
+[[screen]]
+name = "reach-store-wishlist"
+route = "store/wishlist&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-store-free"
+route = "store/free&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-store-deals"
+route = "store/deals&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-store-catalog"
+route = "store/catalog&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-store-grid"
+route = "store/catalog/grid&mock=shop"
+wait_for = ".sbody"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 2200
+
+[[screen]]
+name = "reach-storepage"
+route = "storepage/steam:1245620&mock=shop"
+wait_for = "#storepage.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 2200
+
+[[screen]]
+name = "reach-friends"
+route = "friends&mock=friends"
+wait_for = "#friends"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-trophies-data"
+route = "trophies&mock=trophies"
+wait_for = "#trophies"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1800
+
+[[screen]]
+name = "reach-stats-settings"
+route = "stats/settings"
+wait_for = "#stats"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-settings-launchers"
+route = "settings/launchers"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-accounts"
+route = "settings/accounts&mock=accounts.steam.friends"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-friends"
+route = "settings/friends&mock=friends"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-shop"
+route = "settings/shop&mock=shop"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-extras"
+route = "settings/extras"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-addons"
+route = "settings/addons&mock=addons"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-mcp"
+route = "settings/mcp&mock=mcp"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-notifications"
+route = "settings/notifications"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-pictures"
+route = "settings/pictures"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-language"
+route = "settings/language"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-window"
+route = "settings/window"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-home"
+route = "settings/home"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-gamepad"
+route = "settings/gamepad"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-library"
+route = "settings/library"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-profiles"
+route = "settings/profiles"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-data"
+route = "settings/data"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-settings-setup"
+route = "settings/setup"
+wait_for = "#settings"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200
+
+[[screen]]
+name = "reach-library-installed"
+route = "library/installed"
+wait_for = ".lcell, .lib-empty, #library.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-library-all"
+route = "library/all"
+wait_for = ".lcell, .lib-empty, #library.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-library-favorites"
+route = "library/favorites"
+wait_for = ".lcell, .lib-empty, #library.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-library-hidden"
+route = "library/hidden"
+wait_for = ".lcell, .lib-empty, #library.active"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-wizard"
+route = "wizard"
+wait_for = "#wizard"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+
+
+[[screen]]
+name = "reach-page-manage"
+route = "home/0&manage=1"
+wait_for = "#manage"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 2200
+
+[[screen]]
+name = "reach-page-art"
+route = "library/all/0&artpick=1"
+wait_for = "#artpick"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 2200
+
+# ---- reach: true exceptions (mouse-only twins of keys, carousels moved by script)
+
+[[allow]]
+check = "reach"
+selector = ".gblock .play, .gblock .more, .peek"
+why = "mouse twins of Accept (play), the Menu key (more) and Down (peek): the keys reach the same actions"
+
+[[allow]]
+check = "reach"
+selector = ".hr-view"
+why = "the Home rows are virtual: Left / Right moves the tiles with transform, so the scroll extents of the clipping box say nothing"
+
+[[allow]]
+check = "reach"
+selector = ".st-back"
+why = "mouse twin of the B button (the hint bar shows it); Esc / B goes back from every settings page"
+
+[[allow]]
+check = "reach"
+selector = "#winctl"
+why = "window chrome (minimise / maximise / close): not part of the in-app navigation"

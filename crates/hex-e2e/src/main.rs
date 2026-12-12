@@ -188,7 +188,9 @@ impl Runner<'_> {
                 break;
             }
             if t0.elapsed() > Duration::from_secs(40) {
-                return Err("the UI did not become ready in 40 s".into());
+                let st = self.cdp.eval("JSON.stringify({ ready: window.__hexIsReady, e2e: typeof window.__e2e, url: location.href, fatal: (document.getElementById('fatal')||{}).textContent })").map(|v| v.to_string()).unwrap_or_default();
+                let cons = self.cdp.take_console().join(" | ");
+                return Err(format!("the UI did not become ready in 40 s ({st}; console: {cons})").into());
             }
         }
         if let Some(m) = &self.flows.defaults.focus_markers {
@@ -242,6 +244,58 @@ impl Runner<'_> {
 
     fn ctx(&mut self) -> Res<Value> {
         self.cdp.eval("window.__e2e.ctx()")
+    }
+
+    /// Reachability of the top layer: graph search with the arrows (keyboard or the fake gamepad), then the mouse wheel over every
+    /// scroll container, the right stick, and (overlays) Back. See `reach*` in js/checks.js. `closes`: Back is allowed to close the layer
+    /// (the last probe: it leaves the layer).
+    fn reach_probe(&mut self, screen: &str, pad: bool, skip: &[String], closes: bool) -> Res<(Vec<Finding>, usize)> {
+        let via = if pad { "pad" } else { "kbd" };
+        let mut out = vec![];
+        self.cdp.eval(&format!("window.__e2e.reachStart({{ via: {} }})", js_str(via)))?;
+        let t0 = Instant::now();
+        while self.cdp.eval("window.__e2e.reachStep(15000)")?.as_bool() != Some(true) {
+            if t0.elapsed() > Duration::from_secs(240) {
+                out.push(Finding::new("reach", "error", "the exploration did not finish in 4 minutes"));
+                break;
+            }
+        }
+        let allow = self.allow_for(screen);
+        let v = self.cdp.eval(&format!("window.__e2e.reachFinish({allow})"))?;
+        let findings: Vec<Finding> = serde_json::from_value(v["findings"].clone()).unwrap_or_default();
+        out.extend(findings);
+        let suppressed = v["suppressed"].as_u64().unwrap_or(0) as usize;
+        eprintln!("    reach {via}: {} nodes, {} steps, {} ms, {} findings", v["nodes"], v["steps"], v["ms"], out.len());
+        if !skip.iter().any(|k| k == "stick") && pad {
+            let s = self.cdp.eval("window.__e2e.stickProbe()")?;
+            if s["applicable"] == true && s["changed"] != true {
+                out.push(Finding::new("stick", "error", format!("the right stick scrolled nothing in {}", s["list"])));
+            }
+        }
+        if !skip.iter().any(|k| k == "wheel") && !pad {
+            let targets = self.cdp.eval("window.__e2e.wheelTargets()")?;
+            for t in targets.as_array().cloned().unwrap_or_default() {
+                let (x, y) = (t["x"].as_f64().unwrap_or(0.0), t["y"].as_f64().unwrap_or(0.0));
+                self.cdp.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x, "y": y }))?;
+                for _ in 0..3 {
+                    self.cdp.call("Input.dispatchMouseEvent", json!({ "type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": 160 }))?;
+                    self.cdp.pump(120)?;
+                }
+                self.cdp.pump(300)?;
+                let r = self.cdp.eval(&format!("window.__e2e.wheelCheck({})", t["k"]))?;
+                let moved = r["ctx"] != t["ctx"] || r["foc"] != t["foc"];
+                if r["ok"] != true && !moved {
+                    out.push(Finding { check: "wheel".into(), severity: "error".into(), msg: format!("the mouse wheel does not scroll {} (overflow-y: {})", t["desc"].as_str().unwrap_or(""), t["oy"].as_str().unwrap_or("")), sel: String::new() });
+                }
+            }
+        }
+        if closes && !skip.iter().any(|k| k == "reachback") {
+            let b = self.cdp.eval(&format!("window.__e2e.reachBack({})", js_str(via)))?;
+            if b["applicable"] == true && !b["left"].as_str().unwrap_or("").is_empty() {
+                out.push(Finding::new("back", "error", format!("Back ({via}) did not close the layer in {} presses (state {})", b["presses"], b["left"])));
+            }
+        }
+        Ok((out, suppressed))
     }
 
     /// Screenshot + layout snapshot, compared with the baseline (or written as the baseline).
@@ -341,6 +395,12 @@ impl Runner<'_> {
             if !s.skip.iter().any(|k| k == "focus") && focusables >= 3 && sigs.len() <= 1 {
                 c.findings.push(Finding::new("focus", "error", format!("the arrow keys never moved the focus ({focusables} buttons are on screen): focus trap or unreachable controls")));
             }
+        }
+
+        if s.reach && !s.skip.iter().any(|k| k == "reach") && (j.variant.contains("&kbd") || pad) {
+            let (f, sup) = self.reach_probe(&s.name, pad, &s.skip, s.back.is_none())?;
+            c.findings.extend(f);
+            c.suppressed += sup;
         }
 
         if let (Some(back), false) = (&s.back, s.skip.iter().any(|k| k == "back")) {
@@ -459,6 +519,11 @@ impl Runner<'_> {
                 let fs = self.cdp.eval("window.__e2e.focusState()")?;
                 return Err(format!("focus is not on '{sel}' (focus: {})", fs["items"]).into());
             }
+        }
+        if st.reach == Some(true) {
+            let (f, sup) = self.reach_probe(flow, pad, skip, false)?;
+            c.findings.extend(f);
+            c.suppressed += sup;
         }
         if st.check == Some(true) {
             let (f, sup) = self.checks(skip, flow, lang, false, None)?;

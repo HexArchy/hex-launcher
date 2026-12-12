@@ -54,7 +54,7 @@
     const ov = [...document.querySelectorAll('.overlay')].find((o) => !o.hidden);
     const menu = document.getElementById('menu');
     const sheet = document.getElementById('fsheet');
-    return { screen: document.getElementById('app')?.dataset.screen || '', overlay: ov ? ov.id : '', menu: !!(menu && !menu.hidden), sheet: !!(sheet && !sheet.hidden && sheet.isConnected) };
+    return { screen: document.getElementById('app')?.dataset.screen || '', overlay: ov ? ov.id : '', menu: !!(menu && !menu.hidden), sheet: !!(sheet && !sheet.hidden && sheet.isConnected), ask: !!document.querySelector(".ask.shown") };
   };
 
   /** Rects that clip `el`: viewport + every overflow!=visible ancestor (and the element itself when `self`). */
@@ -112,7 +112,7 @@
     for (const el of top.querySelectorAll(cfg.focus)) {
       if (!shown(el) || el.closest('[inert]')) continue;
       // while a top zone holds the focus the content ring is switched off on purpose (css/home.css)
-      if (inZone && el.matches('.tile.focus, .lcell.focus, .scard.focus, .sempty-btn.focus')) continue;
+      if (inZone && el.classList.contains('focus') && el !== ae) continue;
       cands.add(el);
     }
     // an element and its descendant are one focus (a focused tile and the button inside it)
@@ -296,4 +296,343 @@
   const matchesFocus = (sel) => focusItems().some((e) => e.matches(sel) || !!e.closest(sel));
 
   window.__e2e = { config: (c) => Object.assign(cfg, c), layer, run, snapshot, focusState, ctx, key, click, visible, matchesFocus, enablePad, padPress };
+
+  // ======================================================================================================
+  // ---- reachability: from the entry focus, explore the screen with the arrows (keyboard or the fake gamepad) as a graph search.
+  // Every actionable element must be reached, every focus must be fully on screen (inside all scroll containers, not under the top
+  // bar / hint bar), every scroll container must be scrollable to both ends with the arrows, no node may be a trap, Back must work.
+  // ======================================================================================================
+  const REACH_SEL = 'button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), a[href], [role=button], [role=switch], [role=tab], [tabindex]:not([tabindex="-1"])';
+  const DIRS = ['Down', 'Right', 'Up', 'Left'];
+  const OPP = { Down: 'Up', Up: 'Down', Left: 'Right', Right: 'Left' };
+  const PAD = { Left: 14, Right: 15, Up: 12, Down: 13, Accept: 0, Back: 1 };
+  const nextFrame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
+  const textOf = (el) => (el.textContent || el.getAttribute('aria-label') || el.value || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+  // identity of a focus target that survives re-rendering and carousels that reorder their tiles: the class path, the text, and the n-th twin with the same text under one parent
+  const plainCls = (e) => String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).replace(/\b(focus|is-focus|on|active|sel|open|shown)\b/g, '').replace(/\s+/g, ' ').trim();
+  const pathOf = (el) => { const parts = []; for (let e = el, i = 0; e && e !== document.body && i < 5; e = e.parentElement, i++) parts.unshift(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (plainCls(e).split(' ')[0] ? '.' + plainCls(e).split(' ')[0] : '')); return parts.join('>'); };
+  const nodeId = (el) => { const text = textOf(el); let ord = 0; const p = el.parentElement; if (p) for (const s of p.children) { if (s === el) break; if (s.tagName === el.tagName && plainCls(s) === plainCls(el) && textOf(s) === text) ord++; } return pathOf(el) + '|' + text + '#' + ord; };
+
+  /** Everything the user could act on in the top layer. */
+  function actionables() {
+    const out = [];
+    for (const e of layer().querySelectorAll(REACH_SEL)) {
+      if (!shown(e) || e.closest('#winctl, #toast, #hints, [aria-hidden="true"]')) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      if (e.tagName === 'INPUT' && e.type === 'hidden') continue;
+      if (getComputedStyle(e).pointerEvents === 'none') continue;   // behind a faded-out layer or switched off: not a control right now
+      out.push(e);
+    }
+    return out;
+  }
+  /** Scroll containers in the top layer (also those the app scrolls by script: overflow hidden with more content). */
+  function scrollers() {
+    const out = [];
+    const top = layer();
+    for (const e of [top, ...top.querySelectorAll('*')]) {
+      if (e === document.body || e.id === "app" || !shown(e)) continue;
+      const cs = getComputedStyle(e);
+      const oy = cs.overflowY, ox = cs.overflowX;
+      const sy = oy !== 'visible' && e.scrollHeight > e.clientHeight + 4 && e.clientHeight > 20;
+      const sx = ox !== 'visible' && e.scrollWidth > e.clientWidth + 4 && e.clientWidth > 20;
+      if ((sy || sx) && (cs.webkitLineClamp === 'none' || !cs.webkitLineClamp) && e.querySelector(REACH_SEL)) out.push({ el: e, y: sy, x: sx, oy, ox });
+    }
+    return out;
+  }
+  const scrollSig = (list) => list.map((s) => Math.round(s.el.scrollTop) + ',' + Math.round(s.el.scrollLeft)).join(';');
+
+  let R = null;   // the running exploration
+
+  function obstacles() {
+    const out = [];
+    for (const sel of ['#topbar', '#hints']) {
+      const e = document.querySelector(sel);
+      if (!e || e.hidden || !shown(e)) continue;
+      if (sel === '#hints' && (getComputedStyle(e).opacity === '0' || !document.documentElement.classList.contains('kbd'))) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4) out.push({ name: sel, r });
+    }
+    return out;
+  }
+
+  /** Problems with how a focused element sits on screen. */
+  function viewProblems(el) {
+    const out = [];
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return ['has no size'];
+    const chain = clipChain(el, { scrollClips: true });
+    for (const c of chain) {
+      const cut = cutOf(r, c);
+      const name = c.el ? describe(c.el, false) : 'the window';
+      if (!cut) { out.push(`is outside ${name} (not on screen)`); continue; }
+      const tall = r.bottom - r.top > c.b - c.t + 1, wide = r.right - r.left > c.r - c.l + 1;
+      const k = { l: wide ? 0 : cut.l, r: wide ? 0 : cut.r, t: tall ? 0 : cut.t, b: tall ? 0 : cut.b };
+      if (worst(k) > 2) out.push(`cut by ${name}: ${sides(k, 2)}`);
+    }
+    const inTop = el.closest('#topbar, #hints');
+    for (const o of obstacles()) {
+      if (inTop && o.name === inTop.id ? true : el.contains(document.querySelector(o.name))) continue;
+      if (inTop) continue;
+      const ox = Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left), oy = Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top);
+      if (ox > 2 && oy > 2) out.push(`covered by ${o.name} (${Math.round(oy)}px)`);
+    }
+    if (!out.length) {   // something else on top of it (a sticky header, a scrim) that is not part of it
+      const pts = [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.8], [0.85, 0.8]];
+      for (const [fx, fy] of pts) {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+        const top = document.elementsFromPoint(x, y)[0];
+        if (top && top !== el && !el.contains(top) && !top.contains(el) && !top.closest('.toast, #toast')) { out.push('covered by ' + describe(top, false)); break; }
+      }
+    }
+    return out;
+  }
+
+  function press(dir, via) {
+    if (via === 'pad') {
+      const b = pad.buttons[PAD[dir]];
+      b.pressed = true;
+      return sleep(48).then(() => { b.pressed = false; return sleep(34); });
+    }
+    key(dir === 'Accept' ? 'Enter' : dir === 'Back' ? 'Escape' : 'Arrow' + dir);
+    return Promise.resolve();
+  }
+  async function settle() {
+    await nextFrame(); await nextFrame();
+    let last = '';
+    for (let i = 0; i < 14; i++) {
+      const f = focusItems()[0];
+      const sig = (f ? (() => { const r = f.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top); })() : '') + '|' + Math.round(window.scrollY);
+      const ss = R ? scrollSig(R.sc) : '';
+      if (sig + ss === last) return;
+      last = sig + ss;
+      await sleep(40);
+    }
+  }
+  function observe() {
+    const items = focusItems();
+    const el = items[0] || null;
+    return { el, id: el ? nodeId(el) : '(nothing focused)', multi: items.length > 1 ? items.map((e) => describe(e)).join(' | ') : '' };
+  }
+  function recordNode(o, via) {
+    let n = R.nodes.get(o.id);
+    if (!n) {
+      n = { id: o.id, el: o.el, desc: o.el ? describe(o.el) : o.id, edges: {}, bad: new Set() };
+      R.nodes.set(o.id, n);
+    }
+    if (o.el) {
+      n.el = o.el;
+      for (const p of viewProblems(o.el)) { const k = p.replace(/[0-9.]+px/g, 'Npx'); if (!n.bad.has(k)) { n.bad.add(k); R.issues.push({ kind: 'view', node: n, msg: p, via }); } }
+      for (const s of R.sc) { s.min = Math.min(s.min, s.el.scrollTop); s.max = Math.max(s.max, s.el.scrollTop); s.minX = Math.min(s.minX, s.el.scrollLeft); s.maxX = Math.max(s.maxX, s.el.scrollLeft); }
+      for (let p = o.el.parentElement; p && p.id !== "app" && p !== document.body; p = p.parentElement) {   // a container that appeared later (virtual lists) is tracked from then on
+        if (R.sc.some((s) => s.el === p)) continue;
+        const cs = getComputedStyle(p);
+        if ((cs.overflowY !== 'visible' && p.scrollHeight > p.clientHeight + 4) || (cs.overflowX !== 'visible' && p.scrollWidth > p.clientWidth + 4)) R.sc.push({ el: p, min: p.scrollTop, max: p.scrollTop, minX: p.scrollLeft, maxX: p.scrollLeft, y: true, x: true });
+      }
+    }
+    return n;
+  }
+  /** One key press; returns the node we are on afterwards (the same one when nothing moved). */
+  async function go(from, dir) {
+    const ctx0 = JSON.stringify(R.ctx0);
+    const before = scrollSig(R.sc), top0 = window.scrollY;
+    await press(dir, R.via);
+    await settle();
+    R.steps++;
+    const o = observe();
+    if (JSON.stringify(ctx()) !== ctx0) {   // the key left the screen (Up on a game page goes back): try the opposite key once to come back
+      const now = JSON.stringify(ctx());
+      for (const k of [OPP[dir], "Back"]) { if (JSON.stringify(ctx()) === ctx0) break; await press(k, R.via); await settle(); await sleep(300); }
+      if (JSON.stringify(ctx()) !== ctx0) { R.aborted = `${dir} on "${from.id}" left the screen/layer (now ${now}) and ${OPP[dir]} did not come back`; return null; }
+      R.exits = (R.exits || 0) + 1;
+      const o2 = observe(); const n2 = recordNode(o2, 'return');
+      return { n: n2, moved: false, scrolled: false, exited: true, back: n2 };
+    }
+    const moved = o.id !== from.id || (o.el && from.el && o.el !== from.el && nodeId(o.el) !== from.id);
+    const n = recordNode(o, dir);
+    const scrolled = before !== scrollSig(R.sc) || top0 !== window.scrollY;
+    if (!moved && o.multi && !from.multiSeen) { from.multiSeen = true; R.issues.push({ kind: 'multi', node: from, msg: `${o.multi.split(' | ').length} focus marks at once: ${o.multi}` }); }
+    return { n, moved, scrolled };
+  }
+  function pathTo(from, targetPred) {   // BFS over the observed edges
+    const prev = new Map([[from.id, null]]);
+    const q = [from];
+    while (q.length) {
+      const c = q.shift();
+      if (targetPred(c) && c !== from) { const out = []; for (let x = c; prev.get(x.id); x = prev.get(x.id).n) out.unshift(prev.get(x.id).d); return out; }
+      for (const d of DIRS) { const id = c.edges[d]; if (id && id !== c.id && !prev.has(id)) { prev.set(id, { n: c, d }); q.push(R.nodes.get(id)); } }
+    }
+    return null;
+  }
+  const untried = (n) => DIRS.filter((d) => !(d in n.edges));
+
+  async function reachStart(opts) {
+    const o = Object.assign({ via: 'kbd', maxSteps: 900, budgetMs: 100000 }, opts || {});
+    if (o.via === 'pad') enablePad();
+    document.documentElement.classList.add('kbd');
+    R = { o, via: o.via, nodes: new Map(), issues: [], steps: 0, t0: performance.now(), ctx0: ctx(), entry: null, cur: null, aborted: '', done: false, sc: [], acts: actionables(), idle: 0 };
+    R.sc = scrollers().map((s) => ({ ...s, min: s.el.scrollTop, max: s.el.scrollTop, minX: s.el.scrollLeft, maxX: s.el.scrollLeft }));
+    R.scAll = R.sc.map((s) => ({ el: s.el, y: s.y, x: s.x, oy: s.oy, ox: s.ox, topY: s.el.scrollHeight - s.el.clientHeight, topX: s.el.scrollWidth - s.el.clientWidth }));
+    await settle();
+    let ob = observe();
+    for (let i = 0; !ob.el && i < 8; i++) {   // no focus yet (the first press only wakes the keyboard mode, a slow screen is still loading): try the arrows until something is focused
+      await press(['Down', 'Right', 'Down', 'Up'][i % 4], R.via); await settle(); await sleep(i > 3 ? 600 : 150); ob = observe();
+    }
+    if (!ob.el) { R.issues.push({ kind: 'entry', msg: 'no element can be focused with the arrows (no entry focus)' }); R.done = true; return; }
+    R.entry = recordNode(ob, 'entry');
+    R.cur = R.entry;
+  }
+  /** Runs up to `ms` of the exploration; true when it is finished. */
+  async function reachStep(ms) {
+    const t0 = performance.now();
+    while (!R.done && performance.now() - t0 < ms) {
+      if (R.steps > R.o.maxSteps || performance.now() - R.t0 > R.o.budgetMs) { R.done = true; R.issues.push({ kind: 'limit', msg: `exploration stopped after ${R.steps} steps (${R.nodes.size} nodes): the graph is too big or keeps changing` }); break; }
+      const cur = R.cur;
+      let d = untried(cur)[0], rand = false;
+      if (!d && R.idle >= 6) { d = DIRS[R.steps % 4]; rand = true; if (++R.idle > 160) { R.done = true; R.issues.push({ kind: "limit", msg: "the exploration cannot get back to the places it still wants to try (navigation depends on history): stopped with " + R.nodes.size + " nodes" }); break; } }   // the way back is not repeatable: wander until a node with something to try turns up
+      if (!d) {   // all four tried here: walk to the nearest node that still has something to try
+        const path = pathTo(cur, (n) => untried(n).length > 0);
+        if (!path) { R.done = true; break; }
+        let at = cur, ok = true;
+        for (const step of path) {
+          const r = await go(at, step);
+          if (!r) { R.done = true; ok = false; break; }
+          const expect = at.edges[step];
+          if (r.n.id !== expect) { at = r.n; ok = false; break; }   // the focus landed elsewhere (a list remembers its column, a carousel moved): replan from where we are
+          at = r.n;
+        }
+        R.cur = at;
+        R.idle++;
+        continue;
+      }
+      if (!rand) R.idle = 0;
+      // press this direction; while it only scrolls (focus stays, content moves) press again
+      let r = await go(cur, d);
+      if (!r) { R.done = true; break; }
+      if (r.exited) { cur.edges[d] = cur.id; cur.exitEdge = true; R.cur = r.n; continue; }
+      cur.edges[d] = r.moved ? r.n.id : cur.id;
+      if (r.moved) { R.cur = r.n; if (!(OPP[d] in r.n.edges) && cur.id !== r.n.id) { /* the way back is explored when we get there */ } }
+      else {
+        cur.scrollEdge = cur.scrollEdge || {};
+        let guard = 0;
+        while (r && !r.moved && r.scrolled && guard++ < 40) { cur.scrollEdge[d] = true; r = await go(cur, d); if (r && r.moved) { cur.edges[d] = r.n.id; R.cur = r.n; } }
+        if (!r) { R.done = true; break; }
+        R.cur = r.moved ? r.n : cur;
+      }
+    }
+    return R.done;
+  }
+
+  function reachReport() {
+    const o = R.o;
+    const found = [];   // { sev, msg, el }
+    const add = (sev, msg, el) => found.push({ sev, msg, el });
+    if (R.aborted) add('error', 'exploration aborted: ' + R.aborted);
+    for (const i of R.issues) {
+      if (i.kind === 'view') add('error', `focus on "${i.node.desc}" (${i.via}): the element ${i.msg}`, i.node.el);
+      else if (i.kind === 'multi') add('error', `${i.node.desc}: ${i.msg}`, i.node.el);
+      else add(i.kind === 'limit' ? 'warn' : 'error', i.msg);
+    }
+    const nodes = [...R.nodes.values()];
+    // unreached actionable elements (the DOM may have been rebuilt meanwhile: compare by element, then by id)
+    const reached = nodes.map((n) => n.el).filter(Boolean);
+    const ids = new Set(nodes.map((n) => n.id));
+    const now = actionables();
+    for (const e of [...new Set([...R.acts, ...now])]) {
+      if (!e.isConnected && !now.includes(e)) { if (ids.has(nodeId(e))) continue; }
+      const hit = reached.some((f) => f === e || e.contains(f) || (f.contains(e) && f.querySelectorAll(REACH_SEL).length <= 1)) || ids.has(nodeId(e));
+      if (!hit && e.isConnected) add('error', `not reachable with ${R.via === 'pad' ? 'the gamepad' : 'the keyboard'}: ${describe(e)}`, e);
+    }
+    // scroll containers: both ends must be shown
+    for (const s of R.sc) {
+      if (!s.el.isConnected) continue;
+      const maxTop = s.el.scrollHeight - s.el.clientHeight, maxLeft = s.el.scrollWidth - s.el.clientWidth;
+      if (s.y !== false && maxTop > 8 && s.max < maxTop - 8) add('error', `scroll container ${describe(s.el, false)}: the bottom is never shown (${Math.round(maxTop - s.max)}px of ${Math.round(maxTop)}px stay hidden; the arrows cannot scroll there)`, s.el);
+      if (s.y !== false && maxTop > 8 && s.min > 8 && s.min > 0) add('warn', `scroll container ${describe(s.el, false)}: the top is never shown again (${Math.round(s.min)}px hidden)`, s.el);
+      if (s.x !== false && maxLeft > 8 && s.maxX < maxLeft - 8 && s.el.querySelector(REACH_SEL)) add('error', `scroll container ${describe(s.el, false)}: the right end is never shown (${Math.round(maxLeft - s.maxX)}px hidden)`, s.el);
+    }
+    // traps: nodes from which the main strongly connected part of the graph cannot be reached again (the entry itself may be a one-way start)
+    if (R.entry) {
+      const fwd = new Map();
+      for (const n of nodes) {
+        const seen = new Set([n.id]), q = [n.id];
+        while (q.length) { const c = R.nodes.get(q.shift()); for (const d of DIRS) { const t = c.edges[d]; if (t && !seen.has(t) && R.nodes.has(t)) { seen.add(t); q.push(t); } } }
+        fwd.set(n.id, seen);
+      }
+      let main = new Set();
+      for (const n of nodes) { const scc = new Set([...fwd.get(n.id)].filter((j) => fwd.get(j).has(n.id))); if (scc.size > main.size) main = scc; }
+      const trapped = nodes.filter((n) => ![...fwd.get(n.id)].some((j) => main.has(j)));
+      for (const n of trapped.slice(0, 6)) add('error', `focus trap: from "${n.desc}" no key leads back to the rest of the screen`, n.el);
+      if (trapped.length > 6) add('error', `... and ${trapped.length - 6} more nodes without a way back`);
+      for (const n of nodes) if (nodes.length > 1 && DIRS.every((d) => n.edges[d] === n.id || n.edges[d] == null) && !n.scrollEdge && !n.exitEdge) add('error', `dead end: no arrow leaves "${n.desc}"`, n.el);
+    }
+    return { found, nodes: nodes.length, steps: R.steps, ms: Math.round(performance.now() - R.t0) };
+  }
+
+  /** Called after the exploration: findings, JSON-safe. */
+  function reachFinish(allow) {
+    const rep = reachReport();
+    const isAllowed = (el) => el && el.isConnected && (allow || []).some((a) => (a.check === 'reach' || a.check === '*') && (el.matches(a.selector) || el.closest(a.selector)));
+    let suppressed = 0;
+    const findings = [];
+    for (const f of rep.found) {
+      if (isAllowed(f.el)) { suppressed++; continue; }
+      findings.push({ check: 'reach', severity: f.sev, msg: f.msg, sel: f.el && f.el.isConnected ? describe(f.el) : '' });
+    }
+    return { findings: findings.slice(0, 60), suppressed, nodes: rep.nodes, steps: rep.steps, ms: rep.ms };
+  }
+
+  /** Back must leave an overlay / menu / sheet; returns what is still open after up to four presses. */
+  async function reachBack(via) {
+    const c0 = ctx();
+    if (!c0.overlay && !c0.menu && !c0.sheet) return { applicable: false };
+    for (let i = 0; i < 5; i++) {
+      await press('Back', via); await settle(); await sleep(250);
+      const c = ctx();
+      if (!c.overlay && !c.menu && !c.sheet) return { applicable: true, presses: i + 1, left: '' };
+    }
+    return { applicable: true, presses: 5, left: JSON.stringify(ctx()) };
+  }
+
+  /** Gamepad right stick over scrollable lists: does it scroll anything (or move the focus)? */
+  async function stickProbe() {
+    enablePad();
+    const sc = scrollers().filter((s) => s.y && s.oy !== 'visible');
+    if (!sc.length) return { applicable: false };
+    for (const s of sc) s.el.scrollTop = 0;
+    await settle();
+    const sig0 = scrollSig(sc) + '|' + observe().id + '|' + JSON.stringify(ctx());
+    pad.axes[3] = 1;
+    await sleep(420);
+    pad.axes[3] = 0;
+    await settle();
+    const sig1 = scrollSig(sc) + '|' + observe().id + '|' + JSON.stringify(ctx());
+    return { applicable: true, changed: sig0 !== sig1, list: sc.map((s) => describe(s.el, false)) };
+  }
+  /** Where the mouse wheel should be tried: the middle of every scroll container (topmost point that belongs to it). */
+  function wheelTargets() {
+    const out = [];
+    for (const s of scrollers()) {
+      if (!s.y) continue;
+      s.el.scrollTop = 0;
+      const r = s.el.getBoundingClientRect();
+      const x = Math.max(r.left, 0) + (Math.min(r.right, innerWidth) - Math.max(r.left, 0)) / 2, y = Math.max(r.top, 0) + (Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / 2;
+      const hit = document.elementsFromPoint(x, y)[0];
+      if (!hit || !(s.el === hit || s.el.contains(hit))) continue;
+      const k = 'w' + out.length;
+      s.el.dataset.e2eWheel = k;
+      out.push({ k, x: Math.round(x), y: Math.round(y), desc: describe(s.el, false), oy: s.oy, ctx: JSON.stringify(ctx()), foc: observe().id });
+    }
+    return out;
+  }
+  function wheelCheck(k) {
+    const el = document.querySelector(`[data-e2e-wheel="${k}"]`);
+    if (!el) return { ok: true };
+    const changed = el.scrollTop > 2;
+    delete el.dataset.e2eWheel;
+    return { ok: changed, ctx: JSON.stringify(ctx()), foc: observe().id };
+  }
+
+  Object.assign(window.__e2e, { reachStart, reachStep, reachFinish, reachBack, stickProbe, wheelTargets, wheelCheck, actionables, scrollers });
 })();
