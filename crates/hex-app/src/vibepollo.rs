@@ -41,11 +41,13 @@ pub struct Host {
     /// "Vibepollo", "Apollo" or "Sunshine"
     pub name: String,
     pub dir: PathBuf,
+    /// Linux / macOS: Sunshine keeps `apps.json` in its own config folder (no `config` subfolder next to a program folder).
+    pub config: Option<PathBuf>,
 }
 
 impl Host {
     pub fn config_dir(&self) -> PathBuf {
-        self.dir.join("config")
+        self.config.clone().unwrap_or_else(|| self.dir.join("config"))
     }
     #[cfg(test)]
     pub fn apps_file(&self) -> PathBuf {
@@ -96,7 +98,7 @@ pub fn pick_host(cands: Vec<(String, PathBuf)>) -> Option<Host> {
         .into_iter()
         .filter_map(|(label, dir)| {
             let name = product_of(&label).or_else(|| dir.file_name().and_then(|n| n.to_str()).and_then(product_of))?;
-            (!is_system_dir(&dir) && looks_installed(&dir)).then(|| Host { name: name.to_string(), dir })
+            (!is_system_dir(&dir) && looks_installed(&dir)).then(|| Host { name: name.to_string(), dir, config: None })
         })
         .collect();
     hosts.sort_by_key(|h| rank(&h.name));
@@ -157,7 +159,23 @@ fn default_folders() -> Vec<(String, PathBuf)> {
     out
 }
 
+/// Linux / macOS: the Sunshine the platform finds (the same `apps.json` format as Vibepollo, written by the same code).
+#[cfg(not(windows))]
+fn platform_host() -> Option<Host> {
+    let i = crate::platform::get().streaming().find().ok().flatten()?;
+    let name = match i.product {
+        hex_platform::streaming::StreamingProduct::Vibepollo => "Vibepollo",
+        hex_platform::streaming::StreamingProduct::Apollo => "Apollo",
+        hex_platform::streaming::StreamingProduct::Sunshine => "Sunshine",
+    };
+    Some(Host { name: name.into(), dir: i.config_dir.clone(), config: Some(i.config_dir) })
+}
+
 fn find_host_with(elevated: bool) -> Option<Host> {
+    #[cfg(not(windows))]
+    if let Some(h) = platform_host() {
+        return Some(h);
+    }
     let mut c = registry_candidates(elevated);
     c.extend(default_folders());
     pick_host(c)

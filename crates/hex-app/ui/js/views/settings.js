@@ -69,6 +69,9 @@ export function mountSettings(root) {
   const goBack = () => { homeMove = null; if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
   const open = (p) => { if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
+  // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
+  const feature = (k) => !state.platform || state.platform.features[k] !== false;
+
   // ---- page definitions
   const pages = {
     root: () => [
@@ -78,7 +81,7 @@ export function mountSettings(root) {
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
       nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
-      nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint'),
+      ...(feature('mcp') ? [nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint')] : []),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
       { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
@@ -86,7 +89,7 @@ export function mountSettings(root) {
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
       nav('home', 'set.cat.home', 'set.cat.homeHint'),
-      nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', t('set.g.v.' + (state.settings.vibration || 'soft'))),
+      ...(feature('haptics') ? [nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', t('set.g.v.' + (state.settings.vibration || 'soft')))] : []),
       nav('library', 'set.cat.library', 'set.cat.libraryHint'),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', activeProfileName()),
       nav('data', 'set.cat.data', 'set.cat.dataHint'),

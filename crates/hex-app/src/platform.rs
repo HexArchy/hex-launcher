@@ -3,7 +3,7 @@
 //! Everything that differs between Windows, Linux and macOS goes through this value (data root, processes, folders and links,
 //! sealing, autostart, system facts). The UI asks `platform_capabilities` once at start and hides what is not usable here.
 
-use hex_platform::{Capability, CapabilityStatus, Os, Platform, Support};
+use hex_platform::{Capability, CapabilityStatus, Os, Platform, Reason, Support};
 use serde::Serialize;
 
 /// The process-wide platform (built on first use).
@@ -51,7 +51,8 @@ pub struct Features {
 /// Pure: the answer for a platform value (tests build it from fakes).
 pub fn info_for(p: &Platform) -> PlatformInfo {
     let caps = p.capabilities();
-    let usable = |c: Capability| caps.iter().any(|s| s.capability == c && s.support.is_usable());
+    // `ProvidedByApp`: the Windows adapter leaves the capability to code that lives in this app (display, haptics, toast, UAC, Vibepollo)
+    let usable = |c: Capability| caps.iter().any(|s| s.capability == c && (s.support.is_usable() || matches!(s.support, Support::Unsupported(Reason::ProvidedByApp))));
     let windows = p.os() == Os::Windows;
     let features = Features {
         display: usable(Capability::DisplayControl),
@@ -81,4 +82,24 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
 #[tauri::command(async)]
 pub fn platform_capabilities() -> PlatformInfo {
     info_for(get())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn this_os_reports_its_features() {
+        let i = info_for(get());
+        assert_eq!(i.os, get().os());
+        assert_eq!(i.capabilities.len(), Capability::ALL.len());
+        if cfg!(windows) {
+            // everything Windows has today stays on
+            assert!(i.features.display && i.features.haptics && i.features.notifications && i.features.streaming && i.features.mcp && i.features.playnite && i.features.webview_repair);
+        } else {
+            assert!(!i.features.mcp && !i.features.playnite && !i.features.webview_repair && !i.features.windows_games);
+        }
+        let json = serde_json::to_value(&i).unwrap();
+        assert!(json["features"]["webviewRepair"].is_boolean() && json["capabilities"].is_array());
+    }
 }
