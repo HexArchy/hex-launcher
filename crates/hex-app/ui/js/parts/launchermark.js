@@ -1,5 +1,5 @@
 // Launcher logo tile. Logos: Simple Icons (CC0, simpleicons.org), used only to name the launcher.
-// Trademarks belong to their owners. Unknown sources fall back to a monogram.
+// Drawn in white on a grey tile (no brand colours). Trademarks belong to their owners. Unknown sources fall back to a monogram.
 import { h } from '../dom.js';
 
 const LOGO = {
@@ -17,7 +17,7 @@ const NS = 'http://www.w3.org/2000/svg';
 export function launcherMark(source, cls = '') {
   const logo = LOGO[source];
   if (logo) {
-    const el = h('span', { class: 'lmark logo' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', style: `background:${logo.bg}` });
+    const el = h('span', { class: 'lmark logo' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });   // white glyph on the neutral tile: the brand colours stay out (white / grey only)
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     const path = document.createElementNS(NS, 'path');

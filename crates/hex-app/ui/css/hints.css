@@ -4,7 +4,7 @@
   padding: calc(14 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u)); background: #0a0d12; }
 html:not(.kbd) .hints, .hints[hidden] { opacity: 0; }
 html.osk-open .hints { display: none; }
-.hint { display: flex; align-items: center; gap: calc(12 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1; color: var(--text-dim); white-space: nowrap; }
+.hint { display: flex; align-items: center; gap: calc(12 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; line-height: 1; color: rgba(255, 255, 255, .88); white-space: nowrap; }
 .gls { display: flex; align-items: center; gap: calc(6 * var(--u)); }
 .gl { display: inline-flex; align-items: center; justify-content: center; min-width: calc(40 * var(--u)); height: calc(40 * var(--u)); padding: 0 calc(10 * var(--u));
   border: calc(2.5 * var(--u)) solid rgba(255, 255, 255, .7); color: #fff; font-size: calc(28 * var(--u)); font-weight: 600; line-height: 1; letter-spacing: 0; }

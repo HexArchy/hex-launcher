@@ -19,7 +19,7 @@ export function applyHash() {
     const n = b;
     const i = n === 'lib' ? -1 : +n || 0;
     const g = i < 0 ? null : list[Math.min(i, list.length - 1)];
-    set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB });
+    set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB, lastGameId: list[0] ? list[0].id : null });
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
     if (flag('dispmenu') && g) setTimeout(() => import('./parts/menu.js').then((m) => m.displayMenu(g)), 1100);   // the "Screen while playing" submenu
   } else if (view === 'store') {

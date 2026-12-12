@@ -104,7 +104,7 @@ export function mountSettings(root) {
       const noVulkan = !!(state.env && state.env.vulkan === false);
       const wp = s.wallpaper ? (data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
       const rows = [
-        { key: 'theme', kind: 'action', label: t('set.p.theme'), value: t('theme.' + (s.theme || 'dark')),
+        { key: 'theme', kind: 'action', label: t('set.p.theme'), desc: t('set.p.themeHint'), value: t('theme.' + (s.theme || 'dark')),
           run: () => openMenu(els.get('theme'), THEMES.map((x) => ({ label: mark((s.theme || 'dark') === x, t('theme.' + x)), run: () => patchSettings({ theme: x }) })), { title: t('set.p.theme') }) },
         { key: 'accent', kind: 'action', label: t('set.p.accent'), desc: t('set.p.accentHint'), value: t('accent.' + (s.accent || 'white')),
           run: () => openMenu(els.get('accent'), ACCENTS.map((x) => ({ label: mark((s.accent || 'white') === x, t('accent.' + x)), run: () => patchSettings({ accent: x }) })), { title: t('set.p.accent') }) },
@@ -118,14 +118,11 @@ export function mountSettings(root) {
             else if (ready) patchSettings({ aiUpscale: true });
             else installComponent(AI);
           } },
-        { key: 'facts', kind: 'info', quiet: true, label: t('set.p.compFacts', { mb }) },
       ];
-      const status = busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : ready ? t('set.p.ready') : failed ? t('set.p.failed') : t('set.p.absent');
-      rows.push({ key: 'comp', kind: 'status', label: t('set.p.comp'), value: status, bar: busy ? c.progress : null,
-        desc: failed ? plainError(c.error) : null,
+      const status = busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : ready ? t('set.p.ready') : failed ? t('set.p.retry') : t('set.p.netGet', { mb });
+      rows.push({ key: 'comp', kind: 'action', label: t('set.p.net'), value: status, bar: busy ? c.progress : null,
+        desc: failed ? plainError(c.error) : ready ? t('set.p.removeHint') : busy ? t('set.p.cancelHint') : t('set.p.compFacts', { mb }),
         run: () => (busy ? cancelComponent(AI) : failed ? installComponent(AI) : ready ? removeComponent(AI) : installComponent(AI)) });
-      rows.push({ key: 'act', kind: 'action', label: busy ? t('set.p.cancel') : failed ? t('set.p.retry') : ready ? t('set.p.remove') : t('set.p.install'),
-        desc: ready ? t('set.p.removeHint') : null, run: () => (busy ? cancelComponent(AI) : failed ? installComponent(AI) : ready ? removeComponent(AI) : installComponent(AI)) });
       return rows;
     },
 

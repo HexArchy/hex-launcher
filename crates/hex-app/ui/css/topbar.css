@@ -16,7 +16,7 @@ html.kbd .tab:focus-visible::after { opacity: 1; }
 .tab-line { position: absolute; left: 0; top: calc(100% + 8 * var(--u)); width: calc(56 * var(--u)); height: calc(4 * var(--u)); border-radius: 2px; background: #fff;
   box-shadow: 0 1px 8px rgba(0, 0, 0, .4); transition: transform 360ms var(--ease), opacity 200ms ease; opacity: 0; pointer-events: none; }
 
-.heading { font-size: calc(60 * var(--u)); font-weight: 300; line-height: 1.2; white-space: nowrap; margin-left: calc(148 * var(--u)); text-shadow: var(--shadow-text); }
+.heading { font-size: calc(60 * var(--u)); font-weight: 400; line-height: 1.2; white-space: nowrap; margin-left: calc(148 * var(--u)); text-shadow: var(--shadow-text); }
 .tabs, .heading { transition: opacity 280ms ease; }
 [data-screen="library"] .tabs, [data-screen="home"] .heading, [data-screen="store"] .heading { position: absolute; opacity: 0; pointer-events: none; }
 [data-screen="library"] .heading, [data-screen="home"] .tabs, [data-screen="store"] .tabs { position: relative; }

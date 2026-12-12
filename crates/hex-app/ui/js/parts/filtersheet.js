@@ -72,7 +72,7 @@ function drawMain() {
       node = h('div', { class: 'fs-row buttons' }, reset, show);
       r.btns = [reset, show];
     } else {
-      const val = h('span', { class: 'fs-val' });
+      const val = r.kind === 'toggle' ? h('span', { class: 'sw', 'aria-hidden': 'true' }, h('i')) : h('span', { class: 'fs-val' });
       const prev = h('span', { class: 'fs-arrow', onclick: (e) => { e.stopPropagation(); f = i; r.step(-1); refresh(); } }, ico('chevron'));
       const next = h('span', { class: 'fs-arrow right', onclick: (e) => { e.stopPropagation(); f = i; r.step(1); refresh(); } }, ico('chevron'));
       node = h('button', { class: 'fs-row ' + r.kind, type: 'button', tabindex: '-1', dataset: { id: r.id }, onclick: () => { f = i; activate(); } },
@@ -91,7 +91,8 @@ function drawMain() {
 
 function refresh() {
   rows.forEach((r) => {
-    if (r.val) r.val.textContent = r.value();
+    if (r.val && r.kind !== 'toggle') r.val.textContent = r.value();
+    if (r.kind === 'toggle') { r.val.classList.toggle('on', !!r.on()); r.node.setAttribute('role', 'switch'); r.node.setAttribute('aria-checked', String(!!r.on())); }
     if (r.kind === 'toggle') r.node.classList.toggle('is-on', !!r.on());
   });
   paintMain();

@@ -34,6 +34,8 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
     const r = anchor.getBoundingClientRect();
     x = r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
+    // the "..." button sits under the big title: the menu opens to its right so it never covers the title
+    if (anchor.classList.contains('more') && r.right + 18 + bw <= W - m) { x = r.right + 18; y = r.bottom - bh; }
   }
   x = Math.max(m, Math.min(W - bw - m, x));
   y = Math.max(m, Math.min(H - bh - m, y));

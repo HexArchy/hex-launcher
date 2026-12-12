@@ -181,15 +181,18 @@ export function mountStore(root) {
     const n = filtersCount();
     const filtersBtn = pill('cbtn', t('cat.filters'), n ? h('i', { class: 'cbtn-n' }, String(n)) : null);
     const sortBtn = pill('cbtn', t('cat.sortBy', { s: t('cat.sort.' + cat.query.sort) }), ico('chevron', 'down'));
-    const toolRow = [{ el: filtersBtn, activate: openSheet }, { el: sortBtn, activate: () => sortMenu(sortBtn) }];
-    const tool = h('div', { class: 'ctool' }, filtersBtn, sortBtn);
+    const toolRow = [{ el: filtersBtn, activate: openSheet }];
+    const tool = h('div', { class: 'ctool' }, filtersBtn);
+    // active filters: one chip next to Фильтры ("Экшен ×"); it resets them
+    const sum = n ? summary() : '';
     if (n) {
-      const reset = pill('cbtn ghost', t('cat.reset'), h('b', null, '\u00d7'));
-      tool.append(reset);
-      toolRow.push({ el: reset, activate: resetFilters });
+      const chip = pill('cbtn ghost cchip', h('span', { class: 'cchip-t' }, sum || t('cat.reset')), h('b', null, '\u00d7'));
+      chip.setAttribute('aria-label', t('cat.reset'));
+      tool.append(chip);
+      toolRow.push({ el: chip, activate: resetFilters });
     }
-    const sum = summary();
-    if (sum) tool.append(h('span', { class: 'csum' }, sum));
+    tool.append(sortBtn);
+    toolRow.push({ el: sortBtn, activate: () => sortMenu(sortBtn) });
     list.append(tool);
     cells.push(toolRow);
     if (cat.items.length) {
@@ -323,7 +326,7 @@ export function mountStore(root) {
         forever = (page && page.items) || [];
       } catch (e) { console.error(e); }
       changed = true;
-    } else if (tab === 'deals' && !sales) {
+    } else if ((tab === 'deals' || tab === 'wishlist') && !sales) {
       try { sales = await api.shopSales(); } catch (e) { console.error(e); sales = []; }
       changed = true;
     }
@@ -377,7 +380,7 @@ export function mountStore(root) {
         buttons.push({ label: t('store.importLink'), run: importProfileLink });
         buttons.push({ label: t('store.addSearch'), run: () => set({ overlay: 'search' }) });
         const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), buttons);
-        list.append(e.el); cells = [e.row];
+        list.append(e.el); cells = [e.row]; renderSales();   // the void below the actions shows the coming sales
       } else {
         const cs = items.map(wishCell);
         list.append(...cs.map((c) => c.el));

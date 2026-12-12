@@ -11,3 +11,8 @@
 .s-scroll .lname { opacity: 1; }
 /* under an overlay the screens fade out, leaving only the dimmed art */
 [data-overlay] .screen.active, [data-overlay] .topbar { opacity: 0; }
+.s-hint { margin: calc(40 * var(--u)) calc(148 * var(--u)) calc(10 * var(--u)); font-size: calc(34 * var(--u)); font-weight: 400; color: var(--text-dim); }
+.s-hint[hidden] { display: none; }
+.s-scroll .lname { font-size: calc(30 * var(--u)); font-weight: 400; text-align: left; }
+.s-scroll .s-head { margin-top: calc(36 * var(--u)); }
+.s-scroll .lib-grid + .s-head { margin-top: calc(70 * var(--u)); }

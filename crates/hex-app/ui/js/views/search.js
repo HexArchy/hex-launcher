@@ -2,7 +2,7 @@
 // "В библиотеке" (games you have) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, searchGames, gameById } from '../state.js';
+import { state, set, subscribe, searchGames, gameById, homeGames } from '../state.js';
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { debounce } from '../util.js';
@@ -14,13 +14,14 @@ import { openOsk, closeOsk } from '../parts/osk.js';
 export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
   const bar = h('div', { class: 's-bar' }, ico('search'), input);
+  const hint = h('p', { class: 's-hint' }, t('search.hint'));
   const libHead = h('h2', { class: 's-head', hidden: true }, t('search.inLibrary'));
   const grid = h('div', { class: 'lib-grid' });
   const storeHead = h('h2', { class: 's-head', hidden: true }, t('search.inStore'));
   const sgrid = h('div', { class: 'sgrid s-sgrid' });
   const storeNote = h('div', { class: 's-note', hidden: true });
   const note = h('div', { class: 'lib-empty' });
-  const scroll = h('div', { class: 'lib-scroll s-scroll' }, libHead, grid, storeHead, sgrid, storeNote, note);
+  const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, libHead, grid, storeHead, sgrid, storeNote, note);
   root.append(bar, scroll);
 
   let libList = [], shopList = [];
@@ -62,7 +63,10 @@ export function mountSearch(root) {
 
   function run() {
     const q = input.value;
-    libList = searchGames(q);
+    const empty = !q.trim();
+    libList = empty ? homeGames().slice(0, 8) : searchGames(q);   // nothing typed yet: the games you played last
+    hint.hidden = !empty;
+    libHead.textContent = t(empty ? 'search.recent' : 'search.inLibrary');
     shopList = [];
     renderLib();
     const term = q.trim();
@@ -86,7 +90,8 @@ export function mountSearch(root) {
       if (g && !have.has(g.id)) { libList = [...libList, g]; have.add(g.id); }
     }
     const keep = fi >= 0 ? flat()[fi] : null;
-    shopList = items.filter((s) => !(s.ownership && s.ownership.owned));
+    // owned and found in the library: shown there; owned but not matched: stays in the store section with its "In library" mark
+    shopList = items.filter((s) => !(s.ownership && s.ownership.owned && s.ownership.gameId && gameById(s.ownership.gameId)));
     shopState = 'done';
     renderLib(); renderShop();
     if (keep) fi = flat().findIndex((x) => x.kind === keep.kind && x.id === keep.id);
@@ -143,7 +148,7 @@ export function mountSearch(root) {
     else {
       ticket++; closeOsk();
       root.classList.remove('shown'); input.value = ''; input.blur(); libList = []; shopList = []; shopState = 'idle';
-      renderGrid(grid, []); libHead.hidden = true; renderShop();
+      renderGrid(grid, []); libHead.hidden = true; hint.hidden = false; renderShop();
     }
   });
 

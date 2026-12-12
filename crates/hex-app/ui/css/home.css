@@ -69,10 +69,10 @@
 .more:hover, html.kbd .more:focus-visible, .more.is-focus { background: rgba(255, 255, 255, .3); transform: scale(1.03); }
 
 /* ---- quiet info row: three columns, centred on the same line as Play */
-.card { position: absolute; right: calc(120 * var(--u)); bottom: calc(217 * var(--u)); width: calc(940 * var(--u)); height: calc(112 * var(--u)); padding: 0 calc(48 * var(--u));
-  background: linear-gradient(rgba(0, 0, 0, .22), rgba(0, 0, 0, .22)), rgb(var(--tint) / .62); justify-content: space-between; border-radius: calc(22 * var(--u)); display: flex; align-items: center; gap: calc(40 * var(--u)); transition: opacity 220ms ease; }
+.card { position: absolute; right: calc(120 * var(--u)); bottom: calc(217 * var(--u)); width: auto; max-width: calc(1300 * var(--u)); height: calc(112 * var(--u)); padding: 0 calc(48 * var(--u));
+  background: linear-gradient(rgba(0, 0, 0, .22), rgba(0, 0, 0, .22)), rgb(var(--tint) / .62); justify-content: flex-start; border-radius: calc(22 * var(--u)); display: flex; align-items: center; gap: calc(72 * var(--u)); transition: opacity 220ms ease; }
 .card.off { opacity: 0; }
-.card .k { flex: 1 1 0; min-width: 0; }
+.card .k { flex: none; min-width: calc(150 * var(--u)); }
 .card .k b, .card .k span { display: block; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .k span { font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1.2; color: rgba(255, 255, 255, .86); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
 .card .k b { font-size: calc(34 * var(--u)); font-weight: 600; line-height: 1.2; }
@@ -94,3 +94,6 @@
 .home-secwrap[hidden] { display: none; }
 .home-sec { font-size: calc(34 * var(--u)); color: #fff; padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u)); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); -webkit-backdrop-filter: blur(calc(12 * var(--u))); backdrop-filter: blur(calc(12 * var(--u))); }
 .titleline { right: calc(720 * var(--u)); }
+
+/* library tile focused: the last game's backdrop stays, one line says what Enter does */
+.home-libline { position: absolute; left: calc(500 * var(--u)); top: calc(412 * var(--u)); font-size: calc(34 * var(--u)); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }

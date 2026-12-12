@@ -3,7 +3,7 @@ import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, homeGames, homeSections, activeSection, SPECIAL_LIB } from '../state.js';
 import { recommendedTags, openRecommendations } from '../recs.js';
 import { play } from '../actions.js';
-import { t } from '../i18n.js';
+import { t, plural } from '../i18n.js';
 import { createRow } from './row.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
@@ -18,6 +18,7 @@ export function mountHome(root) {
   });
   const badge = h('span', { class: 'badge' });
   const ttext = h('span', { class: 't' });
+  const libLine = h('div', { class: 'home-libline', hidden: true });
   const titleline = h('div', { class: 'titleline' }, badge, ttext);
   const block = createGameBlock({
     onPlay: (id) => play(id),
@@ -29,7 +30,7 @@ export function mountHome(root) {
   const secLabel = h('b');
   const secBtn = h('button', { class: 'drop home-sec', type: 'button', onclick: (e) => openSections(e.currentTarget) }, secLabel, ico('chevron'));
   const secWrap = h('div', { class: 'home-secwrap', id: 'home-sec', hidden: true }, secBtn);
-  root.append(secWrap, row.el, titleline, block.el, card.el, peek, empty);
+  root.append(secWrap, row.el, titleline, libLine, block.el, card.el, peek, empty);
 
   /** Sections the row can show (only the ones with games), plus the shortcut to the store's recommendations. */
   function sectionItems() {
@@ -74,6 +75,7 @@ export function mountHome(root) {
     const animate = (g && g.id) !== lastShown;
     lastShown = g ? g.id : (e && e.id);
     block.el.classList.toggle('off', !g);
+    libLine.hidden = !!g || !(e && e.id === SPECIAL_LIB);
     card.el.classList.toggle('off', !g);
     peek.classList.toggle('off', !g);
     badge.hidden = !(g && g.status);   // where a game comes from does not matter on Home; its play status does
@@ -83,6 +85,8 @@ export function mountHome(root) {
       ttext.textContent = g.title;
     } else if (e && e.id === SPECIAL_LIB) {
       ttext.textContent = t('home.libraryTitle');
+      const n = state.games.length;
+      libLine.textContent = t('home.libLine', { n, w: plural('u.game', n) });
     }
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);

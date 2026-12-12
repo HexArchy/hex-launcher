@@ -2,7 +2,7 @@
 // Each layer carries its own scrims tinted with a very dark version of the art's dominant colour.
 import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
-import { state, gameById, subscribe, SPECIAL_LIB } from '../state.js';
+import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
 import { pickHero, loadImg, analyze, focusPos } from '../parts/art.js';
@@ -28,7 +28,7 @@ export function mountBackground(root) {
     if (state.screen === 'store' || state.screen === 'storepage') return storeBackdrop();
     if (state.screen === 'page') id = state.pageId;
     else if (state.screen === 'library') id = state.libFocusId || state.lastGameId;
-    else id = state.focusId === SPECIAL_LIB ? state.lastGameId : state.focusId;
+    else id = state.focusId === SPECIAL_LIB ? (state.lastGameId || (homeGames()[0] || {}).id) : state.focusId;
     return id ? gameById(id) : null;
   }
 

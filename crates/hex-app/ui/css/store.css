@@ -29,7 +29,7 @@
 .stab::after { content: ""; position: absolute; inset: calc(-12 * var(--u)) calc(-24 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92);
   border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }
 html.kbd .stab:focus-visible::after { opacity: 1; }
-.snote { margin-left: auto; font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .62); }
+.snote { margin-left: auto; font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .8); }
 
 .sscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(24 * var(--u)) 0 calc(60 * var(--u));
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u))); }
@@ -184,7 +184,7 @@ html.reduce-motion .scard.skel * { animation: none; }
   background: #0e1117; box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .5); transform: translateX(100%); transition: transform 300ms var(--ease); }
 .fsheet.shown .fs-panel { transform: none; }
 .fs-title { margin-bottom: calc(22 * var(--u)); font-size: calc(54 * var(--u)); font-weight: 600; }
-.fs-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
+.fs-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u)); }
 .fs-rows::-webkit-scrollbar, .fs-tags::-webkit-scrollbar { display: none; }
 .fs-row { display: flex; align-items: center; justify-content: space-between; flex: none; width: 100%; height: calc(86 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: calc(24 * var(--u)); font-size: calc(34 * var(--u)); transition: background-color 120ms ease; }
 .fs-row.focus { background: #f2f2f2; color: #000; }
@@ -203,7 +203,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-btn { flex: 1; height: calc(88 * var(--u)); border-radius: calc(44 * var(--u)); background: rgba(255, 255, 255, .14); font-size: calc(34 * var(--u)); font-weight: 600; text-align: center; transition: background-color 120ms ease, color 120ms ease; }
 .fs-btn.primary { background: rgba(255, 255, 255, .24); }
 .fs-btn.sel, .fs-btn:hover, .fs-done.focus { background: #fff; color: #0a0a0a; }
-.fs-hint { margin-top: calc(16 * var(--u)); font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .62); line-height: 1.35; }
+.fs-hint { margin-top: calc(16 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .78); line-height: 1.35; }
 .fs-hint.top { margin: 0 0 calc(18 * var(--u)); }
 .fs-tags { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(14 * var(--u)); align-content: start; padding: calc(6 * var(--u)) 0; }
 .fs-tag { height: calc(78 * var(--u)); padding: 0 calc(22 * var(--u)); border-radius: calc(39 * var(--u)); background: rgba(255, 255, 255, .1); font-size: calc(30 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
@@ -269,3 +269,19 @@ html.reduce-motion .scard.skel * { animation: none; }
 .shw span { min-width: 0; overflow-wrap: anywhere; }
 .shw .sdim { font-size: calc(28 * var(--u)); }
 .shw-v.lowRam { font-weight: 600; }
+
+/* filter sheet: yes/no rows are switches; "Показать" is the one white button, the focused one gets a ring */
+.fs-btn.primary { background: #fff; color: #0a0a0a; }
+.fs-btn.sel, .fs-btn:hover { background: rgba(255, 255, 255, .3); color: #fff; outline: calc(4 * var(--u)) solid #fff; outline-offset: calc(4 * var(--u)); }
+.fs-btn.primary.sel, .fs-btn.primary:hover { background: #fff; color: #0a0a0a; }
+.fs-row.toggle .sw { margin-right: calc(4 * var(--u)); }
+.fs-row.focus .sw { background: rgba(0, 0, 0, .28); }
+.fs-row.focus .sw i { background: #fff; }
+.fs-row.focus .sw.on { background: #0a0a0a; }
+.fs-row.focus .sw.on i { background: #fff; }
+.cchip { flex: 0 1 auto; min-width: 0; max-width: calc(1100 * var(--u)); }
+.cchip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cchip b { font-size: calc(40 * var(--u)); line-height: 1; }
+.ssale span, .ssale i { font-weight: 400; }
+.ssale i { color: rgba(255, 255, 255, .72); }
+.ssales p { font-weight: 400; color: rgba(255, 255, 255, .74); }
