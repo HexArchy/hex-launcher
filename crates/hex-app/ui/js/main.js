@@ -29,8 +29,8 @@ async function boot() {
   const [settings, lib, env] = await Promise.all([api.getSettings(), api.getLibrary(), api.getEnvironment().catch(() => null)]);
   if (env) { state.env = env; setSystemLang(env.systemLanguage); }
   const hl = /[&#]lang=(en|ru)/.exec(location.hash);   // design-time: #home/0&lang=en (the mock does the same)
-  if (hl) settings.language = hl[1];
-  setLang(settings.language);
+  const lang = hl ? hl[1] : settings.language;   // the override is not stored in settings, so saving them never persists it
+  setLang(lang);
   state.settings = settings;
   const hs = /[&#]scale=(\d+)/.exec(location.hash);   // design-time: #home/0&scale=125
   setUiScale(hs ? +hs[1] : settings.uiScale);
@@ -84,6 +84,7 @@ async function boot() {
   loadStore();   // not awaited: the Store tab fills in when the answer arrives
 
   let typed = null;
+  try {
   if (location.hash.length > 1) {   // design-time route (mock UI, or HEX_ROUTE in the app)
     const hs = await import('./hashstate.js');
     typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
@@ -91,7 +92,9 @@ async function boot() {
   if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch (a design-time route skips it)
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
+  } finally {
   bg.start();   // library, route and focus are in place: the first frame already carries the hero
+  }
   if (window.__hexReady) window.__hexReady();
 }
 

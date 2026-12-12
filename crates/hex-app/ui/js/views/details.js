@@ -48,7 +48,8 @@ export function createDetails({ onUp, onOpenItem = null }) {
       const left = Math.max(0, btn.offsetLeft - 230 * U());
       r.scrollTo({ left, behavior });
       clearTimeout(r._fix);
-      r._fix = setTimeout(() => { if (Math.abs(r.scrollLeft - left) > 2) r.scrollLeft = left; }, behavior === 'auto' ? 0 : 560);
+      const snap = (prev) => { const cur = r.scrollLeft; if (Math.abs(cur - left) <= 2) return; if (behavior !== 'auto' && (prev == null || Math.abs(cur - prev) > 1)) { r._fix = setTimeout(() => snap(cur), 120); return; } r.scrollLeft = left; };   // snap only once a smooth scroll has stopped moving
+      r._fix = setTimeout(() => snap(null), behavior === 'auto' ? 0 : 560);
     }
   }
 
