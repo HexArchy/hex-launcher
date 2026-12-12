@@ -53,7 +53,7 @@ async function run(sb, fn) { await whenIdle(sb); fn(); await whenIdle(sb); }
 export async function playDash(video, url, { maxHeight = 720 } = {}) {
   if (!window.MediaSource) throw new Error('no MSE');
   const ac = new AbortController();
-  let dead = false, objUrl = null;
+  let dead = false, objUrl = null, ms = null;
   const get = async (u, kind) => {
     const r = await fetch(u, { signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!r.ok) throw new Error(`${r.status} ${u}`);
@@ -65,13 +65,21 @@ export async function playDash(video, url, { maxHeight = 720 } = {}) {
     ac.abort();
     video.removeEventListener('timeupdate', pump);
     video.removeEventListener('seeking', onSeek);
-    try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) { /* gone already */ }
+    try { video.pause(); } catch (_) { /* gone already */ }
+    // release the media source: stop and detach the buffers, then drop the element's source and the object URL (decoder and media cache stay with Chromium)
+    try {
+      if (ms) {
+        for (const sb of [...ms.sourceBuffers]) { try { sb.abort(); } catch (_) { /* not open */ } try { ms.removeSourceBuffer(sb); } catch (_) { /* gone */ } }
+        if (ms.readyState === 'open') ms.endOfStream();
+      }
+    } catch (_) { /* closed already */ }
+    try { video.removeAttribute('src'); video.load(); } catch (_) { /* gone already */ }
     if (objUrl) URL.revokeObjectURL(objUrl);
-    objUrl = null;
+    objUrl = null; ms = null;
   };
   const mpd = parseMpd(await get(url, 'text'), url, maxHeight);
   for (const t of [mpd.video, mpd.audio].filter(Boolean)) if (!MediaSource.isTypeSupported(t.mime)) throw new Error('codec not supported: ' + t.mime);
-  const ms = new MediaSource();
+  ms = new MediaSource();
   objUrl = URL.createObjectURL(ms);
   video.src = objUrl;
   await new Promise((res, rej) => { ms.addEventListener('sourceopen', res, { once: true }); video.addEventListener('error', () => rej(new Error('media error')), { once: true }); });

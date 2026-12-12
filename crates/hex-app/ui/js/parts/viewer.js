@@ -5,6 +5,7 @@ import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { t } from '../i18n.js';
 import { playDash } from './dashplay.js';
+import { unitPx } from '../scale.js';
 
 let muted = false;   // the trailer player remembers the choice
 const SEEK = 10;     // seconds per Left / Right
@@ -115,8 +116,14 @@ export function createViewer() {
     layout();
     if (src.type === 'file') video.src = src.url;
     else {
-      const maxHeight = Math.min(1080, Math.max(360, Math.round(stage.clientHeight * (window.devicePixelRatio || 1)) || 720));   // the smallest rendition that is within 20 % of the stage: 720p on a 1080p screen
-      playDash(video, src.url, { maxHeight }).then((p) => { if (mine === gen) dash = p; else p.destroy(); }, (e) => { if (mine === gen) { console.warn('trailer:', e.message); fail(it); } });
+      // the stage is min(1125u, 78vh) high (gamepage.css): computed, not measured, so opening the viewer forces no layout
+      const maxHeight = Math.min(1080, Math.max(360, Math.round(Math.min(1125 * unitPx(), innerHeight * 0.78) * (window.devicePixelRatio || 1)) || 720));
+      // the manifest, the first segments and the decoder start only after the viewer has been painted: the poster is on screen meanwhile and the decoder's
+      // one-off start (about 80 ms in the GPU process, only for the first trailer of a session) never lands on the frame that opens the viewer
+      setTimeout(() => {
+        if (mine !== gen) return;
+        playDash(video, src.url, { maxHeight }).then((p) => { if (mine === gen) dash = p; else p.destroy(); }, (e) => { if (mine === gen) { console.warn('trailer:', e.message); fail(it); } });
+      }, 350);
     }
   }
 
