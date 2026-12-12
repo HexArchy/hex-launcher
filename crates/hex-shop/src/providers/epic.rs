@@ -101,7 +101,7 @@ pub fn parse_free(bytes: &[u8], lang: &str, now: i64) -> Vec<FreeGame> {
         // free now: a current offer paying 0 % AND the current price really is 0 (ordinary sales also sit in promotionalOffers)
         let now_win = free_windows(e, "promotionalOffers")
             .into_iter()
-            .find(|(s, en)| !mystery && discount_price == Some(0) && s.is_none_or(|s| s <= now) && en.is_none_or(|en| en > now));
+            .find(|(s, en)| !mystery && discount_price.is_none_or(|p| p == 0) && s.is_none_or(|s| s <= now) && en.is_none_or(|en| en > now));
         if let Some((s, en)) = now_win {
             out.push(base(FreeState::Now, s, en));
             continue;

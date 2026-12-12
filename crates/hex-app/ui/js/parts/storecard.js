@@ -33,6 +33,7 @@ export function itemArt(item) {
 
 /** Fill `face` with the art (a url / data uri, or a list of them tried in order) or a title placeholder. Never throws, never leaves it empty. */
 export function fillStoreFace(face, src, title, { fit = false } = {}) {
+  const tok = face._fill = {};
   face.textContent = '';
   face.classList.remove('fit');
   const all = artChain(src).map(imgUrl).filter(Boolean);
@@ -45,21 +46,23 @@ export function fillStoreFace(face, src, title, { fit = false } = {}) {
     const url = urls[i];
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy' });
     img.addEventListener('error', () => {
+      if (face._fill !== tok) return;
       face.querySelectorAll('img').forEach((x) => x.remove());
       face.classList.remove('fit');
       // one retry of the same picture (a dropped or throttled request), then the next one in the chain
-      if (!retried) { retried = true; setTimeout(() => { if (face.isConnected) tryNext(); }, 600); return; }
+      if (!retried) { retried = true; setTimeout(() => { if (face._fill === tok && face.isConnected) tryNext(); }, 600); return; }
       retried = false;
       DEAD.set(url, Date.now());
       if (++i < urls.length) { tryNext(); return; }
       face.prepend(placeholder(title));
       // everything failed: one more go at the whole chain a little later, while the tile is still on screen
-      if (!again) {
+      if (!again && navigator.onLine !== false) {
         again = true;
-        setTimeout(() => { if (!face.isConnected) return; face.querySelectorAll('.ph').forEach((x) => x.remove()); i = 0; urls.forEach((u) => DEAD.delete(u)); tryNext(); }, 8000);
+        setTimeout(() => { if (face._fill !== tok || !face.isConnected) return; face.querySelectorAll('.ph').forEach((x) => x.remove()); i = 0; urls.forEach((u) => DEAD.delete(u)); tryNext(); }, 8000);
       }
     }, { once: true });
     img.addEventListener('load', () => {
+      if (face._fill !== tok) return;
       const ar = img.naturalWidth / Math.max(1, img.naturalHeight);
       if (img.naturalWidth < 16 || img.naturalHeight < 16) { img.dispatchEvent(new Event('error')); return; }
       if (fit && i === 0 && (ar < 1.7 || ar > 2.8)) {   // not banner-shaped: show it whole over its own blurred copy (fallback art just fills the tile)
