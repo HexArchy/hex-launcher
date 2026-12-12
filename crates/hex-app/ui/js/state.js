@@ -12,7 +12,7 @@ export const state = {
     view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
-    autostart: false, disabledSources: [],
+    autostart: false, disabledSources: [], uiScale: 100,
   },
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
@@ -42,6 +42,7 @@ export const state = {
   prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
   env: null,           // Environment from get_environment
   scanFailed: false,
+  input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
   accounts: [],        // AccountInfo[] from get_accounts / account-changed
 };
 

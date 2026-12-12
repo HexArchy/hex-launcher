@@ -10,6 +10,7 @@ import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { saveShopSettings } from '../shop.js';
 import { sourceName, plainError } from '../util.js';
+import { UI_SCALES } from '../scale.js';
 import { t, plural } from '../i18n.js';
 
 const AI = 'realesrgan';
@@ -126,6 +127,8 @@ export function mountSettings(root) {
     window: () => [
       { key: 'fs', kind: 'toggle', label: t('set.w.fullscreen'), desc: t('set.w.fullscreenHint'), on: !!state.fullscreen, run: () => toggleFullscreen() },
       { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
+      { key: 'scale', kind: 'action', label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
+        run: () => openMenu(els.get('scale'), UI_SCALES.map((p) => ({ label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
     ],
 
@@ -219,6 +222,8 @@ export function mountSettings(root) {
       else if (cmd === 'down') { fi = (fi + 1) % fIdx.length; paint(); }
       else if (cmd === 'first') { fi = 0; paint(); }
       else if (cmd === 'last') { fi = fIdx.length - 1; paint(); }
+      else if (cmd === 'pageLeft') { fi = Math.max(0, fi - 5); paint(); }
+      else if (cmd === 'pageRight') { fi = Math.min(fIdx.length - 1, fi + 5); paint(); }
       else if (cmd === 'accept') { const r = rows[fIdx[fi]]; r && r.run && r.run(); }
       else if (cmd === 'back') goBack();
       else if (cmd === 'settings') set({ overlay: null });

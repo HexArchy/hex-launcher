@@ -1,5 +1,6 @@
 // User-level actions: call the backend, update optimistic state, report errors in Russian.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
+import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, currentSettings } from './state.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
@@ -183,7 +184,7 @@ export async function quitGame(id) {
     openMenu(null, [
       { label: t('quit.force'), run: () => forceQuit(id) },
       { label: t('quit.wait'), run: () => {} },
-    ], { at: { x: innerWidth / 2 - 260 * Math.min(innerWidth / 2560, innerHeight / 1440), y: innerHeight * 0.4 }, title: t('quit.ask') });
+    ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask') });
   } finally { quitting.delete(id); }
 }
 

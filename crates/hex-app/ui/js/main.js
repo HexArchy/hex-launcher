@@ -17,6 +17,8 @@ import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { mountSettings } from './views/settings.js';
 import { mountWizard } from './views/wizard.js';
 import { mountInput } from './input.js';
+import { mountHints } from './parts/hints.js';
+import { setUiScale } from './scale.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,6 +27,8 @@ async function boot() {
   if (env) { state.env = env; setSystemLang(env.systemLanguage); }
   setLang(settings.language);
   state.settings = settings;
+  const hs = /[&#]scale=(\d+)/.exec(location.hash);   // design-time: #home/0&scale=125
+  setUiScale(hs ? +hs[1] : settings.uiScale);
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen });
   setLibrary(lib);
 
@@ -43,6 +47,7 @@ async function boot() {
   const settingsView = mountSettings($('settings'));
   const wizard = mountWizard($('wizard'));
   mountInput({ home, page, library, store, storepage, search, settings: settingsView, wizard });
+  mountHints($('hints'));
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
   const syncScreen = () => {
@@ -56,7 +61,7 @@ async function boot() {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
     if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen')) renderTop();
-    if (keys.has('settings')) syncMotion();
+    if (keys.has('settings')) { syncMotion(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
   syncScreen(); syncMotion();

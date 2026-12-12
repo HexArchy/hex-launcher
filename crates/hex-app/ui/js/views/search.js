@@ -9,6 +9,7 @@ import { debounce } from '../util.js';
 import { renderGrid, setFocusCell, COLS, STORE_COLS } from './grid.js';
 import { createStoreCard } from '../parts/storecard.js';
 import { openStorePage } from '../shop.js';
+import { openOsk, closeOsk } from '../parts/osk.js';
 
 export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
@@ -100,6 +101,7 @@ export function mountSearch(root) {
     paint(true);
   }
   function focusInput() { fi = -1; paint(false); input.focus(); }
+  const showKeys = () => openOsk(input, { ondone: () => { if (libList.length + shopList.length) focusResult(0); } });
   function openGame(id) { set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
   function openItem(x) { if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title); }
 
@@ -137,9 +139,9 @@ export function mountSearch(root) {
     if (!keys.has('overlay')) return;
     const on = state.overlay === 'search';
     root.hidden = !on;
-    if (on) { requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); }
+    if (on) { requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {
-      ticket++;
+      ticket++; closeOsk();
       root.classList.remove('shown'); input.value = ''; input.blur(); libList = []; shopList = []; shopState = 'idle';
       renderGrid(grid, []); libHead.hidden = true; renderShop();
     }
@@ -149,7 +151,11 @@ export function mountSearch(root) {
     /** Open with an initial character (typing anywhere). */
     open(text = '') { set({ overlay: 'search' }); if (text) { input.value = text; run(); } },
     command(cmd) {
-      if (document.activeElement === input && cmd !== 'back') return false;
+      if (document.activeElement === input && cmd !== 'back') {
+        if (cmd === 'accept' && state.input === 'pad') { showKeys(); return true; }
+        if (cmd === 'accept' || cmd === 'down') { focusResult(0); return true; }
+        return false;
+      }
       switch (cmd) {
         case 'left': focusResult(fi - 1); return true;
         case 'right': focusResult(fi + 1); return true;

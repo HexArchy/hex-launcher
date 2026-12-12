@@ -57,6 +57,8 @@ pub struct Settings {
     /// Launchers the user switched off: not scanned, their games are hidden from the library.
     #[serde(rename = "disabledLaunchers", alias = "disabledSources")]
     pub disabled_sources: Vec<Source>,
+    /// Interface size in percent (UI_SCALE_MIN..=UI_SCALE_MAX); 100 = the design size.
+    pub ui_scale: u32,
 }
 
 impl Default for Settings {
@@ -77,6 +79,7 @@ impl Default for Settings {
             download_art: true,
             autostart: false,
             disabled_sources: Vec::new(),
+            ui_scale: 100,
         }
     }
 }
@@ -84,10 +87,13 @@ impl Default for Settings {
 impl Settings {
     pub const COVER_MIN: u32 = 120;
     pub const COVER_MAX: u32 = 360;
+    pub const UI_SCALE_MIN: u32 = 80;
+    pub const UI_SCALE_MAX: u32 = 150;
 
     /// Returns a copy with out-of-range values fixed.
     pub fn clamped(mut self) -> Self {
         self.cover_size = self.cover_size.clamp(Self::COVER_MIN, Self::COVER_MAX);
+        self.ui_scale = self.ui_scale.clamp(Self::UI_SCALE_MIN, Self::UI_SCALE_MAX);
         self.disabled_sources.retain(|s| *s != Source::Custom);
         self.disabled_sources.sort_by_key(|s| s.as_str());
         self.disabled_sources.dedup();
@@ -122,7 +128,7 @@ mod tests {
     #[test]
     fn wire_keys() {
         let v = serde_json::to_value(Settings::default()).unwrap();
-        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers"] {
+        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers", "uiScale"] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }
@@ -141,5 +147,20 @@ mod more_tests {
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v["setupDone"], true);
         assert!(v.get("onboarded").is_none());
+    }
+}
+
+#[cfg(test)]
+mod ui_scale_tests {
+    use super::*;
+
+    #[test]
+    fn ui_scale_default_and_clamp() {
+        assert_eq!(Settings::default().ui_scale, 100);
+        let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
+        assert_eq!(old.ui_scale, 100);
+        assert_eq!(Settings { ui_scale: 5, ..Default::default() }.clamped().ui_scale, Settings::UI_SCALE_MIN);
+        assert_eq!(Settings { ui_scale: 900, ..Default::default() }.clamped().ui_scale, Settings::UI_SCALE_MAX);
+        assert_eq!(Settings { ui_scale: 120, ..Default::default() }.clamped().ui_scale, 120);
     }
 }

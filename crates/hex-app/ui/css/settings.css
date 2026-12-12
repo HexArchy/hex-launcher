@@ -15,7 +15,7 @@
 .st-lead .lmark { width: calc(68 * var(--u)); height: calc(68 * var(--u)); font-size: calc(32 * var(--u)); }
 .st-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
 .st-l { font-size: calc(38 * var(--u)); font-weight: 400; }
-.st-d { font-size: calc(27 * var(--u)); font-weight: 300; line-height: 1.35; color: rgba(255, 255, 255, .66); }
+.st-d { font-size: calc(28 * var(--u)); font-weight: 300; line-height: 1.35; color: rgba(255, 255, 255, .66); }
 .st-v { font-size: calc(32 * var(--u)); font-weight: 300; color: var(--text-dim); white-space: nowrap; }
 .st-ck .ico, .st-go .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); display: block; }
 .st-go .ico { transform: rotate(-90deg); opacity: .7; }

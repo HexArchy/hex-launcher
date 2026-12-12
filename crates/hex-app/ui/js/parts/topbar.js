@@ -2,6 +2,7 @@
 // search / fullscreen / settings buttons, clock.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
+import { unitPx } from '../scale.js';
 import { state, set } from '../state.js';
 import { clockText } from '../util.js';
 import { t } from '../i18n.js';
@@ -29,7 +30,7 @@ export function mountTopbar(root) {
   function moveLine() {
     const a = tabs.querySelector('.tab.active');
     if (!a || !tabs.offsetWidth) { line.style.opacity = 0; return; }
-    const u = Math.min(innerWidth / 2560, innerHeight / 1440);
+    const u = unitPx();
     const w = 56 * u;
     line.style.opacity = 1;
     line.style.transform = `translate3d(${a.offsetLeft + a.offsetWidth / 2 - w / 2}px, 0, 0)`;

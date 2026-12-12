@@ -141,9 +141,19 @@ export function openTargetMenu(item, anchor, opts) {
       rows.push({ label: t('store.targetCut', { price: moneyText({ minor, currency: now.currency }), n: cut }), run: () => setTarget(item, minor) });
     }
   }
+  if ((now && now.minor > 0) || item.target) rows.push({ label: t('store.targetCustom'), run: () => customTarget(item, (now && now.currency) || 'RUB') });
   if (item.target) rows.push({ label: t('store.targetClear'), run: () => setTarget(item, null) });
   if (!rows.length) { toast(t('store.targetNoPrice')); return; }
   openMenu(anchor || null, rows, { ...(opts || {}), title: t('store.targetTitle') });
+}
+
+/** Type a price (the on-screen keyboard comes up with a gamepad). */
+async function customTarget(item, cur) {
+  const raw = await askText({ title: t('store.priceTitle'), hint: t('store.priceHint', { cur: cur === 'RUB' ? '₽' : cur }), placeholder: '500', okLabel: t('store.priceOk'), kind: 'number', maxLength: 9 });
+  if (!raw) return;
+  const v = parseFloat(raw.replace(',', '.'));
+  if (!(v > 0) || v > 1e6) { toast(t('store.priceBad')); return; }
+  setTarget(item, Math.max(100, Math.round(v * 100)));
 }
 
 export async function setTarget(item, minor) {

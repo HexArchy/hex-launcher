@@ -41,7 +41,7 @@
 .titleline { position: absolute; left: calc(500 * var(--u)); top: calc(344 * var(--u)); height: calc(60 * var(--u)); right: calc(120 * var(--u));
   display: flex; align-items: center; gap: calc(20 * var(--u)); }
 .titleline .badge { flex: none; height: calc(38 * var(--u)); padding: 0 calc(14 * var(--u)); border-radius: calc(8 * var(--u)); background: rgba(255, 255, 255, .2);
-  font-size: calc(22 * var(--u)); font-weight: 600; display: grid; place-items: center; letter-spacing: .03em; text-transform: uppercase; text-shadow: none; }
+  font-size: calc(28 * var(--u)); font-weight: 600; display: grid; place-items: center; letter-spacing: .03em; text-transform: uppercase; text-shadow: none; }
 .titleline .t {  font-size: calc(40 * var(--u)); font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--shadow-text); }
 
 /* ---- logo / title, play button */
@@ -74,7 +74,7 @@
 .card.off { opacity: 0; }
 .card .k { flex: 1 1 0; min-width: 0; }
 .card .k b, .card .k span { display: block; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .k span { font-size: calc(26 * var(--u)); font-weight: 400; line-height: 1.2; color: rgba(255, 255, 255, .86); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.card .k span { font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1.2; color: rgba(255, 255, 255, .86); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
 .card .k b { font-size: calc(34 * var(--u)); font-weight: 600; line-height: 1.2; }
 
 /* ---- hint of the game page peeking in from below */

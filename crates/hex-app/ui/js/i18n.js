@@ -199,6 +199,14 @@ const ru = {
   'store.hwTitle': 'Мой компьютер', 'store.hwOk': 'Памяти достаточно для минимальных требований', 'store.hwLow': 'Оперативной памяти меньше, чем в минимальных требованиях', 'store.hwNoVerdict': 'Сравнить автоматически нельзя: сверьте строки ниже',
   'store.hwRam': 'Память', 'store.hwCpu': 'Процессор', 'store.hwGpu': 'Видеокарта', 'store.hwDisk': 'Диск', 'store.hwYou': 'у вас: {v}', 'store.hwNeed': 'нужно: {v}', 'store.hwUnknown': 'у вас: не определено', 'store.hwGb': '{n} ГБ',
   'set.shop.gog': 'Каталог GOG', 'set.shop.gogHint': 'Строка с популярными играми GOG в каталоге (публичные данные, без входа)', 'set.shop.epic': 'Каталог Epic (неофициальный)', 'set.shop.epicHint': 'Скидки Epic Games Store в каталоге. Источник неофициальный и может не отвечать: тогда строки просто не будет.',
+  // shell and input (0.3): hint bar, exit dialog, on-screen keyboard, interface size
+  'exit.title': 'Что сделать?', 'exit.minimize': 'Свернуть', 'exit.close': 'Закрыть', 'exit.stay': 'Остаться',
+  'hint.select': 'Выбрать', 'hint.open': 'Открыть', 'hint.menu': 'Меню', 'hint.search': 'Поиск', 'hint.tabs': 'Разделы', 'hint.exit': 'Выход', 'hint.back': 'Назад',
+  'hint.page': 'Страница', 'hint.filters': 'Фильтры', 'hint.more': 'Ещё', 'hint.close': 'Закрыть', 'hint.cancel': 'Отмена', 'hint.change': 'Изменить', 'hint.apply': 'Применить',
+  'osk.title': 'Экранная клавиатура', 'osk.space': 'Пробел', 'osk.done': 'Готово', 'osk.bksp': 'Стереть', 'osk.shift': 'Заглавная', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
+  'osk.hType': 'Ввод', 'osk.hDel': 'Стереть', 'osk.hSpace': 'Пробел', 'osk.hMode': 'Знаки', 'osk.hDone': 'Готово', 'osk.hClose': 'Закрыть',
+  'set.w.scale': 'Размер интерфейса', 'set.w.scaleHint': 'Крупнее или мельче все надписи и плитки.', 'set.w.scaleStd': 'как задумано',
+  'store.targetCustom': 'Своя цена…', 'store.priceTitle': 'Ждать цену не выше', 'store.priceHint': 'Число в {cur}. Скажу, когда цена упадёт до неё или ниже.', 'store.priceOk': 'Поставить цель', 'store.priceBad': 'Нужна цена цифрами',
 };
 
 const en = {
@@ -388,6 +396,14 @@ const en = {
   'store.hwTitle': 'My PC', 'store.hwOk': 'Enough memory for the minimum requirements', 'store.hwLow': 'Less RAM than the minimum requirements ask for', 'store.hwNoVerdict': 'Cannot be compared automatically: check the lines below',
   'store.hwRam': 'Memory', 'store.hwCpu': 'Processor', 'store.hwGpu': 'Graphics', 'store.hwDisk': 'Disk', 'store.hwYou': 'you: {v}', 'store.hwNeed': 'needs: {v}', 'store.hwUnknown': 'you: unknown', 'store.hwGb': '{n} GB',
   'set.shop.gog': 'GOG catalog', 'set.shop.gogHint': 'A row of popular GOG games in the catalog (public data, no sign-in)', 'set.shop.epic': 'Epic catalog (unofficial)', 'set.shop.epicHint': 'Epic Games Store discounts in the catalog. The source is unofficial and may not answer: then the row is simply absent.',
+  // shell and input (0.3): hint bar, exit dialog, on-screen keyboard, interface size
+  'exit.title': 'What now?', 'exit.minimize': 'Minimise', 'exit.close': 'Close', 'exit.stay': 'Stay',
+  'hint.select': 'Select', 'hint.open': 'Open', 'hint.menu': 'Menu', 'hint.search': 'Search', 'hint.tabs': 'Tabs', 'hint.exit': 'Exit', 'hint.back': 'Back',
+  'hint.page': 'Page', 'hint.filters': 'Filters', 'hint.more': 'More', 'hint.close': 'Close', 'hint.cancel': 'Cancel', 'hint.change': 'Change', 'hint.apply': 'Apply',
+  'osk.title': 'On-screen keyboard', 'osk.space': 'Space', 'osk.done': 'Done', 'osk.bksp': 'Backspace', 'osk.shift': 'Capital', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
+  'osk.hType': 'Type', 'osk.hDel': 'Delete', 'osk.hSpace': 'Space', 'osk.hMode': 'Symbols', 'osk.hDone': 'Done', 'osk.hClose': 'Close',
+  'set.w.scale': 'Interface size', 'set.w.scaleHint': 'Makes all text and tiles larger or smaller.', 'set.w.scaleStd': 'as designed',
+  'store.targetCustom': 'Custom price…', 'store.priceTitle': 'Wait for a price of', 'store.priceHint': 'A number in {cur}. I will tell you when the price drops to it or below.', 'store.priceOk': 'Set target', 'store.priceBad': 'Enter the price as a number',
 };
 
 const DICTS = { ru, en };

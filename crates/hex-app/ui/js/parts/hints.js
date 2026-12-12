@@ -1,0 +1,43 @@
+// The quiet hint bar at the bottom: what the buttons do right now. Glyphs follow the last input device (pad / keyboard); with the mouse it hides.
+import { h } from '../dom.js';
+import { state, subscribe } from '../state.js';
+import { isMenuOpen } from './menu.js';
+import { isSheetOpen } from './filtersheet.js';
+import { isAskOpen } from './ask.js';
+import { isOskOpen } from './osk.js';
+import { hintNodes } from './glyphs.js';
+
+/** Hints for the current context: [[button, label key], ...]. */
+export function currentHints() {
+  if (isOskOpen()) return [];                       // the keyboard carries its own line
+  if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
+  if (isSheetOpen()) return [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.apply']];
+  if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.close']];
+  if (state.overlay === 'wizard') return [];
+  if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
+  if (state.overlay === 'settings') return [['accept', 'hint.select'], ['back', 'hint.back']];
+  switch (state.screen) {
+    case 'home': return [['accept', 'hint.select'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['back', 'hint.exit']];
+    case 'library': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['page', 'hint.page'], ['back', 'hint.back']];
+    case 'store': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ...(state.storeTab === 'catalog' ? [['filters', 'hint.filters']] : []), ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['page', 'hint.page'], ['back', 'hint.back']];
+    case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
+    case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];
+    default: return [];
+  }
+}
+
+export function mountHints(root) {
+  let sig = '';
+  const paint = () => {
+    const mode = state.input === 'pad' ? 'pad' : 'kbd';
+    const list = currentHints();
+    const next = mode + '|' + list.map((x) => x.join(':')).join(',');
+    root.hidden = !list.length;
+    if (next === sig) return;
+    sig = next;
+    root.replaceChildren(...hintNodes(list, mode));
+  };
+  subscribe(paint);
+  setInterval(paint, 250);      // menus / sheets / dialogs live outside the state store
+  paint();
+}

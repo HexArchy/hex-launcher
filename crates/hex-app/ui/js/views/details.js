@@ -7,10 +7,11 @@ import { t, lang, locale } from '../i18n.js';
 import { toast } from '../parts/toast.js';
 import { storeArt } from '../parts/storecard.js';
 import { priceLine } from '../parts/priceline.js';
+import { unitPx } from '../scale.js';
 
 export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
-const U = () => Math.min(innerWidth / 2560, innerHeight / 1440);
+const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
 const memo = new Map();   // `${kind}|${id}|${lang}` -> Promise (the backend keeps the disk cache; this one saves round trips)
 function once(kind, id, fn) {

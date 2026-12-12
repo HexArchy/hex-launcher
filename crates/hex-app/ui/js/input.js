@@ -1,9 +1,12 @@
 // Keyboard, mouse wheel and gamepad -> abstract commands (left right up down accept back menu ...).
 import { api } from './ipc.js';
+import { unitPx } from './scale.js';
 import { state, set } from './state.js';
-import { isMenuOpen, menuCommand, closeMenu } from './parts/menu.js';
+import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
+import { isOskOpen, oskCommand } from './parts/osk.js';
+import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
@@ -34,18 +37,29 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     return false;
   }
 
+  /** LB / RB (Ctrl+Left / Right): the top tabs, Games <-> Store, from any list screen. Sub-tabs and segments are reached with up + left/right. */
+  const TOP = ['home', 'store'];
   function cycleTab(d) {
-    if (state.screen === 'library') return v.library.cycleSegment(d), true;
-    if (state.screen === 'store') {
-      if (zoneIndex() === 0) set({ screen: 'home' });   // focus on the top bar: LB/RB switch Games <-> Store
-      else v.store.cycleSub(d);                          // focus below it: the Store sub-tabs
-      return true;
-    }
-    if (state.screen === 'home') { set({ screen: 'store' }); return true; }
-    return false;
+    const cur = state.screen === 'library' ? 'home' : state.screen;
+    const i = TOP.indexOf(cur);
+    if (i < 0) return false;                             // game pages: Back first
+    const next = TOP[(i + d + TOP.length) % TOP.length];
+    if (next !== state.screen) set({ screen: next });
+    return true;
+  }
+
+  /** B / Esc on Home: a small dialog instead of quitting by accident. */
+  function exitDialog() {
+    const at = { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.36 };
+    openMenu(null, [
+      { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
+      { label: t('exit.close'), run: () => api.windowClose().catch(() => {}) },
+      { label: t('exit.stay'), run: () => {} },
+    ], { at, title: t('exit.title') });
   }
 
   function dispatch(cmd) {
+    if (isOskOpen()) return oskCommand(cmd);             // the on-screen keyboard sits above everything
     if (isAskOpen()) return askCommand(cmd);             // the one-line text dialog
     if (isSheetOpen()) return sheetCommand(cmd);        // the catalogue filters sheet sits above everything
     if (isMenuOpen()) return menuCommand(cmd);
@@ -76,6 +90,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     const view = v[state.screen];
     if (view.command(cmd)) return true;
     if (cmd === 'up' && zones().length) { enterFrom(zones().length, -1); return true; }
+    if (cmd === 'back' && state.screen === 'home') { exitDialog(); return true; }
     return false;
   }
 
@@ -86,6 +101,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
 
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
+    if (state.input !== 'kbd') set({ input: 'kbd' });
     if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); return; }
     const inInput = e.target.tagName === 'INPUT';
     if (inInput) return;                                     // the search box handles its own keys
@@ -109,7 +125,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     }
   });
 
-  const unkbd = () => root.classList.remove('kbd');
+  const unkbd = () => { root.classList.remove('kbd'); if (state.input !== 'mouse') set({ input: 'mouse' }); };
   window.addEventListener('pointerdown', unkbd, true);
   window.addEventListener('pointermove', (() => { let x = 0, y = 0; return (e) => { if (Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 6) unkbd(); x = e.clientX; y = e.clientY; }; })(), { passive: true });
   // after a mouse click the arrows should drive the content again, not the clicked button
@@ -119,19 +135,9 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   }, true);
 
   // wheel: Home row (upper part) moves focus by one tile; lower part of Home: down opens the game page; the page: down opens the details, up goes back
-  let wheelAcc = 0, wheelAt = 0;
-  window.addEventListener('wheel', (e) => {
-    if (isMenuOpen() || isSheetOpen() || isAskOpen()) { return; }
-    if (state.overlay) return;
-    const now = performance.now();
-    if (now - wheelAt > 250) wheelAcc = 0;
-    wheelAt = now;
-    wheelAcc += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-    if (Math.abs(wheelAcc) < 40) return;
-    const dir = wheelAcc > 0 ? 1 : -1;
-    wheelAcc = 0;
+  function wheelNav(dir, e) {
     if (state.screen === 'home') {
-      const rowBand = e.clientY < 470 * Math.min(innerWidth / 2560, innerHeight / 1440);
+      const rowBand = !e || e.clientY < 470 * unitPx();
       if (rowBand || Math.abs(e.deltaX) > Math.abs(e.deltaY)) v.home.wheel(dir);
       else if (dir > 0) v.home.command('down');
       else v.home.wheel(-1);
@@ -142,36 +148,80 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
       else if (dir > 0 && v.storepage.atBottom()) v.storepage.wheel(1);
       else if (v.storepage.inDetails()) v.storepage.wheel(dir);
     }
+  }
+  let wheelAcc = 0, wheelAt = 0;
+  window.addEventListener('wheel', (e) => {
+    if (isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen()) { return; }
+    if (state.overlay) return;
+    const now = performance.now();
+    if (now - wheelAt > 250) wheelAcc = 0;
+    wheelAt = now;
+    wheelAcc += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(wheelAcc) < 40) return;
+    const dir = wheelAcc > 0 ? 1 : -1;
+    wheelAcc = 0;
+    wheelNav(dir, e);
   }, { passive: true });
   window.addEventListener('blur', closeMenu);
 
-  mountGamepad(dispatch, root);
+  // right stick = scroll. Lists scroll for real (the focus ring stays where it is); the game pages step like the wheel does.
+  const SCROLLERS = '.fs-rows, .fs-tags, .st-list, .s-scroll, .lib-scroll, .sscroll';
+  let scroller = null, scrollerAt = 0, armed = true;
+  const findScroller = () => {
+    const now = performance.now();
+    if (scroller && now - scrollerAt < 400 && scroller.isConnected) return scroller;
+    scrollerAt = now;
+    const layer = isSheetOpen() ? document.getElementById('fsheet') : state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
+    scroller = layer ? [...layer.querySelectorAll(SCROLLERS)].find((e) => e.offsetParent && e.scrollHeight > e.clientHeight + 4) || null : null;
+    return scroller;
+  };
+  function stick(dy, dt) {
+    if (isOskOpen() || isAskOpen() || isMenuOpen()) return;
+    if (!state.overlay && !isSheetOpen() && (state.screen === 'page' || state.screen === 'storepage')) {
+      if (Math.abs(dy) > 0.6 && armed) { armed = false; wheelNav(dy > 0 ? 1 : -1); }
+      else if (Math.abs(dy) < 0.3) armed = true;
+      return;
+    }
+    const el = findScroller();
+    if (!el) return;
+    const mag = (Math.abs(dy) - 0.2) / 0.8;
+    el.scrollTop += Math.sign(dy) * mag * mag * 2400 * unitPx() * (dt / 1000);
+  }
+
+  mountGamepad(dispatch, root, stick);
 }
 
-// ---- Gamepad API (standard mapping): A accept, B back, X menu, Y search, LB/RB tabs, Options settings
-function mountGamepad(dispatch, root) {
-  let raf = 0;
+
+// ---- Gamepad API (standard mapping): A accept, B back, X menu, Y search, LB/RB top tabs, LT/RT page, View/Select filters, Start settings, right stick scroll
+function mountGamepad(dispatch, root, stick) {
+  let raf = 0, last = 0;
   const held = {};
-  const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 9: 'settings' };
+  const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings' };
+  const REPEAT = ['left', 'right', 'up', 'down', 'pageLeft', 'pageRight'];
 
   function poll(t) {
     const pads = (navigator.getGamepads && navigator.getGamepads()) || [];
     const pressed = new Set();
+    let sy = 0;
     for (const p of pads) {
       if (!p || !p.connected) continue;
       p.buttons.forEach((b, i) => { if (b.pressed && MAP[i]) pressed.add(MAP[i]); });
-      const [ax, ay] = p.axes;
+      const [ax, ay, , ry] = p.axes;
       if (ax < -0.55) pressed.add('left'); else if (ax > 0.55) pressed.add('right');
       if (ay < -0.55) pressed.add('up'); else if (ay > 0.55) pressed.add('down');
+      if (Math.abs(ry || 0) > Math.abs(sy)) sy = ry;
     }
     for (const k of Object.keys(held)) if (!pressed.has(k)) delete held[k];
     for (const k of pressed) {
       if (held[k] === undefined) { held[k] = t + 380; fire(k); }
-      else if (t >= held[k] && ['left', 'right', 'up', 'down'].includes(k)) { held[k] = t + 95; fire(k); }
+      else if (t >= held[k] && REPEAT.includes(k)) { held[k] = t + (k.startsWith('page') ? 160 : 95); fire(k); }
     }
+    const dt = Math.min(64, last ? t - last : 16);
+    last = t;
+    if (Math.abs(sy) > 0.2 && stick) { if (state.input !== 'pad') set({ input: 'pad' }); stick(sy, dt); }
     raf = requestAnimationFrame(poll);
   }
-  function fire(cmd) { root.classList.add('kbd'); dispatch(cmd); }
+  function fire(cmd) { root.classList.add('kbd'); if (state.input !== 'pad') set({ input: 'pad' }); dispatch(cmd); }
   const start = () => { if (!raf) raf = requestAnimationFrame(poll); };
   window.addEventListener('gamepadconnected', start);
   window.addEventListener('gamepaddisconnected', () => {
