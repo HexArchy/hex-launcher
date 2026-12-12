@@ -1,6 +1,6 @@
 // Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
-import { state, set, setLibrary, homeGames, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
+import { set, setLibrary, homeGames, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';

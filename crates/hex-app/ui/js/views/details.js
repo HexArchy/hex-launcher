@@ -4,7 +4,6 @@
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { t, lang, locale } from '../i18n.js';
-import { toast } from '../parts/toast.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';

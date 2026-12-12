@@ -11,7 +11,7 @@ import { toast } from '../parts/toast.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { sourceName, plainError, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, byLauncherOrder, gamesCountText } from '../util.js';
-import { t, plural, setLang, lang, resolveLang } from '../i18n.js';
+import { t, setLang, lang } from '../i18n.js';
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;

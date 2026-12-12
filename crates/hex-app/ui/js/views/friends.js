@@ -4,7 +4,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
-import { t, plural } from '../i18n.js';
+import { t } from '../i18n.js';
 import { fmtLastPlayed } from '../util.js';
 import { toast } from '../parts/toast.js';
 import { openMenu, openSub } from '../parts/menu.js';

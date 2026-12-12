@@ -13,7 +13,6 @@ import { cat, loadFront, openGrid, backToFront, loadMore, setSort, resetFilters,
 import { openFilters, updateFiltersMeta } from '../parts/filtersheet.js';
 import { loadStore, openStorePage, openExternal, toggleWish, importSteamWishlist, importProfileLink, openTargetMenu, setBackdrop, storeUrl, isSteamKey, markSeen } from '../shop.js';
 import { api } from '../ipc.js';
-import { lang } from '../i18n.js';
 import { reveal } from '../nav.js';
 
 const SUBS = [['wishlist', 'store.wishlist'], ['free', 'store.free'], ['deals', 'store.deals'], ['catalog', 'store.catalog']];

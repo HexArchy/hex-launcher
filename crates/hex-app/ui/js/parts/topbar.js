@@ -31,7 +31,6 @@ export function mountTopbar(root) {
     clock);
   root.append(tabs, heading, right);
 
-  let sig = '';
   function moveLine() {
     const a = tabs.querySelector('.tab.active');
     if (!a || !tabs.offsetWidth) { line.style.opacity = 0; return; }

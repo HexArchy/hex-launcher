@@ -13,7 +13,6 @@ import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
 import { toast } from '../parts/toast.js';
 import { createDetails } from './details.js';
-import { unitPx } from '../scale.js';
 import { lang } from '../i18n.js';
 import { dateText } from '../parts/priceline.js';
 import { reveal } from '../nav.js';

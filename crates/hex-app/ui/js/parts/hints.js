@@ -1,5 +1,4 @@
 // The quiet hint bar at the bottom: what the buttons do right now. Glyphs follow the last input device (pad / keyboard); with the mouse it hides.
-import { h } from '../dom.js';
 import { state, subscribe } from '../state.js';
 import { isMenuOpen } from './menu.js';
 import { isSheetOpen, isSheetTags } from './filtersheet.js';

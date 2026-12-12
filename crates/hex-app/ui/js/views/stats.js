@@ -6,7 +6,6 @@ import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
 import { t, plural, locale } from '../i18n.js';
 import { fmtDur } from '../util.js';
-import { openMenu } from '../parts/menu.js';
 import { reveal } from '../nav.js';
 
 let from = null;   // where the screen was opened from: 'settings' | 'notifications' | null
