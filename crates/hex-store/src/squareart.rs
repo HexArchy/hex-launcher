@@ -135,7 +135,14 @@ fn title_ok(store_title: &str, ours: &str) -> bool {
         return false;
     }
     let have = edition_words(ours);
-    edition_words(store_title).iter().all(|w| have.contains(w))
+    edition_words(store_title).iter().all(|w| have.contains(w)) && extra_words(store_title).iter().all(|w| extra_words(ours).contains(w))
+}
+
+/// Season / expansion words: art of a season pass, an expansion or a soundtrack is never the base game's art.
+const EXTRA_WORDS: [&str; 9] = ["season", "expansion", "dlc", "episode", "soundtrack", "addon", "booster", "upgrade", "content"];
+
+fn extra_words(t: &str) -> Vec<String> {
+    t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| EXTRA_WORDS.contains(w)).map(String::from).collect()
 }
 
 /// The one product that is this game: type `Game` and the very same normalised title, never an edition (unless ours is one). Anything
@@ -249,24 +256,31 @@ fn edge_profiles(g: &GrayImage) -> (Vec<f32>, Vec<f32>) {
 
 /// Square crop of the picture around its most detailed part, scaled to `size`.
 pub fn square_crop(hero: &DynamicImage, size: u32) -> RgbImage {
-    let (w, h) = (hero.width(), hero.height());
-    let side = w.min(h).max(1);
+    rect_crop(hero, size, size)
+}
+
+/// Crop of the picture to the aspect of `tw` x `th` around its most detailed part (a little biased to the top for a tall crop), scaled to that size.
+pub fn rect_crop(hero: &DynamicImage, tw: u32, th: u32) -> RgbImage {
+    let (w, h) = (hero.width().max(1), hero.height().max(1));
+    let a = tw as f32 / th.max(1) as f32;
+    let (cw, ch) = if w as f32 / h as f32 > a { (((h as f32 * a).round() as u32).clamp(1, w), h) } else { (w, ((w as f32 / a).round() as u32).clamp(1, h)) };
     let (mut x0, mut y0) = (0u32, 0u32);
-    if w != h {
+    if cw < w || ch < h {
         const SMALL: u32 = 96;
         let sc = SMALL as f32 / w.min(h) as f32;
         let (sw, sh) = (((w as f32 * sc).round() as u32).max(1), ((h as f32 * sc).round() as u32).max(1));
         let g = hero.resize_exact(sw, sh, FilterType::Triangle).to_luma8();
         let (cols, rows) = edge_profiles(&g);
-        if w > h {
-            x0 = ((best_start(&cols, SMALL as usize) as f32 / sc).round() as u32).min(w - side);
+        if cw < w {
+            let win = ((cw as f32 * sc).round() as usize).clamp(1, sw as usize);
+            x0 = ((best_start(&cols, win) as f32 / sc).round() as u32).min(w - cw);
         } else {
-            // portrait: a little biased to the top, where the title usually is
+            let win = ((ch as f32 * sc).round() as usize).clamp(1, sh as usize);
             let top: Vec<f32> = rows.iter().enumerate().map(|(i, r)| r * (1.0 - 0.25 * i as f32 / rows.len() as f32)).collect();
-            y0 = ((best_start(&top, SMALL as usize) as f32 / sc).round() as u32).min(h - side);
+            y0 = ((best_start(&top, win) as f32 / sc).round() as u32).min(h - ch);
         }
     }
-    hero.crop_imm(x0, y0, side, side).resize_exact(size, size, FilterType::CatmullRom).to_rgb8()
+    hero.crop_imm(x0, y0, cw, ch).resize_exact(tw, th, FilterType::CatmullRom).to_rgb8()
 }
 
 /// The logo cut to its visible part.
@@ -311,15 +325,20 @@ fn lift_dark(img: &mut RgbImage) {
 /// The PS5-style square: key art crop, dark gradient at the bottom, the logo centred in the lower third over a soft shadow
 /// (a light glow instead for a dark logo). `None` when the logo is empty.
 pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Option<RgbImage> {
-    let mut out = square_crop(hero, size);
+    compose_rect(hero, logo, size, size)
+}
+
+/// [`compose_square`] for any size (a 2:3 library cover): crop around the detail, gradient over the lower part, logo in the lower third.
+pub fn compose_rect(hero: &DynamicImage, logo: &DynamicImage, w: u32, h: u32) -> Option<RgbImage> {
+    let mut out = rect_crop(hero, w, h);
     lift_dark(&mut out);
-    let s = size as f32;
+    let (wf, s) = (w as f32, h as f32);
     // bottom gradient: nothing above 45 %, 70 % black at the very bottom
-    for y in 0..size {
+    for y in 0..h {
         let t = ((y as f32 / s - 0.45) / 0.55).clamp(0.0, 1.0);
         let a = 0.72 * t * t * (3.0 - 2.0 * t);
         if a > 0.0 {
-            for x in 0..size {
+            for x in 0..w {
                 blend(out.get_pixel_mut(x, y), [0, 0, 0], a);
             }
         }
@@ -327,7 +346,7 @@ pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Op
     let logo = trim_logo(&logo.to_rgba8())?;
     let (lw, lh) = logo.dimensions();
     // wide as the tile allows (at least ~60 % unless the logo is very tall), up to a third of the height
-    let k = ((s * 0.80) / lw as f32).min((s * 0.33) / lh as f32).min(4.0);
+    let k = ((wf * 0.80) / lw as f32).min((s * 0.33) / lh as f32).min(4.0);
     let (nw, nh) = (((lw as f32 * k).round() as u32).max(1), ((lh as f32 * k).round() as u32).max(1));
     let logo = image::imageops::resize(&logo, nw, nh, FilterType::Lanczos3);
     // dark logos get a light glow, light ones a dark shadow
@@ -338,19 +357,19 @@ pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Op
     }
     let dark_logo = cnt > 0.0 && lum / cnt < 70.0;
     let glow: [u8; 3] = if dark_logo { [255, 255, 255] } else { [0, 0, 0] };
-    let sigma = (s * 0.012).max(1.5);
+    let sigma = (wf.min(s) * 0.012).max(1.5);
     let pad = (sigma * 3.0).ceil() as u32;
     let mut mask = GrayImage::new(nw + 2 * pad, nh + 2 * pad);
     for (x, y, p) in logo.enumerate_pixels() {
         mask.put_pixel(x + pad, y + pad, image::Luma([p[3]]));
     }
     let mask = image::imageops::blur(&mask, sigma);
-    let left = (size.saturating_sub(nw) / 2) as i64;
-    let top = ((s * 0.80 - nh as f32 / 2.0).round() as i64).min(size as i64 - nh as i64 - (s * 0.05) as i64).max(0);
+    let left = (w.saturating_sub(nw) / 2) as i64;
+    let top = ((s * 0.80 - nh as f32 / 2.0).round() as i64).min(h as i64 - nh as i64 - (s * 0.05) as i64).max(0);
     let off_y = (s * 0.008).round() as i64;
     for (mx, my, m) in mask.enumerate_pixels() {
         let (x, y) = (left + mx as i64 - pad as i64, top + my as i64 - pad as i64 + off_y);
-        if x < 0 || y < 0 || x >= size as i64 || y >= size as i64 {
+        if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
             continue;
         }
         let a = (m[0] as f32 / 255.0 * if dark_logo { 1.2 } else { 1.7 }).min(0.85);
@@ -360,7 +379,7 @@ pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Op
     }
     for (lx, ly, p) in logo.enumerate_pixels() {
         let (x, y) = (left + lx as i64, top + ly as i64);
-        if x < 0 || y < 0 || x >= size as i64 || y >= size as i64 || p[3] == 0 {
+        if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 || p[3] == 0 {
             continue;
         }
         blend(out.get_pixel_mut(x as u32, y as u32), [p[0], p[1], p[2]], p[3] as f32 / 255.0);
@@ -368,7 +387,7 @@ pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Op
     Some(out)
 }
 
-fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
+pub(crate) fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
     if let Some(p) = dest.parent() {
         std::fs::create_dir_all(p)?;
     }
@@ -381,8 +400,23 @@ fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
     std::fs::rename(&tmp, dest)
 }
 
-fn decode(p: &Path) -> Option<DynamicImage> {
+pub(crate) fn decode(p: &Path) -> Option<DynamicImage> {
     image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.decode().ok()
+}
+
+/// File name of the composed 2:3 library cover of a game on the `overrides` base-cover list.
+pub const BASE_COVER: &str = "art-cover-c1.jpg";
+
+/// Composes (once) a portrait library cover from hero + logo in `dir`; returns its path, or None when there is no hero or logo.
+pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>) -> Option<PathBuf> {
+    let dest = dir.join(BASE_COVER);
+    if dest.is_file() {
+        return Some(dest);
+    }
+    let (hi, li) = (decode(hero?)?, decode(logo?)?);
+    let img = compose_rect(&hi, &li, 800, 1200)?;
+    save_jpeg(&img, &dest).ok()?;
+    Some(dest)
 }
 
 // ------------------------------------------------------------------ the pass
@@ -418,6 +452,8 @@ struct Job {
     dir: PathBuf,
     hero: Option<PathBuf>,
     logo: Option<PathBuf>,
+    /// On the override list: composed square only, never Xbox art.
+    composed_only: bool,
 }
 
 /// Original key art (not an upscaled copy, not a screenshot) of a game, best first.
@@ -448,7 +484,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
         }
         let steam_dir = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0).map(|n| art_dir(&covers, n));
         let g = st.game(&id);
-        let j = by.entry(key.clone()).or_insert_with(|| Job { key, title, ids: Vec::new(), installed: false, dir: covers.join(dir_name(&id)), hero: None, logo: None });
+        let j = by.entry(key.clone()).or_insert_with(|| Job { key, title, ids: Vec::new(), installed: false, dir: covers.join(dir_name(&id)), hero: None, logo: None, composed_only: false });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
                 j.dir = d;
@@ -466,17 +502,21 @@ fn plan(store: &SharedStore) -> Vec<Job> {
         j.ids.push(id);
     }
     let mut v: Vec<Job> = by.into_values().collect();
+    for j in &mut v {
+        j.composed_only = crate::overrides::composed_square_only(crate::overrides::appid_of(&j.ids), &j.title);
+    }
     v.sort_by(|a, b| b.installed.cmp(&a.installed).then(a.key.cmp(&b.key)));
     v
 }
 
-fn best_on_disk(dir: &Path) -> Option<PathBuf> {
-    [XBOX, COMPOSED].iter().map(|n| dir.join(n)).find(|p| p.is_file())
+fn best_on_disk(dir: &Path, composed_only: bool) -> Option<PathBuf> {
+    let names: &[&str] = if composed_only { &[COMPOSED] } else { &[XBOX, COMPOSED] };
+    names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
 /// Point every copy's `ArtSet.square` at the best file on disk. Returns whether anything changed.
 fn apply(store: &SharedStore, job: &Job) -> bool {
-    let Some(best) = best_on_disk(&job.dir) else { return false };
+    let Some(best) = best_on_disk(&job.dir, job.composed_only) else { return false };
     let Ok(mut st) = store.lock() else { return false };
     let mut changed = false;
     for id in &job.ids {
@@ -505,7 +545,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     // phase A: composed squares, local and fast
     let mut dirty = 0;
     for j in &jobs {
-        if !j.dir.join(COMPOSED).is_file() && !j.dir.join(XBOX).is_file() {
+        if !j.dir.join(COMPOSED).is_file() && (j.composed_only || !j.dir.join(XBOX).is_file()) {
             if let (Some(h), Some(l)) = (&j.hero, &j.logo) {
                 if let (Some(hi), Some(li)) = (decode(h), decode(l)) {
                     if let Some(img) = compose_square(&hi, &li, SIZE) {
@@ -528,7 +568,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     let failed_at = |key: &str| store.lock().ok().and_then(|st| st.art_failed_at(key));
     let (mut consecutive_net, mut pending) = (0u32, 0u32);
     for j in &jobs {
-        if j.dir.join(XBOX).is_file() {
+        if j.composed_only || j.dir.join(XBOX).is_file() {
             continue;
         }
         let fkey = format!("sqx:{}", j.key);
@@ -601,6 +641,9 @@ mod tests {
 
     #[test]
     fn title_match_is_strict() {
+        assert!(!title_ok("Hades Season Pass", "Hades") && !title_ok("Hades Expansion", "Hades") && title_ok("Hades Season 2", "Hades Season 2"));
+        let c = compose_rect(&hero(), &logo([255, 255, 255]), 200, 300).unwrap();
+        assert_eq!(c.dimensions(), (200, 300));
         let l = vec![sug("Hades II", "B", "Game"), sug("Hades Soundtrack", "S", "Durable"), sug("Hades", "A", "Game"), sug("Hades\u{2122}", "A2", "Game")];
         assert_eq!(pick_exact("Hades", &l).map(|s| s.id.as_str()), Some("A"));
         assert_eq!(pick_exact("HADES II", &l).map(|s| s.id.as_str()), Some("B"));

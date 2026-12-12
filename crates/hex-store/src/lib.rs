@@ -11,6 +11,7 @@ pub mod group;
 pub mod heroes;
 pub mod images;
 pub mod launch;
+pub mod overrides;
 pub mod persist;
 pub mod playnite;
 pub mod procs;

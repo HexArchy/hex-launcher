@@ -222,14 +222,25 @@ export function mountStore(root) {
       const e = emptyBlock(t('store.noFree'), home.offline ? t('store.offlineHint') : null, home.offline ? [{ label: t('cat.retry'), run: retry }] : []);
       list.append(e.el); cells = [e.row];
     } else {
-      list.append(h('h3', { class: 'sfh' }, t('store.freeWeek')));
-      const rows = [...items].sort((a, b) => (a.state === 'now' ? 0 : 1) - (b.state === 'now' ? 0 : 1)).map(freeRow);
-      list.append(...rows.map((r) => r.wrap));
-      cells = rows.map((r) => r.row);
-      if (keep.length) {
-        const row = keep.map(dealCell);
-        list.append(h('div', { class: 'crow-items' }, row.map((c) => c.el)));
-        cells.push(row);
+      // "this week" holds only what is free now (and 100 % Steam deals); announced games get their own "Скоро бесплатно" section, no empty heading
+      const live = items.filter((g) => g.state === 'now'), later = items.filter((g) => g.state !== 'now');
+      cells = [];
+      if (live.length || keep.length) {
+        list.append(h('h3', { class: 'sfh' }, t('store.freeWeek')));
+        const rows = live.map(freeRow);
+        list.append(...rows.map((r) => r.wrap));
+        cells.push(...rows.map((r) => r.row));
+        if (keep.length) {
+          const row = keep.map(dealCell);
+          list.append(h('div', { class: 'crow-items' }, row.map((c) => c.el)));
+          cells.push(row);
+        }
+      }
+      if (later.length) {
+        list.append(h('h3', { class: 'sfh' }, t('store.freeSoon')));
+        const rows = later.map(freeRow);
+        list.append(...rows.map((r) => r.wrap));
+        cells.push(...rows.map((r) => r.row));
       }
     }
     // free forever: the catalogue's free-to-play, most popular first (hidden when it cannot be loaded)
@@ -331,7 +342,7 @@ export function mountStore(root) {
     if (!it) { hero.hidden = true; return; }
     const title = free ? freeTitle(it) : it.title;
     heroItem = { key: it.key, title, hero: it.hero || it.image, image: it.image };
-    fillStoreFace(heroArt, it.hero || it.image, title, { fit: false });
+    fillStoreFace(heroArt, [it.hero, it.image], title, { fit: false });
     heroTitle.textContent = t(hr.kind === 'wishlistDrop' ? 'store.heroDrop' : hr.kind === 'yearLow' ? 'store.heroLow' : 'store.heroFree', { title });
     heroSub.replaceChildren();
     if (free) {

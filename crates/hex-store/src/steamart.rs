@@ -542,6 +542,11 @@ pub fn run_pass_progress(
                         stop.store(true, Ordering::Relaxed);
                     }
                 }
+                if crate::overrides::base_cover(*appid, title_of_first.as_deref().unwrap_or("")) {
+                    if let Some(c) = crate::squareart::compose_base_cover(&dir, art.hero.as_deref(), art.logo.as_deref()) {
+                        art.cover = Some(c);
+                    }
+                }
                 if fetch_extras(&cx, *appid, &dir, failed.contains(&format!("{appid}:details")), &mut rep) {
                     misses.push(format!("{appid}:details"));
                 }

@@ -38,6 +38,12 @@ impl ShopService {
         let price = g.price.as_ref().filter(|r| expected_currency(&ctx.settings.region).is_none_or(|c| c == r.currency) && r.fin > 0).map(|r| steam::to_price(r, ctx, at, stale));
         let mut item = self.steam_item_nolock(ctx, g.id, &g.name, price, owned, wl.contains(&key));
         item.free = g.free && !g.coming_soon && item.price.is_none();
+        if let Some(u) = g.art.first() {
+            item.image = Some(u.clone());
+        }
+        if let Some(u) = g.art.get(2) {
+            item.hero = Some(u.clone());
+        }
         CatalogItem { ignored: wl.is_ignored(&key), item, score: g.score, release_at: g.release_at, coming_soon: g.coming_soon }
     }
 
@@ -90,7 +96,7 @@ impl ShopService {
                 list.iter()
                     .filter(|i| !wl.is_ignored(&format!("steam:{}", i.id)))
                     .map(|i| {
-                        let g = RawGame { id: i.id, name: i.name.clone(), price: i.price.clone(), free: !soon && i.free, coming_soon: soon, ..Default::default() };
+                        let g = RawGame { id: i.id, name: i.name.clone(), price: i.price.clone(), free: !soon && i.free, coming_soon: soon, art: i.art.clone(), ..Default::default() };
                         self.catalog_item(ctx, &g, owned, &wl, at, stale)
                     })
                     .take(10)

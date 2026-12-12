@@ -52,13 +52,19 @@ export function dateText(ts) {
  * Price line: [-33%] [old struck] [now]. Free games say "Бесплатно". `stale` greys the whole line.
  * Elements are plain spans so cards and rows can place them freely.
  */
-export function priceLine(price, { free = false } = {}) {
+export function priceLine(price, { free = false, soon = false } = {}) {
   const el = h('span', { class: 'pline' + (price && price.stale ? ' stale' : '') });
   if (free) { el.append(h('b', { class: 'pnow' }, t('store.free0'))); return el; }
-  if (!price) { el.append(h('span', { class: 'pnone' }, t('store.noData'))); return el; }
+  if (!price) { el.append(h('span', { class: 'pnone' }, t(soon ? 'store.notReleased' : 'store.priceLater'))); return el; }
   if (price.discountPercent > 0) el.append(h('i', { class: 'pdisc' }, t('store.discount', { n: price.discountPercent })));
   const old = oldPriceText(price);
   if (old) el.append(h('s', { class: 'pold' }, old));
   el.append(h('b', { class: 'pnow' }, price.money.minor === 0 ? t('store.free0') : priceText(price)));
   return el;
+}
+
+/** "25 февр. 2022" / "Feb 25, 2022" from a unix time (the year matters for a release date). */
+export function dateYearText(ts) {
+  if (!ts) return '';
+  return new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s*г\.$/, '');
 }

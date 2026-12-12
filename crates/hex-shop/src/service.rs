@@ -159,7 +159,7 @@ impl ShopService {
             // titles stored as "steam:<id>" (meta failed when the game was added): fill them in now
             let nameless: Vec<u32> = self.lock().items.iter().filter(|e| e.title == e.key).filter_map(|e| steam_app_id(&e.key)).collect();
             if !nameless.is_empty() {
-                let metas = steam::meta(ctx, &nameless, &region, true);
+                let metas = steam::meta(ctx, &nameless, &region, "ru", true);
                 let mut w = self.lock();
                 let mut changed = false;
                 for e in w.items.iter_mut().filter(|e| e.title == e.key) {
@@ -349,7 +349,7 @@ impl ShopService {
         let appid = steam_app_id(key).filter(|_| valid_key(key)).ok_or("only steam:<appid> can be added to the wishlist")?;
         let title = title.trim();
         let name = if title.is_empty() {
-            self.with_ctx(true, |ctx| steam::meta(ctx, &[appid], &ctx.settings.region, true).remove(&appid).map(|m| m.name)).unwrap_or_else(|| key.to_string())
+            self.with_ctx(true, |ctx| steam::meta(ctx, &[appid], &ctx.settings.region, "ru", true).remove(&appid).map(|m| m.name)).unwrap_or_else(|| key.to_string())
         } else {
             title.to_string()
         };
@@ -381,7 +381,7 @@ impl ShopService {
             return ImportResult { added: 0, total: 0, status: ImportStatus::PrivateOrEmpty };
         }
         let total = ids.len() as u32;
-        let metas = self.with_ctx(true, |ctx| steam::meta(ctx, &ids, &ctx.settings.region, true));
+        let metas = self.with_ctx(true, |ctx| steam::meta(ctx, &ids, &ctx.settings.region, "ru", true));
         let mut added = 0;
         {
             let now = self.now();
@@ -425,7 +425,7 @@ impl ShopService {
         let hint = title_hint.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
         Ok(self.with_ctx(true, |ctx| {
             let region = ctx.settings.region.clone();
-            let meta = appid.and_then(|id| steam::meta(ctx, &[id], &region, true).remove(&id));
+            let meta = appid.and_then(|id| steam::meta(ctx, &[id], &region, lang, true).remove(&id));
             let wl_title = self.lock().find(key).map(|e| e.title.clone());
             let title = meta.as_ref().map(|m| m.name.clone()).or(hint).or(wl_title).unwrap_or_else(|| rest.replace('_', " "));
             let ownership = owned.check(key, &title);

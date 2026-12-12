@@ -421,3 +421,19 @@ fn extra_catalogues_are_flagged_and_fail_quietly() {
     assert!(s.extra_catalog("bogus", &nothing()).is_empty());
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn page_description_is_asked_and_cached_per_ui_language() {
+    let http = net();
+    let (s, d) = svc("pagelang", http.clone());
+    let meta_calls = |h: &FakeHttp, lang: &str| h.calls.lock().unwrap().iter().filter(|u| u.contains("GetItems") && u.contains(lang)).count();
+    s.game_page_lang("steam:1245620", None, "en", &nothing()).unwrap();
+    assert!(meta_calls(&http, "english") >= 1 && meta_calls(&http, "russian") == 0, "an English page asks Steam in English only");
+    s.game_page_lang("steam:1245620", None, "ru", &nothing()).unwrap();
+    assert!(meta_calls(&http, "russian") >= 1, "the Russian description is a separate cache entry");
+    let (en, ru) = (meta_calls(&http, "english"), meta_calls(&http, "russian"));
+    s.game_page_lang("steam:1245620", None, "en", &nothing()).unwrap();
+    s.game_page_lang("steam:1245620", None, "ru", &nothing()).unwrap();
+    assert_eq!((meta_calls(&http, "english"), meta_calls(&http, "russian")), (en, ru), "both languages come from the cache the second time");
+    let _ = std::fs::remove_dir_all(d);
+}

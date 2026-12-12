@@ -89,6 +89,24 @@ pub struct RawGame {
     pub developers: Vec<String>,
     pub publishers: Vec<String>,
     pub demos: Vec<u32>,
+    /// Picture URLs from the store assets, best first: header, 616x353 capsule, library hero, page background (empty: use the plain app-id paths).
+    pub art: Vec<String>,
+}
+
+const ASSET_HOST: &str = "https://shared.akamai.steamstatic.com/store_item_assets/";
+
+/// Picture URLs of a `store_items[]` element's `assets` block (new apps keep their art under hashed paths that the plain
+/// `apps/<id>/header.jpg` addresses do not serve): header, 616x353 capsule, library hero, page background.
+pub fn art_urls(i: &Value) -> Vec<String> {
+    let Some(a) = i.get("assets") else { return Vec::new() };
+    let Some(fmt) = a.get("asset_url_format").and_then(Value::as_str).filter(|f| f.starts_with("steam/apps/") && f.contains("${FILENAME}")) else { return Vec::new() };
+    let mut out = Vec::new();
+    for k in ["header", "main_capsule", "library_hero", "page_background"] {
+        if let Some(f) = a.get(k).and_then(Value::as_str).filter(|f| !f.is_empty() && !f.contains("..") && !f.starts_with('/')) {
+            out.push(format!("{ASSET_HOST}{}", fmt.replace("${FILENAME}", f)));
+        }
+    }
+    out
 }
 
 fn names(v: Option<&Value>) -> Vec<String> {
@@ -164,6 +182,7 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32) -> Option<RawGame> {
         developers: names(i.pointer("/basic_info/developers")),
         publishers: names(i.pointer("/basic_info/publishers")),
         demos: ids(i.pointer("/related_items/demo_appid")),
+        art: art_urls(i),
     })
 }
 
@@ -235,7 +254,7 @@ pub fn currency_of(region: &str) -> &'static str {
 
 fn data_request() -> Value {
     json!({"include_basic_info": true, "include_release": true, "include_reviews": true, "include_tag_count": 12,
-           "include_platforms": true, "include_supported_languages": true, "include_all_purchase_options": true})
+           "include_platforms": true, "include_supported_languages": true, "include_all_purchase_options": true, "include_assets": true})
 }
 
 /// The `input_json` of one Query call (what the service itself can filter: tags, types, release state, controller category).
@@ -392,6 +411,8 @@ pub struct FeaturedItem {
     pub id: u32,
     pub name: String,
     pub price: Option<Raw>,
+    #[serde(default)]
+    pub art: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -413,7 +434,8 @@ fn featured_list(v: &Value, key: &str) -> Vec<FeaturedItem> {
                     let name = i.get("name")?.as_str()?.trim().to_string();
                     let price = raw_from(i, "final_price").filter(|r| r.fin > 0);
                     let free = i.get("final_price").and_then(num) == Some(0);
-                    (!name.is_empty()).then_some(FeaturedItem { id, name, price, free })
+                    let art = ["header_image", "large_capsule_image"].iter().filter_map(|k| i.get(*k).and_then(Value::as_str)).filter(|u| u.starts_with("https://") && u.contains(".steamstatic.com/")).map(str::to_string).collect();
+                    (!name.is_empty()).then_some(FeaturedItem { id, name, price, free, art })
                 })
                 .take(12)
                 .collect()
@@ -430,7 +452,7 @@ pub fn parse_featured(bytes: &[u8]) -> Option<Featured> {
 /// Top sellers / new releases / coming soon for the region. Cached 6 h.
 pub fn featured(ctx: &Ctx, region: &str, lang: &str, network: bool) -> Cached<Featured> {
     let cc = crate::offers::steam_cc(region);
-    let key = format!("featured-{cc}-{}", lang_name(lang));
+    let key = format!("featured2-{cc}-{}", lang_name(lang));
     let c: Cached<Featured> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
     if !network || (c.value.is_some() && !c.stale) {
         return c;
@@ -761,5 +783,22 @@ mod tests {
         assert_eq!(language_name(40, "en"), None);
         assert_eq!(price_steps("RUB")[0], 300);
         assert_eq!(similar_tags(&RawGame { tags: vec![4182, 122, 4747, 1695], ..Default::default() }), vec![122, 4747]);
+    }
+}
+
+#[cfg(test)]
+mod art_tests {
+    use super::*;
+
+    #[test]
+    fn hashed_assets_become_urls_in_order() {
+        let i = json!({"assets": {"asset_url_format": "steam/apps/7/${FILENAME}?t=1", "header": "aa/header.jpg", "main_capsule": "bb/capsule_616x353.jpg", "library_hero": "cc/library_hero.jpg", "page_background": "dd/page_bg.jpg"}});
+        let a = art_urls(&i);
+        assert_eq!(a.len(), 4);
+        assert_eq!(a[0], "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/7/aa/header.jpg?t=1");
+        assert!(a[2].ends_with("cc/library_hero.jpg?t=1"));
+        assert!(art_urls(&json!({"assets": {"asset_url_format": "http://evil/${FILENAME}", "header": "x"}})).is_empty());
+        assert!(art_urls(&json!({"assets": {"asset_url_format": "steam/apps/7/${FILENAME}", "header": "../x"}})).is_empty());
+        assert!(art_urls(&json!({})).is_empty());
     }
 }

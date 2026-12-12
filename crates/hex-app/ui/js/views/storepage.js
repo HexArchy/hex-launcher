@@ -7,14 +7,13 @@ import { state, set, subscribe } from '../state.js';
 import { t } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace } from '../parts/storecard.js';
-import { priceLine, moneyText, ageText } from '../parts/priceline.js';
+import { priceLine, moneyText, ageText, dateYearText } from '../parts/priceline.js';
 import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu } from '../shop.js';
 import { createDetails } from './details.js';
 import { lang } from '../i18n.js';
 import { dateText } from '../parts/priceline.js';
 
 const TYPE_KEY = { key: 'store.typeKey', gift: 'store.typeGift', official: 'store.typeOfficial' };
-const STORE_NAME = { gog: 'GOG', epic: 'Epic Games Store', ea: 'EA', ubisoft: 'Ubisoft Store', xbox: 'Xbox' };
 const PROVIDER = { steam: 'Steam', gog: 'GOG', plati: 'plati.ru' };
 
 export function mountStorePage(root) {
@@ -47,6 +46,7 @@ export function mountStorePage(root) {
     rows.push({ el, activate });
     return el;
   }
+  const notOut = () => !!(page && page.info && page.info.comingSoon);
   const info = (text, cls = '') => h('p', { class: 'sinfo ' + cls }, text);
   const section = (heading, ...kids) => h('section', { class: 'sblock' }, heading ? h('h2', null, heading) : null, ...kids);
   const chip = (text, cls = '') => h('i', { class: 'schip ' + cls }, text);
@@ -84,7 +84,7 @@ export function mountStorePage(root) {
     const region = (page.settings && page.settings.region) || 'RU';
     const kids = [];
     if (page.steam) kids.push(offerRow(page.steam));
-    else kids.push(info(t('store.noData'), 'sdim'));
+    else kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
     const line = [];
     if (page.low) line.push(h('span', null, t('store.yearLow', { price: moneyText(page.low) })));
     else line.push(h('span', { class: 'sdim' }, t('store.noHistory')));
@@ -154,26 +154,28 @@ export function mountStorePage(root) {
     const kids = [];
     if (page.steam) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('b', null, t('store.steamPrice', { region: (page.settings && page.settings.region) || 'RU' }))), h('span', { class: 'srow-r' }, priceLine(page.steam.price))));
     if (page.low) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('span', null, t('store.yearLow', { price: moneyText(page.low) })))));
-    if (!kids.length) kids.push(info(t('store.noData'), 'sdim'));
+    if (!kids.length) kids.push(info(t(notOut() ? 'store.notReleased' : 'store.priceLater'), 'sdim'));
     return section(t('store.sec.reference'), ...kids);
   }
 
   function platiBlock() {
     const pl = page.plati || { offers: [], hiddenCount: 0, note: 'noData' };
     const kids = [];
-    if (pl.note === 'ok' && pl.offers.length) pl.offers.forEach((o) => kids.push(offerRow(o, { plati: true })));
+    // the best offer is already shown above: it is not repeated here
+    const best = page.best;
+    const rest = pl.note === 'ok' ? pl.offers.filter((o) => !(best && best.provider === 'plati' && o.url === best.url)) : [];
+    if (rest.length) rest.forEach((o) => kids.push(offerRow(o, { plati: true })));
+    else if (pl.note === 'ok' && pl.offers.length) { /* only the best offer: nothing more to list */ }
     else kids.push(info(pl.note === 'ok' ? t('store.platiNone') : t('store.platiNoData'), 'sdim'));
     if (pl.hiddenCount > 0) kids.push(info(t('store.hiddenOffers', { n: pl.hiddenCount }), 'sdim small'));
-    return section(t('store.platiTitle'), ...kids);
+    return kids.length ? section(t('store.platiTitle'), ...kids) : null;
   }
 
+  // official stores: only the ones that have an offer; nothing at all when none does
   function officialBlock() {
-    const list = (page.official || []).filter((x) => x.store !== 'epic' || x.offer || x.note);
+    const list = (page.official || []).filter((x) => x.offer);
     if (!list.length) return null;
-    const kids = list.map((x) => (x.offer
-      ? offerRow(x.offer)
-      : h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('b', null, STORE_NAME[x.store] || x.store)), h('span', { class: 'srow-r sdim' }, t('store.noData')))));
-    return section(t('store.official'), ...kids);
+    return section(t('store.official'), ...list.map((x) => offerRow(x.offer)));
   }
 
   function regionsBlock() {
@@ -206,7 +208,9 @@ export function mountStorePage(root) {
       kids.push(refBlock());
     }
     if (!owned) {
-      kids.push(bestBlock(), steamBlock(), platiBlock());
+      kids.push(bestBlock(), steamBlock());
+      const pb = platiBlock();
+      if (pb) kids.push(pb);
       const off = officialBlock();
       if (off) kids.push(off);
       const hwb = hwBlock();
@@ -229,7 +233,7 @@ export function mountStorePage(root) {
     desc.classList.toggle('short', !!i);
     if (!i) return;
     const line = (...bits) => { const b = bits.filter(Boolean); return b.length ? h('p', { class: 'spfact' }, b.join('  ·  ')) : null; };
-    const date = i.comingSoon ? (i.releaseAt ? t('sp.soonOn', { date: dateText(i.releaseAt) }) : t('sp.soon')) : i.releaseAt ? t('sp.released', { date: dateText(i.releaseAt) }) : null;
+    const date = i.comingSoon ? (i.releaseAt ? t('sp.soonOn', { date: dateYearText(i.releaseAt) }) : t('sp.soon')) : i.releaseAt ? t('sp.released', { date: dateYearText(i.releaseAt) }) : null;
     const nf = new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US');
     const score = i.score != null ? t('sp.score', { label: i.scoreLabel || t('det.reviews'), p: i.score, n: nf.format(i.scoreCount) }) : i.comingSoon ? null : t('sp.noScore');
     const ru = i.ru.interface || i.ru.voice || i.ru.subtitles
@@ -271,7 +275,7 @@ export function mountStorePage(root) {
     title.textContent = name;
     desc.textContent = (page && page.description) || '';
     desc.hidden = !desc.textContent;
-    fillStoreFace(art, page ? page.image || page.hero : null, name);
+    fillStoreFace(art, page ? [page.image, page.hero] : null, name);
     const own = page && page.ownership && page.ownership.owned;
     wish.hidden = !page || !!own;
     wish.textContent = page && page.inWishlist ? t('store.removeWish') : t('store.addWish');

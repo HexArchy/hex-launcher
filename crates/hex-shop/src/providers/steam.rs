@@ -278,11 +278,12 @@ pub fn specials(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<Special>> 
 }
 
 /// Names (and short descriptions) by appid, cached 30 days. Misses are fetched in one `GetItems` call per 100 ids.
-pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashMap<u32, Meta> {
+pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, lang: &str, network: bool) -> HashMap<u32, Meta> {
+    let (lang, api_lang) = if lang == "en" { ("en", "english") } else { ("ru", "russian") };
     let mut out = HashMap::new();
     let mut need = Vec::new();
     for &id in appids {
-        let c: Cached<Meta> = ctx.cache.get(&format!("steam-meta/{id}"), TTL_META, ctx.now);
+        let c: Cached<Meta> = ctx.cache.get(&format!("steam-meta/{lang}/{id}"), TTL_META, ctx.now);
         match c.value {
             Some(m) => {
                 out.insert(id, m);
@@ -296,13 +297,14 @@ pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashMap<u
         for chunk in need.chunks(100) {
             let ids = chunk.iter().map(|i| format!("{{\"appid\":{i}}}")).collect::<Vec<_>>().join(",");
             let json = format!(
-                "{{\"ids\":[{ids}],\"context\":{{\"language\":\"russian\",\"country_code\":\"{}\"}},\"data_request\":{{\"include_basic_info\":true}}}}",
+                "{{\"ids\":[{ids}],\"context\":{{\"language\":\"{}\",\"country_code\":\"{}\"}},\"data_request\":{{\"include_basic_info\":true}}}}",
+                api_lang,
                 crate::offers::country(region)
             );
             let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json));
             let Ok(b) = ctx.http.get(&url) else { continue };
             for (id, m) in parse_getitems(&b) {
-                ctx.cache.put(&format!("steam-meta/{id}"), &m, ctx.now);
+                ctx.cache.put(&format!("steam-meta/{lang}/{id}"), &m, ctx.now);
                 out.insert(id, m);
             }
         }

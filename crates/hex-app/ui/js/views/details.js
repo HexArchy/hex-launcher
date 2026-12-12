@@ -5,7 +5,7 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { t, lang, locale } from '../i18n.js';
 import { toast } from '../parts/toast.js';
-import { storeArt } from '../parts/storecard.js';
+import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 
@@ -162,7 +162,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const row = h('div', { class: 'prow' });
     for (const it of items) {
       const owned = it.ownership && it.ownership.owned;
-      const b = card('pstore', storeArt(it.image || it.hero, it.title, { owned }), h('span', { class: 'pstitle' }, it.title),
+      const b = card('pstore', storeArt(itemArt(it), it.title, { owned }), h('span', { class: 'pstitle' }, it.title),
         h('span', { class: 'psprice' }, owned ? t('store.owned') : priceLine(it.price, { free: it.free })));
       row.append(register(s, b, () => onOpenItem && onOpenItem(it)));
     }

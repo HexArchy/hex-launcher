@@ -245,7 +245,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ask-btns .cbtn.ghost { background: rgba(255, 255, 255, .08); }
 .ask-btns .cbtn.focus, .ask-btns .cbtn:hover { background: #fff; color: #0a0a0a; }
 
-.sfh { margin: calc(10 * var(--u)) 0 calc(14 * var(--u)) calc(4 * var(--u)); font-size: calc(38 * var(--u)); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
+.sfh { margin: calc(10 * var(--u)) 0 calc(14 * var(--u)) calc(20 * var(--u)); font-size: calc(38 * var(--u)); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
 .sbody.free .crow-items { margin-bottom: calc(20 * var(--u)); }
 .ssales { grid-column: 1 / -1; margin: calc(40 * var(--u)) calc(20 * var(--u)) calc(60 * var(--u)); max-width: calc(1500 * var(--u)); }
 .sbody.free .ssales, .sbody.catalog .ssales { margin-left: 0; }

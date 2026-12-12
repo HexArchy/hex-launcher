@@ -188,9 +188,11 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
       const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
       bg.src = src;
       face.insertBefore(bg, img);
-    } else if (ar < 0.95) {
+    } else if (ar < 0.95 || boxAr < 0.9) {
+      // crop around the most detailed part (the logo): the window is the part of the picture the tile really shows
       const a = analyze(img, 'c:' + src);
-      img.style.objectPosition = `50% ${a ? focusPos(a.p[1], ar, 30) : 30}%`;
+      if (ar < boxAr) img.style.objectPosition = `50% ${a ? focusPos(a.p[1], ar / boxAr, 30) : 30}%`;
+      else img.style.objectPosition = `${a ? focusPos(a.p[0], boxAr / ar, 50) : 50}% 0%`;
     }
     // a cover that says nothing (blank, or a lone glyph on flat colour) must not hide which game this is
     const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
