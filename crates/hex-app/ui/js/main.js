@@ -18,6 +18,8 @@ import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { mountSettings } from './views/settings.js';
 import { mountStats } from './views/stats.js';
 import { mountWizard } from './views/wizard.js';
+import { mountFriends } from './views/friends.js';
+import { bindFriendsEvents } from './friends.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
 import { setUiScale } from './scale.js';
@@ -54,7 +56,8 @@ async function boot() {
   const settingsView = mountSettings($('settings'));
   const stats = mountStats($('stats'));
   const wizard = mountWizard($('wizard'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, wizard });
+  const friends = mountFriends($('friends'));
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, wizard, friends });
   mountHints($('hints'));
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
@@ -68,7 +71,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
@@ -76,6 +79,7 @@ async function boot() {
   api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
   bindShopEvents();
+  bindFriendsEvents();
   onGenresUpdated(() => loadGenres());
   loadGenres();   // what is already cached on disk; the fetch of the rest starts when the Library opens
   loadComponents();

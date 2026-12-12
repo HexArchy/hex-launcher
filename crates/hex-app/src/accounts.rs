@@ -72,7 +72,7 @@ struct WebRun {
 }
 
 /// A fresh secret for one sign-in window (32 hex digits from the OS-seeded hasher; no extra crate).
-fn new_nonce() -> String {
+pub(crate) fn new_nonce() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut out = String::new();
     for i in 0..2u64 {
@@ -339,6 +339,23 @@ fn refresh_session(app: &AppHandle, s: Source, epoch: u64) -> Refresh {
     }
 }
 
+/// Steam key for a read-only call (friends). When the cached token is dead and `reread` is allowed, it is re-read from the store's own web profile.
+pub fn steam_key_for_friends(app: &AppHandle, reread: bool) -> Option<Credential> {
+    let acc = accounts(app);
+    let c = acc.credential(Source::Steam)?;
+    let dead = c.expires_at.is_some_and(|e| e <= hex_accounts::util::now_unix() + 60);
+    if !dead || !reread {
+        return Some(c);
+    }
+    let gate = acc.sync_lock(Source::Steam);
+    let Ok(_g) = gate.try_lock() else { return Some(c) };
+    let epoch = acc.epoch(Source::Steam);
+    match refresh_session(app, Source::Steam, epoch) {
+        Refresh::Done => acc.credential(Source::Steam),
+        _ => Some(c),
+    }
+}
+
 fn steam_known_names(app: &AppHandle) -> BTreeMap<u32, String> {
     let st = app.state::<AppState>();
     let Ok(store) = st.store.lock() else { return BTreeMap::new() };
@@ -565,6 +582,7 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
             let _ = st.clear_owned(s);
         }
         let _ = crate::commands::emit_library_changed(&app);
+        crate::friends::on_sign_out(&app, s);
         // 3. the session itself (WebView profile)
         let removed = acc.remove_profile(s);
         if removed.is_err() || old.is_err() {

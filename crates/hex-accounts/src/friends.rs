@@ -1,0 +1,551 @@
+//! Friends of the user's own accounts: who is online and what they play. Pure logic, no UI, no Tauri.
+//!
+//! Data comes only from the sign-ins the user already made (Steam access token, Epic launcher token, optional Xbox sign-in),
+//! so private profiles work and no Web API key is needed. Nothing here sends anything anywhere except the platform's own API host
+//! (`hosts`). There is no chat: "Написать" is a deep link that opens the platform's own client (see [`link_for`]).
+//! Contract and research notes: docs/ARCHITECTURE.md ("Friends"), docs/ACCOUNTS-RESEARCH.md (section 9).
+use crate::error::{AccError, Result};
+use crate::http::Http;
+use crate::util::{urlencode, now_unix};
+use crate::vault::Credential;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Platforms that deliver friends, in name priority order (the merged person is named after the first one that knows them).
+pub const PLATFORMS: [&str; 3] = ["steam", "xbox", "epic"];
+const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Presence {
+    Online,
+    Away,
+    Offline,
+    /// The platform gave no status (Epic without XMPP, a local fallback list).
+    #[default]
+    Unknown,
+}
+
+impl Presence {
+    fn rank(self) -> u8 {
+        match self {
+            Presence::Online => 3,
+            Presence::Away => 2,
+            Presence::Offline => 1,
+            Presence::Unknown => 0,
+        }
+    }
+    pub fn is_up(self) -> bool {
+        matches!(self, Presence::Online | Presence::Away)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendGame {
+    pub title: String,
+    /// Steam appid when the platform says it; other platforms match by title.
+    pub appid: Option<u32>,
+}
+
+/// One friend on one platform.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Friend {
+    pub platform: String,
+    pub id: String,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub state: Presence,
+    pub game: Option<FriendGame>,
+}
+
+impl Friend {
+    pub fn key(&self) -> String {
+        account_key(&self.platform, &self.id)
+    }
+}
+
+pub fn account_key(platform: &str, id: &str) -> String {
+    format!("{platform}:{id}")
+}
+
+fn is_digits(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Deep link for "Профиль" / "Написать". The id comes from our own cache, never from the UI; only the platform's own client or
+/// site is opened. `None` = no such link (Epic and Xbox have no documented chat link: the UI then hides the item).
+pub fn link_for(platform: &str, id: &str, name: &str, action: &str) -> Option<String> {
+    match (platform, action) {
+        ("steam", "chat") if is_digits(id) => Some(format!("steam://friends/message/{id}")),
+        ("steam", "profile") if is_digits(id) => Some(format!("steam://url/SteamIDPage/{id}")),
+        ("xbox", "profile") if !name.is_empty() => Some(format!("https://www.xbox.com/play/user/{}", urlencode(name))),
+        ("epic", "profile") if !name.is_empty() => Some(format!("https://www.epicgames.com/id/{}", urlencode(name))),
+        _ => None,
+    }
+}
+
+pub fn can_link(platform: &str, action: &str) -> bool {
+    link_for(platform, "1", "x", action).is_some()
+}
+
+/// Only https pictures are kept (the page's CSP decides which hosts it may load).
+fn clean_avatar(url: Option<&str>) -> Option<String> {
+    let u = url?.trim();
+    let u = if let Some(rest) = u.strip_prefix("http://") { format!("https://{rest}") } else { u.to_string() };
+    (u.starts_with("https://") && u.len() < 400 && !u.contains(char::is_whitespace)).then_some(u)
+}
+
+fn clean_name(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(64).collect()
+}
+
+fn status_error(platform: &str, status: u16) -> AccError {
+    match status {
+        401 | 403 => AccError::Auth(format!("{platform} http {status}")),
+        429 => AccError::RateLimited,
+        s => AccError::Network(format!("{platform} http {s}")),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ Steam
+
+/// `ISteamUser/GetFriendList` -> steamids.
+pub fn parse_steam_friend_ids(json: &str) -> Result<Vec<String>> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("steam friends: not json".into()))?;
+    let list = v.pointer("/friendslist/friends").and_then(|f| f.as_array()).ok_or_else(|| AccError::Parse("steam friends: no list".into()))?;
+    Ok(list.iter().filter_map(|f| f.get("steamid").and_then(|s| s.as_str())).filter(|s| is_digits(s)).map(str::to_string).collect())
+}
+
+/// `ISteamUser/GetPlayerSummaries` -> friends with status and the game they are in.
+pub fn parse_steam_summaries(json: &str) -> Result<Vec<Friend>> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("steam summaries: not json".into()))?;
+    let players = v.pointer("/response/players").and_then(|p| p.as_array()).ok_or_else(|| AccError::Parse("steam summaries: no players".into()))?;
+    Ok(players
+        .iter()
+        .filter_map(|p| {
+            let id = p.get("steamid")?.as_str().filter(|s| is_digits(s))?.to_string();
+            let name = clean_name(p.get("personaname").and_then(|n| n.as_str()).unwrap_or(""));
+            let appid = p.get("gameid").and_then(|g| g.as_str().and_then(|s| s.parse::<u32>().ok()).or_else(|| g.as_u64().map(|n| n as u32))).filter(|a| *a != 0);
+            let title = p.get("gameextrainfo").and_then(|g| g.as_str()).map(clean_name).filter(|t| !t.is_empty());
+            let game = match (title, appid) {
+                (Some(title), appid) => Some(FriendGame { title, appid }),
+                (None, Some(a)) => Some(FriendGame { title: format!("Steam {a}"), appid: Some(a) }),
+                _ => None,
+            };
+            let state = match p.get("personastate").and_then(|s| s.as_u64()).unwrap_or(0) {
+                0 => Presence::Offline,
+                3 | 4 => Presence::Away,
+                _ => Presence::Online,
+            };
+            let state = if game.is_some() && state == Presence::Offline { Presence::Online } else { state };
+            Some(Friend {
+                platform: "steam".into(),
+                id,
+                name: if name.is_empty() { "Steam".into() } else { name },
+                avatar: clean_avatar(p.get("avatarfull").or_else(|| p.get("avatarmedium")).and_then(|a| a.as_str())),
+                state,
+                game,
+            })
+        })
+        .collect())
+}
+
+/// Friend list + persona states with the user's own access token (no Web API key). Batches of 100 ids.
+pub fn fetch_steam(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
+    let (Some(token), Some(me)) = (cred.access_token.as_deref(), cred.user_id.as_deref()) else { return Err(AccError::Auth("no steam token".into())) };
+    if cred.expires_at.is_some_and(|e| e <= now_unix() + 30) {
+        return Err(AccError::NeedsSession);
+    }
+    let r = http.get(
+        &format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?access_token={}&steamid={}&relationship=friend", urlencode(token), urlencode(me)),
+        &[],
+    )?;
+    if r.status != 200 {
+        return Err(match status_error("steam", r.status) {
+            AccError::Auth(_) => AccError::NeedsSession,
+            e => e,
+        });
+    }
+    let ids = parse_steam_friend_ids(&r.body)?;
+    let mut out = Vec::new();
+    for chunk in ids.chunks(100) {
+        let r = http.get(
+            &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?access_token={}&steamids={}", urlencode(token), chunk.join(",")),
+            &[],
+        )?;
+        if r.status != 200 {
+            return Err(match status_error("steam", r.status) {
+                AccError::Auth(_) => AccError::NeedsSession,
+                e => e,
+            });
+        }
+        out.extend(parse_steam_summaries(&r.body)?);
+    }
+    Ok(out)
+}
+
+/// `<Steam>\userdata\<id32>\config\localconfig.vdf` of a steamid64.
+pub fn steam_localconfig_path(steam_root: &std::path::Path, steamid64: &str) -> Option<std::path::PathBuf> {
+    let id32 = steamid64.parse::<u64>().ok()?.checked_sub(STEAM_ID64_BASE)?;
+    Some(steam_root.join("userdata").join(id32.to_string()).join("config").join("localconfig.vdf"))
+}
+
+/// Local fallback: names (and avatar hashes) the Steam client remembers in `localconfig.vdf` -> "friends". No status.
+pub fn parse_local_steam_friends(text: &str) -> Vec<Friend> {
+    let Ok(root) = hex_sources::vdf::parse_text(text) else { return Vec::new() };
+    let Some(friends) = root.path(&["UserLocalConfigStore", "friends"]).or_else(|| root.get("friends")) else { return Vec::new() };
+    friends
+        .children()
+        .iter()
+        .filter_map(|(k, v)| {
+            let id32 = k.parse::<u64>().ok().filter(|n| *n > 0 && *n < u32::MAX as u64)?;
+            let name = clean_name(v.get_str("name")?);
+            if name.is_empty() {
+                return None;
+            }
+            let avatar = v.get_str("avatar").filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).map(|h| format!("https://avatars.steamstatic.com/{}_full.jpg", h.to_ascii_lowercase()));
+            Some(Friend { platform: "steam".into(), id: (STEAM_ID64_BASE + id32).to_string(), name, avatar, state: Presence::Unknown, game: None })
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------------------------------------ Epic
+
+const EPIC_FRIENDS: &str = "https://friends-public-service-prod.ol.epicgames.com/friends/api/v1";
+const EPIC_ACCOUNTS: &str = "https://account-public-service-prod03.ol.epicgames.com/account/api/public/account";
+
+/// `friends/v1/<me>/summary` -> (account id, alias the user gave).
+pub fn parse_epic_summary(json: &str) -> Result<Vec<(String, Option<String>)>> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("epic friends: not json".into()))?;
+    let list = v.get("friends").and_then(|f| f.as_array()).ok_or_else(|| AccError::Parse("epic friends: no list".into()))?;
+    Ok(list
+        .iter()
+        .filter_map(|f| {
+            let id = f.get("accountId")?.as_str().filter(|i| !i.is_empty() && i.len() < 64 && i.bytes().all(|b| b.is_ascii_alphanumeric()))?.to_string();
+            let alias = f.get("alias").and_then(|a| a.as_str()).map(clean_name).filter(|a| !a.is_empty());
+            Some((id, alias))
+        })
+        .collect())
+}
+
+/// `account/api/public/account?accountId=..` -> id -> display name.
+pub fn parse_epic_accounts(json: &str) -> Result<BTreeMap<String, String>> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("epic accounts: not json".into()))?;
+    let list = v.as_array().ok_or_else(|| AccError::Parse("epic accounts: not a list".into()))?;
+    Ok(list
+        .iter()
+        .filter_map(|a| Some((a.get("id")?.as_str()?.to_string(), clean_name(a.get("displayName")?.as_str()?))))
+        .filter(|(_, n)| !n.is_empty())
+        .collect())
+}
+
+/// Friend list and names. Epic has no status over plain REST (it is XMPP): everybody is `Unknown`, nothing is faked.
+pub fn fetch_epic(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
+    let (Some(token), Some(me)) = (cred.access_token.as_deref(), cred.user_id.as_deref()) else { return Err(AccError::Auth("no epic token".into())) };
+    let bearer = format!("bearer {token}");
+    let r = http.get(&format!("{EPIC_FRIENDS}/{}/summary", urlencode(me)), &[("Authorization", &bearer)])?;
+    if r.status != 200 {
+        return Err(status_error("epic", r.status));
+    }
+    let list = parse_epic_summary(&r.body)?;
+    let mut names = BTreeMap::new();
+    for chunk in list.chunks(100) {
+        let q = chunk.iter().map(|(id, _)| format!("accountId={}", urlencode(id))).collect::<Vec<_>>().join("&");
+        let r = http.get(&format!("{EPIC_ACCOUNTS}?{q}"), &[("Authorization", &bearer)])?;
+        if r.status != 200 {
+            return Err(status_error("epic", r.status));
+        }
+        names.extend(parse_epic_accounts(&r.body)?);
+    }
+    Ok(list
+        .into_iter()
+        .map(|(id, alias)| {
+            let name = names.get(&id).cloned().or(alias.clone()).unwrap_or_else(|| "Epic".to_string());
+            Friend { platform: "epic".into(), id, name, avatar: None, state: Presence::Unknown, game: None }
+        })
+        .collect())
+}
+
+// ------------------------------------------------------------------------------------------------ merging
+
+/// One person: the same human seen on one or several platforms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    /// Key of the first account (`steam:7656...`): stable while the person has the same main account.
+    pub key: String,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub state: Presence,
+    pub game: Option<FriendGame>,
+    /// Platform the shown game was seen on.
+    pub game_platform: Option<String>,
+    pub accounts: Vec<PersonAccount>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonAccount {
+    pub platform: String,
+    pub id: String,
+    pub name: String,
+    pub can_chat: bool,
+    pub can_profile: bool,
+}
+
+fn norm(name: &str) -> String {
+    name.to_lowercase().replace('ё', "е").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn prio(platform: &str) -> usize {
+    PLATFORMS.iter().position(|p| *p == platform).unwrap_or(PLATFORMS.len())
+}
+
+/// One list from all platforms. People are joined by a manual link (`links`: groups of account keys) or by the same display name on
+/// different platforms. An account in `apart` is never joined by name (the user said "это разные люди").
+pub fn merge(friends: &[Friend], links: &[Vec<String>], apart: &[String]) -> Vec<Person> {
+    let by_key: BTreeMap<String, &Friend> = friends.iter().map(|f| (f.key(), f)).collect();
+    let mut groups: Vec<Vec<&Friend>> = Vec::new();
+    let mut placed: BTreeMap<String, usize> = BTreeMap::new();
+    // manual links first
+    for link in links {
+        let members: Vec<&Friend> = link.iter().filter_map(|k| by_key.get(k).copied()).filter(|f| !placed.contains_key(&f.key())).collect();
+        if members.len() > 1 {
+            let gi = groups.len();
+            for f in &members {
+                placed.insert(f.key(), gi);
+            }
+            groups.push(members);
+        }
+    }
+    // then by name, never two accounts of one platform in an automatic group
+    let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (gi, g) in groups.iter().enumerate() {
+        for f in g {
+            by_name.entry(norm(&f.name)).or_default().push(gi);
+        }
+    }
+    let mut order: Vec<&Friend> = friends.iter().filter(|f| !placed.contains_key(&f.key())).collect();
+    order.sort_by_key(|f| (prio(&f.platform), f.id.clone()));
+    for f in order {
+        let n = norm(&f.name);
+        let free = n.chars().count() >= 2 && !apart.contains(&f.key());
+        let target = if free {
+            by_name.get(&n).and_then(|gs| gs.iter().copied().find(|gi| groups[*gi].iter().all(|m| m.platform != f.platform) && groups[*gi].iter().all(|m| !apart.contains(&m.key()))))
+        } else {
+            None
+        };
+        let gi = target.unwrap_or_else(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[gi].push(f);
+        placed.insert(f.key(), gi);
+        by_name.entry(n).or_default().push(gi);
+    }
+    let mut people: Vec<Person> = groups.into_iter().filter(|g| !g.is_empty()).map(person_of).collect();
+    people.sort_by(|a, b| {
+        let tier = |p: &Person| if p.game.is_some() { 0 } else if p.state.is_up() { 1 } else { 2 };
+        tier(a).cmp(&tier(b)).then_with(|| {
+            if a.game.is_some() && b.game.is_some() {
+                norm(&a.game.as_ref().unwrap().title).cmp(&norm(&b.game.as_ref().unwrap().title))
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        }).then_with(|| norm(&a.name).cmp(&norm(&b.name)))
+    });
+    people
+}
+
+fn person_of(mut g: Vec<&Friend>) -> Person {
+    g.sort_by_key(|f| (prio(&f.platform), f.id.clone()));
+    let first = g[0];
+    let state = g.iter().map(|f| f.state).max_by_key(|s| s.rank()).unwrap_or_default();
+    let shown = g.iter().find(|f| f.game.is_some() && f.state != Presence::Offline);
+    Person {
+        key: first.key(),
+        name: first.name.clone(),
+        avatar: g.iter().find_map(|f| f.avatar.clone()),
+        state,
+        game: shown.and_then(|f| f.game.clone()),
+        game_platform: shown.map(|f| f.platform.clone()),
+        accounts: g
+            .iter()
+            .map(|f| PersonAccount { platform: f.platform.clone(), id: f.id.clone(), name: f.name.clone(), can_chat: can_link(&f.platform, "chat"), can_profile: can_link(&f.platform, "profile") })
+            .collect(),
+    }
+}
+
+/// `new` (account keys of two people that are the same human) joins the groups it touches into one.
+pub fn add_link(links: &[Vec<String>], new: &[String]) -> Vec<Vec<String>> {
+    let mut joined: Vec<String> = new.to_vec();
+    let mut out: Vec<Vec<String>> = Vec::new();
+    for g in links {
+        if g.iter().any(|k| new.contains(k)) {
+            joined.extend(g.iter().cloned());
+        } else {
+            out.push(g.clone());
+        }
+    }
+    joined.sort();
+    joined.dedup();
+    if joined.len() > 1 {
+        out.push(joined);
+    }
+    out
+}
+
+/// Removes these accounts from every manual link (groups left with one account disappear).
+pub fn remove_from_links(links: &[Vec<String>], keys: &[String]) -> Vec<Vec<String>> {
+    links.iter().map(|g| g.iter().filter(|k| !keys.contains(k)).cloned().collect::<Vec<_>>()).filter(|g| g.len() > 1).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::mock::MockHttp;
+
+    const FRIEND_LIST: &str = include_str!("../tests/fixtures/steam_friend_list.json");
+    const SUMMARIES: &str = include_str!("../tests/fixtures/steam_player_summaries.json");
+    const EPIC_SUMMARY: &str = include_str!("../tests/fixtures/epic_friends_summary.json");
+    const EPIC_ACCOUNTS_JSON: &str = include_str!("../tests/fixtures/epic_friends_accounts.json");
+    const LOCALCONFIG: &str = include_str!("../tests/fixtures/steam_localconfig.vdf");
+
+    fn cred(exp: i64) -> Credential {
+        Credential { access_token: Some("TOKEN-SECRET".into()), user_id: Some("76561198000000001".into()), expires_at: Some(exp), ..Default::default() }
+    }
+
+    fn f(platform: &str, id: &str, name: &str, state: Presence, game: Option<&str>) -> Friend {
+        Friend { platform: platform.into(), id: id.into(), name: name.into(), avatar: None, state, game: game.map(|t| FriendGame { title: t.into(), appid: None }) }
+    }
+
+    #[test]
+    fn steam_ids_and_summaries() {
+        assert_eq!(parse_steam_friend_ids(FRIEND_LIST).unwrap().len(), 4);
+        let p = parse_steam_summaries(SUMMARIES).unwrap();
+        assert_eq!(p.len(), 4);
+        let anna = p.iter().find(|x| x.name == "Anna").unwrap();
+        assert_eq!(anna.state, Presence::Online);
+        assert_eq!(anna.game, Some(FriendGame { title: "Dota 2".into(), appid: Some(570) }));
+        assert_eq!(p.iter().find(|x| x.name == "Boris").unwrap().state, Presence::Away);
+        assert_eq!(p.iter().find(|x| x.name == "Clara").unwrap().state, Presence::Offline);
+        assert!(p.iter().find(|x| x.name == "Clara").unwrap().game.is_none());
+        // a hostile picture address is dropped, a plain http one is upgraded
+        assert!(p.iter().find(|x| x.id == "76561198000000004").unwrap().avatar.is_none());
+        assert!(parse_steam_summaries("<html>").is_err());
+        assert!(parse_steam_friend_ids(r#"{"x":1}"#).is_err());
+    }
+
+    #[test]
+    fn steam_fetch_uses_the_token_for_api_host_only_and_batches() {
+        let http = MockHttp::default();
+        http.on("https://api.steampowered.com/ISteamUser/GetFriendList/", 200, FRIEND_LIST).on("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/", 200, SUMMARIES);
+        let list = fetch_steam(&http, &cred(4_000_000_000)).unwrap();
+        assert_eq!(list.len(), 4);
+        assert!(http.log.lock().unwrap().iter().all(|u| u.starts_with("https://api.steampowered.com/")));
+        // 150 friends = two batches of at most 100
+        let ids: Vec<String> = (0..150).map(|i| format!(r#"{{"steamid":"{}"}}"#, 76561198000001000u64 + i)).collect();
+        let http2 = MockHttp::default();
+        http2.on("https://api.steampowered.com/ISteamUser/GetFriendList/", 200, &format!(r#"{{"friendslist":{{"friends":[{}]}}}}"#, ids.join(",")));
+        http2.on("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/", 200, r#"{"response":{"players":[]}}"#);
+        fetch_steam(&http2, &cred(4_000_000_000)).unwrap();
+        let urls = http2.full_urls.lock().unwrap();
+        assert_eq!(urls.len(), 3);
+        assert_eq!(urls[1].split("steamids=").nth(1).unwrap().split(',').count(), 100);
+        assert_eq!(urls[2].split("steamids=").nth(1).unwrap().split(',').count(), 50);
+    }
+
+    #[test]
+    fn steam_errors_are_quiet_codes() {
+        let http = MockHttp::default();
+        http.on("https://api.steampowered.com/", 401, "");
+        assert!(matches!(fetch_steam(&http, &cred(4_000_000_000)), Err(AccError::NeedsSession)));
+        let h2 = MockHttp::default();
+        h2.on("https://api.steampowered.com/", 429, "");
+        assert!(matches!(fetch_steam(&h2, &cred(4_000_000_000)), Err(AccError::RateLimited)));
+        let h3 = MockHttp::default();
+        assert!(matches!(fetch_steam(&h3, &cred(1_000)), Err(AccError::NeedsSession)));
+        assert!(h3.log.lock().unwrap().is_empty(), "an expired token is never sent");
+    }
+
+    #[test]
+    fn local_fallback_reads_names_and_avatars() {
+        let list = parse_local_steam_friends(LOCALCONFIG);
+        assert_eq!(list.len(), 2, "PersonaName and other non-numeric keys are not friends");
+        assert_eq!(list[0].id, "76561198000000001");
+        assert_eq!(list[0].name, "Рыцарь");
+        assert!(list[0].avatar.as_deref().unwrap().starts_with("https://avatars.steamstatic.com/"));
+        assert!(list[1].avatar.is_none());
+        assert!(list.iter().all(|x| x.state == Presence::Unknown));
+        let p = steam_localconfig_path(std::path::Path::new("C:/Steam"), "76561198000000001").unwrap();
+        assert!(p.ends_with("userdata/39734273/config/localconfig.vdf"), "{p:?}");
+        assert!(steam_localconfig_path(std::path::Path::new("C:/Steam"), "1").is_none());
+    }
+
+    #[test]
+    fn epic_list_has_names_and_no_fake_status() {
+        let http = MockHttp::default();
+        http.on(&format!("{EPIC_FRIENDS}/acct1/summary"), 200, EPIC_SUMMARY).on(EPIC_ACCOUNTS, 200, EPIC_ACCOUNTS_JSON);
+        let c = Credential { access_token: Some("TOKEN-SECRET".into()), user_id: Some("acct1".into()), ..Default::default() };
+        let list = fetch_epic(&http, &c).unwrap();
+        assert_eq!(list.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), vec!["Anna", "Ded Moroz", "Epic"]);
+        assert!(list.iter().all(|x| x.state == Presence::Unknown && x.game.is_none()));
+        assert!(http.log.lock().unwrap().iter().all(|u| u.starts_with("https://friends-public-service-prod.ol.epicgames.com/") || u.starts_with("https://account-public-service-prod03.ol.epicgames.com/")));
+        let h2 = MockHttp::default();
+        h2.on(EPIC_FRIENDS, 401, "");
+        assert!(matches!(fetch_epic(&h2, &c), Err(AccError::Auth(_))));
+    }
+
+    #[test]
+    fn same_name_on_two_platforms_is_one_person() {
+        let all = vec![
+            f("steam", "1", "Anna", Presence::Offline, None),
+            f("epic", "e1", "anna ", Presence::Unknown, None),
+            f("xbox", "x1", "Anna", Presence::Online, Some("Halo Infinite")),
+            f("steam", "2", "Boris", Presence::Online, Some("Dota 2")),
+            f("steam", "3", "Boris", Presence::Offline, None),
+        ];
+        let p = merge(&all, &[], &[]);
+        assert_eq!(p.len(), 3, "two Boris of one platform stay two people, the three Annas are one");
+        let anna = p.iter().find(|x| x.name == "Anna").unwrap();
+        assert_eq!(anna.accounts.len(), 3);
+        assert_eq!(anna.state, Presence::Online);
+        assert_eq!(anna.game.as_ref().unwrap().title, "Halo Infinite");
+        assert_eq!(anna.game_platform.as_deref(), Some("xbox"));
+        // in-game first, then online, then offline; names inside a group alphabetically
+        assert_eq!(p[0].game.as_ref().unwrap().title, "Dota 2");
+    }
+
+    #[test]
+    fn manual_links_and_apart() {
+        let all = vec![f("steam", "1", "Rytsar", Presence::Online, None), f("xbox", "x1", "KnightX", Presence::Offline, None), f("epic", "e1", "Rytsar", Presence::Unknown, None)];
+        let links = add_link(&[], &["steam:1".to_string(), "xbox:x1".to_string()]);
+        let p = merge(&all, &links, &[]);
+        assert_eq!(p.len(), 1, "linked by hand, and the Epic Rytsar joins them by name");
+        assert_eq!(p[0].accounts.len(), 3);
+        // the user says the Epic one is somebody else
+        let p2 = merge(&all, &links, &["epic:e1".to_string()]);
+        assert_eq!(p2.len(), 2);
+        // links join and split
+        let l2 = add_link(&links, &["xbox:x1".to_string(), "epic:e1".to_string()]);
+        assert_eq!(l2.len(), 1);
+        assert_eq!(l2[0].len(), 3);
+        assert!(remove_from_links(&l2, &["epic:e1".to_string()]).iter().all(|g| g.len() == 2));
+        assert!(remove_from_links(&links, &["xbox:x1".to_string()]).is_empty());
+        // a link to somebody who is no longer a friend does not break anything
+        assert_eq!(merge(&all, &[vec!["steam:1".into(), "steam:gone".into()]], &[]).len(), 2);
+    }
+
+    #[test]
+    fn links_open_only_the_platforms_own_client_or_site() {
+        assert_eq!(link_for("steam", "76561198000000001", "x", "chat").as_deref(), Some("steam://friends/message/76561198000000001"));
+        assert_eq!(link_for("steam", "76561198000000001", "x", "profile").as_deref(), Some("steam://url/SteamIDPage/76561198000000001"));
+        assert!(link_for("steam", "1&evil", "x", "chat").is_none());
+        assert_eq!(link_for("xbox", "1", "Major Nelson", "profile").as_deref(), Some("https://www.xbox.com/play/user/Major%20Nelson"));
+        assert!(link_for("xbox", "1", "x", "chat").is_none());
+        assert!(link_for("epic", "1", "x", "chat").is_none());
+        assert!(can_link("steam", "chat") && !can_link("epic", "chat"));
+    }
+}

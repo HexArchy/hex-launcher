@@ -28,6 +28,7 @@ pub fn api_host_allowed(store: Source, host: &str) -> bool {
                 "account-public-service-prod03.ol.epicgames.com",
                 "library-service.live.use1a.on.epicgames.com",
                 "catalog-public-service-prod06.ol.epicgames.com",
+                "friends-public-service-prod.ol.epicgames.com",
             ],
             &[],
         ),

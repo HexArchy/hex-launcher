@@ -1,0 +1,733 @@
+//! Friends panel backend: one merged list from the accounts the user already signed in with (Steam, Epic) and the optional Xbox sign-in.
+//! No chat. Everything stays on this PC (`friends.json`: switches and manual links, `friends-cache.json`: the last answer).
+//! Pure logic (merging, parsing, the fetch of each platform) lives in `hex-accounts::friends` / `hex-accounts::xbox`; this file keeps the
+//! state, the rate gate, the schedule and the Tauri commands. Contract: docs/ARCHITECTURE.md ("Friends").
+
+use crate::state::AppState;
+use hex_accounts::friends::{self as fr, Friend, Person, PLATFORMS};
+use hex_accounts::{AccError, Credential, UreqHttp};
+use hex_core::{LaunchCmd, Source};
+use hex_store::persist;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+type CmdResult<T> = Result<T, String>;
+
+pub const EVENT: &str = "friends-changed";
+/// One request series per platform at most this often, whoever asks (panel, timer, repeated Enter).
+const MIN_GAP: Duration = Duration::from_secs(45);
+const BACKGROUND_EVERY: Duration = Duration::from_secs(10 * 60);
+const SIGNIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+const XBOX_LABEL: &str = "xbox-signin";
+/// EA: no friends endpoint is reachable with the token Hex has (docs/ACCOUNTS-RESEARCH.md, section 9). Hidden until one is verified.
+pub const EA_SOON_VISIBLE: bool = false;
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CfgData {
+    /// Off until the user switches it on (wizard step or Settings).
+    enabled: bool,
+    /// Platforms the user switched off (everything else is on).
+    off: Vec<String>,
+    /// Manual links: groups of account keys that are one person.
+    links: Vec<Vec<String>>,
+    /// Accounts that must never be joined to another one by name.
+    apart: Vec<String>,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlatStatus {
+    /// ok | expired | network | rate | error | xbox-no-account | xbox-child | xbox-denied
+    pub state: String,
+    pub at: i64,
+    /// local = names from the Steam client's own file (no status); noPresence = the platform gives no status over plain REST.
+    pub note: Option<String>,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Cache {
+    friends: Vec<Friend>,
+    status: BTreeMap<String, PlatStatus>,
+    at: i64,
+}
+
+pub struct Friends {
+    dir: PathBuf,
+    cfg: Mutex<CfgData>,
+    cache: Mutex<Cache>,
+    last: Mutex<BTreeMap<String, Instant>>,
+    run: Mutex<()>,
+    xsts: Mutex<Option<hex_accounts::xbox::Xsts>>,
+    xbox_busy: AtomicBool,
+    xbox_cancel: AtomicBool,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatView {
+    pub platform: String,
+    pub state: String,
+    pub note: Option<String>,
+    pub count: u32,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub enabled: bool,
+    pub people: Vec<Person>,
+    pub platforms: Vec<PlatView>,
+    pub in_game: u32,
+    pub online: u32,
+    pub updated_at: i64,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatConfig {
+    pub platform: String,
+    pub on: bool,
+    pub connected: bool,
+    pub name: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigView {
+    pub enabled: bool,
+    pub platforms: Vec<PlatConfig>,
+    pub linked: u32,
+    pub xbox_busy: bool,
+    pub ea_soon: bool,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Count {
+    pub enabled: bool,
+    pub in_game: u32,
+    pub online: u32,
+}
+
+fn now() -> i64 {
+    hex_accounts::util::now_unix()
+}
+
+/// Short stable code of a failure; no secrets.
+pub fn status_code(e: &AccError) -> &'static str {
+    match e {
+        AccError::Auth(_) | AccError::NeedsSession => "expired",
+        AccError::RateLimited => "rate",
+        AccError::Network(_) => "network",
+        AccError::Parse(m) if m == "xbox-no-account" => "xbox-no-account",
+        AccError::Parse(m) if m == "xbox-child" => "xbox-child",
+        AccError::Parse(m) if m == "xbox-denied" => "xbox-denied",
+        _ => "error",
+    }
+}
+
+impl Friends {
+    pub fn open(root: &Path) -> Friends {
+        let read = |name: &str| root.join(name);
+        let cfg = persist::read_json_lenient::<CfgData>(&read("friends.json")).ok().and_then(|(v, _)| v).unwrap_or_default();
+        let cache = persist::read_json_lenient::<Cache>(&read("friends-cache.json")).ok().and_then(|(v, _)| v).unwrap_or_default();
+        Friends {
+            dir: root.to_path_buf(),
+            cfg: Mutex::new(cfg),
+            cache: Mutex::new(cache),
+            last: Mutex::new(BTreeMap::new()),
+            run: Mutex::new(()),
+            xsts: Mutex::new(None),
+            xbox_busy: AtomicBool::new(false),
+            xbox_cancel: AtomicBool::new(false),
+        }
+    }
+
+    fn cfg(&self) -> CfgData {
+        self.cfg.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn save_cfg(&self, c: &CfgData) {
+        let _ = persist::write_json_atomic(&self.dir.join("friends.json"), c);
+    }
+
+    fn save_cache(&self, c: &Cache) {
+        let _ = persist::write_json_atomic(&self.dir.join("friends-cache.json"), c);
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.cfg().enabled
+    }
+
+    pub fn platform_on(&self, p: &str) -> bool {
+        !self.cfg().off.iter().any(|x| x == p)
+    }
+
+    /// The rate gate: true (and the clock restarts) when this platform was not asked within `MIN_GAP`.
+    fn gate(&self, p: &str) -> bool {
+        let mut l = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if l.get(p).is_some_and(|t| t.elapsed() < MIN_GAP) {
+            return false;
+        }
+        l.insert(p.to_string(), Instant::now());
+        true
+    }
+
+    /// An answer of one platform: a list replaces that platform's friends; a failure keeps the old list (shown as it was) and notes why.
+    pub fn apply(&self, p: &str, res: Result<Vec<Friend>, &'static str>, note: Option<&str>) {
+        let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        match res {
+            Ok(list) => {
+                c.friends.retain(|f| f.platform != p);
+                c.friends.extend(list);
+                c.status.insert(p.to_string(), PlatStatus { state: "ok".into(), at: now(), note: note.map(str::to_string) });
+                c.at = now();
+            }
+            Err(code) => {
+                let old = c.status.get(p).and_then(|s| s.note.clone());
+                c.status.insert(p.to_string(), PlatStatus { state: code.to_string(), at: now(), note: old });
+            }
+        }
+        self.save_cache(&c);
+    }
+
+    /// Sign-out or "off": this platform's friends leave the disk at once.
+    pub fn forget(&self, p: &str) {
+        let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        c.friends.retain(|f| f.platform != p);
+        c.status.remove(p);
+        self.save_cache(&c);
+    }
+
+    pub fn forget_all(&self) {
+        let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        *c = Cache::default();
+        self.save_cache(&c);
+        let _ = std::fs::remove_file(self.dir.join("friends-cache.json"));
+    }
+
+    pub fn has_friends_of(&self, p: &str) -> bool {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).friends.iter().any(|f| f.platform == p)
+    }
+
+    pub fn view(&self) -> View {
+        let cfg = self.cfg();
+        let c = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if !cfg.enabled {
+            return View { enabled: false, people: vec![], platforms: vec![], in_game: 0, online: 0, updated_at: 0 };
+        }
+        let visible: Vec<Friend> = c.friends.iter().filter(|f| !cfg.off.contains(&f.platform)).cloned().collect();
+        let people = fr::merge(&visible, &cfg.links, &cfg.apart);
+        let platforms = PLATFORMS
+            .iter()
+            .filter(|p| !cfg.off.iter().any(|o| o == *p))
+            .filter_map(|p| {
+                let s = c.status.get(*p)?;
+                Some(PlatView { platform: p.to_string(), state: s.state.clone(), note: s.note.clone(), count: visible.iter().filter(|f| f.platform == *p).count() as u32 })
+            })
+            .collect();
+        let in_game = people.iter().filter(|p| p.game.is_some()).count() as u32;
+        let online = people.iter().filter(|p| p.state.is_up()).count() as u32;
+        View { enabled: true, people, platforms, in_game, online, updated_at: c.at }
+    }
+
+    pub fn count(&self) -> Count {
+        let v = self.view();
+        Count { enabled: v.enabled, in_game: v.in_game, online: v.online }
+    }
+
+    fn lookup(&self, platform: &str, id: &str) -> Option<Friend> {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).friends.iter().find(|f| f.platform == platform && f.id == id).cloned()
+    }
+
+    /// "Это тот же человек": the accounts of two people become one.
+    pub fn link(&self, a: &str, b: &str) -> bool {
+        let v = self.view();
+        let (Some(pa), Some(pb)) = (v.people.iter().find(|p| p.key == a), v.people.iter().find(|p| p.key == b)) else { return false };
+        let keys: Vec<String> = pa.accounts.iter().chain(pb.accounts.iter()).map(|x| fr::account_key(&x.platform, &x.id)).collect();
+        let mut c = self.cfg.lock().unwrap_or_else(|e| e.into_inner());
+        c.links = fr::add_link(&c.links, &keys);
+        c.apart.retain(|k| !keys.contains(k));
+        self.save_cfg(&c);
+        true
+    }
+
+    /// "Это разные люди": the accounts of one person are separated for good (links removed, no joining by name).
+    pub fn unlink(&self, a: &str) -> bool {
+        let v = self.view();
+        let Some(p) = v.people.iter().find(|p| p.key == a) else { return false };
+        let keys: Vec<String> = p.accounts.iter().map(|x| fr::account_key(&x.platform, &x.id)).collect();
+        let mut c = self.cfg.lock().unwrap_or_else(|e| e.into_inner());
+        c.links = fr::remove_from_links(&c.links, &keys);
+        for k in keys {
+            if !c.apart.contains(&k) {
+                c.apart.push(k);
+            }
+        }
+        self.save_cfg(&c);
+        true
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ fetching
+
+/// One platform. `Ok(None)` = nothing to do now (not signed in, or another job holds the key).
+fn fetch_platform(app: &AppHandle, p: &str, interactive: bool) -> Result<Option<(Vec<Friend>, Option<&'static str>)>, &'static str> {
+    let st = app.state::<AppState>();
+    let acc = st.accounts.clone();
+    match p {
+        "steam" => {
+            let Some(cred) = crate::accounts::steam_key_for_friends(app, interactive) else { return Ok(None) };
+            let http = UreqHttp::new(Source::Steam).map_err(|e| status_code(&e))?;
+            match fr::fetch_steam(&http, &cred) {
+                Ok(list) => Ok(Some((list, None))),
+                Err(e) => {
+                    // names from the Steam client's own files while there is no usable answer and nothing cached
+                    if !st.friends.has_friends_of("steam") {
+                        if let Some(list) = local_steam(app, &cred).filter(|l| !l.is_empty()) {
+                            st.friends.apply("steam", Ok(list), Some("local"));
+                        }
+                    }
+                    Err(status_code(&e))
+                }
+            }
+        }
+        "epic" => {
+            if acc.credential(Source::Epic).is_none() {
+                return Ok(None);
+            }
+            let gate = acc.sync_lock(Source::Epic);
+            let Ok(_g) = gate.try_lock() else { return Ok(None) };
+            let http = UreqHttp::new(Source::Epic).map_err(|e| status_code(&e))?;
+            let cred = acc.fresh_epic(&http).map_err(|e| status_code(&e))?;
+            fr::fetch_epic(&http, &cred).map(|l| Some((l, Some("noPresence")))).map_err(|e| status_code(&e))
+        }
+        "xbox" => {
+            let Some(cred) = acc.named_credential(hex_accounts::xbox::VAULT_KEY) else { return Ok(None) };
+            let http = UreqHttp::for_hosts(hex_accounts::xbox::API_HOSTS).map_err(|e| status_code(&e))?;
+            let cached = st.friends.xsts.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            match hex_accounts::xbox::friends_with(&http, &cred, cached.as_ref()) {
+                Ok((list, updated, x)) => {
+                    if let Some(u) = updated {
+                        let _ = acc.put_named(hex_accounts::xbox::VAULT_KEY, u);
+                    }
+                    *st.friends.xsts.lock().unwrap_or_else(|e| e.into_inner()) = Some(x);
+                    Ok(Some((list, None)))
+                }
+                Err(e) => {
+                    *st.friends.xsts.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    Err(status_code(&e))
+                }
+            }
+        }
+        _ => Ok(None),
+    }
+}
+
+fn local_steam(app: &AppHandle, cred: &Credential) -> Option<Vec<Friend>> {
+    let root = hex_store::steamart::steam_root_from(&app.state::<AppState>().sources)?;
+    let path = fr::steam_localconfig_path(&root, cred.user_id.as_deref()?)?;
+    Some(fr::parse_local_steam_friends(&std::fs::read_to_string(path).ok()?))
+}
+
+/// Asks every platform that is on and signed in (each at most once per `MIN_GAP`), then tells the UI. Blocking.
+/// `interactive`: the panel is open, so a dead Steam key may be re-read from Steam's own web profile.
+pub fn refresh(app: &AppHandle, interactive: bool) {
+    let st = app.state::<AppState>();
+    let f = &st.friends;
+    if !f.enabled() {
+        return;
+    }
+    let Ok(_run) = f.run.try_lock() else { return };
+    for p in PLATFORMS {
+        if !f.platform_on(p) {
+            continue;
+        }
+        if !f.gate(p) {
+            continue;
+        }
+        match fetch_platform(app, p, interactive) {
+            Ok(Some((list, note))) => f.apply(p, Ok(list), note),
+            Ok(None) => {}
+            Err(code) => f.apply(p, Err(code), None),
+        }
+    }
+    let _ = app.emit(EVENT, f.count());
+}
+
+pub fn start_background(app: &AppHandle) {
+    if std::env::var("HEX_NO_ACCOUNTS").as_deref() == Ok("1") {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(40));
+        loop {
+            let st = app.state::<AppState>();
+            let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(Ordering::SeqCst);
+            if ready && st.friends.enabled() && !st.launch.any_active() {
+                refresh(&app, false);
+            }
+            std::thread::sleep(if ready { BACKGROUND_EVERY } else { Duration::from_secs(60) });
+        }
+    });
+}
+
+/// A store account was signed out: its friends leave the disk with it.
+pub fn on_sign_out(app: &AppHandle, s: Source) {
+    let f = &app.state::<AppState>().friends;
+    f.forget(s.as_str());
+    let _ = app.emit(EVENT, f.count());
+}
+
+// ------------------------------------------------------------------------------------------------ Xbox window
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn xbox_profile(app: &AppHandle) -> PathBuf {
+    app.state::<AppState>().friends.dir.join("webview").join("friends-xbox")
+}
+
+fn xbox_sign_in_blocking(app: &AppHandle) -> Result<(), String> {
+    let st = app.state::<AppState>();
+    if st.friends.xbox_busy.swap(true, Ordering::SeqCst) {
+        return Err("another sign-in window is already open".into());
+    }
+    st.friends.xbox_cancel.store(false, Ordering::SeqCst);
+    let res = xbox_window(app);
+    st.friends.xbox_busy.store(false, Ordering::SeqCst);
+    let _ = app.emit(EVENT, st.friends.count());
+    res
+}
+
+fn xbox_window(app: &AppHandle) -> Result<(), String> {
+    use hex_accounts::xbox as xb;
+    let st = app.state::<AppState>();
+    let nonce = crate::accounts::new_nonce();
+    let url: tauri::Url = xb::login_url(&nonce).parse().map_err(|_| "bad login url".to_string())?;
+    let profile = xbox_profile(app);
+    std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
+    if let Some(w) = app.get_webview_window(XBOX_LABEL) {
+        let _ = w.destroy();
+    }
+    let capture: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let closed = Arc::new(AtomicBool::new(false));
+    let (cap2, nonce2) = (capture.clone(), nonce.clone());
+    let win = WebviewWindowBuilder::new(app, XBOX_LABEL, WebviewUrl::External(url))
+        .title("Hex Launcher - Xbox")
+        .inner_size(520.0, 760.0)
+        .min_inner_size(420.0, 560.0)
+        .center()
+        .data_directory(profile)
+        .on_navigation(move |u| match xb::nav_decide(u.as_str(), &nonce2) {
+            xb::Nav::Allow => true,
+            xb::Nav::Code(c) => {
+                *lock(&cap2) = Some(c);
+                false
+            }
+            xb::Nav::Block => false,
+        })
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let flag = closed.clone();
+    win.on_window_event(move |e| {
+        if matches!(e, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {
+            flag.store(true, Ordering::SeqCst);
+        }
+    });
+    let started = Instant::now();
+    let mut last_host = String::new();
+    let code = loop {
+        if let Some(c) = lock(&capture).take() {
+            break Some(c);
+        }
+        if closed.load(Ordering::SeqCst) || st.friends.xbox_cancel.load(Ordering::SeqCst) || started.elapsed() > SIGNIN_TIMEOUT {
+            break None;
+        }
+        // the real host and whether it is HTTPS stay visible in the title, as in the store sign-in windows
+        if let Some(line) = win.url().ok().and_then(|u| hex_accounts::nav::host_line(u.as_str())) {
+            if line.0 != last_host {
+                let _ = win.set_title(&format!("Hex Launcher - Xbox: {}  ({})", line.0, if line.1 { "HTTPS" } else { "NOT secure" }));
+                last_host = line.0;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    };
+    let _ = win.destroy();
+    let Some(code) = code else { return Ok(()) };
+    let http = UreqHttp::for_hosts(xb::API_HOSTS).map_err(|e| e.to_string())?;
+    let cred = xb::exchange_code(&http, &code).map_err(|e| status_code(&e).to_string())?;
+    st.accounts.put_named(xb::VAULT_KEY, cred).map_err(|e| e.to_string())?;
+    *lock(&st.friends.xsts) = None;
+    // first answer right away (in the background: the caller returns the new state at once)
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        let f = &app2.state::<AppState>().friends;
+        lock(&f.last).remove("xbox");
+        refresh(&app2, true);
+    });
+    Ok(())
+}
+
+// ------------------------------------------------------------------------------------------------ commands
+
+fn config_view(app: &AppHandle) -> ConfigView {
+    let st = app.state::<AppState>();
+    let cfg = st.friends.cfg();
+    let xbox = st.accounts.named_credential(hex_accounts::xbox::VAULT_KEY);
+    let platforms = PLATFORMS
+        .iter()
+        .map(|p| {
+            let (connected, name) = match *p {
+                "steam" => (st.accounts.credential(Source::Steam).is_some(), None),
+                "epic" => (st.accounts.credential(Source::Epic).is_some(), None),
+                _ => (xbox.is_some(), xbox.as_ref().and_then(|c| c.display_name.clone())),
+            };
+            PlatConfig { platform: p.to_string(), on: !cfg.off.iter().any(|o| o == p), connected, name }
+        })
+        .collect();
+    ConfigView { enabled: cfg.enabled, platforms, linked: cfg.links.len() as u32, xbox_busy: st.friends.xbox_busy.load(Ordering::SeqCst), ea_soon: EA_SOON_VISIBLE }
+}
+
+#[tauri::command]
+pub async fn friends_get(app: AppHandle, refresh_now: bool) -> CmdResult<View> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if refresh_now {
+            refresh(&app, true);
+        }
+        app.state::<AppState>().friends.view()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn friends_count(app: AppHandle) -> Count {
+    app.state::<AppState>().friends.count()
+}
+
+#[tauri::command]
+pub fn friends_get_config(app: AppHandle) -> ConfigView {
+    config_view(&app)
+}
+
+/// `enabled`: the master switch. `platform` + `on`: one platform. Turning something off removes its friends from the disk.
+#[tauri::command]
+pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Option<String>, on: Option<bool>) -> CmdResult<ConfigView> {
+    let st = app.state::<AppState>();
+    let f = &st.friends;
+    let mut started = false;
+    {
+        let mut c = lock(&f.cfg);
+        if let Some(e) = enabled {
+            started = e && !c.enabled;
+            c.enabled = e;
+        }
+        if let (Some(p), Some(on)) = (platform.as_deref(), on) {
+            if !PLATFORMS.contains(&p) {
+                return Err("unknown platform".into());
+            }
+            c.off.retain(|x| x != p);
+            if !on {
+                c.off.push(p.to_string());
+            }
+            started = started || on;
+        }
+        f.save_cfg(&c);
+    }
+    if enabled == Some(false) {
+        f.forget_all();
+    }
+    if let (Some(p), Some(false)) = (platform.as_deref(), on) {
+        f.forget(p);
+    }
+    let _ = app.emit(EVENT, f.count());
+    if started {
+        let app2 = app.clone();
+        std::thread::spawn(move || refresh(&app2, true));
+    }
+    Ok(config_view(&app))
+}
+
+#[tauri::command]
+pub fn friends_link(app: AppHandle, key: String, other: String) -> CmdResult<()> {
+    let f = &app.state::<AppState>().friends;
+    if !f.link(&key, &other) {
+        return Err("unknown person".into());
+    }
+    let _ = app.emit(EVENT, f.count());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn friends_unlink(app: AppHandle, key: String) -> CmdResult<()> {
+    let f = &app.state::<AppState>().friends;
+    if !f.unlink(&key) {
+        return Err("unknown person".into());
+    }
+    let _ = app.emit(EVENT, f.count());
+    Ok(())
+}
+
+/// "Написать" / "Профиль": the URL is built here from the cached friend, never taken from the page.
+#[tauri::command]
+pub fn friends_open(app: AppHandle, platform: String, id: String, action: String) -> CmdResult<()> {
+    let st = app.state::<AppState>();
+    let f = st.friends.lookup(&platform, &id).ok_or("unknown friend")?;
+    let url = fr::link_for(&f.platform, &f.id, &f.name, &action).ok_or("no such link")?;
+    st.launch.run_untracked(&LaunchCmd::uri(url)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn friends_xbox_sign_in(app: AppHandle) -> CmdResult<ConfigView> {
+    let a2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || xbox_sign_in_blocking(&a2)).await.map_err(|e| e.to_string())??;
+    Ok(config_view(&app))
+}
+
+#[tauri::command]
+pub fn friends_xbox_cancel(app: AppHandle) {
+    app.state::<AppState>().friends.xbox_cancel.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub async fn friends_xbox_sign_out(app: AppHandle) -> CmdResult<ConfigView> {
+    let a2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let st = a2.state::<AppState>();
+        st.friends.xbox_cancel.store(true, Ordering::SeqCst);
+        if let Some(w) = a2.get_webview_window(XBOX_LABEL) {
+            let _ = w.destroy();
+        }
+        let _ = st.accounts.remove_named(hex_accounts::xbox::VAULT_KEY);
+        *lock(&st.friends.xsts) = None;
+        st.friends.forget("xbox");
+        // the Microsoft session of the sign-in window goes too
+        let _ = std::fs::remove_dir_all(xbox_profile(&a2));
+        let _ = a2.emit(EVENT, st.friends.count());
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(config_view(&app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_accounts::friends::{FriendGame, Presence};
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("hex-friends-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn fx(platform: &str, id: &str, name: &str, state: Presence, game: Option<&str>) -> Friend {
+        Friend { platform: platform.into(), id: id.into(), name: name.into(), avatar: None, state, game: game.map(|t| FriendGame { title: t.into(), appid: None }) }
+    }
+
+    fn on(d: &Path) -> Friends {
+        let f = Friends::open(d);
+        f.cfg.lock().unwrap().enabled = true;
+        f
+    }
+
+    #[test]
+    fn disabled_is_empty_and_off_platforms_are_hidden() {
+        let d = tmp("off");
+        let f = Friends::open(&d);
+        f.apply("steam", Ok(vec![fx("steam", "1", "Anna", Presence::Online, Some("Dota 2"))]), None);
+        assert!(!f.view().enabled && f.view().people.is_empty(), "nothing is shown until the user switches it on");
+        let f = on(&d);
+        assert_eq!(f.view().people.len(), 1);
+        assert_eq!(f.count(), Count { enabled: true, in_game: 1, online: 1 });
+        f.cfg.lock().unwrap().off.push("steam".into());
+        assert!(f.view().people.is_empty() && f.view().platforms.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_failed_platform_keeps_its_old_friends_and_says_why() {
+        let d = tmp("fail");
+        let f = on(&d);
+        f.apply("epic", Ok(vec![fx("epic", "e1", "Ded", Presence::Unknown, None)]), Some("noPresence"));
+        f.apply("epic", Err("expired"), None);
+        let v = f.view();
+        assert_eq!(v.people.len(), 1, "stale but shown");
+        assert_eq!(v.platforms[0], PlatView { platform: "epic".into(), state: "expired".into(), note: Some("noPresence".into()), count: 1 });
+        // a good answer replaces the list of that platform only
+        f.apply("steam", Ok(vec![fx("steam", "1", "Anna", Presence::Offline, None)]), None);
+        f.apply("epic", Ok(vec![]), Some("noPresence"));
+        assert_eq!(f.view().people.len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sign_out_and_off_remove_the_friends_from_disk() {
+        let d = tmp("disk");
+        let f = on(&d);
+        f.apply("steam", Ok(vec![fx("steam", "1", "Anna", Presence::Online, None)]), None);
+        f.apply("xbox", Ok(vec![fx("xbox", "9", "KnightX", Presence::Online, None)]), None);
+        let text = std::fs::read_to_string(d.join("friends-cache.json")).unwrap();
+        assert!(text.contains("Anna") && text.contains("KnightX"));
+        f.forget("xbox");
+        let text = std::fs::read_to_string(d.join("friends-cache.json")).unwrap();
+        assert!(text.contains("Anna") && !text.contains("KnightX"));
+        f.forget_all();
+        assert!(!d.join("friends-cache.json").exists());
+        assert!(f.view().people.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn links_are_stored_and_survive_a_restart() {
+        let d = tmp("links");
+        let f = on(&d);
+        f.apply("steam", Ok(vec![fx("steam", "1", "Rytsar", Presence::Online, None)]), None);
+        f.apply("xbox", Ok(vec![fx("xbox", "9", "KnightX", Presence::Offline, None)]), None);
+        assert_eq!(f.view().people.len(), 2);
+        assert!(f.link("steam:1", "xbox:9"));
+        assert!(!f.link("steam:1", "epic:nope"));
+        assert_eq!(f.view().people.len(), 1);
+        f.save_cfg(&f.cfg());
+        let g = Friends::open(&d);
+        g.cfg.lock().unwrap().enabled = true;
+        g.apply("steam", Ok(vec![fx("steam", "1", "Rytsar", Presence::Online, None)]), None);
+        g.apply("xbox", Ok(vec![fx("xbox", "9", "KnightX", Presence::Offline, None)]), None);
+        assert_eq!(g.view().people.len(), 1, "the link was read back from friends.json");
+        assert!(g.unlink("steam:1"));
+        assert_eq!(g.view().people.len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_rate_gate_lets_one_request_series_through() {
+        let d = tmp("gate");
+        let f = Friends::open(&d);
+        assert!(f.gate("steam"));
+        assert!(!f.gate("steam"), "a second call within the gap is refused");
+        assert!(f.gate("epic"), "platforms have their own gate");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn failures_map_to_plain_codes_without_secrets() {
+        assert_eq!(status_code(&AccError::NeedsSession), "expired");
+        assert_eq!(status_code(&AccError::Auth("TOKEN-SECRET".into())), "expired");
+        assert_eq!(status_code(&AccError::RateLimited), "rate");
+        assert_eq!(status_code(&AccError::Network("x".into())), "network");
+        assert_eq!(status_code(&AccError::Parse("xbox-child".into())), "xbox-child");
+        assert_eq!(status_code(&AccError::Parse("other".into())), "error");
+    }
+}

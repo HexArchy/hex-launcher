@@ -43,7 +43,7 @@ export const state = {
   refreshing: false,
   maximized: false,
   fullscreen: false,
-  overlay: null,       // null | search | settings | wizard
+  overlay: null,       // null | search | settings | wizard | stats | friends
   prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
   env: null,           // Environment from get_environment
   scanFailed: false,
@@ -52,6 +52,9 @@ export const state = {
   notes: { items: [], unread: 0 },   // notification centre (notes_list)
   settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
   display: null,       // DisplayInfo from display_info (null until loaded or when unavailable)
+  friends: { enabled: false, inGame: 0, online: 0 },   // friends panel: the numbers on the top-bar icon (friends_count)
+  friendsCfg: null,    // FriendsConfig from friends_get_config (switches per platform, Xbox sign-in)
+  wizardStart: null,   // design-time: the wizard step to open first (#wizard/friends)
 };
 
 const subs = new Set();

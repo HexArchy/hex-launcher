@@ -7,6 +7,7 @@ mod details;
 mod diag;
 mod display;
 mod extras;
+mod friends;
 mod launchopts;
 mod stats;
 mod notify;
@@ -250,6 +251,7 @@ fn main() {
             state::start_art_pass(app.handle());
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
+            friends::start_background(app.handle());
             updater::start(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
@@ -358,6 +360,16 @@ fn main() {
             extras::get_friends,
             extras::get_extras_settings,
             extras::set_extras_settings,
+            friends::friends_get,
+            friends::friends_count,
+            friends::friends_get_config,
+            friends::friends_set_config,
+            friends::friends_link,
+            friends::friends_unlink,
+            friends::friends_open,
+            friends::friends_xbox_sign_in,
+            friends::friends_xbox_cancel,
+            friends::friends_xbox_sign_out,
             diag::ui_log,
         ])
         .build(tauri::generate_context!());

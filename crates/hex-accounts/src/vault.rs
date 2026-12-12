@@ -81,6 +81,21 @@ impl Vault {
         self.save()
     }
 
+    /// Credentials that belong to no library store (the optional Xbox sign-in for friends): same file, same encryption.
+    pub fn get_key(&self, key: &str) -> Option<Credential> {
+        self.data.stores.get(key).cloned()
+    }
+
+    pub fn put_key(&mut self, key: &str, c: Credential) -> Result<()> {
+        self.data.stores.insert(key.to_string(), c);
+        self.save()
+    }
+
+    pub fn remove_key(&mut self, key: &str) -> Result<()> {
+        self.data.stores.remove(key);
+        self.save()
+    }
+
     fn save(&self) -> Result<()> {
         if self.data.stores.is_empty() {
             return match std::fs::remove_file(&self.path) {

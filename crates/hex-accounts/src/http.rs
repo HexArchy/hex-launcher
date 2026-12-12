@@ -22,12 +22,27 @@ pub trait Http: Send + Sync {
 
 /// HTTPS only, only the hosts of one store, no redirects (a redirect would carry the token elsewhere).
 pub struct UreqHttp {
-    store: Source,
+    allow: Allow,
     agent: ureq::Agent,
+}
+
+enum Allow {
+    Store(Source),
+    /// A fixed list of exact hosts (the Xbox sign-in chain, which is not a library store).
+    Hosts(&'static [&'static str]),
 }
 
 impl UreqHttp {
     pub fn new(store: Source) -> Result<Self> {
+        Self::build(Allow::Store(store))
+    }
+
+    /// Only these exact hosts, HTTPS, no redirects.
+    pub fn for_hosts(hosts: &'static [&'static str]) -> Result<Self> {
+        Self::build(Allow::Hosts(hosts))
+    }
+
+    fn build(allow: Allow) -> Result<Self> {
         let tls = native_tls::TlsConnector::new().map_err(|e| AccError::Network(e.to_string()))?;
         let agent = ureq::AgentBuilder::new()
             .tls_connector(Arc::new(tls))
@@ -36,13 +51,17 @@ impl UreqHttp {
             .timeout(Duration::from_secs(40))
             .user_agent("HexLauncher/0.1")
             .build();
-        Ok(UreqHttp { store, agent })
+        Ok(UreqHttp { allow, agent })
     }
 
     fn check(&self, url: &str) -> Result<()> {
         let u = url::Url::parse(url).map_err(|_| AccError::HostNotAllowed("bad url".into()))?;
         let host = u.host_str().unwrap_or("");
-        if u.scheme() != "https" || !api_host_allowed(self.store, host) {
+        let ok = match &self.allow {
+            Allow::Store(s) => api_host_allowed(*s, host),
+            Allow::Hosts(list) => list.contains(&host.to_ascii_lowercase().as_str()),
+        };
+        if u.scheme() != "https" || !ok {
             return Err(AccError::HostNotAllowed(host.to_string()));
         }
         Ok(())

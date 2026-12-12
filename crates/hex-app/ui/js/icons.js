@@ -15,6 +15,7 @@ const gear = (() => {
 const ICONS = {
   search: '<circle cx="10.5" cy="10.5" r="6.6" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.6 15.6 21 21" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
   settings: gear,
+  friends: '<circle cx="9" cy="8" r="3.6" fill="currentColor"/><path d="M2.6 19.4c0-3.7 2.8-6 6.4-6s6.4 2.3 6.4 6z" fill="currentColor"/><circle cx="16.6" cy="9" r="2.7" fill="currentColor" opacity=".7"/><path d="M17.2 13.6c2.7.2 4.2 2.1 4.2 4.6h-4.1c0-1.8-.5-3.3-1.5-4.3.4-.2.9-.3 1.4-.3z" fill="currentColor" opacity=".7"/>',
   bell: '<path d="M6 17.2V11a6 6 0 0 1 12 0v6.2l1.6 1.6H4.4L6 17.2Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M10 21a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
   bag: '<rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.4 9.4h17.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 13.2l4 2.4-4 2.4Z" fill="currentColor"/>',
   grid: '<g fill="currentColor"><rect x="3" y="3" width="7.2" height="7.2" rx="1.8"/><rect x="13.8" y="3" width="7.2" height="7.2" rx="1.8"/><rect x="3" y="13.8" width="7.2" height="7.2" rx="1.8"/><rect x="13.8" y="13.8" width="7.2" height="7.2" rx="1.8"/></g>',

@@ -1,6 +1,6 @@
-// Design-time only (mock backend): #home/<index>, #page/<index>, #stats, #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
+// Design-time only (mock backend): #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
-import { state, set, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
+import { state, set, setLibrary, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
@@ -42,7 +42,8 @@ export function applyHash() {
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<notifications|pictures|window|profiles|data|...>; or add &keys=ArrowDown.Enter
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings]; add &keys=ArrowRight for the year in review
-  else if (view === 'wizard') set({ overlay: 'wizard' });
+  else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/friends opens that step
+  else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock[&keys=...]: the panel from the mock (also: #friends/sheet shows the same with the offline group open)
   return view === 'search' ? a || '' : null;
 }
 
@@ -60,3 +61,13 @@ export function replayKeys() {
 
 /** #...&near : force the window buttons visible (they normally fade in when the pointer is within 60 px of the top). */
 export const forceNear = () => { if (location.hash.includes('&near')) document.documentElement.classList.add('near-top'); };
+
+/** #friends&fmock: a few library games for "Открыть игру", then the friends panel. #friends/off opens the collapsed group too. */
+async function friendsDesign(a) {
+  if (location.hash.includes('fmock')) {
+    const m = await import('../mock.js');
+    setLibrary(await m.mockInvoke('get_library'));
+  }
+  set({ overlay: 'friends' });
+  if (a === 'off') setTimeout(() => { const b = document.querySelector('.fr-toggle'); b && b.click(); }, 1400);
+}

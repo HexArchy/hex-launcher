@@ -30,7 +30,10 @@ const stripMarks = (v) => {
   }
   return v;
 };
+// design-time: #...&fmock shows the friends panel from mockfriends.js inside the real app (the real backend has no friends in a clean data folder)
+const FMOCK = typeof location !== 'undefined' && /[&#]fmock(?=&|$)/.test(location.hash);
 const call = async (cmd, args) => {
+  if (isTauri && FMOCK && cmd.startsWith('friends_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   const r = await (await getBackend()).invoke(cmd, args);
   return cmd.startsWith('shop_') ? stripMarks(r) : r;
 };
@@ -145,6 +148,17 @@ export const api = {
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
   getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
   getFriends: (id) => call('get_friends', { id }).catch(() => null),
+  // friends panel (merged list of the accounts the user signed in with; no chat)
+  friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
+  friendsCount: () => call('friends_count'),
+  friendsGetConfig: () => call('friends_get_config'),
+  friendsSetConfig: (patch) => call('friends_set_config', { enabled: null, platform: null, on: null, ...patch }),
+  friendsLink: (key, other) => call('friends_link', { key, other }),
+  friendsUnlink: (key) => call('friends_unlink', { key }),
+  friendsOpen: (platform, id, action) => call('friends_open', { platform, id, action }),
+  friendsXboxSignIn: () => call('friends_xbox_sign_in'),
+  friendsXboxCancel: () => call('friends_xbox_cancel'),
+  friendsXboxSignOut: () => call('friends_xbox_sign_out'),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
 };
@@ -203,4 +217,10 @@ export async function onNotesChanged(fn) {
 
 export async function onAccountChanged(fn) {
   return (await getBackend()).listen('account-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `friends-changed` (payload: { enabled, inGame, online }): after every refresh of the friends list. */
+export async function onFriendsChanged(fn) {
+  if (isTauri && FMOCK) return (await import('./mock.js')).mockListen('friends-changed', fn);
+  return (await getBackend()).listen('friends-changed', (e) => fn(e.payload));
 }

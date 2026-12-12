@@ -4,6 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts } from '../actions.js';
+import { loadFriendsCfg, setFriendsCfg, xboxSignIn, xboxCancel, platformName } from '../friends.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
 import { toast } from '../parts/toast.js';
 import { toggleFullscreen } from '../parts/topbar.js';
@@ -36,9 +37,10 @@ export function mountWizard(root) {
   let prepStarted = false;
   let aiNote = null;                             // 'cancelled' after the user stopped a download
   const draft = { language: null, disabled: new Set(), downloadArt: true, ai: false, fullscreen: false, autostart: false };
+  const fd = { init: false, enabled: true, off: new Set(), seen: false };   // the friends step: applied in commit() only when the step was visited
   let lastSig = '';
 
-  const rebuildOrder = () => { order = ['welcome', 'launchers', ...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window', 'prepare']; };
+  const rebuildOrder = () => { order = ['welcome', 'launchers', ...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window', 'prepare']; };
   const idx = () => order.indexOf(step);
   const go = (to, animate = true) => { step = to; render(animate); if (to === 'prepare') startPrepare(); };
   const next = () => go(order[Math.min(order.length - 1, idx() + 1)]);
@@ -122,6 +124,41 @@ export function mountWizard(root) {
         body: [
           list.length ? h('div', { class: 'wz-accs' }, list.map(card)) : note(t('acc.none'), 'quiet'),
           h('p', { class: 'wz-priv' }, ico('lock'), t('acc.privacy'))],
+        foot: [backBtn(), btn(t('wz.skip'), { on: next, k: 'skip', cls: 'quiet' }), nextBtn()],
+      };
+    },
+
+    friends() {
+      const c = state.friendsCfg;
+      if (!c) loadFriendsCfg();
+      const plats = c ? c.platforms : [];
+      if (c && !fd.init) {   // first run: on by default when something is connected; a re-run shows what is really set
+        fd.init = true;
+        fd.enabled = isOnboarded() ? c.enabled : plats.some((p) => p.connected);
+        fd.off = new Set(plats.filter((p) => !p.on).map((p) => p.platform));
+      }
+      fd.seen = true;
+      const xbox = plats.find((p) => p.platform === 'xbox');
+      const connected = plats.filter((p) => p.connected);
+      const rows = [
+        switchRow({ k: 'f-master', r: 'fm', label: t('wz.f.master'), hintText: t('wz.f.masterHint'), on: fd.enabled && connected.length > 0, disabled: !connected.length,
+          onToggle: (v) => { fd.enabled = v; render(false); } }),
+        ...(fd.enabled ? connected.map((p) => switchRow({ k: 'f-' + p.platform, r: 'fp' + p.platform, label: platformName(p.platform) + (p.name ? ` (${p.name})` : ''), hintText: t('set.f.conn'), lead: launcherMark(p.platform),
+          on: !fd.off.has(p.platform), onToggle: (v) => { if (v) fd.off.delete(p.platform); else fd.off.add(p.platform); } })) : []),
+      ];
+      const xbtn = xbox && !xbox.connected
+        ? (c.xboxBusy
+          ? [note(t('wz.f.xboxBusy')), btn(t('wz.f.xboxCancel'), { on: xboxCancel, r: 'fx', k: 'xcancel', cls: 'small' })]
+          : [note(t('wz.f.xboxHint'), 'quiet'), btn(t('wz.f.xbox'), { on: () => { xboxSignIn(); }, r: 'fx', k: 'xbox', cls: 'small' })])
+        : [];
+      return {
+        title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
+        body: [
+          h('ul', { class: 'wz-ul' }, ['wz.f.r1', 'wz.f.r2', 'wz.f.r3'].map((k) => h('li', null, ico('check'), t(k)))),
+          h('p', { class: 'wz-priv' }, ico('lock'), t('wz.f.local')),
+          h('div', { class: 'wz-rows' }, rows),
+          !connected.length ? note(t('wz.f.noAcc'), 'quiet') : null,
+          ...xbtn],
         foot: [backBtn(), btn(t('wz.skip'), { on: next, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
     },
@@ -235,6 +272,12 @@ export function mountWizard(root) {
     };
     if (draft.language) patchObj.language = draft.language;
     await patchSettings(patchObj);
+    if (fd.seen) {   // the friends step was visited: its choices are applied now (nothing is read before this)
+      const cfg = state.friendsCfg;
+      const on = fd.enabled && !!cfg && cfg.platforms.some((p) => p.connected);
+      for (const p of cfg ? cfg.platforms : []) if (p.connected && p.on === fd.off.has(p.platform)) await setFriendsCfg({ platform: p.platform, on: !fd.off.has(p.platform) });
+      if (!cfg || cfg.enabled !== on) await setFriendsCfg({ enabled: on });
+    }
     if (draft.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
     if (draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
   }
@@ -296,7 +339,7 @@ export function mountWizard(root) {
   /** What changes the structure of the current step; progress ticks only patch bars in place. */
   function sig() {
     const c = comp(), p = state.prepare;
-    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) : ''].join('|');
+    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) : '', step === 'friends' ? JSON.stringify(state.friendsCfg) : ''].join('|');
   }
   function patch() {
     if (sig() !== lastSig) { render(false); return; }
@@ -324,8 +367,11 @@ export function mountWizard(root) {
     draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false;
     playnite = null; step = 'welcome'; rebuildOrder(); fr = fc = 0;
+    fd.init = false; fd.seen = false; fd.off = new Set();
+    if (state.wizardStart && order.includes(state.wizardStart)) step = state.wizardStart;
+    state.wizardStart = null;
     set({ prepare: null });
-    loadAccounts();
+    loadAccounts(); loadFriendsCfg();
     loadComponents().then(() => { const c = comp(); if (c && (c.state === 'ready' || c.state === 'downloading')) draft.ai = true; if (step === 'quality') render(false); });
     api.detectPlaynite()
       .then((p) => { playnite = p && p.found ? p : { found: false }; rebuildOrder(); if (state.overlay === 'wizard') render(false); })
@@ -340,7 +386,7 @@ export function mountWizard(root) {
       const on = state.overlay === 'wizard';
       root.hidden = !on;
       if (on) open(); else root.classList.remove('shown');
-    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts'))) {
+    } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('friendsCfg'))) {
       patch();
     }
   });

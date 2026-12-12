@@ -4,7 +4,7 @@ export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // Brand names are not translated. Only "custom" has a translated name.
 const BRAND = {
-  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net',
+  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', xbox: 'Xbox',
 };
 const BRAND_SHORT = { epic: 'Epic' };
 const APP = {

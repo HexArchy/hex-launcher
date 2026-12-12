@@ -122,6 +122,30 @@ impl Accounts {
         self.vault.lock().unwrap_or_else(|e| e.into_inner()).get(s)
     }
 
+    /// Sign-ins that are not a library store (Xbox, for the friends panel).
+    pub fn named_credential(&self, key: &str) -> Option<Credential> {
+        self.vault.lock().unwrap_or_else(|e| e.into_inner()).get_key(key)
+    }
+
+    pub fn put_named(&self, key: &str, c: Credential) -> Result<()> {
+        self.vault.lock().unwrap_or_else(|e| e.into_inner()).put_key(key, c)
+    }
+
+    pub fn remove_named(&self, key: &str) -> Result<()> {
+        self.vault.lock().unwrap_or_else(|e| e.into_inner()).remove_key(key)
+    }
+
+    /// Epic key with a fresh access token for a read-only call (friends): refreshed and stored when it has under 10 minutes left.
+    pub fn fresh_epic(&self, http: &dyn Http) -> Result<Credential> {
+        let cred = self.credential(Source::Epic).ok_or_else(|| AccError::Auth("not signed in".into()))?;
+        let epoch = self.epoch(Source::Epic);
+        let fresh = epic::ensure_fresh(http, &cred)?;
+        if fresh != cred {
+            self.put_checked(Source::Epic, fresh.clone(), Some(epoch))?;
+        }
+        Ok(fresh)
+    }
+
     /// Transient state while a window or a sync is running (not persisted). `None` clears it.
     pub fn set_busy(&self, s: Source, st: Option<AccountState>) {
         let mut b = self.busy.lock().unwrap_or_else(|e| e.into_inner());

@@ -16,6 +16,7 @@ import { THEMES, ACCENTS } from '../theme.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES } from '../scale.js';
 import { openStats } from './stats.js';
+import { loadFriendsCfg, setFriendsCfg, xboxSignIn, xboxCancel, xboxSignOut, platformName } from '../friends.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
 
@@ -41,6 +42,7 @@ export function mountSettings(root) {
     data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
     notifications: () => loadNotes(),
+    friends: () => loadFriendsCfg(),
     extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); } render(); },
     pictures: async () => { try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
   };
@@ -56,6 +58,7 @@ export function mountSettings(root) {
     root: () => [
       nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
       nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
+      nav('friends', 'set.cat.friends', 'set.cat.friendsHint'),
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
       nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
@@ -98,6 +101,27 @@ export function mountSettings(root) {
           desc: m.status + (m.sub ? '  ·  ' + m.sub : ''), run: () => accountMenu(a, m),
           menu: m.actions.length > 1, value: m.actions.length > 1 ? '' : m.actions[0].label });
       }
+      return rows;
+    },
+
+    friends: () => {
+      const c = state.friendsCfg;
+      const rows = [{ key: 'intro', kind: 'info', label: t('wz.f.local') }];
+      if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
+      rows.push({ key: 'master', kind: 'toggle', label: t('wz.f.master'), desc: t('wz.f.masterHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) });
+      for (const p of c.platforms) {
+        const name = platformName(p.platform);
+        if (p.platform === 'xbox' && !p.connected) {
+          rows.push({ key: 'xbox-in', kind: 'action', lead: 'xbox', label: name, desc: c.xboxBusy ? t('wz.f.xboxBusy') : t('wz.f.xboxHint'), value: c.xboxBusy ? t('wz.f.xboxCancel') : t('set.f.xboxIn'), run: c.xboxBusy ? xboxCancel : xboxSignIn });
+          continue;
+        }
+        rows.push({ key: 'p-' + p.platform, kind: 'toggle', lead: p.platform, label: name + (p.name ? ` (${p.name})` : ''), desc: p.connected ? t('set.f.conn') : t('set.f.notConn'),
+          on: p.on && p.connected, run: () => (p.connected ? setFriendsCfg({ platform: p.platform, on: !p.on }) : open('accounts')) });
+      }
+      if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', label: t('set.f.xboxOut'), run: () => confirm(els.get('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
+      rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });
+      if (c.linked) rows.push({ key: 'linked', kind: 'info', quiet: true, label: t('set.f.linked', { n: c.linked }) });
+      if (c.enabled) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => set({ overlay: 'friends' }) });
       return rows;
     },
 
@@ -370,7 +394,7 @@ export function mountSettings(root) {
         if (want && pages[want]) open(want);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('shopSettings') || keys.has('notes'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('friendsCfg') || keys.has('shopSettings') || keys.has('notes'))) render();
   });
 
   return {
