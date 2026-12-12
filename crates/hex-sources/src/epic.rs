@@ -138,13 +138,19 @@ impl LibrarySource for EpicSource {
     fn detect(&self) -> LauncherInfo {
         let exe = self.exe();
         // the macOS client is an app bundle, not an exe: its manifests folder is the proof
-        let installed = exe.is_some() || (!cfg!(windows) && self.data().is_some_and(|d| d.join("Manifests").is_dir()));
+        let installed = exe.is_some() || (!cfg!(windows) && (self.data().is_some_and(|d| d.join("Manifests").is_dir()) || crate::heroic::installed().is_some()));
         LauncherInfo { installed, exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        Ok(self.data().map(|d| scan_data(&d)).unwrap_or_default())
+        let mut out = self.data().map(|d| scan_data(&d)).unwrap_or_default();
+        // Linux / macOS: Heroic's Epic games (nothing on Windows)
+        crate::heroic::merge_into(Source::Epic, &mut out);
+        Ok(out)
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        if let Some(c) = crate::heroic::launch_cmd(Source::Epic, game.native_id()) {
+            return Ok(c);
+        }
         Ok(LaunchCmd::uri(format!("com.epicgames.launcher://apps/{}?action=launch&silent=true", game.native_id())))
     }
     fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
@@ -153,6 +159,7 @@ impl LibrarySource for EpicSource {
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
         match self.exe() {
             Some(e) => Ok(LaunchCmd::exe(e.to_string_lossy(), vec![])),
+            None if !cfg!(windows) && crate::heroic::installed().is_some_and(|p| p.is_file()) => Ok(LaunchCmd::exe(crate::heroic::installed().unwrap_or_default().to_string_lossy(), vec![])),
             None => Ok(LaunchCmd::uri("com.epicgames.launcher://apps")),
         }
     }

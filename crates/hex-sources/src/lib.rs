@@ -10,6 +10,7 @@ pub mod battlenet;
 pub mod ea;
 pub mod epic;
 pub mod gog;
+pub mod heroic;
 pub mod hydra;
 pub mod riot;
 pub mod steam;
