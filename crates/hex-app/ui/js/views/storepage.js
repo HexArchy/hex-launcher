@@ -343,9 +343,10 @@ export function mountStorePage(root) {
   // (re-checked when the hardware block lands and pushes the rows down, until the user moves)
   let fresh = false;
   function settleFirst() {
-    if (!rows.length || wish.hidden) return;
+    if (!rows.length) return;
     const rr = right.getBoundingClientRect(), br = rows[0].el.getBoundingClientRect();
-    f = br.bottom > rr.bottom - 60 * unitPx() ? -1 : 0;
+    const below = br.bottom > rr.bottom - 60 * unitPx();
+    f = !below ? 0 : !wish.hidden ? -1 : !more.hidden ? -2 : 0;
     paintFocus(false);
   }
 

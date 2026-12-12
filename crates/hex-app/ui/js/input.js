@@ -33,7 +33,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   const syncZone = () => root.classList.toggle('in-zone', zoneIndex() >= 0);
   document.addEventListener('focusin', syncZone);
   document.addEventListener('focusout', () => setTimeout(syncZone, 0));
-  const leaveZone =() => { const ae = document.activeElement; if (ae && ae !== document.body) ae.blur(); };
+  const leaveZone = () => { const ae = document.activeElement; if (ae && ae !== document.body) ae.blur(); };
 
   /** Next enterable zone in direction `step` (an empty zone, like a missing hero, is skipped). */
   function enterFrom(zi, step) {

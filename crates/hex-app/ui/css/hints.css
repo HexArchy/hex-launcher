@@ -38,4 +38,3 @@ html.osk-open .hints { display: none; }
 .osk-hint { display: flex; gap: calc(40 * var(--u)); justify-content: center; opacity: .8; }
 /* the dialog above the keyboard moves up so its field stays in sight */
 html.osk-open .ask.shown .ask-box { transform: translateY(calc(-300 * var(--u))); }
-html.osk-open .s-scroll { bottom: calc(560 * var(--u)); }

@@ -101,4 +101,4 @@
 /* the section pill: the ring hugs it like the other buttons */
 .home-secwrap .home-sec::after { inset: calc(-4 * var(--u)); border-radius: calc(46 * var(--u)); }
 /* one ring at a time: while a top zone (tabs, section pill, hero button) has the focus, the content ring is off */
-html.in-zone .tile.focus .ring, html.in-zone .lcell.focus .lring, html.in-zone .scard.focus .sring { opacity: 0; }
+html.kbd.in-zone .tile.focus .ring, html.kbd.in-zone .lcell.focus .lring, html.kbd.in-zone .scard.focus .sring { opacity: 0; }
