@@ -144,7 +144,7 @@ pub struct MacSystem;
 
 /// `defaults read -g AppleLanguages` prints `(\n    "ru-RU",\n    en\n)`; the first entry is the UI language.
 pub fn parse_apple_languages(text: &str) -> Option<String> {
-    text.lines().map(|l| l.trim().trim_end_matches(',').trim_matches('"')).find(|l| !l.is_empty() && *l != "(" && *l != ")").map(str::to_string)
+    text.lines().map(|l| l.trim().trim_matches(|c: char| matches!(c, '(' | ')' | ',' | '"') || c.is_whitespace())).find(|l| !l.is_empty()).map(str::to_string)
 }
 
 impl SystemInfo for MacSystem {
