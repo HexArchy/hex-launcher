@@ -28,14 +28,15 @@
 .tile .ring-in { position: absolute; inset: 0; border-radius: inherit; padding: calc(4 * var(--u)); overflow: hidden; background: rgba(255, 255, 255, .86);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: breathe 3.4s ease-in-out infinite alternate; animation-play-state: paused; }
+  }
 .tile .ring i { position: absolute; left: 50%; top: 50%; width: 300%; aspect-ratio: 1; margin: -150% 0 0 -150%;
   background: conic-gradient(from 0deg, rgba(255, 255, 255, 0) 0 60%, #fff 80%, rgba(255, 255, 255, 0) 96% 100%);
-  animation: ring-spin 8s linear infinite; animation-play-state: paused; display: none; }
-.tile.focus .ring i { display: block; animation-play-state: running; }
+  display: none; }
+/* the shimmer and the breathing run for a few turns after the tile gets the focus and then settle (a ring that moves for ever keeps the GPU drawing every frame: 40 % of a core at 240 Hz) */
+.tile.focus .ring i { display: block; animation: ring-spin 16s linear 1 forwards; }
 .tile.focus .ring { opacity: 1; }
-.tile.focus .ring-in { animation-play-state: running; }
-@keyframes ring-spin { to { transform: rotate(360deg); } }
+.tile.focus .ring-in { animation: breathe 3.4s ease-in-out 5 alternate forwards; }
+@keyframes ring-spin { 0%, 94% { opacity: 1; } to { transform: rotate(720deg); opacity: 0; } }
 @keyframes breathe { from { transform: scale(.996); opacity: .78; } to { transform: scale(1.01); opacity: 1; } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 
@@ -82,7 +83,7 @@
 /* ---- hint of the game page peeking in from below */
 .peek { position: absolute; left: 50%; bottom: calc(22 * var(--u)); width: calc(110 * var(--u)); height: calc(70 * var(--u)); margin-left: calc(-55 * var(--u));
   display: grid; place-items: center; transition: opacity 220ms ease; filter: drop-shadow(0 1px 6px rgba(0, 0, 0, .5)); }
-.peek .ico { width: calc(46 * var(--u)); height: calc(46 * var(--u)); opacity: .82; animation: bob 2.6s ease-in-out infinite; }
+.peek .ico { width: calc(46 * var(--u)); height: calc(46 * var(--u)); opacity: .82; animation: bob 2.6s ease-in-out 3; }
 .peek:hover .ico { opacity: 1; }
 .peek.off { opacity: 0; pointer-events: none; }
 @keyframes bob { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, calc(8 * var(--u)), 0); } }

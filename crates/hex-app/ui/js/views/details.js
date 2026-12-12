@@ -9,6 +9,7 @@ import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 import { state, subscribe } from '../state.js';
+import { createViewer } from '../parts/viewer.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 
 export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
@@ -22,7 +23,7 @@ function once(kind, id, fn) {
   return memo.get(k);
 }
 
-let muted = false;   // the trailer player remembers the choice
+
 
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
@@ -222,7 +223,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const s = by.mine;
     clearSec(s);
     if (!list || !list.length) return;
-    const items = list.map((x) => ({ thumb: imgUrl(x.path), full: imgUrl(x.path) }));
+    const items = list.map((x) => ({ thumb: imgUrl(x.path, 640), full: imgUrl(x.path) }));
     const row = h('div', { class: 'prow' });
     items.forEach((sh, i) => row.append(register(s, card('pshot', thumb(sh.thumb)), () => viewer.open('image', items, i))));
     s.el.append(heading(t('det.myShots')), row);
@@ -379,112 +380,6 @@ export function createDetails({ onUp, onOpenItem = null }) {
     }
   }
   return { el, open, reset, command, setExtras, get active() { return active; } };
-}
-
-// -------------------------------------------------------------------- full-size viewer (trailer player / screenshot)
-function createViewer() {
-  const stage = h('div', { class: 'vstage' });
-  const bPrev = h('button', { class: 'vbtn ringable', type: 'button', 'aria-label': '<' }, ico('back'));
-  const bNext = h('button', { class: 'vbtn next ringable', type: 'button', 'aria-label': '>' }, ico('back'));
-  const bMute = h('button', { class: 'vbtn ringable', type: 'button' });
-  const bClose = h('button', { class: 'vbtn ringable', type: 'button', 'aria-label': t('det.close') }, ico('close'));
-  const bar = h('div', { class: 'vbar' }, bPrev, bMute, bNext, bClose);
-  const el = h('div', { class: 'pview' }, stage, bar);
-  el.hidden = true;
-  let kind = null, list = [], idx = 0, video = null, fi = 0;
-
-  const buttons = () => [bPrev, ...(kind === 'video' ? [bMute] : []), bNext, bClose];
-  const setFocus = (b) => { const bs = buttons(); fi = Math.max(0, bs.indexOf(b)); bs.forEach((x) => x.classList.toggle('is-focus', x === b)); };
-  const paintMute = () => {
-    bMute.replaceChildren(ico(muted ? 'mute' : 'volume'));
-    bMute.setAttribute('aria-label', muted ? t('det.mute') : t('det.unmute'));
-  };
-
-  function stopVideo() {
-    if (video) { video.pause(); video.removeAttribute('src'); video.load(); video = null; }
-  }
-
-  function canPlay(m) {
-    const v = document.createElement('video');
-    if (m.mp4 && v.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')) return m.mp4;
-    if (m.webm && v.canPlayType('video/webm')) return m.webm;
-    return null;
-  }
-
-  function show() {
-    stopVideo();
-    stage.textContent = '';
-    const it = list[idx];
-    bPrev.disabled = idx === 0; bNext.disabled = idx === list.length - 1;
-    bPrev.hidden = bNext.hidden = list.length < 2;
-    bMute.hidden = kind !== 'video';
-    if (kind === 'image') {
-      stage.append(h('img', { class: 'vimg', alt: '', draggable: 'false', src: it.full || it.thumb }));
-    } else {
-      const src = canPlay(it);
-      if (!src) { external(it); return; }
-      video = h('video', { class: 'vvideo', autoplay: true, playsinline: true, poster: it.thumbnail || null });
-      video.muted = muted;
-      video.addEventListener('error', () => { if (video) external(it); });
-      video.addEventListener('click', () => { if (video) (video.paused ? video.play() : video.pause()); });
-      video.src = src;
-      stage.append(video);
-    }
-  }
-
-  // the webview cannot play this (HLS only, or a codec it lacks): hand the best URL to the browser
-  function external(m) {
-    const url = m.hls || m.mp4 || m.webm;
-    close();
-    if (!url) return;
-    toast(t('det.openBrowser'));
-    api.openExternal(url).catch((e) => console.error(e));
-  }
-
-  function open(k, items, i) {
-    kind = k; list = items; idx = i;
-    paintMute();
-    el.hidden = false;
-    show();
-    if (!el.hidden) setFocus(kind === 'video' ? bMute : bClose);
-  }
-  function close() {
-    stopVideo();
-    stage.textContent = '';
-    el.hidden = true;
-    buttons().forEach((b) => b.classList.remove('is-focus'));
-  }
-  function step(d) {
-    const n = idx + d;
-    if (n < 0 || n >= list.length) return;
-    idx = n;
-    show();
-    if (!el.hidden) setFocus(buttons().includes(document.activeElement) ? document.activeElement : (d < 0 ? bPrev : bNext));
-  }
-  function toggleMute() { muted = !muted; if (video) video.muted = muted; paintMute(); }
-
-  bPrev.addEventListener('click', () => step(-1));
-  bNext.addEventListener('click', () => step(1));
-  bMute.addEventListener('click', toggleMute);
-  bClose.addEventListener('click', close);
-  for (const b of [bPrev, bMute, bNext, bClose]) b.addEventListener('pointerenter', () => setFocus(b));
-
-  function command(cmd) {
-    const bs = buttons().filter((b) => !b.disabled || b === bClose);
-    const cur = bs.find((b) => b.classList.contains('is-focus')) || bClose;
-    switch (cmd) {
-      case 'left': case 'right': {
-        const i = bs.indexOf(cur) + (cmd === 'left' ? -1 : 1);
-        if (bs[i]) setFocus(bs[i]);
-        return true;
-      }
-      case 'accept': cur.click(); return true;
-      case 'menu': if (kind === 'video') toggleMute(); return true;
-      case 'back': case 'up': case 'down': close(); return true;
-      default: return true;
-    }
-  }
-  return { el, open, close, command, isOpen: () => !el.hidden };
 }
 
 /** The optional blocks depend on settings the user can change: forget their (possibly empty) answers. */

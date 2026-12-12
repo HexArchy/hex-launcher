@@ -107,3 +107,8 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 /* a cover whose shape differs from its tile (portrait cover, square tile): whole cover in front, blurred copy behind */
 .fit > img:not(.fit-bg) { position: relative; object-fit: contain !important; object-position: 50% 50% !important; }
 .fit > img.fit-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(calc(14 * var(--u))) brightness(.6) saturate(1.2); transform: scale(1.25); }
+
+/* window hidden or a game running: nothing animates (js/parts/quiet.js) */
+html.quiet *, html.quiet *::before, html.quiet *::after { animation-play-state: paused !important; }
+/* the page keeps missing its frame budget: no blur, no filters */
+html.lite *, html.lite *::before, html.lite *::after { backdrop-filter: none !important; filter: none !important; }

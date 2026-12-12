@@ -569,7 +569,7 @@ pub fn start_background(app: &AppHandle) {
         loop {
             let st = app.state::<AppState>();
             let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(Ordering::SeqCst);
-            if ready && st.friends.enabled() && !st.launch.any_active() {
+            if ready && st.friends.enabled() && !st.launch.any_active() && !crate::background::is_background() {
                 refresh(&app, false);
             }
             std::thread::sleep(if ready { BACKGROUND_EVERY } else { Duration::from_secs(60) });

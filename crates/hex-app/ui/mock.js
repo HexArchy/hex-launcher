@@ -218,7 +218,7 @@ function mockDetails(g) {
     about: LOREM,
     developers: ['Mock Studio'], publishers: ['Mock Publishing'], releaseDate: '12 дек. 2020', genres: ['Экшен', 'Ролевая игра', 'Приключение'],
     movies: [0, 1, 2].map((n) => ({ id: n, name: n === 0 ? 'Официальный трейлер' : 'Геймплей ' + n, thumbnail: art(960, 540, i + n, 'Трейлер ' + (n + 1)),
-      mp4: n === 0 ? 'https://video.akamai.steamstatic.com/mock.mp4' : null, webm: null, hls: n === 2 ? 'https://video.akamai.steamstatic.com/mock.m3u8' : null })),
+      mp4: n === 0 ? 'https://video.akamai.steamstatic.com/mock.mp4' : null, webm: null, hls: n === 2 ? 'https://video.akamai.steamstatic.com/mock.m3u8' : null, dash: n === 1 ? 'https://video.akamai.steamstatic.com/mock/dash_h264.mpd' : null })),
     screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n) })),
     sizeBytes: g.installed ? null : Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3),
   };

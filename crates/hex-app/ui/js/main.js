@@ -29,6 +29,7 @@ import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
+import { mountQuiet } from './parts/quiet.js';
 import { setUiScale } from './scale.js';
 import { applyTheme } from './theme.js';
 import { loadNotes, bindSystemEvents, loadDisplay } from './system.js';
@@ -72,6 +73,7 @@ async function boot() {
   mountCustomDrop();
   mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, wizard, friends, manage, artpick });
   mountHints($('hints'));
+  mountQuiet();
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
   const syncScreen = () => {

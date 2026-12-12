@@ -19,6 +19,7 @@ mod mcp;
 mod notify;
 mod platform;
 mod profiles;
+mod background;
 mod sysmod;
 mod updater;
 mod vibepollo;
@@ -91,6 +92,7 @@ fn main() {
             }
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
+                sysmod::set_webview_visible(&w, true);
                 let _ = w.show();
                 let _ = w.set_focus();
             } else {
@@ -302,8 +304,10 @@ fn main() {
             }
             // a display change left behind by a crash is given back before anything else
             sysmod::restore_display();
+            background::start(app.handle());
             let mut start_hidden = false;
-            if !dev {
+            // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
+            if !dev || crate::devenv::is_set("HEX_TRAY") {
                 sysmod::sync_tray(app.handle(), boot_settings.tray);
                 start_hidden = boot_settings.start_minimized && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst);
             }
@@ -316,6 +320,7 @@ fn main() {
                         if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
                             api.prevent_close();
                             let _ = w2.hide();
+                            sysmod::set_webview_visible(&w2, false);
                         } else {
                             // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
                             // without the main window nothing could reach the process any more
@@ -329,7 +334,10 @@ fn main() {
                 });
             }
             if start_hidden && sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
-                // stays in the tray until the icon is used
+                // stays in the tray until the icon is used (and draws nothing meanwhile)
+                if let Some(w) = app.get_webview_window("main") {
+                    sysmod::set_webview_visible(&w, false);
+                }
             } else if start_hidden {
                 let _ = win.minimize();
                 let _ = win.show();
