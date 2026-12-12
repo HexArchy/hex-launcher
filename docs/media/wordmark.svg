@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 100">
+<g transform="translate(0 0)">
+<path d="M50 6 88 28 72 37 50 24 28 37 12 28z" fill="#ff6b9d"/>
+<path d="M88 28v44l-16-9V37z" fill="#c45bff"/>
+<path d="M88 72 50 94V76l22-13z" fill="#7b5bff"/>
+<path d="M50 94 12 72l16-9 22 13z" fill="#5b8cff"/>
+<path d="M12 72V28l16 9v26z" fill="#5bd6ff"/></g>
+<text x="110" y="70" font-family="Segoe UI Variable Display, Segoe UI, sans-serif" font-size="56" font-weight="700" fill="#ffffff">hex</text>
+</svg>
