@@ -164,7 +164,8 @@ export function mountWizard(root) {
       return {
         title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
         body: [
-          h('div', { class: 'wz-rows fr' }, rows)],
+          h('div', { class: 'wz-rows fr' }, rows),
+          note(t('wz.f.local'))],
         foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
     },

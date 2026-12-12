@@ -68,6 +68,9 @@ pub struct Friends {
     /// Does the user's optional Web API key see the Steam friend list? (when it was asked, hash of the key, answer)
     key_probe: Mutex<Option<(Instant, u64, bool)>>,
     key_probing: AtomicBool,
+    art_busy: AtomicBool,
+    /// Titles the store search did not match (this run only): asked again after a few hours, never stored as "none" on disk.
+    art_miss: Mutex<BTreeMap<String, Instant>>,
     xbox_busy: AtomicBool,
     xbox_cancel: AtomicBool,
     epoch: AtomicU64,
@@ -152,9 +155,11 @@ impl Friends {
             last: Mutex::new(BTreeMap::new()),
             run: Mutex::new(()),
             xsts: Mutex::new(None),
-            art: Mutex::new(persist::read_json_lenient::<BTreeMap<String, u32>>(&read("friends-art.json")).ok().and_then(|(v, _)| v).unwrap_or_default()),
+            art: Mutex::new(persist::read_json_lenient::<BTreeMap<String, u32>>(&read("friends-art.json")).ok().and_then(|(v, _)| v).unwrap_or_default().into_iter().filter(|(_, a)| *a != 0).collect()),
             key_probe: Mutex::new(None),
             key_probing: AtomicBool::new(false),
+            art_busy: AtomicBool::new(false),
+            art_miss: Mutex::new(BTreeMap::new()),
             xbox_busy: AtomicBool::new(false),
             xbox_cancel: AtomicBool::new(false),
             epoch: AtomicU64::new(0),
@@ -245,6 +250,7 @@ impl Friends {
         self.save_cache(&c);
         let _ = std::fs::remove_file(self.dir.join("friends-cache.json"));
         self.art.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.art_miss.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let _ = std::fs::remove_file(self.dir.join("friends-art.json"));
     }
 
@@ -426,6 +432,13 @@ fn key_covers(app: &AppHandle, has_cred: bool) -> bool {
         let app2 = app.clone();
         std::thread::spawn(move || {
             let st = app2.state::<AppState>();
+            struct Reset<'a>(&'a AtomicBool);
+            impl Drop for Reset<'_> {
+                fn drop(&mut self) {
+                    self.0.store(false, Ordering::SeqCst);
+                }
+            }
+            let _reset = Reset(&st.friends.key_probing);   // reset on every path, a panic included
             let ok = steam_key_and_id(&app2)
                 .and_then(|(key, id)| {
                     let http = UreqHttp::new(Source::Steam).ok()?;
@@ -433,7 +446,6 @@ fn key_covers(app: &AppHandle, has_cred: bool) -> bool {
                 })
                 .unwrap_or(false);
             *lock(&st.friends.key_probe) = Some((Instant::now(), kh, ok));
-            st.friends.key_probing.store(false, Ordering::SeqCst);
             let _ = app2.emit(EVENT, st.friends.count());
         });
     }
@@ -478,35 +490,73 @@ pub fn refresh(app: &AppHandle, interactive: bool) {
     let _ = app.emit(EVENT, f.count());
 }
 
-/// Games of other platforms have no Steam appid: find it by title with the public store search (cached on disk, at most a few lookups per refresh),
-/// so the friends panel can show real art. Title and nothing else is sent; a miss is remembered as 0.
+/// Games of other platforms have no Steam appid: find it by title with the public store search (cached on disk, at most a few lookups per run),
+/// so the friends panel can show real art. Title and nothing else is sent. Runs in its own thread, never inside a refresh.
+/// Only hits are stored on disk; a title the search did not match is asked again after a few hours.
 fn resolve_art(app: &AppHandle) {
     let st = app.state::<AppState>();
     let f = &st.friends;
     let todo: Vec<String> = {
         let c = f.cache.lock().unwrap_or_else(|e| e.into_inner());
         let art = f.art.lock().unwrap_or_else(|e| e.into_inner());
-        let mut v: Vec<String> = c.friends.iter().filter_map(|x| x.game.as_ref()).filter(|g| g.appid.is_none() && !art.contains_key(&hex_sources::normalize_title(&g.title))).map(|g| g.title.clone()).collect();
+        let miss = f.art_miss.lock().unwrap_or_else(|e| e.into_inner());
+        let mut v: Vec<String> = c
+            .friends
+            .iter()
+            .filter_map(|x| x.game.as_ref())
+            .filter(|g| g.appid.is_none())
+            .filter(|g| {
+                let k = hex_sources::normalize_title(&g.title);
+                !art.contains_key(&k) && !miss.get(&k).is_some_and(|at| at.elapsed() < Duration::from_secs(6 * 3600))
+            })
+            .map(|g| g.title.clone())
+            .collect();
         v.sort();
         v.dedup();
         v.truncate(6);
         v
     };
-    if todo.is_empty() {
+    if todo.is_empty() || f.art_busy.swap(true, Ordering::SeqCst) {
         return;
     }
-    let Some(h) = crate::extras::http() else { return };
-    let g = crate::extras::Gated { http: h, gate: crate::extras::gate("steam") };
-    for title in todo {
-        let key = hex_sources::normalize_title(&title);
-        let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc=us", hex_shop::net::enc(title.trim()));
-        use hex_shop::net::Http as _;
-        let Ok(body) = g.get(&url) else { return };   // offline or over the courtesy cap: try again next time
-        let hit = hex_shop::providers::steam::parse_storesearch(&body).into_iter().find(|x| hex_sources::normalize_title(&x.name) == key);
-        f.art.lock().unwrap_or_else(|e| e.into_inner()).insert(key, hit.map(|x| x.id).unwrap_or(0));
-    }
-    let art = f.art.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let _ = persist::write_json_atomic(&f.dir.join("friends-art.json"), &art);
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        struct Reset<'a>(&'a AtomicBool);
+        impl Drop for Reset<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let st = app2.state::<AppState>();
+        let f = &st.friends;
+        let _reset = Reset(&f.art_busy);
+        let Some(h) = crate::extras::http() else { return };
+        let g = crate::extras::Gated { http: h, gate: crate::extras::gate("steam") };
+        let mut found = false;
+        for title in todo {
+            let key = hex_sources::normalize_title(&title);
+            let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc=us", hex_shop::net::enc(title.trim()));
+            use hex_shop::net::Http as _;
+            let Ok(body) = g.get(&url) else { break };   // offline or over the courtesy cap: try again next time
+            if serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("items").cloned()).is_none() {
+                continue; // not a store answer (an error page): neither a hit nor a miss
+            }
+            match hex_shop::providers::steam::parse_storesearch(&body).into_iter().find(|x| hex_sources::normalize_title(&x.name) == key) {
+                Some(x) => {
+                    f.art.lock().unwrap_or_else(|e| e.into_inner()).insert(key, x.id);
+                    found = true;
+                }
+                None => {
+                    f.art_miss.lock().unwrap_or_else(|e| e.into_inner()).insert(key, Instant::now());
+                }
+            }
+        }
+        if found {
+            let art = f.art.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let _ = persist::write_json_atomic(&f.dir.join("friends-art.json"), &art);
+            let _ = app2.emit(EVENT, f.count());
+        }
+    });
 }
 
 pub fn start_background(app: &AppHandle) {

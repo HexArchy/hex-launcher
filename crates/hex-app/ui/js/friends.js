@@ -78,10 +78,13 @@ export function ownedGameFor(fg) {
 
 /** Picture candidates for a friend's game, best first. The tile is wide (about 2.1 : 1) and always filled:
  *  the Steam header (logo and subject already framed for that shape; the appid is known or was found by title), then the library's
- *  own hero or cover for a game the user owns. Nothing loads: the caller shows the platform mark. */
+ *  own hero or cover for a game the user owns (an unmatched title gets no guessed picture). Nothing loads: the caller shows the platform mark. */
 export function gameArtSources(fg, imgUrl) {
   const out = [];
-  if (fg && fg.appid) out.push(`https://cdn.akamai.steamstatic.com/steam/apps/${fg.appid}/header.jpg`);
+  if (fg && fg.appid) {
+    out.push(`https://cdn.akamai.steamstatic.com/steam/apps/${fg.appid}/header.jpg`);
+    out.push(`https://cdn.akamai.steamstatic.com/steam/apps/${fg.appid}/library_hero.jpg`);   // cropped to the tile by cover
+  }
   const g = ownedGameFor(fg);
   if (g) {
     const hp = g.hero || (g.heroes && g.heroes[0] && g.heroes[0].path);
