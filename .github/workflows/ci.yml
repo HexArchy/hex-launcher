@@ -64,12 +64,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-14]
+        os: [windows-latest, ubuntu-24.04, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     # Off Windows the workspace does not fully build yet (docs/platform.md, phase 2): report, do not block.
     # Remove this line when phase 2 lands and make the three checks required.
-    continue-on-error: ${{ matrix.os != 'windows-latest' }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

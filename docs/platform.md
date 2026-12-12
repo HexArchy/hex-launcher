@@ -388,7 +388,7 @@ The deb/rpm entries are only added when the bundler produced a `.sig` for them.
 The same updater key signs every platform (`TAURI_SIGNING_PRIVATE_KEY`).
 
 **CI** (`.github/workflows/build-matrix.yml`):
-- `test` runs on windows-latest, ubuntu-22.04, ubuntu-24.04 and macos-14:
+- `test` runs on windows-latest, ubuntu-22.04, ubuntu-24.04 and macos-latest:
   - hex-platform tests + clippy `-D warnings`;
   - library tests (non-blocking off Windows until step 2);
   - the whole workspace on Windows;

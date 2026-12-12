@@ -72,8 +72,8 @@ jobs:
           set -euo pipefail
           m='[{"plat":"windows-x86_64","os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"}'
           if [ "$HAVE_APPLE" = "true" ]; then
-            m="$m"',{"plat":"darwin-aarch64","os":"macos-14","target":"aarch64-apple-darwin","bundles":"app,dmg"}'
-            m="$m"',{"plat":"darwin-x86_64","os":"macos-14","target":"x86_64-apple-darwin","bundles":"app,dmg"}'
+            m="$m"',{"plat":"darwin-aarch64","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"}'
+            m="$m"',{"plat":"darwin-x86_64","os":"macos-latest","target":"x86_64-apple-darwin","bundles":"app,dmg"}'
           else
             echo "::notice::APPLE_* secrets not set: macOS build skipped"
           fi
