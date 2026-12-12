@@ -48,6 +48,7 @@ pub fn is_non_game_name(name: &str) -> bool {
         || n.ends_with(" sdk")
         || n.starts_with("source sdk")
         || n.starts_with("directx")
+        || n.starts_with("wallpaper engine")
 }
 
 #[derive(Debug, Default, Clone)]
@@ -454,7 +455,7 @@ mod tests {
 
     #[test]
     fn non_game_names() {
-        for n in ["Proton 9.0", "Steam Linux Runtime 3.0 (sniper)", "PUBG: Test Server", "Dune: Awakening Public Test Client", "SMITE - Public Test", "Foo Dedicated Server"] {
+        for n in ["Wallpaper Engine", "Proton 9.0", "Steam Linux Runtime 3.0 (sniper)", "PUBG: Test Server", "Dune: Awakening Public Test Client", "SMITE - Public Test", "Foo Dedicated Server"] {
             assert!(is_non_game_name(n), "{n}");
         }
         for n in ["Counter-Strike 2", "Back 4 Blood Beta", "Test Drive Unlimited", "Protonwood"] {

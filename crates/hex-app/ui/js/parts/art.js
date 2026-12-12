@@ -167,41 +167,57 @@ export async function logoInfo(path) {
 // ---------------------------------------------------------------- tiles
 const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title));
 
+/** Art candidates of a game for a tile, best first. A wide hero (or any art that is not the tile's own shape) is composed by cropping, never shown as a text tile. */
+function candidates(game, square) {
+  if (!game) return [];
+  const sq = game.square ? { src: imgUrl(game.square), kind: 'square' } : null;
+  const cv = game.cover ? { src: imgUrl(game.cover), kind: 'cover' } : null;
+  const hp = game.hero || (game.heroes && game.heroes[0] && game.heroes[0].path) || null;
+  const hr = hp ? { src: imgUrl(hp), kind: 'hero' } : null;
+  // a home tile (square) uses the square art (key art with the logo); the library keeps the cover, then the square art, then the hero
+  return (square ? [sq, cv, hr] : [cv, sq, hr]).filter((c) => c && c.src);
+}
+
 /** Fill `face` with the square art (`square`) or the cover of `game` (or the placeholder). The crop keeps the most detailed part (logo) of a tall cover in view. */
 export function fillFace(face, game, { lazy = true, square = false } = {}) {
   face.textContent = '';
-  // a home tile (square) uses the square art (key art with the logo: Xbox box art or composed); the library keeps the cover
-  const sq = square && game && game.square ? imgUrl(game.square) : null;
-  const src = sq || (game ? imgUrl(game.cover) : null);
-  if (!src) { face.append(placeholder(game ? game.title : '')); return face; }
-  const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
-  img.addEventListener('error', () => { face.textContent = ''; face.append(placeholder(game.title)); }, { once: true });
-  img.addEventListener('load', () => {
-    if (sq) { img.classList.add('fade-in'); return; }   // square art is final: no crop analysis, no caption, no bars
-    const ar = img.naturalWidth / img.naturalHeight;
-    const box = face.getBoundingClientRect();
-    const boxAr = box.height > 0 ? box.width / box.height : 1;
-    if (boxAr < 0.9 && ar > boxAr * 1.6) {
-      // only a wide Steam header in a portrait library tile is shown whole over its blurred copy; a portrait cover in a
-      // square home tile is cropped around its most detailed part (logo) instead: blurred side bars look broken
-      face.classList.add('fit');
-      const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
-      bg.src = src;
-      face.insertBefore(bg, img);
-    } else if (ar < 0.95 || boxAr < 0.9) {
-      // crop around the most detailed part (the logo): the window is the part of the picture the tile really shows
-      const a = analyze(img, 'c:' + src);
-      if (ar < boxAr) img.style.objectPosition = `50% ${a ? focusPos(a.p[1], ar / boxAr, 30) : 30}%`;
-      else img.style.objectPosition = `${a ? focusPos(a.p[0], boxAr / ar, 50) : 50}% 0%`;
-    }
-    // a cover that says nothing (blank, or a lone glyph on flat colour) must not hide which game this is
-    const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
-    if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { face.textContent = ''; face.append(placeholder(game.title)); return; }
-    if (a && a.detail < 0.06) face.append(h('span', { class: 'cap' }, game.title));
-    img.classList.add('fade-in');
-  }, { once: true });
-  img.src = src;
-  face.append(img);
+  const list = candidates(game, square);
+  const next = (i) => {
+    face.textContent = '';
+    if (i >= list.length) { face.append(placeholder(game ? game.title : '')); return; }
+    const { src, kind } = list[i];
+    const own = kind === 'square' && square;   // square art in a square tile is final: no crop analysis, no caption, no bars
+    const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });
+    img.addEventListener('error', () => next(i + 1), { once: true });
+    img.addEventListener('load', () => {
+      if (own) { img.classList.add('fade-in'); return; }
+      const ar = img.naturalWidth / img.naturalHeight;
+      const box = face.getBoundingClientRect();
+      const boxAr = box.height > 0 ? box.width / box.height : 1;
+      const crop = kind !== 'cover' || ar < 0.95 || boxAr < 0.9;   // composed from other art: always fill the tile
+      if (kind === 'cover' && boxAr < 0.9 && ar > boxAr * 1.6) {
+        // only a wide Steam header in a portrait library tile is shown whole over its blurred copy; a portrait cover in a
+        // square home tile is cropped around its most detailed part (logo) instead: blurred side bars look broken
+        face.classList.add('fit');
+        const bg = h('img', { class: 'fit-bg', alt: '', draggable: 'false', 'aria-hidden': 'true' });
+        bg.src = src;
+        face.insertBefore(bg, img);
+      } else if (crop && Math.abs(ar - boxAr) > 0.02) {
+        // crop around the most detailed part (the logo): the window is the part of the picture the tile really shows
+        const a = analyze(img, 'c:' + src);
+        if (ar < boxAr) img.style.objectPosition = `50% ${a ? focusPos(a.p[1], ar / boxAr, 30) : 30}%`;
+        else img.style.objectPosition = `${a ? focusPos(a.p[0], boxAr / ar, 50) : 50}% ${kind === 'cover' ? 0 : 50}%`;
+      }
+      // a cover that says nothing (blank, or a lone glyph on flat colour) must not hide which game this is
+      const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
+      if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { next(i + 1); return; }
+      if (a && a.detail < 0.06) face.append(h('span', { class: 'cap' }, game.title));
+      img.classList.add('fade-in');
+    }, { once: true });
+    img.src = src;
+    face.append(img);
+  };
+  next(0);
   return face;
 }
 

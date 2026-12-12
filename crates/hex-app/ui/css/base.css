@@ -32,6 +32,7 @@ h1, h2, p { margin: 0; font-weight: 300; }
 .bg-layer img.cover-only { position: absolute; right: calc(260 * var(--u)); top: calc(380 * var(--u));
   width: calc(560 * var(--u)); height: calc(560 * var(--u)); object-fit: cover; object-position: 50% 12%;
   border-radius: calc(40 * var(--u)); }
+.bg-layer img.hero.backfill { object-position: 50% 35%; filter: blur(calc(36 * var(--u))) brightness(.5) saturate(1.1); transform: scale(1.25); animation: none; }
 @keyframes bg-settle { from { transform: scale(1.06); } to { transform: scale(1); } }
 
 /* eased (smoothstep) scrims, tinted with a very dark version of the art's dominant colour: no visible band */

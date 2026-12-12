@@ -51,12 +51,10 @@ export function createDetails({ onUp, onOpenItem = null }) {
   function scrollRow(s, btn, instant) {
     const behavior = reduced() || instant ? 'auto' : 'smooth';
     const first = rows()[0] === s;
-    // room below the last row, so every row (also the last) can be parked under the header and the row above is fully under the fade
-    const lastSec = rows().slice(-1)[0];
-    if (lastSec) content.style.paddingBottom = Math.max(200 * U(), scroller.clientHeight - lastSec.el.offsetHeight - 40 * U()) + 'px';
     // the focused row is parked fully below the fixed header (its heading just under the fade, the row above out of view);
     // a smooth scroll can be cut short by a newer one or a re-layout, so a timer finishes both moves exactly
-    const topOf = () => (first ? 0 : Math.max(0, s.el.offsetTop - 56 * U()));
+    // the last row stays where it is (no padding that would pin it to the top over an empty screen): the scroll stops at the end of the content
+    const topOf = () => (first ? 0 : Math.max(0, Math.min(s.el.offsetTop - 56 * U(), scroller.scrollHeight - scroller.clientHeight)));
     scroller.scrollTo({ top: topOf(), behavior });
     clearTimeout(scroller._fix);
     scroller._fix = setTimeout(() => { const t2 = topOf(); if (Math.abs(scroller.scrollTop - t2) > 2) scroller.scrollTop = t2; }, behavior === 'auto' ? 0 : 600);

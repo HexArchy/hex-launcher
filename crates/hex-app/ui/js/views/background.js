@@ -10,7 +10,7 @@ import { defaultTint } from '../theme.js';
 
 
 export function mountBackground(root) {
-  let key = null, gen = 0;
+  let key = null, gen = 0, latest = null;
   const app = document.getElementById('app');
   // custom wallpaper: a layer under the art; with one set, only the game page shows art (everything else keeps the wallpaper)
   const wall = h('div', { class: 'bg-wall' });
@@ -38,7 +38,7 @@ export function mountBackground(root) {
     const path = game ? pickHero(game) : null;
     const heroSrc = imgUrl(path);
     const coverSrc = game ? imgUrl(game.cover) : null;
-    const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${innerWidth}` : '';
+    const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square)}|${state.screen === "store" || state.screen === "storepage"}|${innerWidth}` : '';
     if (k === key) return;
     key = k;
     const my = ++gen;
@@ -48,24 +48,41 @@ export function mountBackground(root) {
       layer.style.setProperty('--tint', tint);
       layer.append(...scrims());
       root.append(layer);
+      latest = layer;
       app.style.setProperty('--tint', tint);
       void layer.offsetWidth;   // commit opacity 0 so the fade-in transition runs
       layer.classList.add('in');
-      setTimeout(() => { for (const c of [...root.children]) if (c !== layer && c !== wall) c.remove(); }, 520);
+      setTimeout(() => { for (const c of [...root.children]) if (c !== latest && c !== wall) c.remove(); }, 520);   // the newest layer survives an older layer's timer
     };
-    const fallback = () => {
-      layer.classList.add('plain');
-      if (coverSrc && state.screen !== 'store' && state.screen !== 'storepage') {   // store art has no portrait cover: no floating tile on the store screens
+    const fallback = async () => {
+      const onStore = state.screen === 'store' || state.screen === 'storepage';   // store art has no portrait cover: no floating tile on the store screens
+      const art = !onStore && game ? (imgUrl(game.square) || coverSrc) : null;
+      const floatSrc = !onStore ? (coverSrc || imgUrl(game && game.square)) : null;
+      let tint = null;
+      if (art) {
+        // no hero: a full-screen dimmed backdrop composed from the square or library art, so the screen never looks empty
+        try {
+          const b = await Promise.race([loadImg(art), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000))]);
+          if (my !== gen) return;
+          b.className = 'hero backfill'; b.alt = ''; b.draggable = false;
+          const a = analyze(b, 'h:' + art);
+          if (a) tint = a.tint;
+          layer.append(b);
+        } catch { /* fall through to the plain layer */ }
+      }
+      if (!layer.firstChild) layer.classList.add('plain');
+      if (floatSrc) {
         const c = h('img', { class: 'cover-only', alt: '', draggable: 'false' });
         c.onerror = () => c.remove();
-        c.src = coverSrc;
+        c.src = floatSrc;
         layer.append(c);
       }
-      finish(defaultTint());
+      finish(tint || defaultTint());
     };
     if (!heroSrc) return fallback();
     let img;
-    try { img = await loadImg(heroSrc); } catch { if (my === gen) fallback(); return; }
+    // a missing file can leave the request pending: after 4 s the art is treated as absent
+    try { img = await Promise.race([loadImg(heroSrc), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000))]); } catch { if (my === gen) fallback(); return; }
     if (my !== gen) return;
     img.className = 'hero';
     img.alt = ''; img.draggable = false;

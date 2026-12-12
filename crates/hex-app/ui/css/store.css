@@ -20,6 +20,7 @@
 .shero-btn { width: calc(400 * var(--u)); margin-top: calc(14 * var(--u)); }
 
 /* ---- sub-tabs */
+.shero[hidden] + .shead { margin-top: 0; }   /* no hero: the sub-tabs sit where the Library tabs sit */
 .shead { flex: none; display: flex; align-items: center; margin: calc(44 * var(--u)) calc(230 * var(--u)) 0; height: calc(84 * var(--u)); }
 .stabs { display: flex; gap: calc(64 * var(--u)); }
 .stab { position: relative; font-size: calc(40 * var(--u)); font-weight: 400; color: var(--text-dim); line-height: 1.2; white-space: nowrap; transition: color 200ms ease; }
@@ -76,8 +77,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .play.focus { transform: scale(1.03); }
 
 /* ---- empty states */
-.sempty { grid-column: 1 / -1; margin: calc(60 * var(--u)) 0 0 calc(20 * var(--u)); display: flex; flex-direction: column; gap: calc(16 * var(--u)); text-shadow: var(--shadow-text); }
-.sbody.free .sempty, .sbody:not(.wishlist):not(.deals):not(.free) .sempty { margin-left: calc(20 * var(--u)); }
+.sempty { grid-column: 1 / -1; margin: calc(60 * var(--u)) 0 0; align-items: center; text-align: center; display: flex; flex-direction: column; gap: calc(16 * var(--u)); text-shadow: var(--shadow-text); }
 .sempty b { font-size: calc(54 * var(--u)); font-weight: 600; }
 .sempty span { font-size: calc(32 * var(--u)); font-weight: 400; color: var(--text-dim); }
 .sempty-act { display: flex; gap: calc(36 * var(--u)); margin-top: calc(30 * var(--u)); }

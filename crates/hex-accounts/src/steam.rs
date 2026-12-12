@@ -98,9 +98,9 @@ pub fn local_persona(steam_root: &std::path::Path) -> Option<String> {
     m.values().find(|(_, recent)| *recent).or_else(|| m.values().next()).map(|(n, _)| n.clone())
 }
 
-/// Steamworks test app and redistributables: never games.
+/// Steamworks test app, redistributables and Wallpaper Engine (431960): never games.
 fn is_tool_appid(id: u32) -> bool {
-    matches!(id, 480 | 228980 | 250820 | 1493710)
+    matches!(id, 480 | 228980 | 250820 | 1493710 | 431960)
 }
 
 fn to_scanned(a: &OwnedApp, name: &str) -> ScannedGame {
