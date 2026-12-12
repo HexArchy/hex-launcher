@@ -272,7 +272,7 @@ const ru = {
   'stats.empty': 'Статистика появится после первой игры, запущенной из Hex Launcher', 'stats.tabOverview': 'Обзор', 'stats.tabYear': 'Итоги года',
   'stats.openGames': 'Открыть игры',
   'stats.yearTitle': 'Итоги {y} года', 'stats.played': 'Сыграно', 'stats.activeDays': 'Дней с играми', 'stats.streak': 'Лучшая серия', 'stats.games': 'Разных игр',
-  'stats.longest': 'Самая долгая сессия', 'stats.busiest': 'Любимый день', 'wd.acc.0': 'понедельник', 'wd.acc.1': 'вторник', 'wd.acc.2': 'среду', 'wd.acc.3': 'четверг', 'wd.acc.4': 'пятницу', 'wd.acc.5': 'субботу', 'wd.acc.6': 'воскресенье', 'stats.byMonth': 'По месяцам', 'stats.yearTop': 'Любимые игры года',
+  'stats.longest': 'Самая долгая сессия', 'stats.busiest': 'Любимый день', 'stats.byMonth': 'По месяцам', 'stats.yearTop': 'Любимые игры года',
   'stats.noYear': 'В {y} году сессий нет', 'stats.otherYear': 'Другой год', 'stats.loadFail': 'Не удалось загрузить статистику', 'stats.min': 'мин', 'stats.none': 'не играли',
   'hint.section': 'Раздел',
   // details screen extras
@@ -553,7 +553,7 @@ const en = {
   'stats.empty': 'Statistics appear after the first game started from Hex Launcher', 'stats.tabOverview': 'Overview', 'stats.tabYear': 'Year in review',
   'stats.openGames': 'Open games',
   'stats.yearTitle': 'Your {y} in games', 'stats.played': 'Played', 'stats.activeDays': 'Days with games', 'stats.streak': 'Best streak', 'stats.games': 'Different games',
-  'stats.longest': 'Longest session', 'stats.busiest': 'Favourite day', 'wd.acc.0': 'Monday', 'wd.acc.1': 'Tuesday', 'wd.acc.2': 'Wednesday', 'wd.acc.3': 'Thursday', 'wd.acc.4': 'Friday', 'wd.acc.5': 'Saturday', 'wd.acc.6': 'Sunday', 'stats.byMonth': 'By month', 'stats.yearTop': 'Games of the year',
+  'stats.longest': 'Longest session', 'stats.busiest': 'Favourite day', 'stats.byMonth': 'By month', 'stats.yearTop': 'Games of the year',
   'stats.noYear': 'No sessions in {y}', 'stats.otherYear': 'Another year', 'stats.loadFail': 'Could not load the statistics', 'stats.min': 'min', 'stats.none': 'not played',
   'hint.section': 'Section',
   // details screen extras

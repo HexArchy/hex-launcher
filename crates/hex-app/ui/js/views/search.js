@@ -33,7 +33,7 @@ export function mountSearch(root) {
     caret.hidden = !on || (input.selectionStart !== input.selectionEnd && document.activeElement === input);
     if (caret.hidden) return;
     ruler.textContent = input.value.slice(0, input.selectionStart == null ? input.value.length : input.selectionStart);
-    const gap = ruler.textContent ? 16 * unitPx() : 0;
+    const gap = ruler.textContent && (input.selectionStart == null || input.selectionStart === input.value.length) ? 16 * unitPx() : 0;
     caret.style.left = Math.max(0, input.offsetLeft + ruler.offsetWidth - input.scrollLeft + gap) + 'px';
   }
   ['input', 'keyup', 'click', 'focus', 'blur', 'scroll'].forEach((ev) => input.addEventListener(ev, () => requestAnimationFrame(placeCaret)));

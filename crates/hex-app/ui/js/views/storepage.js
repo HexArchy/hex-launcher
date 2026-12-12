@@ -249,11 +249,7 @@ export function mountStorePage(root) {
     // each fact stays whole (non-breaking spaces); a line only wraps between facts
     const nb = (x) => String(x).replace(/(?<!,) /g, "\u00a0");
     const line = (...bits) => {
-      const b = bits.filter(Boolean);
-      if (!b.length) return null;
-      const kids = [];
-      b.forEach((x, k) => { kids.push(h('span', { class: 'nb' }, nb(x) + (k < b.length - 1 ? ' ·' : ''))); if (k < b.length - 1) kids.push(' '); });
-      return h('p', { class: 'spfact' }, ...kids);
+      return bits.filter(Boolean).map((x) => h('p', { class: 'spfact' }, h('span', { class: 'nb' }, nb(x))));
     };
     // a release line is always there: the date, the studio's own wording ("Q4 2026"), or "date not announced"
     const future = i.releaseAt && i.releaseAt * 1000 > Date.now();
@@ -267,7 +263,7 @@ export function mountStorePage(root) {
       ? t('sp.ru') + ': ' + [i.ru.interface && t('sp.ruI'), i.ru.voice && t('sp.ruV'), i.ru.subtitles && t('sp.ruS')].filter(Boolean).join(', ') : t('sp.ruNone');
     const deck = i.deck ? t('sp.deck', { s: t(DECK_KEY[i.deck]) }) : null;
     const pad = i.controller ? t(i.controller === 'full' ? 'sp.pad.full' : 'sp.pad.partial') : null;
-    facts.append(...[line(date, score), line(ru, deck), line(pad, i.languageCount ? t('sp.langs', { n: i.languageCount }) : null)].filter(Boolean));
+    facts.append(...line(date, score), ...line(ru, deck), ...line(pad, i.languageCount ? t('sp.langs', { n: i.languageCount }) : null));
     const names = [...i.genres, ...i.tags.filter((x) => !i.genres.includes(x))].slice(0, 6);
     chips.append(...names.map((n) => chip(n)));
   }
