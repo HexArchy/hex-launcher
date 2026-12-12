@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use std::path::PathBuf;
-use tauri::{http::Response, Manager, UriSchemeContext, Wry};
+use tauri::{http::Response, Manager, UriSchemeContext, UriSchemeResponder, Wry};
 
 fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
@@ -39,12 +39,18 @@ fn status(code: u16) -> Response<Vec<u8>> {
     Response::builder().status(code).body(Vec::new()).unwrap()
 }
 
-pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let raw = request.uri().path().trim_start_matches('/');
+/// Asynchronous: the request is answered from a worker thread (file read, allow-list check), never on the UI thread, and the
+/// allow-list is read from its own snapshot, so serving images never waits for the store mutex.
+pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<u8>>, responder: UriSchemeResponder) {
+    let raw = request.uri().path().trim_start_matches('/').to_string();
+    let app = ctx.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &raw)));
+}
+
+fn serve(app: &tauri::AppHandle, raw: &str) -> Response<Vec<u8>> {
     let path = PathBuf::from(percent_decode(raw));
-    let state = ctx.app_handle().state::<AppState>();
-    let allowed = state.store.lock().map(|s| s.is_image_allowed(&path)).unwrap_or(false) || crate::extras::screenshot_allowed(&path);
-    if !allowed {
+    let Some(state) = app.try_state::<AppState>() else { return status(503) };
+    if !(state.images.allowed(&path) || crate::extras::screenshot_allowed(&path)) {
         return status(403);
     }
     match std::fs::read(&path) {

@@ -184,7 +184,7 @@ fn custom_resolved(path: &str) -> CmdResult<Resolved> {
 }
 
 /// Rename a custom game and/or point it at another file.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn update_custom_game(app: AppHandle, id: String, title: Option<String>, path: Option<String>) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let file = match path.as_deref().filter(|p| !p.trim().is_empty()) {
@@ -196,7 +196,7 @@ pub fn update_custom_game(app: AppHandle, id: String, title: Option<String>, pat
 }
 
 /// Take a custom game out of the library (its file is never touched).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_custom_game(app: AppHandle, id: String) -> CmdResult<()> {
     let state = app.state::<AppState>();
     if state.launch.is_active(&id) {
@@ -207,7 +207,7 @@ pub fn remove_custom_game(app: AppHandle, id: String) -> CmdResult<()> {
     crate::commands::emit_library_changed(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_custom_info(state: tauri::State<'_, AppState>, id: String) -> CmdResult<CustomInfo> {
     let st = state.store.lock().map_err(err)?;
     let d = st.custom_def(&id).ok_or("not a custom game")?;
@@ -273,7 +273,7 @@ pub async fn art_candidates(app: AppHandle, id: String, query: Option<String>, a
 }
 
 /// Use the pictures of this Steam app for the game (`None`: back to automatic).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_art_link(app: AppHandle, id: String, appid: Option<u32>) -> CmdResult<()> {
     let state = app.state::<AppState>();
     state.store.lock().map_err(err)?.set_art_link(&id, appid.filter(|a| *a > 0)).map_err(err)?;

@@ -11,6 +11,8 @@ use tauri::{AppHandle, Emitter};
 
 pub struct AppState {
     pub store: Arc<Mutex<Store>>,
+    /// Allow-list of the image protocol: read without the store lock.
+    pub images: Arc<hex_store::ImageIndex>,
     pub launch: Arc<LaunchService>,
     pub components: Arc<Components>,
     pub art: Arc<ArtService>,
@@ -138,8 +140,10 @@ impl AppState {
         let offers = root.join("ea-offers.json");
         seed_ea_offers(&store, &offers);
         let sources = all_sources_with(&SourceOptions { ea_offer_cache: Some(offers) });
+        let images = store.lock().map_err(|_| "store lock")?.image_index();
         Ok(AppState {
             store,
+            images,
             launch,
             components,
             art,

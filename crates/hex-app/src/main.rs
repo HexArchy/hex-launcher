@@ -62,7 +62,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .register_uri_scheme_protocol("heximg", images::handle)
+        .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
         .setup(|app| {
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {

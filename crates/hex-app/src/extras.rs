@@ -816,12 +816,12 @@ pub async fn get_friends(app: AppHandle, id: String) -> CmdResult<Option<Friends
 
 // ------------------------------------------------------------------ settings commands
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_extras_settings(state: State<'_, AppState>) -> CfgView {
     state.extras.view()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_extras_settings(state: State<'_, AppState>, enabled: Option<bool>, key: Option<String>, profile: Option<String>, hltb: Option<bool>) -> CmdResult<CfgView> {
     state.extras.patch(enabled, key, profile, hltb)?;
     Ok(state.extras.view())

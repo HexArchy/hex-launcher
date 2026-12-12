@@ -264,7 +264,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, exe: Option<String>) -> CmdResult<()> {
     let g = game_of(&state, &id)?;
     let args = clean_args(&args)?;
@@ -289,13 +289,13 @@ fn manage(state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
 }
 
 /// Ask the game's launcher to verify the game files.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn game_verify(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     manage(&state, &id, Manage::Verify)
 }
 
 /// Ask the game's launcher to uninstall the game (the launcher confirms with the user).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn game_uninstall(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     manage(&state, &id, Manage::Uninstall)
 }

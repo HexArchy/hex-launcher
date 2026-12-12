@@ -118,7 +118,7 @@ fn source_of<'a>(state: &'a AppState, s: Source) -> CmdResult<&'a dyn hex_core::
         .ok_or_else(|| format!("no adapter for {}", s.as_str()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     play_impl(&state, &id)
 }
@@ -137,19 +137,19 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     state.launch.play(&game, &cmd).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install(app: AppHandle, id: String) -> CmdResult<String> {
     crate::accounts::install_game_impl(&app, &id).map(String::from).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_launcher(state: State<'_, AppState>, source: Source) -> CmdResult<()> {
     let cmd = source_of(&state, source)?.open_launcher_cmd().map_err(err)?;
     state.launch.run_untracked(&cmd).map_err(err)
 }
 
 /// Opens the install folder in Explorer.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let game = state.store.lock().map_err(err)?.game(&id).ok_or("unknown game")?;
     let dir = game.install_dir.ok_or("game has no install folder")?;
@@ -160,45 +160,45 @@ pub fn open_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     std::process::Command::new("explorer.exe").arg(&dir).spawn().map(|_| ()).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_favorite(app: AppHandle, state: State<'_, AppState>, id: String, favorite: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_favorite(&id, favorite).map_err(err)?;
     emit_library_changed(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_hidden(&id, hidden).map_err(err)?;
     emit_library_changed(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_status(app: AppHandle, state: State<'_, AppState>, id: String, status: Option<String>) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_status(&id, status.as_deref()).map_err(err)?;
     emit_library_changed(&app)
 }
 
 /// Create a collection (or find the one with that name); returns its canonical name.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_collection(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<String> {
     let n = state.store.lock().map_err(err)?.create_collection(&name).map_err(err)?;
     emit_library_changed(&app)?;
     Ok(n)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_collection(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<()> {
     state.store.lock().map_err(err)?.delete_collection(&name).map_err(err)?;
     emit_library_changed(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_in_collection(app: AppHandle, state: State<'_, AppState>, id: String, name: String, on: bool) -> CmdResult<()> {
     state.store.lock().map_err(err)?.set_in_collection(&id, &name, on).map_err(err)?;
     emit_library_changed(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
     let mut s = state.store.lock().map_err(err)?.settings();
     s.autostart = crate::setup::autostart_enabled();
@@ -226,7 +226,7 @@ pub fn merge_settings(cur: &Settings, patch: serde_json::Value) -> Result<Settin
 }
 
 /// Settings are saved as a patch: the UI sends only what it changed (see `patchSettings` / `persistView`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_json::Value) -> CmdResult<Settings> {
     let (before, mut after) = {
         let mut st = state.store.lock().map_err(err)?;
@@ -289,7 +289,7 @@ pub fn window_is_maximized(window: WebviewWindow) -> CmdResult<bool> {
     window.is_maximized().map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn window_set_fullscreen(window: WebviewWindow, state: State<'_, AppState>, fullscreen: bool) -> CmdResult<()> {
     window.set_fullscreen(fullscreen).map_err(err)?;
     // remembered: the window starts the way it was left
@@ -310,13 +310,13 @@ fn check_component(id: &str) -> CmdResult<()> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_components(state: State<'_, AppState>) -> CmdResult<Vec<ComponentInfo>> {
     Ok(vec![state.components.info()])
 }
 
 /// Opt-in download of an optional component (checksum-verified). Returns at once; progress arrives as `component-progress`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install_component(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<ComponentInfo> {
     check_component(&id)?;
     let art = state.art.clone();
@@ -347,7 +347,7 @@ pub async fn remove_component(app: AppHandle, id: String) -> CmdResult<Component
     .map_err(err)?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_environment(state: State<'_, AppState>) -> CmdResult<Environment> {
     let st = state.store.lock().map_err(err)?;
     let installed = st.games().iter().filter(|g| g.installed).count() as u32;
@@ -399,7 +399,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn detect_playnite() -> PlayniteInfo {
     let (found, dir, reason) = hex_store::playnite::detect();
     PlayniteInfo { found, data_dir: dir.map(|d| d.to_string_lossy().into_owned()), reason: reason.to_string() }
@@ -437,7 +437,7 @@ pub async fn import_playnite(app: AppHandle) -> CmdResult<PlayniteImportReport> 
     Ok(rep)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cancel_component(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<ComponentInfo> {
     check_component(&id)?;
     state.components.cancel();
@@ -465,7 +465,7 @@ pub struct DataNotice {
     pub file: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>> {
     let st = state.store.lock().map_err(err)?;
     Ok(st

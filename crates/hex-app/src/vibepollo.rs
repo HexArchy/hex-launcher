@@ -600,7 +600,7 @@ pub struct LaunchMode {
     pub big_screen: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_launch_mode() -> LaunchMode {
     LaunchMode { big_screen: LAUNCH_BIG.load(Ordering::SeqCst) }
 }
@@ -619,7 +619,7 @@ pub fn enter_big_screen(app: &AppHandle, launch: bool) {
     let _ = app.emit("big-screen", json!({ "launch": launch }));
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enter_big_screen_cmd(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     // the UI asks when a pad shows up in the page; only with the option on
     let on = state.store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);

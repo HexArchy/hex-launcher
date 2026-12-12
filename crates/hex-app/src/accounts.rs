@@ -513,7 +513,7 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
 // ------------------------------------------------------------------------------------------------
 // commands
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_accounts(app: AppHandle) -> Vec<AccountInfo> {
     hex_accounts::card_sources().into_iter().map(|s| card(&app, s)).collect()
 }
@@ -595,7 +595,7 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_store_download(app: AppHandle, source: Source) -> Result<(), String> {
     let url = Accounts::download_url(source).ok_or("no download page for this source")?;
     app.state::<AppState>().launch.run_untracked(&LaunchCmd::uri(url)).map_err(|e| e.to_string())
@@ -621,7 +621,7 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
     Ok(kind)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install_game(app: AppHandle, id: String) -> Result<&'static str, String> {
     install_game_impl(&app, &id)
 }

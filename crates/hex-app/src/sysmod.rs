@@ -571,7 +571,7 @@ pub async fn export_settings(app: AppHandle) -> CmdResult<String> {
     .map_err(err)?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_backups() -> Vec<BackupEntry> {
     list_backups_in(&backups_dir())
 }
@@ -636,7 +636,7 @@ pub struct Wallpaper {
     pub path: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_wallpapers(state: State<'_, AppState>) -> CmdResult<Vec<Wallpaper>> {
     let dir = state.store.lock().map_err(err)?.paths().wallpapers();
     let mut v: Vec<Wallpaper> = std::fs::read_dir(dir)
@@ -654,7 +654,7 @@ pub fn list_wallpapers(state: State<'_, AppState>) -> CmdResult<Vec<Wallpaper>> 
     Ok(v)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_wallpapers_folder(state: State<'_, AppState>) -> CmdResult<()> {
     let dir = state.store.lock().map_err(err)?.paths().wallpapers();
     open_dir(&dir);
@@ -669,12 +669,12 @@ pub fn sanitize_wallpaper(dir: &Path, wp: Option<String>) -> Option<String> {
 
 // ---- notifications --------------------------------------------------------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notes_list(state: State<'_, AppState>) -> NoteList {
     state.notes.list()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notes_read(app: AppHandle, state: State<'_, AppState>, id: Option<u64>) -> u32 {
     state.notes.mark_read(id);
     let n = state.notes.list().unread;
@@ -682,7 +682,7 @@ pub fn notes_read(app: AppHandle, state: State<'_, AppState>, id: Option<u64>) -
     n
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notes_clear(app: AppHandle, state: State<'_, AppState>) {
     state.notes.clear();
     let _ = app.emit("notes-changed", 0u32);
@@ -690,18 +690,18 @@ pub fn notes_clear(app: AppHandle, state: State<'_, AppState>) {
 
 // ---- profiles -----------------------------------------------------------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn profiles_list() -> Vec<crate::profiles::ProfileView> {
     crate::profiles::view(&base_root())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn profile_create(name: String) -> CmdResult<Vec<crate::profiles::ProfileView>> {
     crate::profiles::create(&base_root(), &name, hex_store::now_unix())?;
     Ok(crate::profiles::view(&base_root()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn profile_delete(id: String) -> CmdResult<Vec<crate::profiles::ProfileView>> {
     crate::profiles::delete(&base_root(), &id)?;
     Ok(crate::profiles::view(&base_root()))
@@ -729,12 +729,12 @@ pub async fn display_info(app: AppHandle) -> CmdResult<display::Info> {
     .map_err(err)?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn display_set_pref(state: State<'_, AppState>, id: String, pref: Option<Pref>) -> CmdResult<()> {
     state.display_prefs.set(&id, pref)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn quit_app(app: AppHandle) {
     quit(&app);
 }

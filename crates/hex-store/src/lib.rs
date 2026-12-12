@@ -26,4 +26,4 @@ pub use error::StoreError;
 pub use group::normalize_title;
 pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSink};
 pub use playnite::{ImportOptions, ImportReport};
-pub use store::{now_unix, run_pending_cover_checks, ArtSet, Paths, SharedStore, Store};
+pub use store::{now_unix, run_pending_cover_checks, ArtSet, ImageIndex, Paths, SharedStore, Store};

@@ -7,7 +7,8 @@ use hex_sources::ScanReport;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, RwLock};
 
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
@@ -192,6 +193,8 @@ struct SettingsFile {
 pub struct Store {
     paths: Paths,
     lib: LibraryFile,
+    /// Files the image protocol may serve: a snapshot kept outside the store mutex (see [`ImageIndex`]).
+    images: Arc<ImageIndex>,
     settings: Settings,
     /// Per-source error text of the last scan (not persisted).
     errors: HashMap<Source, String>,
@@ -217,9 +220,12 @@ impl Store {
                 s.setup_done = true;
             }
         }
+        let images = Arc::new(ImageIndex::new(&paths));
+        images.rebuild(&lib);
         Ok(Store {
             paths,
             lib,
+            images,
             settings: settings.unwrap_or_default(),
             errors: HashMap::new(),
             warnings: w1.into_iter().chain(w2).collect(),
@@ -334,6 +340,7 @@ impl Store {
 
     /// Remember the art files of a game (persisted by the next [`Store::save`]).
     pub fn set_art(&mut self, id: &str, art: ArtSet) {
+        self.images.add_art(&art);
         self.lib.art.insert(id.to_string(), art);
     }
     pub fn art(&self, id: &str) -> Option<&ArtSet> {
@@ -626,6 +633,7 @@ impl Store {
         for id in self.lib.imported.keys() {
             self.lib.first_seen.entry(id.clone()).or_insert(0);
         }
+        self.images.rebuild(&self.lib);
     }
 
     // ---- custom games (added by hand) and art links ----
@@ -896,6 +904,7 @@ impl Store {
     }
 
     fn save_library(&self) -> Result<(), StoreError> {
+        self.images.rebuild(&self.lib);
         persist::write_json_atomic(&self.paths.library(), &self.lib)
     }
 
@@ -903,6 +912,51 @@ impl Store {
     /// Whether the UI may be served this file through the image protocol: it must be an image file
     /// that is referenced by a known game (live or imported), or lie inside the covers cache.
     pub fn is_image_allowed(&self, path: &Path) -> bool {
+        self.images.allowed(path)
+    }
+
+    /// The allow-list snapshot, shareable without holding the store lock (the image protocol uses it).
+    pub fn image_index(&self) -> Arc<ImageIndex> {
+        self.images.clone()
+    }
+}
+
+/// Which files the image protocol may serve: image files referenced by a known game (live, account or imported layer, art set)
+/// plus anything inside the covers cache and the wallpapers folder. Lives behind its own `RwLock`, refreshed whenever the library
+/// changes, so an image request never waits for (or blocks) the store mutex and the check is a hash lookup, not a scan.
+pub struct ImageIndex {
+    files: RwLock<HashSet<PathBuf>>,
+    covers: PathBuf,
+    wallpapers: PathBuf,
+}
+
+impl ImageIndex {
+    fn new(paths: &Paths) -> ImageIndex {
+        ImageIndex { files: RwLock::default(), covers: paths.covers(), wallpapers: paths.wallpapers() }
+    }
+
+    fn rebuild(&self, lib: &LibraryFile) {
+        let mut set: HashSet<PathBuf> = HashSet::new();
+        for g in lib.scanned.values().chain(lib.imported.values()) {
+            set.extend([&g.cover, &g.hero, &g.logo, &g.icon].into_iter().flatten().cloned());
+        }
+        for a in lib.art.values() {
+            Self::art_paths(a, &mut set);
+        }
+        *self.files.write().unwrap_or_else(|e| e.into_inner()) = set;
+    }
+
+    fn art_paths(a: &ArtSet, set: &mut HashSet<PathBuf>) {
+        set.extend([&a.cover, &a.square, &a.hero, &a.logo].into_iter().flatten().cloned());
+        set.extend(a.heroes.iter().map(|h| h.path.clone()));
+    }
+
+    fn add_art(&self, a: &ArtSet) {
+        let mut set = self.files.write().unwrap_or_else(|e| e.into_inner());
+        Self::art_paths(a, &mut set);
+    }
+
+    pub fn allowed(&self, path: &Path) -> bool {
         let ok_ext = path
             .extension()
             .and_then(|e| e.to_str())
@@ -911,9 +965,7 @@ impl Store {
         if !ok_ext || path.components().any(|c| c.as_os_str() == "..") {
             return false;
         }
-        let refs = |g: &ScannedGame| [&g.cover, &g.hero, &g.logo, &g.icon].iter().any(|p| p.as_deref() == Some(path));
-        let art = |a: &ArtSet| [&a.cover, &a.square, &a.hero, &a.logo].iter().any(|p| p.as_deref() == Some(path)) || a.heroes.iter().any(|h| h.path == path);
-        self.lib.scanned.values().any(refs) || self.lib.imported.values().any(refs) || self.lib.art.values().any(art) || path.starts_with(self.paths.covers()) || path.starts_with(self.paths.wallpapers())
+        path.starts_with(&self.covers) || path.starts_with(&self.wallpapers) || self.files.read().unwrap_or_else(|e| e.into_inner()).contains(path)
     }
 }
 
