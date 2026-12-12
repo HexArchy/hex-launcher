@@ -4,7 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts } from '../actions.js';
-import { loadFriendsCfg, setFriendsCfg } from '../friends.js';
+import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey, openSteamKeyHelp } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
 import { toast } from '../parts/toast.js';
@@ -140,6 +140,7 @@ export function mountWizard(root) {
     friends() {
       const c = state.friendsCfg;
       if (!c) loadFriendsCfg();
+      if (!fd.keyAsked) { fd.keyAsked = true; loadSteamKey(); }
       const plats = c ? c.platforms : [];
       if (c && !fd.init) {   // first run: on by default when something is connected; a re-run shows what is really set
         fd.init = true;
@@ -151,22 +152,28 @@ export function mountWizard(root) {
       // the same list as Settings > Друзья: the master switch, then one row per platform (icon, name, status, "Войти" or a switch)
       const rows = [
         switchRow({ k: 'f-master', r: 'fm', label: t('wz.f.master'), hintText: t('wz.f.masterHint'), on: fd.enabled, onToggle: (v) => { fd.enabled = v; } }),
-        ...list.map((m) => (m.connected
-          ? switchRow({ k: 'f-' + m.platform, r: 'fp' + m.platform, label: m.name, hintText: m.status, lead: launcherMark(m.platform),
+        ...list.map((m, i) => (m.connected
+          ? switchRow({ k: 'f-' + m.platform, r: 'fp' + (i >> 1), label: m.name, hintText: m.status, lead: launcherMark(m.platform),
             on: !fd.off.has(m.platform), onToggle: (v) => { if (v) fd.off.delete(m.platform); else fd.off.add(m.platform); } })
-          : goRow({ k: 'f-' + m.platform, r: 'fp' + m.platform, label: m.name, hintText: m.status, lead: launcherMark(m.platform), action: m.actionLabel, busy: m.busy, on: async () => {
+          : goRow({ k: 'f-' + m.platform, r: 'fp' + (i >> 1), label: m.name, hintText: m.status, lead: launcherMark(m.platform), action: m.actionLabel, busy: m.busy, on: async () => {
             const was = fd.enabled;
             await m.act();
             const now = state.friendsCfg && state.friendsCfg.platforms.find((p) => p.platform === m.platform);
             if (now && now.connected && !was) { fd.enabled = true; render(false); }   // signed in here: the friends are wanted
           } }))),
       ];
+      // the optional Steam Web API key: friends of hidden profiles without a Steam sign-in (the key stays on this PC)
+      const keyRow = goRow({ k: 'f-key', r: 'fkey', label: t('wz.f.key'), hintText: state.steamKeySet ? t('wz.f.keySet') : t('wz.f.keyHint'), lead: launcherMark('steam'), action: state.steamKeySet ? t('wz.f.keyChange') : t('wz.f.keyEnter'), on: async () => {
+        await askSteamKey();
+        if (state.steamKeySet) fd.enabled = true;   // a key was saved here: the friends are wanted
+        render(false);
+      } });
       return {
         title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
         body: [
-          h('div', { class: 'wz-rows fr' }, rows),
+          h('div', { class: 'wz-rows fr' }, [...rows, keyRow]),
           note(t('wz.f.local'))],
-        foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn()],
+        foot: [backBtn(), btn(t('wz.skip'), { on: skipFriends, k: 'skip', cls: 'quiet' }), nextBtn(), btn(t('wz.f.keyHow'), { on: openSteamKeyHelp, k: 'keyhow', cls: 'quiet' })],
       };
     },
 
@@ -346,7 +353,7 @@ export function mountWizard(root) {
   /** What changes the structure of the current step; progress ticks only patch bars in place. */
   function sig() {
     const c = comp(), p = state.prepare;
-    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) : ''].join('|');
+    return [step, c && c.state, c && c.error, p && p.phase, !!(p && p.total > 0), p && p.offline, p && p.error, step === 'prepare' ? state.libVer : 0, pn.phase, detBusy, det && det.length, lang(), step === 'accounts' ? accountsSig(state.accounts) : '', step === 'friends' ? JSON.stringify(state.friendsCfg) + accountsSig(state.accounts) + state.steamKeySet : ''].join('|');
   }
   function patch() {
     if (sig() !== lastSig) { render(false); return; }

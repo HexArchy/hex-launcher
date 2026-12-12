@@ -55,6 +55,7 @@ export const state = {
   settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
   display: null,       // DisplayInfo from display_info (null until loaded or when unavailable)
   friends: { enabled: false, inGame: 0, online: 0 },   // friends panel: the numbers on the top-bar icon (friends_count)
+  steamKeySet: false,  // the optional Steam Web API key is stored (get_extras_settings); the key itself never comes back
   friendsCfg: null,    // FriendsConfig from friends_get_config (switches per platform, Xbox sign-in)
   trophyVer: 0,        // bumped when trophy answers change (a session ended, the library scan moved): the page line, details and overview ask again
   steamAcc: null,      // SteamAccountsView from steam_accounts / steam-accounts-changed (accounts Steam remembers on this PC)

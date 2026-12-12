@@ -6,6 +6,7 @@ import { toast } from './parts/toast.js';
 import { t } from './i18n.js';
 import { normalize } from './util.js';
 import { accountSignIn } from './actions.js';
+import { askText } from './parts/ask.js';
 
 export const FRIEND_PLATFORMS = ['steam', 'xbox', 'epic', 'ea'];
 const NAMES = { steam: 'Steam', xbox: 'Xbox', epic: 'Epic Games', ea: 'EA' };
@@ -26,6 +27,34 @@ export async function setFriendsCfg(patch) {
   catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
 
+
+/** First sign-in (nothing was connected before): the master "show friends" switch comes on by itself. */
+async function autoEnable(wasAny) {
+  const c = state.friendsCfg;
+  if (!wasAny && c && !c.enabled && c.platforms.some((p) => p.connected)) await setFriendsCfg({ enabled: true });
+}
+const anyConnected = () => !!(state.friendsCfg && state.friendsCfg.platforms.some((p) => p.connected));
+
+/** The optional Steam Web API key: it reads friends of hidden profiles without a Steam sign-in. Stored by the backend only. */
+export async function loadSteamKey() {
+  try { const x = await api.getExtrasSettings(); set({ steamKeySet: !!(x && x.hasKey) }); } catch (e) { console.error(e); }
+}
+export async function askSteamKey() {
+  const v = await askText({ title: t('set.x.keyAsk'), hint: t('set.x.keyAskHint'), okLabel: t('lo.save'), maxLength: 32 });
+  if (!v) return;
+  const was = anyConnected();
+  try { const x = await api.setExtrasSettings({ key: v }); set({ steamKeySet: !!(x && x.hasKey) }); }
+  catch (e) { console.error('extras settings rejected'); toast(t('set.x.keyBad')); return; }
+  await loadFriendsCfg();
+  await autoEnable(was);
+  await loadFriendsCount();
+}
+export async function clearSteamKey() {
+  try { const x = await api.setExtrasSettings({ key: '' }); set({ steamKeySet: !!(x && x.hasKey) }); }
+  catch (e) { console.error(e); toast(t('toast.saveFail')); return; }
+  await loadFriendsCfg(); await loadFriendsCount();
+}
+export const openSteamKeyHelp = () => api.shopOpenExternal('https://steamcommunity.com/dev/apikey').catch((e) => { console.error(e); toast(t('store.openFail')); });
 let xboxBusy = false;
 export const isXboxBusy = () => xboxBusy;
 /** The sign-in window of Microsoft opens in the backend; resolves when it is closed. */
@@ -35,10 +64,11 @@ export async function xboxSignIn() {
   set({ friendsCfg: state.friendsCfg ? { ...state.friendsCfg, xboxBusy: true } : state.friendsCfg });
   try {
     const was = state.friendsCfg && state.friendsCfg.platforms.find((p) => p.platform === 'xbox');
+    const wasAny = anyConnected();
     const c = await api.friendsXboxSignIn();
     set({ friendsCfg: c });
     const now = c.platforms.find((p) => p.platform === 'xbox');
-    if (now && now.connected && !(was && was.connected)) { toast(t('toast.signedIn', { name: 'Xbox' })); await setFriendsCfg({ platform: 'xbox', on: true }); }
+    if (now && now.connected && !(was && was.connected)) { toast(t('toast.signedIn', { name: 'Xbox' })); await setFriendsCfg({ platform: 'xbox', on: true }); await autoEnable(wasAny); }
   } catch (e) { console.error(e); toast(t('toast.accFail')); await loadFriendsCfg(); }
   xboxBusy = false;
   await loadFriendsCount();
@@ -46,10 +76,11 @@ export async function xboxSignIn() {
 /** The platform's normal sign-in: Xbox has its own window; Steam, Epic and EA use the same store sign-in as the Accounts page. */
 export async function friendSignIn(platform) {
   if (platform === 'xbox') return xboxSignIn();
+  const wasAny = anyConnected();
   await accountSignIn(platform);
   await loadFriendsCfg();
   const now = state.friendsCfg && state.friendsCfg.platforms.find((p) => p.platform === platform);
-  if (now && now.connected) await setFriendsCfg({ platform, on: true });   // just signed in: its friends are read at once
+  if (now && now.connected) { await setFriendsCfg({ platform, on: true }); await autoEnable(wasAny); }   // just signed in: its friends are read at once
   await loadFriendsCount();
 }
 export async function xboxCancel() { try { await api.friendsXboxCancel(); } catch (e) { console.error(e); } }

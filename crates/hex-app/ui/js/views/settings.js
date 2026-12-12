@@ -16,7 +16,7 @@ import { THEMES, ACCENTS } from '../theme.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES } from '../scale.js';
 import { openStats } from './stats.js';
-import { loadFriendsCfg, setFriendsCfg, xboxSignOut } from '../friends.js';
+import { loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
@@ -45,7 +45,7 @@ export function mountSettings(root) {
     data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
     notifications: () => loadNotes(),
-    friends: () => loadFriendsCfg(),
+    friends: () => { loadFriendsCfg(); loadSteamKey(); },
     accounts: () => { loadSteamAccounts(true); loadFriendsCfg(); },
     extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); } render(); },
     pictures: async () => { try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
@@ -112,6 +112,9 @@ export function mountSettings(root) {
         if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', lead: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.act });
         else rows.push({ key: 'p-' + m.platform, kind: 'toggle', lead: m.platform, label: m.name, desc: m.status, on: m.on, run: () => setFriendsCfg({ platform: m.platform, on: !m.on }) });
       }
+      rows.push({ key: 'steam-key', kind: 'action', chev: true, lead: 'steam', label: t('wz.f.key'), desc: state.steamKeySet ? t('wz.f.keySet') : t('wz.f.keyHint'), value: state.steamKeySet ? t('set.x.keySet') : t('set.x.keyNone'),
+        run: () => (state.steamKeySet ? openMenu(rl.el('steam-key'), [{ label: t('wz.f.keyChange'), run: askSteamKey }, { label: t('set.x.keyClear'), run: clearSteamKey }, { label: t('wz.f.keyHow'), run: openSteamKeyHelp }], { title: t('wz.f.key') }) : askSteamKey()) });
+      if (!state.steamKeySet) rows.push({ key: 'steam-key-how', kind: 'action', label: t('wz.f.keyHow'), run: openSteamKeyHelp });
       if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', label: t('set.f.xboxOut'), run: () => confirm(rl.el('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
       rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });
       if (c.linked) rows.push({ key: 'linked', kind: 'info', quiet: true, label: t('set.f.linked', { n: c.linked }) });
@@ -357,7 +360,7 @@ export function mountSettings(root) {
         if (want && pages[want]) open(want);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('shopSettings') || keys.has('notes'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes'))) render();
   });
 
   return {

@@ -11,7 +11,7 @@ export function friendPlatforms(c) {
     const busy = p.platform === 'xbox' ? !!c.xboxBusy : (state.accounts.find((a) => a.source === p.platform) || {}).state === 'signingIn';
     const status = p.connected
       ? (p.viaKey ? t('set.f.viaKey') : t('set.f.conn') + (p.name ? '  ·  ' + p.name : ''))
-      : busy ? (p.platform === 'xbox' ? t('wz.f.xboxBusy') : t('acc.signingIn')) : t('set.f.notConn');
+      : busy ? (p.platform === 'xbox' ? t('wz.f.xboxBusy') : t('acc.signingIn')) : p.platform === 'steam' ? t('set.f.steamNeed') : t('set.f.notConn');
     return {
       platform: p.platform, name: platformName(p.platform) + (p.beta ? ' (' + t('acc.beta') + ')' : ''), status,
       connected: p.connected, on: p.on && p.connected, busy,
