@@ -105,7 +105,7 @@ pub fn dualshock4(conn: Conn, rumble: Option<(u8, u8)>, lights: Lights) -> Vec<u
     }
     match lights {
         Lights::Keep => {}
-        // the DS4 has no "release": an all-zero colour is not the default blue, so give a neutral dim white back
+        // the DS4 has no "release": an all-zero colour is not the default blue, so give the default colour (dim blue) back
         Lights::Release => {
             b[c(0)] |= 0x02;
             b[c(5)..c(8)].copy_from_slice(&[0, 0, 0x40]);

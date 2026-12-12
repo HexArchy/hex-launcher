@@ -2,7 +2,8 @@
 
 use super::report::{self, Conn, Lights};
 use super::{Bus, Pad, PadKind};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 use std::ffi::c_void;
 use windows_sys::core::GUID;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
@@ -37,15 +38,20 @@ struct SonyPad {
 
 impl SonyPad {
     fn write(&mut self, buf: &[u8]) {
+        // one retry: a single transient failure must not drop the pad while its motors still run
+        if !self.write_once(buf) && !self.write_once(buf) {
+            self.alive = false;
+        }
+    }
+
+    fn write_once(&mut self, buf: &[u8]) -> bool {
         let mut done = 0u32;
         let ok = unsafe { WriteFile(self.h.0, buf.as_ptr(), buf.len() as u32, &mut done, std::ptr::null_mut()) } != 0;
-        if !ok {
-            // Bluetooth stacks sometimes only take output reports through the HID class call
-            let ok2 = unsafe { HidD_SetOutputReport(self.h.0, buf.as_ptr() as *mut c_void, buf.len() as u32) };
-            if !ok2 {
-                self.alive = false;
-            }
+        if ok {
+            return true;
         }
+        // Bluetooth stacks sometimes only take output reports through the HID class call
+        unsafe { HidD_SetOutputReport(self.h.0, buf.as_ptr() as *mut c_void, buf.len() as u32) }
     }
 
     fn send(&mut self, rumble: Option<(u8, u8)>, lights: Lights) {
@@ -133,35 +139,41 @@ fn sony_paths() -> Vec<String> {
 }
 
 /// Opens a Sony game pad (not its other interfaces) and works out what it is and how it is connected.
-fn open_sony(path: &str) -> Option<SonyPad> {
+enum Opened {
+    Pad(SonyPad),
+    NotPad,
+    Busy,
+}
+
+fn open_sony(path: &str) -> Opened {
     unsafe {
         let w = wide(path);
         let h = CreateFileW(w.as_ptr(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut());
         if h == INVALID_HANDLE_VALUE || h.is_null() {
-            return None;
+            return Opened::Busy; // locked (Steam Input, DS4Windows) or still connecting: tried again later
         }
         let h = Handle(h);
         let mut at: HIDD_ATTRIBUTES = std::mem::zeroed();
         at.Size = std::mem::size_of::<HIDD_ATTRIBUTES>() as u32;
         if !HidD_GetAttributes(h.0, &mut at) || at.VendorID != report::SONY_VID {
-            return None;
+            return Opened::NotPad;
         }
         let kind = if report::DUALSENSE_PIDS.contains(&at.ProductID) {
             PadKind::DualSense
         } else if report::DS4_PIDS.contains(&at.ProductID) {
             PadKind::DualShock4
         } else {
-            return None;
+            return Opened::NotPad;
         };
         let mut ppd = 0isize;
         if !HidD_GetPreparsedData(h.0, &mut ppd) {
-            return None;
+            return Opened::Busy;
         }
         let mut caps: HIDP_CAPS = std::mem::zeroed();
         let st = HidP_GetCaps(ppd, &mut caps);
         HidD_FreePreparsedData(ppd);
         if st != 0x0011_0000 || caps.UsagePage != 1 || caps.Usage != 5 {
-            return None; // another interface of the same device
+            return Opened::NotPad; // another interface of the same device
         }
         let len = caps.OutputReportByteLength as usize;
         let conn = if len >= 70 { Conn::Bluetooth } else { Conn::Usb };
@@ -172,7 +184,7 @@ fn open_sony(path: &str) -> Option<SonyPad> {
             fb[0] = id;
             HidD_GetFeature(h.0, fb.as_mut_ptr() as *mut c_void, n as u32);
         }
-        Some(SonyPad { path: path.to_string(), h, kind, conn, seq: 0, alive: true })
+        Opened::Pad(SonyPad { path: path.to_string(), h, kind, conn, seq: 0, alive: true })
     }
 }
 
@@ -202,14 +214,18 @@ impl Pad for XPad {
     }
 }
 
+const BUSY_RETRY: Duration = Duration::from_secs(30);
+
 pub struct WinBus {
     /// interfaces that turned out not to be a game pad: not opened again
     skip: HashSet<String>,
+    /// interfaces that could not be opened (locked, still connecting): tried again after a pause
+    busy: HashMap<String, Instant>,
 }
 
 impl WinBus {
     pub fn new() -> Self {
-        WinBus { skip: HashSet::new() }
+        WinBus { skip: HashSet::new(), busy: HashMap::new() }
     }
 }
 
@@ -217,15 +233,23 @@ impl Bus for WinBus {
     fn scan(&mut self, have: &mut Vec<Box<dyn Pad>>) {
         let paths = sony_paths();
         self.skip.retain(|p| paths.contains(p));
+        self.busy.retain(|p, _| paths.contains(p));
+        let now = Instant::now();
         have.retain(|p| p.alive() && (!p.id().starts_with('\\') || paths.contains(&p.id())));
         for path in paths {
-            if self.skip.contains(&path) || have.iter().any(|p| p.id() == path) {
+            if self.skip.contains(&path) || self.busy.get(&path).is_some_and(|t| now < *t) || have.iter().any(|p| p.id() == path) {
                 continue;
             }
             match open_sony(&path) {
-                Some(p) => have.push(Box::new(p)),
-                None => {
+                Opened::Pad(p) => {
+                    self.busy.remove(&path);
+                    have.push(Box::new(p));
+                }
+                Opened::NotPad => {
                     self.skip.insert(path);
+                }
+                Opened::Busy => {
+                    self.busy.insert(path, now + BUSY_RETRY);
                 }
             }
         }

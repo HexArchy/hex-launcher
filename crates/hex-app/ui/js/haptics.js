@@ -49,9 +49,8 @@ export function padCommand(cmd, run) {
   const screen = state.screen, overlay = state.overlay, ae = document.activeElement;
   const mo = new MutationObserver(() => {});
   mo.observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
-  const res = run(cmd);
-  const recs = mo.takeRecords();
-  mo.disconnect();
+  let res, recs;
+  try { res = run(cmd); } finally { recs = mo.takeRecords(); mo.disconnect(); }
   const moved = document.activeElement !== ae || recs.some((r) => {
     const a = tokens(r.oldValue), b = tokens(r.target.getAttribute('class'));
     return MARKS.some((m) => a.has(m) !== b.has(m));

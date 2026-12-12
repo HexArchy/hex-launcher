@@ -14,7 +14,7 @@ use patterns::{Level, Pattern, Player};
 use report::Lights;
 use serde::Serialize;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -114,6 +114,10 @@ impl<B: Bus> Engine<B> {
 
     pub fn next_wake(&self) -> Option<Instant> {
         self.next_wake
+    }
+
+    pub fn last_scan(&self) -> Option<Instant> {
+        self.last_scan
     }
 
     pub fn has_pads(&self) -> bool {
@@ -227,6 +231,9 @@ enum Msg {
 static TX: OnceLock<Mutex<Sender<Msg>>> = OnceLock::new();
 static LEVEL: AtomicU8 = AtomicU8::new(1);
 static HAS_PADS: AtomicBool = AtomicBool::new(false);
+/// When the worker last scanned for pads, in ms since `T0` plus one (0 = never): tells `haptic` whether HAS_PADS can be trusted
+static SCAN_AT: AtomicU64 = AtomicU64::new(0);
+static T0: OnceLock<Instant> = OnceLock::new();
 static GAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn level_code(l: Level) -> u8 {
@@ -282,6 +289,9 @@ fn worker(rx: mpsc::Receiver<Msg>) {
             }
         }
         HAS_PADS.store(eng.has_pads(), Ordering::Relaxed);
+        if let Some(t) = eng.last_scan() {
+            SCAN_AT.store(t.saturating_duration_since(*T0.get_or_init(Instant::now)).as_millis() as u64 + 1, Ordering::Relaxed);
+        }
     }
 }
 
@@ -291,6 +301,7 @@ fn send(m: Msg) -> bool {
         let _ = std::thread::Builder::new().name("haptics".into()).spawn(move || worker(rx));
         Mutex::new(tx)
     });
+    T0.get_or_init(Instant::now);
     tx.lock().map(|t| t.send(m).is_ok()).unwrap_or(false)
 }
 
