@@ -174,7 +174,7 @@ html.reduce-motion .scard.skel * { animation: none; }
   background: #0e1117; box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .5); transform: translateX(100%); transition: transform 300ms var(--ease); }
 .fsheet.shown .fs-panel { transform: none; }
 .fs-title { margin-bottom: calc(22 * var(--u)); font-size: calc(54 * var(--u)); font-weight: 600; }
-.fs-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u)); }
+.fs-rows { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u)); }
 .fs-rows::-webkit-scrollbar, .fs-tags::-webkit-scrollbar { display: none; }
 .fs-row { display: flex; align-items: center; justify-content: space-between; flex: none; width: 100%; height: calc(86 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: calc(24 * var(--u)); font-size: calc(34 * var(--u)); transition: background-color 120ms ease; }
 .fs-row.focus { background: #f2f2f2; color: #000; }
@@ -196,8 +196,8 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-hint { margin-top: calc(16 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .78); line-height: 1.35; }
 .fs-hint.top { margin: 0 0 calc(18 * var(--u)); }
 .fs-tags { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(14 * var(--u)); align-content: start; padding: calc(6 * var(--u)) 0; }
-.fs-tag { height: calc(78 * var(--u)); padding: 0 calc(22 * var(--u)); border-radius: calc(39 * var(--u)); background: rgba(255, 255, 255, .1); font-size: calc(30 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-.fs-tag.is-on { background: rgba(255, 255, 255, .34); font-weight: 600; }
+.fs-tag { font-weight: 400; height: calc(78 * var(--u)); padding: 0 calc(22 * var(--u)); border-radius: calc(39 * var(--u)); background: rgba(255, 255, 255, .1); font-size: calc(30 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.fs-tag.is-on { background: rgba(255, 255, 255, .34); }
 .fs-tag.is-on::before { content: "\2713\00a0"; }
 .fs-tag.focus { background: #fff; color: #0a0a0a; }
 .fs-done { flex: none; margin-top: calc(18 * var(--u)); width: 100%; }
@@ -302,3 +302,13 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ask-btns .cbtn.ghost { background: rgba(255, 255, 255, .12); }
 .ask-btns .cbtn.focus, .ask-btns .cbtn:hover { background: #fff; color: #0a0a0a; box-shadow: 0 0 0 calc(4 * var(--u)) #1e2025, 0 0 0 calc(8 * var(--u)) rgba(255, 255, 255, .94); }
 
+
+/* filter sheet: lists fade out at the bottom edge instead of cutting a row; the library sheet's buttons follow its rows; the tag picker's extras */
+.fs-rows, .fs-tags { padding-bottom: calc(44 * var(--u)); scroll-padding-bottom: calc(44 * var(--u)); -webkit-mask-image: linear-gradient(#000 calc(100% - 44 * var(--u)), transparent); mask-image: linear-gradient(#000 calc(100% - 44 * var(--u)), transparent); }
+.fs-hint { margin-top: 0; margin-bottom: calc(8 * var(--u)); }
+.fs-hint.top { margin: 0 0 calc(18 * var(--u)); }
+.fs-more { flex: none; display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: calc(10 * var(--u)); padding: 0 calc(30 * var(--u)); text-align: left; font-weight: 400; }
+.fs-more .go { width: calc(30 * var(--u)); height: calc(30 * var(--u)); transform: rotate(-90deg); }
+.fs-more.focus { background: #fff; color: #0a0a0a; }
+.fs-find { flex: none; height: calc(88 * var(--u)); margin-bottom: calc(14 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: calc(44 * var(--u)); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: calc(34 * var(--u)); font-weight: 400; outline: none; }
+.fs-find.focus, .fs-find:focus { border-color: #fff; background: rgba(255, 255, 255, .14); }

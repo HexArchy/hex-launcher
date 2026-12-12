@@ -1,7 +1,8 @@
 // The one "Фильтры" sheet of the catalogue: a panel that slides in from the right. Rows are choices (left / right or accept cycle them),
 // toggles, the tag picker (a second view of the same sheet) and the Reset / Show buttons. Back applies and closes: it never traps.
 import { h, ico } from '../dom.js';
-import { t } from '../i18n.js';
+import { t, lang } from '../i18n.js';
+import { openOsk, closeOsk } from './osk.js';
 import { moneyText } from './priceline.js';
 import { defaultQuery, DISCOUNTS, RATINGS } from '../catalog.js';
 import { state } from '../state.js';
@@ -10,9 +11,9 @@ let el = null, open = false, openedAt = 0;
 // a sheet that slides in under a resting mouse pointer must not move the focus (the first row stays focused); real mouse moves later do
 const hoverOk = () => state.input === 'mouse' && performance.now() - openedAt > 600;
 let draft = null, meta = null, onApply = null, start = null;
-let view = 'main';           // main | tags
+let view = 'main';           // main | tags | all (every tag, filtered by typing)
 let rows = [], f = 0;        // main view rows, focused row
-let tagCells = [], tf = 0;   // tag picker cells, focused cell
+let tagCells = [], tf = 0, tcol = 0;   // tag picker cells ({ b, id, kind, row, col }), focused cell, remembered column
 let custom = null;           // another screen's sheet: { title, rows(draft, helpers), defaults(), hint }
 const COLS = 3;
 
@@ -89,7 +90,7 @@ function drawMain() {
     r.node = node;
     (r.kind === 'buttons' ? foot : list).append(node);
   });
-  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, foot, custom ? h('p', { class: 'fs-hint' }, custom.hint) : null));
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, custom ? custom.title : t('sheet.title')), list, custom ? h('p', { class: 'fs-hint' }, custom.hint) : null, foot));
   refresh();
 }
 
@@ -128,45 +129,140 @@ function doReset() {
   refresh();
 }
 
-// ---- tag picker (second view): genres first, then every tag
+// ---- tag picker (second view): genres and the popular tags, "All tags…" opens a third view with a text filter
+
+const POPULAR = [3859, 4182, 1685, 3843, 7368, 1775, 4166, 1742, 3964, 3871, 4191, 4026, 3942, 1684, 4747, 4136, 597, 3959, 1663, 1697, 3839, 4726, 4085, 1654,
+  6426, 3834, 4115, 1628, 29482, 1677, 1687, 1702, 3810, 1659, 1643];   // Steam tag ids, most used first; the sheet shows the first POPULAR_N that exist
+const POPULAR_N = 24;
+const MAX_TAGS = 5;   // same cap as the backend (hex-shop MAX_TAGS)
+
+/** By localized name; in Russian the names with no Cyrillic at all ("2D", "4X", "Assassin") go last. */
+const latinOnly = (n) => !/[^\u0000-\u024F]/.test(n);
+export function sortTags(list, language = lang()) {
+  const rank = (x) => (language === 'ru' && latinOnly(x.name) ? 1 : 0);
+  return list.slice().sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, language, { numeric: true, sensitivity: 'base' }));
+}
+
+const genreList = () => (meta && meta.genres) || [];
+const tagList = () => { const gid = new Set(genreList().map((g) => g.id)); return ((meta && meta.tags) || []).filter((x) => !gid.has(x.id)); };
+
+/** Genres, then about 24 popular tags (plus any chosen one, so it can be unchosen). */
+function pickList() {
+  const tags = tagList();
+  const have = new Map(tags.map((x) => [x.id, x]));
+  const pop = POPULAR.filter((id) => have.has(id)).slice(0, POPULAR_N).map((id) => have.get(id));
+  if (pop.length < POPULAR_N / 2) for (const x of tags) { if (pop.length >= POPULAR_N) break; if (!pop.includes(x)) pop.push(x); }   // unknown ids: show the first ones instead
+  for (const id of draft.tags) { const x = have.get(id); if (x && !pop.includes(x)) pop.push(x); }
+  return [...sortTags(genreList()), ...sortTags(pop)];
+}
+
+function chip(tg) {
+  const b = h('button', { class: 'fs-tag', type: 'button', tabindex: '-1', dataset: { id: tg.id } }, tg.name);
+  b.classList.toggle('is-on', draft.tags.includes(tg.id));
+  const cell = { b, id: tg.id, kind: 'tag' };
+  b.addEventListener('click', () => { tf = tagCells.indexOf(cell); toggleTag(); });
+  b.addEventListener('pointerenter', () => { if (!hoverOk()) return; const n = tagCells.indexOf(cell); if (n !== tf) { tf = n; paintTags(); } });
+  return cell;
+}
+
+/** Row / column of every cell: chips fill a 3-column grid, everything else sits alone in its row. */
+function place() {
+  let r = -1, k = 0;
+  for (const c of tagCells) {
+    if (c.kind === 'tag') { if (k % COLS === 0) r++; c.row = r; c.col = k % COLS; k++; } else { r++; c.row = r; c.col = 0; k = 0; }
+  }
+}
 
 function drawTags() {
   view = 'tags';
-  const genres = (meta && meta.genres) || [];
-  const gid = new Set(genres.map((g) => g.id));
-  const all = [...genres, ...((meta && meta.tags) || []).filter((x) => !gid.has(x.id))];
-  const grid = h('div', { class: 'fs-tags' });
-  tagCells = all.map((tg) => {
-    const b = h('button', { class: 'fs-tag', type: 'button', tabindex: '-1', dataset: { id: tg.id } }, tg.name);
-    b.classList.toggle('is-on', draft.tags.includes(tg.id));
-    b.addEventListener('click', () => { tf = tagCells.findIndex((c) => c.b === b); toggleTag(); });
-    b.addEventListener('pointerenter', () => { if (!hoverOk()) return; const n = tagCells.findIndex((c) => c.b === b); if (n !== tf) { tf = n; paintTags(); } });
-    grid.append(b);
-    return { b, id: tg.id };
-  });
+  closeOsk();
+  const chips = pickList().map(chip);
+  const grid = h('div', { class: 'fs-tags' }, chips.map((c) => c.b));
+  const more = h('button', { class: 'fs-btn fs-more', type: 'button', tabindex: '-1', onclick: () => { tf = tagCells.findIndex((c) => c.kind === 'all'); drawAllTags(); } }, h('span', null, t('sheet.allTags')), ico('chevron', 'go'));
   const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => { drawMain(); } }, t('sheet.back'));
-  const empty = !all.length ? h('p', { class: 'fs-hint' }, t('sheet.metaFail')) : null;
-  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.tags')), h('p', { class: 'fs-hint top' }, t('sheet.tagsHint')), empty, grid, done));
-  tagCells.push({ b: done, id: null });
-  tf = Math.max(0, tagCells.findIndex((c) => c.id != null && draft.tags.includes(c.id)));
+  const empty = !chips.length ? h('p', { class: 'fs-hint' }, t('sheet.metaFail')) : null;
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.tags')), h('p', { class: 'fs-hint top' }, t('sheet.tagsHint')), empty, grid, tagList().length ? more : null, done));
+  tagCells = [...chips, ...(tagList().length ? [{ b: more, id: null, kind: 'all' }] : []), { b: done, id: null, kind: 'done' }];
+  place();
+  tf = Math.max(0, tagCells.findIndex((c) => c.kind === 'tag' && draft.tags.includes(c.id)));
+  tcol = tagCells[tf].col;
   paintTags();
 }
 
-const MAX_TAGS = 5;   // same cap as the backend (hex-shop MAX_TAGS)
+/** Third view: every tag, filtered by what is typed (the on-screen keyboard comes up by itself on a gamepad). */
+function drawAllTags() {
+  view = 'all';
+  const find = h('input', { class: 'fs-find', type: 'text', placeholder: t('sheet.tagFind'), 'aria-label': t('sheet.tagFind'), autocomplete: 'off', spellcheck: 'false', maxlength: '40' });
+  const grid = h('div', { class: 'fs-tags' });
+  const none = h('p', { class: 'fs-hint', hidden: true }, t('sheet.tagNone'));
+  const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => drawTags() }, t('sheet.back'));
+  const inputCell = { b: find, id: null, kind: 'input' }, doneCell = { b: done, id: null, kind: 'done' };
+  const all = sortTags(tagList());
+  const fill = () => {
+    const q = find.value.trim().toLowerCase();
+    const chips = all.filter((x) => !q || x.name.toLowerCase().includes(q)).map(chip);
+    grid.replaceChildren(...chips.map((c) => c.b));
+    none.hidden = chips.length > 0;
+    tagCells = [inputCell, ...chips, doneCell];
+    place();
+    if (tf >= tagCells.length) tf = 0;
+    paintTags(false);
+  };
+  const leave = () => { if (document.activeElement === find) find.blur(); closeOsk(); tf = tagCells.length > 2 ? 1 : tagCells.length - 1; tcol = tagCells[tf].col; paintTags(); };
+  find.addEventListener('input', fill);
+  find.addEventListener('focus', () => { tf = 0; paintTags(false); });
+  find.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); leave(); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (find.value) { find.value = ''; fill(); } else drawTags(); }
+  });
+  el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.allTagsTitle')), find, grid, none, done));
+  tagCells = [inputCell, doneCell];
+  fill();
+  tf = 0; tcol = 0; paintTags(false);
+  if (state.input === 'pad') openOsk(find, { ondone: leave });
+  else find.focus();
+}
 
 function toggleTag() {
   const c = tagCells[tf];
   if (!c) return;
-  if (c.id == null) { drawMain(); return; }
+  if (c.kind === 'done') { if (view === 'all') drawTags(); else drawMain(); return; }
+  if (c.kind === 'all') { drawAllTags(); return; }
+  if (c.kind === 'input') { if (state.input === 'pad') openOsk(c.b, { ondone: () => { c.b.blur(); tf = Math.min(1, tagCells.length - 1); paintTags(); } }); else c.b.focus(); return; }
   if (!draft.tags.includes(c.id) && draft.tags.length >= MAX_TAGS) return;
   draft.tags = draft.tags.includes(c.id) ? draft.tags.filter((x) => x !== c.id) : [...draft.tags, c.id];
   c.b.classList.toggle('is-on', draft.tags.includes(c.id));
 }
 
-function paintTags() {
+function paintTags(scroll = true) {
   tagCells.forEach((c, i) => c.b.classList.toggle('focus', i === tf));
   const c = tagCells[tf];
-  c && c.b.scrollIntoView({ block: 'nearest' });
+  if (scroll && c && c.kind !== 'input') c.b.scrollIntoView({ block: 'nearest' });
+}
+
+/** Arrow keys on the cell layout (the column is remembered while moving up / down). */
+function tagMove(cmd) {
+  const n = tagCells.length, cur = tagCells[tf];
+  const vert = (d) => {
+    const r = Math.max(0, Math.min(tagCells[n - 1].row, cur.row + d));
+    const line = tagCells.filter((c) => c.row === r);
+    tf = tagCells.indexOf(line[Math.min(tcol, line.length - 1)]);
+  };
+  switch (cmd) {
+    case 'left': tf = Math.max(0, tf - 1); tcol = tagCells[tf].col; break;
+    case 'right': tf = Math.min(n - 1, tf + 1); tcol = tagCells[tf].col; break;
+    case 'up': vert(-1); break;
+    case 'down': vert(1); break;
+    case 'pageLeft': tf = Math.max(0, tf - COLS * 5); break;
+    case 'pageRight': tf = Math.min(n - 1, tf + COLS * 5); break;
+    case 'first': tf = 0; break;
+    case 'last': tf = n - 1; break;
+    case 'accept': toggleTag(); return;
+    case 'back': case 'filters': if (view === 'all') drawTags(); else drawMain(); return;
+    default: return;
+  }
+  paintTags();
 }
 
 // ---- open / close / input
@@ -191,7 +287,7 @@ export function updateFiltersMeta(metaData) {
   if (!open) return;
   meta = metaData;
   if (view === 'main') { const keep = f; drawMain(); f = keep; paintMain(); }
-  else if (view === 'tags' && tagCells.length <= 1) drawTags();   // the picker was open while empty: fill it in
+  else if (view === 'tags' && !tagCells.some((c) => c.kind === 'tag')) drawTags();   // the picker was open while empty: fill it in
 }
 
 export function closeFilters() { close(false); }
@@ -207,24 +303,7 @@ function close(applyIt) {
 }
 
 export function sheetCommand(cmd) {
-  if (view === 'tags') {
-    const n = tagCells.length;
-    switch (cmd) {
-      case 'left': tf = Math.max(0, tf - 1); break;
-      case 'right': tf = Math.min(n - 1, tf + 1); break;
-      case 'up': tf = tf === n - 1 ? Math.max(0, n - 2) : Math.max(0, tf - COLS); break;
-      case 'down': tf = tf + COLS >= n - 1 ? n - 1 : tf + COLS; break;
-      case 'pageLeft': tf = Math.max(0, tf - COLS * 5); break;
-      case 'pageRight': tf = Math.min(n - 1, tf + COLS * 5); break;
-      case 'first': tf = 0; break;
-      case 'last': tf = n - 1; break;
-      case 'accept': toggleTag(); return true;
-      case 'back': case 'filters': drawMain(); return true;
-      default: return true;
-    }
-    paintTags();
-    return true;
-  }
+  if (view === 'tags' || view === 'all') { tagMove(cmd); return true; }
   const r = rows[f];
   switch (cmd) {
     case 'up': f = Math.max(0, f - 1); paintMain(); break;

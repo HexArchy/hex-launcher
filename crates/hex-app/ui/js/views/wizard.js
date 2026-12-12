@@ -108,15 +108,14 @@ export function mountWizard(root) {
         const main = m.actions.find((x) => x.role === 'main');
         const extra = main && main.role === 'main' && m.actions.find((x) => x.role === 'launcher' && x.id === 'download' && main.id !== 'download');
         const out = m.actions.find((x) => x.id === 'signout');
-        const mk = (x, k, quiet, link) => btn(x.label, { on: () => runAccountAction(a, x.id), r: 'a' + (i >> 1), k: `a-${a.source}-${k}`, cls: link ? 'link' : 'small tiny' + (quiet ? ' quiet' : '') });
+        const mk = (x, k, quiet) => btn(x.label, { on: () => runAccountAction(a, x.id), r: 'a' + (i >> 1), k: `a-${a.source}-${k}`, cls: 'small tiny' + (quiet ? ' quiet' : '') });
+        const line = m.sub && m.tone === 'warn' && a.state !== 'expired' ? m.sub : m.status;   // one line per card: the cards keep one height
         return h('div', { class: 'wz-acc' + (m.tone ? ' ' + m.tone : '') },
           launcherMark(a.source),
           h('span', { class: 'tx' },
-            h('span', { class: 'n' }, m.name, m.beta ? h('em', { class: 'beta' }, t('acc.beta')) : null),
-            h('span', { class: 's' }, m.tone === 'ok' ? ico('check') : null, m.status),
-            m.sub ? h('span', { class: 's2' }, m.sub) : null,
-            extra ? mk(extra, 'aux', true, 'link') : null),
-          h('span', { class: 'acts' }, main ? mk(main, 'main', main.id === 'sync') : null, out ? mk(out, 'out', true) : null));
+            h('span', { class: 'n' }, h('span', { class: 'nm' }, m.name), m.beta ? h('em', { class: 'beta' }, t('acc.beta')) : null),
+            h('span', { class: 's', title: line }, m.tone === 'ok' ? ico('check') : null, h('span', { class: 'st' }, line))),
+          h('span', { class: 'acts' }, main ? mk(main, 'main', main.id === 'sync') : null, out ? mk(out, 'out', true) : extra ? mk(extra, 'aux', false) : null));
       };
       return {
         title: t('wz.a.title'), text: t('wz.a.text'), wide: true,
