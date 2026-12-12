@@ -1,4 +1,4 @@
-// Full-bleed hero art of the focused game, crossfaded (450 ms) with a very slow 1.06 -> 1.0 settle.
+// Full-bleed hero art of the focused game, crossfaded (640 ms, with a slight parallax drift) with a very slow 1.06 -> 1.0 settle.
 // Each layer carries its own scrims tinted with a very dark version of the art's dominant colour.
 import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
@@ -51,8 +51,9 @@ export function mountBackground(root) {
       latest = layer;
       app.style.setProperty('--tint', tint);
       void layer.offsetWidth;   // commit opacity 0 so the fade-in transition runs
+      for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way under the fade (parallax)
       layer.classList.add('in');
-      setTimeout(() => { for (const c of [...root.children]) if (c !== latest && c !== wall) c.remove(); }, 520);   // the newest layer survives an older layer's timer
+      setTimeout(() => { for (const c of [...root.children]) if (c !== latest && c !== wall) c.remove(); layer.classList.add('rest'); }, 760);   // the newest layer survives an older layer's timer
     };
     const fallback = async () => {
       const onStore = state.screen === 'store' || state.screen === 'storepage';   // store art has no portrait cover: no floating tile on the store screens

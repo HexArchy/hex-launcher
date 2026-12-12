@@ -12,13 +12,15 @@ const BEFORE = 9, AFTER = 28;
 
 export function createRow({ onPick, onActivate, onMenu }) {
   const el = h('div', { class: 'row', role: 'listbox', 'aria-label': t('home.games') });
+  el.style.setProperty('--small', SMALL);
   const nodes = new Map();   // index -> tile element
   let entries = [], focus = 0;
 
   const tr = (i, f) => {
+    // position only: the size (small / focused) is the .in layer's scale in CSS, so the row glides while the focus scale springs
     if (i === f) return `translate3d(calc(var(--u) * ${MARGIN}), 0, 0)`;
     const x = i < f ? BEFORE_X - (f - i - 1) * PITCH : FIRST_AFTER + (i - f - 1) * PITCH;
-    return `translate3d(calc(var(--u) * ${x}), 0, 0) scale(${SMALL})`;
+    return `translate3d(calc(var(--u) * ${x}), 0, 0)`;
   };
 
   function make(i) {

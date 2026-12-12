@@ -8,7 +8,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 7, 10, .18) 0%, rgba(5, 7, 10, .42) 55%, rgba(5, 7, 10, .62) 100%); }
 .fr-panel { position: absolute; right: 0; top: 0; bottom: 0; width: calc(960 * var(--u)); display: flex; flex-direction: column; padding-top: calc(48 * var(--u));
   background: rgba(13, 16, 22, .97); border-left: calc(2 * var(--u)) solid rgba(255, 255, 255, .08); box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .45);
-  transform: translate3d(calc(70 * var(--u)), 0, 0); transition: transform 380ms var(--ease); }
+  transform: translate3d(calc(70 * var(--u)), 0, 0); transition: transform var(--dur-sheet) var(--ease); }
 .friends.shown .fr-panel { transform: none; }
 .fr-head { display: flex; align-items: flex-start; gap: calc(24 * var(--u)); padding: 0 calc(48 * var(--u)) 0 calc(64 * var(--u)); }
 .fr-ht { flex: 1; min-width: 0; }
@@ -32,7 +32,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-toggle.on { background: rgba(255, 255, 255, .13); }
 .fr-toggle::after { display: none; }
 .fr-toggle.is-focus { box-shadow: inset 0 0 0 calc(4 * var(--u)) rgba(255, 255, 255, .94); }
-.fr-chev .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); opacity: .7; transition: transform 200ms var(--ease); }
+.fr-chev .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); opacity: .7; transition: transform var(--dur-fast) var(--ease); }
 .fr-toggle.open .fr-chev .ico { transform: rotate(180deg); }
 .fr-items { display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
 

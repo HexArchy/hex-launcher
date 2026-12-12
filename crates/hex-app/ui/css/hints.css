@@ -17,7 +17,7 @@ html.osk-open .hints { display: none; }
 /* On-screen keyboard: a panel at the bottom; the field it types into stays visible above it */
 .osk { position: absolute; left: 0; right: 0; bottom: 0; z-index: 62; display: flex; flex-direction: column; align-items: center; gap: calc(20 * var(--u));
   padding: calc(34 * var(--u)) calc(160 * var(--u)) calc(30 * var(--u)); background: #16181d; box-shadow: 0 calc(-20 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .45);
-  transform: translateY(100%); transition: transform 200ms var(--ease); }
+  transform: translateY(100%); transition: transform var(--dur-fast) var(--ease); }
 .osk.shown { transform: none; }
 .osk-box { display: flex; flex-direction: column; gap: calc(12 * var(--u)); width: 100%; max-width: calc(1900 * var(--u)); }
 .osk-row { display: flex; gap: calc(12 * var(--u)); justify-content: center; }

@@ -49,7 +49,7 @@ export function bindTrophyEvents() {
     if (e.gameId) forgetTrophies(e.gameId);
     if (e.gained && e.gained.length) {
       const rest = (e.count || e.gained.length) - e.gained.length;
-      toast(e.count > 1 ? t('toast.trophies', { n: e.count, g: e.gained.join(', ') + (rest > 0 ? ' ' + t('tro.more', { n: rest }) : '') }) : t('toast.trophy', { n: e.gained[0] }));
+      toast(e.count > 1 ? t('toast.trophies', { n: e.count, g: e.gained.join(', ') + (rest > 0 ? ' ' + t('tro.more', { n: rest }) : '') }) : t('toast.trophy', { n: e.gained[0] }), 4200, { pop: true });
     }
   });
 }

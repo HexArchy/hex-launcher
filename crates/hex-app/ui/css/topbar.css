@@ -1,6 +1,6 @@
 /* Top line: launcher tabs (home) or heading (library), search / fullscreen / settings, clock. Window buttons fade in near the top edge. */
 .topbar { position: absolute; left: 0; right: 0; top: 0; height: calc(170 * var(--u)); display: flex; align-items: center;
-  padding: 0 calc(120 * var(--u)) 0 0; transition: opacity 280ms ease, transform 420ms var(--ease); z-index: 10; pointer-events: none; }
+  padding: 0 calc(120 * var(--u)) 0 0; transition: opacity 280ms ease, transform var(--dur-page) var(--ease); z-index: 10; pointer-events: none; }
 .topbar > * { pointer-events: auto; }
 [data-screen="page"] .topbar, [data-screen="storepage"] .topbar { opacity: 0; transform: translateY(calc(-40 * var(--u))); pointer-events: none; }
 [data-screen="page"] .topbar > *, [data-screen="storepage"] .topbar > * { pointer-events: none; }
@@ -14,7 +14,7 @@
   border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }
 html.kbd .tab:focus-visible::after { opacity: 1; }
 .tab-line { position: absolute; left: 0; top: calc(100% + 24 * var(--u)); width: calc(56 * var(--u)); height: calc(4 * var(--u)); border-radius: 2px; background: #fff;
-  box-shadow: 0 1px 8px rgba(0, 0, 0, .4); transition: transform 360ms var(--ease), opacity 200ms ease; opacity: 0; pointer-events: none; }
+  box-shadow: 0 1px 8px rgba(0, 0, 0, .4); transition: transform var(--dur-glide) var(--ease), opacity 200ms ease; opacity: 0; pointer-events: none; }
 
 .heading { font-size: calc(60 * var(--u)); font-weight: 400; line-height: 1.2; white-space: nowrap; margin-left: calc(230 * var(--u)); text-shadow: var(--shadow-text); }
 .tabs, .heading { transition: opacity 280ms ease; }

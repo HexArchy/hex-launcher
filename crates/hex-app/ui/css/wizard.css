@@ -23,7 +23,7 @@
 /* language tiles */
 .wz-langs { margin-top: calc(22 * var(--u)); display: flex; gap: calc(26 * var(--u)); }
 .wz-lang { width: calc(500 * var(--u)); height: calc(130 * var(--u)); border-radius: calc(32 * var(--u)); padding: 0 calc(48 * var(--u)); display: flex; align-items: center; justify-content: space-between;
-  font-size: calc(46 * var(--u)); font-weight: 400; background: rgba(255, 255, 255, .08); transition: transform 180ms var(--ease), background-color 160ms ease; }
+  font-size: calc(46 * var(--u)); font-weight: 400; background: rgba(255, 255, 255, .08); transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }
 .wz-lang.sel { background: rgba(255, 255, 255, .2); }
 .wz-lang .ico { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
 .wz-lang::after { border-radius: calc(40 * var(--u)); }
@@ -31,7 +31,7 @@
 /* list rows with a switch */
 .wz-rows { margin-top: calc(40 * var(--u)); width: calc(1300 * var(--u)); display: flex; flex-direction: column; gap: calc(14 * var(--u)); }
 .wz-sw { display: flex; align-items: center; gap: calc(30 * var(--u)); min-height: calc(112 * var(--u)); padding: calc(18 * var(--u)) calc(44 * var(--u)) calc(18 * var(--u)) calc(34 * var(--u));
-  border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .07); transition: transform 180ms var(--ease), background-color 160ms ease; }
+  border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .07); transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }
 .wz-sw:hover, .wz-sw.is-focus { background: rgba(255, 255, 255, .12); }
 .wz-sw::after { border-radius: calc(36 * var(--u)); }
 .wz-sw .tx { flex: 1; display: flex; flex-direction: column; gap: calc(6 * var(--u)); min-width: 0; }
@@ -65,7 +65,7 @@
 /* window choice */
 .wz-tiles { margin-top: calc(40 * var(--u)); display: flex; gap: calc(30 * var(--u)); }
 .wz-tile { width: calc(440 * var(--u)); padding: calc(30 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(255, 255, 255, .07); display: flex; flex-direction: column; gap: calc(8 * var(--u));
-  transition: transform 180ms var(--ease), background-color 160ms ease; }
+  transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }
 .wz-tile.sel { background: rgba(255, 255, 255, .17); }
 .wz-tile .pic { width: 100%; height: auto; display: block; margin-bottom: calc(20 * var(--u)); }
 .wz-tile .n { display: flex; align-items: center; justify-content: space-between; font-size: calc(40 * var(--u)); font-weight: 600; }
@@ -77,7 +77,7 @@
 /* footer buttons */
 .wz-foot { margin-top: calc(64 * var(--u)); display: flex; gap: calc(26 * var(--u)); align-items: center; }
 .wz-btn { height: calc(94 * var(--u)); min-width: calc(250 * var(--u)); padding: 0 calc(54 * var(--u)); border-radius: calc(47 * var(--u)); background: rgba(255, 255, 255, .16);
-  font-size: calc(38 * var(--u)); font-weight: 600; display: grid; place-items: center; white-space: nowrap; transition: transform 180ms var(--ease), background-color 160ms ease; }
+  font-size: calc(38 * var(--u)); font-weight: 600; display: grid; place-items: center; white-space: nowrap; transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }
 .wz-btn.primary { background: #f2f2f2; color: #0a0a0a; }
 .wz-btn.quiet { background: transparent; font-weight: 400; color: rgba(255, 255, 255, .85); padding-left: 0; padding-right: calc(30 * var(--u)); min-width: 0; }
 .wz-btn.small { height: calc(64 * var(--u)); min-width: 0; padding: 0 calc(34 * var(--u)); font-size: calc(28 * var(--u)); border-radius: calc(32 * var(--u)); }
