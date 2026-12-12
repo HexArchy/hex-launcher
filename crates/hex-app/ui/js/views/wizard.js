@@ -115,7 +115,7 @@ export function mountWizard(root) {
           h('span', { class: 'tx' },
             h('span', { class: 'n' }, h('span', { class: 'nm' }, m.name), m.beta ? h('em', { class: 'beta' }, t('acc.beta')) : null),
             h('span', { class: 's', title: line }, m.tone === 'ok' ? ico('check') : null, h('span', { class: 'st' }, line))),
-          h('span', { class: 'acts' }, main ? mk(main, 'main', main.id === 'sync') : null, out ? mk(out, 'out', true) : extra ? mk(extra, 'aux', false) : null));
+          h('span', { class: 'acts' }, main ? mk(main, 'main', main.id === 'sync') : null, extra ? mk(extra, 'aux', false) : null, out ? mk(out, 'out', true) : null));
       };
       return {
         title: t('wz.a.title'), text: t('wz.a.text'), wide: true,

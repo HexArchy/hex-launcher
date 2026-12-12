@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { state, subscribe } from '../state.js';
 import { isMenuOpen } from './menu.js';
-import { isSheetOpen } from './filtersheet.js';
+import { isSheetOpen, isSheetTags } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
 import { isOskOpen } from './osk.js';
 import { hintNodes } from './glyphs.js';
@@ -11,7 +11,7 @@ import { hintNodes } from './glyphs.js';
 export function currentHints() {
   if (isOskOpen()) return [];                       // the keyboard carries its own line
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
-  if (isSheetOpen()) return [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.cancel']];
+  if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];

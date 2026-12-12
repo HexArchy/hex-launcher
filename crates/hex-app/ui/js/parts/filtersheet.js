@@ -6,6 +6,7 @@ import { openOsk, closeOsk } from './osk.js';
 import { moneyText } from './priceline.js';
 import { defaultQuery, DISCOUNTS, RATINGS } from '../catalog.js';
 import { state } from '../state.js';
+import { toast } from './toast.js';
 
 let el = null, open = false, openedAt = 0;
 // a sheet that slides in under a resting mouse pointer must not move the focus (the first row stays focused); real mouse moves later do
@@ -18,6 +19,7 @@ let custom = null;           // another screen's sheet: { title, rows(draft, hel
 const COLS = 3;
 
 export const isSheetOpen = () => open;
+export const isSheetTags = () => open && view !== 'main';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const cycle = (list, cur, d) => list[(Math.max(0, list.findIndex((x) => same(x, cur))) + d + list.length) % list.length];
@@ -230,7 +232,7 @@ function toggleTag() {
   if (c.kind === 'done') { if (view === 'all') drawTags(); else drawMain(); return; }
   if (c.kind === 'all') { drawAllTags(); return; }
   if (c.kind === 'input') { if (state.input === 'pad') openOsk(c.b, { ondone: () => { c.b.blur(); tf = Math.min(1, tagCells.length - 1); paintTags(); } }); else c.b.focus(); return; }
-  if (!draft.tags.includes(c.id) && draft.tags.length >= MAX_TAGS) return;
+  if (!draft.tags.includes(c.id) && draft.tags.length >= MAX_TAGS) { toast(t('sheet.tagsMax')); return; }
   draft.tags = draft.tags.includes(c.id) ? draft.tags.filter((x) => x !== c.id) : [...draft.tags, c.id];
   c.b.classList.toggle('is-on', draft.tags.includes(c.id));
 }
@@ -254,8 +256,8 @@ function tagMove(cmd) {
     case 'right': tf = Math.min(n - 1, tf + 1); tcol = tagCells[tf].col; break;
     case 'up': vert(-1); break;
     case 'down': vert(1); break;
-    case 'pageLeft': tf = Math.max(0, tf - COLS * 5); break;
-    case 'pageRight': tf = Math.min(n - 1, tf + COLS * 5); break;
+    case 'pageLeft': tf = Math.max(0, tf - COLS * 5); tcol = tagCells[tf].col; break;
+    case 'pageRight': tf = Math.min(n - 1, tf + COLS * 5); tcol = tagCells[tf].col; break;
     case 'first': tf = 0; break;
     case 'last': tf = n - 1; break;
     case 'accept': toggleTag(); return;
@@ -294,6 +296,7 @@ export function closeFilters() { close(false); }
 
 function close(applyIt) {
   if (!open) return;
+  closeOsk();
   open = false;
   el.classList.remove('shown');
   const changed = !same(draft, start);
