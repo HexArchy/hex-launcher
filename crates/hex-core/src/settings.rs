@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::Source;
 
@@ -82,6 +83,10 @@ pub struct Settings {
     /// Home rows under the hero (Продолжить, Избранное, ...): the order the user chose and which ones are on.
     /// Empty = the built-in defaults; ids the UI does not know (a deleted collection) are ignored there.
     pub home_rows: Vec<HomeRowPref>,
+    /// Fields written by a NEWER build that this one does not know: kept as they are and written back, so going back and
+    /// forth between versions never drops a setting. Not part of the UI contract.
+    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 /// One Home row in the user's order: a built-in id (`continue`, `favorites`, `recent`, `notInstalled`, `recs`) or `col:<collection>`.
@@ -120,6 +125,7 @@ impl Default for Settings {
             accent: "white".into(),
             wallpaper: None,
             home_rows: Vec::new(),
+            extra: BTreeMap::new(),
         }
     }
 }
@@ -176,6 +182,16 @@ mod tests {
         assert_eq!(s.launcher, Some(Source::Steam));
         assert_eq!(s.cover_size, 200);
         assert_eq!(s.segment, Segment::Installed);
+    }
+
+    #[test]
+    fn unknown_fields_of_a_newer_build_survive_a_round_trip() {
+        let s: Settings = serde_json::from_str(r#"{"theme":"black","futureThing":{"a":1},"futureFlag":true}"#).unwrap();
+        assert_eq!(s.theme, "black");
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["futureThing"]["a"], 1);
+        assert_eq!(back["futureFlag"], true);
+        assert!(serde_json::to_value(Settings::default()).unwrap().get("extra").is_none(), "no empty stand-in key");
     }
 
     #[test]

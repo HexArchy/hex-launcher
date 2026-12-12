@@ -178,6 +178,9 @@ struct LibraryFile {
     art_links: BTreeMap<String, u32>,
     /// Unix time of the last picture lookup per game id (so a game with no match is not searched at every start).
     link_tried: BTreeMap<String, i64>,
+    /// Top-level keys of a newer build, kept and written back so an older build never drops them.
+    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
+    extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -1008,6 +1011,21 @@ mod tests {
 
     fn report(src: Source, games: Result<Vec<ScannedGame>, SourceError>) -> ScanReport {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: games }
+    }
+
+    #[test]
+    fn unknown_library_keys_and_user_fields_are_kept_on_save() {
+        let d = tmp("future-keys");
+        std::fs::create_dir_all(&d).unwrap();
+        let p = Paths::new(&d);
+        std::fs::write(p.library(), r#"{"schemaVersion":1,"newTopLevel":{"x":[1,2]},"user":{"steam:1":{"favorite":true,"newPerGame":"keep me"}}}"#).unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.save().unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(p.library()).unwrap()).unwrap();
+        assert_eq!(v["newTopLevel"]["x"][1], 2);
+        assert_eq!(v["user"]["steam:1"]["newPerGame"], "keep me");
+        assert_eq!(v["user"]["steam:1"]["favorite"], true);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

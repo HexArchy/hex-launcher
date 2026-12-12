@@ -94,6 +94,9 @@ pub struct UserState {
     pub last_played: Option<i64>,
     #[serde(default)]
     pub sessions: Vec<Session>,
+    /// Fields of a newer build, kept and written back (see `Settings::extra`).
+    #[serde(flatten, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// The merged game record sent to the UI.

@@ -220,7 +220,10 @@ pub fn merge_settings(cur: &Settings, patch: serde_json::Value) -> Result<Settin
     let mut merged = serde_json::to_value(cur).map_err(|e| e.to_string())?;
     let obj = merged.as_object_mut().ok_or("settings are not an object")?;
     for (k, v) in patch {
-        obj.insert(k, v);
+        // only fields that exist: a typo in the UI must not become a stored setting
+        if obj.contains_key(&k) {
+            obj.insert(k, v);
+        }
     }
     serde_json::from_value::<Settings>(merged).map_err(|e| format!("bad settings: {e}"))
 }

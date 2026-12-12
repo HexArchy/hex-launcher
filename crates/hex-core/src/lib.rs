@@ -1,6 +1,6 @@
 //! hex-core: pure data types and contracts shared by every Hex Launcher crate.
 //!
-//! No IO lives here. Sources, store and app all depend on this crate; it depends on nothing but serde.
+//! No IO lives here. Sources, store and app all depend on this crate; it depends on nothing but serde (and serde_json for the `Value` of kept unknown fields).
 //! All wire types serialize to camelCase JSON (see `docs/ARCHITECTURE.md`).
 
 mod accounts;
