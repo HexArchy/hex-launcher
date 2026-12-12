@@ -43,7 +43,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const first = rows()[0] === s;
     scroller.scrollTo({ top: first ? 0 : Math.max(0, s.el.offsetTop - 30 * U()), behavior });
     const r = s.el.querySelector('.prow');
-    if (r) r.scrollTo({ left: Math.max(0, btn.offsetLeft - 230 * U()), behavior });
+    if (r) {
+      // park the focused tile at the left margin (tile and ring fully inside the screen); a timer finishes the move if the smooth scroll was cut short
+      const left = Math.max(0, btn.offsetLeft - 230 * U());
+      r.scrollTo({ left, behavior });
+      clearTimeout(r._fix);
+      r._fix = setTimeout(() => { if (Math.abs(r.scrollLeft - left) > 2) r.scrollLeft = left; }, behavior === 'auto' ? 0 : 560);
+    }
   }
 
   function focusAt(key, c, { scroll = true } = {}) {
@@ -208,16 +214,26 @@ export function createDetails({ onUp, onOpenItem = null }) {
     viewer.close();
     clearFocus();
   }
+  // the tile of row s whose centre is closest (horizontally, on screen) to the focused one; rows differ in tile width and scroll position
+  function nearest(s) {
+    const from = pos && by[pos.key].btns[pos.c];
+    if (!from) return 0;
+    const mid = (b) => { const r = b.getBoundingClientRect(); return r.left + r.width / 2; };
+    const x = mid(from);
+    let best = 0, bd = Infinity;
+    s.btns.forEach((b, i) => { const d = Math.abs(mid(b) - x); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
   function command(cmd) {
     if (viewer.isOpen()) return viewer.command(cmd);
     const rs = rows();
     const at = pos ? rs.findIndex((r) => r.key === pos.key) : -1;
     switch (cmd) {
       case 'up':
-        if (at <= 0) onUp(); else focusAt(rs[at - 1].key, Math.min(pos.c, rs[at - 1].btns.length - 1));
+        if (at <= 0) onUp(); else focusAt(rs[at - 1].key, nearest(rs[at - 1]));
         return true;
       case 'down':
-        if (at < 0) focusFirst(); else if (at < rs.length - 1) focusAt(rs[at + 1].key, Math.min(pos.c, rs[at + 1].btns.length - 1));
+        if (at < 0) focusFirst(); else if (at < rs.length - 1) focusAt(rs[at + 1].key, nearest(rs[at + 1]));
         return true;
       case 'left': if (pos) focusAt(pos.key, pos.c - 1); return true;
       case 'right': if (pos) focusAt(pos.key, pos.c + 1); return true;

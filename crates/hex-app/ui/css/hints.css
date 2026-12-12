@@ -1,7 +1,7 @@
 /* Hint bar: small and quiet, bottom right. Shown after the first key / pad press; hidden with the mouse and under the on-screen keyboard. */
 .hints { position: absolute; right: calc(120 * var(--u)); bottom: calc(26 * var(--u)); z-index: 59; display: flex; align-items: center; gap: calc(40 * var(--u));
-  pointer-events: none; opacity: .85; transition: opacity 240ms ease; text-shadow: var(--shadow-text);
-  padding: calc(14 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u)); background: rgba(10, 13, 18, .9); }
+  pointer-events: none; opacity: 1; transition: opacity 240ms ease; text-shadow: var(--shadow-text);
+  padding: calc(14 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u)); background: #0a0d12; }
 html:not(.kbd) .hints, .hints[hidden] { opacity: 0; }
 html.osk-open .hints { display: none; }
 .hint { display: flex; align-items: center; gap: calc(12 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1; color: var(--text-dim); white-space: nowrap; }
@@ -16,7 +16,7 @@ html.osk-open .hints { display: none; }
 
 /* On-screen keyboard: a panel at the bottom; the field it types into stays visible above it */
 .osk { position: absolute; left: 0; right: 0; bottom: 0; z-index: 62; display: flex; flex-direction: column; align-items: center; gap: calc(20 * var(--u));
-  padding: calc(34 * var(--u)) calc(160 * var(--u)) calc(30 * var(--u)); background: rgba(22, 24, 29, .97); box-shadow: 0 calc(-20 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .45);
+  padding: calc(34 * var(--u)) calc(160 * var(--u)) calc(30 * var(--u)); background: #16181d; box-shadow: 0 calc(-20 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .45);
   transform: translateY(100%); transition: transform 200ms var(--ease); }
 .osk.shown { transform: none; }
 .osk-box { display: flex; flex-direction: column; gap: calc(12 * var(--u)); width: 100%; max-width: calc(1900 * var(--u)); }

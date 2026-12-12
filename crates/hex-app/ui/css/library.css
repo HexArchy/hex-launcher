@@ -19,7 +19,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .drop .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
 
 .lib-scroll { position: absolute; left: 0; right: 0; top: calc(290 * var(--u)); bottom: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
-  padding: calc(34 * var(--u)) 0 calc(60 * var(--u)); overscroll-behavior: contain;
+  padding: calc(34 * var(--u)) 0 calc(150 * var(--u)); overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u))); }
 .lib-scroll::-webkit-scrollbar { display: none; }
 .lib-grid { display: grid; grid-template-columns: repeat(8, calc(286 * var(--u))); justify-content: center; }

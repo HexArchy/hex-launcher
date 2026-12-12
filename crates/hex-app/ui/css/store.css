@@ -111,8 +111,8 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
   font-size: calc(36 * var(--u)); font-weight: 600; white-space: nowrap; }
 .spwish::after { border-radius: calc(55 * var(--u)); }
 
-.spright { position: absolute; left: calc(1000 * var(--u)); right: calc(200 * var(--u)); top: calc(110 * var(--u)); bottom: calc(40 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain;
-  padding: calc(24 * var(--u)) calc(16 * var(--u)) calc(80 * var(--u)) calc(16 * var(--u));
+.spright { position: absolute; left: calc(1000 * var(--u)); right: calc(200 * var(--u)); top: calc(110 * var(--u)); bottom: calc(130 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain;
+  padding: calc(24 * var(--u)) calc(16 * var(--u)) calc(40 * var(--u)) calc(16 * var(--u));
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(28 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(28 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); }
 .spright::-webkit-scrollbar { display: none; }
 .sblock { margin-bottom: calc(44 * var(--u)); }
@@ -180,8 +180,8 @@ html.reduce-motion .scard.skel * { animation: none; }
 /* the filters sheet: one panel from the right, a second view of it for the tag list */
 .fsheet { position: absolute; inset: 0; z-index: 55; background: rgba(4, 6, 10, 0); transition: background-color 240ms ease; }
 .fsheet.shown { background: rgba(4, 6, 10, .6); }
-.fs-panel { position: absolute; right: 0; top: 0; bottom: 0; width: calc(1000 * var(--u)); padding: calc(64 * var(--u)) calc(56 * var(--u)) calc(36 * var(--u)); display: flex; flex-direction: column;
-  background: rgba(14, 17, 23, .97); box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .5); transform: translateX(100%); transition: transform 300ms var(--ease); }
+.fs-panel { position: absolute; right: 0; top: 0; bottom: 0; width: calc(1000 * var(--u)); padding: calc(64 * var(--u)) calc(56 * var(--u)) calc(130 * var(--u)); display: flex; flex-direction: column;
+  background: #0e1117; box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .5); transform: translateX(100%); transition: transform 300ms var(--ease); }
 .fsheet.shown .fs-panel { transform: none; }
 .fs-title { margin-bottom: calc(22 * var(--u)); font-size: calc(54 * var(--u)); font-weight: 600; }
 .fs-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
@@ -233,7 +233,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 /* ---- store extras: text dialog, free sections, sale calendar, price chart, hardware lines */
 .ask { position: absolute; inset: 0; z-index: 58; display: grid; place-items: center; background: rgba(4, 6, 10, 0); transition: background-color 180ms ease; }
 .ask.shown { background: rgba(4, 6, 10, .6); }
-.ask-box { width: calc(1300 * var(--u)); padding: calc(56 * var(--u)) calc(64 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(30, 32, 37, .97);
+.ask-box { width: calc(1300 * var(--u)); padding: calc(56 * var(--u)) calc(64 * var(--u)); border-radius: calc(36 * var(--u)); background: #1e2025;
   box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: calc(26 * var(--u)); opacity: 0; transform: translateY(calc(20 * var(--u))); transition: opacity 180ms ease, transform 180ms ease; }
 .ask.shown .ask-box { opacity: 1; transform: none; }
 .ask-box h2 { font-size: calc(48 * var(--u)); font-weight: 600; }

@@ -27,8 +27,7 @@ const hexMark = () => svg('<path d="M50 6 88 28v44L50 94 12 72V28Z" fill="none" 
 export function mountWizard(root) {
   const bg = h('div', { class: 'wz-bg', 'aria-hidden': 'true' }, h('i', { class: 'a' }), h('i', { class: 'b' }));
   const body = h('div', { class: 'wz-body' });
-  const hint = h('div', { class: 'wz-hint' });
-  root.append(bg, body, hint);
+  root.append(bg, body);
 
   let order = [], step = 'welcome', bootLang = lang(), nav = [], fr = 0, fc = 0;
   let playnite = null;                           // null = unknown, else PlayniteInfo
@@ -269,7 +268,6 @@ export function mountWizard(root) {
       h('div', { class: 'wz-foot' }, ...(c.foot || [])),
     ].filter(Boolean);
     body.replaceChildren(...kids);
-    hint.textContent = t('wz.hint');
     collect(keyBefore, animate);
     if (animate) enter(kids);
     lastSig = sig();

@@ -28,6 +28,8 @@ const $ = (id) => document.getElementById(id);
 async function boot() {
   const [settings, lib, env] = await Promise.all([api.getSettings(), api.getLibrary(), api.getEnvironment().catch(() => null)]);
   if (env) { state.env = env; setSystemLang(env.systemLanguage); }
+  const hl = /[&#]lang=(en|ru)/.exec(location.hash);   // design-time: #home/0&lang=en (the mock does the same)
+  if (hl) settings.language = hl[1];
   setLang(settings.language);
   state.settings = settings;
   const hs = /[&#]scale=(\d+)/.exec(location.hash);   // design-time: #home/0&scale=125
@@ -41,7 +43,7 @@ async function boot() {
   $('home').setAttribute('aria-label', t('home.games'));
   const renderTop = mountTopbar($('topbar'));
   const renderWin = mountWinctl($('winctl'));
-  mountBackground($('bg'));
+  const bg = mountBackground($('bg'));
   const home = mountHome($('home'));
   const page = mountPage($('page'));
   const store = mountStore($('store'));
@@ -89,6 +91,7 @@ async function boot() {
   if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch (a design-time route skips it)
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
+  bg.start();   // library, route and focus are in place: the first frame already carries the hero
   if (window.__hexReady) window.__hexReady();
 }
 

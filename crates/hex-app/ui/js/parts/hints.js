@@ -13,13 +13,13 @@ export function currentHints() {
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (isSheetOpen()) return [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.apply']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.close']];
-  if (state.overlay === 'wizard') return [];
+  if (state.overlay === 'wizard') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
   if (state.overlay === 'settings') return [['accept', 'hint.select'], ['back', 'hint.back']];
   switch (state.screen) {
     case 'home': return [['accept', 'hint.select'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['back', 'hint.exit']];
-    case 'library': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['page', 'hint.page'], ['back', 'hint.back']];
-    case 'store': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ...(state.storeTab === 'catalog' ? [['filters', 'hint.filters']] : []), ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['page', 'hint.page'], ['back', 'hint.back']];
+    case 'library': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    case 'store': return [['accept', 'hint.open'], ['menu', 'hint.menu'], state.storeTab === 'catalog' ? ['filters', 'hint.filters'] : ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
     case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];
     default: return [];

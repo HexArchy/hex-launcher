@@ -92,5 +92,5 @@
 /* ---- section switcher (Продолжить / Избранное / ...): one quiet text control on the title line */
 .home-secwrap { position: absolute; right: calc(160 * var(--u)); top: calc(350 * var(--u)); z-index: 3; }
 .home-secwrap[hidden] { display: none; }
-.home-sec { font-size: calc(34 * var(--u)); }
+.home-sec { font-size: calc(34 * var(--u)); color: #fff; padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u)); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); -webkit-backdrop-filter: blur(calc(12 * var(--u))); backdrop-filter: blur(calc(12 * var(--u))); }
 .titleline { right: calc(720 * var(--u)); }

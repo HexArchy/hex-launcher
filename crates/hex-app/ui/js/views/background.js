@@ -82,12 +82,14 @@ export function mountBackground(root) {
     finish(a ? a.tint : defaultTint());
   }
 
-  const update = debounce(() => show(target()), 80);
+  // nothing is shown until start(): boot sets the library, the route and the focus first, so the first layer is the real hero (not an empty one that a later update races with)
+  let started = false;
+  const update = debounce(() => { if (started) show(target()); }, 80);
   subscribe((keys) => {
     if (keys.has('settings')) { syncWall(); update(); }
     if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update();
   });
-  window.addEventListener('resize', debounce(() => show(target()), 300));
+  window.addEventListener('resize', debounce(() => { if (started) show(target()); }, 300));
   syncWall();
-  show(target());
+  return { start() { started = true; syncWall(); show(target()); } };
 }
