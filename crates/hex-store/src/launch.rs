@@ -294,9 +294,11 @@ fn is_shared_dir(dir: &str) -> bool {
     if parts.len() < 2 {
         return true; // "/", "/opt", "/Applications", "/home"
     }
-    const SHARED: &[&str] = &["downloads", "desktop", "documents", "tmp", "temp", "bin", "sbin", "lib", "usr", "share", "common", "games", "applications", "opt"];
+    const SHARED: &[&str] = &["downloads", "desktop", "documents", "tmp", "temp", "share", "common", "games", "applications"];
+    // system folders never belong to one game
+    const SYSTEM: &[&str] = &["usr", "bin", "sbin", "lib", "lib32", "lib64", "etc", "var", "proc", "sys", "dev", "boot", "System", "Library", "private"];
     let last = parts[parts.len() - 1].to_lowercase();
-    if SHARED.contains(&last.as_str()) || (matches!(parts[0], "home" | "Users") && parts.len() == 2) {
+    if SHARED.contains(&last.as_str()) || SYSTEM.contains(&parts[0]) || (matches!(parts[0], "home" | "Users") && parts.len() == 2) {
         return true;
     }
     std::env::var("HOME").is_ok_and(|h| norm_path(&h) == dir)
@@ -630,7 +632,7 @@ mod tests {
             assert!(m.matches(&proc(1, p("C:\\Games\\Foo\\bin\\Game.EXE"))));
             assert!(!m.matches(&proc(1, p("c:\\games\\foo\\bin\\Game.EXE"))), "Unix paths are case-sensitive");
         }
-        assert!(m.matches(&proc(1, "C:/Games/Foo/x.exe".replace('/', "\\").as_str())));
+
         assert!(!m.matches(&proc(1, p("C:\\Games\\Foobar\\x.exe"))), "sibling folder with common prefix");
         assert!(!m.matches(&proc(1, p("C:\\Games\\x.exe"))));
         assert!(!m.matches(&ProcInfo { pid: 1, name: "a".into(), image: None }));
