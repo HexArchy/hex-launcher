@@ -1,0 +1,19 @@
+[package]
+name = "hex-addons"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# package checks: sha-256 of the archive, publisher signatures (ed25519), safe unzip, url / host rules for hex.net.fetch
+sha2 = "0.10"
+ring = "0.17"
+base64 = "0.22"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+url = "2"
+# hex.net.fetch: blocking HTTPS over the Windows TLS stack, same as the other crates
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
+native-tls = "0.2"

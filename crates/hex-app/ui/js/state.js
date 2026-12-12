@@ -62,6 +62,10 @@ export const state = {
   steamVer: 0,         // bumped when the signed-in Steam account changed: owners on game pages are asked again
   steamBusy: false,    // a Steam switch is running
   wizardStart: null,   // design-time: the wizard step to open first (#wizard/friends)
+  addons: [],          // AddonInfo[] from addons_list (js/addons.js)
+  addonVer: 0,         // bumped whenever the addon list changes
+  addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
+  addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
 };
 
 const subs = new Set();
@@ -89,7 +93,7 @@ export function set(patch) {
 export function setLibrary(payload) {
   const collections = payload.collections || [];
   const f = state.libFilter;
-  set({ games: payload.games, launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
+  set({ games: [...payload.games, ...state.addonGames], launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
     ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...f, collection: null } } : {}) });
 }
 
@@ -115,11 +119,12 @@ export function tabLaunchers() {
 
 const cmpAdded = (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpName(a, b);
 const NEW_DAYS = 60;
-const liveGames = () => state.games.filter((g) => !g.hidden && launcherOn(g.source));
+const liveGames = () => state.games.filter((g) => !g.hidden && !g.addon && launcherOn(g.source));
 
 /** Home row sections. Only the sections that have games are offered (the first one always is). */
 export const HOME_SECTIONS = ['continue', 'favorites', 'recent', 'notInstalled'];
 export function homeSectionGames(sec) {
+  if (sec.startsWith('addon:')) return ((state.addonSections[sec] || {}).items || []).slice();   // an addon's own row
   const list = liveGames();
   if (sec === 'favorites') return list.filter((g) => g.favorite).sort(cmpRecent);
   if (sec === 'recent') {
@@ -130,7 +135,7 @@ export function homeSectionGames(sec) {
   const inst = list.filter((g) => g.installed);
   return (inst.length ? inst : list).sort(cmpRecent);
 }
-export const homeSections = () => HOME_SECTIONS.filter((s) => s === 'continue' || homeSectionGames(s).length);
+export const homeSections = () => [...HOME_SECTIONS.filter((s) => s === 'continue' || homeSectionGames(s).length), ...Object.keys(state.addonSections).filter((s) => homeSectionGames(s).length)];
 
 /** The section the row really shows: the chosen one, or "continue" when the chosen one has run empty. */
 export const activeSection = () => (state.homeSection !== 'continue' && homeSectionGames(state.homeSection).length ? state.homeSection : 'continue');

@@ -1523,10 +1523,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "hex-addons"
+version = "0.2.1"
+dependencies = [
+ "base64 0.22.1",
+ "native-tls",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "ureq",
+ "url",
+ "zip 2.6.1",
+]
+
+[[package]]
 name = "hex-app"
 version = "0.2.1"
 dependencies = [
  "hex-accounts",
+ "hex-addons",
  "hex-core",
  "hex-shop",
  "hex-sources",

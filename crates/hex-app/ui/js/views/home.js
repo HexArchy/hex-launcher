@@ -9,6 +9,8 @@ import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 
+const secName = (s) => (s.startsWith('addon:') ? (state.addonSections[s] || {}).title || '' : t('home.sec.' + s));   // an addon's row has the title its manifest gave
+
 export function mountHome(root) {
   let entries = [];
   const row = createRow({
@@ -34,13 +36,13 @@ export function mountHome(root) {
 
   /** Sections the row can show (only the ones with games), plus the shortcut to the store's recommendations. */
   function sectionItems() {
-    const items = homeSections().map((s) => ({ label: (s === activeSection() ? '\u2713  ' : '\u2003  ') + t('home.sec.' + s), run: () => set({ homeSection: s, focusId: null }) }));
+    const items = homeSections().map((s) => ({ label: (s === activeSection() ? '\u2713  ' : '\u2003  ') + secName(s), run: () => set({ homeSection: s, focusId: null }) }));
     if (recommendedTags().length) items.push({ label: '\u2003  ' + t('home.sec.recs'), run: openRecommendations });
     return items;
   }
   function openSections(anchor) { const l = sectionItems(); if (l.length > 1) openMenu(anchor, l, { title: t('home.sec.title') }); }
   function paintSection() {
-    secLabel.textContent = t('home.sec.' + activeSection());
+    secLabel.textContent = secName(activeSection());
     secWrap.hidden = sectionItems().length < 2;
   }
 
@@ -66,7 +68,8 @@ export function mountHome(root) {
     else play(e.id);
   }
 
-  function openPage(id) { set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
+  function openPage(id) { if (String(id).startsWith('addon:')) return;   // an addon's tile has no game page
+  set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
   /** The section pill sits under the row on the right: Right from the last tile (or Down from the library tile) reaches it, Up goes straight to the tabs. */
   function toPill() { if (secWrap.hidden) return false; secBtn.focus(); return true; }
 
@@ -79,7 +82,7 @@ export function mountHome(root) {
     block.el.classList.toggle('off', !g);
     libLine.hidden = !!g || !(e && e.id === SPECIAL_LIB);
     card.el.classList.toggle('off', !g);
-    peek.classList.toggle('off', !g);
+    peek.classList.toggle('off', !g || !!g.addon);
     badge.hidden = !(g && g.status);   // where a game comes from does not matter on Home; its play status does
     if (g && g.status) badge.textContent = t('st.' + g.status);
     if (g) {

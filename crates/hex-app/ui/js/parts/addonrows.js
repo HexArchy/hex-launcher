@@ -1,0 +1,129 @@
+// Settings > Дополнения: the list (one row per addon: a switch, "…" for details / permissions / remove) and the page of one addon
+// (switch, permissions, its declared settings drawn by Hex, facts, remove). Quiet: no promo, no store; install is "from a file or folder".
+import { t } from '../i18n.js';
+import { state } from '../state.js';
+import { api } from '../ipc.js';
+import { fmtSize } from '../util.js';
+import { openMenu } from './menu.js';
+import { askText } from './ask.js';
+import { toast } from './toast.js';
+import { loc, addonById, installFrom, setEnabled, setPermission, grantAndEnable, removeAddon, setSetting } from '../addons.js';
+
+const permLabel = (p) => (p.key === 'net' ? t('addon.perm.net', { host: p.host }) : t('addon.perm.' + p.key));
+const permHint = (p) => t('addon.perm.' + p.key + 'Hint');
+const needsGrant = (a) => a.permissions.some((p) => !p.granted);
+
+/** `rl` = the settings row list; `show(page)` opens a settings page; `back()` leaves the current one; `rerender()` redraws it. */
+export function createAddonPages({ rl, show, back, isDetail, rerender }) {
+  let cur = null;   // id of the addon on its own page
+
+  const stateText = (a) => (a.error ? t('addon.state.err', { e: a.error }) : loc(a.description) || t(a.enabled ? 'addon.state.on' : 'addon.state.off'));
+
+  function toggle(a) {
+    if (a.enabled) return setEnabled(a.id, false).catch(fail);
+    if (needsGrant(a)) return openDetail(a.id);   // look at the permissions first
+    return setEnabled(a.id, true).catch(fail);
+  }
+
+  function fail(e) { console.error(e); toast(t('addon.saveFail')); }
+
+  function openDetail(id, focus) {
+    cur = id;
+    show('addon');
+    if (focus) rl.focusKey(focus);
+  }
+
+  function confirmRemove(a) {
+    openMenu(rl.el('remove') || rl.el('ad-' + a.id), [
+      { label: t('addon.removeDo'), run: async () => { try { await removeAddon(a.id); toast(t('addon.removed')); if (isDetail()) back(); } catch (e) { fail(e); } } },
+      { label: t('ask.cancel'), run: () => {} },
+    ], { title: t('addon.removeAsk', { n: loc(a.name) }) });
+  }
+
+  function rowMenu(a) {
+    openMenu(rl.el('ad-' + a.id), [
+      { label: t('addon.menu.details'), run: () => openDetail(a.id) },
+      { label: t('addon.menu.perms'), run: () => openDetail(a.id, a.permissions.length ? 'perm-0' : null) },
+      { label: t('addon.menu.remove'), run: () => confirmRemove(a) },
+    ], { title: loc(a.name) });
+  }
+
+  async function install() {
+    const path = await askText({ title: t('addon.askTitle'), hint: t('addon.askHint'), placeholder: t('addon.askPh'), okLabel: t('addon.askOk'), maxLength: 400 });
+    if (!path) return;
+    try {
+      const r = await installFrom(path);
+      toast(r.replaced ? t('addon.updated', { n: loc(r.name), v: r.version }) : t('addon.installed', { n: loc(r.name) }), 5000);
+      openDetail(r.id);
+    } catch (e) {
+      console.error(e);
+      toast(t('addon.installFail', { e: String(e && e.message ? e.message : e).slice(0, 140) }), 7000);
+    }
+  }
+
+  // ---- one declared setting, drawn by Hex (the addon never supplies markup)
+  function settingRow(a, f) {
+    const v = a.settings[f.key];
+    const base = { key: 'set-' + f.key, label: loc(f.label), desc: f.description ? loc(f.description) : '' };
+    const save = (val) => setSetting(a.id, f.key, val).catch(fail);
+    if (f.type === 'toggle') return { ...base, kind: 'toggle', on: !!v, run: () => save(!v) };
+    if (f.type === 'choice') {
+      const cur = f.options.find((o) => o.value === v) || f.options[0];
+      return { ...base, kind: 'action', chev: true, value: cur ? loc(cur.label) : '', run: () => openMenu(rl.el(base.key), f.options.map((o) => ({ label: loc(o.label), check: o.value === v, run: () => save(o.value) })), { title: base.label }) };
+    }
+    if (f.type === 'number') {
+      return { ...base, kind: 'action', chev: true, value: String(v), run: async () => {
+        const s = await askText({ title: base.label, hint: base.desc, okLabel: t('lo.save'), kind: 'number', maxLength: 20, value: String(v) });
+        if (s == null) return;
+        const n = parseFloat(s.replace(',', '.'));
+        if (!Number.isFinite(n)) return toast(t('addon.saveFail'));
+        save(n);
+      } };
+    }
+    return { ...base, kind: 'action', chev: true, value: v || '—', run: async () => {
+      const s = await askText({ title: base.label, hint: base.desc, okLabel: t('lo.save'), maxLength: f.maxLength || 200, value: v || '' });
+      if (s != null) save(s);
+    } };
+  }
+
+  return {
+    list() {
+      const rows = [];
+      if (!state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') + ' ' + t('addon.noneHint') });
+      for (const a of state.addons) rows.push({ key: 'ad-' + a.id, kind: 'toggle', label: loc(a.name), desc: stateText(a), on: a.enabled, run: () => toggle(a), more: () => rowMenu(a) });
+      rows.push({ key: 'install', kind: 'action', label: t('addon.install'), desc: t('addon.installHint'), run: install });
+      rows.push({ key: 'folder', kind: 'action', label: t('addon.folder'), desc: t('addon.folderHint'), run: () => api.addonsOpenFolder().catch(() => {}) });
+      return rows;
+    },
+
+    detail() {
+      const a = addonById(cur);
+      if (!a) return [{ key: 'gone', kind: 'info', label: t('addon.removed') }];
+      const rows = [];
+      const d = loc(a.description);
+      if (d) rows.push({ key: 'desc', kind: 'info', label: d });
+      const needs = needsGrant(a);
+      if (a.enabled || !needs) rows.push({ key: 'on', kind: 'toggle', label: t('addon.enable'), desc: a.error ? t('addon.state.err', { e: a.error }) : t('addon.enableHint'), on: a.enabled, run: () => setEnabled(a.id, !a.enabled).catch(fail) });
+      else rows.push({ key: 'allow', kind: 'action', label: t('addon.allow'), desc: t('addon.allowHint'), run: () => grantAndEnable(a.id).catch(fail) });
+      rows.push({ key: 'h-perms', kind: 'head', label: t('addon.h.perms') });
+      if (!a.permissions.length) rows.push({ key: 'noperms', kind: 'info', quiet: true, label: t('addon.noPerms') });
+      a.permissions.forEach((p, i) => rows.push({ key: 'perm-' + i, kind: 'toggle', label: permLabel(p), desc: permHint(p), value: p.risk === 'high' ? t('addon.risk.high') : '', on: p.granted, run: () => setPermission(a.id, p.name, !p.granted).catch(fail) }));
+      if (a.contributes.settings.length) {
+        rows.push({ key: 'h-set', kind: 'head', label: t('addon.h.settings') });
+        for (const f of a.contributes.settings) rows.push(settingRow(a, f));
+      }
+      rows.push({ key: 'h-about', kind: 'head', label: t('addon.h.about') });
+      rows.push({ key: 'about-v', kind: 'status', label: t('addon.about.version'), value: a.version });
+      rows.push({ key: 'about-a', kind: 'status', label: t('addon.about.author'), value: a.author });
+      rows.push({ key: 'about-i', kind: 'status', label: t('addon.about.id'), value: a.id });
+      rows.push({ key: 'about-s', kind: 'status', label: t('addon.about.storage'), value: fmtSize(a.storageBytes) });
+      rows.push({ key: 'remove', kind: 'action', label: t('addon.remove'), desc: t('addon.removeHint'), run: () => confirmRemove(a) });
+      return rows;
+    },
+
+    title() { const a = addonById(cur); return a ? loc(a.name) : t('set.cat.addons'); },
+    /** The addon page is gone (removed): nothing to show. */
+    isGone() { return !addonById(cur); },
+    rerender,
+  };
+}

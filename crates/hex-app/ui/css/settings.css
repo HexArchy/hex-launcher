@@ -25,3 +25,8 @@
 .st-info.quiet { color: rgba(255, 255, 255, .64); }
 .settings .sw { flex: none; width: calc(100 * var(--u)); height: calc(56 * var(--u)); border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .22); position: relative; transition: background-color 200ms ease; }
 .st-row[data-kind="status"] { pointer-events: none; }
+/* addons: the "..." at the end of a row (the row's own menu), and the invisible sandbox frames */
+.st-more { flex: none; width: calc(68 * var(--u)); height: calc(68 * var(--u)); margin-right: calc(-14 * var(--u)); border-radius: 50%; display: grid; place-items: center; color: var(--text-dim); transition: background-color 140ms ease; cursor: pointer; }
+.st-more .ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+.st-more:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+.addon-frame { position: fixed; left: 0; top: 0; width: 0; height: 0; border: 0; visibility: hidden; pointer-events: none; }

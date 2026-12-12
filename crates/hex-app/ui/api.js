@@ -182,6 +182,24 @@ export const api = {
   friendsXboxSignOut: () => call('friends_xbox_sign_out'),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
+  // addons (docs/addons.md): packages, permissions, the call gate, themes
+  addonsList: () => call('addons_list'),
+  addonsInstall: (path) => call('addons_install', { path }),
+  addonsRemove: (id) => call('addons_remove', { id }),
+  addonsSetEnabled: (id, enabled) => call('addons_set_enabled', { id, enabled }),
+  addonsSetPermission: (id, perm, on) => call('addons_set_permission', { id, perm, on }),
+  addonsGrantAll: (id) => call('addons_grant_all', { id }),
+  addonsEntry: (id) => call('addons_entry', { id }),
+  addonsCall: (id, method, params) => call('addons_call', { id, method, params }),
+  addonsSanitize: (id, kind, value) => call('addons_sanitize', { id, kind, value }),
+  addonsLaunch: (id, launch) => call('addons_launch', { id, launch }),
+  addonsSetSetting: (id, key, value) => call('addons_set_setting', { id, key, value }),
+  addonsThemes: () => call('addons_themes'),
+  addonsActiveTheme: () => call('addons_active_theme').catch(() => null),
+  addonsSetTheme: (addon, theme) => call('addons_set_theme', { addon: addon || null, theme: theme || null }),
+  addonsStrike: (id, reason) => call('addons_strike', { id, reason }),
+  addonsOpenFolder: () => call('addons_open_folder'),
+  addonsCheckUpdates: () => call('addons_check_updates'),   // hidden: only with HEX_ADDONS_REGISTRY set
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */

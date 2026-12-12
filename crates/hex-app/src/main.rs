@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod accounts;
+mod addons;
 mod commands;
 mod details;
 mod diag;
@@ -61,6 +62,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("heximg", images::handle)
+        .register_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {
@@ -293,6 +295,24 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            addons::addons_list,
+            addons::addons_install,
+            addons::addons_remove,
+            addons::addons_set_enabled,
+            addons::addons_set_permission,
+            addons::addons_grant_all,
+            addons::addons_entry,
+            addons::addons_call,
+            addons::addons_sanitize,
+            addons::addons_launch,
+            addons::addons_set_setting,
+            addons::addons_themes,
+            addons::addons_active_theme,
+            addons::addons_set_theme,
+            addons::addons_strike,
+            addons::addons_open_folder,
+            addons::addons_check_updates,
+            addons::addons_update,
             commands::get_library,
             commands::refresh,
             commands::play,

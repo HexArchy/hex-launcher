@@ -21,6 +21,8 @@ import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
 import { loadSteamAccounts } from '../steam.js';
+import { createAddonPages } from '../parts/addonrows.js';
+import { loadAddons, applyAddonTheme, loc } from '../addons.js';
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
@@ -37,9 +39,11 @@ export function mountSettings(root) {
 
   let page = null, rootFi = 0, scanning = false, accOpen = null;
   const rl = createRows(list);
+  let addonsFi = 0;
+  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '' };
+  const data = { themes: [], activeTheme: null, cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '' };
   const load = {
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
     data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
@@ -48,14 +52,15 @@ export function mountSettings(root) {
     friends: () => { loadFriendsCfg(); loadSteamKey(); },
     accounts: () => { loadSteamAccounts(true); loadFriendsCfg(); },
     extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); } render(); },
-    pictures: async () => { try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
+    addons: () => loadAddons(),
+    pictures: async () => { try { data.themes = await api.addonsThemes(); data.activeTheme = await api.addonsActiveTheme(); } catch (e) { console.error(e); } try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
   };
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: doLabel, run }, { label: t('ask.cancel'), run: () => {} }], { title });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
-  const open = (p) => { rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
+  const goBack = () => { if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const open = (p) => { if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // ---- page definitions
   const pages = {
@@ -65,6 +70,7 @@ export function mountSettings(root) {
       nav('friends', 'set.cat.friends', 'set.cat.friendsHint'),
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
       nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
+      nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
       { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
@@ -130,8 +136,9 @@ export function mountSettings(root) {
       const noVulkan = !!(state.env && state.env.vulkan === false);
       const wp = s.wallpaper ? (data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
       const rows = [
-        { key: 'theme', kind: 'action', chev: true, label: t('set.p.theme'), desc: t('set.p.themeHint'), value: t('theme.' + (s.theme || 'dark')),
-          run: () => openMenu(rl.el('theme'), THEMES.map((x) => ({ label: mark((s.theme || 'dark') === x, t('theme.' + x)), run: () => patchSettings({ theme: x }) })), { title: t('set.p.theme') }) },
+        { key: 'theme', kind: 'action', chev: true, label: t('set.p.theme'), desc: t('set.p.themeHint'), value: data.activeTheme ? loc(data.activeTheme.name) : t('theme.' + (s.theme || 'dark')),
+          run: () => openMenu(rl.el('theme'), [...THEMES.map((x) => ({ label: mark(!data.activeTheme && (s.theme || 'dark') === x, t('theme.' + x)), run: () => pickTheme(x) })),
+            ...data.themes.map((th) => ({ label: mark(!!data.activeTheme && data.activeTheme.addon === th.addon && data.activeTheme.id === th.id, loc(th.addonName) + '  ·  ' + loc(th.name)), run: () => pickAddonTheme(th) }))], { title: t('set.p.theme') }) },
         { key: 'accent', kind: 'action', chev: true, label: t('set.p.accent'), desc: t('set.p.accentHint'), value: t('accent.' + (s.accent || 'white')),
           run: () => openMenu(rl.el('accent'), ACCENTS.map((x) => ({ label: mark((s.accent || 'white') === x, t('accent.' + x)), run: () => patchSettings({ accent: x }) })), { title: t('set.p.accent') }) },
         { key: 'wall', kind: 'action', chev: true, label: t('set.p.wall'), desc: t('set.p.wallHint'), value: wp, run: () => wallpaperMenu() },
@@ -232,6 +239,9 @@ export function mountSettings(root) {
       ];
     },
 
+    addons: () => ap.list(),
+    addon: () => ap.detail(),
+
     setup: () => [
       { key: 'run', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard' }) },
     ],
@@ -287,6 +297,15 @@ export function mountSettings(root) {
     openMenu(rl.el('key'), [{ label: t('set.x.keyAdd'), run: () => askKey() }, { label: t('set.x.keyClear'), run: () => saveExtras({ key: '' }) }], { title: t('set.x.key') });
   }
 
+  // a built-in theme clears the add-on theme; an add-on theme sets only the colours it names (js/addons.js applyAddonTheme)
+  async function pickTheme(x) {
+    if (data.activeTheme) { try { await api.addonsSetTheme(null, null); } catch (e) { console.error(e); } data.activeTheme = null; applyAddonTheme(null); }
+    patchSettings({ theme: x }); render();
+  }
+  async function pickAddonTheme(th) {
+    try { data.activeTheme = await api.addonsSetTheme(th.addon, th.id); applyAddonTheme(data.activeTheme); } catch (e) { console.error(e); toast(t('addon.saveFail')); }
+    render();
+  }
   // ---- system helpers
   const mark = (on, label) => (on ? '✓  ' : '   ') + label;
   const profileName = (p) => p.name || t('prof.main');
@@ -346,7 +365,8 @@ export function mountSettings(root) {
   // ---- rendering
   function render(animate = false) {
     const key = page || 'root';
-    title.textContent = page ? t('set.cat.' + page) : t('set.title');
+    if (page === 'addon' && ap.isGone()) { page = 'addons'; rl.fi = addonsFi; }
+    title.textContent = page === 'addon' ? ap.title() : page ? t('set.cat.' + page) : t('set.title');
     rl.render(pages[key](), { scope: key, animate });
   }
 
@@ -360,7 +380,7 @@ export function mountSettings(root) {
         if (want && pages[want]) open(want);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer'))) render();
   });
 
   return {

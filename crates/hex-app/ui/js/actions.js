@@ -12,6 +12,7 @@ import { steamPlayGate } from './steam.js';
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
 export async function play(id) {
+  if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }   // a tile or library game of an addon
   const g = gameById(id);
   if (!g) return;
   if (!g.installed) return install(id);

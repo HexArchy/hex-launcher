@@ -142,6 +142,7 @@ function statusAndCollections(g) {
  * Steam account live on the calm "Управление игрой" screen (views/manage.js), which the last row opens.
  */
 export function gameMenuItems(g, { page, onPage } = {}) {
+  if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // an addon's own tile: nothing else applies to it
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
   if (state.running[g.id]) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
