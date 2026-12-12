@@ -87,13 +87,20 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
         let reports: Vec<_> = state.sources.iter().filter(|s| !disabled.contains(&s.id())).map(|s| hex_sources::scan_one(s.as_ref())).collect();
         let mut st = state.store.lock().map_err(err)?;
+        let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
-        Ok::<_, String>(st.library())
+        let found = crate::notify::new_games(&before, &st.games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect::<Vec<_>>());
+        Ok::<_, String>((st.library(), found))
     })
     .await
     .map_err(err)?
-    .inspect(|lib| {
+    .map(|(lib, found)| {
         let _ = app.emit(EVENT_LIBRARY_CHANGED, lib.clone());
+        if let Some(first) = found.first() {
+            let more = found.len() - 1;
+            crate::sysmod::announce(&app, "found", &found.join("|"), first, &if more > 0 { more.to_string() } else { String::new() });
+        }
+        lib
     })
 }
 
@@ -186,6 +193,9 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settin
     let (before, mut after) = {
         let mut st = state.store.lock().map_err(err)?;
         let before = st.settings();
+        let mut settings = settings;
+        // a wallpaper is only ever a file inside this profile's wallpapers folder
+        settings.wallpaper = crate::sysmod::sanitize_wallpaper(&st.paths().wallpapers(), settings.wallpaper.take());
         let mut after = st.set_settings(settings).map_err(err)?;
         // the registry is the truth for autostart: apply the request, report what really happened
         let real = crate::setup::set_autostart(after.autostart);
@@ -196,6 +206,9 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settin
         (before, after)
     };
     after.autostart = crate::setup::autostart_enabled();
+    if before.tray != after.tray {
+        crate::sysmod::sync_tray(&app, after.tray);
+    }
     if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
     }

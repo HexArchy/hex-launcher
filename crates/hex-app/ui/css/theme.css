@@ -1,0 +1,32 @@
+/* Themes, accent and custom wallpaper. Defaults reproduce the original look exactly (dark, white accent, no wallpaper). */
+:root { --accent: 255 255 255; --accent-ink: 11 13 18; --bg-base: #0a0d12; --bg-layer: #0d1118; --bg-plain: #121821; --bg-settings: #090c12; }
+html[data-theme="graphite"] { --bg-base: #0f1012; --bg-layer: #141518; --bg-plain: #1b1c20; --bg-settings: #0e0f11; }
+html[data-theme="black"] { --bg-base: #000; --bg-layer: #000; --bg-plain: #050506; --bg-settings: #000; }
+html[data-accent="silver"] { --accent: 205 210 218; }
+html[data-accent="blue"] { --accent: 128 176 255; }
+html[data-accent="green"] { --accent: 128 214 164; }
+html[data-accent="amber"] { --accent: 244 196 108; }
+html[data-accent="rose"] { --accent: 244 144 166; }
+
+html, body { background: var(--bg-base); }
+.bg { background: var(--bg-layer); }
+.bg-layer.plain { background: var(--bg-plain); }
+.settings { background: var(--bg-settings); }
+
+/* the accent only colours what is "selected": focus rings, switches, the tab underline, the focused menu row, progress */
+html:not([data-accent="white"]) .ringable::after,
+html:not([data-accent="white"]) .round-btn::after { border-color: rgb(var(--accent) / .94); }
+html:not([data-accent="white"]) .sw.on { background: rgb(var(--accent)); }
+html:not([data-accent="white"]) .tab-line,
+html:not([data-accent="white"]) .st-bar i { background: rgb(var(--accent)); }
+html:not([data-accent="white"]) .menu-item.on { background: rgb(var(--accent)); }
+
+/* custom wallpaper: a layer under the art; with a wallpaper the art-less layer lets it through and a soft scrim keeps text readable */
+.bg-wall { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 450ms ease-out; }
+.bg-wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .18) 60%, rgba(0, 0, 0, .3)), linear-gradient(0deg, rgba(0, 0, 0, .5), rgba(0, 0, 0, 0) 40%); }
+html[data-wall] .bg-wall { opacity: 1; }
+html[data-wall] .bg-layer.plain { background: transparent; }
+
+/* notification bell (shown only while something is unread) */
+.round-btn.bell .dot { position: absolute; right: calc(22 * var(--u)); top: calc(20 * var(--u)); width: calc(20 * var(--u)); height: calc(20 * var(--u)); border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(4 * var(--u)) rgba(10, 13, 18, .85); }
+html:not([data-accent="white"]) .round-btn.bell .dot { background: rgb(var(--accent)); }

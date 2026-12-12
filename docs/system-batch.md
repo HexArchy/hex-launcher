@@ -1,0 +1,35 @@
+# System batch (0.3): how it works
+
+Backend: `crates/hex-app/src/{sysmod,notify,display,profiles}.rs`, wishlist backup in `crates/hex-shop/src/backup.rs`.
+UI: `ui/js/system.js`, `ui/js/theme.js`, `ui/css/theme.css`, new settings pages in `ui/js/views/settings.js`, mocks in `ui/mocksys.js`.
+
+## Notification centre
+- Kinds: `price` (wishlist target reached), `free` (new free game), `found` (a scan found new games; never for the first scan or a launcher that was just added), `update`.
+- `<profile>\notifications.json`, last 100. Facts are stored (game title, price text, count), the sentence is built by the UI (`noteText`), so it follows the UI language.
+- A price note may repeat after a day (the shop re-arms targets); everything else is told once.
+- In-app: a quiet toast on arrival, a bell in the top bar only while something is unread, the list is the settings page "Уведомления" (Enter opens the thing it is about, marks it read).
+- Windows toast: off by default (store setting `notifyToast`, switch on that page), shown only when the window is not in front. Done with PowerShell's own app id, text passed in environment variables.
+
+## Window behaviour
+- `tray`: close hides the window to a tray icon (Open / Quit). If the icon cannot be created the window does not hide.
+- `startMinimized`: no window at start (tray on) or a minimised one.
+- `bigScreen`: always start full screen. Not applied in design-time capture modes (`HEX_ROUTE`, `HEX_WINDOW`).
+- Settings "Закрыть Hex Launcher" and the Home exit dialog's "Выйти совсем" really quit (`quit_app`); the display is given back first.
+
+## Data
+- Cache sizes: "store cache" = `shop\*` except `wishlist.json*`, plus `store-cache\`; "picture cache" = the art files the library points to inside `covers\` (Playnite-imported covers are not touched). Clearing art makes the art passes run again.
+- Diagnostics: `<base>\backups\hex-diagnostics-<time>.txt` (versions, counts, settings, account states, last 300 log lines; the user name is replaced).
+- Backup: `<base>\backups\hex-backup-<time>.json` = settings + wishlist (items, target prices, "not interested", store settings) + per-game display choices. Import is a menu of the newest 8 files in that folder (no file dialog: works with a gamepad); settings are replaced except autostart, the wallpaper and the wizard flag, the wishlist is merged.
+
+## Look
+- `theme` (dark / graphite / black) and `accent` (white default; silver, blue, green, amber, rose) are attributes on `<html>`; the accent only colours the focus ring, switches, tab underline and the focused menu row.
+- Wallpaper: an image inside `<profile>\wallpapers` (picked from a menu, folder opened from it). With a wallpaper set it replaces the game backgrounds everywhere except the game page.
+
+## Profiles
+- `<base>\profiles.json`; the default profile is the data root itself (no migration), others in `<base>\profiles\<id>`. Switching restarts the app.
+- Per profile: library state, collections, wishlist, accounts, settings, notifications, display choices, art. Shared: WebView2 profile, optional components, logs, backups, window position.
+
+## Display per game (Windows)
+- Menu "Экран на время игры…" on an installed game (only when the PC reports HDR or several desktop modes): HDR on, and / or a desktop mode of the primary display.
+- On `launching` the original state is written to `<base>\display-restore.json` first, then changed; on `stopped` (that game), on quit and at the next start (crash recovery) it is put back. The mode is set with `CDS_FULLSCREEN` (temporary, never stored in the registry).
+- HDR uses the DisplayConfig "advanced colour" calls; on Windows 11 24H2 these report support for wide-colour displays as well.

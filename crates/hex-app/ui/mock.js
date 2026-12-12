@@ -4,6 +4,7 @@
 // others, so the UI must handle both (null => generated gradient tile).
 
 import { makeShopCommands, mockStoreTitle } from './mockshop.js';
+import { makeSysCommands } from './mocksys.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -134,6 +135,7 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, autostart: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100,
+  tray: false, startMinimized: false, bigScreen: false, theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null,
 };
 let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0, error: null, sizeBytes: 47000000 };
 
@@ -223,6 +225,7 @@ function mockReviews(g) {
 
 const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
+  ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

@@ -1,4 +1,4 @@
-// Design-time only (mock backend): #home/<index>, #page/<index>, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings.
+// Design-time only (mock backend): #home/<index>, #page/<index>, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
 import { state, set, homeGames, libraryGames, SPECIAL_LIB } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
@@ -21,6 +21,7 @@ export function applyHash() {
     const g = i < 0 ? null : list[Math.min(i, list.length - 1)];
     set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB });
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
+    if (flag('dispmenu') && g) setTimeout(() => import('./parts/menu.js').then((m) => m.displayMenu(g)), 1100);   // the "Screen while playing" submenu
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
     if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid({ tags: [19] }); else loadFront(); }
@@ -38,7 +39,7 @@ export function applyHash() {
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));
     if (flag('scrollrow')) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 507 * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
-  else if (view === 'settings') set({ overlay: 'settings' });   // pages: add &keys=ArrowDown.Enter
+  else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<notifications|pictures|window|profiles|data|...>; or add &keys=ArrowDown.Enter
   else if (view === 'wizard') set({ overlay: 'wizard' });
   return view === 'search' ? a || '' : null;
 }

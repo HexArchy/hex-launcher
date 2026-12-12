@@ -137,6 +137,10 @@ impl Paths {
     pub fn tools(&self) -> PathBuf {
         self.root.join("tools")
     }
+    /// Wallpapers the user put there (any image; shown as the custom background).
+    pub fn wallpapers(&self) -> PathBuf {
+        self.root.join("wallpapers")
+    }
     /// Cache for downloaded/derived covers.
     pub fn covers(&self) -> PathBuf {
         self.root.join("covers")
@@ -336,6 +340,27 @@ impl Store {
     /// Whether this very copy is installed.
     pub fn is_installed(&self, id: &str) -> bool {
         self.effective_base(id).is_some_and(|g| g.installed)
+    }
+    /// Downloaded / derived art files that can be fetched again: those the art map points to inside the covers folder.
+    pub fn art_cache_files(&self) -> Vec<PathBuf> {
+        let covers = self.paths.covers();
+        let mut v: Vec<PathBuf> = self
+            .lib
+            .art
+            .values()
+            .flat_map(|a| [a.cover.clone(), a.square.clone(), a.hero.clone(), a.logo.clone()].into_iter().flatten().chain(a.heroes.iter().map(|h| h.path.clone())))
+            .filter(|p| p.starts_with(&covers))
+            .collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+    /// Forget all downloaded art (the files are removed by the caller): the next art pass fetches it again. Persists.
+    pub fn clear_art(&mut self) -> Result<(), StoreError> {
+        self.rev += 1;
+        self.lib.art.clear();
+        self.lib.art_failed.clear();
+        self.save_library()
     }
     pub fn art_failed_at(&self, key: &str) -> Option<i64> {
         self.lib.art_failed.get(key).copied()
@@ -723,7 +748,7 @@ impl Store {
         }
         let refs = |g: &ScannedGame| [&g.cover, &g.hero, &g.logo, &g.icon].iter().any(|p| p.as_deref() == Some(path));
         let art = |a: &ArtSet| [&a.cover, &a.square, &a.hero, &a.logo].iter().any(|p| p.as_deref() == Some(path)) || a.heroes.iter().any(|h| h.path == path);
-        self.lib.scanned.values().any(refs) || self.lib.imported.values().any(refs) || self.lib.art.values().any(art) || path.starts_with(self.paths.covers())
+        self.lib.scanned.values().any(refs) || self.lib.imported.values().any(refs) || self.lib.art.values().any(art) || path.starts_with(self.paths.covers()) || path.starts_with(self.paths.wallpapers())
     }
 }
 
@@ -1169,6 +1194,29 @@ mod setup_tests {
         assert_eq!(ids, vec!["steam:1"]);
         assert_eq!(st.source_counts()[&Source::Epic], (1, 1), "still countable so the toggle can show the number");
         assert_eq!(st.library().launchers.iter().find(|l| l.source == Source::Epic).map(|l| l.game_count), Some(0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod art_cache_tests {
+    use super::*;
+
+    #[test]
+    fn art_cache_lists_only_covers_files_and_clears() {
+        let d = std::env::temp_dir().join(format!("hex-test-artcache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let inside = d.join("covers").join("a.jpg");
+        let outside = d.join("elsewhere").join("b.jpg");
+        st.set_art("steam:1", ArtSet { cover: Some(inside.clone()), hero: Some(outside), ..Default::default() });
+        st.mark_art_failed("1:hero");
+        assert_eq!(st.art_cache_files(), vec![inside]);
+        st.clear_art().unwrap();
+        assert!(st.art_cache_files().is_empty() && st.art("steam:1").is_none() && st.art_failed_at("1:hero").is_none());
+        let again = Store::open(Paths::new(&d)).unwrap();
+        assert!(again.art("steam:1").is_none(), "persisted");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

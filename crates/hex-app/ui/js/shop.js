@@ -1,6 +1,6 @@
 // Store state glue: load / refresh StoreHome, open a store page, wishlist toggle, external links, background art.
 // Every backend call here is allowed to fail: the UI then keeps what it had (or shows "нет данных"), never an error screen.
-import { api, onShopChanged, onShopBadge, onShopTargetHit } from './ipc.js';
+import { api, onShopChanged, onShopBadge } from './ipc.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
 import { play, install } from './actions.js';
@@ -41,7 +41,6 @@ export function markSeen() {
 export function bindShopEvents() {
   onShopChanged(() => loadStore());
   onShopBadge((b) => { if (state.screen === 'store') return; set({ storeBadge: !!b }); });
-  onShopTargetHit((hits) => (hits || []).slice(0, 2).forEach((d, i) => setTimeout(() => toast(t('store.targetHit', { title: d.title, price: moneyText(d.to) })), i * 3400)));
   // coming back to the window: re-read ownership and ask the backend for fresh free games / prices (it rate-limits itself)
   let lastFocus = 0;
   const back = () => {

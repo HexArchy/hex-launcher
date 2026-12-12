@@ -19,7 +19,9 @@ export function mountTopbar(root) {
   const heading = h('h1', { class: 'heading' }, t('lib.title'));
   const clock = h('div', { class: 'clock' }, clockText());
   const fsBtn = h('button', { class: 'round-btn', type: 'button', onclick: () => toggleFullscreen() }, ico('fullscreen'));
+  const bell = h('button', { class: 'round-btn bell', type: 'button', hidden: true, onclick: () => set({ settingsPage: 'notifications', overlay: 'settings' }) }, ico('bell'), h('i', { class: 'dot', 'aria-hidden': 'true' }));
   const right = h('div', { class: 'top-right' },
+    bell,
     h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
     fsBtn,
     h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.settings'), onclick: () => set({ overlay: 'settings' }) }, ico('settings')),
@@ -48,6 +50,8 @@ export function mountTopbar(root) {
       const dot = b.querySelector('.dot');
       if (dot) { dot.hidden = !state.storeBadge; b.setAttribute('aria-label', state.storeBadge ? t('tab.store') + ' ' + t('tab.storeNew') : t('tab.store')); }
     }
+    bell.hidden = !state.notes.unread;
+    bell.setAttribute('aria-label', t('top.notes', { n: state.notes.unread }));
     fsBtn.setAttribute('aria-label', state.fullscreen ? t('top.window') : t('top.fullscreen'));
     fsBtn.firstChild.innerHTML = ico(state.fullscreen ? 'windowed' : 'fullscreen').innerHTML;
     tabs.inert = state.screen !== 'home' && state.screen !== 'store';

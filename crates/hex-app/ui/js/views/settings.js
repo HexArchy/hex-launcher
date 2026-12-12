@@ -9,7 +9,11 @@ import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { saveShopSettings } from '../shop.js';
-import { sourceName, plainError } from '../util.js';
+import { sourceName, plainError, fmtSize } from '../util.js';
+import { askText } from '../parts/ask.js';
+import { toast } from '../parts/toast.js';
+import { THEMES, ACCENTS } from '../theme.js';
+import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES } from '../scale.js';
 import { t, plural } from '../i18n.js';
 
@@ -29,10 +33,20 @@ export function mountSettings(root) {
   let page = null, fi = 0, rootFi = 0, sig = '', scanning = false;
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); } catch (e) { console.error(e); } scanning = false; render(); };
   const els = new Map();   // key -> element of the current page
+  // data of the pages that ask the backend when opened (re-rendered when the answer comes)
+  const data = { cache: null, backups: [], profiles: [], walls: [], busy: '' };
+  const load = {
+    data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
+    profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
+    notifications: () => loadNotes(),
+    pictures: async () => { try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
+  };
+  const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: doLabel, run }, { label: t('ask.cancel'), run: () => {} }], { title });
+  const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
   const goBack = () => { if (page) { page = null; fi = rootFi; render(true); } else set({ overlay: null }); };
-  const open = (p) => { rootFi = fi; page = p; fi = 0; render(true); };
+  const open = (p) => { rootFi = fi; page = p; fi = 0; render(true); if (load[p]) load[p](); };
 
   // ---- page definitions
   const pages = {
@@ -40,12 +54,15 @@ export function mountSettings(root) {
       nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
       nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
       nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
+      nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
       nav('library', 'set.cat.library', 'set.cat.libraryHint'),
+      nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', activeProfileName()),
+      nav('data', 'set.cat.data', 'set.cat.dataHint'),
       nav('setup', 'set.cat.setup', 'set.cat.setupHint'),
-      { key: 'quit', kind: 'action', label: t('set.cat.quit'), run: () => api.windowClose().catch(() => {}) },
+      { key: 'quit', kind: 'action', label: t('set.cat.quit'), run: () => api.quitApp().catch(() => {}) },
       ...(state.env ? [{ key: 'about', kind: 'info', quiet: true, label: t('set.about', { v: state.env.version }) + (state.env.dataDir ? '  ·  ' + t('set.dataDir', { dir: state.env.dataDir }) : '') }] : []),
     ],
 
@@ -85,7 +102,13 @@ export function mountSettings(root) {
       const mb = c && c.sizeBytes ? Math.round(c.sizeBytes / 1048576) : 45;
       const aiOn = !!(s.aiUpscale && ready) || !!busy;
       const noVulkan = !!(state.env && state.env.vulkan === false);
+      const wp = s.wallpaper ? (data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
       const rows = [
+        { key: 'theme', kind: 'action', label: t('set.p.theme'), value: t('theme.' + (s.theme || 'dark')),
+          run: () => openMenu(els.get('theme'), THEMES.map((x) => ({ label: mark((s.theme || 'dark') === x, t('theme.' + x)), run: () => patchSettings({ theme: x }) })), { title: t('set.p.theme') }) },
+        { key: 'accent', kind: 'action', label: t('set.p.accent'), desc: t('set.p.accentHint'), value: t('accent.' + (s.accent || 'white')),
+          run: () => openMenu(els.get('accent'), ACCENTS.map((x) => ({ label: mark((s.accent || 'white') === x, t('accent.' + x)), run: () => patchSettings({ accent: x }) })), { title: t('set.p.accent') }) },
+        { key: 'wall', kind: 'action', label: t('set.p.wall'), desc: t('set.p.wallHint'), value: wp, run: () => wallpaperMenu() },
         { key: 'steam', kind: 'toggle', label: t('set.p.steam'), desc: t('set.p.steamHint'), on: s.downloadArt !== false, run: () => patchSettings({ downloadArt: !(s.downloadArt !== false) }) },
         { key: 'ai', kind: 'toggle', label: t('set.p.ai'), desc: noVulkan ? t('set.p.noVulkan') : t('set.p.aiHint'), on: aiOn && !noVulkan,
           run: () => {
@@ -129,6 +152,9 @@ export function mountSettings(root) {
       { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
       { key: 'scale', kind: 'action', label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(els.get('scale'), UI_SCALES.map((p) => ({ label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
+      { key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) },
+      { key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t('set.w.miniHint'), on: !!state.settings.startMinimized, run: () => patchSettings({ startMinimized: !state.settings.startMinimized }) },
+      { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings({ bigScreen: !state.settings.bigScreen }) },
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
     ],
 
@@ -137,6 +163,39 @@ export function mountSettings(root) {
       { key: 'hidden', kind: 'toggle', label: t('set.lib.hidden'), on: !!state.settings.showHidden, run: () => patchSettings({ showHidden: !state.settings.showHidden }) },
       { key: 'refresh', kind: 'action', label: t('set.lib.refresh'), value: state.refreshing ? t('set.lib.scanning') : '', run: () => refresh() },
     ],
+
+    notifications: () => {
+      const n = state.notes, toastOn = !!(state.shopSettings && state.shopSettings.notifyToast);
+      const rows = [
+        { key: 'toast', kind: 'toggle', label: t('set.n.toast'), desc: t('set.n.toastHint'), on: toastOn, run: () => saveShopSettings({ notifyToast: !toastOn }) },
+      ];
+      if (n.unread) rows.push({ key: 'readall', kind: 'action', label: t('set.n.readAll'), run: () => markAllRead() });
+      if (n.items.length) rows.push({ key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(els.get('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) });
+      if (!n.items.length) rows.push({ key: 'none', kind: 'info', label: t('set.n.none') });
+      for (const x of n.items.slice(0, 30)) rows.push({ key: 'note-' + x.id, kind: 'action', label: noteText(x), desc: noteAge(x), value: x.read ? '' : t('set.n.new'), run: () => openNote(x) });
+      rows.push({ key: 'about', kind: 'info', quiet: true, label: t('set.n.about') });
+      return rows;
+    },
+
+    profiles: () => {
+      const rows = [{ key: 'intro', kind: 'info', label: t('prof.intro') }];
+      for (const p of data.profiles) rows.push({ key: 'pf-' + p.id, kind: 'radio', label: profileName(p), desc: p.active ? t('prof.current') : '', on: p.active, run: () => profileMenu(p) });
+      if (data.profiles.length < 8) rows.push({ key: 'add', kind: 'action', label: t('prof.add'), run: () => addProfile() });
+      rows.push({ key: 'note', kind: 'info', quiet: true, label: t('prof.note') });
+      return rows;
+    },
+
+    data: () => {
+      const c = data.cache, b = data.backups;
+      return [
+        { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(els.get('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },
+        { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(els.get('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
+        { key: 'export', kind: 'action', label: t('set.d.export'), desc: t('set.d.exportHint'), value: data.busy === 'export' ? t('set.d.working') : '', run: () => exportSettings() },
+        { key: 'import', kind: 'action', label: t('set.d.import'), desc: t('set.d.importHint'), value: b.length ? String(b.length) : '', run: () => importMenu() },
+        { key: 'diag', kind: 'action', label: t('set.d.diag'), desc: t('set.d.diagHint'), value: data.busy === 'diag' ? t('set.d.working') : '', run: () => exportDiag() },
+        { key: 'note', kind: 'info', quiet: true, label: t('set.d.note', { dir: ((state.env && state.env.dataDir) || '') + '\\backups' }) },
+      ];
+    },
 
     setup: () => [
       { key: 'run', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard' }) },
@@ -150,6 +209,62 @@ export function mountSettings(root) {
     // a row with one action shows that action as its value instead of a chevron, so Enter never surprises
     if (all.length === 1) { runAccountAction(a, all[0].id, el); return; }
     openMenu(el, all.map((x) => ({ label: x.label, run: () => runAccountAction(a, x.id, el) })));
+  }
+
+  // ---- system helpers
+  const mark = (on, label) => (on ? '✓  ' : '   ') + label;
+  const profileName = (p) => p.name || t('prof.main');
+  function activeProfileName() { const a = data.profiles.find((p) => p.active); return a && data.profiles.length > 1 ? profileName(a) : ''; }
+  function wallpaperMenu() {
+    const cur = state.settings.wallpaper;
+    const items = [{ label: mark(!cur, t('set.p.wallNone')), run: () => patchSettings({ wallpaper: null }) },
+      ...data.walls.map((w) => ({ label: mark(cur === w.path, w.name), run: () => patchSettings({ wallpaper: w.path }) })),
+      { label: t('set.p.wallFolder'), run: () => { api.openWallpapersFolder().catch(() => {}); toast(t('set.p.wallFolderHint')); } }];
+    openMenu(els.get('wall'), items, { title: t('set.p.wall') });
+  }
+  async function clearCache(kind) {
+    try { data.cache = await api.clearCache(kind); toast(t('set.d.cleared')); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
+    render();
+  }
+  async function exportSettings() {
+    if (data.busy) return;
+    data.busy = 'export'; render();
+    try { await api.exportSettings(); toast(t('set.d.exported')); data.backups = await api.listBackups(); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
+    data.busy = ''; render();
+  }
+  async function exportDiag() {
+    if (data.busy) return;
+    data.busy = 'diag'; render();
+    try { await api.exportDiagnostics(); toast(t('set.d.diagDone')); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
+    data.busy = ''; render();
+  }
+  function importMenu() {
+    if (!data.backups.length) { api.openBackupsFolder().catch(() => {}); toast(t('set.d.noBackups')); return; }
+    const when = (b) => new Date(b.at * 1000).toLocaleString(document.documentElement.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    openMenu(els.get('import'), [...data.backups.map((b) => ({ label: when(b), run: () => confirm(els.get('import'), t('set.d.importAsk', { when: when(b) }), t('set.d.importDo'), () => importBackup(b)) })),
+      { label: t('set.d.folder'), run: () => api.openBackupsFolder().catch(() => {}) }], { title: t('set.d.import') });
+  }
+  async function importBackup(b) {
+    try {
+      const r = await api.importSettings(b.name);
+      toast(t('set.d.imported', { n: r.wishlistAdded + r.wishlistUpdated }));
+      set({ settings: { ...r.settings } });
+      setTimeout(() => location.reload(), 900);   // language and size are applied once, at start
+    } catch (e) { console.error(e); toast(t('set.d.importFail')); }
+  }
+  function profileMenu(p) {
+    if (p.active) { toast(t('prof.already')); return; }
+    const el = els.get('pf-' + p.id);
+    const items = [{ label: t('prof.switch'), run: () => confirm(el, t('prof.switchAsk', { name: profileName(p) }), t('prof.switchDo'), () => api.profileSwitch(p.id).catch((e) => { console.error(e); toast(t('toast.saveFail')); })) }];
+    if (p.id !== 'default') items.push({ label: t('prof.delete'), run: () => confirm(el, t('prof.deleteAsk', { name: profileName(p) }), t('prof.deleteDo'), async () => { try { data.profiles = await api.profileDelete(p.id); } catch (e) { console.error(e); toast(t('toast.saveFail')); } render(); }) });
+    items.push({ label: t('ask.cancel'), run: () => {} });
+    openMenu(el, items, { title: profileName(p) });
+  }
+  async function addProfile() {
+    const name = await askText({ title: t('prof.addTitle'), hint: t('prof.addHint'), placeholder: t('prof.placeholder'), okLabel: t('prof.create'), maxLength: 30 });
+    if (!name) return;
+    try { data.profiles = await api.profileCreate(name); toast(t('prof.created')); } catch (e) { console.error(e); toast(/exists/.test(String(e)) ? t('prof.exists') : t('toast.saveFail')); }
+    render();
   }
 
   // ---- rendering
@@ -206,14 +321,21 @@ export function mountSettings(root) {
   function paint() {
     const cur = fIdx[fi];
     rows.forEach((r, i) => { const el = els.get(r.key); if (el && focusable(r)) el.classList.toggle('on', i === cur); });
+    const sel = rows[cur] && els.get(rows[cur].key);
+    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
   }
 
   subscribe((keys) => {
     if (keys.has('overlay')) {
       const on = state.overlay === 'settings';
       root.hidden = !on;
-      if (on) { page = null; fi = 0; sig = ''; loadAccounts(); render(true); requestAnimationFrame(() => root.classList.add('shown')); } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('shopSettings'))) render();
+      if (on) {
+        const want = state.settingsPage; state.settingsPage = null;
+        page = null; fi = 0; sig = ''; loadAccounts(); load.profiles(); render(true);
+        if (want && pages[want]) open(want);
+        requestAnimationFrame(() => root.classList.add('shown'));
+      } else root.classList.remove('shown');
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('shopSettings') || keys.has('notes'))) render();
   });
 
   return {

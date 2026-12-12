@@ -20,6 +20,8 @@ import { mountWizard } from './views/wizard.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
 import { setUiScale } from './scale.js';
+import { applyTheme } from './theme.js';
+import { loadNotes, bindSystemEvents, loadDisplay } from './system.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,7 +32,8 @@ async function boot() {
   state.settings = settings;
   const hs = /[&#]scale=(\d+)/.exec(location.hash);   // design-time: #home/0&scale=125
   setUiScale(hs ? +hs[1] : settings.uiScale);
-  Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen });
+  Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
+  applyTheme();
   setLibrary(lib);
 
   const app = $('app');
@@ -61,8 +64,8 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen')) renderTop();
-    if (keys.has('settings')) { syncMotion(); if (!hs) setUiScale(state.settings.uiScale); }
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes')) renderTop();
+    if (keys.has('settings')) { applyTheme(); syncMotion(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
   syncScreen(); syncMotion();
@@ -73,6 +76,9 @@ async function boot() {
   loadGenres();   // what is already cached on disk; the fetch of the rest starts when the Library opens
   loadComponents();
   loadShopSettings();
+  loadNotes();
+  bindSystemEvents();
+  loadDisplay();
   loadStore();   // not awaited: the Store tab fills in when the answer arrives
 
   let typed = null;

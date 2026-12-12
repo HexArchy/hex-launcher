@@ -61,6 +61,18 @@ pub struct Settings {
     pub disabled_sources: Vec<Source>,
     /// Interface size in percent (UI_SCALE_MIN..=UI_SCALE_MAX); 100 = the design size.
     pub ui_scale: u32,
+    /// Keep running in the notification area when the window is closed (the tray icon quits for real).
+    pub tray: bool,
+    /// Start hidden (in the tray when it is on, else minimised).
+    pub start_minimized: bool,
+    /// Always open in big-screen (full screen) mode.
+    pub big_screen: bool,
+    /// Colour theme: "dark", "graphite" or "black".
+    pub theme: String,
+    /// Accent of focus rings and switches: one of ACCENTS.
+    pub accent: String,
+    /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
+    pub wallpaper: Option<String>,
 }
 
 impl Default for Settings {
@@ -82,6 +94,12 @@ impl Default for Settings {
             autostart: false,
             disabled_sources: Vec::new(),
             ui_scale: 100,
+            tray: false,
+            start_minimized: false,
+            big_screen: false,
+            theme: "dark".into(),
+            accent: "white".into(),
+            wallpaper: None,
         }
     }
 }
@@ -91,6 +109,8 @@ impl Settings {
     pub const COVER_MAX: u32 = 360;
     pub const UI_SCALE_MIN: u32 = 80;
     pub const UI_SCALE_MAX: u32 = 150;
+    pub const THEMES: [&'static str; 3] = ["dark", "graphite", "black"];
+    pub const ACCENTS: [&'static str; 6] = ["white", "silver", "blue", "green", "amber", "rose"];
 
     /// Returns a copy with out-of-range values fixed.
     pub fn clamped(mut self) -> Self {
@@ -101,6 +121,15 @@ impl Settings {
         self.disabled_sources.dedup();
         if !matches!(self.language.as_str(), "auto" | "ru" | "en") {
             self.language = "auto".into();
+        }
+        if !Self::THEMES.contains(&self.theme.as_str()) {
+            self.theme = "dark".into();
+        }
+        if !Self::ACCENTS.contains(&self.accent.as_str()) {
+            self.accent = "white".into();
+        }
+        if self.wallpaper.as_deref().is_some_and(|w| w.trim().is_empty()) {
+            self.wallpaper = None;
         }
         self
     }
@@ -130,7 +159,7 @@ mod tests {
     #[test]
     fn wire_keys() {
         let v = serde_json::to_value(Settings::default()).unwrap();
-        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers", "uiScale"] {
+        for k in ["view", "segment", "sort", "launcher", "coverSize", "showHidden", "startFullscreen", "rescanOnStart", "reduceMotion", "aiUpscale", "setupDone", "language", "downloadArt", "autostart", "disabledLaunchers", "uiScale", "tray", "startMinimized", "bigScreen", "theme", "accent"] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }
@@ -164,5 +193,21 @@ mod ui_scale_tests {
         assert_eq!(Settings { ui_scale: 5, ..Default::default() }.clamped().ui_scale, Settings::UI_SCALE_MIN);
         assert_eq!(Settings { ui_scale: 900, ..Default::default() }.clamped().ui_scale, Settings::UI_SCALE_MAX);
         assert_eq!(Settings { ui_scale: 120, ..Default::default() }.clamped().ui_scale, 120);
+    }
+}
+
+#[cfg(test)]
+mod system_tests {
+    use super::*;
+
+    #[test]
+    fn system_defaults_old_files_and_clamp() {
+        let old: Settings = serde_json::from_str(r#"{"view":"home"}"#).unwrap();
+        assert!(!old.tray && !old.start_minimized && !old.big_screen);
+        assert_eq!((old.theme.as_str(), old.accent.as_str(), old.wallpaper.clone()), ("dark", "white", None));
+        let s = Settings { theme: "neon".into(), accent: "pink".into(), wallpaper: Some("  ".into()), ..Default::default() }.clamped();
+        assert_eq!((s.theme.as_str(), s.accent.as_str(), s.wallpaper), ("dark", "white", None));
+        let s = Settings { theme: "black".into(), accent: "blue".into(), ..Default::default() }.clamped();
+        assert_eq!((s.theme.as_str(), s.accent.as_str()), ("black", "blue"));
     }
 }

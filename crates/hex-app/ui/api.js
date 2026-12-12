@@ -99,6 +99,26 @@ export const api = {
   shopSales: () => call('shop_sales'),
   shopRefresh: (force) => call('shop_refresh', { force: !!force }),
   shopHardware: (key) => call('shop_hardware', { key }),
+  // system: caches, diagnostics, backup, wallpapers, notification centre, profiles, display per game
+  cacheInfo: () => call('cache_info'),
+  clearCache: (kind) => call('clear_cache', { kind }),
+  exportDiagnostics: () => call('export_diagnostics'),
+  exportSettings: () => call('export_settings'),
+  importSettings: (name) => call('import_settings', { name }),
+  listBackups: () => call('list_backups'),
+  openBackupsFolder: () => call('open_backups_folder'),
+  listWallpapers: () => call('list_wallpapers'),
+  openWallpapersFolder: () => call('open_wallpapers_folder'),
+  notesList: () => call('notes_list'),
+  notesRead: (id) => call('notes_read', { id: id == null ? null : id }),
+  notesClear: () => call('notes_clear'),
+  profilesList: () => call('profiles_list'),
+  profileCreate: (name) => call('profile_create', { name }),
+  profileDelete: (id) => call('profile_delete', { id }),
+  profileSwitch: (id) => call('profile_switch', { id }),
+  displayInfo: () => call('display_info'),
+  displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
+  quitApp: () => call('quit_app'),
 };
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
@@ -146,6 +166,11 @@ export async function onShopTargetHit(fn) {
 /** Subscribe to `shop-badge` (payload: boolean). */
 export async function onShopBadge(fn) {
   return (await getBackend()).listen('shop-badge', (e) => fn(e.payload));
+}
+
+/** Subscribe to `notes-changed` (payload: unread count). */
+export async function onNotesChanged(fn) {
+  return (await getBackend()).listen('notes-changed', (e) => fn(e.payload));
 }
 
 export async function onAccountChanged(fn) {

@@ -24,6 +24,10 @@ pub struct AppState {
     pub signin: crate::accounts::SlotCell,
     /// Store tab: prices, free games, wishlist (crate `hex-shop`).
     pub shop: Arc<hex_shop::ShopService>,
+    /// Notification centre (this profile).
+    pub notes: Arc<crate::notify::Notes>,
+    /// Per-game display choices (this profile).
+    pub display_prefs: crate::display::Prefs,
 }
 
 /// The Steam art pass runs at most once per process (startup pass or the wizard's preparation, whichever comes first).
@@ -37,6 +41,7 @@ struct Sink {
 
 impl LaunchSink for Sink {
     fn state(&self, event: GameStateEvent) {
+        crate::sysmod::on_game_state(&self.app, &event.id, event.state);
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }
     fn session(&self, game_id: &str, session: Session) {
@@ -57,7 +62,9 @@ impl ProcessSource for NoProcesses {
 
 impl AppState {
     pub fn init(app: AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
-        let store = Arc::new(Mutex::new(Store::open(Paths::new(Paths::default_root()))?));
+        // the active profile's folder (the default profile is the data root itself)
+        let base = Paths::default_root();
+        let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone() });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
         let dry_run = std::env::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
@@ -72,7 +79,8 @@ impl AppState {
         } else {
             LaunchService::new(sink)
         });
-        let tools = store.lock().map_err(|_| "store lock")?.paths().tools();
+        // optional components are shared by all profiles
+        let tools = Paths::new(base.clone()).tools();
         let components = Components::new(tools);
         let (l2, a2) = (launch.clone(), app.clone());
         let art = ArtService::new(
@@ -99,6 +107,8 @@ impl AppState {
             accounts: Arc::new(hex_accounts::Accounts::open(&root)),
             signin: Mutex::new(None),
             shop: Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone()))),
+            notes: Arc::new(crate::notify::Notes::open(&root)),
+            display_prefs: crate::display::Prefs::open(&root),
         })
     }
 }

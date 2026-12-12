@@ -13,6 +13,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
     autostart: false, disabledSources: [], uiScale: 100,
+    tray: false, startMinimized: false, bigScreen: false, theme: 'dark', accent: 'white', wallpaper: null,
   },
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
@@ -48,6 +49,9 @@ export const state = {
   scanFailed: false,
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
   accounts: [],        // AccountInfo[] from get_accounts / account-changed
+  notes: { items: [], unread: 0 },   // notification centre (notes_list)
+  settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
+  display: null,       // DisplayInfo from display_info (null until loaded or when unavailable)
 };
 
 const subs = new Set();

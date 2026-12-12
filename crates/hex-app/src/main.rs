@@ -5,6 +5,10 @@ mod accounts;
 mod commands;
 mod details;
 mod diag;
+mod display;
+mod notify;
+mod profiles;
+mod sysmod;
 mod updater;
 mod webview_block;
 mod webview_rt;
@@ -44,7 +48,8 @@ fn main() {
             setup::heal_autostart();
             app.manage(state);
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the data root.
-            let root = app.state::<AppState>().store.lock().map(|s| s.paths().root.clone()).unwrap_or_default();
+            // WebView2 profile, logs and window position are shared by all profiles: they live in the base data root
+            let root = hex_store::Paths::default_root();
             let mut cfg = app.config().app.windows.first().cloned().ok_or("no window in tauri.conf.json")?;
             // Design-time aid: HEX_ROUTE=home/steam/3 opens the UI on that route (same hash syntax as the mock).
             if let Ok(route) = std::env::var("HEX_ROUTE") {
@@ -200,18 +205,44 @@ fn main() {
                 let (w, h) = v.split_once('x')?;
                 Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))
             });
+            let boot_settings = app.state::<AppState>().store.lock().map(|s| s.settings()).unwrap_or_default();
             if let Some((w, h)) = fixed {
                 // capture mode: fixed logical size, nothing is remembered
                 let _ = win.set_size(tauri::LogicalSize::new(w, h));
                 let _ = win.center();
             } else {
                 winstate::restore_and_track(&win);
-                let fs = app.state::<AppState>().store.lock().map(|s| s.settings().start_fullscreen).unwrap_or(false);
-                if fs {
+                if boot_settings.start_fullscreen || boot_settings.big_screen {
                     let _ = win.set_fullscreen(true);
                 }
             }
-            let _ = win.show();
+            // a display change left behind by a crash is given back before anything else
+            sysmod::restore_display();
+            let mut start_hidden = false;
+            if !dev {
+                sysmod::sync_tray(app.handle(), boot_settings.tray);
+                start_hidden = boot_settings.start_minimized;
+            }
+            {
+                // with the tray on, the close button hides the window; the tray menu (or Quit in settings) really exits
+                let w2 = win.clone();
+                win.on_window_event(move |ev| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                        if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
+                            api.prevent_close();
+                            let _ = w2.hide();
+                        }
+                    }
+                });
+            }
+            if start_hidden && sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
+                // stays in the tray until the icon is used
+            } else if start_hidden {
+                let _ = win.minimize();
+                let _ = win.show();
+            } else {
+                let _ = win.show();
+            }
             diag::window_shown();
             state::start_art_pass(app.handle());
             accounts::start_background_sync(app.handle());
@@ -285,6 +316,25 @@ fn main() {
             shop::shop_catalog_extra,
             shop::shop_sales,
             shop::shop_refresh,
+            sysmod::cache_info,
+            sysmod::clear_cache,
+            sysmod::export_diagnostics,
+            sysmod::export_settings,
+            sysmod::import_settings,
+            sysmod::list_backups,
+            sysmod::open_backups_folder,
+            sysmod::list_wallpapers,
+            sysmod::open_wallpapers_folder,
+            sysmod::notes_list,
+            sysmod::notes_read,
+            sysmod::notes_clear,
+            sysmod::profiles_list,
+            sysmod::profile_create,
+            sysmod::profile_delete,
+            sysmod::profile_switch,
+            sysmod::display_info,
+            sysmod::display_set_pref,
+            sysmod::quit_app,
             hardware::shop_hardware,
             commands::get_data_notices,
             commands::quit_game,
@@ -295,7 +345,15 @@ fn main() {
             details::open_external,
             diag::ui_log,
         ])
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
+    let result = result.map(|app| {
+        app.run(|_app, event| {
+            // whatever way the app ends, the display goes back to what the user had
+            if let tauri::RunEvent::Exit = event {
+                sysmod::restore_display();
+            }
+        })
+    });
     if let Err(e) = result {
         diag::step(&format!("tauri error: {e}"));
         setup::fatal_error(&e.to_string(), &hex_store::Paths::default_root());

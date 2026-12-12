@@ -71,6 +71,16 @@ fn run_refresh(app: &AppHandle) -> Option<DropReport> {
     let report = shop(app).refresh_all(&owned)?;
     emit_changed(app, "home");
     let _ = app.emit("shop-badge", report.badge);
+    for d in report.drops.iter().filter(|d| d.target) {
+        crate::sysmod::announce(app, "price", &d.key, &d.title, &crate::notify::money_text(d.to.minor, &d.to.currency));
+    }
+    if !report.new_free.is_empty() {
+        let free = shop(app).free_games(&owned, false);
+        for k in &report.new_free {
+            let title = free.iter().find(|f| &f.key == k).map(|f| f.title.clone()).unwrap_or_else(|| k.clone());
+            crate::sysmod::announce(app, "free", k, &title, "");
+        }
+    }
     let hits: Vec<_> = report.drops.iter().filter(|d| d.target).collect();
     if !hits.is_empty() {
         let _ = app.emit("shop-target-hit", hits);

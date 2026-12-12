@@ -5,6 +5,7 @@ import { sourceApp } from '../util.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection } from '../actions.js';
 import { STATUSES } from '../state.js';
+import { displayItems, prefText } from '../system.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -90,6 +91,12 @@ function confirmRemove(name) {
     { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
 }
 
+/** The "Screen while playing" submenu of one game (HDR on, desktop mode). */
+export function displayMenu(g) {
+  const cur = prefText(g.id);
+  openSub(displayItems(g, mark), t('disp.title') + (cur ? ': ' + cur : ''));
+}
+
 /** Items for one game. */
 export function gameMenuItems(g, { page, onPage } = {}) {
   const list = [];
@@ -99,6 +106,7 @@ export function gameMenuItems(g, { page, onPage } = {}) {
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
   list.push({ label: t('menu.status'), run: () => openSub(statusItems(g), t('menu.status')) });
   list.push({ label: t('menu.collections'), run: () => openSub(collectionItems(g), t('menu.collections')) });
+  if (g.installed && state.display) list.push({ label: t('menu.display'), run: () => displayMenu(g) });
   if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
   list.push({ label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });

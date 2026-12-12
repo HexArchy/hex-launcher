@@ -53,7 +53,8 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     const at = { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.36 };
     openMenu(null, [
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
-      { label: t('exit.close'), run: () => api.windowClose().catch(() => {}) },
+      { label: state.settings.tray ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
+      ...(state.settings.tray ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
       { label: t('exit.stay'), run: () => {} },
     ], { at, title: t('exit.title') });
   }

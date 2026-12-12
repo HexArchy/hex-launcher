@@ -6,15 +6,25 @@ import { state, gameById, subscribe, SPECIAL_LIB } from '../state.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
 import { pickHero, loadImg, analyze, focusPos } from '../parts/art.js';
+import { defaultTint } from '../theme.js';
 
-const DEFAULT_TINT = '8 11 17';
 
 export function mountBackground(root) {
   let key = null, gen = 0;
   const app = document.getElementById('app');
+  // custom wallpaper: a layer under the art; with one set, only the game page shows art (everything else keeps the wallpaper)
+  const wall = h('div', { class: 'bg-wall' });
+  root.prepend(wall);
+  const wallpaper = () => state.settings.wallpaper || null;
+  function syncWall() {
+    const w = wallpaper();
+    wall.style.backgroundImage = w ? `url("${imgUrl(w)}")` : '';
+    document.documentElement.toggleAttribute('data-wall', !!w);
+  }
 
   function target() {
     let id = null;
+    if (wallpaper() && state.screen !== 'page') return null;
     if (state.screen === 'store' || state.screen === 'storepage') return storeBackdrop();
     if (state.screen === 'page') id = state.pageId;
     else if (state.screen === 'library') id = state.libFocusId || state.lastGameId;
@@ -41,7 +51,7 @@ export function mountBackground(root) {
       app.style.setProperty('--tint', tint);
       void layer.offsetWidth;   // commit opacity 0 so the fade-in transition runs
       layer.classList.add('in');
-      setTimeout(() => { while (root.children.length > 1 && root.firstChild !== layer) root.firstChild.remove(); }, 520);
+      setTimeout(() => { for (const c of [...root.children]) if (c !== layer && c !== wall) c.remove(); }, 520);
     };
     const fallback = () => {
       layer.classList.add('plain');
@@ -51,7 +61,7 @@ export function mountBackground(root) {
         c.src = coverSrc;
         layer.append(c);
       }
-      finish(DEFAULT_TINT);
+      finish(defaultTint());
     };
     if (!heroSrc) return fallback();
     let img;
@@ -69,13 +79,15 @@ export function mountBackground(root) {
     img.style.transformOrigin = `${Math.max(30, Math.min(70, px))}% 45%`;
     layer.append(img);
     if (img.decode) await img.decode().catch(() => {});
-    finish(a ? a.tint : DEFAULT_TINT);
+    finish(a ? a.tint : defaultTint());
   }
 
   const update = debounce(() => show(target()), 80);
   subscribe((keys) => {
+    if (keys.has('settings')) { syncWall(); update(); }
     if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update();
   });
   window.addEventListener('resize', debounce(() => show(target()), 300));
+  syncWall();
   show(target());
 }

@@ -35,6 +35,7 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Option<St
         return Ok(Some(new));
     }
     crate::diag::step(&format!("update available: {cur} -> {new}"));
+    crate::sysmod::announce(app, "update", &new, &new, "");
     let notes = update.body.clone().unwrap_or_default();
     let notes = if notes.chars().count() > 600 { format!("{}…", notes.chars().take(600).collect::<String>()) } else { notes };
     let ru = crate::setup::system_language() == "ru";
