@@ -8,6 +8,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ### Fixed
 - Home no longer looks washed out while the window is hidden or a game is running: the "quiet" state froze fade-in animations on their first frame, leaving tiles, top bar and art dim; they now land on their final state.
 - Square tiles: PlayStation Store square art as a second genuine-square source after Xbox (see docs/square-art.md); "Name (launcher)" tiles are looked up by the plain name.
+- Home tiles without store art (Epic, GOG, third-party, Battle.net) now get the whole cover fitted inside the square over a blurred copy instead of a cropped cover; the square pass also runs (local only) when art download is switched off; README screenshots reshot with the square tiles.
 
 ### Added
 - **Third-party launchers**: Minecraft appears as one game, whatever you play it with. Detected (only what is installed, no network): the official Minecraft Launcher (classic, Microsoft Store / Xbox, Linux, macOS), TLauncher, Prism Launcher, MultiMC, PolyMC, ATLauncher, GDLauncher, CurseForge, Modrinth App, SKLauncher, Lunar Client, Badlion Client, Feather Client, LabyMod Launcher, Technic Launcher and FTB App, on Windows, Linux and macOS. With several launchers, the tile asks which one and remembers the choice. Settings > Launchers has a new "Third-party launchers" entry that opens the list of what was found. The table of launchers is data, so other game families can be added later.

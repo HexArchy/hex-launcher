@@ -169,6 +169,18 @@ fn title_ok(store_title: &str, ours: &str) -> bool {
     edition_words(store_title).iter().all(|w| have.contains(w)) && extra_words(store_title).iter().all(|w| extra_words(ours).contains(w))
 }
 
+/// Launcher-group games ("Minecraft" played through any launcher) stand for the family: the store's flagship "Minecraft: Java & Bedrock
+/// Edition for PC" is that game. Only a "Name: subtitle" of exactly our name, never a sequel, spin-off or add-on.
+fn family_ok(store_title: &str, ours: &str) -> bool {
+    let clean = |t: &str| t.replace(['\u{2122}', '\u{00AE}', '\u{00A9}'], "").trim().to_lowercase();
+    let (s, o) = (clean(store_title), clean(ours));
+    !o.is_empty() && s.strip_prefix(&o).is_some_and(|r| r.starts_with(": ")) && extra_words(store_title).is_empty()
+}
+
+fn title_match(store_title: &str, ours: &str, family: bool) -> bool {
+    title_ok(store_title, ours) || (family && family_ok(store_title, ours))
+}
+
 /// Season / expansion words: art of a season pass, an expansion or a soundtrack is never the base game's art.
 const EXTRA_WORDS: [&str; 7] = ["season", "expansion", "dlc", "soundtrack", "addon", "booster", "upgrade"];
 
@@ -179,22 +191,30 @@ fn extra_words(t: &str) -> Vec<String> {
 /// The one product that is this game: type `Game` and the very same normalised title, never an edition (unless ours is one). Anything
 /// else (a sequel, a DLC, a bundle, a different game with a similar name) is rejected; among equals the plainest title (fewest words) wins.
 pub fn pick_exact<'a>(title: &str, list: &'a [Suggest]) -> Option<&'a Suggest> {
+    pick_match(title, list, false)
+}
+
+pub fn pick_match<'a>(title: &str, list: &'a [Suggest], family: bool) -> Option<&'a Suggest> {
     list.iter()
         .enumerate()
-        .filter(|(_, s)| s.kind == "Game" && title_ok(&s.title, title))
+        .filter(|(_, s)| s.kind == "Game" && title_match(&s.title, title, family))
         .min_by_key(|(i, s)| (s.title.split_whitespace().count(), *i))
         .map(|(_, s)| s)
 }
 
 /// URL of the best square key art of a product answer, after checking again that it is a game with this title.
 pub fn parse_box_art(body: &[u8], title: &str) -> Option<String> {
+    parse_box_art_for(body, title, false)
+}
+
+pub fn parse_box_art_for(body: &[u8], title: &str, family: bool) -> Option<String> {
     let v: serde_json::Value = serde_json::from_slice(body).ok()?;
     let p = &v["Products"][0];
     if p["ProductType"].as_str() != Some("Game") {
         return None;
     }
     let l = &p["LocalizedProperties"][0];
-    if !title_ok(l["ProductTitle"].as_str()?, title) {
+    if !title_match(l["ProductTitle"].as_str()?, title, family) {
         return None;
     }
     let mut best: Option<(u64, String)> = None;
@@ -235,7 +255,7 @@ enum Lookup {
 }
 
 /// Suggest -> product -> image, three polite requests. An image that is not a decodable near-square picture is a miss.
-fn lookup_xbox(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
+fn lookup_xbox(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Lookup {
     macro_rules! step {
         ($url:expr) => {{
             let r = net.get(&$url);
@@ -248,8 +268,8 @@ fn lookup_xbox(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
         }};
     }
     let sug = parse_suggest(&step!(suggest_url(title)));
-    let Some(hit) = pick_exact(title, &sug) else { return Lookup::Miss };
-    let Some(art) = parse_box_art(&step!(product_url(&hit.id)), title) else { return Lookup::Miss };
+    let Some(hit) = pick_match(title, &sug, family) else { return Lookup::Miss };
+    let Some(art) = parse_box_art_for(&step!(product_url(&hit.id)), title, family) else { return Lookup::Miss };
     let bytes = step!(image_url(&art));
     match crate::images::decode_bytes(&bytes) {
         Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Lookup::Hit(bytes),
@@ -637,6 +657,8 @@ struct Job {
     base_bg: bool,
     /// Cover (else hero) for the fitted fallback.
     cover: Option<PathBuf>,
+    /// A launcher-group game (Minecraft): the store flagship "Name: subtitle" counts.
+    family: bool,
 }
 
 impl Job {
@@ -699,12 +721,14 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             base_keep: None,
             base_bg: false,
             cover: None,
+            family: false,
         });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
                 j.dir = d;
             }
         }
+        j.family |= id.starts_with("thirdparty:");
         j.installed |= st.is_installed(&id);
         if let Some(g) = g {
             if j.hero.is_none() {
@@ -838,7 +862,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                 continue;
             }
             let q = store_query(&j.title);
-            let found = if file == XBOX { lookup_xbox(net.as_ref(), &q, opts.delay) } else { lookup_psn(net.as_ref(), &q, opts.delay) };
+            let found = if file == XBOX { lookup_xbox(net.as_ref(), &q, j.family, opts.delay) } else { lookup_psn(net.as_ref(), &q, opts.delay) };
             match found {
                 Lookup::Hit(bytes) => {
                     consecutive_net = 0;
