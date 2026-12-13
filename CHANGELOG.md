@@ -3,6 +3,11 @@
 All notable changes to Hex Launcher. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 The release workflow takes the GitHub release notes from the section of the tagged version, so every release needs a `## [x.y.z]` heading here.
 
+## [Unreleased]
+
+### Added
+- **Third-party launchers**: Minecraft appears as one game, whatever you play it with. Detected (only what is installed, no network): the official Minecraft Launcher (classic, Microsoft Store / Xbox, Linux, macOS), TLauncher, Prism Launcher, MultiMC, PolyMC, ATLauncher, GDLauncher, CurseForge, Modrinth App, SKLauncher, Lunar Client, Badlion Client, Feather Client, LabyMod Launcher, Technic Launcher and FTB App, on Windows, Linux and macOS. With several launchers, the tile asks which one and remembers the choice. Settings > Launchers has a new "Third-party launchers" entry that opens the list of what was found. The table of launchers is data, so other game families can be added later.
+
 ## [0.3.0] - 2026-12-12
 
 The big one: the launcher grows from a library screen into a small console-style home, and becomes extensible.
