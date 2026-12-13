@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow } from '../state.js';
+import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow, onMac } from '../state.js';
 import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
@@ -46,9 +46,14 @@ export function mountSettings(root) {
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { themes: [], activeTheme: null, cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, mcp: null, mcpLog: [] };
+  const data = { themes: [], activeTheme: null, cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: [] };
   const load = {
-    gamepad: async () => { try { data.pads = await api.hapticStatus(); } catch (e) { data.pads = []; } render(); },
+    gamepad: async () => {
+      try { data.pads = await api.hapticStatus(); } catch (e) { data.pads = []; }
+      // macOS: every controller the system sees, with its charge (GameController.framework)
+      if (onMac()) { try { data.macPads = await api.macPads(); } catch (e) { data.macPads = []; } }
+      render();
+    },
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
     data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
@@ -255,7 +260,10 @@ export function mountSettings(root) {
       const NAMES = { dualsense: 'DualSense', dualshock4: 'DualShock 4', xbox: 'Xbox', switch: 'Switch' }, CONN = { usb: 'USB', bluetooth: 'Bluetooth' };
       const basic = !pads.length && [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
       const rows = [{ key: 'intro', kind: 'info', label: t('set.g.intro') }];
-      if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: pads.length ? pads.map((p) => NAMES[p.kind] + (CONN[p.conn] ? ' · ' + CONN[p.conn] : '')).join(',  ') : basic ? t('set.g.basic') : t('set.g.none') });
+      const mac = data.macPads || [];
+      const macLine = mac.map((p) => p.name + (p.battery != null ? ' · ' + p.battery + '%' + (p.charging ? ' ' + t('set.g.charging') : '') : '')).join(',  ');
+      if (mac.length) rows.push({ key: 'pads', kind: 'info', quiet: true, label: macLine });
+      else if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: pads.length ? pads.map((p) => NAMES[p.kind] + (CONN[p.conn] ? ' · ' + CONN[p.conn] : '')).join(',  ') : basic ? t('set.g.basic') : t('set.g.none') });
       rows.push({ key: 'h-vib', kind: 'head', label: t('set.g.vib') });
       for (const l of ['off', 'soft', 'normal', 'strong']) {
         rows.push({ key: 'vib-' + l, kind: 'radio', label: t('set.g.v.' + l), on: v === l, run: () => { patchSettings({ vibration: l }).then(() => { if (l !== 'off') buzz('preview', true); }); } });

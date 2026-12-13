@@ -3,6 +3,7 @@
 //!
 //! Windows keeps hex-sources (registry based) as the source of truth; `crate::windows` wraps it.
 
+pub mod bottles;
 pub mod heroic;
 pub mod lutris;
 
@@ -43,7 +44,7 @@ impl StoreId {
             Source::Hydra => StoreId::Hydra,
             Source::Heroic => StoreId::Heroic,
             Source::Lutris => StoreId::Lutris,
-            Source::Thirdparty | Source::Custom => return None,
+            Source::Thirdparty | Source::Custom | Source::Crossover => return None,
         })
     }
 }

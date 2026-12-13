@@ -15,7 +15,7 @@ const LOGO = {
   minecraft: { d: 'M12 1.6 20.4 6.3 12 11 3.6 6.3zM3 7.6l8.4 4.7v10.2L3 17.8zm18 0v10.2l-8.4 4.7V12.3z' },
   thirdparty: { d: 'M5 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM15 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM17 2h2v4h4v2h-4v4h-2V8h-4V6h4z' },
 };
-const MONO = { custom: '+', hydra: 'H', heroic: 'He', lutris: 'Lu' };
+const MONO = { custom: '+', hydra: 'H', heroic: 'He', lutris: 'Lu', crossover: 'Cx' };
 const NS = 'http://www.w3.org/2000/svg';
 
 export function launcherMark(source, cls = '') {

@@ -83,6 +83,7 @@ export const api = {
   setInCollection: (id, name, on) => call('set_in_collection', { id, name, on }),
   libraryGenres: (lang) => call('library_genres', { lang }),
   libraryPlatforms: (lang) => call('library_platforms', { lang }),
+  macCompat: (id, lang) => call('mac_compat', { id, lang }),
   warmGenres: (lang) => call('warm_genres', { lang }),
   getSettings: async () => fromBackend(await call('get_settings')),
   setSettings: async (settings) => fromBackend(await call('set_settings', { settings: toBackend(settings) })),
@@ -173,6 +174,7 @@ export const api = {
   // gamepad haptics: one call per event (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
   haptic: (name) => call('haptic', { name }),
   hapticStatus: () => call('haptic_status'),
+  macPads: () => call('mac_pads'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),
   vibepolloRemove: () => call('vibepollo_remove'),

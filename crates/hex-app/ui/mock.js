@@ -18,12 +18,12 @@ const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
 // Launcher-bar order (matches Source::ALL in hex-core).
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'heroic', 'lutris', 'thirdparty', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
 // Launchers "installed" on the mock PC.
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, heroic: false, lutris: false, thirdparty: true, custom: true };
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -78,6 +78,22 @@ const RAW = [
   ['custom', 'c1', 'Minecraft (TLauncher)', true, 1, 320, 4, false, false, false],
   ['thirdparty', 'minecraft', 'Minecraft', true, 0, 480, 2, false, false, false],
 ];
+
+// design-time #macos: Windows games in a CrossOver bottle (a Steam game of the bottle and a Start Menu shortcut)
+if (typeof location !== 'undefined' && /[&#]macos(?=&|$)/.test(location.hash)) {
+  RAW.push(['crossover', 'crossover:Games/steam/2050650', 'Resident Evil 4', true, 67, 22, 4, false, false, true]);
+  RAW.push(['crossover', 'crossover:Games/ProgramData/Microsoft/Windows/Start Menu/Programs/Genshin Impact/Genshin Impact.lnk', 'Genshin Impact', true, 0, 9, 12, false, false, false]);
+  LAUNCHER_INSTALLED.crossover = true;
+}
+
+// Steam platforms per game; the Windows-only ones carry a ProtonDB tier (how they run through CrossOver)
+const WINE = ['platinum', 'gold', 'silver', 'borked'];
+function mockPlatforms() {
+  return Object.fromEntries(games.filter((g) => g.source === 'steam').map((g, i) => {
+    const mac = i % 3 === 0;
+    return [g.id, mac ? { windows: true, mac, linux: i % 4 === 0 } : { windows: true, mac, linux: i % 4 === 0, wine: WINE[i % WINE.length] }];
+  }));
+}
 
 const games = RAW.map(([source, native, title, installed, gb, hours, ago, favorite, hidden, withArt], i) => ({
   id: `${source}:${native}`,
@@ -167,7 +183,7 @@ function library() {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
-  }).filter((l) => !['custom', 'hydra', 'thirdparty', 'heroic', 'lutris'].includes(l.source) || l.gameCount > 0);
+  }).filter((l) => !['custom', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
   return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 
@@ -324,7 +340,8 @@ const commands = {
   },
   library_genres: async ({ lang }) => Object.fromEntries(games.filter((g, i) => g.source === 'steam' || i % 2 === 0).map((g) => [g.id, mockGenres(g, games.indexOf(g)).map((id) => ({ id, name: GENRE_NAMES[id][lang === 'russian' ? 1 : 0] }))])),
   warm_genres: async () => true,
-  library_platforms: async () => Object.fromEntries(games.filter((g) => g.source === 'steam').map((g, i) => [g.id, { windows: true, mac: i % 3 === 0, linux: i % 4 === 0 }])),
+  library_platforms: async () => mockPlatforms(),
+  mac_compat: async ({ id }) => mockPlatforms()[id] || null,
   get_settings: () => ({ ...settings }),
   set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
   get_components: () => [{ ...comp }],

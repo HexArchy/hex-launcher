@@ -551,18 +551,71 @@ pub async fn library_genres(app: AppHandle, lang: String) -> Result<std::collect
     .map_err(|e| e.to_string())?
 }
 
-/// Which systems a Steam app runs on, from its store page (`appdetails.platforms`).
-#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+/// Which systems a Steam app runs on, from its store page (`appdetails.platforms`), plus how well its Windows build runs
+/// under Wine (ProtonDB's community tier: `platinum`, `gold`, `silver`, `bronze`, `borked`), the best hint for CrossOver.
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 pub struct Platforms {
     pub windows: bool,
     pub mac: bool,
     pub linux: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wine: Option<String>,
+}
+
+const PROTON_TTL: i64 = 7 * 24 * 3600;
+const WINE_TIERS: [&str; 5] = ["platinum", "gold", "silver", "bronze", "borked"];
+
+/// ProtonDB tier from a summary (`tier`, or `trendingTier` when that is newer and known).
+fn parse_tier(v: &Value) -> Option<String> {
+    let t = v.get("trendingTier").or_else(|| v.get("tier")).and_then(Value::as_str)?.to_ascii_lowercase();
+    WINE_TIERS.contains(&t.as_str()).then_some(t)
+}
+
+/// The cached ProtonDB tier of a Steam app (`<appid>-proton.json`; "no reports" is cached too). With `network`, a missing or
+/// week-old entry is fetched once (public summary, no key).
+pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<String> {
+    let path = dir.join(format!("{appid}-proton.json"));
+    if let Some(v) = read_cache(&path, PROTON_TTL, !network) {
+        return parse_tier(&v);
+    }
+    if !network {
+        return None;
+    }
+    let url = format!("https://www.protondb.com/api/v1/reports/summaries/{appid}.json");
+    match HttpFetcher::new().map_err(hex_store::steamart::FetchError::Net).and_then(|f| f.get_url(&url)) {
+        Ok(b) => {
+            let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+            write_cache(&path, &v);
+            parse_tier(&v)
+        }
+        Err(hex_store::steamart::FetchError::NotFound) => {
+            write_cache(&path, &serde_json::json!({}));
+            None
+        }
+        Err(_) => read_cache(&path, PROTON_TTL, true).and_then(|v| parse_tier(&v)),
+    }
+}
+
+/// Whether a library game runs on this Mac and how: native (Steam lists macOS) or its Wine tier. Fetches the ProtonDB
+/// summary when it is not cached (the game page asks for one game at a time).
+#[tauri::command]
+pub async fn mac_compat(app: AppHandle, id: String, lang: String) -> Result<Option<Platforms>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (Some(dir), Some(appid)) = (cache_dir(&app), resolve_appid(&app, &id)) else { return Ok(None) };
+        let mut p = cached_platforms(&dir, appid, safe_lang(&lang)).unwrap_or_default();
+        if !p.mac {
+            p.wine = proton_tier(&dir, appid, true);
+        }
+        Ok(Some(p))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn parse_platforms(body: &Value, appid: u32) -> Option<Platforms> {
     let p = body.get(appid.to_string())?.get("data")?.get("platforms")?;
     let b = |k: &str| p.get(k).and_then(Value::as_bool).unwrap_or(false);
-    Some(Platforms { windows: b("windows"), mac: b("mac"), linux: b("linux") })
+    Some(Platforms { windows: b("windows"), mac: b("mac"), linux: b("linux"), wine: None })
 }
 
 type PlatMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Platforms>)>;
@@ -576,13 +629,13 @@ pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Pla
     if let Ok(g) = PLAT_MEMO.lock() {
         if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {
             if *k == key {
-                return *v;
+                return v.clone();
             }
         }
     }
     let v = read_cache(&path, 0, true).and_then(|b| parse_platforms(&b, appid));
     if let Ok(mut g) = PLAT_MEMO.lock() {
-        g.get_or_insert_with(Default::default).insert(path, (key, v));
+        g.get_or_insert_with(Default::default).insert(path, (key, v.clone()));
     }
     v
 }
@@ -594,7 +647,16 @@ pub async fn library_platforms(app: AppHandle, lang: String) -> Result<std::coll
     tauri::async_runtime::spawn_blocking(move || {
         let Some(dir) = cache_dir(&app) else { return Ok(Default::default()) };
         let lang = safe_lang(&lang);
-        Ok(library_appids(&app).into_iter().filter_map(|(id, appid, _)| cached_platforms(&dir, appid, lang).map(|p| (id, p))).collect())
+        Ok(library_appids(&app)
+            .into_iter()
+            .filter_map(|(id, appid, _)| {
+                let mut p = cached_platforms(&dir, appid, lang)?;
+                if !p.mac {
+                    p.wine = proton_tier(&dir, appid, false);
+                }
+                Some((id, p))
+            })
+            .collect())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -651,6 +713,7 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
         let lib = library_appids(&app);
         prune_cache(&dir, &lib.iter().map(|t| t.1).collect(), now());
         let mut todo: Vec<(u32, bool)> = Vec::new();
+        let all: Vec<u32> = lib.iter().map(|t| t.1).collect();
         for (_, appid, installed) in lib {
             if !dir.join(format!("{appid}-{lang}.json")).exists() && !todo.iter().any(|t| t.0 == appid) {
                 todo.push((appid, installed));
@@ -668,6 +731,24 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
                 let _ = app.emit("genres-updated", got);
             }
             std::thread::sleep(WARM_GAP);
+        }
+        // macOS: how well the Windows-only games run under Wine (CrossOver), from ProtonDB (another host, its own pace)
+        if cfg!(target_os = "macos") {
+            let mut n = 0;
+            for appid in all {
+                if n >= WARM_MAX {
+                    break;
+                }
+                if cached_platforms(&dir, appid, lang).is_some_and(|p| !p.mac) && !dir.join(format!("{appid}-proton.json")).exists() {
+                    let _ = proton_tier(&dir, appid, true);
+                    n += 1;
+                    got += 1;
+                    if n % 20 == 0 {
+                        let _ = app.emit("genres-updated", got);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(600));
+                }
+            }
         }
         if got > 0 {
             let _ = app.emit("genres-updated", got);
@@ -730,7 +811,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let body = json!({"9": {"success": true, "data": {"platforms": {"windows": true, "mac": true, "linux": false}}}});
         std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
-        assert_eq!(cached_platforms(&d, 9, "russian"), Some(Platforms { windows: true, mac: true, linux: false }));
+        assert_eq!(cached_platforms(&d, 9, "russian"), Some(Platforms { windows: true, mac: true, linux: false, wine: None }));
         assert_eq!(cached_platforms(&d, 10, "russian"), None);
         let _ = std::fs::remove_dir_all(&d);
     }

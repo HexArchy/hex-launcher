@@ -16,7 +16,11 @@ pub fn can_sign_in(s: Source) -> bool {
 
 /// The stores that get a card, in launcher-bar order.
 pub fn card_sources() -> Vec<Source> {
-    Source::ALL.iter().copied().filter(|s| !matches!(s, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris)).collect()
+    Source::ALL
+        .iter()
+        .copied()
+        .filter(|s| !matches!(s, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover))
+        .collect()
 }
 
 /// No secrets here: what the cards show plus name caches.

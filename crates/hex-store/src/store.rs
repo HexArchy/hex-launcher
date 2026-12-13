@@ -851,6 +851,8 @@ impl Store {
             .filter(|g| match g.source {
                 Source::Steam => false,
                 Source::Hydra => hex_sources::hydra::steam_appid(g.native_id()).is_none(),
+                // a bottle's Steam game carries its app id; its other shortcuts are matched by title
+                Source::Crossover => hex_sources::bottles::steam_appid(g.native_id()).is_none(),
                 // a game with a cover and a background already has its own art: the link would replace it
                 Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris => true,
                 _ => g.cover.is_none() || g.hero.is_none(),

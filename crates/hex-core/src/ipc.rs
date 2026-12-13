@@ -56,7 +56,7 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
             let game_count = mine.clone().count() as u32;
             let installed_count = mine.filter(|g| g.installed).count() as u32;
             let launcher_installed = detected.iter().any(|(s, i)| *s == src && i.installed);
-            if (matches!(src, Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris) && game_count == 0)
+            if (matches!(src, Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover) && game_count == 0)
                 || (src == Source::Hydra && game_count == 0 && !launcher_installed)
             {
                 return None;

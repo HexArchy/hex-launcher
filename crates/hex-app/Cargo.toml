@@ -29,6 +29,11 @@ getrandom = "0.3"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+# macOS: connected controllers and their battery (Settings > Геймпад); same objc2 family Tauri already pulls in
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-game-controller = { version = "0.3.2", default-features = false, features = ["std", "GCController", "GCDevice", "GCDeviceBattery"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
+
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62"

@@ -16,6 +16,7 @@ mod haptics;
 mod hardware;
 mod images;
 mod launchopts;
+mod macpads;
 mod mcp;
 mod notify;
 mod platform;
@@ -414,6 +415,8 @@ fn main() {
             commands::set_in_collection,
             details::library_genres,
             details::library_platforms,
+            details::mac_compat,
+            macpads::mac_pads,
             details::warm_genres,
             commands::get_settings,
             commands::set_settings,

@@ -18,7 +18,7 @@ const sameGenres = (a, b) => {
 /** Read the genres that are on disk (cheap, no network) and ask the backend to fetch the missing ones slowly in the background. */
 const samePlatforms = (a, b) => {
   const ka = Object.keys(a || {}), kb = Object.keys(b || {});
-  return ka.length === kb.length && ka.every((k) => b[k] && b[k].mac === a[k].mac && b[k].windows === a[k].windows && b[k].linux === a[k].linux);
+  return ka.length === kb.length && ka.every((k) => b[k] && b[k].mac === a[k].mac && b[k].windows === a[k].windows && b[k].linux === a[k].linux && b[k].wine === a[k].wine);
 };
 
 export async function loadGenres({ warm = false } = {}) {
@@ -28,7 +28,8 @@ export async function loadGenres({ warm = false } = {}) {
     if (!sameGenres(g, state.genres)) patch.genres = g;
     // Home on macOS is built from the platforms: a change re-lists it (libVer)
     if (!samePlatforms(p, state.platforms)) {
-      const macIds = (m) => Object.keys(m || {}).filter((k) => m[k].mac).sort().join('|');
+      // what can run here: native, or a Windows build that runs well under Wine (shown once CrossOver is installed)
+      const macIds = (m) => Object.keys(m || {}).filter((k) => m[k].mac || m[k].wine === 'platinum' || m[k].wine === 'gold').sort().join('|');
       if (onMac() && macIds(p) !== macIds(state.platforms)) patch.libVer = state.libVer + 1;   // only a change of what runs here re-lists Home
       patch.platforms = p;
     }

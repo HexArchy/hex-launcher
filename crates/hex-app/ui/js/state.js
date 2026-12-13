@@ -145,10 +145,23 @@ const NEW_DAYS = 60;
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');
 /** macOS: does the game run here? Installed and custom games do; a store game only when its Steam page lists macOS. Games
  *  without store data (Riot, Battle.net, not fetched yet) are left out: the Library still shows everything. */
+/** CrossOver or Whisky is on this Mac (its source was detected). */
+export const hasCrossover = () => (state.launchers || []).some((l) => l.source === 'crossover' && l.installed);
+/** How a game runs on this Mac: 'native', 'crossover' (in a bottle, or ProtonDB platinum/gold), 'maybe' (silver/bronze),
+ *  'no' (borked), or null when nothing is known (no Steam app behind it, data not fetched yet). */
+export const macRun = (g) => {
+  if (!g) return null;
+  if (g.source === 'crossover') return 'crossover';
+  const p = state.platforms[g.id];
+  if (!p) return null;
+  if (p.mac) return 'native';
+  return { platinum: 'crossover', gold: 'crossover', silver: 'maybe', bronze: 'maybe', borked: 'no' }[p.wine] || null;
+};
 export const runsHere = (g) => {
   if (!onMac() || g.installed || g.source === 'custom') return true;
-  const p = state.platforms[g.id];
-  return !!(p && p.mac);
+  const r = macRun(g);
+  // Windows games that run well under Wine count once CrossOver / Whisky is here to play them
+  return r === 'native' || (r === 'crossover' && hasCrossover());
 };
 const liveAll = () => state.games.filter((g) => !g.hidden && !g.addon && launcherOn(g.source));
 /** Home lists: on macOS only what runs on this Mac, unless that leaves nothing (store data not loaded yet). */

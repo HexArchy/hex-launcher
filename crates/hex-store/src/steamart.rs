@@ -46,7 +46,7 @@ pub fn url_allowed(url: &str) -> bool {
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
     !host.is_empty()
         && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-        && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com")
+        && (host == "store.steampowered.com" || host.ends_with(".steamstatic.com") || host == "steamstatic.com" || host == "www.protondb.com")
 }
 
 enum Hop {
@@ -225,6 +225,9 @@ pub fn appid_for(id: &str, title: &str, steam: &BTreeMap<String, u32>) -> Option
         return Some(*a);
     }
     if let Some(n) = id.strip_prefix("hydra:").and_then(hex_sources::hydra::steam_appid) {
+        return Some(n);
+    }
+    if let Some(n) = id.strip_prefix("crossover:").and_then(hex_sources::bottles::steam_appid) {
         return Some(n);
     }
     steam.get(&hex_sources::normalize_title(title)).copied()

@@ -7,6 +7,7 @@ use hex_core::{LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 pub mod battlenet;
+pub mod bottles;
 pub mod ea;
 pub mod epic;
 pub mod external;
@@ -47,6 +48,7 @@ pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
         Box::new(HydraSource::new()),
         Box::new(ExternalSource::heroic()),
         Box::new(ExternalSource::lutris()),
+        Box::new(bottles::BottlesSource::new()),
         Box::new(ThirdPartySource::new()),
     ]
 }
@@ -81,6 +83,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(HydraSource::new()),
         Box::new(ExternalSource::heroic()),
         Box::new(ExternalSource::lutris()),
+        Box::new(bottles::BottlesSource::new()),
         Box::new(tp),
     ]
 }
@@ -159,6 +162,7 @@ mod tests {
                 Source::Hydra,
                 Source::Heroic,
                 Source::Lutris,
+                Source::Crossover,
                 Source::Thirdparty
             ]
         );

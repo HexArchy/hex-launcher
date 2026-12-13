@@ -353,7 +353,9 @@ pub async fn art_candidates(app: AppHandle, id: String, query: Option<String>, a
             let g = st.game(&id).ok_or("unknown game")?;
             (g.title.clone(), st.paths().covers(), st.art_link(&id), g.id)
         };
-        let current = link.or_else(|| g_id.strip_prefix("hydra:").and_then(hex_sources::hydra::steam_appid));
+        let current = link
+            .or_else(|| g_id.strip_prefix("hydra:").and_then(hex_sources::hydra::steam_appid))
+            .or_else(|| g_id.strip_prefix("crossover:").and_then(hex_sources::bottles::steam_appid));
         let typed = query.as_deref().map(str::trim).filter(|q| !q.is_empty()).map(str::to_string);
         let q = typed.clone().unwrap_or(title);
         let f = HttpFetcher::new().map_err(err)?;

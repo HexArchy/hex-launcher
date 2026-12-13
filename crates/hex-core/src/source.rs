@@ -18,6 +18,8 @@ pub enum Source {
     Heroic,
     /// Lutris (Linux): wine / native / emulator games.
     Lutris,
+    /// CrossOver and Whisky bottles (macOS): Windows games in Wine prefixes, see `hex-sources::bottles`.
+    Crossover,
     /// A game family played through several third-party launchers (Minecraft): one tile per detected group, see `thirdparty.rs`.
     Thirdparty,
     Custom,
@@ -25,7 +27,7 @@ pub enum Source {
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 12] = [
+    pub const ALL: [Source; 13] = [
         Source::Steam,
         Source::Epic,
         Source::Ea,
@@ -36,6 +38,7 @@ impl Source {
         Source::Hydra,
         Source::Heroic,
         Source::Lutris,
+        Source::Crossover,
         Source::Thirdparty,
         Source::Custom,
     ];
@@ -53,6 +56,7 @@ impl Source {
             Source::Hydra => "hydra",
             Source::Heroic => "heroic",
             Source::Lutris => "lutris",
+            Source::Crossover => "crossover",
             Source::Thirdparty => "thirdparty",
             Source::Custom => "custom",
         }
@@ -75,6 +79,7 @@ impl Source {
             Source::Hydra => "Hydra",
             Source::Heroic => "Heroic",
             Source::Lutris => "Lutris",
+            Source::Crossover => "CrossOver",
             Source::Thirdparty => "Сторонние лаунчеры",
             Source::Custom => "Свои",
         }
