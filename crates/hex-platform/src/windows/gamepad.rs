@@ -1,10 +1,18 @@
-//! Windows side: Sony pads through the HID API (SetupAPI to find them, WriteFile for output reports), Xbox pads through XInput.
+//! Windows game pads: Sony pads through the HID API (SetupAPI to find them, WriteFile for output reports), Xbox pads through XInput
+//! (moved from hex-app's `haptics::win`; the logic is unchanged, only the report bytes stay in the app).
+//!
+//! `PadWriter::write` takes the output report for a Sony pad (the app builds it) and `[strong, weak]` motor speeds for an Xbox pad.
 
 #![allow(unsafe_code, reason = "Win32 HID / SetupAPI / XInput calls")]
-use super::report::{self, Conn, Lights};
-use super::{Bus, Pad, PadKind};
+use crate::caps::{GamepadIo, PadDevice, PadWriter, Support};
+use crate::error::{PlatformError, Result};
+use crate::gamepad::{PadConn, PadKind};
+
+const SONY_VID: u16 = 0x054C;
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows_sys::core::GUID;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
@@ -19,9 +27,15 @@ use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, H
 use windows_sys::Win32::Storage::FileSystem::{CreateFileW, WriteFile, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XInputSetState, XINPUT_STATE, XINPUT_VIBRATION};
 
+const DS4_PIDS: [u16; 3] = [0x05C4, 0x09CC, 0x0BA0];
+const DUALSENSE_PIDS: [u16; 2] = [0x0CE6, 0x0DF2];
+const BUSY_RETRY: Duration = Duration::from_secs(30);
+
 struct Handle(HANDLE);
-// SAFETY: a HANDLE is an opaque id owned by this struct only; it may move to another thread.
+// SAFETY: a HANDLE is an opaque id owned by this struct only; it may move to, and be used from, another thread.
 unsafe impl Send for Handle {}
+// SAFETY: WriteFile / HidD_SetOutputReport on one handle are safe to call from any thread; the caller serialises the writes anyway.
+unsafe impl Sync for Handle {}
 impl Drop for Handle {
     fn drop(&mut self) {
         // SAFETY: the handle was opened by this struct and is closed exactly once, here.
@@ -31,24 +45,16 @@ impl Drop for Handle {
 
 // ---- Sony over HID ---------------------------------------------------------------------------------------------------------------
 
-struct SonyPad {
+struct Sony {
     path: String,
     h: Handle,
     kind: PadKind,
-    conn: Conn,
-    seq: u8,
-    alive: bool,
+    conn: PadConn,
+    alive: AtomicBool,
 }
 
-impl SonyPad {
-    fn write(&mut self, buf: &[u8]) {
-        // one retry: a single transient failure must not drop the pad while its motors still run
-        if !self.write_once(buf) && !self.write_once(buf) {
-            self.alive = false;
-        }
-    }
-
-    fn write_once(&mut self, buf: &[u8]) -> bool {
+impl Sony {
+    fn write_once(&self, buf: &[u8]) -> bool {
         let mut done = 0u32;
         // SAFETY: the handle is open; the pointer and length come from `buf`, `done` is a valid out-pointer, no OVERLAPPED is used.
         let ok = unsafe { WriteFile(self.h.0, buf.as_ptr(), buf.len() as u32, &mut done, std::ptr::null_mut()) } != 0;
@@ -60,43 +66,21 @@ impl SonyPad {
         unsafe { HidD_SetOutputReport(self.h.0, buf.as_ptr() as *mut c_void, buf.len() as u32) }
     }
 
-    fn send(&mut self, rumble: Option<(u8, u8)>, lights: Lights) {
-        let buf = match self.kind {
-            PadKind::DualSense => {
-                self.seq = (self.seq + 1) & 0x0F;
-                report::dualsense(self.conn, rumble, lights, self.seq)
-            }
-            _ => report::dualshock4(self.conn, rumble, lights),
-        };
-        self.write(&buf);
+    fn write(&self, buf: &[u8]) -> bool {
+        // one retry: a single transient failure must not drop the pad while its motors still run
+        if !self.write_once(buf) && !self.write_once(buf) {
+            self.alive.store(false, Ordering::Relaxed);
+            return false;
+        }
+        true
     }
 }
 
-impl Pad for SonyPad {
-    fn id(&self) -> String {
-        self.path.clone()
-    }
-    fn kind(&self) -> PadKind {
-        self.kind
-    }
-    fn conn(&self) -> &'static str {
-        if self.conn == Conn::Usb {
-            "usb"
-        } else {
-            "bluetooth"
-        }
-    }
-    fn alive(&self) -> bool {
-        self.alive
-    }
-    fn rumble(&mut self, strong: u8, weak: u8) {
-        self.send(Some((strong, weak)), Lights::Keep);
-    }
-    fn lights(&mut self, l: Lights) {
-        self.send(None, l);
-    }
-    fn has_lights(&self) -> bool {
-        true
+struct SonyWriter(Arc<Sony>);
+
+impl PadWriter for SonyWriter {
+    fn write(&mut self, report: &[u8]) -> Result<()> {
+        self.0.write(report).then_some(()).ok_or_else(|| PlatformError::Other("HID write failed".into()))
     }
 }
 
@@ -151,7 +135,7 @@ fn sony_paths() -> Vec<String> {
 
 /// Opens a Sony game pad (not its other interfaces) and works out what it is and how it is connected.
 enum Opened {
-    Pad(SonyPad),
+    Pad(Sony),
     NotPad,
     Busy,
 }
@@ -168,12 +152,12 @@ fn open_sony(path: &str) -> Opened {
         let h = Handle(h);
         let mut at: HIDD_ATTRIBUTES = std::mem::zeroed();
         at.Size = std::mem::size_of::<HIDD_ATTRIBUTES>() as u32;
-        if !HidD_GetAttributes(h.0, &mut at) || at.VendorID != report::SONY_VID {
+        if !HidD_GetAttributes(h.0, &mut at) || at.VendorID != SONY_VID {
             return Opened::NotPad;
         }
-        let kind = if report::DUALSENSE_PIDS.contains(&at.ProductID) {
+        let kind = if DUALSENSE_PIDS.contains(&at.ProductID) {
             PadKind::DualSense
-        } else if report::DS4_PIDS.contains(&at.ProductID) {
+        } else if DS4_PIDS.contains(&at.ProductID) {
             PadKind::DualShock4
         } else {
             return Opened::NotPad;
@@ -189,96 +173,119 @@ fn open_sony(path: &str) -> Opened {
             return Opened::NotPad; // another interface of the same device
         }
         let len = caps.OutputReportByteLength as usize;
-        let conn = if len >= 70 { Conn::Bluetooth } else { Conn::Usb };
-        if conn == Conn::Bluetooth {
+        let conn = if len >= 70 { PadConn::Bluetooth } else { PadConn::Usb };
+        if conn == PadConn::Bluetooth {
             // a pad on Bluetooth answers with the short input report until the first feature report is read: this switches it to the full mode
             let (id, n) = if kind == PadKind::DualSense { (0x05u8, 41usize) } else { (0x02u8, 37usize) };
             let mut fb = vec![0u8; n];
             fb[0] = id;
             HidD_GetFeature(h.0, fb.as_mut_ptr() as *mut c_void, n as u32);
         }
-        Opened::Pad(SonyPad { path: path.to_string(), h, kind, conn, seq: 0, alive: true })
+        Opened::Pad(Sony { path: path.to_string(), h, kind, conn, alive: AtomicBool::new(true) })
     }
 }
 
 // ---- Xbox over XInput ------------------------------------------------------------------------------------------------------------
 
-struct XPad {
-    idx: u32,
-    alive: bool,
-}
+struct XWriter(u32);
 
-impl Pad for XPad {
-    fn id(&self) -> String {
-        format!("xinput{}", self.idx)
-    }
-    fn kind(&self) -> PadKind {
-        PadKind::Xbox
-    }
-    fn alive(&self) -> bool {
-        self.alive
-    }
-    fn rumble(&mut self, strong: u8, weak: u8) {
+impl PadWriter for XWriter {
+    /// `[strong, weak]`: low- and high-frequency motor, 0..=255.
+    fn write(&mut self, report: &[u8]) -> Result<()> {
+        let (strong, weak) = (report.first().copied().unwrap_or(0), report.get(1).copied().unwrap_or(0));
         let v = XINPUT_VIBRATION { wLeftMotorSpeed: strong as u16 * 257, wRightMotorSpeed: weak as u16 * 257 };
         // 0 = ok; 1167 = unplugged. Impulse triggers are not reachable through XInputSetState.
         // SAFETY: `v` is a valid XINPUT_VIBRATION for the call.
-        if unsafe { XInputSetState(self.idx, &v) } != 0 {
-            self.alive = false;
+        if unsafe { XInputSetState(self.0, &v) } != 0 {
+            return Err(PlatformError::Other("XInput pad gone".into()));
         }
+        Ok(())
     }
 }
 
-const BUSY_RETRY: Duration = Duration::from_secs(30);
+// ---- the bus ---------------------------------------------------------------------------------------------------------------------
 
-pub struct WinBus {
+#[derive(Default)]
+struct State {
     /// interfaces that turned out not to be a game pad: not opened again
     skip: HashSet<String>,
     /// interfaces that could not be opened (locked, still connecting): tried again after a pause
     busy: HashMap<String, Instant>,
+    /// the Sony pads that are open
+    sony: Vec<Arc<Sony>>,
 }
 
-impl WinBus {
+#[derive(Default)]
+pub struct WinGamepad {
+    st: Mutex<State>,
+}
+
+impl WinGamepad {
     pub fn new() -> Self {
-        WinBus { skip: HashSet::new(), busy: HashMap::new() }
+        Self::default()
     }
 }
 
-impl Bus for WinBus {
-    fn scan(&mut self, have: &mut Vec<Box<dyn Pad>>) {
+impl GamepadIo for WinGamepad {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+
+    /// The pads plugged in now: the Sony pads (opened once and kept) first, then XInput slots 0..4.
+    fn enumerate(&self) -> Result<Vec<PadDevice>> {
+        let mut st = self.st.lock().map_err(|_| PlatformError::Other("pad list poisoned".into()))?;
         let paths = sony_paths();
-        self.skip.retain(|p| paths.contains(p));
-        self.busy.retain(|p, _| paths.contains(p));
+        st.skip.retain(|p| paths.contains(p));
+        st.busy.retain(|p, _| paths.contains(p));
         let now = Instant::now();
-        have.retain(|p| p.alive() && (!p.id().starts_with('\\') || paths.contains(&p.id())));
+        st.sony.retain(|p| p.alive.load(Ordering::Relaxed) && paths.contains(&p.path));
         for path in paths {
-            if self.skip.contains(&path) || self.busy.get(&path).is_some_and(|t| now < *t) || have.iter().any(|p| p.id() == path) {
+            if st.skip.contains(&path) || st.busy.get(&path).is_some_and(|t| now < *t) || st.sony.iter().any(|p| p.path == path) {
                 continue;
             }
             match open_sony(&path) {
                 Opened::Pad(p) => {
-                    self.busy.remove(&path);
-                    have.push(Box::new(p));
+                    st.busy.remove(&path);
+                    st.sony.push(Arc::new(p));
                 }
                 Opened::NotPad => {
-                    self.skip.insert(path);
+                    st.skip.insert(path);
                 }
                 Opened::Busy => {
-                    self.busy.insert(path, now + BUSY_RETRY);
+                    st.busy.insert(path, now + BUSY_RETRY);
                 }
             }
         }
+        let mut out: Vec<PadDevice> = st
+            .sony
+            .iter()
+            .map(|p| PadDevice {
+                id: p.path.clone(),
+                kind: p.kind,
+                conn: p.conn,
+                name: if p.kind == PadKind::DualSense { "DualSense" } else { "DualShock 4" }.to_string(),
+            })
+            .collect();
         for i in 0..4u32 {
             // SAFETY: XINPUT_STATE is plain data; all-zero is a valid initial value.
-            let mut st: XINPUT_STATE = unsafe { std::mem::zeroed() };
-            // SAFETY: `st` is a valid out-pointer for the call.
-            let present = unsafe { XInputGetState(i, &mut st) } == 0;
-            let id = format!("xinput{i}");
-            let known = have.iter().any(|p| p.id() == id);
-            if present && !known {
-                have.push(Box::new(XPad { idx: i, alive: true }));
-            } else if !present && known {
-                have.retain(|p| p.id() != id);
+            let mut s: XINPUT_STATE = unsafe { std::mem::zeroed() };
+            // SAFETY: `s` is a valid out-pointer for the call.
+            if unsafe { XInputGetState(i, &mut s) } == 0 {
+                out.push(PadDevice { id: format!("xinput{i}"), kind: PadKind::Xbox, conn: PadConn::Unknown, name: "Xbox".to_string() });
             }
         }
+        Ok(out)
+    }
+
+    fn open(&self, pad: &PadDevice) -> Result<Box<dyn PadWriter>> {
+        if let Some(i) = pad.id.strip_prefix("xinput").and_then(|n| n.parse::<u32>().ok()) {
+            return Ok(Box::new(XWriter(i)));
+        }
+        let st = self.st.lock().map_err(|_| PlatformError::Other("pad list poisoned".into()))?;
+        st.sony
+            .iter()
+            .find(|p| p.path == pad.id)
+            .map(|p| Box::new(SonyWriter(p.clone())) as Box<dyn PadWriter>)
+            .ok_or_else(|| PlatformError::NotFound(pad.id.clone()))
     }
 }

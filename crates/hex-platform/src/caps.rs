@@ -97,7 +97,7 @@ pub trait ProcessLauncher: Send + Sync {
 
 // ---- display ----------------------------------------------------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplayMode {
     pub width: u32,
@@ -191,9 +191,9 @@ pub trait StoreLocator: Send + Sync {
     }
     /// `Ok(None)` = not installed.
     fn locate(&self) -> Result<Option<StoreInstall>>;
-    /// Installed games. Stores whose library is read by hex-sources on this OS return `Unsupported(ProvidedByApp)`.
+    /// Installed games. Stores whose library is read by hex-sources (Steam, Epic) answer `Unsupported(NotImplemented)` here.
     fn games(&self) -> Result<Vec<ExternalGame>> {
-        Err(crate::PlatformError::unsupported(Capability::StoreLocator, Reason::ProvidedByApp))
+        Err(crate::PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented))
     }
 }
 

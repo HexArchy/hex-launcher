@@ -55,36 +55,7 @@ pub fn offer_fix(found: &[(String, String)]) -> bool {
     left.is_empty()
 }
 
-#[cfg(windows)]
-#[allow(unsafe_code, reason = "Win32 elevated ShellExecute")]
+/// One elevated run (UAC prompt, hidden window) through the platform; false when it was declined or failed.
 fn run_elevated_wait(exe: &str, params: &str) -> bool {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{WaitForSingleObject, INFINITE};
-    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-    let (verb, file, par) = (wide("runas"), wide(exe), wide(params));
-    // SAFETY: SHELLEXECUTEINFOW is plain data; all-zero is a valid initial value.
-    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
-    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
-    info.fMask = SEE_MASK_NOCLOSEPROCESS;
-    info.lpVerb = verb.as_ptr();
-    info.lpFile = file.as_ptr();
-    info.lpParameters = par.as_ptr();
-    info.nShow = 0; // SW_HIDE
-                    // SAFETY: `info` points at NUL-terminated strings that outlive the call; the process handle is waited on and closed.
-    unsafe {
-        if ShellExecuteExW(&mut info) == 0 {
-            return false; // UAC declined or failed
-        }
-        if !info.hProcess.is_null() {
-            WaitForSingleObject(info.hProcess, INFINITE);
-            CloseHandle(info.hProcess);
-        }
-    }
-    true
-}
-
-#[cfg(not(windows))]
-fn run_elevated_wait(_: &str, _: &str) -> bool {
-    false
+    crate::platform::get().elevation().run_elevated(std::path::Path::new(exe), &[params.to_string()]).is_ok()
 }

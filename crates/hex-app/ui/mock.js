@@ -18,12 +18,12 @@ const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
 // Launcher-bar order (matches Source::ALL in hex-core).
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'thirdparty', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'heroic', 'lutris', 'thirdparty', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
 // Launchers "installed" on the mock PC.
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, thirdparty: true, custom: true };
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, heroic: false, lutris: false, thirdparty: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -167,7 +167,7 @@ function library() {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
-  }).filter((l) => !['custom', 'hydra', 'thirdparty'].includes(l.source) || l.gameCount > 0);
+  }).filter((l) => !['custom', 'hydra', 'thirdparty', 'heroic', 'lutris'].includes(l.source) || l.gameCount > 0);
   return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 

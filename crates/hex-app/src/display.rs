@@ -262,129 +262,33 @@ impl Prefs {
     }
 }
 
-// ---- Windows ------------------------------------------------------------------------------------------------------------------
+// ---- the OS display (hex_platform: DisplayControl) ----------------------------------------------------------------------------
 
-#[cfg(windows)]
-pub mod win {
-    #![allow(unsafe_code, reason = "Win32 display configuration / mode calls")]
-    use super::{Backend, Mode};
-    use windows_sys::Win32::Devices::Display::*;
-    use windows_sys::Win32::Graphics::Gdi::*;
+/// The platform's display control as the controller's backend: an unsupported OS or a failing call answers "nothing" (false / None), as before.
+pub struct PlatformBackend;
 
-    pub struct WinDisplay;
-
-    struct Target {
-        adapter: windows_sys::Win32::Foundation::LUID,
-        id: u32,
+impl Backend for PlatformBackend {
+    fn hdr_supported(&mut self) -> bool {
+        crate::platform::get().display().hdr_supported().unwrap_or(false)
     }
-
-    /// The target of the primary display (the active path whose desktop position is 0,0), else the first active one.
-    fn primary_target() -> Option<Target> {
-        // SAFETY: the counts and buffers are sized by GetDisplayConfigBufferSizes; the union fields are read only for the matching info type.
-        unsafe {
-            let (mut np, mut nm) = (0u32, 0u32);
-            if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm) != 0 || np == 0 {
-                return None;
-            }
-            let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); np as usize];
-            let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); nm as usize];
-            if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut np, paths.as_mut_ptr(), &mut nm, modes.as_mut_ptr(), std::ptr::null_mut()) != 0 {
-                return None;
-            }
-            paths.truncate(np as usize);
-            let at_origin = |p: &DISPLAYCONFIG_PATH_INFO| {
-                let idx = p.sourceInfo.Anonymous.modeInfoIdx as usize;
-                modes.get(idx).is_some_and(|m| {
-                    m.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE && m.Anonymous.sourceMode.position.x == 0 && m.Anonymous.sourceMode.position.y == 0
-                })
-            };
-            let p = paths.iter().find(|p| at_origin(p)).or(paths.first())?;
-            Some(Target { adapter: p.targetInfo.adapterId, id: p.targetInfo.id })
-        }
+    fn hdr_enabled(&mut self) -> Option<bool> {
+        crate::platform::get().display().hdr_enabled().ok()
     }
-
-    /// (supported, enabled)
-    fn color_info(t: &Target) -> Option<(bool, bool)> {
-        // SAFETY: `info` is zero-initialised plain data with its header type and size set, as the API requires.
-        unsafe {
-            let mut info = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO::default();
-            info.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
-            info.header.size = std::mem::size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>() as u32;
-            info.header.adapterId = t.adapter;
-            info.header.id = t.id;
-            if DisplayConfigGetDeviceInfo(&mut info.header) != 0 {
-                return None;
-            }
-            let v = info.Anonymous.value;
-            // bit 0 advancedColorSupported, bit 1 advancedColorEnabled, bit 3 advancedColorForceDisabled
-            Some((v & 1 != 0 && v & 8 == 0, v & 2 != 0))
-        }
+    fn set_hdr(&mut self, on: bool) -> bool {
+        crate::platform::get().display().set_hdr(on).is_ok()
     }
-
-    fn devmode() -> DEVMODEW {
-        // SAFETY: DEVMODEW is plain data; all-zero is a valid initial value.
-        let mut d: DEVMODEW = unsafe { std::mem::zeroed() };
-        d.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
-        d
+    fn current_mode(&mut self) -> Option<Mode> {
+        crate::platform::get().display().current_mode().ok().map(|m| Mode { w: m.width, h: m.height, hz: m.refresh_hz })
     }
-
-    impl Backend for WinDisplay {
-        fn hdr_supported(&mut self) -> bool {
-            primary_target().and_then(|t| color_info(&t)).is_some_and(|(s, _)| s)
-        }
-        fn hdr_enabled(&mut self) -> Option<bool> {
-            primary_target().and_then(|t| color_info(&t)).map(|(_, e)| e)
-        }
-        fn set_hdr(&mut self, on: bool) -> bool {
-            let Some(t) = primary_target() else { return false };
-            // SAFETY: `s` is plain data with its header type and size set, as the API requires.
-            unsafe {
-                let mut s = DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE::default();
-                s.header.r#type = DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE;
-                s.header.size = std::mem::size_of::<DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE>() as u32;
-                s.header.adapterId = t.adapter;
-                s.header.id = t.id;
-                s.Anonymous.value = on as u32;
-                DisplayConfigSetDeviceInfo(&s.header) == 0
-            }
-        }
-        fn current_mode(&mut self) -> Option<Mode> {
-            let mut d = devmode();
-            // SAFETY: `d` is a valid DEVMODEW with dmSize set; a null device name means the primary display.
-            let ok = unsafe { EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut d) };
-            (ok != 0).then_some(Mode { w: d.dmPelsWidth, h: d.dmPelsHeight, hz: d.dmDisplayFrequency })
-        }
-        fn modes(&mut self) -> Vec<Mode> {
-            let mut out = Vec::new();
-            let mut i = 0;
-            loop {
-                let mut d = devmode();
-                // SAFETY: as above.
-                if unsafe { EnumDisplaySettingsW(std::ptr::null(), i, &mut d) } == 0 || i > 4000 {
-                    break;
-                }
-                if d.dmBitsPerPel >= 32 {
-                    out.push(Mode { w: d.dmPelsWidth, h: d.dmPelsHeight, hz: d.dmDisplayFrequency });
-                }
-                i += 1;
-            }
-            out.sort();
-            out.dedup();
-            out
-        }
-        fn set_mode(&mut self, m: Mode) -> bool {
-            let mut d = devmode();
-            d.dmPelsWidth = m.w;
-            d.dmPelsHeight = m.h;
-            d.dmDisplayFrequency = m.hz;
-            d.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
-            // temporary (not stored in the registry); the test pass first, so an unsupported mode never blanks the screen
-            // SAFETY: `d` is a valid DEVMODEW with dmSize and dmFields set; null device name, window and parameter are allowed.
-            unsafe {
-                ChangeDisplaySettingsExW(std::ptr::null(), &d, std::ptr::null_mut(), CDS_TEST, std::ptr::null()) == DISP_CHANGE_SUCCESSFUL
-                    && ChangeDisplaySettingsExW(std::ptr::null(), &d, std::ptr::null_mut(), CDS_FULLSCREEN, std::ptr::null()) == DISP_CHANGE_SUCCESSFUL
-            }
-        }
+    fn modes(&mut self) -> Vec<Mode> {
+        let mut v: Vec<Mode> =
+            crate::platform::get().display().modes().unwrap_or_default().into_iter().map(|m| Mode { w: m.width, h: m.height, hz: m.refresh_hz }).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+    fn set_mode(&mut self, m: Mode) -> bool {
+        crate::platform::get().display().set_mode(hex_platform::DisplayMode { width: m.w, height: m.h, refresh_hz: m.hz }).is_ok()
     }
 }
 
@@ -392,36 +296,9 @@ pub mod win {
 pub fn global(base_root: &Path) -> &'static Mutex<Controller> {
     static C: std::sync::OnceLock<Mutex<Controller>> = std::sync::OnceLock::new();
     C.get_or_init(|| {
-        #[cfg(windows)]
-        let b: Box<dyn Backend> = Box::new(win::WinDisplay);
-        #[cfg(not(windows))]
-        let b: Box<dyn Backend> = Box::new(NoDisplay);
+        let b: Box<dyn Backend> = Box::new(PlatformBackend);
         Mutex::new(Controller::new(b, base_root))
     })
-}
-
-#[cfg(not(windows))]
-struct NoDisplay;
-#[cfg(not(windows))]
-impl Backend for NoDisplay {
-    fn hdr_supported(&mut self) -> bool {
-        false
-    }
-    fn hdr_enabled(&mut self) -> Option<bool> {
-        None
-    }
-    fn set_hdr(&mut self, _: bool) -> bool {
-        false
-    }
-    fn current_mode(&mut self) -> Option<Mode> {
-        None
-    }
-    fn modes(&mut self) -> Vec<Mode> {
-        Vec::new()
-    }
-    fn set_mode(&mut self, _: Mode) -> bool {
-        false
-    }
 }
 
 #[cfg(test)]

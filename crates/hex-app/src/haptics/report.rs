@@ -19,10 +19,6 @@ pub enum Lights {
     Set { rgb: [u8; 3], player: u8 },
 }
 
-pub const SONY_VID: u16 = 0x054C;
-pub const DS4_PIDS: [u16; 3] = [0x05C4, 0x09CC, 0x0BA0];
-pub const DUALSENSE_PIDS: [u16; 2] = [0x0CE6, 0x0DF2];
-
 pub const DS_USB_LEN: usize = 64;
 pub const DS_BT_LEN: usize = 78;
 pub const DS4_USB_LEN: usize = 32;

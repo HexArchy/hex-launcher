@@ -14,6 +14,10 @@ pub enum Source {
     Ubisoft,
     BattleNet,
     Hydra,
+    /// Heroic Games Launcher (Linux, macOS): the games it brings that no store source covers (Amazon, sideloaded).
+    Heroic,
+    /// Lutris (Linux): wine / native / emulator games.
+    Lutris,
     /// A game family played through several third-party launchers (Minecraft): one tile per detected group, see `thirdparty.rs`.
     Thirdparty,
     Custom,
@@ -21,7 +25,7 @@ pub enum Source {
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 10] = [
+    pub const ALL: [Source; 12] = [
         Source::Steam,
         Source::Epic,
         Source::Ea,
@@ -30,6 +34,8 @@ impl Source {
         Source::BattleNet,
         Source::Ubisoft,
         Source::Hydra,
+        Source::Heroic,
+        Source::Lutris,
         Source::Thirdparty,
         Source::Custom,
     ];
@@ -45,6 +51,8 @@ impl Source {
             Source::Ubisoft => "ubisoft",
             Source::BattleNet => "battlenet",
             Source::Hydra => "hydra",
+            Source::Heroic => "heroic",
+            Source::Lutris => "lutris",
             Source::Thirdparty => "thirdparty",
             Source::Custom => "custom",
         }
@@ -65,6 +73,8 @@ impl Source {
             Source::Ubisoft => "Ubisoft",
             Source::BattleNet => "Battle.net",
             Source::Hydra => "Hydra",
+            Source::Heroic => "Heroic",
+            Source::Lutris => "Lutris",
             Source::Thirdparty => "Сторонние лаунчеры",
             Source::Custom => "Свои",
         }
