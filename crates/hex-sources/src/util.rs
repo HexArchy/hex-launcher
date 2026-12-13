@@ -190,6 +190,14 @@ pub fn read_tail_lossy(path: &Path, max: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
+/// Read at most the first `max` bytes of a file as lossy UTF-8.
+pub fn read_head_lossy(path: &Path, max: u64) -> Option<String> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    std::fs::File::open(path).ok()?.take(max).read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
 /// Read a whole text file tolerating a UTF-8 BOM and invalid bytes.
 pub fn read_text(path: &Path) -> std::io::Result<String> {
     let bytes = std::fs::read(path)?;

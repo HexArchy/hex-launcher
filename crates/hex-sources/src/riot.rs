@@ -110,6 +110,54 @@ pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
     out
 }
 
+fn mtime_secs(p: &Path) -> Option<i64> {
+    let t = std::fs::metadata(p).ok()?.modified().ok()?;
+    t.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs() as i64).filter(|t| *t > 0)
+}
+
+/// Newest write time of the `*.log` files in `dir` (None: no such folder / no logs).
+fn newest_log(dir: &Path) -> Option<i64> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("log")))
+        .filter_map(|e| mtime_secs(&e.path()))
+        .max()
+}
+
+/// When a Riot game was last played, from what this PC keeps (no account, no network): the game's own log folder (VALORANT writes
+/// `%LOCALAPPDATA%\VALORANT\Saved\Logs`, League `<install>\Logs\GameLogs`) and the Riot Client launcher logs that carry
+/// `--launch-product=<product>` (one log per client run that started that product).
+pub fn last_played(product: &str, install: Option<&Path>, local_app_data: Option<&Path>) -> Option<i64> {
+    let mut best: Option<i64> = None;
+    let mut take = |t: Option<i64>| best = best.max(t);
+    if let Some(l) = local_app_data {
+        if product == "valorant" {
+            take(newest_log(&l.join("VALORANT").join("Saved").join("Logs")));
+        }
+        let launcher = l.join("Riot Games").join("Riot Client").join("Logs").join("Launcher");
+        if let Ok(rd) = std::fs::read_dir(&launcher) {
+            let needle = format!("--launch-product={product}");
+            for e in rd.flatten().filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("log"))) {
+                if crate::util::read_head_lossy(&e.path(), 512 * 1024).is_some_and(|t| t.contains(&needle)) {
+                    take(mtime_secs(&e.path()));
+                }
+            }
+        }
+    }
+    if let Some(i) = install {
+        let d = i.join("Logs").join("GameLogs");
+        take(newest_log(&d));
+        if let Ok(rd) = std::fs::read_dir(&d) {
+            // League keeps one folder per game
+            for e in rd.flatten().filter(|e| e.path().is_dir()) {
+                take(newest_log(&e.path()));
+            }
+        }
+    }
+    best
+}
+
 fn args_for(native: &str) -> Result<Vec<String>, SourceError> {
     let (product, patchline) = native.rsplit_once('.').ok_or_else(|| SourceError::Other(format!("bad riot id: {native}")))?;
     Ok(vec![format!("--launch-product={product}"), format!("--launch-patchline={patchline}")])
@@ -126,6 +174,11 @@ impl LibrarySource for RiotSource {
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut games = self.dir().map(|d| scan_metadata(&d.join("Metadata"))).unwrap_or_default();
         // sizes: Riot writes an Uninstall entry per product ("Riot Game valorant.live", EstimatedSize in KB)
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        for g in &mut games {
+            let product = g.native_id.split('.').next().unwrap_or("").to_string();
+            g.last_played = last_played(&product, g.install_dir.as_deref(), local.as_deref());
+        }
         let un = reg::uninstall_entries();
         for g in &mut games {
             let key = format!("Riot Game {}", g.native_id);
@@ -200,6 +253,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    #[test]
+    fn last_played_from_game_and_launcher_logs() {
+        let base = std::env::temp_dir().join(format!("hex-riot-lp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let local = base.join("Local");
+        let launcher = local.join("Riot Games").join("Riot Client").join("Logs").join("Launcher");
+        std::fs::create_dir_all(&launcher).unwrap();
+        assert_eq!(last_played("valorant", None, Some(&local)), None, "nothing on disk: unknown, not a date");
+        std::fs::write(launcher.join("a.log"), "args: --launch-product=league_of_legends").unwrap();
+        assert_eq!(last_played("valorant", None, Some(&local)), None, "another product's launch does not count");
+        std::fs::write(launcher.join("b.log"), "args:\n    --launch-product=valorant\n").unwrap();
+        let t = last_played("valorant", None, Some(&local)).expect("launcher log of the product");
+        assert!(t > 1_600_000_000);
+        let logs = local.join("VALORANT").join("Saved").join("Logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("ShooterGame.log"), "x").unwrap();
+        assert!(last_played("valorant", None, Some(&local)).unwrap() >= t);
+        let _ = std::fs::remove_dir_all(&base);
+    }
     #[test]
     fn args() {
         assert_eq!(args_for("valorant.live").unwrap(), vec!["--launch-product=valorant", "--launch-patchline=live"]);

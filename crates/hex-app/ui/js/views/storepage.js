@@ -301,10 +301,10 @@ export function mountStorePage(root) {
     const name = (page && page.title) || state.storePageTitle || '';
     title.textContent = name;
     headName.textContent = name;
-    fillStoreFace(headFace, page ? [page.image, page.hero] : null, name, { fit: false });
+    fillStoreFace(headFace, artOf(), name, { fit: false });
     desc.textContent = (page && page.description) || '';
     desc.hidden = !desc.textContent;
-    fillStoreFace(art, page ? [page.image, page.hero] : null, name, { fit: true });
+    fillStoreFace(art, artOf(), name, { fit: true });
     const own = page && page.ownership && page.ownership.owned;
     wish.hidden = !page || !!own;
     more.hidden = !page || !pageMenuItems().length;
@@ -366,10 +366,15 @@ export function mountStorePage(root) {
     paintFocus(false);
   }
 
+  // art of the tile the page was opened from: epic / gog pages have no art addresses of their own, the tile (Free, Wishlist, ...) has
+  let seed = null;
+  const artOf = () => (page ? [page.image, page.hero] : []).concat(seed ? [seed.cover, seed.hero] : []);
+
   let loadingFailed = false;
   async function load() {
     const key = state.storePageKey;
     if (!key) return;
+    seed = /^(epic|gog):/.test(key) && state.backdrop ? state.backdrop : null;
     const my = ++token;
     page = null; hw = null; loadingFailed = false; regOpen = false; lastRight = 0;
     peek.style.display = 'none';
@@ -383,7 +388,7 @@ export function mountStorePage(root) {
     paintHeader(); paintInfo();
     build(0);
     fresh = true; settleFirst();
-    if (p) setBackdrop({ key: p.key, hero: p.hero || p.image, image: p.image });
+    if (p) setBackdrop({ key: p.key, hero: p.hero || p.image || (seed && (seed.hero || seed.cover)), image: p.image || (seed && (seed.cover || seed.hero)) });
     if (p && String(p.key).startsWith('steam:') && !(p.ownership && p.ownership.owned)) {
       api.shopHardware(key).then((r) => { if (my === token && r) { hw = r; build(f); if (fresh) settleFirst(); } }).catch(() => {});
     }

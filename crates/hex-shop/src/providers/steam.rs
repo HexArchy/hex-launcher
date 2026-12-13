@@ -46,6 +46,9 @@ pub struct Special {
     pub name: String,
     pub raw: Raw,
     pub ends_at: Option<i64>,
+    /// Art addresses Steam itself hands out with the special (hashed asset paths, capsule first): the plain `apps/<id>/header.jpg` 404s for newer apps.
+    #[serde(default)]
+    pub art: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +127,17 @@ pub fn parse_storesearch(bytes: &[u8]) -> Vec<SearchHit> {
         .unwrap_or_default()
 }
 
+/// Own art of a `featuredcategories` item: the 616x353 capsule, then the header; only Steam asset hosts, https.
+fn special_art(i: &Value) -> Vec<String> {
+    let ok = |u: &str| {
+        u.starts_with("https://")
+            && u.split('/').nth(2).is_some_and(|h| h.ends_with(".steamstatic.com"))
+            && u.contains("/store_item_assets/")
+            && !u.contains("..")
+    };
+    ["large_capsule_image", "header_image"].iter().filter_map(|k| i.get(*k).and_then(Value::as_str)).filter(|u| ok(u)).map(str::to_string).collect()
+}
+
 pub fn parse_specials(bytes: &[u8]) -> Vec<Special> {
     let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
     v.pointer("/specials/items")
@@ -137,6 +151,7 @@ pub fn parse_specials(bytes: &[u8]) -> Vec<Special> {
                         name: i.get("name")?.as_str()?.to_string(),
                         raw: raw_from(i, "final_price")?,
                         ends_at: i.get("discount_expiration").and_then(num).filter(|&t| t > 0),
+                        art: special_art(i),
                     })
                 })
                 .filter(|s| s.raw.discount > 0)
@@ -331,7 +346,9 @@ pub fn specials(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<Special>> 
     let cc = steam_cc(region);
     let key = format!("specials-{cc}");
     let c: Cached<Vec<Special>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
+    // a cache written before the art addresses were kept has none: fetch again
+    let no_art = c.value.as_ref().is_some_and(|v| !v.is_empty() && v.iter().all(|s| s.art.is_empty()));
+    if !network || (c.value.is_some() && !c.stale && !no_art) {
         return c;
     }
     let url = format!("https://store.steampowered.com/api/featuredcategories?cc={cc}&l=russian");
@@ -521,5 +538,22 @@ mod tests {
         assert!(fetch_wishlist(&ctx, "1&x=2").is_err());
         assert!(fetch_wishlist(&ctx, "76561198000000001").is_err(), "unreachable");
         let _ = std::fs::remove_dir_all(&cache.root);
+    }
+}
+
+#[cfg(test)]
+mod special_art_tests {
+    use super::*;
+
+    #[test]
+    fn specials_keep_the_hashed_art_of_steam() {
+        let j = br#"{"specials":{"items":[{"id":5275590,"name":"Dirt Town","discounted":true,"discount_percent":20,"original_price":1000,"final_price":800,"currency":"RUB",
+          "large_capsule_image":"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5275590/aa/capsule_616x353.jpg?t=1",
+          "header_image":"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5275590/bb/header.jpg?t=1"},
+          {"id":2,"name":"Evil","discounted":true,"discount_percent":20,"original_price":1000,"final_price":800,"currency":"RUB","header_image":"https://evil.example/store_item_assets/x.jpg"}]}}"#;
+        let s = parse_specials(j);
+        assert_eq!(s[0].art.len(), 2);
+        assert!(s[0].art[0].contains("capsule_616x353"));
+        assert!(s[1].art.is_empty(), "foreign hosts are not art");
     }
 }

@@ -2,6 +2,7 @@
 //!
 //! Files in `covers/<game>/` (the Steam art pass and the enhancer write them, the Playnite import copies `hero.*`):
 //! `art-hero.*` Steam library hero (key art), `art-hero-ai.jpg` AI-enlarged key art, `art-hero-lz.jpg` smoothly enlarged key art,
+//! `art-hero-x.*` / `art-hero-p.*` wide Xbox / PlayStation store art (only for games without a hero of their own),
 //! `art-bg.*` Steam store background, `art-shot-N.*` Steam screenshots, `hero.*` Playnite import.
 //! Order: wide-enough key art first (widest first), then the other key art, screenshots last. The UI receives the whole list and
 //! picks what needs the least enlargement for its window; `hero` is simply the first entry.
@@ -21,6 +22,9 @@ pub const KIND_LANCZOS: &str = "lanczos";
 pub const KIND_BG: &str = "background";
 pub const KIND_PLAYNITE: &str = "playnite";
 pub const KIND_SHOT: &str = "screenshot";
+/// Wide art of the Xbox / PlayStation store, fetched for games whose own launcher has none (`art-hero-x.jpg`, `art-hero-p.jpg`).
+pub const KIND_STORE: &str = "storehero";
+pub const STORE_HERO_FILES: [&str; 2] = ["art-hero-x", "art-hero-p"];
 
 pub fn is_good(w: u32, h: u32) -> bool {
     w >= GOOD_W || h >= GOOD_H
@@ -32,7 +36,7 @@ pub fn needs_enhance(w: u32, h: u32) -> bool {
 
 /// Key art (as opposed to gameplay screenshots) that is an original, not derived by us.
 pub fn is_original_key_art(kind: &str) -> bool {
-    matches!(kind, KIND_HERO | KIND_BG | KIND_PLAYNITE)
+    matches!(kind, KIND_HERO | KIND_BG | KIND_PLAYNITE | KIND_STORE)
 }
 
 fn find_file(dir: &Path, stem: &str) -> Option<PathBuf> {
@@ -41,6 +45,10 @@ fn find_file(dir: &Path, stem: &str) -> Option<PathBuf> {
 
 fn entry(path: PathBuf, kind: &str) -> Option<HeroArt> {
     let (w, h) = image::image_dimensions(&path).ok()?;
+    // a wordmark / cut-out logo is no background, whichever launcher it came from (see `logo`); Steam's own key art is trusted
+    if kind == KIND_PLAYNITE && crate::logo::is_logo_file(&path) {
+        return None;
+    }
     (w >= 16 && h >= 16).then(|| HeroArt { path, width: w, height: h, kind: kind.to_string() })
 }
 
@@ -72,6 +80,9 @@ pub fn inventory(dir: &Path, extra: Option<&Path>) -> Vec<HeroArt> {
     push(find_file(dir, "art-hero-ai").and_then(|p| entry(p, KIND_AI)));
     push(find_file(dir, "art-hero-lz").and_then(|p| entry(p, KIND_LANCZOS)));
     push(find_file(dir, "art-bg").and_then(|p| entry(p, KIND_BG)));
+    for stem in STORE_HERO_FILES {
+        push(find_file(dir, stem).and_then(|p| entry(p, KIND_STORE)));
+    }
     for n in 1..=4 {
         push(find_file(dir, &format!("art-shot-{n}")).and_then(|p| entry(p, KIND_SHOT)));
     }
@@ -113,7 +124,7 @@ mod tests {
     }
 
     fn put(d: &Path, name: &str, w: u32, h: u32) {
-        image::RgbImage::from_pixel(w, h, image::Rgb([1, 2, 3])).save(d.join(name)).unwrap();
+        image::RgbImage::from_pixel(w, h, image::Rgb([90, 120, 150])).save(d.join(name)).unwrap();
     }
 
     #[test]

@@ -5,7 +5,7 @@ use crate::cache::Cache;
 use crate::money::{Money, Rates};
 use crate::net::{Http, NetError, UreqHttp};
 use crate::offers::{best_offer, country, expected_currency, low_of, normalize_region, seller_trusted, verdict as price_verdict};
-use crate::providers::{cbr, epic, gog, plati, steam, Ctx, PriceProvider, Query};
+use crate::providers::{catalog, cbr, epic, gog, plati, steam, Ctx, PriceProvider, Query};
 use crate::types::*;
 use crate::wishlist::{last_drop, WishEntry, Wishlist};
 use hex_store::{now_unix, Paths};
@@ -226,6 +226,12 @@ impl ShopService {
                 }
             })
             .collect();
+        let mut items: Vec<StoreItem> = out.iter().map(|w| w.item.clone()).collect();
+        self.resolve_art_net(ctx, &mut items, network);
+        for (w, it) in out.iter_mut().zip(items) {
+            w.item.image = it.image;
+            w.item.hero = it.hero;
+        }
         out.sort_by(|a, b| {
             let disc = |w: &WishItem| w.price_now.as_ref().map_or(0, |p| p.discount_percent);
             (b.dropped, disc(b), b.added_at).cmp(&(a.dropped, disc(a), a.added_at))
@@ -326,7 +332,11 @@ impl ShopService {
             if seen.contains(&key) || !expected_currency(region).is_some_and(|c| c == s.raw.currency) || s.ends_at.is_some_and(|t| t <= ctx.now) {
                 continue;
             }
-            let item = self.steam_item(ctx, s.id, &s.name, Some(steam::to_price(&s.raw, ctx, sc_at, sc_stale)), owned);
+            let mut item = self.steam_item(ctx, s.id, &s.name, Some(steam::to_price(&s.raw, ctx, sc_at, sc_stale)), owned);
+            // the addresses Steam gave with the special beat the guessed plain ones (404 for newer apps)
+            if let Some(u) = catalog::tile_image(&s.art) {
+                item.image = Some(u.clone());
+            }
             if item.ownership.owned {
                 continue;
             }
@@ -334,6 +344,13 @@ impl ShopService {
         }
         sp.sort_by_key(|d| std::cmp::Reverse(d.discount_percent));
         out.extend(sp);
+        // every Steam tile gets its real (hashed) art from one cached GetItems call; what it cannot resolve keeps the guess above
+        let mut items: Vec<StoreItem> = out.iter().map(|d| d.item.clone()).collect();
+        self.resolve_art_net(ctx, &mut items, network);
+        for (d, it) in out.iter_mut().zip(items) {
+            d.item.image = it.image;
+            d.item.hero = it.hero;
+        }
         out
     }
 
@@ -611,6 +628,8 @@ impl ShopService {
             let specials = steam::specials(ctx, &region, true);
             self.prefetch_catalog(ctx);
             let _ = self.wish_items(ctx, owned, true);
+            // the real (hashed) art of every deal tile goes into the cache now: the Store home reads the cache only
+            let _ = self.deals_inner(ctx, owned, true);
             let ok =
                 ctx.rates.is_some_and(|r| hex_core::age_secs(ctx.now, r.fetched_at) < crate::cache::TTL_RATES) || specials.value.is_some() && !specials.stale;
             self.offline.store(!ok && free.is_empty(), Ordering::SeqCst);

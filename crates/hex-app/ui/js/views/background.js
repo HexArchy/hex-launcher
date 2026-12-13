@@ -88,6 +88,7 @@ export function mountBackground(root) {
     img.className = 'hero';
     img.alt = ''; img.draggable = false;
     const a = analyze(img, 'h:' + heroSrc);
+    if (a && a.logo) return fallback();   // a wordmark is no background: the blurred cover / square backdrop instead (also for pictures the backend has not judged yet)
     // horizontal crop of a wide hero: keep the most detailed part of the visible window, never zoom beyond cover
     const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight;
     const px = ia > va && a ? focusPos(a.p[0], va / ia, 50, 35, 65) : 50;
