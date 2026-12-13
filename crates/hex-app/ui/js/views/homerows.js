@@ -8,6 +8,8 @@ import { fillFace } from '../parts/art.js';
 import { fillStoreFace, itemArt } from '../parts/storecard.js';
 import { t, plural } from '../i18n.js';
 import { fmtLastPlayed, fmtPlaytime, sourceName } from '../util.js';
+import { dragSteps } from '../parts/dragscroll.js';
+import { unitPx } from '../scale.js';
 
 export const ROW_H = 480, PITCH = 472, VIS = 4;   // design units (2560x1440); VIS = tiles that fit fully next to the left margin
 const BEHIND = 2, AHEAD = 4;                      // rows kept around the focused one
@@ -69,6 +71,8 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
     const n = row.entries.length;
     const head = h('div', { class: 'hr-head' }, h('b', null, row.label), h('span', null, row.id === 'recs' ? '' : `${n} ${plural('u.game', n)}`));
     const rowEl = h('section', { class: 'hr-row', dataset: { id: row.id } }, head, h('div', { class: 'hr-wrap' }, track));
+    // drag along the row = move its focus tile by tile (the track is moved by script)
+    dragSteps(rowEl.querySelector('.hr-wrap'), { pitch: () => PITCH * unitPx(), step: (d) => { const k = rows.findIndex((x) => x.id === row.id); if (k >= 0) focusAt(k, (foc.get(row.id) || 0) + d); } });
     return { el: rowEl, track, tiles: new Map(), sig: '', ri };
   }
 

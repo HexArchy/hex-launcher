@@ -234,3 +234,14 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
 }
 
 export const faceEl = (game, cls = 'face') => fillFace(h('span', { class: cls }), game);
+
+/** The first picture a tile of `game` would load (what the warm-up fetches ahead of time): the same candidate list `fillFace` walks. */
+export function tileSrc(game, square = false) {
+  const c = candidates(game, square)[0];
+  return c ? c.src : null;
+}
+/** The window-sized hero url `background.js` asks for (null when the game has none). */
+export function heroSrc(game) {
+  const p = game ? pickHero(game) : null;
+  return p ? imgUrl(p, devW()) : null;
+}

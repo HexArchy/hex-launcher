@@ -385,3 +385,15 @@ mod tests {
         assert_eq!(dl("https://www.gog.com/en/game/x"), None);
     }
 }
+
+/// Art for a title from the Xbox / PlayStation stores as a `data:` address (the last fallback of a store tile); `None` = nothing found.
+#[tauri::command]
+pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<String>> {
+    if title.len() > 200 {
+        return Err("title too long".into());
+    }
+    if std::env::var("HEX_NO_SHOP").as_deref() == Ok("1") {
+        return Ok(None);
+    }
+    blocking(move || shop(&app).title_art(&title)).await
+}

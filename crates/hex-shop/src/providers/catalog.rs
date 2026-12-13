@@ -435,12 +435,24 @@ pub struct Featured {
     pub coming_soon: Vec<FeaturedItem>,
 }
 
+/// Steam hardware (Steam Frame, Steam Machine, controllers ...) rides in the same lists as games: no platform at all, a zero price that is not "free".
+pub fn is_hardware(i: &Value) -> bool {
+    let plat = ["windows_available", "mac_available", "linux_available"];
+    let all_off = plat.iter().all(|k| i.get(*k).and_then(Value::as_bool) == Some(false));
+    let name = i.get("name").and_then(Value::as_str).unwrap_or("").trim().to_ascii_lowercase();
+    let named =
+        ["steam frame", "steam machine", "steam controller", "steam deck", "steam link"].iter().any(|n| name == *n || name.starts_with(&format!("{n} ")));
+    all_off || named
+}
+
 fn featured_list(v: &Value, key: &str) -> Vec<FeaturedItem> {
+    let mut seen = std::collections::HashSet::new();
     v.pointer(&format!("/{key}/items"))
         .and_then(Value::as_array)
         .map(|a| {
             a.iter()
-                .filter(|i| i.get("type").and_then(num).unwrap_or(0) == 0)
+                .filter(|i| i.get("type").and_then(num).unwrap_or(0) == 0 && !is_hardware(i))
+                .filter(|i| i.get("id").and_then(num).is_none_or(|id| seen.insert(id)))
                 .filter_map(|i| {
                     let id = u32::try_from(num(i.get("id")?)?).ok()?;
                     let name = i.get("name")?.as_str()?.trim().to_string();
@@ -850,5 +862,24 @@ mod art_tests {
         assert!(art_urls(&json!({})).is_empty());
         assert!(tile_image(&a).unwrap().ends_with("bb/capsule_616x353.jpg?t=1"));
         assert!(tile_image(&[]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod hardware_tests {
+    use super::*;
+
+    #[test]
+    fn hardware_is_dropped_and_rows_are_deduped() {
+        let j = br#"{"top_sellers":{"items":[
+          {"id":1,"type":0,"name":"Steam Frame","final_price":0,"windows_available":false,"mac_available":false,"linux_available":false},
+          {"id":2,"type":0,"name":"Steam Machine","final_price":0},
+          {"id":3,"type":0,"name":"Game A","final_price":10000,"windows_available":true,"mac_available":false,"linux_available":false},
+          {"id":3,"type":0,"name":"Game A","final_price":10000,"windows_available":true},
+          {"id":4,"type":0,"name":"Free Game","final_price":0,"windows_available":true}]}}"#;
+        let f = parse_featured(j).unwrap();
+        let names: Vec<&str> = f.top_sellers.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["Game A", "Free Game"]);
+        assert!(f.top_sellers[1].free && !f.top_sellers[0].free);
     }
 }

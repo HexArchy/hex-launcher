@@ -10,6 +10,7 @@ pub mod net;
 pub mod offers;
 pub mod providers;
 pub mod service;
+pub mod titleart;
 pub mod types;
 pub mod wishlist;
 

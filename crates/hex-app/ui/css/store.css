@@ -320,3 +320,13 @@ html.reduce-motion .scard.skel * { animation: none; }
 /* the same pill controls driven by the real focus (Library toolbar: tabs / zones keep the DOM focus) */
 html.kbd .cbtn:focus-visible { background: #fff; color: #0a0a0a; transform: scale(1.03); }
 html.kbd .cbtn:focus-visible .cbtn-n { background: #0a0a0a; color: #fff; }
+
+/* ---- generated placeholder (a tile whose picture is missing / still on its way): calm grey gradient, the title, a faint initial; never an empty box */
+span.ph.gen { background: linear-gradient(var(--ph-a, 135deg), #232a35, #151a22 70%); overflow: hidden; }
+span.ph.gen::before { content: attr(data-i); position: absolute; right: 6%; bottom: -14%; font-size: calc(190 * var(--u)); font-weight: 700; line-height: 1; color: rgba(255, 255, 255, .06); pointer-events: none; }
+.ph.gen > span { position: relative; }
+
+/* ---- click-and-drag carousels (js/parts/dragscroll.js) */
+.crow-items, .prow, .hr-wrap, .row { cursor: grab; }
+.crow-items.dragging, .dragging * { cursor: grabbing !important; user-select: none; }
+.dragging .scard, .dragging .scard * { pointer-events: none; }
