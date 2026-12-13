@@ -5,10 +5,9 @@
 //! (no polling: it wakes on a message or when the next step of a pattern is due). Never while a game runs, a foreign
 //! fullscreen app is in front or the window is hidden.
 
+mod bus;
 pub mod patterns;
 pub mod report;
-#[cfg(windows)]
-mod win;
 
 use patterns::{Level, Pattern, Player};
 use report::Lights;
@@ -254,18 +253,8 @@ fn level_code(l: Level) -> u8 {
     }
 }
 
-#[cfg(windows)]
 fn make_bus() -> impl Bus {
-    win::WinBus::new()
-}
-
-#[cfg(not(windows))]
-fn make_bus() -> impl Bus {
-    struct NoBus;
-    impl Bus for NoBus {
-        fn scan(&mut self, _have: &mut Vec<Box<dyn Pad>>) {}
-    }
-    NoBus
+    bus::PlatformBus
 }
 
 fn worker(rx: mpsc::Receiver<Msg>) {

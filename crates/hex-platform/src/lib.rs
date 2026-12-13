@@ -5,10 +5,8 @@
 //! A capability the OS cannot provide answers with the typed [`PlatformError::Unsupported`], and
 //! [`Platform::capabilities`] lists them up front so the UI can hide the matching features instead of failing later.
 //!
-//! Phase 1 (see docs/platform.md): the crate stands beside the existing code. The Windows adapter wraps the functions
-//! that already exist in hex-sources / hex-store; the pieces that still live inside the hex-app binary (display modes,
-//! HID haptics, toasts, UAC, Vibepollo) are reported as [`Reason::ProvidedByApp`] and can be plugged in with the
-//! `Platform::with_*` setters. Phase 2 moves the call sites over.
+//! The Windows adapter wraps the functions that exist in hex-sources / hex-store and owns display modes, HID / XInput
+//! haptics, toasts, UAC and the Vibepollo lookup itself (`windows/`); `Platform::with_*` still swaps any piece in tests.
 //!
 //! Pure logic (paths, Heroic / Lutris readers, autostart files, gamepad ids, sealing) is compiled on every OS so its
 //! tests run on any machine; only the parts that call the OS are behind `cfg`.

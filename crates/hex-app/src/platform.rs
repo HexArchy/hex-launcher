@@ -3,7 +3,7 @@
 //! Everything that differs between Windows, Linux and macOS goes through this value (data root, processes, folders and links,
 //! sealing, autostart, system facts). The UI asks `platform_capabilities` once at start and hides what is not usable here.
 
-use hex_platform::{Capability, CapabilityStatus, Os, Platform, Reason, Support};
+use hex_platform::{Capability, CapabilityStatus, Os, Platform, Support};
 use serde::Serialize;
 
 /// The process-wide platform (built on first use).
@@ -51,9 +51,7 @@ pub struct Features {
 /// Pure: the answer for a platform value (tests build it from fakes).
 pub fn info_for(p: &Platform) -> PlatformInfo {
     let caps = p.capabilities();
-    // `ProvidedByApp`: the Windows adapter leaves the capability to code that lives in this app (display, haptics, toast, UAC, Vibepollo)
-    let usable =
-        |c: Capability| caps.iter().any(|s| s.capability == c && (s.support.is_usable() || matches!(s.support, Support::Unsupported(Reason::ProvidedByApp))));
+    let usable = |c: Capability| caps.iter().any(|s| s.capability == c && s.support.is_usable());
     let windows = p.os() == Os::Windows;
     let features = Features {
         display: usable(Capability::DisplayControl),

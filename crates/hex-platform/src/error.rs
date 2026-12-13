@@ -47,8 +47,6 @@ pub enum Reason {
     NotOnThisOs,
     /// Possible on this OS but not written yet (see the support matrix in docs/platform.md).
     NotImplemented,
-    /// The implementation still lives in the hex-app binary (phase 1); the app plugs it in with `Platform::with_*`.
-    ProvidedByApp,
     /// A required program or service is missing (no Secret Service daemon, no `notify-send`, launcher not installed).
     MissingDependency,
 }
@@ -58,7 +56,6 @@ impl std::fmt::Display for Reason {
         f.write_str(match self {
             Reason::NotOnThisOs => "not available on this operating system",
             Reason::NotImplemented => "not implemented on this operating system yet",
-            Reason::ProvidedByApp => "provided by the app, not plugged in",
             Reason::MissingDependency => "a required program or service is missing",
         })
     }
