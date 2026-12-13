@@ -31,6 +31,8 @@ pub const COMPOSED_BASE_HERO: &str = "art-sq-c4h.jpg";
 pub const XBOX: &str = "art-sq-xbox.jpg";
 /// PlayStation Store square (1024x1024) key art, the second choice after Xbox.
 pub const PSN: &str = "art-sq-psn.jpg";
+/// Last resort: the whole cover (or key art) fitted inside the square over a blurred, darkened copy of itself. Nothing is cut off.
+pub const FALLBACK: &str = "art-sq-fb.jpg";
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 const MAX_BYTES: u64 = 12 * 1024 * 1024;
 
@@ -551,6 +553,45 @@ pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>, 
     Some(dest)
 }
 
+/// The whole picture fitted inside a square (92 % of it, centred) over a blurred, darkened cover-crop of itself. A picture that is already
+/// nearly square simply fills the tile.
+pub fn compose_fit(src: &DynamicImage, size: u32) -> RgbImage {
+    let (w, h) = (src.width().max(1), src.height().max(1));
+    let ratio = w as f32 / h as f32;
+    if (0.92..=1.08).contains(&ratio) {
+        return src.resize_exact(size, size, FilterType::CatmullRom).to_rgb8();
+    }
+    // background: cover-crop, blurred on a small copy (fast and smooth), darkened
+    let small = 96u32;
+    let bg = src.resize_to_fill(small, small, FilterType::Triangle);
+    let bg = image::imageops::blur(&bg.to_rgb8(), 5.0);
+    let mut out = image::imageops::resize(&bg, size, size, FilterType::CatmullRom);
+    for p in out.pixels_mut() {
+        for c in p.0.iter_mut() {
+            *c = (*c as f32 * 0.5) as u8;
+        }
+    }
+    let inner = (size as f32 * 0.92) as u32;
+    let fg = src.resize(inner, inner, FilterType::CatmullRom).to_rgba8();
+    let (ox, oy) = ((size - fg.width()) / 2, (size - fg.height()) / 2);
+    // soft shadow under the picture
+    for y in 0..fg.height() + 24 {
+        for x in 0..fg.width() + 24 {
+            let (px, py) = (ox + x, oy + y);
+            if x >= 6 && y >= 14 && px < size && py < size {
+                let p = out.get_pixel_mut(px, py);
+                for c in p.0.iter_mut() {
+                    *c = (*c as f32 * 0.7) as u8;
+                }
+            }
+        }
+    }
+    for (x, y, p) in fg.enumerate_pixels() {
+        blend(out.get_pixel_mut(ox + x, oy + y), [p[0], p[1], p[2]], p[3] as f32 / 255.0);
+    }
+    out
+}
+
 // ------------------------------------------------------------------ the pass
 
 #[derive(Debug, Clone)]
@@ -576,6 +617,7 @@ pub struct Report {
     pub xbox: u32,
     pub xbox_misses: u32,
     pub psn: u32,
+    pub fitted: u32,
     pub aborted_offline: bool,
 }
 
@@ -593,6 +635,8 @@ struct Job {
     base_keep: Option<f32>,
     /// The base background is on disk (else the hero stands in and the file is named differently).
     base_bg: bool,
+    /// Cover (else hero) for the fitted fallback.
+    cover: Option<PathBuf>,
 }
 
 impl Job {
@@ -654,6 +698,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             composed_only: false,
             base_keep: None,
             base_bg: false,
+            cover: None,
         });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
@@ -667,6 +712,9 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             }
             if j.logo.is_none() {
                 j.logo = g.logo.clone();
+            }
+            if j.cover.is_none() {
+                j.cover = g.cover.clone().filter(|c| c.is_file()).or_else(|| j.hero.clone());
             }
         }
         j.ids.push(id);
@@ -690,7 +738,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
 }
 
 fn best_on_disk(dir: &Path, composed_only: bool, composed: &str) -> Option<PathBuf> {
-    let names: &[&str] = if composed_only { &[composed] } else { &[XBOX, PSN, composed] };
+    let names: &[&str] = if composed_only { &[composed] } else { &[XBOX, PSN, composed, FALLBACK] };
     names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
@@ -751,6 +799,14 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                             rep.composed += 1;
                         }
                     }
+                }
+            }
+        }
+        // nothing square from a store and nothing composable (no hero + logo): fit the whole cover inside the square, never crop it
+        if !j.composed_only && !j.dir.join(FALLBACK).is_file() && ![XBOX, PSN, j.composed_name()].iter().any(|n| j.dir.join(n).is_file()) {
+            if let Some(img) = j.cover.as_deref().and_then(decode).map(|i| compose_fit(&i, SIZE)) {
+                if save_jpeg(&img, &j.dir.join(FALLBACK)).is_ok() {
+                    rep.fitted += 1;
                 }
             }
         }
@@ -1190,5 +1246,18 @@ mod tests {
         assert_eq!(strip_platform("HELLDIVERS\u{2122} PS3\u{2122}"), "HELLDIVERS\u{2122}");
         assert_eq!(strip_platform("Hades PS Vita"), "Hades");
         assert!(url_ok("https://image.api.playstation.com/a.png") && !url_ok("http://store.playstation.com/") && !url_ok("https://evil.example/"));
+    }
+
+    #[test]
+    fn fit_shows_the_whole_picture_inside_a_square() {
+        // a red 200x300 portrait: the centre is red, the sides are a darkened blur of it (not red 255), the size is the tile size
+        let src = DynamicImage::ImageRgb8(RgbImage::from_pixel(200, 300, image::Rgb([200, 0, 0])));
+        let out = compose_fit(&src, 400);
+        assert_eq!(out.dimensions(), (400, 400));
+        assert_eq!(out.get_pixel(200, 200).0, [200, 0, 0]);
+        assert!(out.get_pixel(5, 200).0[0] < 120, "side bars are darkened");
+        // nearly square art simply fills
+        let sq = DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 290, image::Rgb([0, 90, 0])));
+        assert_eq!(compose_fit(&sq, 400).get_pixel(2, 2).0, [0, 90, 0]);
     }
 }

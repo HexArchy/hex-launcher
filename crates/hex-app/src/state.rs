@@ -193,6 +193,10 @@ pub fn start_art_pass(app: &AppHandle) {
     {
         let s = state.store.lock().map(|st| st.settings()).unwrap_or_default();
         if !s.download_art || !s.setup_done {
+            // art download switched off: squares composed from the art already on disk are local and free, so the tiles are still square
+            if s.setup_done {
+                start_square_pass(app, false);
+            }
             return;
         }
     }
