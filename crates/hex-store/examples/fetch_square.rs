@@ -1,6 +1,6 @@
 //! Run the square-art pass once in the foreground and print how many games got which source.
 //!
-//!   cargo run -p hex-store --example fetch_square -- [data-root] [--local]
+//!   cargo run -p hex-store --example fetch_square -- [data-root] [--local] [--refresh]
 use hex_store::{squareart, Paths, Store};
 use std::sync::{Arc, Mutex};
 
@@ -11,7 +11,8 @@ fn main() {
     let store = Arc::new(Mutex::new(Store::open(Paths::new(&root)).expect("open store")));
     println!("data root: {}", root.display());
     let net: Option<Arc<dyn squareart::Net>> = if local { None } else { Some(Arc::new(squareart::HttpNet::new().expect("http client"))) };
-    let opts = squareart::Options { network: !local, ..Default::default() };
+    let refresh = args.iter().any(|a| a == "--refresh");
+    let opts = squareart::Options { network: !local, refresh, ..Default::default() };
     let rep = squareart::run_pass(&store, net, &opts, &|| eprint!("."));
     println!("\n{rep:#?}");
     let st = store.lock().unwrap();

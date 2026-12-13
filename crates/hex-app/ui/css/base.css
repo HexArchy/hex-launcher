@@ -108,7 +108,8 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 .fit > img:not(.fit-bg) { position: relative; object-fit: contain !important; object-position: 50% 50% !important; }
 .fit > img.fit-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(calc(14 * var(--u))) brightness(.6) saturate(1.2); transform: scale(1.25); }
 
-/* window hidden or a game running: nothing animates (js/parts/quiet.js) */
-html.quiet *, html.quiet *::before, html.quiet *::after { animation-play-state: paused !important; }
+/* window hidden or a game running: nothing keeps animating (js/parts/quiet.js). Never `animation-play-state: paused`: a fade-in frozen at its first frame
+   leaves every tile, the top bar and the art washed out for as long as the state lasts. One 1 ms pass lands each animation on its end state instead. */
+html.quiet *, html.quiet *::before, html.quiet *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 /* the page keeps missing its frame budget: no blur, no filters */
 html.lite *, html.lite *::before, html.lite *::after { backdrop-filter: none !important; filter: none !important; }
