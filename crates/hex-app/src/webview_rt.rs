@@ -245,6 +245,7 @@ fn show_progress_dialog() {
 
 /// Microsoft's Evergreen WebView2 bootstrapper (small; it downloads the runtime itself).
 const BOOTSTRAPPER_URL: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+#[cfg_attr(not(windows), allow(dead_code, reason = "WebView2 is Windows only"))]
 const WEBVIEW2_APP: &str = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 
 /// Version of the installed system (Evergreen) runtime, per-machine or per-user.

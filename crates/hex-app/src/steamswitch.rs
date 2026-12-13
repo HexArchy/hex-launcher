@@ -30,6 +30,7 @@ impl RealEnv {
         RealEnv { root }
     }
 
+    #[cfg_attr(not(windows), allow(dead_code, reason = "steam.exe exists only on Windows"))]
     fn exe(&self) -> PathBuf {
         self.root.join("steam.exe")
     }

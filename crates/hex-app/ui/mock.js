@@ -208,7 +208,7 @@ const LOREM = [
   '• Более 100 часов контента',
   '• Кооператив на четверых',
 ];
-const mockShot = (i, n) => art(1280, 720, i + n, 'Скриншот ' + (n + 1));
+const mockShot = (i, n, w = 1280, hh = 720) => art(w, hh, i + n, 'Скриншот ' + (n + 1));
 function mockDetails(g) {
   if (!g) throw 'unknown game';
   if (location.hash.includes('detfail')) throw 'network error';
@@ -221,7 +221,7 @@ function mockDetails(g) {
     developers: ['Mock Studio'], publishers: ['Mock Publishing'], releaseDate: '12 дек. 2020', genres: ['Экшен', 'Ролевая игра', 'Приключение'],
     movies: [0, 1, 2].map((n) => ({ id: n, name: n === 0 ? 'Официальный трейлер' : 'Геймплей ' + n, thumbnail: art(960, 540, i + n, 'Трейлер ' + (n + 1)),
       mp4: n === 0 ? 'https://video.akamai.steamstatic.com/mock.mp4' : null, webm: null, hls: n === 2 ? 'https://video.akamai.steamstatic.com/mock.m3u8' : null, dash: n === 1 ? 'https://video.akamai.steamstatic.com/mock/dash_h264.mpd' : null })),
-    screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n) })),
+    screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n, 1920, 1080) })),   // Steam path_full is 1920x1080
     sizeBytes: g.installed ? null : Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3),
   };
 }
@@ -324,6 +324,7 @@ const commands = {
   },
   library_genres: async ({ lang }) => Object.fromEntries(games.filter((g, i) => g.source === 'steam' || i % 2 === 0).map((g) => [g.id, mockGenres(g, games.indexOf(g)).map((id) => ({ id, name: GENRE_NAMES[id][lang === 'russian' ? 1 : 0] }))])),
   warm_genres: async () => true,
+  library_platforms: async () => Object.fromEntries(games.filter((g) => g.source === 'steam').map((g, i) => [g.id, { windows: true, mac: i % 3 === 0, linux: i % 4 === 0 }])),
   get_settings: () => ({ ...settings }),
   set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
   get_components: () => [{ ...comp }],

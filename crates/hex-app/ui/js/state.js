@@ -39,6 +39,7 @@ export const state = {
   libFilter: { genre: null, status: null, collection: null, text: '' },   // library filters (one sheet, one reset)
   collections: [],     // user collection names
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
+  platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
   homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
   recsVer: 0,          // bumped when the store recommendations for the Home row arrive
@@ -141,7 +142,22 @@ export function tabLaunchers() {
 
 const cmpAdded = (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpName(a, b);
 const NEW_DAYS = 60;
-const liveGames = () => state.games.filter((g) => !g.hidden && !g.addon && launcherOn(g.source));
+export const onMac = () => !!(state.platform && state.platform.os === 'macos');
+/** macOS: does the game run here? Installed and custom games do; a store game only when its Steam page lists macOS. Games
+ *  without store data (Riot, Battle.net, not fetched yet) are left out: the Library still shows everything. */
+export const runsHere = (g) => {
+  if (!onMac() || g.installed || g.source === 'custom') return true;
+  const p = state.platforms[g.id];
+  return !!(p && p.mac);
+};
+const liveAll = () => state.games.filter((g) => !g.hidden && !g.addon && launcherOn(g.source));
+/** Home lists: on macOS only what runs on this Mac, unless that leaves nothing (store data not loaded yet). */
+const liveGames = () => {
+  const all = liveAll();
+  if (!onMac()) return all;
+  const here = all.filter(runsHere);
+  return here.length ? here : all;
+};
 
 /** Home rows under the hero. Built-in ids; every user collection adds `col:<name>`. */
 export const HOME_ROWS = ['continue', 'favorites', 'recent', 'notInstalled', 'recs'];

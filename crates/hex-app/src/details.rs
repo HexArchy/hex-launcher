@@ -551,12 +551,62 @@ pub async fn library_genres(app: AppHandle, lang: String) -> Result<std::collect
     .map_err(|e| e.to_string())?
 }
 
+/// Which systems a Steam app runs on, from its store page (`appdetails.platforms`).
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+pub struct Platforms {
+    pub windows: bool,
+    pub mac: bool,
+    pub linux: bool,
+}
+
+fn parse_platforms(body: &Value, appid: u32) -> Option<Platforms> {
+    let p = body.get(appid.to_string())?.get("data")?.get("platforms")?;
+    let b = |k: &str| p.get(k).and_then(Value::as_bool).unwrap_or(false);
+    Some(Platforms { windows: b("windows"), mac: b("mac"), linux: b("linux") })
+}
+
+type PlatMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Platforms>)>;
+static PLAT_MEMO: std::sync::Mutex<Option<PlatMemo>> = std::sync::Mutex::new(None);
+
+/// Platforms from an already cached `appdetails` answer (any age, any language). Never touches the network; a file is
+/// parsed again only when it changed (same memo rule as the genres).
+pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Platforms> {
+    let path = [lang, "english", "russian"].iter().map(|l| dir.join(format!("{appid}-{l}.json"))).find(|p| p.is_file())?;
+    let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())))?;
+    if let Ok(g) = PLAT_MEMO.lock() {
+        if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {
+            if *k == key {
+                return *v;
+            }
+        }
+    }
+    let v = read_cache(&path, 0, true).and_then(|b| parse_platforms(&b, appid));
+    if let Ok(mut g) = PLAT_MEMO.lock() {
+        g.get_or_insert_with(Default::default).insert(path, (key, v));
+    }
+    v
+}
+
+/// Platforms per game id, from the disk cache only (Home on macOS shows the games that run there). Games without a cache
+/// entry (no Steam app behind them, or not fetched yet) are absent.
+#[tauri::command]
+pub async fn library_platforms(app: AppHandle, lang: String) -> Result<std::collections::BTreeMap<String, Platforms>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(dir) = cache_dir(&app) else { return Ok(Default::default()) };
+        let lang = safe_lang(&lang);
+        Ok(library_appids(&app).into_iter().filter_map(|(id, appid, _)| cached_platforms(&dir, appid, lang).map(|p| (id, p))).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 static WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Pause between two Steam requests while warming, and the most games one run fetches.
 const WARM_GAP: std::time::Duration = std::time::Duration::from_millis(1500);
-const WARM_MAX: usize = 60;
+const WARM_MAX: usize = 200;
 
-/// Fetch the genres of library games that have none cached yet, slowly (one request per 1.5 s, at most 60 per call), in the
+/// Fetch the store data (genres, platforms, screenshots) of library games that have none cached yet, slowly (one request per
+/// 1.5 s, at most 200 per call, Steam allows about 200 per 5 minutes), in the
 /// background. Stops at the first failure (offline). Emits `genres-updated` when new data is on disk. Returns at once.
 #[tauri::command]
 pub fn warm_genres(app: AppHandle, lang: String) -> bool {
@@ -629,6 +679,18 @@ pub fn open_external(url: String) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn platforms_come_from_any_cached_language() {
+        let d = std::env::temp_dir().join(format!("hex-plat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let body = json!({"9": {"success": true, "data": {"platforms": {"windows": true, "mac": true, "linux": false}}}});
+        std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
+        assert_eq!(cached_platforms(&d, 9, "russian"), Some(Platforms { windows: true, mac: true, linux: false }));
+        assert_eq!(cached_platforms(&d, 10, "russian"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn genres_come_from_the_cache_even_when_stale_and_never_from_the_network() {

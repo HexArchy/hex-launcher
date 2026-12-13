@@ -1,7 +1,7 @@
 // Library filters: genre (from Steam appdetails that are already cached), play status, collection, title text.
 // One sheet (parts/filtersheet.js with a custom spec), one short summary on the screen, one reset. No DOM here except the sheet spec.
 import { api } from './ipc.js';
-import { state, set, NO_FILTER, filtersActive, knownGenres, STATUSES, tabLaunchers, persistView } from './state.js';
+import { state, set, NO_FILTER, filtersActive, knownGenres, STATUSES, tabLaunchers, persistView, onMac } from './state.js';
 import { sourceShort } from './util.js';
 import { lang, t } from './i18n.js';
 import { openFilters } from './parts/filtersheet.js';
@@ -16,10 +16,23 @@ const sameGenres = (a, b) => {
 };
 
 /** Read the genres that are on disk (cheap, no network) and ask the backend to fetch the missing ones slowly in the background. */
+const samePlatforms = (a, b) => {
+  const ka = Object.keys(a || {}), kb = Object.keys(b || {});
+  return ka.length === kb.length && ka.every((k) => b[k] && b[k].mac === a[k].mac && b[k].windows === a[k].windows && b[k].linux === a[k].linux);
+};
+
 export async function loadGenres({ warm = false } = {}) {
   try {
-    const g = await api.libraryGenres(storeLang());
-    if (!sameGenres(g, state.genres)) set({ genres: g });
+    const [g, p] = await Promise.all([api.libraryGenres(storeLang()), api.libraryPlatforms(storeLang()).catch(() => ({}))]);
+    const patch = {};
+    if (!sameGenres(g, state.genres)) patch.genres = g;
+    // Home on macOS is built from the platforms: a change re-lists it (libVer)
+    if (!samePlatforms(p, state.platforms)) {
+      const macIds = (m) => Object.keys(m || {}).filter((k) => m[k].mac).sort().join('|');
+      if (onMac() && macIds(p) !== macIds(state.platforms)) patch.libVer = state.libVer + 1;   // only a change of what runs here re-lists Home
+      patch.platforms = p;
+    }
+    if (Object.keys(patch).length) set(patch);
   } catch (e) { console.error(e); }
   if (warm) api.warmGenres(storeLang()).catch(() => {});
 }

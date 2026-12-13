@@ -70,6 +70,54 @@ pub fn pick_exact<'a>(title: &str, list: &'a [Candidate]) -> Option<&'a Candidat
     list.iter().find(|c| hex_sources::normalize_title(&c.name) == key)
 }
 
+/// Words a store adds to the same game for a re-release or edition ("Grand Theft Auto V Enhanced", "Disco Elysium - The
+/// Final Cut"). A number, a roman numeral or any other word means another game (a sequel, a soundtrack, a DLC).
+const EDITION_WORDS: [&str; 24] = [
+    "the",
+    "final",
+    "cut",
+    "enhanced",
+    "legacy",
+    "remastered",
+    "remaster",
+    "definitive",
+    "edition",
+    "director",
+    "directors",
+    "s",
+    "anniversary",
+    "complete",
+    "goty",
+    "game",
+    "of",
+    "year",
+    "ultimate",
+    "deluxe",
+    "standard",
+    "redux",
+    "hd",
+    "classic",
+];
+
+/// The exact name, else the first result (Steam's own relevance order) that is the title followed only by edition words.
+pub fn pick_link<'a>(title: &str, list: &'a [Candidate]) -> Option<&'a Candidate> {
+    if let Some(c) = pick_exact(title, list) {
+        return Some(c);
+    }
+    let key = hex_sources::normalize_title(title);
+    if key.is_empty() {
+        return None;
+    }
+    let prefix = format!("{key} ");
+    list.iter().find(|c| {
+        let n = hex_sources::normalize_title(&c.name);
+        n.strip_prefix(&prefix).is_some_and(|rest| {
+            let words: Vec<&str> = rest.split_whitespace().collect();
+            !words.is_empty() && words.iter().all(|w| EDITION_WORDS.contains(w)) && words.iter().any(|w| *w != "the" && *w != "of" && *w != "s")
+        })
+    })
+}
+
 pub fn search(f: &dyn Fetcher, title: &str) -> Result<Vec<Candidate>, FetchError> {
     if hex_sources::normalize_title(title).is_empty() {
         return Ok(Vec::new());
@@ -104,7 +152,7 @@ pub fn auto_link_pass(store: &SharedStore, f: &dyn Fetcher, delay: Duration) -> 
         match search(f, &title) {
             Ok(list) => {
                 let Ok(mut st) = store.lock() else { break };
-                match pick_exact(&title, &list) {
+                match pick_link(&title, &list) {
                     Some(c) => {
                         // the link replaces the game's pictures, so an own cover (Hydra) is only dropped by the layered art, never by this
                         if st.set_art_link(&id, Some(c.appid)).is_ok() {
@@ -157,6 +205,28 @@ mod tests {
                 Err(FetchError::NotFound)
             }
         }
+    }
+
+    fn cand(appid: u32, name: &str) -> Candidate {
+        Candidate { appid, name: name.into(), image_url: None, image: None }
+    }
+
+    #[test]
+    fn editions_link_but_sequels_soundtracks_and_bundles_do_not() {
+        let gta = [cand(1546990, "Grand Theft Auto: Vice City – The Definitive Edition"), cand(3240220, "Grand Theft Auto V Enhanced")];
+        assert_eq!(pick_link("Grand Theft Auto V", &gta).map(|c| c.appid), Some(3240220));
+        let disco = [cand(1173140, "Disco Elysium - Soundtrack and Artbooklet"), cand(632470, "Disco Elysium - The Final Cut")];
+        assert_eq!(pick_link("Disco Elysium", &disco).map(|c| c.appid), Some(632470));
+        assert_eq!(pick_link("Hades", &[cand(1145350, "Hades II")]), None);
+        assert_eq!(pick_link("Overwatch", &[cand(5296590, "Overwatch® Starter Pack 2026: Season 6")]), None);
+        assert_eq!(pick_link("Doom", &[cand(1, "DOOM: The Dark Ages")]), None);
+        assert_eq!(pick_link("Portal", &[cand(2, "Portal 2")]), None);
+        assert_eq!(pick_link("Mafia", &[cand(3, "Mafia: Definitive Edition")]).map(|c| c.appid), Some(3));
+        assert_eq!(
+            pick_link("Overwatch", &[cand(9, "Overwatch® - Invasion Bundle"), cand(2357570, "Overwatch®")]).map(|c| c.appid),
+            Some(2357570),
+            "exact wins over order"
+        );
     }
 
     #[test]

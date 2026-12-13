@@ -33,6 +33,7 @@ pub fn fatal_error(detail: &str, data_dir: &Path) {
 }
 
 /// Microsoft's page with the WebView2 Runtime installer (Evergreen bootstrapper).
+#[cfg_attr(not(windows), allow(dead_code, reason = "WebView2 is Windows only"))]
 pub const WEBVIEW2_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
 #[allow(unsafe_code, reason = "Win32 MessageBox")]

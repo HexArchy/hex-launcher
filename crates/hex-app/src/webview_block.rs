@@ -5,6 +5,7 @@
 
 const IFEO: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
 /// Files whose block stops WebView2 (msedgewebview2) or the browser-mode fallback (msedge).
+#[cfg_attr(not(windows), allow(dead_code, reason = "IFEO blocks are a Windows thing"))]
 const FILES: [&str; 2] = ["msedgewebview2.exe", "msedge.exe"];
 
 /// `(file, debugger value)` for every blocked file.

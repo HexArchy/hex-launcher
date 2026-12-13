@@ -134,11 +134,10 @@ fn version_strings(_: &Path) -> (Option<String>, Option<String>) {
 }
 
 fn is_game_file(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).is_some_and(|e| match e.to_ascii_lowercase().as_str() {
-        "exe" | "lnk" | "url" => true,
-        "app" => cfg!(target_os = "macos"),
-        _ => false,
-    })
+    p.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|e| matches!(e.as_str(), "exe" | "lnk" | "url") || (cfg!(target_os = "macos") && e == "app"))
 }
 
 fn title_for(r: &Resolved) -> String {

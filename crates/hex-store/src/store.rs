@@ -843,6 +843,8 @@ impl Store {
     /// lacks a cover or a background (own or borrowed from a Steam copy of the same title) and was not looked up in the last
     /// 30 days. Installed or not, any store (EA, Epic, GOG, Riot ...). `(id, title)`.
     pub fn needs_art_link(&self) -> Vec<(String, String)> {
+        /// 2026-12-13: Steam title links also take edition names ("... Enhanced", "... The Final Cut"), see `artlink::pick_link`.
+        const LINK_RULES_SINCE: i64 = 1_797_120_000;
         let now = now_unix();
         self.all_copies_raw()
             .into_iter()
@@ -854,7 +856,8 @@ impl Store {
                 _ => g.cover.is_none() || g.hero.is_none(),
             })
             .filter(|g| !self.lib.art_links.contains_key(&g.id))
-            .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| hex_core::age_secs(now, *t) > 30 * 24 * 3600))
+            // a miss is remembered 30 days; misses from before the edition-aware match (0.4.2) are asked once more now
+            .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| *t < LINK_RULES_SINCE || hex_core::age_secs(now, *t) > 30 * 24 * 3600))
             .map(|g| (g.id, g.title))
             .collect()
     }

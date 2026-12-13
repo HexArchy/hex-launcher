@@ -82,6 +82,7 @@ export const api = {
   deleteCollection: (name) => call('delete_collection', { name }),
   setInCollection: (id, name, on) => call('set_in_collection', { id, name, on }),
   libraryGenres: (lang) => call('library_genres', { lang }),
+  libraryPlatforms: (lang) => call('library_platforms', { lang }),
   warmGenres: (lang) => call('warm_genres', { lang }),
   getSettings: async () => fromBackend(await call('get_settings')),
   setSettings: async (settings) => fromBackend(await call('set_settings', { settings: toBackend(settings) })),

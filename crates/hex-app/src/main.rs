@@ -413,6 +413,7 @@ fn main() {
             commands::delete_collection,
             commands::set_in_collection,
             details::library_genres,
+            details::library_platforms,
             details::warm_genres,
             commands::get_settings,
             commands::set_settings,

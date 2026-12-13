@@ -141,6 +141,16 @@ export function pickHero(game, vw = innerWidth * devicePixelRatio, vh = innerHei
   return pool[0].c.path;
 }
 
+/** Other key art of a game good enough to rotate as its backdrop (original pictures, at most 1.6x enlarged for this window),
+ *  excluding the one `pickHero` shows. Derived copies (AI / smooth enlargements) and screenshots are not part of it. */
+export function rotationArt(game, vw = innerWidth * devicePixelRatio, vh = innerHeight * devicePixelRatio) {
+  const first = pickHero(game, vw, vh);
+  return (game.heroes || [])
+    .filter((c) => c.path !== first && c.width && c.height && !['screenshot', 'upscaled', 'lanczos'].includes(c.kind))
+    .filter((c) => Math.max(vw / c.width, vh / c.height) <= 1.6 && c.width / c.height >= 1.3)
+    .map((c) => c.path);
+}
+
 /** Device pixels for the heximg width hint (the backend serves a copy that size, not the 3-5 megapixel original): `frac` of the window width. */
 export const devW = (frac = 1) => Math.round(innerWidth * (window.devicePixelRatio || 1) * frac);
 /** Device pixels of a library / home tile face (241u wide) with headroom for the focus zoom; `k` times that for art that is cropped to fit. */

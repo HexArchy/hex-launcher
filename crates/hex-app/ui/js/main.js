@@ -1,7 +1,7 @@
 // Bootstrap: load settings + library, mount the views, wire screens.
 import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { loadGenres } from './libfilter.js';
-import { state, set, setLibrary, subscribe, isOnboarded } from './state.js';
+import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, refresh, loadComponents, loadThirdParty } from './actions.js';
 import { toast } from './parts/toast.js';
 import { setLang, setSystemLang, t } from './i18n.js';
@@ -104,7 +104,8 @@ async function boot() {
   bindSteamEvents();
   loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
-  loadGenres();   // what is already cached on disk; the fetch of the rest starts when the Library opens
+  // what is already cached on disk; the fetch of the rest starts when the Library opens (on macOS at once: Home lists the games that run here)
+  loadGenres({ warm: onMac() });
   loadComponents();
   loadShopSettings();
   loadNotes();
