@@ -5,6 +5,13 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Fixed
+- Background art that is a logo, not key art: Epic games imported through Playnite (Fortnite) came with the title lettering as their "background", which showed as huge black-and-white letters across the screen. Every background picture is now checked for being a logo or wordmark (transparent cut-out, or almost only pure black / white with no colour) in the importer, the background art lists, the library and the screen itself; such a picture is dropped and the next candidate, or the blurred cover / square backdrop, is used. Earlier verdicts are re-made when a picture changes and for pictures cached by older versions.
+- Games without a store background of their own (Riot, EA, GOG, Epic ...) get a wide one from the Xbox / PlayStation store by the same exact-title rules as the square art, before falling back to the blurred square.
+- New games (any store, installed or not) get a title lookup on Steam and the art passes right after they appear, not at the next start; EA, Epic, GOG and Riot games without a cover are looked up too.
+- Squares already on disk are applied at start instead of after the whole Steam art pass (tiles no longer show a cropped portrait cover meanwhile); the Xbox / PlayStation pass handles recently played and recently added games first.
+- "Last played: Unknown" is no longer shown for a game with playtime but no known date: the row is left out. Riot games take their last launch from the Riot Client and game logs on this PC.
+
 ## [0.4.0] - 2026-12-13
 
 Hex Launcher now runs on Linux and macOS as well as Windows, and recognizes third-party launchers such as the Minecraft ones.
