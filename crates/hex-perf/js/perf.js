@@ -67,7 +67,7 @@
   const animSeen = new Map();
   const auditAnims = () => {
     for (const a of document.getAnimations()) {
-      let props = [], name = '';
+      let props, name;
       try {
         if (a.transitionProperty) { props = [a.transitionProperty]; name = 'transition:' + a.transitionProperty; }
         else { name = 'animation:' + (a.animationName || '?'); props = [...new Set((a.effect?.getKeyframes?.() || []).flatMap((k) => Object.keys(k)))]; }

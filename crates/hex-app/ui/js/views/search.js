@@ -101,7 +101,7 @@ export function mountSearch(root) {
 
   const askStore = debounce(async (term, my) => {
     if (my !== ticket) return;
-    let items = null;
+    let items;
     try { items = await api.shopSearch(term); } catch { items = null; }
     if (my !== ticket || state.overlay !== 'search') return;
     if (!Array.isArray(items)) { shopState = 'hidden'; renderShop(); return; }

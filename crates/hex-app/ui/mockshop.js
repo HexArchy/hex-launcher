@@ -119,7 +119,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       { provider: 'plati', type: 'key', title: `${p.title} / Steam / регион не указан`, url: 'https://plati.market/itm/1000004', price: mk(Math.round(base * 0.8 / 10) * 10), buyable: false, regions: [], seller: seller('Oleg_shop', 0.91, 94) },
     ];
     const cheapest = offers.filter((o) => o.buyable).sort((a, b) => a.price.rub - b.price.rub)[0];
-    let best = null;
+    let best;
     if (steam && (!cheapest || steam.price.rub <= cheapest.price.rub)) best = steam;
     else best = cheapest || steam;
     const w = wish.get(key);

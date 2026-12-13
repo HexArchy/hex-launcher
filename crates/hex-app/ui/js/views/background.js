@@ -23,7 +23,7 @@ export function mountBackground(root) {
   }
 
   function target() {
-    let id = null;
+    let id;
     if (wallpaper() && state.screen !== 'page') return null;
     if (state.screen === 'store' || state.screen === 'storepage') return storeBackdrop();
     if (state.screen === 'page') id = state.pageId;
