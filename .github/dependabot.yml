@@ -11,6 +11,15 @@ updates:
         patterns: ["tauri", "tauri-*"]
       rust-minor-and-patch:
         update-types: [minor, patch]
+    ignore:   # need a code migration, tracked separately; windows-* must move together with tauri's pins
+      - dependency-name: ureq
+        versions: [">=3"]
+      - dependency-name: hmac
+        versions: [">=0.13"]
+      - dependency-name: windows-core
+        versions: [">=0.101"]
+      - dependency-name: windows-sys
+        versions: [">=0.101"]
     labels: [dependencies, rust]
   - package-ecosystem: github-actions
     directory: /
