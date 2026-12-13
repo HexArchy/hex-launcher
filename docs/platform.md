@@ -1,8 +1,9 @@
 # Platform layer: Windows, Linux (incl. Steam Deck), macOS
 
-Status: **phase 1 is done**. The OS-specific code is mapped below. The `hex-platform` crate exists, but nothing calls it yet.
-Packaging config and CI are written but not wired to real secrets.
-Phase 2 moves the call sites (plan below). It starts after the parallel branches (addons, e2e tests, MCP) are merged into `next`.
+Status: **phase 2 is done** (audit of 2026-12-13, see the table under section 3). Linux and macOS build, test and package in CI
+(`ci.yml`: `test (<os>)` and `bundle (linux|macos-arm64)`). Step 9 is finished: display, HID / XInput pads, toasts, UAC and the Vibepollo lookup live in
+`hex_platform::windows` and `Reason::ProvidedByApp` is gone; Lutris and Heroic Amazon / sideload games are `Source::Lutris` / `Source::Heroic`.
+The Linux and macOS desktop behaviour has not been tried on real machines yet; CI proves only that it builds, passes the tests and bundles.
 
 - Crate: `crates/hex-platform` (capability traits, the `Platform` facade, and the `windows` / `linux` / `macos` adapters)
 - Packaging: `crates/hex-app/tauri.linux.conf.json` and `crates/hex-app/tauri.macos.conf.json` (Tauri merges them automatically on that OS)
@@ -214,7 +215,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 - **Typed "not here".**
   - Every trait has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`.
   - Calls return `PlatformError::Unsupported { capability, reason }`.
-  - `Reason`: `NotOnThisOs`, `NotImplemented`, `ProvidedByApp` (phase 1 only), `MissingDependency`.
+  - `Reason`: `NotOnThisOs`, `NotImplemented`, `MissingDependency` (`ProvidedByApp` existed in phase 1 and was removed with step 9).
   - `Platform::capabilities()` serialises to camelCase JSON for the UI, with no IO: `[{capability:"displayControl", support:{level:"unsupported", note:"notOnThisOs"}}, ...]`.
 - **Facade.**
   - `Platform::native()` selects the adapter.
@@ -288,6 +289,28 @@ Rules:
     - the owner runs `tools/macos-secrets.sh`;
     - the first `release` run attaches signed bundles to an existing tag and merges `latest.json`.
 
+
+### 3.1 Audit (2026-12-13)
+
+| Step | State | Where |
+|---|---|---|
+| 0 merge `next` | done | `feat/platform3` starts from `next` |
+| 1 compile blockers | done | hex-app builds on Linux / macOS (CI `test`, `bundle`) |
+| 2 hex-sources paths | done | `hex-sources` + `hex_platform::stores`; library tests pass on 3 OSes |
+| 3 data root | done | `hex_store::Paths::default_root` via `Platform::paths()` |
+| 4 launch + processes | done | `hex_platform::windows` owns procs / quit / launch; OS-aware matcher |
+| 5 folders and links | done | `crates/hex-app/src/platform.rs` |
+| 6 vault | done | `platform.sealer()`; `dpapi.rs` deleted |
+| 7 autostart | done | `platform.autostart()` |
+| 8 language / OS line / RAM / disk | done | `platform.system()` |
+| 9 app-resident Windows pieces | done | `hex_platform::windows::{display, gamepad, toast, elevation, streaming}`; hex-app keeps only the report bytes (`haptics/report.rs`, `haptics/bus.rs`), the apps.json writer (`vibepollo.rs`) and the consent dialog (`webview_block.rs`); `ProvidedByApp` deleted |
+| 10 `platform_capabilities` | done | command + `ui/mock.js`, UI hides by capability |
+| 11 Linux / macOS libraries | done | Heroic Epic / GOG merge into Epic / GOG (`hex-sources/src/heroic.rs`); Heroic Amazon / sideload are `Source::Heroic` and Lutris is `Source::Lutris` (`hex-sources/src/external.rs`; Lutris Steam-runner entries stay with the Steam source) |
+| 12 Sunshine host | done | `vibepollo.rs` writes `apps.json` at the host's path |
+| 13 WebView per OS | done | `heximg://localhost/` and `hexaddon://localhost/` chosen from the page protocol (`ui/api.js`, `ui/js/addons.js`; CSP already allowed both schemes); the WebView2 repair / download ladder is `cfg!(windows)` (`main.rs`); macOS 14+ per-store profile (`accounts.rs`, `profile_identifier`) |
+| 14 Steam account switch | done | `steamswitch.rs` over `registry.vdf` |
+| 15 extras | done except Playnite note | Real-ESRGAN per OS with pinned hashes (`hex-store/src/components.rs`); Vulkan probe per OS (`setup.rs`); font stack (`ui/css/base.css`); macOS overlay title bar (`main.rs`, `ui/js/parts/winctl.js`); Playnite import is Windows-only |
+| 16 packaging live | partial | CI `bundle` job builds AppImage / deb / rpm and an unsigned dmg; `release.yml` ships signed + notarized dmg with the APPLE_* secrets, an unsigned dmg without them; Linux release needs the repository variable `BUILD_LINUX=true` |
 ---
 
 ## 4. Support matrix

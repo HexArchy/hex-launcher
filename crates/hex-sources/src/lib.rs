@@ -9,12 +9,14 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 pub mod battlenet;
 pub mod ea;
 pub mod epic;
+pub mod external;
 pub mod gog;
 pub mod heroic;
 pub mod hydra;
 pub mod reg;
 pub mod riot;
 pub mod steam;
+pub mod thirdparty;
 pub mod ubisoft;
 pub mod util;
 pub mod vdf;
@@ -24,10 +26,12 @@ pub use util::normalize_title;
 pub use battlenet::BattleNetSource;
 pub use ea::EaSource;
 pub use epic::EpicSource;
+pub use external::ExternalSource;
 pub use gog::GogSource;
 pub use hydra::HydraSource;
 pub use riot::RiotSource;
 pub use steam::{is_non_game_name, SteamSource};
+pub use thirdparty::ThirdPartySource;
 pub use ubisoft::UbisoftSource;
 
 /// All built-in adapters, in launcher-bar order. (Source::Custom has no adapter: the store owns it.)
@@ -41,6 +45,9 @@ pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
         Box::new(HydraSource::new()),
+        Box::new(ExternalSource::heroic()),
+        Box::new(ExternalSource::lutris()),
+        Box::new(ThirdPartySource::new()),
     ]
 }
 
@@ -49,6 +56,8 @@ pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
 pub struct SourceOptions {
     /// File remembering EA offer ids found in the EA app's logs (`<data root>\ea-offers.json`).
     pub ea_offer_cache: Option<std::path::PathBuf>,
+    /// File remembering the launcher picked per third-party group (`<data root>\thirdparty-choice.json`).
+    pub thirdparty_choice: Option<std::path::PathBuf>,
 }
 
 /// [`all_sources`] with options.
@@ -56,6 +65,10 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
     let ea = match &opts.ea_offer_cache {
         Some(p) => EaSource::new().with_offer_cache(p.clone()),
         None => EaSource::new(),
+    };
+    let tp = match &opts.thirdparty_choice {
+        Some(p) => ThirdPartySource::new().with_choice_file(p.clone()),
+        None => ThirdPartySource::new(),
     };
     vec![
         Box::new(SteamSource::new()),
@@ -66,6 +79,9 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
         Box::new(HydraSource::new()),
+        Box::new(ExternalSource::heroic()),
+        Box::new(ExternalSource::lutris()),
+        Box::new(tp),
     ]
 }
 
@@ -130,6 +146,21 @@ mod tests {
     #[test]
     fn ids_unique_and_ordered() {
         let ids: Vec<_> = all_sources().iter().map(|s| s.id()).collect();
-        assert_eq!(ids, vec![Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra]);
+        assert_eq!(
+            ids,
+            vec![
+                Source::Steam,
+                Source::Epic,
+                Source::Ea,
+                Source::Riot,
+                Source::Gog,
+                Source::BattleNet,
+                Source::Ubisoft,
+                Source::Hydra,
+                Source::Heroic,
+                Source::Lutris,
+                Source::Thirdparty
+            ]
+        );
     }
 }

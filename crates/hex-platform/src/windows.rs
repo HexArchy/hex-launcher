@@ -5,18 +5,22 @@
 //! - sealing: DPAPI with the entropy of hex-accounts' vault, so an existing `accounts.dat` opens unchanged (the test in
 //!   hex-accounts proves both directions)
 //! - autostart: the `HKCU\...\Run` value "Hex Launcher"
-//! - display, HID / XInput haptics, toasts, UAC and Vibepollo still live in the hex-app binary until step 9:
-//!   `Reason::ProvidedByApp`, plugged in with `Platform::with_*`.
+//! - display (`display`), HID / XInput pads (`gamepad`), toasts (`toast`), UAC (`elevation`) and the Vibepollo / Apollo / Sunshine lookup
+//!   (`streaming`) moved here from hex-app in step 9; the app calls them through the facade.
 
 #![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
+pub mod display;
+pub mod elevation;
+pub mod gamepad;
 pub mod procs;
 pub mod quit;
+pub mod streaming;
 pub mod sysdir;
+pub mod toast;
 
 use crate::caps::*;
-use crate::error::{PlatformError, Reason, Result};
+use crate::error::{PlatformError, Result};
 use crate::platform::{Os, Parts};
-use crate::unsupported::Unsupported;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -32,13 +36,13 @@ pub fn parts() -> Parts {
         sealer: Arc::new(Dpapi::accounts()),
         paths: Arc::new(paths),
         launcher: Arc::new(WinLauncher::new()),
-        display: Arc::new(Unsupported(Reason::ProvidedByApp)),
-        gamepad: Arc::new(Unsupported(Reason::ProvidedByApp)),
-        notifier: Arc::new(Unsupported(Reason::ProvidedByApp)),
+        display: Arc::new(display::WinDisplay),
+        gamepad: Arc::new(gamepad::WinGamepad::new()),
+        notifier: Arc::new(toast::WinToast),
         autostart: Arc::new(RunKey),
-        elevation: Arc::new(Unsupported(Reason::ProvidedByApp)),
+        elevation: Arc::new(elevation::WinElevation),
         system: Arc::new(WinSystem),
-        streaming: Arc::new(Unsupported(Reason::ProvidedByApp)),
+        streaming: Arc::new(streaming::WinStreaming),
         stores: Vec::new(),
         tray: Support::Full,
     }
@@ -387,11 +391,10 @@ mod tests {
     }
 
     #[test]
-    fn app_provided_pieces_are_typed_unsupported() {
+    fn windows_plugs_in_its_own_display_toast_elevation_and_streaming() {
         let p = crate::Platform::from_parts(parts());
-        let e = p.display().hdr_supported().unwrap_err();
-        assert!(matches!(e, PlatformError::Unsupported { reason: Reason::ProvidedByApp, .. }));
-        assert!(!p.supports(Capability::Gamepad));
-        assert!(p.supports(Capability::Autostart));
+        for c in [Capability::DisplayControl, Capability::Notifier, Capability::Elevation, Capability::StreamingHost, Capability::Autostart] {
+            assert!(p.supports(c), "{c:?}");
+        }
     }
 }

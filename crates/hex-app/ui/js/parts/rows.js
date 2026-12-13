@@ -30,6 +30,7 @@ export function createRows(list) {
     el.dataset.key = r.key;
     el.dataset.kind = r.kind;
     el.classList.toggle('sub', !!r.sub);
+    el.classList.toggle('sub2', r.sub === 2);   // a second level (Settings > Launchers > Third-party > Minecraft > ...)
     el.classList.toggle('open', !!r.open);
     el.querySelector('.st-l').textContent = r.label || '';
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;

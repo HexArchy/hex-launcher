@@ -47,7 +47,7 @@ pub struct GameStateEvent {
 }
 
 /// Build the launcher bar data. One entry per source that either was detected as installed or has
-/// games (Custom only when it has games, Hydra only when installed or imported), in `Source::ALL` order. Hidden games are not counted.
+/// games (Custom and Thirdparty only when they have games, Hydra only when installed or imported), in `Source::ALL` order. Hidden games are not counted.
 pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) -> Vec<LauncherSummary> {
     Source::ALL
         .iter()
@@ -56,7 +56,9 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
             let game_count = mine.clone().count() as u32;
             let installed_count = mine.filter(|g| g.installed).count() as u32;
             let launcher_installed = detected.iter().any(|(s, i)| *s == src && i.installed);
-            if (src == Source::Custom && game_count == 0) || (src == Source::Hydra && game_count == 0 && !launcher_installed) {
+            if (matches!(src, Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris) && game_count == 0)
+                || (src == Source::Hydra && game_count == 0 && !launcher_installed)
+            {
                 return None;
             }
             Some(LauncherSummary { source: src, name: src.display_name().to_string(), installed: launcher_installed, game_count, installed_count })
@@ -84,6 +86,9 @@ mod tests {
         assert_eq!((s[0].game_count, s[0].installed_count, s[0].installed), (2, 1, true));
         assert_eq!((s[1].game_count, s[1].installed), (1, false));
         assert!(s.iter().all(|x| x.source != Source::Custom));
+        assert!(s.iter().all(|x| x.source != Source::Thirdparty), "the third-party tile appears only once a group is found");
+        let mc = vec![g(Source::Thirdparty, "minecraft", true, false)];
+        assert!(summarize_launchers(&mc, &[]).iter().any(|x| x.source == Source::Thirdparty && x.game_count == 1));
         assert!(s.iter().all(|x| x.source != Source::Hydra), "Hydra stays out of the bar when it is not installed and has no games");
         let det_h = vec![(Source::Hydra, LauncherInfo { installed: true, exe: None })];
         assert!(summarize_launchers(&[], &det_h).iter().any(|x| x.source == Source::Hydra));

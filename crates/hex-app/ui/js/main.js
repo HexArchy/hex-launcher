@@ -2,7 +2,7 @@
 import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded } from './state.js';
-import { bindBackendEvents, refresh, loadComponents } from './actions.js';
+import { bindBackendEvents, refresh, loadComponents, loadThirdParty } from './actions.js';
 import { toast } from './parts/toast.js';
 import { setLang, setSystemLang, t } from './i18n.js';
 import { mountBackground } from './views/background.js';
@@ -50,6 +50,7 @@ async function boot() {
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
   setLibrary(lib);
+  loadThirdParty();   // Minecraft and other launcher groups (the play picker and Settings need them; failures are silent)
 
   const app = $('app');
   $('library').setAttribute('aria-label', t('lib.title'));

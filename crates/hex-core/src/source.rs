@@ -14,13 +14,31 @@ pub enum Source {
     Ubisoft,
     BattleNet,
     Hydra,
+    /// Heroic Games Launcher (Linux, macOS): the games it brings that no store source covers (Amazon, sideloaded).
+    Heroic,
+    /// Lutris (Linux): wine / native / emulator games.
+    Lutris,
+    /// A game family played through several third-party launchers (Minecraft): one tile per detected group, see `thirdparty.rs`.
+    Thirdparty,
     Custom,
 }
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 9] =
-        [Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra, Source::Custom];
+    pub const ALL: [Source; 12] = [
+        Source::Steam,
+        Source::Epic,
+        Source::Ea,
+        Source::Riot,
+        Source::Gog,
+        Source::BattleNet,
+        Source::Ubisoft,
+        Source::Hydra,
+        Source::Heroic,
+        Source::Lutris,
+        Source::Thirdparty,
+        Source::Custom,
+    ];
 
     /// Lowercase wire / id-prefix form.
     pub fn as_str(self) -> &'static str {
@@ -33,6 +51,9 @@ impl Source {
             Source::Ubisoft => "ubisoft",
             Source::BattleNet => "battlenet",
             Source::Hydra => "hydra",
+            Source::Heroic => "heroic",
+            Source::Lutris => "lutris",
+            Source::Thirdparty => "thirdparty",
             Source::Custom => "custom",
         }
     }
@@ -52,6 +73,9 @@ impl Source {
             Source::Ubisoft => "Ubisoft",
             Source::BattleNet => "Battle.net",
             Source::Hydra => "Hydra",
+            Source::Heroic => "Heroic",
+            Source::Lutris => "Lutris",
+            Source::Thirdparty => "Сторонние лаунчеры",
             Source::Custom => "Свои",
         }
     }

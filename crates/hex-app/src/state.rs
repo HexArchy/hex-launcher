@@ -17,6 +17,8 @@ pub struct AppState {
     pub components: Arc<Components>,
     pub art: Arc<ArtService>,
     pub sources: Vec<Box<dyn hex_core::LibrarySource>>,
+    /// Which launcher was picked last per third-party group (the library tile of Minecraft starts that one).
+    pub thirdparty: hex_sources::thirdparty::Choices,
     /// State of the wizard's "preparing" step (see `prepare.rs`).
     pub prepare: Mutex<PrepareState>,
     pub prepare_running: AtomicBool,
@@ -138,7 +140,8 @@ impl AppState {
         let root = store.lock().map_err(|_| "store lock")?.paths().root.clone();
         let offers = root.join("ea-offers.json");
         seed_ea_offers(&store, &offers);
-        let sources = all_sources_with(&SourceOptions { ea_offer_cache: Some(offers) });
+        let choice_file = root.join("thirdparty-choice.json");
+        let sources = all_sources_with(&SourceOptions { ea_offer_cache: Some(offers), thirdparty_choice: Some(choice_file.clone()) });
         let images = store.lock().map_err(|_| "store lock")?.image_index();
         let accounts = Arc::new(hex_accounts::Accounts::open(&root));
         Ok(AppState {
@@ -148,6 +151,7 @@ impl AppState {
             components,
             art,
             sources,
+            thirdparty: hex_sources::thirdparty::Choices::new(Some(choice_file)),
             prepare: Mutex::new(PrepareState::idle()),
             prepare_running: AtomicBool::new(false),
             prepare_emit: Mutex::new(Instant::now()),
@@ -189,6 +193,10 @@ pub fn start_art_pass(app: &AppHandle) {
     {
         let s = state.store.lock().map(|st| st.settings()).unwrap_or_default();
         if !s.download_art || !s.setup_done {
+            // art download switched off: squares composed from the art already on disk are local and free, so the tiles are still square
+            if s.setup_done {
+                start_square_pass(app, false);
+            }
             return;
         }
     }

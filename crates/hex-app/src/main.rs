@@ -106,6 +106,13 @@ fn main() {
             // WebView2 profile, logs and window position are shared by all profiles: they live in the base data root
             let root = hex_store::Paths::default_root();
             let mut cfg = app.config().app.windows.first().cloned().ok_or("no window in tauri.conf.json")?;
+            // macOS: the system traffic lights over the page (the UI draws its own buttons only on Windows and Linux)
+            #[cfg(target_os = "macos")]
+            {
+                cfg.decorations = true;
+                cfg.title_bar_style = tauri::utils::TitleBarStyle::Overlay;
+                cfg.hidden_title = true;
+            }
             // Design-time aid: HEX_ROUTE=home/steam/3 opens the UI on that route (same hash syntax as the mock).
             if let Some(route) = crate::devenv::var("HEX_ROUTE") {
                 cfg.url = tauri::WebviewUrl::App(format!("index.html#{route}").into());
@@ -117,9 +124,10 @@ fn main() {
                 diag::step(&format!("IFEO blocks found: {blocks:?}"));
                 webview_block::offer_fix(&blocks);
             }
-            // No system WebView2 at all: install it now (Microsoft's bootstrapper, signed, with a progress window).
+            // Windows only (Linux / macOS use the system WebKit). No system WebView2 at all: install it now (Microsoft's bootstrapper, signed, with a progress window).
             let mut repaired = false;
-            if tauri::webview_version().is_err()
+            if cfg!(windows)
+                && tauri::webview_version().is_err()
                 && webview_rt::system_version().is_none()
                 && !webview_rt::preferred()
                 && !crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL")
@@ -216,7 +224,7 @@ fn main() {
                     last_err = format!("{e}\n\n{report}");
                 }
             }
-            if built.is_none() && !using_fixed && !repaired {
+            if cfg!(windows) && built.is_none() && !using_fixed && !repaired {
                 // Repair the system runtime (re-run Microsoft's installer), then the usual ways once more.
                 diag::step("all ways failed: repairing the system WebView2");
                 diag::set_busy(true);
@@ -226,7 +234,7 @@ fn main() {
                 let (b, _) = attempt(&[(Some(profile.clone()), false), (latin.clone().or(Some(profile.join("nosandbox"))), true)]);
                 built = b;
             }
-            if built.is_none() && !using_fixed {
+            if cfg!(windows) && built.is_none() && !using_fixed {
                 // Last resort: Microsoft's Fixed Version runtime (downloaded once, automatically, with a progress window).
                 let dir = match webview_rt::fixed_dir() {
                     Some(d) => Some(d),
@@ -418,6 +426,9 @@ fn main() {
             commands::remove_component,
             commands::get_environment,
             commands::detect_launchers,
+            commands::third_party_groups,
+            commands::third_party_open,
+            commands::third_party_play,
             commands::detect_playnite,
             commands::import_playnite,
             commands::cancel_component,

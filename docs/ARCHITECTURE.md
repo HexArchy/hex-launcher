@@ -493,3 +493,29 @@ Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_en
 * **Test switches** (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, ...) work only in debug and `local.hex.selftest*` builds (`devenv.rs`).
 * `ui_log` caps `kind` (16 chars), strips control characters and has a 256 KiB budget per run; the sign-in nonce comes from `getrandom`.
 * The `--mcp` companion runs first in `main`, before `diag::init` and the single-instance plugin.
+
+## Third-party launchers (Minecraft and other families)
+
+A game family played through many launchers is ONE library game. Types in `hex-core/src/thirdparty.rs` (`LauncherGroup`, `GroupLauncher`),
+detection in `hex-sources/src/thirdparty/`, `Source::Thirdparty` (wire `thirdparty`, game id `thirdparty:<group id>`, e.g. `thirdparty:minecraft`).
+
+* **Data-driven.** `defs.rs` is a table: `GROUPS` -> `GroupDef { id, name, launchers }` -> `LauncherDef { id, name, windows, linux, macos }`, each OS a
+  list of `Rule`s (`Exe` path template, `Glob`, Windows `Uninstall` entry / Store `Appx` package, Linux `Flatpak` / `Desktop` entry, macOS `Bundle`).
+  Adding a launcher or a whole family (another game with many launchers) is adding rows; the engine, the IPC and the UI do not change.
+  Loose files (a `TLauncher*.jar` in Downloads) count only when the launcher's own data folder exists (`proof`); installers (`*install*`, `*setup*`)
+  never match. A `.jar` starts through Java (`JAVA_HOME`, the runtime Minecraft's launcher unpacked, system JVM folders, `PATH`); no Java: not listed.
+* **Offline and read-only.** Files, the Windows uninstall list and Store package list, `.desktop` files, Flatpak folders, app bundles. Nothing is run,
+  downloaded or sent. All access goes through the `Probe` trait, so the tests use a fake PC per OS (`thirdparty/tests.rs`).
+* **Detected for Minecraft:** official launcher (Windows `Program Files (x86)\Minecraft Launcher`, uninstall entry, Microsoft Store / Xbox package
+  `Microsoft.4297127D64EC6`; Linux `/opt/minecraft-launcher`, `.desktop`, Flatpak `com.mojang.Minecraft`; macOS `Minecraft.app`), TLauncher, Prism
+  Launcher, MultiMC, PolyMC, ATLauncher, GDLauncher, CurseForge, Modrinth App, SKLauncher, Lunar Client, Badlion Client, Feather Client,
+  LabyMod Launcher, Technic Launcher, FTB App.
+* **Library tile.** `ThirdPartySource` scans one game per found group. Playing it starts the launcher picked last (`<data>/thirdparty-choice.json`,
+  `{ "minecraft": "prism" }`), else the first found. With several launchers and no pick the UI opens a picker (`pickThirdParty`, also "Выбрать лаунчер"
+  in the game's "..." menu); picking starts the game and is remembered. The tile has no icon of its own: art comes from the usual by-title pipeline
+  or the "Картинки игры" screen, otherwise the placeholder with the title.
+* **Commands:** `third_party_groups` (-> `LauncherGroup[]`: `id`, `name`, `launchers[{id,name}]`, `current`, `chosen`), `third_party_open(group, launcher)`
+  (Settings list: no session, nothing remembered), `third_party_play(group, launcher)` (remember + start with session tracking). Mock: `mock.js`,
+  `&mock=thirdparty` inside the real app (`&tp=one` / `&tp=none` for one launcher / nothing found).
+* **UI.** Settings > Launchers: the row "Сторонние лаунчеры" (hidden when nothing is found) opens an accordion: families > launchers, each launchable;
+  rows are keyed `tp`, `tpg-<group>`, `tpl-<group>-<launcher>`; works with keyboard and gamepad like the rest of the list.

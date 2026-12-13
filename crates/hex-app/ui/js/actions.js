@@ -12,12 +12,13 @@ import { buzz } from './haptics.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
-export async function play(id) {
+export async function play(id, via = null) {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }   // a tile or library game of an addon
   const g = gameById(id);
   if (!g) return;
   if (!g.installed) return install(id);
   if (state.running[id]) return;
+  if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // Minecraft and co: the launcher to use, or a picker (which calls play again)
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offer to switch first
   if (state.running[id]) return;
   buzz('launch');
@@ -26,7 +27,7 @@ export async function play(id) {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;   // launch hooks of addons (docs/addons.md)
     const hooks = !!ad && ad.hasLaunchHooks();
     if (hooks) await ad.runLaunchHooks('before', g);
-    await api.play(id);
+    await (via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(id));
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
 
@@ -262,4 +263,38 @@ export function uninstallGame(id, anchor) {
 async function doUninstall(g) {
   try { await api.gameUninstall(g.id); toast(g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
+}
+
+// ---- third-party launchers (Minecraft and other families): one library tile, several launchers ----------------------------------------
+
+/** Looks for the launcher groups on this PC (Settings > Launchers, the Minecraft tile). Never throws. */
+export async function loadThirdParty() {
+  try { set({ thirdParty: (await api.thirdPartyGroups()) || [] }); } catch (e) { console.error(e); }
+}
+
+const groupOf = (g) => state.thirdParty.find((x) => 'thirdparty:' + x.id === g.id) || null;
+
+/** The launcher that starts the tile of a group: the only one, or the one picked last. With several and no pick yet: opens the picker and returns null. */
+async function thirdPartyLauncher(g) {
+  if (!state.thirdParty.length) await loadThirdParty();
+  const grp = groupOf(g);
+  if (!grp) { toast(t('tp.gone', { g: g.title })); return null; }
+  const ok = grp.launchers.filter((l) => !l.needsJava);
+  if (!ok.length) { toast(t('tp.needJava', { g: grp.name })); return null; }
+  if (ok.length === 1 || grp.chosen) return grp.current;
+  pickThirdParty(g, grp);
+  return null;
+}
+
+/** "Which launcher?": the picker of a group tile (also "Другой лаунчер" in the game menu). Picking starts the game and is remembered. */
+export function pickThirdParty(g, grp = groupOf(g)) {
+  if (!grp) return;
+  const at = { x: Math.round(innerWidth * 0.34), y: Math.round(innerHeight * 0.3) };
+  openMenu(null, grp.launchers.filter((l) => !l.needsJava).map((l) => ({ label: l.name, check: grp.chosen ? l.id === grp.current : undefined, run: () => play(g.id, l.id) })), { at, title: t('tp.pick', { g: grp.name }) });
+}
+
+/** Starts one launcher from the Settings list (no game session, nothing remembered). */
+export async function openThirdParty(group, launcher, name) {
+  try { await api.thirdPartyOpen(group, launcher); }
+  catch (e) { console.error(e); toast(t('toast.launcherFail', { app: name })); }
 }

@@ -5,7 +5,7 @@ import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t } from '../i18n.js';
-import { sourceApp } from '../util.js';
+import { sourceApp, NOT_A_STORE } from '../util.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu } from '../parts/menu.js';
 import { askText } from '../parts/ask.js';
@@ -127,9 +127,9 @@ export function mountManage(root) {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
-    if (g.source !== 'custom') head('files', t('mg.files'));
+    if (!NOT_A_STORE.includes(g.source)) head('files', t('mg.files'));
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
-    if (g.source !== 'custom') rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+    if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (canManage(g)) {
       head('remove', t('mg.remove'));
       rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });

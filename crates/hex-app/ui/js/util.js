@@ -4,14 +4,14 @@ export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // Brand names are not translated. Only "custom" has a translated name.
 const BRAND = {
-  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', xbox: 'Xbox',
+  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', xbox: 'Xbox',
 };
 const BRAND_SHORT = { epic: 'Epic' };
 const APP = {
-  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', hydra: 'Hydra',
+  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic Games Launcher', lutris: 'Lutris',
 };
-export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s);
-export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s);
+export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s === 'thirdparty' ? t('src.thirdparty') : s);
+export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s === 'thirdparty' ? t('src.thirdpartyShort') : s);
 /** Name of the launcher program for "open launcher" commands. */
 export const sourceApp = (s) => APP[s] || t('app.custom');
 
@@ -86,6 +86,8 @@ export function fmtDur(secs) {
 export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra'];
 /** Launchers that are only mentioned when they are on this PC (never in a "not found" list). */
 export const OPTIONAL_LAUNCHERS = ['hydra'];
+/** Sources that are not a store of their own (custom, third-party tile, Heroic and Lutris libraries): no toggle in Settings > Launchers, no "open launcher" row. */
+export const NOT_A_STORE = ['custom', 'thirdparty', 'heroic', 'lutris'];
 const orderOf = (s) => { const i = LAUNCHER_ORDER.indexOf(s); return i < 0 ? LAUNCHER_ORDER.length : i; };
 /** Sorts a list by launcher order (unknown sources last, then as they came). `src` picks the source id of an item. */
 export const byLauncherOrder = (list, src = (x) => x.source) => [...list].sort((a, b) => orderOf(src(a)) - orderOf(src(b)));

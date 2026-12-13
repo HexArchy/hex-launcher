@@ -123,7 +123,7 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
         .center()
         .visible(visible)
         .focused(visible)
-        .data_directory(profile)
+        .data_directory(profile.clone())
         .on_navigation(move |u| match nav::decide_n(s, u.as_str(), Some(&nonce2)) {
             NavDecision::Allow => true,
             NavDecision::Capture(c) => {
@@ -156,6 +156,11 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
         Source::Epic => b = b.initialization_script(nav::with_nonce(hex_accounts::epic::CODE_PAGE_SCRIPT, nonce)),
         Source::Ea => b = b.initialization_script(nav::with_nonce(hex_accounts::ea::TOKEN_SNIFFER_SCRIPT, nonce)),
         _ => {}
+    }
+    // WebKit on macOS ignores `data_directory`: a named profile (macOS 14+) keeps each store's cookies apart
+    #[cfg(target_os = "macos")]
+    {
+        b = b.profile_identifier(profile_store_id(&profile));
     }
     let win = b.build().map_err(|e| e.to_string())?;
     let flag = closed.clone();
@@ -519,7 +524,7 @@ pub fn get_accounts(app: AppHandle) -> Vec<AccountInfo> {
 }
 
 fn parse_store(s: Source) -> Result<Source, String> {
-    if matches!(s, Source::Custom | Source::Hydra) {
+    if matches!(s, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris) {
         Err("unknown source".into())
     } else {
         Ok(s)
@@ -681,4 +686,19 @@ pub fn probe_from_env(app: &AppHandle) {
         eprintln!("[probe] done");
         app.exit(0);
     });
+}
+
+/// A stable 16-byte WebKit profile id from the profile folder name (FNV-1a, two lanes), so each store keeps its own cookies on macOS.
+#[cfg(target_os = "macos")]
+fn profile_store_id(profile: &std::path::Path) -> [u8; 16] {
+    let name = profile.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (mut a, mut b) = (0xcbf2_9ce4_8422_2325_u64, 0x8422_2325_cbf2_9ce4_u64);
+    for byte in format!("hex-launcher/{name}").bytes() {
+        a = (a ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        b = (b ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3).rotate_left(5);
+    }
+    let mut id = [0u8; 16];
+    id[..8].copy_from_slice(&a.to_le_bytes());
+    id[8..].copy_from_slice(&b.to_le_bytes());
+    id
 }

@@ -29,6 +29,10 @@ pub const COMPOSED_BASE: &str = "art-sq-c4.jpg";
 /// The same before the store page background is on disk: composed from the library hero (replaced once the background arrives).
 pub const COMPOSED_BASE_HERO: &str = "art-sq-c4h.jpg";
 pub const XBOX: &str = "art-sq-xbox.jpg";
+/// PlayStation Store square (1024x1024) key art, the second choice after Xbox.
+pub const PSN: &str = "art-sq-psn.jpg";
+/// Last resort: the whole cover (or key art) fitted inside the square over a blurred, darkened copy of itself. Nothing is cut off.
+pub const FALLBACK: &str = "art-sq-fb.jpg";
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 const MAX_BYTES: u64 = 12 * 1024 * 1024;
 
@@ -43,7 +47,15 @@ pub trait Net: Send + Sync {
 pub fn url_ok(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    host == "displaycatalog.mp.microsoft.com" || host == "store-images.s-microsoft.com"
+    matches!(
+        host,
+        "displaycatalog.mp.microsoft.com"
+            | "store-images.s-microsoft.com"
+            | "store.playstation.com"
+            | "apollo2.dl.playstation.net"
+            | "vulcan.dl.playstation.net"
+            | "image.api.playstation.com"
+    )
 }
 
 pub struct HttpNet {
@@ -157,6 +169,18 @@ fn title_ok(store_title: &str, ours: &str) -> bool {
     edition_words(store_title).iter().all(|w| have.contains(w)) && extra_words(store_title).iter().all(|w| extra_words(ours).contains(w))
 }
 
+/// Launcher-group games ("Minecraft" played through any launcher) stand for the family: the store's flagship "Minecraft: Java & Bedrock
+/// Edition for PC" is that game. Only a "Name: subtitle" of exactly our name, never a sequel, spin-off or add-on.
+fn family_ok(store_title: &str, ours: &str) -> bool {
+    let clean = |t: &str| t.replace(['\u{2122}', '\u{00AE}', '\u{00A9}'], "").trim().to_lowercase();
+    let (s, o) = (clean(store_title), clean(ours));
+    !o.is_empty() && s.strip_prefix(&o).is_some_and(|r| r.starts_with(": ")) && extra_words(store_title).is_empty()
+}
+
+fn title_match(store_title: &str, ours: &str, family: bool) -> bool {
+    title_ok(store_title, ours) || (family && family_ok(store_title, ours))
+}
+
 /// Season / expansion words: art of a season pass, an expansion or a soundtrack is never the base game's art.
 const EXTRA_WORDS: [&str; 7] = ["season", "expansion", "dlc", "soundtrack", "addon", "booster", "upgrade"];
 
@@ -167,22 +191,30 @@ fn extra_words(t: &str) -> Vec<String> {
 /// The one product that is this game: type `Game` and the very same normalised title, never an edition (unless ours is one). Anything
 /// else (a sequel, a DLC, a bundle, a different game with a similar name) is rejected; among equals the plainest title (fewest words) wins.
 pub fn pick_exact<'a>(title: &str, list: &'a [Suggest]) -> Option<&'a Suggest> {
+    pick_match(title, list, false)
+}
+
+pub fn pick_match<'a>(title: &str, list: &'a [Suggest], family: bool) -> Option<&'a Suggest> {
     list.iter()
         .enumerate()
-        .filter(|(_, s)| s.kind == "Game" && title_ok(&s.title, title))
+        .filter(|(_, s)| s.kind == "Game" && title_match(&s.title, title, family))
         .min_by_key(|(i, s)| (s.title.split_whitespace().count(), *i))
         .map(|(_, s)| s)
 }
 
 /// URL of the best square key art of a product answer, after checking again that it is a game with this title.
 pub fn parse_box_art(body: &[u8], title: &str) -> Option<String> {
+    parse_box_art_for(body, title, false)
+}
+
+pub fn parse_box_art_for(body: &[u8], title: &str, family: bool) -> Option<String> {
     let v: serde_json::Value = serde_json::from_slice(body).ok()?;
     let p = &v["Products"][0];
     if p["ProductType"].as_str() != Some("Game") {
         return None;
     }
     let l = &p["LocalizedProperties"][0];
-    if !title_ok(l["ProductTitle"].as_str()?, title) {
+    if !title_match(l["ProductTitle"].as_str()?, title, family) {
         return None;
     }
     let mut best: Option<(u64, String)> = None;
@@ -223,7 +255,7 @@ enum Lookup {
 }
 
 /// Suggest -> product -> image, three polite requests. An image that is not a decodable near-square picture is a miss.
-fn lookup_xbox(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
+fn lookup_xbox(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Lookup {
     macro_rules! step {
         ($url:expr) => {{
             let r = net.get(&$url);
@@ -236,9 +268,92 @@ fn lookup_xbox(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
         }};
     }
     let sug = parse_suggest(&step!(suggest_url(title)));
-    let Some(hit) = pick_exact(title, &sug) else { return Lookup::Miss };
-    let Some(art) = parse_box_art(&step!(product_url(&hit.id)), title) else { return Lookup::Miss };
+    let Some(hit) = pick_match(title, &sug, family) else { return Lookup::Miss };
+    let Some(art) = parse_box_art_for(&step!(product_url(&hit.id)), title, family) else { return Lookup::Miss };
     let bytes = step!(image_url(&art));
+    match crate::images::decode_bytes(&bytes) {
+        Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Lookup::Hit(bytes),
+        _ => Lookup::Miss,
+    }
+}
+
+// ------------------------------------------------------------------ PlayStation Store matching
+
+/// The store title without console tags ("HELLDIVERS PS3", "Hades PS Vita"): the same game, so its square art counts.
+fn strip_platform(t: &str) -> String {
+    let words: Vec<&str> = t.split_whitespace().collect();
+    let mut out = Vec::new();
+    for (i, w) in words.iter().enumerate() {
+        let lw = w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        let ps_then_vita = lw == "ps" && words.get(i + 1).is_some_and(|n| n.eq_ignore_ascii_case("vita"));
+        if matches!(lw.as_str(), "ps3" | "ps4" | "ps5" | "vita") || ps_then_vita {
+            continue;
+        }
+        out.push(*w);
+    }
+    out.join(" ")
+}
+
+/// Square (type 10, 1024x1024) art of the one full-game product of a PlayStation Store search answer that is this game.
+/// Bundles, add-ons, themes and anything whose normalised title differs (or carries edition / season words ours lacks) are rejected;
+/// among equals the plainest title wins, then the first.
+pub fn parse_psn(body: &[u8], title: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let mut best: Option<(usize, usize, String)> = None;
+    for (i, l) in v["links"].as_array()?.iter().enumerate() {
+        if l["container_type"].as_str() != Some("product")
+            || l["top_category"].as_str() != Some("downloadable_game")
+            || l["game_contentType"].as_str() != Some("Full Game")
+        {
+            continue;
+        }
+        let Some(name) = l["name"].as_str() else { continue };
+        if !title_ok(&strip_platform(name), title) {
+            continue;
+        }
+        let Some(url) = l["images"].as_array().into_iter().flatten().find(|im| im["type"].as_u64() == Some(10)).and_then(|im| im["url"].as_str()) else {
+            continue;
+        };
+        if !url_ok(url) {
+            continue;
+        }
+        let key = (name.split_whitespace().count(), i);
+        if best.as_ref().is_none_or(|b| key < (b.0, b.1)) {
+            best = Some((key.0, key.1, url.to_string()));
+        }
+    }
+    best.map(|b| b.2)
+}
+
+/// The title a store is asked for: a trailing launcher / region tag in brackets ("Minecraft (TLauncher)") is not part of the game's name.
+fn store_query(title: &str) -> String {
+    let t = title.trim();
+    match t.rfind('(') {
+        Some(i) if i > 0 && t.ends_with(')') => t[..i].trim().to_string(),
+        _ => t.to_string(),
+    }
+}
+
+fn psn_search_url(title: &str) -> String {
+    let t: String = title.chars().filter(|c| !matches!(c, '\u{2122}' | '\u{00AE}' | '\u{00A9}' | '/' | '?' | '#')).collect();
+    format!("https://store.playstation.com/store/api/chihiro/00_09_000/tumbler/US/en/999/{}?suggested_size=10&mode=game", pct(t.trim()))
+}
+
+/// Search -> square image, two polite requests. Not a decodable near-square picture: a miss.
+fn lookup_psn(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
+    macro_rules! step {
+        ($url:expr) => {{
+            let r = net.get(&$url);
+            std::thread::sleep(delay);
+            match r {
+                Ok(b) => b,
+                Err(FetchError::NotFound) => return Lookup::Miss,
+                Err(FetchError::Net(_)) => return Lookup::Net,
+            }
+        }};
+    }
+    let Some(url) = parse_psn(&step!(psn_search_url(title)), title) else { return Lookup::Miss };
+    let bytes = step!(url);
     match crate::images::decode_bytes(&bytes) {
         Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Lookup::Hit(bytes),
         _ => Lookup::Miss,
@@ -458,6 +573,45 @@ pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>, 
     Some(dest)
 }
 
+/// The whole picture fitted inside a square (92 % of it, centred) over a blurred, darkened cover-crop of itself. A picture that is already
+/// nearly square simply fills the tile.
+pub fn compose_fit(src: &DynamicImage, size: u32) -> RgbImage {
+    let (w, h) = (src.width().max(1), src.height().max(1));
+    let ratio = w as f32 / h as f32;
+    if (0.92..=1.08).contains(&ratio) {
+        return src.resize_exact(size, size, FilterType::CatmullRom).to_rgb8();
+    }
+    // background: cover-crop, blurred on a small copy (fast and smooth), darkened
+    let small = 96u32;
+    let bg = src.resize_to_fill(small, small, FilterType::Triangle);
+    let bg = image::imageops::blur(&bg.to_rgb8(), 5.0);
+    let mut out = image::imageops::resize(&bg, size, size, FilterType::CatmullRom);
+    for p in out.pixels_mut() {
+        for c in p.0.iter_mut() {
+            *c = (*c as f32 * 0.5) as u8;
+        }
+    }
+    let inner = (size as f32 * 0.92) as u32;
+    let fg = src.resize(inner, inner, FilterType::CatmullRom).to_rgba8();
+    let (ox, oy) = ((size - fg.width()) / 2, (size - fg.height()) / 2);
+    // soft shadow under the picture
+    for y in 0..fg.height() + 24 {
+        for x in 0..fg.width() + 24 {
+            let (px, py) = (ox + x, oy + y);
+            if x >= 6 && y >= 14 && px < size && py < size {
+                let p = out.get_pixel_mut(px, py);
+                for c in p.0.iter_mut() {
+                    *c = (*c as f32 * 0.7) as u8;
+                }
+            }
+        }
+    }
+    for (x, y, p) in fg.enumerate_pixels() {
+        blend(out.get_pixel_mut(ox + x, oy + y), [p[0], p[1], p[2]], p[3] as f32 / 255.0);
+    }
+    out
+}
+
 // ------------------------------------------------------------------ the pass
 
 #[derive(Debug, Clone)]
@@ -466,11 +620,13 @@ pub struct Options {
     pub delay: Duration,
     /// Ask the Microsoft Store (otherwise only compose locally).
     pub network: bool,
+    /// Refresh: forget remembered misses so every game without a store square is asked again.
+    pub refresh: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { delay: Duration::from_millis(350), network: true }
+        Options { delay: Duration::from_millis(350), network: true, refresh: false }
     }
 }
 
@@ -480,6 +636,8 @@ pub struct Report {
     pub composed: u32,
     pub xbox: u32,
     pub xbox_misses: u32,
+    pub psn: u32,
+    pub fitted: u32,
     pub aborted_offline: bool,
 }
 
@@ -497,6 +655,10 @@ struct Job {
     base_keep: Option<f32>,
     /// The base background is on disk (else the hero stands in and the file is named differently).
     base_bg: bool,
+    /// Cover (else hero) for the fitted fallback.
+    cover: Option<PathBuf>,
+    /// A launcher-group game (Minecraft): the store flagship "Name: subtitle" counts.
+    family: bool,
 }
 
 impl Job {
@@ -558,12 +720,15 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             composed_only: false,
             base_keep: None,
             base_bg: false,
+            cover: None,
+            family: false,
         });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
                 j.dir = d;
             }
         }
+        j.family |= id.starts_with("thirdparty:");
         j.installed |= st.is_installed(&id);
         if let Some(g) = g {
             if j.hero.is_none() {
@@ -571,6 +736,9 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             }
             if j.logo.is_none() {
                 j.logo = g.logo.clone();
+            }
+            if j.cover.is_none() {
+                j.cover = g.cover.clone().filter(|c| c.is_file()).or_else(|| j.hero.clone());
             }
         }
         j.ids.push(id);
@@ -594,7 +762,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
 }
 
 fn best_on_disk(dir: &Path, composed_only: bool, composed: &str) -> Option<PathBuf> {
-    let names: &[&str] = if composed_only { &[composed] } else { &[XBOX, composed] };
+    let names: &[&str] = if composed_only { &[composed] } else { &[XBOX, PSN, composed, FALLBACK] };
     names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
@@ -612,7 +780,7 @@ fn apply(store: &SharedStore, job: &Job) -> bool {
                 .as_deref()
                 .and_then(|p| p.file_name())
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| (n.starts_with("art-sq-c") && n != job.composed_name()) || (job.composed_only && n == XBOX));
+                .is_some_and(|n| (n.starts_with("art-sq-c") && n != job.composed_name()) || (job.composed_only && (n == XBOX || n == PSN)));
             if stale {
                 a.square = None;
                 st.set_art(id, a);
@@ -647,7 +815,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     // phase A: composed squares, local and fast
     let mut dirty = 0;
     for j in &jobs {
-        if !j.dir.join(j.composed_name()).is_file() && (j.composed_only || !j.dir.join(XBOX).is_file()) {
+        if !j.dir.join(j.composed_name()).is_file() && (j.composed_only || !(j.dir.join(XBOX).is_file() || j.dir.join(PSN).is_file())) {
             if let (Some(h), Some(l)) = (&j.hero, &j.logo) {
                 if let (Some(hi), Some(li)) = (decode(h), decode(l).and_then(|li| crop_logo(li, j.base_keep.unwrap_or(1.0)))) {
                     if let Some(img) = compose_square(&hi, &li, SIZE) {
@@ -658,6 +826,14 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                 }
             }
         }
+        // nothing square from a store and nothing composable (no hero + logo): fit the whole cover inside the square, never crop it
+        if !j.composed_only && !j.dir.join(FALLBACK).is_file() && ![XBOX, PSN, j.composed_name()].iter().any(|n| j.dir.join(n).is_file()) {
+            if let Some(img) = j.cover.as_deref().and_then(decode).map(|i| compose_fit(&i, SIZE)) {
+                if save_jpeg(&img, &j.dir.join(FALLBACK)).is_ok() {
+                    rep.fitted += 1;
+                }
+            }
+        }
         if apply(store, j) {
             dirty += 1;
         }
@@ -665,45 +841,62 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     if dirty > 0 {
         flush(store, on_change);
     }
-    // phase B: Xbox box art
+    // phase B: genuinely square store art: Xbox first, the PlayStation Store second
     let Some(net) = net.filter(|_| opts.network) else { return rep };
-    let failed_at = |key: &str| store.lock().ok().and_then(|st| st.art_failed_at(key));
+    let recent = |key: &str| {
+        !opts.refresh
+            && store.lock().ok().and_then(|st| st.art_failed_at(key)).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS)
+    };
     let (mut consecutive_net, mut pending) = (0u32, 0u32);
-    for j in &jobs {
-        if j.composed_only || j.dir.join(XBOX).is_file() {
+    'jobs: for j in &jobs {
+        if j.composed_only {
             continue;
         }
-        let fkey = format!("sqx:{}", j.key);
-        let now = crate::store::now_unix();
-        if failed_at(&fkey).is_some_and(|t| hex_core::age_secs(now, t) < RETRY_AFTER_SECS) {
-            continue;
-        }
-        match lookup_xbox(net.as_ref(), &j.title, opts.delay) {
-            Lookup::Hit(bytes) => {
-                consecutive_net = 0;
-                let ok = crate::images::decode_bytes(&bytes)
-                    .ok()
-                    .map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8())
-                    .is_some_and(|img| save_jpeg(&img, &j.dir.join(XBOX)).is_ok());
-                if ok {
-                    rep.xbox += 1;
-                    if apply(store, j) {
-                        pending += 1;
+        for (file, prefix) in [(XBOX, "sqx"), (PSN, "sqp")] {
+            // a better source already has a picture (Xbox beats PSN); a remembered miss is not asked again
+            if j.dir.join(XBOX).is_file() || j.dir.join(file).is_file() {
+                continue 'jobs;
+            }
+            let fkey = format!("{prefix}:{}", j.key);
+            if recent(&fkey) {
+                continue;
+            }
+            let q = store_query(&j.title);
+            let found = if file == XBOX { lookup_xbox(net.as_ref(), &q, j.family, opts.delay) } else { lookup_psn(net.as_ref(), &q, opts.delay) };
+            match found {
+                Lookup::Hit(bytes) => {
+                    consecutive_net = 0;
+                    let ok = crate::images::decode_bytes(&bytes)
+                        .ok()
+                        .map(|i| i.resize_exact(800.min(i.width()), 800.min(i.width()), FilterType::CatmullRom).to_rgb8())
+                        .is_some_and(|img| save_jpeg(&img, &j.dir.join(file)).is_ok());
+                    if ok {
+                        if file == XBOX {
+                            rep.xbox += 1;
+                        } else {
+                            rep.psn += 1;
+                        }
+                        if apply(store, j) {
+                            pending += 1;
+                        }
+                        continue 'jobs;
                     }
                 }
-            }
-            Lookup::Miss => {
-                consecutive_net = 0;
-                rep.xbox_misses += 1;
-                if let Ok(mut st) = store.lock() {
-                    st.mark_art_failed(&fkey);
+                Lookup::Miss => {
+                    consecutive_net = 0;
+                    if file == XBOX {
+                        rep.xbox_misses += 1;
+                    }
+                    if let Ok(mut st) = store.lock() {
+                        st.mark_art_failed(&fkey);
+                    }
                 }
-            }
-            Lookup::Net => {
-                consecutive_net += 1;
-                if consecutive_net >= 3 {
-                    rep.aborted_offline = true;
-                    break;
+                Lookup::Net => {
+                    consecutive_net += 1;
+                    if consecutive_net >= 3 {
+                        rep.aborted_offline = true;
+                        break 'jobs;
+                    }
                 }
             }
         }
@@ -963,7 +1156,7 @@ mod tests {
         answers.insert("bigIds=GOOD".to_string(), br#"{"Products":[{"ProductType":"Game","LocalizedProperties":[{"ProductTitle":"Hades","Images":[{"ImagePurpose":"BoxArt","Width":1080,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/sq"}]}]}]}"#.to_vec());
         answers.insert("/image/sq".to_string(), jpeg(800, 800));
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down: false });
-        let opts = Options { delay: Duration::ZERO, network: true };
+        let opts = Options { delay: Duration::ZERO, network: true, refresh: false };
 
         // local only: Hades (hero + logo) is composed, the nameless one has no art and gets nothing
         let rep = run_pass(&store, None, &opts, &|| {});
@@ -1013,7 +1206,7 @@ mod tests {
         set.square = Some(dir.join(XBOX));
         st.set_art("steam:1304930", set);
         let store: SharedStore = Arc::new(Mutex::new(st));
-        let opts = Options { delay: Duration::ZERO, network: false };
+        let opts = Options { delay: Duration::ZERO, network: false, refresh: false };
         run_pass(&store, None, &opts, &|| {});
         let sq = store.lock().unwrap().game("steam:1304930").unwrap().square.unwrap();
         assert!(sq.ends_with(COMPOSED), "composed square, not {sq:?}");
@@ -1031,11 +1224,64 @@ mod tests {
     fn offline_stops_quietly_and_remembers_nothing() {
         let (d, store) = setup("offline");
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: true });
-        let rep = run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, network: true }, &|| {});
+        let rep = run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, network: true, refresh: false }, &|| {});
         assert!(rep.aborted_offline || rep.xbox_misses == 0);
         assert_eq!(rep.xbox_misses, 0);
         assert!(store.lock().unwrap().art_failed_at("sqx:hades").is_none());
         assert_eq!(rep.composed, 1, "the local square exists anyway");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn psn_fixture() -> Vec<u8> {
+        let img = |t: u32, u: &str| format!(r#"{{"type":{t},"url":"https://{u}"}}"#);
+        let link = |name: &str, kind: &str, id: &str| {
+            format!(
+                r#"{{"name":"{name}","container_type":"product","top_category":"downloadable_game","game_contentType":"{kind}","images":[{},{}]}}"#,
+                img(12, "apollo2.dl.playstation.net/wide.jpg"),
+                img(10, &format!("apollo2.dl.playstation.net/{id}.png"))
+            )
+        };
+        let theme = r#"{"name":"Hades","container_type":"product","top_category":"downloadable_theme","game_contentType":"Theme","images":[{"type":10,"url":"https://apollo2.dl.playstation.net/theme.png"}]}"#;
+        let evil = r#"{"name":"Hades","container_type":"product","top_category":"downloadable_game","game_contentType":"Full Game","images":[{"type":10,"url":"https://evil.example/x.png"}]}"#;
+        let links = [
+            link("Hades Uprising", "Full Game", "up"),
+            link("Hades II", "Full Game", "two"),
+            link("Hades Deluxe Edition", "Full Game", "dlx"),
+            link("Hades Bundle", "Bundle", "bundle"),
+            theme.to_string(),
+            evil.to_string(),
+            link("Hades\u{2122} PS Vita", "Full Game", "vita"),
+            link("Hades", "Full Game", "plain"),
+        ];
+        format!(r#"{{"links":[{}]}}"#, links.join(",")).into_bytes()
+    }
+
+    #[test]
+    fn psn_matcher_takes_only_the_same_full_game() {
+        let b = psn_fixture();
+        // plainest exact title wins; console tags and trademark signs do not matter; theme / bundle / edition / sequel / foreign host never
+        assert_eq!(parse_psn(&b, "Hades").as_deref(), Some("https://apollo2.dl.playstation.net/plain.png"));
+        assert_eq!(parse_psn(&b, "HADES II").as_deref(), Some("https://apollo2.dl.playstation.net/two.png"));
+        assert!(parse_psn(&b, "Hades Deluxe Edition").is_some());
+        assert!(parse_psn(&b, "Hades III").is_none() && parse_psn(&b, "Had").is_none() && parse_psn(&b, "Hades Bundle").is_none());
+        assert!(parse_psn(b"not json", "Hades").is_none());
+        assert_eq!(store_query("Minecraft (TLauncher)"), "Minecraft");
+        assert_eq!(store_query("(Untitled)"), "(Untitled)");
+        assert_eq!(strip_platform("HELLDIVERS\u{2122} PS3\u{2122}"), "HELLDIVERS\u{2122}");
+        assert_eq!(strip_platform("Hades PS Vita"), "Hades");
+        assert!(url_ok("https://image.api.playstation.com/a.png") && !url_ok("http://store.playstation.com/") && !url_ok("https://evil.example/"));
+    }
+
+    #[test]
+    fn fit_shows_the_whole_picture_inside_a_square() {
+        // a red 200x300 portrait: the centre is red, the sides are a darkened blur of it (not red 255), the size is the tile size
+        let src = DynamicImage::ImageRgb8(RgbImage::from_pixel(200, 300, image::Rgb([200, 0, 0])));
+        let out = compose_fit(&src, 400);
+        assert_eq!(out.dimensions(), (400, 400));
+        assert_eq!(out.get_pixel(200, 200).0, [200, 0, 0]);
+        assert!(out.get_pixel(5, 200).0[0] < 120, "side bars are darkened");
+        // nearly square art simply fills
+        let sq = DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 290, image::Rgb([0, 90, 0])));
+        assert_eq!(compose_fit(&sq, 400).get_pixel(2, 2).0, [0, 90, 0]);
     }
 }

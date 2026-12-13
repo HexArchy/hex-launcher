@@ -42,7 +42,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
   friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
-  mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'),
+  mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
   if (typeof location === 'undefined') return [];
@@ -71,6 +71,9 @@ export const api = {
   play: (id) => call('play', { id }),
   install: (id) => call('install', { id }),
   openLauncher: (source) => call('open_launcher', { source }),
+  thirdPartyGroups: () => call('third_party_groups'),
+  thirdPartyOpen: (group, launcher) => call('third_party_open', { group, launcher }),
+  thirdPartyPlay: (group, launcher) => call('third_party_play', { group, launcher }),
   openFolder: (id) => call('open_folder', { id }),
   setFavorite: (id, favorite) => call('set_favorite', { id, favorite }),
   setHidden: (id, hidden) => call('set_hidden', { id, hidden }),
@@ -268,13 +271,14 @@ export async function onGameState(fn) {
 
 /**
  * Turn a Game image field into a usable <img src>. Real values are absolute file paths served by the
- * `heximg` protocol (Windows: http://heximg.localhost/<encoded path>); data:/http(s): pass through.
+ * `heximg` protocol (Windows: http://heximg.localhost/<encoded path>, Linux / macOS: heximg://localhost/<encoded path>); data:/http(s): pass through.
  */
 export function imgUrl(path, width) {
   if (!path) return null;
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path;
   // `?w=` asks the backend for a copy no wider than needed (device pixels); it serves the original when that is not clearly bigger
-  return 'http://heximg.localhost/' + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) : '');
+  const base = location.protocol === 'tauri:' ? 'heximg://localhost/' : 'http://heximg.localhost/';
+  return base + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) : '');
 }
 
 /** Subscribe to `component-progress` (payload: ComponentInfo). Returns Promise<unlisten>. */

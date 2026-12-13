@@ -3,13 +3,13 @@
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
 import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow } from '../state.js';
-import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts } from '../actions.js';
+import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { createRows } from '../parts/rows.js';
 import { saveShopSettings } from '../shop.js';
-import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, byLauncherOrder, gamesCountText } from '../util.js';
+import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, NOT_A_STORE, byLauncherOrder, gamesCountText } from '../util.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS } from '../theme.js';
@@ -40,11 +40,11 @@ export function mountSettings(root) {
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, title, list);
 
-  let page = null, rootFi = 0, scanning = false, accOpen = null, homeMove = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
+  let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, homeMove = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
-  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); } catch (e) { console.error(e); } scanning = false; render(); };
+  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
   const data = { themes: [], activeTheme: null, cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, mcp: null, mcpLog: [] };
   const load = {
@@ -52,6 +52,7 @@ export function mountSettings(root) {
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
     data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
+    launchers: () => loadThirdParty(),
     notifications: () => loadNotes(),
     friends: () => { loadFriendsCfg(); loadSteamKey(); },
     accounts: () => { loadSteamAccounts(true); loadFriendsCfg(); },
@@ -72,6 +73,26 @@ export function mountSettings(root) {
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
   const feature = (k) => !state.platform || state.platform.features[k] !== false;
+
+  // "Сторонние лаунчеры": an accordion (the list of launchers > a family such as Minecraft > the launchers found for it). Hidden when nothing is found.
+  const thirdPartyRows = () => {
+    const groups = state.thirdParty;
+    if (!groups.length) return [];
+    const toggle = (key, fn) => { fn(); render(); rl.focusKey(key); };
+    const rows = [{ key: 'tp', kind: 'nav', lead: 'thirdparty', open: tpOpen, label: t('set.l.tp'), desc: groups.map((g) => g.name).join(', '), run: () => toggle('tp', () => { tpOpen = !tpOpen; if (!tpOpen) tpGroup = null; }) }];
+    if (!tpOpen) return rows;
+    for (const g of groups) {
+      const isOpen = tpGroup === g.id, n = g.launchers.length;
+      rows.push({ key: 'tpg-' + g.id, kind: 'nav', sub: true, open: isOpen, lead: g.id, label: g.name, desc: t('tp.count', { n, w: plural('u.launcher', n) }), run: () => toggle('tpg-' + g.id, () => { tpGroup = isOpen ? null : g.id; }) });
+      if (!isOpen) continue;
+      for (const l of g.launchers) {
+        // a .jar launcher and no Java on this PC: listed so the user knows why it is missing, but it cannot be started
+        if (l.needsJava) { rows.push({ key: `tpl-${g.id}-${l.id}`, kind: 'status', sub: 2, lead: l.id, label: l.name, desc: t('tp.needsJava') }); continue; }
+        rows.push({ key: `tpl-${g.id}-${l.id}`, kind: 'action', sub: 2, lead: l.id, label: l.name, desc: l.id === g.current ? t(g.chosen ? 'tp.last' : 'tp.def') : '', value: t('tp.open'), run: () => openThirdParty(g.id, l.id, l.name) });
+      }
+    }
+    return rows;
+  };
 
   // ---- page definitions
   const pages = {
@@ -103,7 +124,7 @@ export function mountSettings(root) {
     launchers: () => {
       const map = new Map(state.launchers.map((l) => [l.source, l]));
       const all = byLauncherOrder([...KNOWN, ...state.launchers.map((l) => l.source).filter((s) => !KNOWN.includes(s))], (s) => s);
-      const found = all.filter((s) => s !== 'custom' && launcherFound(map.get(s)));
+      const found = all.filter((s) => !NOT_A_STORE.includes(s) && launcherFound(map.get(s)));
       const missing = KNOWN.filter((s) => !found.includes(s) && !OPTIONAL_LAUNCHERS.includes(s)).map(sourceName);
       const off = new Set(state.settings.disabledSources || []);
       const rows = [{ key: 'intro', kind: 'info', label: t('set.l.intro') }];
@@ -113,6 +134,7 @@ export function mountSettings(root) {
         rows.push({ key: 'l-' + s, kind: 'toggle', lead: s, label: sourceName(s), desc: off.has(s) ? t('wz.l.off') : gamesCountText(n),
           on: !off.has(s), run: () => setLauncherEnabled(s, off.has(s)) });
       }
+      rows.push(...thirdPartyRows());
       if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
       rows.push({ key: 'rescan', kind: 'action', label: t('set.l.rescan'), value: scanning ? t('set.lib.scanning') : '', run: rescan });
       return rows;
@@ -536,11 +558,11 @@ export function mountSettings(root) {
       root.hidden = !on;
       if (on) {
         const want = state.settingsPage; state.settingsPage = null;
-        page = null; accOpen = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
+        page = null; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
         if (want && pages[want]) open(want);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || keys.has('thirdParty'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 
