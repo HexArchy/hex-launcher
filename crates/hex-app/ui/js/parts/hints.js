@@ -32,13 +32,13 @@ export function currentHints() {
 export function mountHints(root) {
   let sig = '';
   const paint = () => {
-    const mode = state.input === 'pad' ? 'pad' : 'kbd';
+    const mode = state.input === 'pad' ? 'pad' : 'kbd', kind = state.padKind;
     const list = currentHints();
-    const next = mode + '|' + list.map((x) => x.join(':')).join(',');
+    const next = mode + (mode === 'pad' ? ':' + kind : '') + '|' + list.map((x) => x.join(':')).join(',');
     root.hidden = !list.length;
     if (next === sig) return;
     sig = next;
-    root.replaceChildren(...hintNodes(list, mode));
+    root.replaceChildren(...hintNodes(list, mode, kind));
   };
   subscribe(paint);
   // menus / sheets / dialogs live outside the state store: repaint when the DOM they change moves (at most once per frame, nothing while idle)

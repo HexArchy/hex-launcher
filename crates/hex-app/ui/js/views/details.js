@@ -10,6 +10,10 @@ import { unitPx } from '../scale.js';
 import { state, subscribe } from '../state.js';
 import { createViewer } from '../parts/viewer.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
+import { dragScroll } from '../parts/dragscroll.js';
+
+/** A game page carousel: native scroll, also by dragging with the mouse (a drag hands the position back to the mouse, not to the focus parking). */
+const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
 
 export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
@@ -134,7 +138,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.textContent = '';
     s.btns = [];
     if (!d.movies.length) return;
-    const row = h('div', { class: 'prow' });
+    const row = prow();
     d.movies.forEach((m, i) => {
       const b = card('ptrailer', thumb(m.thumbnail), h('span', { class: 'pplay' }, ico('play')), m.name ? h('span', { class: 'pcap' }, m.name) : null);
       row.append(register(s, b, () => viewer.open('video', d.movies, i)));
@@ -147,7 +151,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.textContent = '';
     s.btns = [];
     if (!d.screenshots.length) return;
-    const row = h('div', { class: 'prow' });
+    const row = prow();
     d.screenshots.forEach((sh, i) => row.append(register(s, card('pshot', thumb(sh.thumb)), () => viewer.open('image', d.screenshots, i))));
     s.el.append(heading(t('det.screens')), row);
   }
@@ -167,7 +171,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
       r.total ? h('span', null, t('det.total', { n: nf.format(r.total) })) : null);
     const parts = [heading(t('det.reviews')), sum];
     if (r.items.length) {
-      const row = h('div', { class: 'prow' });
+      const row = prow();
       for (const it of r.items) {
         const b = card('rcard' + (it.up ? ' up' : ' down'),
           h('span', { class: 'rhead' }, ico('thumb'), h('em', null, it.up ? t('det.up') : t('det.down')), h('i', null, t('det.hours', { h: nf.format(it.hours) }))),
@@ -185,7 +189,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   const STATE_KEY = { true: 'pcgw.yes', false: 'pcgw.no', hackable: 'pcgw.hackable', limited: 'pcgw.limited', full: 'pcgw.full', yes: 'pcgw.yes', no: 'pcgw.no' };
   const stateText = (v) => t(STATE_KEY[v] || 'pcgw.no');
   const rowOf = (s, cards, title) => {
-    const row = h('div', { class: 'prow' });
+    const row = prow();
     cards.forEach((c) => row.append(register(s, c, () => {})));
     s.el.append(heading(title), row);
   };
@@ -223,7 +227,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     clearSec(s);
     if (!list || !list.length) return;
     const items = list.map((x) => ({ thumb: imgUrl(x.path, 640), full: imgUrl(x.path) }));
-    const row = h('div', { class: 'prow' });
+    const row = prow();
     items.forEach((sh, i) => row.append(register(s, card('pshot', thumb(sh.thumb)), () => viewer.open('image', items, i))));
     s.el.append(heading(t('det.myShots')), row);
   }
@@ -274,7 +278,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.textContent = '';
     s.btns = [];
     if (!items || !items.length) return;
-    const row = h('div', { class: 'prow' });
+    const row = prow();
     for (const it of items) {
       const owned = it.ownership && it.ownership.owned;
       const shown = key === 'dlc' ? shortAddon(it.title, base) : it.title;

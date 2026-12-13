@@ -68,17 +68,17 @@ impl Pattern {
     pub fn steps(self) -> &'static [Step] {
         match self {
             // a tiny tick
-            Pattern::Focus => steps![s(14, 0, 120)],
+            Pattern::Focus => steps![s(14, 45, 120)],
             // a soft bump against the end of a row or page
-            Pattern::Edge => steps![s(28, 110, 40), s(30, 0, 0), s(18, 60, 0)],
+            Pattern::Edge => steps![s(28, 110, 50), s(30, 0, 0), s(18, 60, 35)],
             // a crisp click
             Pattern::Select => steps![s(20, 70, 210)],
             // lighter than select
-            Pattern::Back => steps![s(16, 0, 140)],
+            Pattern::Back => steps![s(16, 45, 140)],
             // a slow swell (opening a game page)
-            Pattern::Open => steps![s(40, 30, 0), s(40, 60, 0), s(50, 100, 25), s(50, 130, 40), s(40, 80, 20), s(30, 30, 0)],
+            Pattern::Open => steps![s(40, 35, 30), s(40, 60, 35), s(50, 100, 45), s(50, 130, 55), s(40, 80, 40), s(30, 35, 30)],
             // a rising pulse (Play)
-            Pattern::Launch => steps![s(60, 40, 0), s(60, 80, 30), s(60, 120, 70), s(70, 170, 120), s(90, 220, 180), s(25, 0, 0), s(40, 90, 60)],
+            Pattern::Launch => steps![s(60, 40, 35), s(60, 80, 40), s(60, 120, 70), s(70, 170, 120), s(90, 220, 180), s(25, 0, 0), s(40, 90, 60)],
             // a double tap
             Pattern::Error => steps![s(32, 150, 90), s(70, 0, 0), s(32, 150, 90)],
             // a celebration: three growing pulses and a swell
@@ -89,15 +89,15 @@ impl Pattern {
                 s(60, 0, 0),
                 s(50, 150, 190),
                 s(90, 0, 0),
-                s(60, 60, 0),
-                s(60, 110, 40),
+                s(60, 60, 35),
+                s(60, 110, 50),
                 s(70, 170, 80),
                 s(70, 200, 110),
                 s(60, 120, 60),
-                s(40, 40, 0),
+                s(40, 40, 35),
             ],
             // the settings preview: a click, a pause, a short swell
-            Pattern::Preview => steps![s(22, 70, 210), s(140, 0, 0), s(45, 40, 0), s(45, 90, 30), s(55, 140, 60), s(45, 80, 20)],
+            Pattern::Preview => steps![s(22, 70, 210), s(140, 0, 0), s(45, 40, 35), s(45, 90, 40), s(55, 140, 60), s(45, 80, 40)],
         }
     }
 }
@@ -236,6 +236,19 @@ mod tests {
             assert!(total > 0 && total <= 900, "{n} lasts {total} ms");
         }
         assert!(Pattern::parse("nope").is_none());
+    }
+
+    #[test]
+    fn every_step_drives_both_motors_even_on_soft() {
+        for n in ["focus", "edge", "select", "back", "open", "launch", "error", "trophy", "preview"] {
+            for s in Pattern::parse(n).unwrap().steps() {
+                if s.strong == 0 && s.weak == 0 {
+                    continue; // a pause between pulses
+                }
+                let (l, r) = (Level::Soft.scale(s.strong), Level::Soft.scale(s.weak));
+                assert!(l > 0 && r > 0, "{n}: step {s:?} drives only one motor on Soft");
+            }
+        }
     }
 
     #[test]

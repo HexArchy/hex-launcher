@@ -5,6 +5,27 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-13
+
+### Fixed
+- **Store search, game pages and prices could hang or show "No price in your region"**: background work (art warm-up, refresh, tile art lookups) used up the Steam call budget the user's own actions needed. Background calls now have a separate, smaller budget.
+- **Controller rumble only on one side**: several patterns drove only the left (or only the right) motor, and the Soft level dropped small values to zero. Every pattern now drives both motors on every level.
+- **Trophies screen was empty** ("No trophies yet", even after Refresh) for people whose Steam profile is private or whose sign-in was refused: trophies came only from the network. They are now also read from the Steam client's own files on this PC (`appcache/stats`: what you earned, names, icons, hidden flags, in your language), with no sign-in and no key, for the signed-in account or else the Steam user that signed in last. Rarity tiers still come from the public percentages when online. Games with stats but no recorded playtime are listed too, a cached "no trophies" answer no longer hides local data, a refused token no longer stops the scan, and the empty-state text says where trophies are read from.
+- **Store tiles without a picture**: Deals (and Wishlist) used guessed Steam art addresses that 404 for newer games (for example "Dirt Town"), and the tile stayed an empty box for many seconds while the fallbacks were tried. Deals now use the addresses Steam itself returns, every Steam tile resolves its real art, a tile always shows a generated title placeholder until its picture loads, and a title with no working art is looked up in the store search. After Steam and GOG the lookup also tries the Xbox and PlayStation Stores by exact title.
+- **Steam hardware (Steam Frame, Steam Machine, ...) in Catalog rows** no longer shows as "Free", and a game repeated in one row is shown once.
+
+### Added
+- **Drag to scroll** with the mouse on every horizontal row (Store, Home, game page), with inertia; a drag never opens the tile under the cursor.
+- **Background warm-up**: after start, when idle, the Store (Deals, Free, Wishlist, Catalog rows), Home rows and the next game backdrops are fetched and decoded ahead, bounded in memory, paused while a game runs, off with "download art" off.
+- **Gamepad plus mouse no longer fight over the input mode.** The mode (mouse, keyboard, pad) now switches only on deliberate input: a button, a key, a click, the wheel, mouse travel of 10+ px, or a stick pushed past 0.5 (right-stick drift and sensor jitter are ignored), with a short cooldown. Hover no longer steals the focus unless the mouse really moved, so tiles sliding under a still cursor stay quiet.
+- **Button hints match the controller**: PlayStation (Cross, Circle, Square, Triangle, L1/R1, L2/R2), Xbox (A/B/X/Y, LB/RB, LT/RT) and Switch-style (L/R, ZL/ZR) glyphs follow the pad in use (Gamepad API id, vendor id, or the HID scan) and change live; the keyboard shows key caps. Glyphs are SVG, so the letters sit exactly in the middle of their circles and pills.
+- **Hint bar** is centred and has its own strip: the Store, Catalog and Library lists scroll their last row fully above it.
+- Background art that is a logo, not key art: Epic games imported through Playnite (Fortnite) came with the title lettering as their "background", which showed as huge black-and-white letters across the screen. Every background picture is now checked for being a logo or wordmark (transparent cut-out, or almost only pure black / white with no colour) in the importer, the background art lists, the library and the screen itself; such a picture is dropped and the next candidate, or the blurred cover / square backdrop, is used. Earlier verdicts are re-made when a picture changes and for pictures cached by older versions.
+- Games without a store background of their own (Riot, EA, GOG, Epic ...) get a wide one from the Xbox / PlayStation store by the same exact-title rules as the square art, before falling back to the blurred square.
+- New games (any store, installed or not) get a title lookup on Steam and the art passes right after they appear, not at the next start; EA, Epic, GOG and Riot games without a cover are looked up too.
+- Squares already on disk are applied at start instead of after the whole Steam art pass (tiles no longer show a cropped portrait cover meanwhile); the Xbox / PlayStation pass handles recently played and recently added games first.
+- "Last played: Unknown" is no longer shown for a game with playtime but no known date: the row is left out. Riot games take their last launch from the Riot Client and game logs on this PC.
+
 ## [0.4.0] - 2026-12-13
 
 Hex Launcher now runs on Linux and macOS as well as Windows, and recognizes third-party launchers such as the Minecraft ones.

@@ -14,11 +14,14 @@ import { openFilters, updateFiltersMeta } from '../parts/filtersheet.js';
 import { loadStore, openStorePage, openExternal, toggleWish, importSteamWishlist, importProfileLink, openTargetMenu, setBackdrop, storeUrl, isSteamKey, markSeen } from '../shop.js';
 import { api } from '../ipc.js';
 import { reveal } from '../nav.js';
+import { dragScroll } from '../parts/dragscroll.js';
 
 const SUBS = [['wishlist', 'store.wishlist'], ['free', 'store.free'], ['deals', 'store.deals'], ['catalog', 'store.catalog']];
 const VERDICT_RANK = { atLow: 0, goodPrice: 1, normal: 2, unknown: 3 };
 
 const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
+/** The same game twice in one list (Steam sometimes repeats an item across its rows): keep the first. */
+const uniq = (l) => { const s = new Set(); return (l || []).filter((i) => i && (i.key == null || (!s.has(i.key) && s.add(i.key)))); };
 /** Wishlist order: cheaper first (drop, then yearly low / good price), then by title. */
 const sortWish = (l) => [...l].sort((a, b) => (b.dropped - a.dropped) || ((VERDICT_RANK[a.verdict] ?? 3) - (VERDICT_RANK[b.verdict] ?? 3)) || a.title.localeCompare(b.title, 'ru', { sensitivity: 'base' }));
 const freeTitle = (g) => (g.mystery ? t('store.mystery') : g.title);
@@ -110,7 +113,7 @@ export function mountStore(root) {
       : now ? priceLine(null, { free: true }) : h('span', { class: 'sowned' }, g.startsAt ? t('store.freeFrom', { date: dateText(g.startsAt) }) : t('sp.soon')));
     const badge = now && !owned && g.endsAt ? h('span', { class: 'sbadge' }, t('store.freeUntil', { date: dateText(g.endsAt) })) : null;
     const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', 'aria-label': title, dataset: { key: g.key } },
-      storeArt(g.image, title, { owned }), h('span', { class: 'sname' }, title), meta, badge);
+      storeArt(g.image, title, { owned, lookup: !g.mystery }), h('span', { class: 'sname' }, title), meta, badge);
     // a mystery game is only a promo picture (big shop logo): it never becomes the page background
     const item = { key: g.key, title, image: g.mystery ? null : g.image, hero: g.mystery ? null : g.image };
     return { el: card, item, activate: () => g.url && openStorePage(g.key, title),
@@ -144,21 +147,21 @@ export function mountStore(root) {
       return;
     }
     if (recent.length) {
-      const row = recent.map((it) => itemCell(it));
+      const row = uniq(recent).map((it) => itemCell(it));
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.recent')), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }
     const sections = [['cat.topSellers', f.topSellers, { sort: 'popular' }], ['cat.new', f.newReleases, { sort: 'new' }], ['cat.soon', f.comingSoon, { comingSoon: true, releasedOnly: false }]];
     for (const [title, items, patch] of sections) {
       if (!items || !items.length) continue;
-      const row = items.map(catCell);
+      const row = uniq(items).map(catCell);
       const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
       row.push({ el: all, activate: () => openGrid(patch) });
       list.append(h('section', { class: 'crow' }, h('h3', null, t(title)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }
     for (const src of ['gog', 'epic']) {
-      const items = extras[src] || [];
+      const items = uniq(extras[src]);
       if (!items.length) continue;   // source off, unreachable or empty: no row at all, no error
       const row = items.map((it) => ({ el: createStoreCard(it), item: it, activate: () => openStorePage(it.key, it.title), menu: () => itemMenu(it, true) }));
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.src.' + src)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
@@ -250,7 +253,7 @@ export function mountStore(root) {
       }
     }
     // free forever: the catalogue's free-to-play, most popular first (hidden when it cannot be loaded)
-    const fl = (forever || []).filter((x) => !(x.ownership && x.ownership.owned));
+    const fl = uniq(forever).filter((x) => !(x.ownership && x.ownership.owned));
     if (fl.length) {
       const row = fl.slice(0, 10).map((it) => ({ el: createStoreCard(it, { badge: it.score != null ? t('det.positive', { p: it.score }) : null }), item: it, activate: () => openStorePage(it.key, it.title), menu: () => itemMenu(it, true) }));
       const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
@@ -286,7 +289,7 @@ export function mountStore(root) {
       const e = emptyBlock(t('cat.empty'), t('store.dealsNone'), [{ label: t('cat.reset'), run: () => { dealsView.min = 0; render(); } }]);
       list.append(e.el); cells.push(e.row);
     } else {
-      const cs = shown.map(dealCell);
+      const cs = shown.filter((d, i) => shown.findIndex((x) => x.item.key === d.item.key) === i).map(dealCell);
       list.append(...cs.map((c) => c.el));
       cells.push(...chunk(cs, STORE_COLS));
     }
@@ -394,6 +397,8 @@ export function mountStore(root) {
     } else {
       renderDeals(home);
     }
+    // rows scroll by dragging with the mouse; letting go moves the focus to what is in view
+    list.querySelectorAll('.crow-items').forEach((rowEl) => dragScroll(rowEl, { onEnd: () => focusInView(rowEl) }));
     // pointer: hover = focus, click = activate, right click = menu
     cells.forEach((row, r) => row.forEach((c, i) => {
       c.el.addEventListener('pointerenter', () => { if (fr !== r || fc !== i) { fr = r; fc = i; paint(false); } });
@@ -413,6 +418,15 @@ export function mountStore(root) {
       if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place (Ещё, Sort, ...)
       else { fr = 0; fc = 0; }
     }
+  }
+
+  /** After a drag the focus follows the row: the first card that is fully in view. */
+  function focusInView(rowEl) {
+    const r = cells.findIndex((row) => row[0] && row[0].el.parentElement === rowEl);
+    if (r < 0) return;
+    const left = rowEl.getBoundingClientRect().left - 2;
+    const c = cells[r].findIndex((x) => x.el.getBoundingClientRect().left >= left);
+    fr = r; fc = Math.max(0, c); paint(false);
   }
 
   const doImport = () => importSteamWishlist();

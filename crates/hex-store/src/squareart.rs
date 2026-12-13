@@ -231,7 +231,7 @@ pub fn parse_box_art_for(body: &[u8], title: &str, family: bool) -> Option<Strin
     best.map(|b| b.1)
 }
 
-fn suggest_url(title: &str) -> String {
+pub fn suggest_url(title: &str) -> String {
     let t: String = title.chars().filter(|c| !matches!(c, '\u{2122}' | '\u{00AE}' | '\u{00A9}')).collect();
     format!(
         "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=US&languages=en-US&productFamilyNames=Games&query={}",
@@ -239,7 +239,7 @@ fn suggest_url(title: &str) -> String {
     )
 }
 
-fn product_url(id: &str) -> String {
+pub fn product_url(id: &str) -> String {
     format!("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market=US&languages=en-US&MS-CV=DGU1mcuYo0WMMp%2BF.1", pct(id))
 }
 
@@ -326,7 +326,7 @@ pub fn parse_psn(body: &[u8], title: &str) -> Option<String> {
 }
 
 /// The title a store is asked for: a trailing launcher / region tag in brackets ("Minecraft (TLauncher)") is not part of the game's name.
-fn store_query(title: &str) -> String {
+pub fn store_query(title: &str) -> String {
     let t = title.trim();
     match t.rfind('(') {
         Some(i) if i > 0 && t.ends_with(')') => t[..i].trim().to_string(),
@@ -334,7 +334,7 @@ fn store_query(title: &str) -> String {
     }
 }
 
-fn psn_search_url(title: &str) -> String {
+pub fn psn_search_url(title: &str) -> String {
     let t: String = title.chars().filter(|c| !matches!(c, '\u{2122}' | '\u{00AE}' | '\u{00A9}' | '/' | '?' | '#')).collect();
     format!("https://store.playstation.com/store/api/chihiro/00_09_000/tumbler/US/en/999/{}?suggested_size=10&mode=game", pct(t.trim()))
 }
@@ -358,6 +358,129 @@ fn lookup_psn(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
         Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Lookup::Hit(bytes),
         _ => Lookup::Miss,
     }
+}
+
+// ------------------------------------------------------------------ wide store art (backgrounds)
+
+/// Long side limit of a stored background.
+const HERO_MAX_W: u32 = 2560;
+
+fn abs_url(u: &str) -> String {
+    if let Some(r) = u.strip_prefix("//") {
+        format!("https://{r}")
+    } else {
+        u.to_string()
+    }
+}
+
+/// URL of the best wide picture of an Xbox product answer: `SuperHeroArt` (art without lettering), then `TitledHeroArt`, then the
+/// widest screenshot; 16:9-ish and at least 1600 px wide. The product must be a game with this very title (same rules as the square).
+pub fn parse_hero_art(body: &[u8], title: &str, family: bool) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let p = &v["Products"][0];
+    if p["ProductType"].as_str() != Some("Game") {
+        return None;
+    }
+    let l = &p["LocalizedProperties"][0];
+    if !title_match(l["ProductTitle"].as_str()?, title, family) {
+        return None;
+    }
+    let images = l["Images"].as_array()?;
+    for purpose in ["SuperHeroArt", "TitledHeroArt", "Screenshot"] {
+        let best = images
+            .iter()
+            .filter(|i| i["ImagePurpose"].as_str() == Some(purpose))
+            .filter_map(|i| Some((i["Width"].as_u64()?, i["Height"].as_u64()?, abs_url(i["Uri"].as_str()?))))
+            .filter(|(w, h, u)| *w >= 1600 && *h > 0 && (16..=24).contains(&(*w * 10 / *h)) && url_ok(u))
+            .max_by_key(|(w, _, _)| *w);
+        if let Some((_, _, u)) = best {
+            return Some(u);
+        }
+    }
+    None
+}
+
+/// Container id of the one full-game product of a PlayStation Store search answer that is this game (see [`parse_psn`]).
+pub fn parse_psn_id(body: &[u8], title: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let mut best: Option<(usize, usize, String)> = None;
+    for (i, l) in v["links"].as_array()?.iter().enumerate() {
+        if l["container_type"].as_str() != Some("product")
+            || l["top_category"].as_str() != Some("downloadable_game")
+            || l["game_contentType"].as_str() != Some("Full Game")
+        {
+            continue;
+        }
+        let (Some(name), Some(id)) = (l["name"].as_str(), l["id"].as_str()) else { continue };
+        if !title_ok(&strip_platform(name), title) {
+            continue;
+        }
+        let key = (name.split_whitespace().count(), i);
+        if best.as_ref().is_none_or(|b| key < (b.0, b.1)) {
+            best = Some((key.0, key.1, id.to_string()));
+        }
+    }
+    best.map(|b| b.2)
+}
+
+/// Wide background of a PlayStation Store product: image type 12 (1920x1080 key art), else the first screenshot.
+pub fn parse_psn_hero(body: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let by_type = v["images"].as_array().into_iter().flatten().find(|im| im["type"].as_u64() == Some(12)).and_then(|im| im["url"].as_str());
+    let shot = || v["mediaList"]["screenshots"].as_array().into_iter().flatten().filter_map(|s| s["url"].as_str()).next();
+    by_type.or_else(shot).map(str::to_string).filter(|u| url_ok(u))
+}
+
+pub fn psn_container_url(id: &str) -> String {
+    format!("https://store.playstation.com/store/api/chihiro/00_09_000/container/US/en/999/{}", pct(id))
+}
+
+/// A decoded picture that may serve as a background: wide enough, landscape, and not a logo / wordmark.
+pub fn usable_hero(bytes: &[u8]) -> Option<RgbImage> {
+    let img = crate::images::decode_bytes(bytes).ok()?;
+    let (w, h) = (img.width(), img.height());
+    if w < 1280 || w * 10 < h * 15 || crate::logo::looks_like_logo(&img) {
+        return None;
+    }
+    let img = if w > HERO_MAX_W { img.resize(HERO_MAX_W, HERO_MAX_W * h / w, FilterType::CatmullRom) } else { img };
+    Some(img.to_rgb8())
+}
+
+/// Xbox: suggest -> product -> the wide picture.
+fn lookup_xbox_hero(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Option<Result<RgbImage, ()>> {
+    macro_rules! step {
+        ($url:expr) => {{
+            let r = net.get(&$url);
+            std::thread::sleep(delay);
+            match r {
+                Ok(b) => b,
+                Err(FetchError::NotFound) => return Some(Err(())),
+                Err(FetchError::Net(_)) => return None,
+            }
+        }};
+    }
+    let sug = parse_suggest(&step!(suggest_url(title)));
+    let Some(hit) = pick_match(title, &sug, family) else { return Some(Err(())) };
+    let Some(url) = parse_hero_art(&step!(product_url(&hit.id)), title, family) else { return Some(Err(())) };
+    Some(usable_hero(&step!(url)).ok_or(()))
+}
+
+/// PlayStation Store: search -> product container -> the wide picture.
+fn lookup_psn_hero(net: &dyn Net, title: &str, delay: Duration) -> Option<Result<RgbImage, ()>> {
+    macro_rules! step {
+        ($url:expr) => {{
+            let r = net.get(&$url);
+            std::thread::sleep(delay);
+            match r {
+                Ok(b) => b,
+                Err(FetchError::NotFound) => return Some(Err(())),
+                Err(FetchError::Net(_)) => return None,
+            }
+        }};
+    }
+    let Some(id) = parse_psn_id(&step!(psn_search_url(title)), title) else { return Some(Err(())) };
+    let Some(url) = parse_psn_hero(&step!(psn_container_url(&id))) else { return Some(Err(())) };
+    Some(usable_hero(&step!(url)).ok_or(()))
 }
 
 // ------------------------------------------------------------------ composition
@@ -622,11 +745,15 @@ pub struct Options {
     pub network: bool,
     /// Refresh: forget remembered misses so every game without a store square is asked again.
     pub refresh: bool,
+    /// Also look for a wide background of games that have none.
+    pub heroes: bool,
+    /// Only that lookup, and only for installed / ever-played games (the early pass beside the Steam art pass).
+    pub heroes_only: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { delay: Duration::from_millis(350), network: true, refresh: false }
+        Options { delay: Duration::from_millis(350), network: true, refresh: false, heroes: true, heroes_only: false }
     }
 }
 
@@ -638,6 +765,8 @@ pub struct Report {
     pub xbox_misses: u32,
     pub psn: u32,
     pub fitted: u32,
+    /// Wide backgrounds fetched from the Xbox / PlayStation store.
+    pub heroes: u32,
     pub aborted_offline: bool,
 }
 
@@ -659,6 +788,10 @@ struct Job {
     cover: Option<PathBuf>,
     /// A launcher-group game (Minecraft): the store flagship "Name: subtitle" counts.
     family: bool,
+    /// Most recent play or arrival among the copies: what the home rows show comes first in the network phase.
+    recent: i64,
+    /// No usable wide background of its own (none, or a small one): the store lookup for one is due.
+    needs_hero: bool,
 }
 
 impl Job {
@@ -687,6 +820,7 @@ fn pick_hero(g: &hex_core::Game) -> Option<PathBuf> {
         crate::heroes::KIND_HERO => Some(0),
         crate::heroes::KIND_PLAYNITE => Some(1),
         crate::heroes::KIND_BG => Some(2),
+        crate::heroes::KIND_STORE => Some(3),
         _ => None,
     };
     let best = g.heroes.iter().filter_map(|h| rank(&h.kind).map(|r| (r, std::cmp::Reverse(h.width), h))).min_by_key(|(r, w, _)| (*r, *w));
@@ -722,6 +856,8 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             base_bg: false,
             cover: None,
             family: false,
+            recent: 0,
+            needs_hero: true,
         });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
@@ -731,6 +867,10 @@ fn plan(store: &SharedStore) -> Vec<Job> {
         j.family |= id.starts_with("thirdparty:");
         j.installed |= st.is_installed(&id);
         if let Some(g) = g {
+            j.recent = j.recent.max(g.last_played.unwrap_or(0)).max(g.added_at.unwrap_or(0));
+            let wide = g.heroes.iter().any(|h| h.kind != crate::heroes::KIND_SHOT && h.width >= 1280)
+                || (g.heroes.is_empty() && g.hero.as_deref().and_then(|p| image::image_dimensions(p).ok()).is_some_and(|(w, _)| w >= 1280));
+            j.needs_hero &= !wide;
             if j.hero.is_none() {
                 j.hero = pick_hero(&g);
             }
@@ -757,7 +897,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             }
         }
     }
-    v.sort_by(|a, b| b.installed.cmp(&a.installed).then(a.key.cmp(&b.key)));
+    v.sort_by(|a, b| b.installed.cmp(&a.installed).then(b.recent.cmp(&a.recent)).then(a.key.cmp(&b.key)));
     v
 }
 
@@ -800,6 +940,22 @@ fn apply(store: &SharedStore, job: &Job) -> bool {
     changed
 }
 
+/// Register the store backgrounds on disk in every copy's `ArtSet` (hero + candidate list). True when something changed.
+fn apply_heroes(store: &SharedStore, job: &Job) -> bool {
+    let Ok(mut st) = store.lock() else { return false };
+    let mut changed = false;
+    for id in &job.ids {
+        let mut a = st.art(id).cloned().unwrap_or_default();
+        let before = a.clone();
+        crate::heroes::apply(&mut a, &job.dir, None);
+        if a != before {
+            st.set_art(id, a);
+            changed = true;
+        }
+    }
+    changed
+}
+
 fn flush(store: &SharedStore, on_change: &(dyn Fn() + Sync)) {
     if let Ok(st) = store.lock() {
         let _ = st.save();
@@ -812,6 +968,13 @@ fn flush(store: &SharedStore, on_change: &(dyn Fn() + Sync)) {
 pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
     let jobs = plan(store);
     let mut rep = Report { games: jobs.len() as u32, ..Default::default() };
+    if opts.heroes_only {
+        if let Some(net) = net.filter(|_| opts.network) {
+            hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change);
+        }
+        flush(store, on_change);
+        return rep;
+    }
     // phase A: composed squares, local and fast
     let mut dirty = 0;
     for j in &jobs {
@@ -834,7 +997,8 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                 }
             }
         }
-        if apply(store, j) {
+        let has_store_hero = crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| j.dir.join(format!("{s}.{e}")).is_file()));
+        if apply(store, j) | (has_store_hero && apply_heroes(store, j)) {
             dirty += 1;
         }
     }
@@ -905,15 +1069,82 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
             flush(store, on_change);
         }
     }
+    if opts.heroes {
+        hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change);
+    }
     flush(store, on_change);
     rep
 }
 
+/// Phase C: a wide background from the Xbox / PlayStation store for games that have none of their own (Riot, EA, GOG, ... have no art API).
+/// With `heroes_only` it is limited to installed or ever-played games (the early pass).
+fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, rep: &mut Report, on_change: &(dyn Fn() + Sync)) {
+    let recent = |key: &str| {
+        !opts.refresh
+            && store.lock().ok().and_then(|st| st.art_failed_at(key)).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS)
+    };
+    let mut consecutive_net = 0u32;
+    'hero: for j in jobs.iter().filter(|j| {
+        j.needs_hero && !j.composed_only && (!opts.heroes_only || ((j.installed || j.recent > 0) && !j.ids.iter().any(|i| i.starts_with("steam:"))))
+    }) {
+        if crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| j.dir.join(format!("{s}.{e}")).is_file())) {
+            continue;
+        }
+        let q = store_query(&j.title);
+        for (stem, prefix) in [(crate::heroes::STORE_HERO_FILES[0], "hx"), (crate::heroes::STORE_HERO_FILES[1], "hp")] {
+            let fkey = format!("{prefix}:{}", j.key);
+            if recent(&fkey) {
+                continue;
+            }
+            let found = if prefix == "hx" { lookup_xbox_hero(net, &q, j.family, opts.delay) } else { lookup_psn_hero(net, &q, opts.delay) };
+            match found {
+                Some(Ok(img)) => {
+                    consecutive_net = 0;
+                    if save_jpeg(&img, &j.dir.join(format!("{stem}.jpg"))).is_ok() {
+                        rep.heroes += 1;
+                        apply_heroes(store, j);
+                        // shown at once: a hero is rare and wanted now
+                        flush(store, on_change);
+                        continue 'hero;
+                    }
+                }
+                Some(Err(())) => {
+                    consecutive_net = 0;
+                    if let Ok(mut st) = store.lock() {
+                        st.mark_art_failed(&fkey);
+                    }
+                }
+                None => {
+                    consecutive_net += 1;
+                    if consecutive_net >= 3 {
+                        rep.aborted_offline = true;
+                        break 'hero;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// [`run_pass`] on a background thread (the app's call). `network` false: only the local composition.
 pub fn spawn_pass(store: SharedStore, network: bool, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
+    spawn_pass_with(store, network, true, on_change)
+}
+
+/// [spawn_pass]; heroes false skips the wide-background lookup (the early pass that runs beside the Steam art pass: games that get Steam art need none).
+pub fn spawn_pass_with(store: SharedStore, network: bool, heroes: bool, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let net: Option<Arc<dyn Net>> = if network { HttpNet::new().ok().map(|n| Arc::new(n) as Arc<dyn Net>) } else { None };
-        let opts = Options { network: network && net.is_some(), ..Options::default() };
+        let opts = Options { network: network && net.is_some(), heroes, ..Options::default() };
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pass(&store, net, &opts, &on_change))).unwrap_or_default()
+    })
+}
+
+/// Early pass beside the Steam art pass: only the wide Xbox / PlayStation background of installed and ever-played games that have none.
+pub fn spawn_hero_pass(store: SharedStore, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
+    std::thread::spawn(move || {
+        let net: Option<Arc<dyn Net>> = HttpNet::new().ok().map(|n| Arc::new(n) as Arc<dyn Net>);
+        let opts = Options { network: net.is_some(), heroes: true, heroes_only: true, ..Options::default() };
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pass(&store, net, &opts, &on_change))).unwrap_or_default()
     })
 }
@@ -925,6 +1156,62 @@ mod tests {
     use hex_core::{ScannedGame, Source};
     use image::Rgba;
     use std::sync::Mutex;
+
+    #[test]
+    fn xbox_wide_art_prefers_super_hero_then_titled_then_screenshots_and_checks_the_title() {
+        let body = |imgs: &str, title: &str| {
+            format!(r#"{{"Products":[{{"ProductType":"Game","LocalizedProperties":[{{"ProductTitle":"{title}","Images":[{imgs}]}}]}}]}}"#)
+        };
+        let img =
+            |p: &str, w: u32, h: u32, n: &str| format!(r#"{{"ImagePurpose":"{p}","Width":{w},"Height":{h},"Uri":"//store-images.s-microsoft.com/image/{n}"}}"#);
+        let all = [
+            img("Screenshot", 3840, 2160, "shot"),
+            img("TitledHeroArt", 1920, 1080, "titled"),
+            img("SuperHeroArt", 3840, 2160, "super"),
+            img("BoxArt", 2160, 2160, "box"),
+        ]
+        .join(",");
+        let u = parse_hero_art(body(&all, "Apex Legends\u{2122}").as_bytes(), "Apex Legends", false).unwrap();
+        assert!(u.ends_with("/super") && u.starts_with("https://"));
+        let no_super = [img("Screenshot", 1920, 1080, "shot"), img("TitledHeroArt", 1920, 1080, "titled")].join(",");
+        assert!(parse_hero_art(body(&no_super, "Apex Legends").as_bytes(), "Apex Legends", false).unwrap().ends_with("/titled"));
+        let only_small = [img("SuperHeroArt", 1280, 720, "small"), img("Screenshot", 1920, 1920, "square")].join(",");
+        assert!(parse_hero_art(body(&only_small, "Apex Legends").as_bytes(), "Apex Legends", false).is_none(), "too small / not wide");
+        assert!(parse_hero_art(body(&all, "Apex Legends - Lifeline Edition").as_bytes(), "Apex Legends", false).is_none(), "an edition is another product");
+        assert!(parse_hero_art(body(&all, "Other Game").as_bytes(), "Apex Legends", false).is_none());
+    }
+
+    #[test]
+    fn psn_wide_art_comes_from_the_matching_full_game_only() {
+        let search = r#"{"links":[
+          {"container_type":"product","top_category":"downloadable_game","game_contentType":"Full Game","name":"Hades Bundle","id":"B"},
+          {"container_type":"product","top_category":"downloadable_game","game_contentType":"Full Game","name":"Hades PS4","id":"A"},
+          {"container_type":"product","top_category":"add_on","game_contentType":"Weapons","name":"Hades","id":"C"}]}"#;
+        assert_eq!(parse_psn_id(search.as_bytes(), "Hades").as_deref(), Some("A"));
+        assert_eq!(parse_psn_id(search.as_bytes(), "Nothing"), None);
+        let c = r#"{"images":[{"type":10,"url":"https://vulcan.dl.playstation.net/sq.png"},{"type":12,"url":"https://vulcan.dl.playstation.net/bg.png"}],
+                   "mediaList":{"screenshots":[{"url":"https://vulcan.dl.playstation.net/s1.jpg"}]}}"#;
+        assert_eq!(parse_psn_hero(c.as_bytes()).as_deref(), Some("https://vulcan.dl.playstation.net/bg.png"));
+        let c2 = r#"{"images":[{"type":10,"url":"https://vulcan.dl.playstation.net/sq.png"}],"mediaList":{"screenshots":[{"url":"https://vulcan.dl.playstation.net/s1.jpg"}]}}"#;
+        assert_eq!(parse_psn_hero(c2.as_bytes()).as_deref(), Some("https://vulcan.dl.playstation.net/s1.jpg"));
+        let evil = r#"{"images":[{"type":12,"url":"https://evil.example/x.png"}]}"#;
+        assert_eq!(parse_psn_hero(evil.as_bytes()), None);
+    }
+
+    #[test]
+    fn logo_pictures_and_portraits_are_no_store_background() {
+        let enc = |im: DynamicImage| {
+            let mut o = Vec::new();
+            im.write_to(&mut std::io::Cursor::new(&mut o), image::ImageFormat::Png).unwrap();
+            o
+        };
+        let art = RgbImage::from_fn(1920, 1080, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8]));
+        assert!(usable_hero(&enc(DynamicImage::ImageRgb8(art))).is_some());
+        let logo = RgbImage::from_fn(1920, 1080, |x, _| if (x / 40) % 2 == 0 { image::Rgb([255, 255, 255]) } else { image::Rgb([0, 0, 0]) });
+        assert!(usable_hero(&enc(DynamicImage::ImageRgb8(logo))).is_none(), "black-and-white lettering is rejected");
+        let tall = RgbImage::from_fn(1080, 1920, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, 90]));
+        assert!(usable_hero(&enc(DynamicImage::ImageRgb8(tall))).is_none());
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-test-sq-{}-{}", name, std::process::id()));
@@ -1156,7 +1443,7 @@ mod tests {
         answers.insert("bigIds=GOOD".to_string(), br#"{"Products":[{"ProductType":"Game","LocalizedProperties":[{"ProductTitle":"Hades","Images":[{"ImagePurpose":"BoxArt","Width":1080,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/sq"}]}]}]}"#.to_vec());
         answers.insert("/image/sq".to_string(), jpeg(800, 800));
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down: false });
-        let opts = Options { delay: Duration::ZERO, network: true, refresh: false };
+        let opts = Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false };
 
         // local only: Hades (hero + logo) is composed, the nameless one has no art and gets nothing
         let rep = run_pass(&store, None, &opts, &|| {});
@@ -1206,7 +1493,7 @@ mod tests {
         set.square = Some(dir.join(XBOX));
         st.set_art("steam:1304930", set);
         let store: SharedStore = Arc::new(Mutex::new(st));
-        let opts = Options { delay: Duration::ZERO, network: false, refresh: false };
+        let opts = Options { delay: Duration::ZERO, network: false, refresh: false, heroes: false, heroes_only: false };
         run_pass(&store, None, &opts, &|| {});
         let sq = store.lock().unwrap().game("steam:1304930").unwrap().square.unwrap();
         assert!(sq.ends_with(COMPOSED), "composed square, not {sq:?}");
@@ -1224,7 +1511,8 @@ mod tests {
     fn offline_stops_quietly_and_remembers_nothing() {
         let (d, store) = setup("offline");
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: true });
-        let rep = run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, network: true, refresh: false }, &|| {});
+        let rep =
+            run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false }, &|| {});
         assert!(rep.aborted_offline || rep.xbox_misses == 0);
         assert_eq!(rep.xbox_misses, 0);
         assert!(store.lock().unwrap().art_failed_at("sqx:hades").is_none());

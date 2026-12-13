@@ -232,6 +232,8 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     shop_home: async () => home(),
     shop_free: async () => (flag('offline') ? [] : free()),
     shop_deals: async () => deals(),
+    shop_title_art: async () => null,
+    shop_art_search: async () => [],
     shop_search: async ({ term }) => {
       await sleep(250);
       const q = norm(term);

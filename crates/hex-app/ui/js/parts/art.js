@@ -35,8 +35,24 @@ function draw(img, w, h2) {
 const r2 = (v) => Math.round(v * 100) / 100;
 
 /** Dark version of the picture's dominant colour ("r g b" for rgb(var(--tint) / a)), plus column / row detail profiles. */
+/** A logo / wordmark instead of key art: mostly transparent, or nearly all pure black/white with next to no colour (same rule as hex-store `logo`). */
+export function looksLikeLogo(d, n) {
+  let clear = 0, extreme = 0, colour = 0;
+  for (let i = 0; i < n; i++) {
+    const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], a = d[i * 4 + 3];
+    if (a < 32) { clear++; continue; }
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mn >= 235 || mx <= 24) extreme++;
+    if (mx - mn >= 40) colour++;
+  }
+  if (clear / n >= 0.4) return true;
+  const opaque = Math.max(1, n - clear);
+  // the sample is a smoothed 64 px copy, so thin lettering leaves some mid-greys: a little less strict than on the full picture
+  return extreme / opaque >= 0.85 && colour / opaque <= 0.03;
+}
+
 export function analyze(img, key) {
-  if (store[key] && store[key].p) return store[key];
+  if (store[key] && store[key].p && 'logo' in store[key]) return store[key];   // entries from before the logo guard are judged again
   const nw = img.naturalWidth, nh = img.naturalHeight;
   if (!nw || !nh) return null;
   const sc = 64 / Math.max(nw, nh);
@@ -53,6 +69,7 @@ export function analyze(img, key) {
     const wt = 0.1 + sat * sat * 2 + (mx > 40 && mx < 215 ? 0.3 : 0);
     rs += r * wt; gs += g * wt; bs += b * wt; ws += wt;
   }
+  const logo = looksLikeLogo(d, w * hh);
   const [hue, sat] = rgb2hs(rs / ws, gs / ws, bs / ws);
   const tint = hsl2rgb(hue, Math.min(0.5, sat * 0.85), 0.07).map(Math.round).join(' ');
   const cols = new Array(w).fill(0), rows = new Array(hh).fill(0);
@@ -71,7 +88,7 @@ export function analyze(img, key) {
   for (let y = 1; y < hh; y++) for (let x = 1; x < w; x++) { const i = y * w + x; if (Math.abs(lum[i] - lum[i - 1]) + Math.abs(lum[i] - lum[i - w]) > 24) strong++; }
   const detail = strong / (w * hh);
   const norm = (a) => { const m = Math.max(...a) || 1; return a.map((v) => r2(v / m)); };
-  const out = { tint, p: [norm(cols), norm(rows)], sd: r2(sd), detail: r2(detail) };
+  const out = { tint, p: [norm(cols), norm(rows)], sd: r2(sd), detail: r2(detail), logo };
   remember(key, out);
   return out;
 }
@@ -234,3 +251,14 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
 }
 
 export const faceEl = (game, cls = 'face') => fillFace(h('span', { class: cls }), game);
+
+/** The first picture a tile of `game` would load (what the warm-up fetches ahead of time): the same candidate list `fillFace` walks. */
+export function tileSrc(game, square = false) {
+  const c = candidates(game, square)[0];
+  return c ? c.src : null;
+}
+/** The window-sized hero url `background.js` asks for (null when the game has none). */
+export function heroSrc(game) {
+  const p = game ? pickHero(game) : null;
+  return p ? imgUrl(p, devW()) : null;
+}

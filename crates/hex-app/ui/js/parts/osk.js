@@ -4,6 +4,7 @@
 import { h, ico } from '../dom.js';
 import { t, lang } from '../i18n.js';
 import { hintNodes } from './glyphs.js';
+import { state } from '../state.js';
 
 const ROWS = {
   ru: ['йцукенгшщзхъ', 'фывапролджэ', '^ячсмитьбю<'],
@@ -60,7 +61,7 @@ function draw() {
     box.append(line);
   });
   const tips = [['accept', 'osk.hType'], ['menu', 'osk.hDel'], ...(kind === 'number' ? [] : [['search', 'osk.hSpace'], ['filters', 'osk.hMode']]), ['settings', 'osk.hDone'], ['back', 'osk.hClose']];
-  el.replaceChildren(box, h('div', { class: 'osk-hint' }, hintNodes(tips, 'pad')));
+  el.replaceChildren(box, h('div', { class: 'osk-hint' }, hintNodes(tips, 'pad', state.padKind)));
   r = Math.min(r, grid.length - 1); c = Math.min(c, grid[r].length - 1);
   paint();
 }

@@ -26,12 +26,13 @@ export function mountPage(root) {
   block.actions.append(quit);
   const v = { time: h('b'), last: h('b'), size: h('b'), launcher: h('b'), folder: h('b') };
   const col = (label, b, cls = '') => h('div', { class: 'k ' + cls }, h('span', null, label), b);
+  const colLast = col(t('info.last'), v.last);
   const ownName = h('b'), ownNote = h('em', { hidden: true });
   const colOwner = h('div', { class: 'k own', hidden: true }, h('span', null, t('info.account')), ownName, ownNote);
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
   const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
     h('div', { class: 'cols' },
-      col(t('info.time'), v.time), col(t('info.last'), v.last), col(t('info.size'), v.size),
+      col(t('info.time'), v.time), colLast, col(t('info.size'), v.size),
       col(t('info.launcher'), v.launcher), colOwner, col(t('info.folder'), v.folder, 'wide')));
   // one compact trophy line under the details: the cup, "23/50 · 46%", a thin bar; hidden when the game has no trophies for this account
   const tline = h('div', { class: 'ptro', hidden: true });
@@ -125,6 +126,7 @@ export function mountPage(root) {
     if (quit.hidden && fi > 1) setFocus(1);
     v.time.textContent = fmtPlaytime(g.playtimeSecs);
     v.last.textContent = fmtLast(g);
+    colLast.hidden = !v.last.textContent;
     fillSize(g);
     v.launcher.textContent = sourceName(g.source);
     v.folder.textContent = g.installDir || t('info.notInstalled');
