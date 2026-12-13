@@ -41,7 +41,7 @@ impl StoreId {
             Source::Ubisoft => StoreId::Ubisoft,
             Source::BattleNet => StoreId::BattleNet,
             Source::Hydra => StoreId::Hydra,
-            Source::Custom => return None,
+            Source::Thirdparty | Source::Custom => return None,
         })
     }
 }

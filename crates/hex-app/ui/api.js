@@ -42,7 +42,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
   friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
-  mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'),
+  mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
   if (typeof location === 'undefined') return [];
@@ -71,6 +71,9 @@ export const api = {
   play: (id) => call('play', { id }),
   install: (id) => call('install', { id }),
   openLauncher: (source) => call('open_launcher', { source }),
+  thirdPartyGroups: () => call('third_party_groups'),
+  thirdPartyOpen: (group, launcher) => call('third_party_open', { group, launcher }),
+  thirdPartyPlay: (group, launcher) => call('third_party_play', { group, launcher }),
   openFolder: (id) => call('open_folder', { id }),
   setFavorite: (id, favorite) => call('set_favorite', { id, favorite }),
   setHidden: (id, hidden) => call('set_hidden', { id, hidden }),

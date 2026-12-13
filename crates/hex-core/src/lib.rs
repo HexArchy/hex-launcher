@@ -10,6 +10,7 @@ mod ipc;
 mod launch;
 mod settings;
 mod source;
+mod thirdparty;
 
 pub use accounts::{AccountInfo, AccountState};
 pub use art::{ComponentInfo, ComponentState, HeroArt};
@@ -21,6 +22,7 @@ pub use ipc::{
 pub use launch::LaunchCmd;
 pub use settings::{Segment, Settings, SortKey, View};
 pub use source::{LauncherInfo, LibrarySource, Source, SourceError};
+pub use thirdparty::{GroupLauncher, LauncherGroup};
 
 /// A stored timestamp may lie a little in the future (clock skew between runs); more than this and the clock was set back.
 pub const CLOCK_SKEW_SECS: i64 = 300;

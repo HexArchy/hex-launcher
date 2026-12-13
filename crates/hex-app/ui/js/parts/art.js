@@ -2,6 +2,7 @@
 // Everything is computed from the pictures themselves (small canvas), cached in memory and localStorage. No per-game tables.
 import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
+import { launcherGlyph } from './launchermark.js';
 import { unitPx } from '../scale.js';
 
 const CORS = location.protocol !== 'file:';   // design-time file:// previews cannot use CORS
@@ -171,7 +172,11 @@ export async function logoInfo(path) {
 }
 
 // ---------------------------------------------------------------- tiles
-const placeholder = (title) => h('span', { class: 'ph' }, h('span', null, title));
+/** A tile without a picture: the title; a group tile (Minecraft) also carries the logo of its family. */
+function placeholder(title, game) {
+  const glyph = game && game.source === 'thirdparty' ? launcherGlyph(game.id.slice('thirdparty:'.length), 'ph-glyph') : null;
+  return h('span', { class: 'ph' + (glyph ? ' has-glyph' : '') }, glyph, h('span', null, title));
+}
 
 /** Art candidates of a game for a tile, best first. A wide hero (or any art that is not the tile's own shape) is composed by cropping, never shown as a text tile. */
 function candidates(game, square) {
@@ -191,7 +196,7 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
   const next = (i) => {
     face.classList.remove('fit');
     for (const el of [...face.children]) if (el.matches('img, .fit-bg, .cap, .ph')) el.remove();   // only the art: the caller's ring, source mark and download icon stay
-    if (i >= list.length) { face.prepend(placeholder(game ? game.title : '')); return; }
+    if (i >= list.length) { face.prepend(placeholder(game ? game.title : '', game)); return; }
     const { src, kind } = list[i];
     const own = kind === 'square' && square;   // square art in a square tile is final: no crop analysis, no caption, no bars
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: lazy ? 'lazy' : 'eager', crossorigin: CORS ? 'anonymous' : null });

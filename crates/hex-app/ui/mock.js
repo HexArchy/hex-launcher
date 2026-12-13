@@ -18,12 +18,12 @@ const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
 // Launcher-bar order (matches Source::ALL in hex-core).
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'thirdparty', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
 // Launchers "installed" on the mock PC.
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, custom: true };
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, thirdparty: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -76,6 +76,7 @@ const RAW = [
   ['hydra', 'steam:367520', 'Hollow Knight', true, 9, 41, 9, false, false, true],
   ['hydra', 'steam:1145360', 'Hades', true, 15, 63, 21, false, false, true],
   ['custom', 'c1', 'Minecraft (TLauncher)', true, 1, 320, 4, false, false, false],
+  ['thirdparty', 'minecraft', 'Minecraft', true, 0, 480, 2, false, false, false],
 ];
 
 const games = RAW.map(([source, native, title, installed, gb, hours, ago, favorite, hidden, withArt], i) => ({
@@ -104,6 +105,7 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
 const GENRE_NAMES = { 1: ['Action', 'Экшены'], 2: ['Strategy', 'Стратегии'], 3: ['RPG', 'Ролевые игры'], 4: ['Casual', 'Казуальные игры'], 9: ['Racing', 'Гонки'], 18: ['Sports', 'Спортивные игры'], 23: ['Indie', 'Инди'], 25: ['Adventure', 'Приключенческие игры'], 28: ['Simulation', 'Симуляторы'] };
 const GENRE_IDS = Object.keys(GENRE_NAMES).map(Number);
 const mockGenres = (g, i) => [GENRE_IDS[i % GENRE_IDS.length], GENRE_IDS[(i * 3 + 1) % GENRE_IDS.length]].filter((x, k, a) => a.indexOf(x) === k);
+let tpChoice = null;   // the launcher picked last for the Minecraft tile (mock of thirdparty-choice.json)
 let collections = location.hash.includes('colls') ? ['Кооператив', 'На вечер'] : [];
 if (collections.length) { games[0].collections = ['Кооператив']; games[2].collections = ['Кооператив', 'На вечер']; games[1].status = 'playing'; games[3].status = 'done'; games[4].status = 'planned'; }
 
@@ -165,7 +167,7 @@ function library() {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
-  }).filter((l) => (l.source !== 'custom' && l.source !== 'hydra') || l.gameCount > 0);
+  }).filter((l) => !['custom', 'hydra', 'thirdparty'].includes(l.source) || l.gameCount > 0);
   return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 
@@ -294,6 +296,14 @@ const commands = {
   sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
   open_store_download: async ({ source }) => { accOf(source); },
   open_launcher: async ({ source }) => { if (!SOURCE_NAMES[source]) throw 'unknown source'; },
+  // third-party launchers (Minecraft): #...&tp=one shows a single launcher, #...&tp=none none (the Settings entry and the tile's picker go away)
+  third_party_groups: async () => {
+    const one = location.hash.includes('tp=one'), none = location.hash.includes('tp=none');
+    const all = [['minecraft-launcher', 'Minecraft Launcher'], ['tlauncher', 'TLauncher'], ['prism', 'Prism Launcher'], ['modrinth', 'Modrinth App']];
+    return none ? [] : [{ id: 'minecraft', name: 'Minecraft', launchers: (one ? all.slice(0, 1) : all).map(([id, name]) => ({ id, name })), current: tpChoice || all[0][0], chosen: !!tpChoice && !one }];
+  },
+  third_party_open: async ({ group, launcher }) => { if (group !== 'minecraft' || !launcher) throw 'unknown launcher'; },
+  third_party_play: async ({ group, launcher }) => { if (group !== 'minecraft') throw 'unknown group'; tpChoice = launcher; return commands.play({ id: 'thirdparty:minecraft' }); },
   open_folder: async ({ id }) => { if (!find(id)?.installDir) throw 'game has no install folder'; },
   set_favorite: async ({ id, favorite }) => { const g = find(id); if (!g) throw 'unknown game'; g.favorite = favorite; emit('library-changed', library()); },
   set_hidden: async ({ id, hidden }) => { const g = find(id); if (!g) throw 'unknown game'; g.hidden = hidden; emit('library-changed', library()); },

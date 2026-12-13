@@ -611,3 +611,48 @@ steps = [
   { shot = "store-deals-end" },
   { check = true },
 ]
+
+
+# ---- Settings > Launchers > Third-party launchers (Minecraft and its launchers; the mock stands in for a PC that has them)
+
+[[screen]]
+name = "settings-launchers-tp"
+route = "settings/launchers&mock=thirdparty"
+variants = ["&kbd"]
+langs = ["ru", "en"]
+wait_for = "[data-key='tp']"
+back = "home"
+
+[[flow]]
+name = "third-party-launchers-accordion"
+route = "settings/launchers&mock=thirdparty"
+variants = ["&kbd", "&pad"]
+langs = ["ru"]
+steps = [
+  { wait = "[data-key='tp']" },
+  { click = "[data-key='tp']" },
+  { wait = "[data-key='tpg-minecraft']" },
+  { key = "ArrowDown" },
+  { key = "Enter" },
+  { wait = "[data-key='tpl-minecraft-tlauncher']" },
+  { expect = "[data-key='tpl-minecraft-prism']" },
+  { check = true },
+  { shot = "third-party-launchers-open" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
+  { key = "Enter" },
+  { key = "ArrowUp" },
+  { key = "ArrowUp" },
+  { key = "ArrowUp" },
+  { key = "Enter" },
+  { gone = "[data-key='tpg-minecraft']" },
+]
+
+[[screen]]
+name = "reach-settings-launchers-tp"
+route = "settings/launchers&mock=thirdparty"
+wait_for = "[data-key='tp']"
+variants = ["&kbd", "&pad"]
+visual = false
+skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back"]
+settle_ms = 1200

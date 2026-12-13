@@ -7,6 +7,7 @@ export const SPECIAL_LIB = '#lib';
 export const state = {
   games: [],
   launchers: [],
+  thirdParty: [],      // launcher groups found on this PC: [{ id, name, launchers: [{ id, name }], current, chosen }] (Minecraft and its launchers)
   libVer: 0,           // bumped whenever games change
   settings: {
     view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,

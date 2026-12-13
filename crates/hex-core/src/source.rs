@@ -14,13 +14,25 @@ pub enum Source {
     Ubisoft,
     BattleNet,
     Hydra,
+    /// A game family played through several third-party launchers (Minecraft): one tile per detected group, see `thirdparty.rs`.
+    Thirdparty,
     Custom,
 }
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 9] =
-        [Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra, Source::Custom];
+    pub const ALL: [Source; 10] = [
+        Source::Steam,
+        Source::Epic,
+        Source::Ea,
+        Source::Riot,
+        Source::Gog,
+        Source::BattleNet,
+        Source::Ubisoft,
+        Source::Hydra,
+        Source::Thirdparty,
+        Source::Custom,
+    ];
 
     /// Lowercase wire / id-prefix form.
     pub fn as_str(self) -> &'static str {
@@ -33,6 +45,7 @@ impl Source {
             Source::Ubisoft => "ubisoft",
             Source::BattleNet => "battlenet",
             Source::Hydra => "hydra",
+            Source::Thirdparty => "thirdparty",
             Source::Custom => "custom",
         }
     }
@@ -52,6 +65,7 @@ impl Source {
             Source::Ubisoft => "Ubisoft",
             Source::BattleNet => "Battle.net",
             Source::Hydra => "Hydra",
+            Source::Thirdparty => "Сторонние лаунчеры",
             Source::Custom => "Свои",
         }
     }
