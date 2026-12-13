@@ -15,6 +15,28 @@
   ${EndIf}
 !macroend
 
+; The installer runs without administrator rights (per-user install), so a folder such as C:\Program Files cannot be
+; written: every file then failed with "cannot open file for writing". Before any file is copied the chosen folder is
+; tested; when it is not writable the user is told and the app goes to the default per-user folder instead.
+!macro NSIS_HOOK_PREINSTALL
+  ClearErrors
+  CreateDirectory "$INSTDIR"
+  FileOpen $R8 "$INSTDIR\.hex-write-test" w
+  ${If} ${Errors}
+    StrCpy $R9 "$INSTDIR"
+    StrCpy $INSTDIR "$LOCALAPPDATA\${PRODUCTNAME}"
+    ${IfNot} ${Silent}
+      MessageBox MB_OK|MB_ICONINFORMATION "$(dirNotWritable)"
+    ${EndIf}
+    DetailPrint "Install folder not writable ($R9): using $INSTDIR"
+    CreateDirectory "$INSTDIR"
+    SetOutPath "$INSTDIR"
+  ${Else}
+    FileClose $R8
+    Delete "$INSTDIR\.hex-write-test"
+  ${EndIf}
+!macroend
+
 ; Dependencies: always fetch Microsoft's WebView2 bootstrapper and run it, even when a runtime is registered, so a
 ; runtime that is outdated or damaged gets updated/repaired (seen: 0x80080005 on start). Failures are not fatal here:
 ; the app itself explains WebView2 problems on start.

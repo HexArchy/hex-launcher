@@ -5,6 +5,9 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Fixed
+- **Installing into a protected folder no longer fails with "cannot open file for writing".** The installer works without administrator rights (it installs for the current user), so a folder such as `C:\Program Files` picked on the folder page could not be written. The chosen folder is now tested before anything is copied; when it is not writable the installer says so and installs into the usual per-user folder (`%LOCALAPPDATA%\Hex Launcher`) instead.
+
 ## [0.4.4] - 2026-12-13
 
 A stability release: Steam no longer looks offline after a busy minute, the controller survives errors, and many small races are gone.

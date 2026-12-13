@@ -26,3 +26,4 @@ LangString webview2Downloading ${LANG_ENGLISH} "Downloading WebView2 bootstrappe
 LangString webview2InstallError ${LANG_ENGLISH} "Error: Installing WebView2 failed with exit code $Webview2InstallExitCode"
 LangString webview2InstallSuccess ${LANG_ENGLISH} "WebView2 installed successfully"
 LangString deleteAppData ${LANG_ENGLISH} "Also delete my Hex Launcher data (library, settings, pictures). Usually not needed."
+LangString dirNotWritable ${LANG_ENGLISH} "The folder $\"$R9$\" cannot be written without administrator rights, and Hex Launcher installs for you only, without them.$\n$\nIt will be installed in $\"$LOCALAPPDATA\${PRODUCTNAME}$\" instead."
