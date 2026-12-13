@@ -120,7 +120,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const parts = [heading(t('det.about'))];
     if (short) parts.push(h('p', { class: 'pshort' }, short));
     // Steam has no Russian text for some games and answers l=russian in English: say so once instead of mixing languages silently
-    if (short && lang() === 'ru' && !/[Ѐ-ӿ]/.test(short + d.about.join(''))) parts.push(h('p', { class: 'pdim' }, t('det.enOnly')));
+    if (short && lang() === 'ru' && !/[Ѐ-ӿ]/.test(short + d.about.join(''))) parts.push(h('p', { class: 'pdim' }, t(d.source === 'wikipedia' ? 'det.enOnlyWiki' : 'det.enOnly')));
     const rest = d.about.filter((p) => p !== short);
     const hasMore = rest.join('').length > 60;
     if (hasMore) {
@@ -137,6 +137,8 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const meta = [[t('det.developer'), d.developers.join(', ')], [t('det.publisher'), d.publishers.join(', ')],
       [t('det.release'), d.releaseDate], [t('det.genres'), d.genres.join(', ')]].filter(([, v]) => v);
     if (meta.length) parts.push(h('div', { class: 'pmeta' }, meta.map(([k, v]) => h('div', { class: 'k' }, h('span', null, k), h('b', null, v)))));
+    // facts that are not Steam's say where they come from (Wikipedia's licence asks for the credit)
+    if (d.source === 'wikipedia' || d.source === 'riot') parts.push(h('p', { class: 'pdim psrc' }, t(d.source === 'wikipedia' ? 'det.srcWiki' : 'det.srcRiot')));
     s.el.append(...parts);
   }
 

@@ -30,7 +30,7 @@ pub trait Http: Send + Sync {
     }
 }
 
-const HOSTS: [&str; 13] = [
+const HOSTS: [&str; 16] = [
     "steamcommunity.com",
     "store.epicgames.com",
     "store.steampowered.com",
@@ -45,6 +45,10 @@ const HOSTS: [&str; 13] = [
     // official Riot game sites: the facts of Riot's games on the game page (they are not on Steam)
     "playvalorant.com",
     "www.leagueoflegends.com",
+    // Wikidata / Wikipedia: the facts of games that are not on Steam
+    "www.wikidata.org",
+    "ru.wikipedia.org",
+    "en.wikipedia.org",
 ];
 
 /// https only, no credentials / odd ports / backslashes in the authority, host exactly one of [`HOSTS`] (or `*.steamstatic.com`).
@@ -150,7 +154,8 @@ impl UreqHttp {
             .timeout_connect(Duration::from_secs(10))
             .timeout(Duration::from_secs(25))
             .redirects(0)
-            .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION")))
+            // Wikimedia asks every client to say who it is and where to find it (generic agents get 429): the public project page
+            .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION"), " (+https://github.com/HexArchy/hex-launcher)"))
             .build();
         Ok(UreqHttp { agent, steam: RateGate::steam(), steam_bg: RateGate::new(Duration::from_millis(600), 60, Duration::from_secs(300)) })
     }

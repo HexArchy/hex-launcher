@@ -8,6 +8,7 @@ mod commands;
 mod customgames;
 mod details;
 mod riotinfo;
+mod wikiinfo;
 mod devenv;
 mod diag;
 mod display;

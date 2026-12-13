@@ -71,9 +71,13 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     return true;
   }
 
-  /** B / Esc on Home: a small dialog instead of quitting by accident. */
+  /** B / Esc on Home: a small menu instead of quitting by accident. It hangs under the right end of the top bar (where a window's
+   *  own minimize / close live), not as a plate in the middle of the background. */
   function exitDialog() {
-    const at = { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.36 };
+    const bar = document.getElementById('topbar');
+    const last = bar && [...bar.querySelectorAll('button, .clock, time, span')].filter((e) => e.offsetParent && e.getBoundingClientRect().width).pop();
+    const r = last ? last.getBoundingClientRect() : null;
+    const at = r ? { x: r.right, y: r.bottom + 14 * unitPx(), right: true } : { x: innerWidth - 40 * unitPx(), y: 120 * unitPx(), right: true };
     if (state.launchBig) {   // started by Vibepollo / --big-screen: there is no window to fall back to, Back offers to leave the mode
       openMenu(null, [
         { label: t('exit.leaveMode'), run: () => api.quitApp().catch(() => {}) },

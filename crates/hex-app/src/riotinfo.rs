@@ -131,6 +131,7 @@ pub(crate) fn parse(id: &str, page: &Value, ru: bool) -> GameDetails {
         movies: movies.into_iter().take(8).collect(),
         screenshots: shots.into_iter().take(12).collect(),
         size_bytes: None,
+        source: "riot".into(),
     }
 }
 

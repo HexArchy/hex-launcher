@@ -49,7 +49,8 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
   if (at) {
-    x = at.x; y = at.y;
+    // `right`: the point is the menu's top-right corner (a menu hanging under the right end of the top bar)
+    x = at.right ? at.x - bw : at.x; y = at.y;
     // on the game page a menu never covers the logo / title block: it starts below it
     const gart = info ? info.querySelector('.gart') : null;
     if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }

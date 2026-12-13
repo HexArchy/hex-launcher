@@ -8,6 +8,10 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ### Added
 - **Signing in to Epic with Google, Apple, Xbox, PlayStation and the other accounts Epic offers.** Their sign-in pages now open inside the Epic sign-in window instead of being refused with "signing in through another site is not possible here".
 - **VALORANT and League of Legends get a full game page.** These games are not on Steam, so the page used to say "no data in Steam"; the description, pictures and trailers now come from the official Riot site (cached for 3 days).
+- **Other games that are not on Steam get a game page too** (Minecraft, Battle.net, EA, Ubisoft, Xbox games and games no longer on Steam): Wikidata finds the game by its title and gives developer, publisher, release date, genres and a picture; the intro of its Wikipedia article is the description. The page names the source. Looked up once per title and cached for two weeks.
+
+### Changed
+- **Esc on the home screen opens its small "minimize / close / stay" menu under the right end of the top bar**, where a window's own controls live, instead of a plate in the middle of the background.
 
 ### Fixed
 - **Riot games start even when the Riot Client was not ready.** The client drops the launch request while it is starting, updating or signing in and just shows its own page with the Play button; the request is now sent again a few times until the game is up.

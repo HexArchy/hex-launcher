@@ -6,7 +6,7 @@
 
 use crate::state::AppState;
 use hex_store::steamart::{appid_for, steam_titles, Fetcher, HttpFetcher};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
@@ -16,8 +16,8 @@ const REVIEWS_TTL: i64 = 6 * 3600;
 
 // ------------------------------------------------------------------ output types
 
-#[derive(Debug, Default, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Movie {
     pub id: u64,
     pub name: String,
@@ -29,15 +29,15 @@ pub struct Movie {
     pub dash: Option<String>,
 }
 
-#[derive(Debug, Default, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Shot {
     pub thumb: String,
     pub full: String,
 }
 
-#[derive(Debug, Default, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct GameDetails {
     pub appid: Option<u32>,
     pub has_data: bool,
@@ -50,6 +50,8 @@ pub struct GameDetails {
     pub movies: Vec<Movie>,
     pub screenshots: Vec<Shot>,
     pub size_bytes: Option<u64>,
+    /// where the facts come from: "steam", "riot" (the official site) or "wikipedia" (Wikipedia + Wikidata, shown with credit)
+    pub source: String,
 }
 
 #[derive(Debug, Default, Serialize, PartialEq)]
@@ -328,6 +330,7 @@ pub fn parse_details(appid: u32, body: &Value) -> GameDetails {
         movies,
         screenshots,
         size_bytes: requirements_size(d),
+        source: "steam".into(),
     }
 }
 
@@ -467,12 +470,23 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     if crate::riotinfo::handles(id) {
         return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, id, lang);
     }
-    let Some(appid) = resolve_appid(app, id) else { return Ok(GameDetails::default()) };
     let dir = cache_dir(app).ok_or("store unavailable")?;
-    let lang = safe_lang(lang);
-    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={lang}");
-    let body = cached_json(dir.join(format!("{appid}-{lang}.json")), DETAILS_TTL, &url)?;
-    Ok(parse_details(appid, &body))
+    if let Some(appid) = resolve_appid(app, id) {
+        let sl = safe_lang(lang);
+        let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={sl}");
+        let body = cached_json(dir.join(format!("{appid}-{sl}.json")), DETAILS_TTL, &url)?;
+        let d = parse_details(appid, &body);
+        if d.has_data {
+            return Ok(d);
+        }
+    }
+    // not on Steam (Minecraft, Battle.net, EA, Ubisoft, Xbox games) or no longer there: Wikipedia / Wikidata by the title
+    let title = {
+        let state = app.state::<AppState>();
+        let st = state.store.lock().map_err(|e| e.to_string())?;
+        st.game(id).map(|g| g.title)
+    };
+    Ok(title.map(|t| crate::wikiinfo::details(&dir, &t, lang)).unwrap_or_default())
 }
 
 fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, String> {
