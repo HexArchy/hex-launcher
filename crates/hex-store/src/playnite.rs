@@ -37,6 +37,8 @@ pub struct ImportReport {
     pub images_cached: u32,
     /// An image path in the export that could not be read or written.
     pub images_failed: u32,
+    /// Backgrounds that turned out to be a logo / wordmark (not key art) and were left out.
+    pub logos_skipped: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -165,6 +167,12 @@ fn import_games(store: &mut Store, games: Vec<PGame>, opts: &ImportOptions) -> R
             }
         };
         s.cover = put(cover, "cover", opts.cover_max, &mut rep);
+        // a logo as "background" (Epic via Playnite hands over the title lettering) is worse than none: the UI falls back to the cover
+        let hero = hero.filter(|p| {
+            let logo = crate::logo::check_file(p) == Some(true);
+            rep.logos_skipped += logo as u32;
+            !logo
+        });
         s.hero = put(hero, "hero", opts.hero_max, &mut rep);
         s.icon = put(icon, "icon", (256, 256), &mut rep);
 
@@ -341,13 +349,13 @@ mod tests {
         let d = tmp("import");
         let files = d.join("files");
         std::fs::create_dir_all(&files).unwrap();
-        image::RgbImage::from_pixel(600, 900, image::Rgb([1, 2, 3])).save(files.join("c.jpg")).unwrap();
-        image::RgbImage::from_pixel(3840, 2160, image::Rgb([9, 9, 9])).save(files.join("bg.png")).unwrap();
+        image::RgbImage::from_pixel(600, 900, image::Rgb([90, 120, 150])).save(files.join("c.jpg")).unwrap();
+        image::RgbImage::from_pixel(3840, 2160, image::Rgb([90, 120, 150])).save(files.join("bg.png")).unwrap();
         std::fs::write(files.join("i.ico"), b"\0\0\x01\0").unwrap();
         let art = d.join("art");
         std::fs::create_dir_all(&art).unwrap();
-        image::RgbImage::from_pixel(100, 150, image::Rgb([5, 5, 5])).save(art.join("valorant-cover.jpg")).unwrap();
-        image::RgbImage::from_pixel(200, 100, image::Rgb([5, 5, 5])).save(art.join("valorant-background.png")).unwrap();
+        image::RgbImage::from_pixel(100, 150, image::Rgb([90, 120, 150])).save(art.join("valorant-cover.jpg")).unwrap();
+        image::RgbImage::from_pixel(200, 100, image::Rgb([90, 120, 150])).save(art.join("valorant-background.png")).unwrap();
 
         let p = |f: &str| files.join(f).to_string_lossy().replace('\\', "\\\\");
         let json = format!(

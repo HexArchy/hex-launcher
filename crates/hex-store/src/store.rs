@@ -62,6 +62,29 @@ pub fn run_cover_job(job: &CoverJob) -> CoverCheck {
     CoverCheck { header, stand_in, stamps, rev: job.rev }
 }
 
+/// Judges every background picture that has no verdict yet (decoding outside the lock); true when the library should be re-sent.
+fn run_pending_hero_checks(store: &SharedStore) -> bool {
+    let mut changed = false;
+    for _ in 0..64 {
+        let Some(jobs) = store.lock().ok().map(|s| s.pending_hero_jobs()).filter(|j| !j.is_empty()) else { break };
+        let done: Vec<_> = jobs
+            .into_iter()
+            .take(16)
+            .map(|p| {
+                let v = crate::logo::check_file(&p);
+                (p, v)
+            })
+            .collect();
+        // a picture that cannot be decoded gets no verdict and would come back for ever: count it as art
+        let done: Vec<_> = done.into_iter().map(|(p, v)| (p, Some(v.unwrap_or(false)))).collect();
+        match store.lock() {
+            Ok(mut s) => changed |= s.apply_hero_checks(done),
+            Err(_) => break,
+        }
+    }
+    changed
+}
+
 /// Checks everything pending (disk work outside the lock); true when something was filled in and the library should be re-sent.
 pub fn run_pending_cover_checks(store: &SharedStore) -> bool {
     let mut changed = false;
@@ -73,7 +96,7 @@ pub fn run_pending_cover_checks(store: &SharedStore) -> bool {
             Err(_) => break,
         }
     }
-    changed
+    changed | run_pending_hero_checks(store)
 }
 
 pub fn now_unix() -> i64 {
@@ -174,6 +197,9 @@ struct LibraryFile {
     art_links: BTreeMap<String, u32>,
     /// Unix time of the last picture lookup per game id (so a game with no match is not searched at every start).
     link_tried: BTreeMap<String, i64>,
+    /// Verdicts of the logo check per background picture (see `logo`): `[length, mtime, is_logo]`. Persisted so that a
+    /// wordmark never flashes up at a start before the background check has run again.
+    hero_checks: BTreeMap<String, (u64, i64, bool)>,
     /// Top-level keys of a newer build, kept and written back so an older build never drops them.
     #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
     extra: BTreeMap<String, serde_json::Value>,
@@ -257,7 +283,7 @@ impl Store {
         let mut g = self.effective_base(id)?;
         if let Some(a) = self.lib.art.get(id) {
             g.cover = a.cover.clone().or(g.cover);
-            g.hero = a.hero.clone().or(g.hero);
+            g.hero = a.hero.clone().filter(|h| !self.hero_is_logo(h)).or(g.hero);
             g.logo = a.logo.clone().or(g.logo);
         }
         Some(g)
@@ -278,9 +304,10 @@ impl Store {
                 g.cover = Some(covers.iter().find(|c| !stand(c)).map(|c| (*c).clone()).unwrap_or_else(|| h.clone()));
             }
         }
+        g.hero = g.hero.filter(|h| !self.hero_is_logo(h));
         for i in layers {
             g.cover = g.cover.or_else(|| i.cover.clone());
-            g.hero = g.hero.or_else(|| i.hero.clone());
+            g.hero = g.hero.or_else(|| i.hero.clone().filter(|h| !self.hero_is_logo(h)));
             g.logo = g.logo.or_else(|| i.logo.clone());
             g.icon = g.icon.or_else(|| i.icon.clone());
             g.size_bytes = g.size_bytes.or(i.size_bytes);
@@ -289,6 +316,58 @@ impl Store {
             g.last_played = g.last_played.max(i.last_played);
         }
         Some(g)
+    }
+
+    /// Background pictures already judged to be a logo / wordmark (see `logo`); an unknown picture counts as art until the
+    /// background check ([`Store::pending_hero_jobs`]) has looked at it.
+    fn hero_is_logo(&self, p: &Path) -> bool {
+        self.lib.hero_checks.get(p.to_string_lossy().as_ref()).is_some_and(|c| c.2)
+    }
+
+    /// Every background picture a game could show, from all layers.
+    fn hero_candidates(&self) -> BTreeSet<PathBuf> {
+        let mut set = BTreeSet::new();
+        for l in self.lib.scanned.values().chain(self.lib.owned.values()).chain(self.lib.imported.values()) {
+            set.extend(l.hero.clone());
+        }
+        for a in self.lib.art.values() {
+            set.extend(a.hero.clone());
+            set.extend(a.heroes.iter().map(|h| h.path.clone()));
+        }
+        set
+    }
+
+    /// Background pictures with no (or an outdated) logo verdict. Pictures of Steam's own library cache and the ones our Steam
+    /// pass downloads (`art-*`) are the store's key art and are not looked at. Cheap: one `stat` per picture.
+    pub fn pending_hero_jobs(&self) -> Vec<PathBuf> {
+        let trusted = |p: &Path| is_librarycache(p) || p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.starts_with("art-"));
+        self.hero_candidates()
+            .into_iter()
+            .filter(|p| !trusted(p))
+            .filter(|p| match (self.lib.hero_checks.get(p.to_string_lossy().as_ref()), crate::logo::stamp(p)) {
+                (_, None) => false, // not there: nothing to judge
+                (Some(c), Some((len, t))) => (c.0, c.1) != (len, t),
+                (None, Some(_)) => true,
+            })
+            .collect()
+    }
+
+    /// Store the verdicts of [`crate::logo::check_file`] (disk work done outside the lock); true when what the library shows changed.
+    pub fn apply_hero_checks(&mut self, done: Vec<(PathBuf, Option<bool>)>) -> bool {
+        let mut changed = false;
+        for (p, verdict) in done {
+            let (Some(logo), Some((len, t))) = (verdict, crate::logo::stamp(&p)) else { continue };
+            let key = p.to_string_lossy().to_string();
+            let was = self.lib.hero_checks.insert(key, (len, t, logo)).is_some_and(|c| c.2);
+            changed |= was != logo;
+        }
+        let _ = self.save_library();
+        changed
+    }
+
+    /// Anything for the background checks to do (Steam stand-in covers, logo-like backgrounds).
+    pub fn has_pending_checks(&self) -> bool {
+        !self.pending_cover_jobs().is_empty() || !self.pending_hero_jobs().is_empty()
     }
 
     /// Steam games whose stand-in verdict is not known yet (cheap: memory only).
@@ -400,7 +479,11 @@ impl Store {
             g.installed = false; // the exe was deleted or its drive is gone
         }
         g.owned = g.installed || self.lib.owned.contains_key(id);
-        g.heroes = self.lib.art.get(id).map(|a| a.heroes.clone()).unwrap_or_default();
+        // backgrounds judged to be logos / wordmarks are not offered; the next real one (or the UI's cover backdrop) takes over
+        g.heroes = self.lib.art.get(id).map(|a| a.heroes.iter().filter(|h| !self.hero_is_logo(&h.path)).cloned().collect()).unwrap_or_default();
+        if g.hero.is_none() {
+            g.hero = g.heroes.first().map(|h| h.path.clone());
+        }
         g.square = self.lib.art.get(id).and_then(|a| a.square.clone());
         g.added_at = self.lib.first_seen.get(id).copied().filter(|t| *t > 0);
         Some(g)
@@ -756,16 +839,19 @@ impl Store {
         &self.lib.art_links
     }
 
-    /// Games that should get an automatic picture lookup by title: custom, third-party-group (Minecraft) and Hydra games that are not Steam apps, have no link yet
-    /// and were not looked up in the last 30 days. `(id, title)`.
+    /// Games that should get an automatic picture lookup by title: every game that is not a Steam app, has no link yet,
+    /// lacks a cover or a background (own or borrowed from a Steam copy of the same title) and was not looked up in the last
+    /// 30 days. Installed or not, any store (EA, Epic, GOG, Riot ...). `(id, title)`.
     pub fn needs_art_link(&self) -> Vec<(String, String)> {
         let now = now_unix();
         self.all_copies_raw()
             .into_iter()
             .filter(|g| match g.source {
-                Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris => true,
+                Source::Steam => false,
                 Source::Hydra => hex_sources::hydra::steam_appid(g.native_id()).is_none(),
-                _ => false,
+                // a game with a cover and a background already has its own art: the link would replace it
+                Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris => true,
+                _ => g.cover.is_none() || g.hero.is_none(),
             })
             .filter(|g| !self.lib.art_links.contains_key(&g.id))
             .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| hex_core::age_secs(now, *t) > 30 * 24 * 3600))
@@ -1306,6 +1392,47 @@ mod tests {
         )])
         .unwrap();
         assert_eq!(st.games().len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn logo_backgrounds_are_found_by_the_background_check_and_dropped() {
+        use image::{Rgb, RgbImage};
+        let d = tmp("herologo");
+        std::fs::create_dir_all(&d).unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let (logo, art) = (d.join("logo-hero.png"), d.join("real-hero.jpg"));
+        RgbImage::from_fn(1976, 551, |x, _| if (x / 60) % 2 == 0 { Rgb([255, 255, 255]) } else { Rgb([0, 0, 0]) }).save(&logo).unwrap();
+        RgbImage::from_fn(1920, 1080, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])).save(&art).unwrap();
+        let mut a = ScannedGame::new(Source::Epic, "Sugar", "Fortnite", false);
+        a.hero = Some(logo.clone());
+        let mut b = ScannedGame::new(Source::Gog, "1", "Real", false);
+        b.hero = Some(art.clone());
+        st.set_imported(vec![a, b]);
+        // before the check nothing is known: shown as is
+        assert_eq!(st.game("epic:Sugar").unwrap().hero.as_deref(), Some(logo.as_path()));
+        let jobs = st.pending_hero_jobs();
+        assert_eq!(jobs.len(), 2);
+        let done = jobs
+            .into_iter()
+            .map(|p| {
+                let v = crate::logo::check_file(&p);
+                (p, v)
+            })
+            .collect();
+        assert!(st.apply_hero_checks(done), "a logo was found");
+        assert!(st.game("epic:Sugar").unwrap().hero.is_none(), "the wordmark is no background any more");
+        assert_eq!(st.game("gog:1").unwrap().hero.as_deref(), Some(art.as_path()));
+        assert!(st.pending_hero_jobs().is_empty(), "verdicts are kept");
+        // the verdicts survive a restart; a changed picture is judged again
+        st.save().unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        assert!(st.game("epic:Sugar").unwrap().hero.is_none() && st.pending_hero_jobs().is_empty());
+        RgbImage::from_fn(1976, 551, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, 77])).save(&logo).unwrap();
+        assert_eq!(st.pending_hero_jobs(), vec![logo.clone()]);
+        let done = vec![(logo.clone(), crate::logo::check_file(&logo))];
+        assert!(st.apply_hero_checks(done));
+        assert_eq!(st.game("epic:Sugar").unwrap().hero.as_deref(), Some(logo.as_path()));
         let _ = std::fs::remove_dir_all(&d);
     }
 

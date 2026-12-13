@@ -13,6 +13,7 @@ pub mod group;
 pub mod heroes;
 pub mod images;
 pub mod launch;
+pub mod logo;
 pub mod overrides;
 pub mod persist;
 pub mod playnite;

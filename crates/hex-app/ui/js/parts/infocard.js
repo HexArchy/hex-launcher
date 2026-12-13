@@ -6,12 +6,14 @@ import { t } from '../i18n.js';
 export function createInfoCard() {
   const v = { time: h('b'), last: h('b'), size: h('b') };
   const cell = (label, b) => h('div', { class: 'k' }, h('span', null, label), b);
-  const el = h('div', { class: 'card' }, cell(t('info.time'), v.time), cell(t('info.last'), v.last), cell(t('info.size'), v.size));
+  const lastCell = cell(t('info.last'), v.last);
+  const el = h('div', { class: 'card' }, cell(t('info.time'), v.time), lastCell, cell(t('info.size'), v.size));
   let curId = null;
   function update(g, { animate = false } = {}) {
     if (!g) return;
     v.time.textContent = fmtPlaytime(g.playtimeSecs);
     v.last.textContent = fmtLast(g);
+    lastCell.hidden = !v.last.textContent;   // no date known (played elsewhere / imported): no row rather than "Unknown"
     v.size.textContent = fmtSize(g.sizeBytes) || (g.installed ? '—' : t('info.notInstalled'));
     if (g.id !== curId) { curId = g.id; if (animate) enter([el], 2); }
   }

@@ -340,7 +340,7 @@ pub fn steam_header_beside(cover: &Path) -> Option<PathBuf> {
     None
 }
 
-fn decode(path: &Path) -> Option<image::DynamicImage> {
+pub(crate) fn decode(path: &Path) -> Option<image::DynamicImage> {
     ImageReader::open(path).ok()?.with_guessed_format().ok()?.lim().decode().ok()
 }
 

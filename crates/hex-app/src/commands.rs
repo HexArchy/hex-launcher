@@ -38,7 +38,7 @@ impl Drop for CoverCheckGuard {
 pub fn spawn_cover_checks(app: &AppHandle) {
     use std::sync::atomic::Ordering;
     let store = app.state::<AppState>().store.clone();
-    if !store.lock().map(|s| !s.pending_cover_jobs().is_empty()).unwrap_or(false) || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
+    if !store.lock().map(|s| s.has_pending_checks()).unwrap_or(false) || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
@@ -50,7 +50,7 @@ pub fn spawn_cover_checks(app: &AppHandle) {
                 changed |= std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hex_store::run_pending_cover_checks(&store))).unwrap_or(false);
             }
             // lost wake-up: a caller may have seen the flag set and returned after our last look at the jobs
-            let more = store.lock().map(|s| !s.pending_cover_jobs().is_empty()).unwrap_or(false);
+            let more = store.lock().map(|s| s.has_pending_checks()).unwrap_or(false);
             if !more || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
                 break;
             }
@@ -88,8 +88,8 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
         let found = crate::notify::new_games(&before, &st.games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect::<Vec<_>>());
-        // new games without pictures of their own (Hydra, custom) get the title lookup and the art pass
-        let fresh = st.copy_ids().iter().any(|id| !before.contains(id)) && !st.needs_art_link().is_empty();
+        // a game that appeared after the start (any store) gets the title lookup and the art passes now, not at the next start
+        let fresh = st.copy_ids().iter().any(|id| !before.contains(id));
         Ok::<_, String>((st.library(), found, fresh))
     })
     .await

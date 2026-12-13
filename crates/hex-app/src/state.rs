@@ -183,6 +183,16 @@ pub fn start_art_pass(app: &AppHandle) {
             }
         });
     }
+    // squares already on disk (store box art, composed ones) are applied at once, not after the whole Steam pass: until then a tile
+    // would show a centre crop of the portrait cover. (A second pass after the Steam art composes from the new heroes.)
+    if state.store.lock().map(|st| st.settings().setup_done).unwrap_or(false) {
+        let handle = app.clone();
+        // with downloads allowed the store squares are fetched in parallel with the Steam pass (recent and installed games first)
+        let network = std::env::var("HEX_NO_ART").as_deref() != Ok("1") && state.store.lock().map(|st| st.settings().download_art).unwrap_or(false);
+        let _ = hex_store::squareart::spawn_pass_with(state.store.clone(), network, false, move || {
+            let _ = crate::commands::emit_library_changed(&handle);
+        });
+    }
     if std::env::var("HEX_NO_ART").as_deref() == Ok("1") {
         // no downloads, but squares composed from the art already on disk are local and free
         if state.store.lock().map(|st| st.settings().setup_done).unwrap_or(false) {
@@ -231,7 +241,7 @@ pub fn start_square_pass(app: &AppHandle, network: bool) {
     let state = app.state::<AppState>();
     let handle = app.clone();
     let guard = PassGuard::new();
-    let pass = hex_store::squareart::spawn_pass(state.store.clone(), network, move || {
+    let pass = hex_store::squareart::spawn_pass_with(state.store.clone(), network, false, move || {
         let _ = crate::commands::emit_library_changed(&handle);
     });
     let again = app.clone();
