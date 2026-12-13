@@ -5,6 +5,30 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-14
+
+Riot games always go through the Riot Client, the store shows prices in your currency and country, and a bug can be reported from inside the launcher.
+
+### Added
+- **Report a bug** in Settings > Data and in the help menu when a game does not start or something fails: describe what happened and the diagnostics report (version, system, settings and the end of the log, no keys, passwords or game list) goes to the developer. Saving diagnostics now also offers to send them. Nothing is sent without that press.
+- **Store country and currency.** The store region list now has every Steam region, Uzbekistan included, with search; prices can be shown in any currency (converted at the Central Bank of Russia rate, marked with ≈). By default the region is your system's country and the currency is that region's Steam currency.
+- **"More from the developer"** on a store game page, after the similar games.
+- **Volume slider in trailers** (mouse, wheel, keyboard and gamepad); the level is remembered.
+- **A Back button for the mouse** on the game page and the store page.
+
+### Changed
+- **Riot games bought or installed through Epic open through the Riot Client**, and when both copies exist the Riot one is used. The game page takes its details from Riot.
+- **Riot games start through the Riot Client's own local API** when the client is running, so Play really starts the game instead of only showing its page.
+- **Playtime counted only by Hex Launcher is labelled "Via Hex Launcher"** and hidden when nothing was counted, instead of saying "Not played" for a game with hundreds of hours.
+- **Settings pages read more clearly:** section headings in small capitals, row names stand out from their explanations, store settings are grouped into Prices and Catalogue.
+- **The installer installs for all users (Program Files)** and asks for administrator rights; an older per-user copy is removed and its shortcuts re-pointed.
+
+### Fixed
+- **VALORANT showed 72 MB:** the size of Riot games is now measured on disk instead of taken from Epic's small launcher entry.
+- **Riot games are found even without the Riot metadata files** (from the client's own install list and Windows uninstall entries), also in folders with non-Latin names.
+- **Store tiles lost their art after the game's page was opened:** pictures that failed once are still tried last instead of being dropped.
+- **Epic sign-in with Google, Apple, Facebook, Xbox, PlayStation, Nintendo, Steam and LEGO** works with every country version of their sign-in sites.
+
 ## [0.4.5] - 2026-12-14
 
 Games outside Steam get real pages, Epic accepts Google and Apple sign-in, Riot games start reliably, and the launcher explains itself: the Play button says what it is waiting for, errors offer a way out, search forgives typos.
