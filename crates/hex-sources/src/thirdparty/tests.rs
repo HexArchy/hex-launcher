@@ -103,7 +103,13 @@ fn ids(pc: &Pc) -> Vec<&'static str> {
 }
 
 fn cmd(pc: &Pc, id: &str) -> LaunchCmd {
-    detect_in(pc, GROUPS).into_iter().flat_map(|g| g.launchers).find(|l| l.id == id).unwrap_or_else(|| panic!("{id} not found")).cmd
+    detect_in(pc, GROUPS)
+        .into_iter()
+        .flat_map(|g| g.launchers)
+        .find(|l| l.id == id)
+        .unwrap_or_else(|| panic!("{id} not found"))
+        .cmd
+        .unwrap_or_else(|| panic!("{id} needs Java"))
 }
 
 fn exe(c: &LaunchCmd) -> (&str, &[String]) {
@@ -155,10 +161,10 @@ fn windows_per_user_installs_of_the_modern_launchers() {
         .file(r"C:\Users\Ann\AppData\Local\Programs\lunarclient\Lunar Client.exe")
         .file(r"C:\Users\Ann\AppData\Local\Modrinth App\Modrinth App.exe")
         .file(r"C:\Users\Ann\AppData\Local\Programs\CurseForge Windows\CurseForge.exe")
-        .file(r"C:\Users\Ann\AppData\Local\Programs\badlion-client\Badlion Client.exe")
-        .file(r"C:\Users\Ann\AppData\Local\Programs\Feather Launcher\Feather Launcher.exe")
-        .file(r"C:\Users\Ann\AppData\Local\Programs\labymodlauncher\LabyMod Launcher.exe")
-        .file(r"C:\Users\Ann\AppData\Local\Programs\FTB Electron App\FTB Electron App.exe")
+        .file(r"C:\Users\Ann\AppData\Local\Programs\Badlion Client\Badlion Client.exe")
+        .file(r"C:\Users\Ann\AppData\Local\Programs\feather-launcher\Feather Launcher.exe")
+        .file(r"C:\Users\Ann\AppData\Local\labymodlauncher\LabyModLauncher.exe")
+        .file(r"C:\Users\Ann\AppData\Local\Programs\ftb-app\FTB Electron App.exe")
         .file(r"C:\Users\Ann\AppData\Local\Programs\PolyMC\polymc.exe");
     assert_eq!(ids(&pc), ["polymc", "curseforge", "modrinth", "lunar", "badlion", "feather", "labymod", "ftb"]);
 }
@@ -177,8 +183,10 @@ fn tlauncher_jar_needs_its_data_folder_and_a_java() {
     let jar = r"C:\Users\Ann\Downloads\TLauncher-2.9.jar";
     // loose jar, no TLauncher data folder: not counted
     assert!(ids(&win().file(jar)).is_empty());
-    // data folder but no Java: found nothing launchable
-    assert!(ids(&win().file(jar).dir(r"C:\Users\Ann\AppData\Roaming\.tlauncher")).is_empty());
+    // data folder but no Java: listed, but it can not start (the UI says "requires Java")
+    let pc = win().file(jar).dir(r"C:\Users\Ann\AppData\Roaming\.tlauncher");
+    assert_eq!(ids(&pc), ["tlauncher"]);
+    assert!(detect_in(&pc, GROUPS)[0].launchers[0].cmd.is_none());
     // the Java Minecraft's own launcher unpacked
     let java = r"C:\Users\Ann\AppData\Roaming\.minecraft\runtime\java-runtime-gamma\windows-x64\java-runtime-gamma\bin\javaw.exe";
     let pc = win().file(jar).dir(r"C:\Users\Ann\AppData\Roaming\.tlauncher").file(java);
@@ -292,13 +300,97 @@ fn table_is_well_formed() {
         assert!(!g.launchers.is_empty());
         for l in g.launchers {
             assert!(seen.insert(l.id), "duplicate launcher id {}", l.id);
-            // every launcher is findable somewhere on every OS
-            for p in [&l.windows, &l.linux, &l.macos] {
-                assert!(!p.rules.is_empty() || !p.loose.is_empty(), "{} has no rule", l.id);
-            }
+            // every launcher is findable on Windows, and on the other OSes where it has a build we can recognise
+            assert!([&l.windows, &l.linux, &l.macos].iter().any(|p| !p.rules.is_empty() || !p.loose.is_empty()), "{} has no rule", l.id);
+            // the Windows build is the one every launcher has
+            assert!(!l.windows.rules.is_empty() || !l.windows.loose.is_empty(), "{} has no Windows rule", l.id);
         }
     }
     assert!(GROUPS.iter().any(|g| g.id == "minecraft"));
     // the 16 launchers named by the owner
     assert!(GROUPS[0].launchers.len() >= 16);
+}
+
+#[test]
+fn jar_launcher_without_java_is_listed_as_unavailable() {
+    let jar = "/home/ann/Downloads/TLauncher-2.9.jar";
+    let pc = linux().file(jar).dir("/home/ann/.tlauncher");
+    let found = detect_in(&pc, GROUPS);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].launchers[0].cmd.is_none());
+    let g = to_group(&found[0], None);
+    assert!(g.launchers[0].needs_java);
+    assert_eq!(g.current, "tlauncher");
+    // it can not be started: a plain error, no command
+    let ch = Choices::new(None);
+    assert!(launch_cmd_for(&found, "minecraft", None, &ch).is_err());
+    assert!(launch_cmd_for(&found, "minecraft", Some("tlauncher"), &ch).is_err());
+    // the wire form carries the flag
+    assert!(serde_json::to_string(&g).unwrap().contains("\"needsJava\":true"));
+}
+
+#[test]
+fn java_missing_never_hides_a_launcher_that_can_start_and_is_not_the_default() {
+    // Prism starts, the TLauncher jar waits for Java: Prism is the default even though TLauncher comes first in the table
+    let pc = linux().file("/usr/bin/prismlauncher").file("/home/ann/Downloads/TLauncher-2.9.jar").dir("/home/ann/.tlauncher");
+    let found = detect_in(&pc, GROUPS);
+    let g = to_group(&found[0], None);
+    assert_eq!(g.launchers.iter().map(|l| (l.id.as_str(), l.needs_java)).collect::<Vec<_>>(), [("tlauncher", true), ("prism", false)]);
+    assert_eq!((g.current.as_str(), g.chosen), ("prism", false));
+    // a remembered launcher that needs Java is not honoured
+    assert_eq!(to_group(&found[0], Some("tlauncher")).current, "prism");
+    let ch = Choices::new(None);
+    assert_eq!(exe(&launch_cmd_for(&found, "minecraft", None, &ch).unwrap()).0, "/usr/bin/prismlauncher");
+    // Java appears: the same jar now starts
+    let pc = pc.file("/usr/lib/jvm/java-21-openjdk-amd64/bin/java");
+    assert!(detect_in(&pc, GROUPS)[0].launchers.iter().all(|l| l.cmd.is_some()));
+}
+
+#[test]
+fn a_launchable_copy_beats_a_jar_that_needs_java() {
+    // both the exe and the jar are there (no Java): the exe starts, the jar is not what is reported
+    let pc = win().file(r"C:\Users\Ann\AppData\Roaming\.minecraft\TLauncher.jar").file(r"C:\Users\Ann\AppData\Roaming\.minecraft\TLauncher.exe");
+    assert_eq!(exe(&cmd(&pc, "tlauncher")).0, r"C:\Users\Ann\AppData\Roaming\.minecraft\TLauncher.exe");
+}
+
+#[test]
+fn modrinth_lives_in_local_appdata_not_in_programs() {
+    // Tauri 2 NSIS, currentUser: %LOCALAPPDATA%\Modrinth App (winget DefaultInstallLocation)
+    assert_eq!(ids(&win().file(r"C:\Users\Ann\AppData\Local\Modrinth App\Modrinth App.exe")), ["modrinth"]);
+    assert!(ids(&win().file(r"C:\Users\Ann\AppData\Local\Programs\Modrinth App\Modrinth App.exe")).is_empty());
+}
+
+#[test]
+fn windows_install_folders_from_the_installers() {
+    let pc = win()
+        .file(r"C:\Users\Ann\AppData\Local\Programs\PrismLauncher\prismlauncher.exe")
+        .file(r"C:\Users\Ann\AppData\Roaming\ATLauncher\ATLauncher.exe")
+        .file(r"C:\Users\Ann\AppData\Local\Programs\gdlauncher\GDLauncher.exe")
+        .file(r"C:\Program Files\Badlion Client\Badlion Client.exe")
+        .file(r"C:\Users\Ann\AppData\Local\Microsoft\WinGet\Packages\MultiMC.MultiMC_Microsoft.Winget.Source_8wekyb3d8bbwe\MultiMC\MultiMC.exe");
+    assert_eq!(ids(&pc), ["prism", "multimc", "atlauncher", "gdlauncher", "badlion"]);
+    // guessed folders that no installer uses are not looked at
+    let pc = win().file(r"C:\Program Files\FTB App\FTB App.exe").file(r"C:\Users\Ann\AppData\Local\Programs\ATLauncher\ATLauncher.exe");
+    assert!(ids(&pc).is_empty());
+}
+
+#[test]
+fn linux_flathub_ids_and_macos_cask_bundles() {
+    let pc = linux()
+        .dir("/var/lib/flatpak/app/com.overwolf.curseforge")
+        .dir("/var/lib/flatpak/app/dev.ftb.ftb-app")
+        .dir("/var/lib/flatpak/app/net.labymod.LabyMod")
+        .dir("/var/lib/flatpak/app/com.lunarclient.LunarClient")
+        .dir("/var/lib/flatpak/app/ch.tlaun.TL");
+    assert_eq!(ids(&pc), ["tlauncher", "curseforge", "lunar", "labymod", "ftb"]);
+    // no Flathub app exists for GDLauncher
+    assert!(ids(&linux().dir("/var/lib/flatpak/app/org.gdlauncher.GDLauncher")).is_empty());
+    let pc = mac()
+        .dir("/Applications/Laby Launcher.app")
+        .dir("/Applications/FTB Electron App.app")
+        .dir("/Applications/Badlion Client.app")
+        .dir("/Applications/Modrinth App.app");
+    assert_eq!(ids(&pc), ["modrinth", "badlion", "labymod", "ftb"]);
+    // the "Feather" cask is a Bitcoin wallet, not the Minecraft client
+    assert!(ids(&mac().dir("/Applications/Feather.app")).is_empty());
 }

@@ -86,6 +86,8 @@ export function mountSettings(root) {
       rows.push({ key: 'tpg-' + g.id, kind: 'nav', sub: true, open: isOpen, lead: g.id, label: g.name, desc: t('tp.count', { n, w: plural('u.launcher', n) }), run: () => toggle('tpg-' + g.id, () => { tpGroup = isOpen ? null : g.id; }) });
       if (!isOpen) continue;
       for (const l of g.launchers) {
+        // a .jar launcher and no Java on this PC: listed so the user knows why it is missing, but it cannot be started
+        if (l.needsJava) { rows.push({ key: `tpl-${g.id}-${l.id}`, kind: 'status', sub: 2, lead: l.id, label: l.name, desc: t('tp.needsJava') }); continue; }
         rows.push({ key: `tpl-${g.id}-${l.id}`, kind: 'action', sub: 2, lead: l.id, label: l.name, desc: l.id === g.current ? t(g.chosen ? 'tp.last' : 'tp.def') : '', value: t('tp.open'), run: () => openThirdParty(g.id, l.id, l.name) });
       }
     }
