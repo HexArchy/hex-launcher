@@ -5,6 +5,10 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-14
+
+Games outside Steam get real pages, Epic accepts Google and Apple sign-in, Riot games start reliably, and the launcher explains itself: the Play button says what it is waiting for, errors offer a way out, search forgives typos.
+
 ### Added
 - **Signing in to Epic with Google, Apple, Xbox, PlayStation and the other accounts Epic offers.** Their sign-in pages now open inside the Epic sign-in window instead of being refused with "signing in through another site is not possible here".
 - **VALORANT and League of Legends get a full game page.** These games are not on Steam, so the page used to say "no data in Steam"; the description, pictures and trailers now come from the official Riot site (cached for 3 days).
