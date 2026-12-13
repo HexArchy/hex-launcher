@@ -43,7 +43,7 @@ function confirmCommand(pv) {
 
 /** "Добавить игру…": the Windows file picker, then the same path as a drop. */
 export async function addGameFlow() {
-  let path = null;
+  let path;
   try { path = await api.pickGameFile(t('cg.pickTitle'), t('cg.pickFilter')); } catch (e) { console.error(e); toast(t('cg.fail')); return; }
   if (!path) return;
   try {
