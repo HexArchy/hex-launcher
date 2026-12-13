@@ -5,7 +5,13 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-13
+
+A game page with more to it, a full trophy list per game, Down on Home for the game's info, and steadier friends.
+
 ### Added
+- **Time to beat on the game page**: a "To beat" cell in the details row (HowLongToBeat, story to completionist, e.g. "12–40 h"; hover for each figure). Shown only when known.
+- **Friends in this game**: under the trophy line, the friends who are playing this game right now, with their avatars; a click opens the friends panel. Taken from the friends list the app already has, nothing extra is asked.
 - **A full trophy list for every game.** The trophy line on the game page, the summary card and any trophy card open it; in Settings > Trophies a game or a recent unlock opens it too. Categories (all / earned / not earned), the four rarity tiers as filters with their counts, and a sort (newest, rarest, most common, by name). Mouse, keyboard and controller (LB / RB switch the category).
 
 ### Changed

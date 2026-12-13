@@ -79,3 +79,10 @@
 .gtro-at { color: rgba(255, 255, 255, .66); }
 button.ptro { color: inherit; cursor: pointer; text-align: left; }
 button.ptro:hover b { text-decoration: underline; text-underline-offset: calc(6 * var(--u)); }
+/* friends in this game, under the trophy line of the game page */
+button.ptro.pfr { margin-top: calc(22 * var(--u)); }
+.pfr-avs { display: flex; }
+.pfr-av { position: relative; display: grid; place-items: center; width: calc(52 * var(--u)); height: calc(52 * var(--u)); margin-right: calc(-12 * var(--u)); border-radius: 50%; overflow: hidden;
+  background: rgba(255, 255, 255, .2); font-size: calc(26 * var(--u)); font-weight: 600; box-shadow: 0 0 0 calc(3 * var(--u)) rgba(0, 0, 0, .5); }
+.pfr-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pfr-avs + b { margin-left: calc(16 * var(--u)); }

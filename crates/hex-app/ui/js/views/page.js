@@ -5,13 +5,14 @@ import { state, set, subscribe, gameById } from '../state.js';
 import { play, quitGame } from '../actions.js';
 import { api } from '../ipc.js';
 import { sourceName, fmtPlaytime, fmtLast, fmtSizeOrApprox } from '../util.js';
-import { t } from '../i18n.js';
+import { t, locale } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies } from './gametro.js';
+import { ownedGameFor } from '../friends.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts } from '../steam.js';
 
 export function mountPage(root) {
@@ -25,19 +26,23 @@ export function mountPage(root) {
   const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && quitGame(state.pageId) }, t('play.quit'));
   quit.hidden = true;
   block.actions.append(quit);
-  const v = { time: h('b'), last: h('b'), size: h('b'), launcher: h('b'), folder: h('b') };
+  const v = { time: h('b'), last: h('b'), size: h('b'), hltb: h('b'), launcher: h('b'), folder: h('b') };
   const col = (label, b, cls = '') => h('div', { class: 'k ' + cls }, h('span', null, label), b);
   const colLast = col(t('info.last'), v.last);
+  const colHltb = col(t('info.hltb'), v.hltb);
+  colHltb.hidden = true;
   const ownName = h('b'), ownNote = h('em', { hidden: true });
   const colOwner = h('div', { class: 'k own', hidden: true }, h('span', null, t('info.account')), ownName, ownNote);
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
   const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
     h('div', { class: 'cols' },
-      col(t('info.time'), v.time), colLast, col(t('info.size'), v.size),
+      col(t('info.time'), v.time), colLast, col(t('info.size'), v.size), colHltb,
       col(t('info.launcher'), v.launcher), colOwner, col(t('info.folder'), v.folder, 'wide')));
   // one compact trophy line under the details: the cup, "23/50 · 46%", a thin bar; hidden when the game has no trophies for this account
   const tline = h('button', { class: 'ptro', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
-  sec.append(tline);
+  // friends who are in this game right now (the friends list the app already has; nothing is asked for this line); a click opens the panel
+  const fline = h('button', { class: 'ptro pfr', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
+  sec.append(tline, fline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from the top of it goes back there, not to the buttons
@@ -97,6 +102,43 @@ export function mountPage(root) {
     });
   }
 
+  // "Пройти" cell: HowLongToBeat, story to completionist ("12–40 ч"); hidden while unknown (the backend caches the answer)
+  let hltbFor = null;
+  function fillHltb(g) {
+    if (hltbFor !== g.id) colHltb.hidden = true;
+    hltbFor = g.id;
+    if (g.addon) return;
+    api.getHltb(g.id, g.title).then((r) => {
+      if (hltbFor !== g.id || !r) return;
+      const nf = (n) => new Intl.NumberFormat(locale()).format(n);
+      const lo = r.main || r.plus || r.full, hi = r.full || r.plus;
+      if (!lo) return;
+      v.hltb.textContent = t('hltb.hours', { h: hi && hi > lo ? `${nf(lo)}–${nf(hi)}` : nf(lo) });
+      v.hltb.title = [['hltb.main', r.main], ['hltb.plus', r.plus], ['hltb.full', r.full]].filter(([, x]) => x).map(([k, x]) => `${t(k)}: ${t('hltb.hours', { h: nf(x) })}`).join('\n');
+      colHltb.hidden = false;
+    }).catch(() => {});
+  }
+
+  let frFor = null;
+  function fillFriends(g) {
+    if (frFor !== g.id) fline.hidden = true;
+    frFor = g.id;
+    if (!state.friends || !state.friends.enabled || !state.friends.inGame) { fline.hidden = true; return; }
+    api.friendsGet(false).then((view) => {
+      if (frFor !== g.id) return;
+      const here = (view && view.people || []).filter((p) => p.game && (ownedGameFor(p.game) || {}).id === g.id);
+      fline.hidden = !here.length;
+      if (!here.length) return;
+      const names = here.slice(0, 3).map((p) => p.name).join(', ') + (here.length > 3 ? ' ' + t('tro.more', { n: here.length - 3 }) : '');
+      const avs = here.slice(0, 3).map((p) => {
+        const a = h('span', { class: 'pfr-av' }, (String(p.name).match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase());
+        if (p.avatar) { const im = h('img', { alt: '', src: p.avatar, referrerpolicy: 'no-referrer', draggable: 'false' }); im.addEventListener('error', () => im.remove()); a.append(im); }
+        return a;
+      });
+      fline.replaceChildren(h('span', { class: 'pfr-avs' }, avs), h('b', null, t('page.friendsIn', { names })));
+    }).catch(() => { fline.hidden = true; });
+  }
+
   // "Аккаунт" cell: who owns an installed Steam game; only with two or more Steam accounts on this PC
   let ownFor = null;
   function fillOwner(g) {
@@ -135,12 +177,15 @@ export function mountPage(root) {
     v.folder.textContent = g.installDir || t('info.notInstalled');
     fillTro(g);
     fillOwner(g);
+    fillHltb(g);
+    fillFriends(g);
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
+    if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
     if (keys.has('screen')) {
       direct = false;
       if (state.screen === 'page') {

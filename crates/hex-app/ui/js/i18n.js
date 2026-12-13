@@ -22,7 +22,7 @@ const ru = {
   // play
   'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.more': 'Ещё',
   // info
-  'info.time': 'Время в игре', 'info.last': 'Последний запуск', 'info.size': 'Размер', 'info.mac': 'На Mac', 'mac.native': 'Нативно', 'mac.crossover': 'Через CrossOver', 'mac.maybe': 'С оговорками', 'mac.no': 'Не пойдёт', 'info.folder': 'Папка', 'info.launcher': 'Лаунчер',
+  'info.time': 'Время в игре', 'info.last': 'Последний запуск', 'info.size': 'Размер', 'info.mac': 'На Mac', 'mac.native': 'Нативно', 'mac.crossover': 'Через CrossOver', 'mac.maybe': 'С оговорками', 'mac.no': 'Не пойдёт', 'info.folder': 'Папка', 'info.launcher': 'Лаунчер', 'info.hltb': 'Пройти', 'page.friendsIn': 'Сейчас играют: {names}',
   'info.notInstalled': 'Не установлена', 'info.details': 'Сведения',
   'fmt.never': 'Не играли', 'fmt.neverLaunched': 'Ещё не запускали', 'fmt.justNow': 'Только что', 'fmt.minAgo': '{n} мин назад',
   'fmt.min': '{n} мин', 'fmt.hm': '{h} ч {m} мин', 'fmt.h': '{h} ч', 'fmt.yesterday': 'Вчера',
@@ -456,7 +456,7 @@ const en = {
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.', 'det.noReviews': 'No reviews yet', 'det.openBrowser': 'Opening the trailer in your browser',
   'det.hint': 'Down: details',
   'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.more': 'More',
-  'info.time': 'Time played', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.folder': 'Folder', 'info.launcher': 'Launcher',
+  'info.time': 'Time played', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.folder': 'Folder', 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
   'info.notInstalled': 'Not installed', 'info.details': 'Details',
   'fmt.never': 'Never played', 'fmt.neverLaunched': 'Not launched yet', 'fmt.justNow': 'Just now', 'fmt.minAgo': '{n} min ago',
   'fmt.min': '{n} min', 'fmt.hm': '{h} h {m} min', 'fmt.h': '{h} h', 'fmt.yesterday': 'Yesterday',
