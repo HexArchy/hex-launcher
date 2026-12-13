@@ -11,6 +11,7 @@ import { isSheetOpen } from './parts/filtersheet.js';
 import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
 import { buzz } from './haptics.js';
+import { openStage, leave as leaveStage, bindStage } from './parts/stage.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
@@ -113,6 +114,8 @@ export async function play(id, via = null) {
   buzz('launch');
   set({ running: { ...state.running, [id]: 'launching' } });
   trackLaunch(id);
+  // the console-style launch screen covers the store windows until the game is in front (a launcher picker of a third-party group is not covered)
+  if (!via) openStage(g, { phase: () => launchPhase(id) });
   try {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;   // launch hooks of addons (docs/addons.md)
     const hooks = !!ad && ad.hasLaunchHooks();
@@ -121,10 +124,12 @@ export async function play(id, via = null) {
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
     // still starting in the backend (after "Stop waiting" the launcher may still be busy with it): keep showing that
-    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id); return; }
+    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id); leaveStage('cancel'); return; }
     untrackLaunch(id);
     const r = { ...state.running }; delete r[id]; set({ running: r });
-    console.error(e); buzz('error'); launchHelp(id, true);
+    console.error(e); buzz('error');
+    await leaveStage('fail');   // the help menu hangs on the Play button: the launch screen is gone first
+    launchHelp(id, true);
   }
 }
 
@@ -200,6 +205,7 @@ export async function removeComponent(id) {
 
 export function bindBackendEvents() {
   onLibraryChanged((p) => setLibrary(p));
+  bindStage();
   onPrepareProgress((p) => set({ prepare: p }));
   onAccountChanged((a) => putAccount(a));
   onComponentProgress((c) => {

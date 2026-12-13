@@ -4,13 +4,16 @@
 //  .lite   the page keeps missing its frame budget (long tasks): blur / backdrop-filter / filters are switched off, heavy effects
 //          are the first thing a weak PC can do without.
 import { state, subscribe } from '../state.js';
+import { isStageShowing } from './stage.js';
 
 const root = document.documentElement;
 
 export function isQuiet() { return root.classList.contains('quiet'); }
 
 function sync() {
-  const playing = Object.keys(state.running || {}).length > 0;
+  // a running game counts while it is in front: not while the launch screen animates (stage.js) and not while the user is back
+  // in the launcher (the pad must work there at once, even before the game's process has gone)
+  const playing = Object.keys(state.running || {}).length > 0 && !isStageShowing() && !document.hasFocus();
   const quiet = document.hidden || playing;
   if (quiet === root.classList.contains('quiet')) return;
   root.classList.toggle('quiet', quiet);
@@ -19,6 +22,8 @@ function sync() {
 
 export function mountQuiet() {
   document.addEventListener('visibilitychange', sync);
+  window.addEventListener('focus', sync);
+  window.addEventListener('blur', sync);
   subscribe(sync);
   sync();
   // weak PC: three long tasks within ten seconds (outside of quiet) turn the heavy effects off for the rest of the session
