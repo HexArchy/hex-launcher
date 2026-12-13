@@ -154,7 +154,8 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
         if game.install_dir.is_none() { " (no install folder: the game cannot be followed)" } else { "" },
         out.as_ref().map(|_| "started".to_string()).unwrap_or_else(|e| format!("failed: {e}"))
     ));
-    if let (true, Some(native)) = (out.is_ok(), riot_native) {
+    // a dry run starts nothing: not through the Riot Client's local API either (that call bypasses the launch service)
+    if let (true, Some(native), false) = (out.is_ok(), riot_native, crate::devenv::is_set("HEX_DRY_RUN")) {
         riot_nudge(state.launch.clone(), game.id.clone(), native, cmd, riot_was_running);
     }
     out
