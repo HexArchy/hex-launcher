@@ -160,7 +160,7 @@ function lookupArt(title) {
   const p = lookChain.then(() => api.shopSearch(title)).then((list) => {
     const hit = (list || []).find((x) => norm(x.title) === k) || null;
     return hit ? [hit.image, hit.hero] : null;
-  }).catch(() => null);
+  }).catch(() => null).then((alt) => alt || api.shopTitleArt(title).then((u) => (u ? [u] : null)).catch(() => null));   // then Xbox / PlayStation Store art (a data: address)
   lookChain = p.then(() => new Promise((r) => setTimeout(r, 500)));
   LOOKED.set(k, p);
   return p;

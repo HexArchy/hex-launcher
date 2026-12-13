@@ -6,7 +6,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ## [Unreleased]
 
 ### Fixed
-- **Store tiles without a picture**: Deals (and Wishlist) used guessed Steam art addresses that 404 for newer games (for example "Dirt Town"), and the tile stayed an empty box for many seconds while the fallbacks were tried. Deals now use the addresses Steam itself returns, every Steam tile resolves its real art, a tile always shows a generated title placeholder until its picture loads, and a title with no working art is looked up in the store search.
+- **Store tiles without a picture**: Deals (and Wishlist) used guessed Steam art addresses that 404 for newer games (for example "Dirt Town"), and the tile stayed an empty box for many seconds while the fallbacks were tried. Deals now use the addresses Steam itself returns, every Steam tile resolves its real art, a tile always shows a generated title placeholder until its picture loads, and a title with no working art is looked up in the store search. After Steam and GOG the lookup also tries the Xbox and PlayStation Stores by exact title.
 - **Steam hardware (Steam Frame, Steam Machine, ...) in Catalog rows** no longer shows as "Free", and a game repeated in one row is shown once.
 
 ### Added
