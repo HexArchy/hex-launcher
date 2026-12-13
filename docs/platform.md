@@ -424,7 +424,8 @@ The same updater key signs every platform (`TAURI_SIGNING_PRIVATE_KEY`).
 - Nothing runs on tag push, so the Windows release flow is untouched.
 
 **Secrets** (set by the owner with `tools/macos-secrets.sh` on his Mac):
-- `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`;
+- `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`;
+- notarization: `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` (App Store Connect API key, used when set), or `APPLE_ID` + `APPLE_PASSWORD` (app-specific);
 - `TAURI_SIGNING_PRIVATE_KEY`, plus `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has one.
 - What the script does:
   - exports only the chosen Developer ID identity;

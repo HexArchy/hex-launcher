@@ -13,7 +13,7 @@ For anything bigger, open an issue first.
 [AGENTS.md](AGENTS.md) is the guide for humans and coding agents alike: layout, commands, UI rules, security rules, git rules. Short version:
 
 * `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` must pass; CI runs them plus `cargo deny`, `cargo audit`, ESLint and the UI end-to-end tests.
-* UI: calm and PS5-like, every screen works with mouse, keyboard and gamepad, every string exists in Russian and English, every backend command has a mock answer.
+* UI: calm and console-like, every screen works with mouse, keyboard and gamepad, every string exists in Russian and English, every backend command has a mock answer.
 * No secrets, real keys or personal data anywhere. Never test with your real accounts.
 * Work on a branch, small commits with a message that says what and why. Do not touch `Cargo.lock` by hand.
 
