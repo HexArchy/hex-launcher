@@ -268,13 +268,14 @@ export async function onGameState(fn) {
 
 /**
  * Turn a Game image field into a usable <img src>. Real values are absolute file paths served by the
- * `heximg` protocol (Windows: http://heximg.localhost/<encoded path>); data:/http(s): pass through.
+ * `heximg` protocol (Windows: http://heximg.localhost/<encoded path>, Linux / macOS: heximg://localhost/<encoded path>); data:/http(s): pass through.
  */
 export function imgUrl(path, width) {
   if (!path) return null;
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path;
   // `?w=` asks the backend for a copy no wider than needed (device pixels); it serves the original when that is not clearly bigger
-  return 'http://heximg.localhost/' + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) : '');
+  const base = location.protocol === 'tauri:' ? 'heximg://localhost/' : 'http://heximg.localhost/';
+  return base + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) : '');
 }
 
 /** Subscribe to `component-progress` (payload: ComponentInfo). Returns Promise<unlisten>. */

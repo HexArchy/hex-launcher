@@ -30,6 +30,7 @@ pub struct Spec {
     pub max_unpacked: u64,
 }
 
+#[cfg(windows)]
 pub const REALESRGAN: Spec = Spec {
     id: REALESRGAN_ID,
     version: "0.2.5.0",
@@ -37,6 +38,30 @@ pub const REALESRGAN: Spec = Spec {
     sha256: "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
     exe: "realesrgan-ncnn-vulkan.exe",
     required: &["realesrgan-ncnn-vulkan.exe", "models/realesrgan-x4plus.param", "models/realesrgan-x4plus.bin"],
+    max_download: 300 * 1024 * 1024,
+    max_unpacked: 1024 * 1024 * 1024,
+};
+
+#[cfg(target_os = "macos")]
+pub const REALESRGAN: Spec = Spec {
+    id: REALESRGAN_ID,
+    version: "0.2.5.0",
+    url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-macos.zip",
+    sha256: "e0ad05580abfeb25f8d8fb55aaf7bedf552c375b5b4d9bd3c8d59764d2cc333a",
+    exe: "realesrgan-ncnn-vulkan",
+    required: &["realesrgan-ncnn-vulkan", "models/realesrgan-x4plus.param", "models/realesrgan-x4plus.bin"],
+    max_download: 300 * 1024 * 1024,
+    max_unpacked: 1024 * 1024 * 1024,
+};
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub const REALESRGAN: Spec = Spec {
+    id: REALESRGAN_ID,
+    version: "0.2.5.0",
+    url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip",
+    sha256: "e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96",
+    exe: "realesrgan-ncnn-vulkan",
+    required: &["realesrgan-ncnn-vulkan", "models/realesrgan-x4plus.param", "models/realesrgan-x4plus.bin"],
     max_download: 300 * 1024 * 1024,
     max_unpacked: 1024 * 1024 * 1024,
 };
@@ -260,6 +285,13 @@ impl Components {
             let root = find_root(&out, self.spec.exe).ok_or("archive has no executable")?;
             if !self.spec.required.iter().all(|f| root.join(f).is_file()) {
                 return Err("archive is missing required files".into());
+            }
+            // zip entries from other systems carry no execute bit
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let exe = root.join(self.spec.exe);
+                std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).map_err(|e| format!("cannot make {} executable: {e}", exe.display()))?;
             }
             if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
                 return Err(CANCELLED.into());

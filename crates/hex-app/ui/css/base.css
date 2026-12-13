@@ -17,7 +17,7 @@
   --tint: 8 11 17;
   --text-dim: rgba(255, 255, 255, .8);
   --shadow-text: 0 1px 2px rgba(0, 0, 0, .55), 0 2px 22px rgba(0, 0, 0, .45);
-  font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", Cantarell, "Noto Sans", sans-serif;
   color: #fff;
   color-scheme: dark;
 }
