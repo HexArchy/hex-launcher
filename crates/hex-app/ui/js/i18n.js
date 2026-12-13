@@ -320,8 +320,8 @@ const ru = {
   'tro.tier.ultraRare': 'Ультраредкий', 'tro.tier.veryRare': 'Очень редкий', 'tro.tier.rare': 'Редкий', 'tro.tier.common': 'Обычный',
   'tro.at': 'получен {date}', 'tro.locked': 'Ещё не получен', 'tro.rarity': '{p}% игроков',
   'tro.recent': 'Недавно получены', 'tro.byGame': 'Игры по завершённости', 'tro.earned': 'Всего получено', 'tro.platinums': 'Платиновых игр', 'tro.byTier': 'По редкости',
-  'tro.scan': 'Читаю игры: {d} из {n}', 'tro.rescan': 'Обновить', 'tro.none': 'Пока нет трофеев', 'tro.noneHint': 'Они появятся, когда вы сыграете в игры Steam с достижениями.',
-  'tro.noAccount': 'Трофеи берутся из аккаунта Steam', 'tro.noAccountHint': 'Войдите в Steam в настройках аккаунтов. Закрытый профиль тоже подойдёт.', 'tro.openAccounts': 'Аккаунты',
+  'tro.scan': 'Читаю игры: {d} из {n}', 'tro.rescan': 'Обновить', 'tro.none': 'Пока нет трофеев', 'tro.noneHint': 'Трофеи читаются из файлов клиента Steam на этом ПК и из вашего аккаунта. Запустите Steam, сыграйте в игру с достижениями и нажмите «Обновить».',
+  'tro.noAccount': 'Трофеи берутся из Steam', 'tro.noAccountHint': 'Установите и откройте Steam на этом ПК или войдите в Steam в настройках аккаунтов. Закрытый профиль тоже подойдёт.', 'tro.openAccounts': 'Аккаунты',
   'tro.loadFail': 'Не удалось загрузить трофеи', 'toast.trophy': 'Трофей: {n}', 'toast.trophies': 'Новых трофеев: {n}. {g}', 'tro.more': 'и ещё {n}',
   'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
   // optional data settings
@@ -744,8 +744,8 @@ const en = {
   'tro.tier.ultraRare': 'Ultra rare', 'tro.tier.veryRare': 'Very rare', 'tro.tier.rare': 'Rare', 'tro.tier.common': 'Common',
   'tro.at': 'earned {date}', 'tro.locked': 'Not earned yet', 'tro.rarity': '{p}% of players',
   'tro.recent': 'Recently earned', 'tro.byGame': 'Games by completion', 'tro.earned': 'Earned in total', 'tro.platinums': 'Platinum games', 'tro.byTier': 'By rarity',
-  'tro.scan': 'Reading games: {d} of {n}', 'tro.rescan': 'Refresh', 'tro.none': 'No trophies yet', 'tro.noneHint': 'They show up once you play Steam games that have achievements.',
-  'tro.noAccount': 'Trophies come from your Steam account', 'tro.noAccountHint': 'Sign in to Steam in the account settings. A private profile works too.', 'tro.openAccounts': 'Accounts',
+  'tro.scan': 'Reading games: {d} of {n}', 'tro.rescan': 'Refresh', 'tro.none': 'No trophies yet', 'tro.noneHint': 'Trophies are read from the Steam client files on this PC and from your account. Start Steam, play a game with achievements, then press Refresh.',
+  'tro.noAccount': 'Trophies come from Steam', 'tro.noAccountHint': 'Install and start Steam on this PC, or sign in to Steam in the account settings. A private profile works too.', 'tro.openAccounts': 'Accounts',
   'tro.loadFail': 'Could not load the trophies', 'toast.trophy': 'Trophy: {n}', 'toast.trophies': 'New trophies: {n}. {g}', 'tro.more': 'and {n} more',
   'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
   // optional data settings
