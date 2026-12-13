@@ -3,7 +3,7 @@
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
 import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow, onMac } from '../state.js';
-import { patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
+import { saveDiag, reportBug, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
@@ -235,9 +235,10 @@ export function mountSettings(root) {
       const s = state.shopSettings || { region: 'RU', hideRiskySellers: true };
       return [
         { key: 'intro', kind: 'info', label: t('set.shop.regionHint') },
+        { key: 'h-prices', kind: 'head', label: t('set.shop.hPrices') },
         { key: 'region', kind: 'action', chev: true, label: t('set.shop.region'), value: regionName(s.region),
           run: () => pickSearch(rl.el('region'), { title: t('set.shop.region'), first: REGIONS, all: ALL_REGIONS, name: regionName, current: s.region, pick: (r) => saveShopSettings({ region: r }) }) },
-        { key: 'currency', kind: 'action', chev: true, label: t('set.shop.currency'), desc: t('set.shop.currencyHint'), value: s.currency ? currencyName(s.currency) : t('set.shop.curAuto', { cur: REGION_CURRENCY[s.region] || '—' }),
+        { key: 'currency', kind: 'action', chev: true, label: t('set.shop.currency'), desc: s.currency ? t('set.shop.currencyHint') : '', value: s.currency ? currencyName(s.currency) : t('set.shop.curAuto', { cur: REGION_CURRENCY[s.region] || '—' }),
           run: async () => {
             const rates = await loadRates();
             if (!rates || !rates.perRub) { toast(t('set.shop.curOffline')); return; }
@@ -246,6 +247,7 @@ export function mountSettings(root) {
               current: s.currency || '', pick: (c) => saveShopSettings({ currency: c }) });
           } },
         { key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) },
+        { key: 'h-cat', kind: 'head', label: t('set.shop.hCatalog') },
         { key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) },
         { key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) },
         { key: 'note', kind: 'info', quiet: true, label: t('set.shop.note') },
@@ -341,6 +343,7 @@ export function mountSettings(root) {
         { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(rl.el('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
         { key: 'export', kind: 'action', label: t('set.d.export'), desc: t('set.d.exportHint'), value: data.busy === 'export' ? t('set.d.working') : '', run: () => exportSettings() },
         { key: 'import', kind: 'action', chev: true, label: t('set.d.import'), desc: t('set.d.importHint'), value: b.length ? String(b.length) : '', run: () => importMenu() },
+        { key: 'bug', kind: 'action', label: t('bug.report'), desc: t('bug.rowHint'), run: () => reportBug() },
         { key: 'diag', kind: 'action', label: t('set.d.diag'), desc: t('set.d.diagHint'), value: data.busy === 'diag' ? t('set.d.working') : '', run: () => exportDiag() },
         { key: 'note', kind: 'info', quiet: true, label: t('set.d.note', { dir: ((state.env && state.env.dataDir) || '') + '\\backups' }) },
       ];
@@ -550,7 +553,7 @@ export function mountSettings(root) {
   async function exportDiag() {
     if (data.busy) return;
     data.busy = 'diag'; render();
-    try { await api.exportDiagnostics(); toast(t('set.d.diagDone')); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
+    await saveDiag(rl.el('diag'));
     data.busy = ''; render();
   }
   function importMenu() {

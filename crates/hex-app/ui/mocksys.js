@@ -41,6 +41,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
       return { ...cache };
     },
     export_diagnostics: async () => { await sleep(400); return 'C:\\Users\\you\\.hex-launcher\\backups\\hex-diagnostics-20261212-120000.txt'; },
+    send_bug_report: async ({ text }) => { await sleep(700); if (flag('offline')) throw new Error('report not sent: io'); return '20261214-021500-' + (String(text || '').length % 10) + 'a3f9c'; },
     export_settings: async () => {
       await sleep(300);
       const name = 'hex-backup-20261212-120000.json';

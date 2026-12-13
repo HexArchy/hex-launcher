@@ -503,6 +503,51 @@ fn os_line() -> String {
 #[tauri::command]
 pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let out = diagnostics_text(&app)?;
+        let dir = backups_dir();
+        std::fs::create_dir_all(&dir).map_err(err)?;
+        let path = dir.join(format!("hex-diagnostics-{}.txt", stamp(hex_store::now_unix())));
+        std::fs::write(&path, out).map_err(err)?;
+        reveal(&path);
+        Ok::<_, String>(path.display().to_string())
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Where "Сообщить о баге" sends to (HexArchy/vps: cluster/apps/sites/hexlauncher-report.yaml).
+const REPORT_URL: &str = "https://hexlauncher.hexarch.me/report";
+
+/// "Сообщить о баге": the text the user typed and, when they left it on, the same diagnostics report as the file above,
+/// sent to the developer. Only on the user's own press, never in the background. Returns the report number.
+#[tauri::command]
+pub async fn send_bug_report(app: AppHandle, text: String, with_diagnostics: bool) -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let text: String = text.trim().chars().take(4000).collect();
+        let diagnostics = if with_diagnostics { diagnostics_text(&app)? } else { String::new() };
+        if text.is_empty() && diagnostics.is_empty() {
+            return Err("empty report".to_string());
+        }
+        let body = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "os": os_line(), "text": text, "diagnostics": diagnostics });
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(30)).redirects(0).build();
+        match agent.post(REPORT_URL).set("Content-Type", "application/json").send_string(&body.to_string()) {
+            Ok(r) => {
+                let v: serde_json::Value = r.into_json().map_err(err)?;
+                let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                crate::diag::note(&format!("bug report sent: {id}"));
+                Ok(id)
+            }
+            Err(ureq::Error::Status(429, _)) => Err("too many reports".into()),
+            Err(e) => Err(format!("report not sent: {}", match e { ureq::Error::Status(c, _) => format!("HTTP {c}"), ureq::Error::Transport(t) => t.kind().to_string() })),
+        }
+    })
+    .await
+    .map_err(err)?
+}
+
+/// The diagnostics report (redacted), as text.
+fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
+    {
         let state = app.state::<AppState>();
         let (settings, counts, root, warnings, installed) = {
             let st = state.store.lock().map_err(err)?;
@@ -548,7 +593,7 @@ pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
         out.push_str(&format!("\nstore settings:\n{}\n", serde_json::to_string_pretty(&state.shop.settings()).unwrap_or_default()));
         out.push_str("\naccounts (state only):\n");
         for a in hex_accounts::card_sources() {
-            let c = crate::accounts::card(&app, a);
+            let c = crate::accounts::card(app, a);
             out.push_str(&format!("  {}: {:?}\n", c.name, c.state));
         }
         let ci = state.components.info();
@@ -564,16 +609,8 @@ pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
         out.push_str(&format!("\nlog (last 300 lines):\n{}\n", log_tail(300)));
         let home = crate::platform::get().paths().home_dir().map(|h| h.display().to_string()).unwrap_or_default();
         let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default();
-        let out = redact(&out, &home, &user);
-        let dir = backups_dir();
-        std::fs::create_dir_all(&dir).map_err(err)?;
-        let path = dir.join(format!("hex-diagnostics-{}.txt", stamp(now)));
-        std::fs::write(&path, out).map_err(err)?;
-        reveal(&path);
-        Ok::<_, String>(path.display().to_string())
-    })
-    .await
-    .map_err(err)?
+        Ok(redact(&out, &home, &user))
+    }
 }
 
 /// Writes settings + wishlist (+ per-game display choices) to `<data>\backups\hex-backup-<time>.json` and shows it in Explorer.

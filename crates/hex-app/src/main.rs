@@ -478,6 +478,7 @@ fn main() {
             sysmod::cache_info,
             sysmod::clear_cache,
             sysmod::export_diagnostics,
+            sysmod::send_bug_report,
             sysmod::export_settings,
             sysmod::import_settings,
             sysmod::list_backups,

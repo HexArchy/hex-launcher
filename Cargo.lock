@@ -1719,6 +1719,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "ureq",
  "webview2-com",
  "windows-core",
  "windows-sys 0.61.2",
@@ -5183,6 +5184,8 @@ dependencies = [
  "log",
  "native-tls",
  "once_cell",
+ "serde",
+ "serde_json",
  "url",
 ]
 

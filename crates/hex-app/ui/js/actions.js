@@ -50,7 +50,8 @@ export function launchHelp(id, failed = false) {
   const list = [];
   if (failed) list.push({ label: t('err.retry'), run: () => play(id) });
   if (hasLauncherApp(g)) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  list.push({ label: t('launch.diag'), run: () => saveDiag() });
+  list.push({ label: t('bug.report'), run: () => reportBug() });
+  list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
   if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
   list.push({ label: t('launch.close'), run: () => {} });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
@@ -58,7 +59,31 @@ export function launchHelp(id, failed = false) {
   openMenu(anchor || null, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
 }
 
-const saveDiag = async () => { try { await api.exportDiagnostics(); toast(t('set.d.diagDone')); } catch (e) { console.error(e); toast(t('toast.saveFail')); } };
+/** Save the diagnostics file, then offer to send it to the developer (the file stays on disk either way). */
+export async function saveDiag(anchor = null) {
+  try { await api.exportDiagnostics(); } catch (e) { console.error(e); toast(t('toast.saveFail')); return; }
+  toast(t('set.d.diagDone'));
+  if (helpBusy()) return;
+  const at = anchor ? undefined : { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 };
+  openMenu(anchor, [{ label: t('bug.sendIt'), run: () => reportBug() }, { label: t('bug.notNow'), run: () => {} }], { title: t('bug.offer'), at });
+}
+
+let reporting = false;
+/** "Сообщить о баге": what happened (typed, works with the on-screen keyboard) + the diagnostics report, sent only on this press. */
+export async function reportBug() {
+  if (reporting) return;
+  const text = await askText({ title: t('bug.title'), hint: t('bug.hint'), placeholder: t('bug.ph'), okLabel: t('bug.send'), maxLength: 2000 });
+  if (!text) return;
+  reporting = true;
+  toast(t('bug.sending'));
+  try {
+    const id = await api.sendBugReport(text, true);
+    toast(t('bug.sent', { id: id ? '#' + id.slice(-6) : '' }));
+  } catch (e) {
+    console.error(e);
+    toast(String(e && e.message || e).includes('too many') ? t('bug.tooMany') : t('bug.fail'));
+  } finally { reporting = false; }
+}
 
 /** An error with a way out: a small menu titled with what went wrong, its one clear action first (Retry, Open ...), then
  *  Save diagnostics and Close. It hangs on the focused control when there is one, else in the middle. */
@@ -68,7 +93,8 @@ export function errorHelp(title, action = null) {
   const anchor = ae && ae !== document.body && ae.offsetParent ? ae : null;
   const list = [];
   if (action) list.push(action);
-  list.push({ label: t('launch.diag'), run: saveDiag });
+  list.push({ label: t('bug.report'), run: () => reportBug() });
+  list.push({ label: t('launch.diag'), run: () => saveDiag(anchor) });
   list.push({ label: t('launch.close'), run: () => {} });
   buzz('error');
   openMenu(anchor, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
