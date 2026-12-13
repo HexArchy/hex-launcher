@@ -2,61 +2,52 @@
 
 **[English](README.md) | Русский**
 
-<img src="crates/hex-app/icons/icon.png" width="96" alt="Hex Launcher">
-
-# Hex Launcher
-
-**Все ваши игры на одном экране, как на консоли.**
-Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft
-
-[![Скачать для Windows](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-%D0%B4%D0%BB%D1%8F%20Windows-ffffff?style=for-the-badge&logo=windows&logoColor=111418&labelColor=e8e8e8&color=ffffff)](https://github.com/HexArchy/hex-launcher/releases/latest)
-[![Release](https://img.shields.io/github/v/release/HexArchy/hex-launcher?style=for-the-badge&color=2a2f3a&labelColor=111418&cacheSeconds=600)](https://github.com/HexArchy/hex-launcher/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/HexArchy/hex-launcher/ci.yml?branch=master&style=for-the-badge&labelColor=111418)](https://github.com/HexArchy/hex-launcher/actions/workflows/ci.yml)
-![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0a5bd9?style=for-the-badge&labelColor=111418)
+<img src="docs/media/readme/hero.png" alt="Hex Launcher: все ваши игры на одном спокойном экране" width="100%">
 
 <br>
 
-<img src="docs/media/home.png" alt="Главный экран Hex Launcher" width="100%">
+**Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft: одна библиотека, один большой экран, одна кнопка «Играть».**
 
+[![Скачать для Windows](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-%D0%B4%D0%BB%D1%8F%20Windows-c45bff?style=for-the-badge&logo=windows&logoColor=white&labelColor=111418)](https://github.com/HexArchy/hex-launcher/releases/latest) [![Release](https://img.shields.io/github/v/release/HexArchy/hex-launcher?style=for-the-badge&color=5b8cff&labelColor=111418&cacheSeconds=600)](https://github.com/HexArchy/hex-launcher/releases) [![CI](https://img.shields.io/github/actions/workflow/status/HexArchy/hex-launcher/ci.yml?branch=master&style=for-the-badge&labelColor=111418)](https://github.com/HexArchy/hex-launcher/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-PolyForm%20Strict-ff6b9d?style=for-the-badge&labelColor=111418)](LICENSE) ![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-5bd6ff?style=for-the-badge&logo=windows&logoColor=white&labelColor=111418) ![Rust + Tauri 2](https://img.shields.io/badge/Rust%20%2B%20Tauri%202-7b5bff?style=for-the-badge&logo=rust&logoColor=white&labelColor=111418)
 </div>
 
 <br>
 
 Большой фон выбранной игры, одна лента обложек, время в игре и запуск одной кнопкой. Мышь, клавиатура или геймпад.
 Hex Launcher сам находит игры всех лаунчеров на компьютере, а после входа в магазины показывает и купленные, но не установленные.
-Всё спокойно: без рекламы и телеметрии, ничто не мешает нажать «Играть».
+Без рекламы и телеметрии, ничто не мешает нажать «Играть».
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/game.png" alt="Страница игры"><br><b>Страница игры.</b> Логотип, фон, «Играть», время в игре, трофеи.</td>
-    <td width="50%"><img src="docs/media/library.png" alt="Библиотека"><br><b>Библиотека.</b> Установленные, все купленные, избранное. Одна строка с фильтрами.</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/media/trophies.png" alt="Трофеи"><br><b>Трофеи.</b> Достижения как на PS5, с редкостью.</td>
-    <td width="50%"><img src="docs/media/stats.png" alt="Статистика по месяцам"><br><b>Статистика.</b> Время в играх по дням и месяцам, топ игр.</td>
+    <td align="center" width="25%"><b>Одна библиотека</b><br><sub>7 магазинов, дубликаты в одной плитке</sub></td>
+    <td align="center" width="25%"><b>Как на консоли</b><br><sub>геймпад в приоритете, полный экран по <kbd>F11</kbd></sub></td>
+    <td align="center" width="25%"><b>Приватность</b><br><sub>без рекламы и телеметрии, другие лаунчеры только читаются</sub></td>
+    <td align="center" width="25%"><b>Расширяемость</b><br><sub>аддоны меняют почти всё, форкать не нужно</sub></td>
   </tr>
 </table>
 
-## Видео
-
-<a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-promo.mp4"><img src="docs/media/clips/promo.png" alt="Смотреть обзор за 70 секунд" width="100%"></a>
-
-<p align="center"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-promo.mp4"><b>Смотреть обзор за 70 секунд</b></a></p>
+## Скриншоты
 
 <table>
   <tr>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-home.mp4"><img src="docs/media/clips/home.png" alt="Главная"></a><br><sub>Главная</sub></td>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-library.mp4"><img src="docs/media/clips/library.png" alt="Библиотека"></a><br><sub>Библиотека</sub></td>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-game.mp4"><img src="docs/media/clips/game.png" alt="Страница игры"></a><br><sub>Страница игры</sub></td>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-trophies.mp4"><img src="docs/media/clips/trophies.png" alt="Трофеи"></a><br><sub>Трофеи</sub></td>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-friends.mp4"><img src="docs/media/clips/friends.png" alt="Друзья"></a><br><sub>Друзья</sub></td>
+    <td width="50%"><img src="docs/media/home.png" alt="Главный экран"><br><b>Главный экран.</b> Выбранная игра на весь экран; одна лента обложек, «Играть», время в игре.</td>
+    <td width="50%"><img src="docs/media/game.png" alt="Страница игры"><br><b>Страница игры.</b> Логотип, фон, «Играть», время в игре, трофеи.</td>
   </tr>
   <tr>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-store.mp4"><img src="docs/media/clips/store.png" alt="Магазин"></a><br><sub>Магазин</sub></td>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-stats.mp4"><img src="docs/media/clips/stats.png" alt="Статистика"></a><br><sub>Статистика</sub></td>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-mcp.mp4"><img src="docs/media/clips/mcp.png" alt="MCP"></a><br><sub>MCP</sub></td>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-addons.mp4"><img src="docs/media/clips/addons.png" alt="Аддоны"></a><br><sub>Аддоны</sub></td>
-    <td width="20%"><a href="https://github.com/HexArchy/hex-launcher/releases/download/v0.3.0/hex-launcher-wizard.mp4"><img src="docs/media/clips/wizard.png" alt="Первый запуск"></a><br><sub>Первый запуск</sub></td>
+    <td width="50%"><img src="docs/media/library.png" alt="Библиотека"><br><b>Библиотека.</b> Установленные, все купленные, избранное. Одна строка фильтров.</td>
+    <td width="50%"><img src="docs/media/store.png" alt="Магазин"><br><b>Магазин.</b> Скидки, бесплатные игры и список желаемого с целевой ценой.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/trophies.png" alt="Трофеи"><br><b>Трофеи.</b> Достижения в консольном стиле с редкостью.</td>
+    <td width="50%"><img src="docs/media/friends.png" alt="Друзья"><br><b>Друзья.</b> Кто в сети и во что играет.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/stats.png" alt="Статистика по месяцам"><br><b>Статистика.</b> Время в играх по дням и месяцам, топ игр.</td>
+    <td width="50%"><img src="docs/media/gamepad.png" alt="Подсказки геймпада"><br><b>Геймпад.</b> Подсказки кнопок внизу; каждый экран работает без мыши.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/addons.png" alt="Аддоны"><br><b>Аддоны.</b> Включайте и выключайте ленты, темы и интеграции.</td>
+    <td width="50%"><img src="docs/media/mcp.png" alt="MCP"><br><b>ИИ-ассистент (MCP).</b> Один переключатель, по умолчанию выключен, с журналом.</td>
   </tr>
 </table>
 
@@ -66,9 +57,9 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 |---|---|
 | **Один экран для всех игр** | Steam, Epic Games, EA app, Riot, GOG Galaxy, Battle.net, Ubisoft Connect, а также свои игры и источники Hydra. Одинаковые игры из разных магазинов складываются в одну плитку. |
 | **Купленные, но не установленные** | Вход на сайте самого магазина, пароли программа не видит. |
-| **Трофеи, друзья, статистика** | Трофеи как на PS5 с редкостью, друзья из Steam и во что они играют, время в играх по месяцам. |
+| **Трофеи, друзья, статистика** | Трофеи с редкостью, друзья из Steam и во что они играют, время в играх по месяцам. |
 | **Вкладка магазина** | Цены, скидки, бесплатные игры и список желаемого с целевой ценой. |
-| **Как на консоли** | Геймпад в приоритете (вибрация, DualSense), клавиатура и мышь тоже, полный экран по `F11`, режим большого экрана для стриминга через Vibepollo. |
+| **Как на консоли** | Геймпад в приоритете (вибрация на поддерживаемых геймпадах), клавиатура и мышь тоже, полный экран по `F11`, режим большого экрана для стриминга через Vibepollo. |
 | **Переключатель аккаунтов** | Несколько аккаунтов магазинов, переключение в один клик. |
 | **Аддоны** | Ленты, экраны, темы и даже интеграции с магазинами можно добавить или заменить аддоном. Форкать не нужно. |
 | **ИИ-ассистент (MCP)** | По желанию, по умолчанию выключено. Ассистент видит библиотеку; запуск игры всегда требует вашего «да». |
@@ -89,6 +80,11 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 > Нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Файл можно сверить с `SHA256SUMS.txt` из релиза
 > (`Get-FileHash .\HexLauncher-Setup-x.y.z.exe -Algorithm SHA256`) или проверить происхождение командой
 > `gh attestation verify HexLauncher-Setup-x.y.z.exe --repo HexArchy/hex-launcher`. Обновления внутри программы проверяются ключом проекта.
+
+## Приватность
+
+Без рекламы и телеметрии. Лаунчер только читает файлы библиотек других лаунчеров, не трогает процессы игр и хранит ключи аккаунтов в зашифрованном виде (Windows DPAPI).
+В сеть он ходит только за обложками, в магазины, в которые вы вошли, и за проверкой обновлений (подробнее в разделе вопросов ниже).
 
 ## Вопросы и ответы
 
@@ -155,8 +151,9 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 | | статус |
 |---|---|
 | Windows 10 / 11 | поддерживается, для неё выпускаются релизы |
-| Linux (в том числе Steam Deck) | в работе: слой платформы и упаковка есть, приложение там пока не собирается ([`docs/platform.md`](docs/platform.md)) |
-| macOS | в работе, по тому же плану |
+| Linux (AppImage, deb, rpm) | **в следующем релизе**: пакеты собирает CI, приложение там ещё дорабатывается ([`docs/platform.md`](docs/platform.md)) |
+| macOS (dmg) | **в следующем релизе**, по тому же плану |
+| Сторонние лаунчеры (Minecraft: Prism, TLauncher, CurseForge, Modrinth и другие), Heroic, Lutris | **в следующем релизе**; см. `Unreleased` в [журнале изменений](https://github.com/HexArchy/hex-launcher/blob/next/CHANGELOG.md) |
 
 ## Сборка из исходников
 
@@ -169,6 +166,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1
 
 Установщик появится в `dist\`. Релизы собирает workflow `release` в GitHub при отправке тега `v*` (версия 0.3.0 собирается локально через `tools\release.ps1`).
 Участие в разработке: [`CONTRIBUTING.md`](CONTRIBUTING.md). Безопасность: [`SECURITY.md`](SECURITY.md). Изменения: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Участие
+
+Issues и идеи приветствуются. Сначала прочитайте [`CONTRIBUTING.md`](CONTRIBUTING.md) (интерфейс остаётся спокойным, каждый экран работает с мышью, клавиатурой и геймпадом, каждая строка есть на русском и английском). Об уязвимостях: [`SECURITY.md`](SECURITY.md).
 
 ## Лицензия
 

@@ -239,13 +239,13 @@ CSP: `script-src 'self'`, so no inline scripts and no CDN. No node/npm: ui is pl
 
 ## Design rules (UI)
 
-The look follows the PlayStation 5 home screen: the focused game's hero art full-bleed and bright, only soft dark gradients at the left, top and bottom;
+The look follows a console home screen: the focused game's hero art full-bleed and bright, only soft dark gradients at the left, top and bottom;
 all accents are white, all surfaces are white or black at low opacity; no coloured glows, gradients as accents, pill bars, chip rows or emoji (inline SVG glyphs only).
 Font "Segoe UI Variable Display", weights 300 and 600. Every size is `calc(N * var(--u))` with `--u = min(100vw/2560, 100vh/1440)`, so 2560x1440 and 1460x950 are the same picture.
 Motion: animate only `transform` and `opacity` (row slide 320 ms `cubic-bezier(.2,.8,.2,1)`, hero crossfade 450 ms), no backdrop-filter, honour `prefers-reduced-motion` and `Settings.reduceMotion`.
 Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings).
 
-Screens (`ui/js/views`): Home (launcher text tabs, tile row, title line, logo + Play, info card), Game page (slides up), Library (PS5 Game Library grid),
+Screens (`ui/js/views`): Home (launcher text tabs, tile row, title line, logo + Play, info card), Game page (slides up), Library (console Game Library grid),
 Search and Settings overlays. `ui/js/parts` holds shared pieces (top bar, menu, toast, game block, info card).
 Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understands a URL hash for screenshots, e.g. `#home/steam/4`, `#page/all/1`, `#library/all/3`, `#search/ap`,
 `#settings`, optional `&keys=ArrowRight.Enter` to replay keys and `/many` for 245 games. `ui-dev/mock-local.js` (gitignored, outside the embedded `ui/`) points the mock at real art from the Steam library cache.
@@ -254,7 +254,7 @@ Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understan
 
 * `hex-sources/*`: stubs return empty scans and `Unsupported` commands (detect() = not installed).
 * `hex-store`: implemented (see "Additive store API" and "Art pipeline and optional components").
-* `hex-app/ui`: PS5-style interface implemented (see "Design rules"). `api.js` and `mock.js` keep the contract shapes.
+* `hex-app/ui`: console-style interface implemented (see "Design rules"). `api.js` and `mock.js` keep the contract shapes.
 
 ## hex-sources: what is implemented
 
@@ -404,7 +404,7 @@ One merged friends list from the accounts the user is signed in with (Steam, Epi
 
 ## Trophies (game page line, details row, overview screen) - contract
 
-Steam achievements shown the PS5 way. Pure logic (parsing, tiers, joining, the fetch order) is `hex-accounts::trophies`; `hex-app/src/trophies.rs` keeps the identity, the disk cache, the rate gate, the library scan and the commands.
+Steam achievements shown the console way. Pure logic (parsing, tiers, joining, the fetch order) is `hex-accounts::trophies`; `hex-app/src/trophies.rs` keeps the identity, the disk cache, the rate gate, the library scan and the commands.
 
 * **Sources, best first**: (1) the signed-in Steam access token (`access_token=` on `ISteamUserStats/GetPlayerAchievements` + `GetSchemaForGame`), which also reads private profiles; (2) the optional Web API key of the extras (`key=`, same two calls); (3) the public community XML `steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1` (public profiles only: names, descriptions, icons, unlock time). A refused or unknown token falls through to the next source; nothing is an error on screen. Rarity: `GetGlobalAchievementPercentagesForApp` (public, no key). **Not verified with a real account** (rule: nobody signs in during development): that Steam accepts `access_token` on these two methods; the fallbacks exist for that reason. Epic: no documented achievements endpoint is reachable with the launcher token, so there are no Epic trophies yet.
 * **Tiers** (`tier_of`): < 5 % ultraRare (Ультраредкий), < 15 % veryRare, < 50 % rare, otherwise common; no figure = common. Glyph metal: common bronze, rare silver, very rare gold, ultra rare and the 100 % badge platinum (the only colour in the UI, muted tones in `css/trophies.css`).

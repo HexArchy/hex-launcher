@@ -2,7 +2,7 @@
 
 Guide for any coding agent working in this repository (Claude Code, Codex, Cursor, ...). `CLAUDE.md` only points here. Keep this file short and current: when a command, path or rule below stops being true, fix it in the same change.
 
-**Hex Launcher**: a game launcher for Windows 10/11, installed by friends on their own PCs. Rust workspace + Tauri 2, plain HTML/CSS/ES-module UI (no node, no npm), PS5-style, Russian and English. Windows only.
+**Hex Launcher**: a game launcher for Windows 10/11, installed by friends on their own PCs. Rust workspace + Tauri 2, plain HTML/CSS/ES-module UI (no node, no npm), console-style, Russian and English. Windows only.
 
 ## Map
 

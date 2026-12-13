@@ -18,12 +18,12 @@ The big one: the launcher grows from a library screen into a small console-style
 
 ### Added
 - **Friends** from Steam: who is online, what they play, jump to their profile.
-- **Trophies**: PS5-style achievements with rarity tiers and icons; private profiles work after sign-in.
+- **Trophies**: console-style achievements with rarity tiers and icons; private profiles work after sign-in.
 - **Account switcher**: several store accounts, switch from the profile menu.
 - **Vibepollo big screen**: opens streaming sessions in big-screen mode.
 - **Hydra and custom games**: add games from Hydra sources and any executable, shortcut or folder you pick or drop in.
 - **Monthly stats**: play time per day, month picker, top games.
-- **Haptics and DualSense**: controller vibration and adaptive feedback in the interface.
+- **Haptics**: controller vibration in the interface on supported pads.
 - **Motion**: calmer, smoother transitions (transform and opacity only), respecting "reduce motion".
 - **Trailer player** on game pages.
 - **Home rows**: Continue, Favourites, Recently added, Owned but not installed, plus rows from addons.
