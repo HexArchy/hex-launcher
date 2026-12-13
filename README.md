@@ -6,27 +6,53 @@
 
 <br>
 
-**Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft: one library, one big screen, one Play button.**
+### All your games on one calm screen. Windows, macOS and Linux.
 
-[![Download for Windows](https://img.shields.io/badge/Download-for%20Windows-c45bff?style=for-the-badge&logo=windows&logoColor=white&labelColor=111418)](https://github.com/HexArchy/hex-launcher/releases/latest) [![Release](https://img.shields.io/github/v/release/HexArchy/hex-launcher?style=for-the-badge&color=5b8cff&labelColor=111418&cacheSeconds=600)](https://github.com/HexArchy/hex-launcher/releases) [![CI](https://img.shields.io/github/actions/workflow/status/HexArchy/hex-launcher/ci.yml?branch=master&style=for-the-badge&labelColor=111418)](https://github.com/HexArchy/hex-launcher/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-PolyForm%20Strict-ff6b9d?style=for-the-badge&labelColor=111418)](LICENSE) ![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-5bd6ff?style=for-the-badge&logo=windows&logoColor=white&labelColor=111418) ![Rust + Tauri 2](https://img.shields.io/badge/Rust%20%2B%20Tauri%202-7b5bff?style=for-the-badge&logo=rust&logoColor=white&labelColor=111418)
+**Steam · Epic Games · EA · Riot · GOG · Battle.net · Ubisoft · CrossOver · Heroic · Lutris**<br>
+one library, one big screen, one Play button.
+
+<br>
+
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-5bd6ff?style=for-the-badge&logo=windows&logoColor=white&labelColor=111418)](#-windows)
+[![macOS](https://img.shields.io/badge/macOS-11%2B%20·%20Apple%20Silicon%20%26%20Intel-c45bff?style=for-the-badge&logo=apple&logoColor=white&labelColor=111418)](#-macos)
+[![Linux](https://img.shields.io/badge/Linux-AppImage%20·%20deb%20·%20rpm-ff6b9d?style=for-the-badge&logo=linux&logoColor=white&labelColor=111418)](#-linux)
+
+[![Release](https://img.shields.io/github/v/release/HexArchy/hex-launcher?style=flat-square&label=release&color=5b8cff&labelColor=111418&cacheSeconds=600)](https://github.com/HexArchy/hex-launcher/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/HexArchy/hex-launcher/total?style=flat-square&color=5b8cff&labelColor=111418&cacheSeconds=3600)](https://github.com/HexArchy/hex-launcher/releases)
+[![License](https://img.shields.io/badge/license-PolyForm%20Strict-ff6b9d?style=flat-square&labelColor=111418)](LICENSE)
+[![Rust + Tauri 2](https://img.shields.io/badge/Rust%20%2B%20Tauri%202-7b5bff?style=flat-square&logo=rust&logoColor=white&labelColor=111418)](docs/ARCHITECTURE.md)
+
+<br>
+
+<a href="https://github.com/HexArchy/hex-launcher/releases/latest"><img src="https://img.shields.io/badge/⬇%20%20Download%20the%20latest%20release-111418?style=for-the-badge&labelColor=111418" alt="Download the latest release" height="44"></a>
+
 </div>
 
 <br>
 
 A big background for the selected game, one row of covers, your play time and a single Play button. Mouse, keyboard or gamepad.
-Hex Launcher finds the games of every launcher on your PC, and once you sign in to the stores it shows what you own but have not installed.
-No ads, no telemetry, nothing that gets in the way of pressing Play.
+Hex Launcher finds the games of every launcher on your computer, and once you sign in to the stores it also shows what you own but have not installed.
+No ads, no telemetry, nothing between you and the Play button.
 
 <table>
   <tr>
-    <td align="center" width="25%"><b>One library</b><br><sub>7 stores, duplicates merged into one tile</sub></td>
-    <td align="center" width="25%"><b>Console feel</b><br><sub>gamepad first, full screen on <kbd>F11</kbd></sub></td>
-    <td align="center" width="25%"><b>Private</b><br><sub>no ads, no telemetry, read-only towards other launchers</sub></td>
-    <td align="center" width="25%"><b>Extensible</b><br><sub>addons can change almost everything, no fork needed</sub></td>
+    <td align="center" width="25%">🎮<br><b>One library</b><br><sub>every store in one row, duplicates merged into one tile</sub></td>
+    <td align="center" width="25%">🛋️<br><b>Console feel</b><br><sub>gamepad first, haptics, full screen on <kbd>F11</kbd></sub></td>
+    <td align="center" width="25%">💻<br><b>Three systems</b><br><sub>Windows, macOS and Linux, signed auto-updates</sub></td>
+    <td align="center" width="25%">🔒<br><b>Private</b><br><sub>no ads, no telemetry, read-only towards other launchers</sub></td>
   </tr>
 </table>
 
-## Screenshots
+## ✨ What's new in 0.4.2
+
+- **macOS and Linux are here.** Notarized `.dmg` for Apple Silicon and Intel, `AppImage` / `deb` / `rpm` for Linux, updating themselves like the Windows build (AppImage on Linux).
+- **Windows games on a Mac.** CrossOver and Whisky bottles are found by themselves; their games land in the library and start with one click.
+- **"On Mac" label** on every game: native, via CrossOver, with issues or won't run, from Steam and ProtonDB data.
+- **Store about twice as fast**, calmer rotating backgrounds, quality art for every store.
+
+Full list: [CHANGELOG.md](CHANGELOG.md).
+
+## 📸 Screenshots
 
 <table>
   <tr>
@@ -43,7 +69,7 @@ No ads, no telemetry, nothing that gets in the way of pressing Play.
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/stats.png" alt="Monthly stats"><br><b>Stats.</b> Play time per day and month, top games.</td>
-    <td width="50%"><img src="docs/media/gamepad.png" alt="Gamepad hints"><br><b>Gamepad.</b> Button hints in the bottom bar; every screen works without a mouse.</td>
+    <td width="50%"><img src="docs/media/gamepad.png" alt="Gamepad hints"><br><b>Gamepad.</b> Button hints match your pad; every screen works without a mouse.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/addons.png" alt="Addons"><br><b>Addons.</b> Switch rows, themes and integrations on and off.</td>
@@ -51,47 +77,92 @@ No ads, no telemetry, nothing that gets in the way of pressing Play.
   </tr>
 </table>
 
-## Features
+## 🧩 Features
 
 | | |
 |---|---|
-| **One screen for all games** | Steam, Epic Games, EA app, Riot, GOG Galaxy, Battle.net, Ubisoft Connect, plus your own games and Hydra sources. The same game from different stores becomes one tile. |
+| **One screen for all games** | Every launcher on your computer in one library (see the table below), plus your own games. The same game from different stores becomes one tile. |
 | **Owned but not installed** | Sign in on each store's own website; the launcher never sees your password. |
-| **Trophies, friends, stats** | Trophies with rarity, Steam friends and what they play, play time per month. |
-| **Store tab** | Prices, deals, free games and a wishlist with target prices. |
-| **Console feel** | Gamepad first (with haptics on supported pads), keyboard and mouse too, full screen on `F11`, big-screen mode for Vibepollo streaming. |
+| **Trophies, friends, stats** | Trophies with rarity, Steam friends and what they play, play time per day and month. |
+| **Store tab** | Prices across regions and key shops, deals, free games and a wishlist with target prices. |
+| **Beautiful by default** | Quality art for every store, a slow dissolve between a game's best backgrounds, optional Real-ESRGAN upscaling of low-res covers. |
+| **Console feel** | Gamepad first, with haptics and DualSense light bar on supported pads; PlayStation, Xbox and Switch button hints; keyboard and mouse too; full screen on `F11`. |
+| **Windows games on a Mac** | CrossOver / Whisky bottles become a library row with one-click start; every game shows whether it runs on your Mac. |
 | **Account switcher** | Several store accounts, one click to switch. |
 | **Addons** | Rows, screens, themes and even store integrations can be added or replaced by addons. No fork needed. |
 | **AI assistant (MCP)** | Optional, off by default. Your assistant can look at your library; starting a game always needs your yes. |
-| **Playnite import** | Games, play time and favourites move over in one step. |
-| **Auto-update** | Signed updates from GitHub releases. |
-| **Private by design** | Read-only towards other launchers, no telemetry, account keys encrypted with Windows DPAPI. |
+| **Playnite import** | Games, play time and favourites move over in one step (Windows). |
+| **Auto-update** | Signed updates from GitHub releases on all three systems. |
+| **Private by design** | Read-only towards other launchers, no telemetry; account keys in Windows DPAPI, the macOS Keychain or the Linux Secret Service. |
 
-## Install
+### What it finds on each system
 
-1. Download **`HexLauncher-Setup-x.y.z.exe`** from the [latest release](https://github.com/HexArchy/hex-launcher/releases/latest) and run it.
-2. No administrator rights needed: it installs for your account only.
-3. A short wizard opens on the first run. Every step can be skipped and found again in Settings.
+| | 🪟 Windows | 🍎 macOS | 🐧 Linux |
+|---|:---:|:---:|:---:|
+| Steam | ✅ | ✅ | ✅ native, Flatpak, Snap |
+| Epic Games | ✅ | ✅ | ✅ through Heroic |
+| GOG Galaxy | ✅ | ✅ | ✅ through Heroic |
+| Battle.net | ✅ | ✅ | |
+| EA app · Riot · Ubisoft Connect | ✅ | | |
+| Hydra, Minecraft launchers (Prism, TLauncher, CurseForge, Modrinth …) | ✅ | | |
+| Heroic | | ✅ | ✅ |
+| Lutris | | | ✅ |
+| CrossOver / Whisky bottles | | ✅ | |
+| Your own games | ✅ | ✅ | ✅ |
 
-Requirements: Windows 10 or 11 (64-bit). Microsoft Edge WebView2 is installed automatically if missing.
+## ⬇️ Install
 
-> **Windows says "Windows protected your PC" / "Unknown publisher"?**
+Everything is on the [latest release](https://github.com/HexArchy/hex-launcher/releases/latest) page. Pick your system:
+
+| | file | requirements |
+|---|---|---|
+| 🪟 **Windows** | `HexLauncher-Setup-x.y.z.exe` | Windows 10 / 11, 64-bit |
+| 🍎 **macOS**, Apple Silicon (M1 and newer) | `HexLauncher-x.y.z-darwin-aarch64.dmg` | macOS 11 Big Sur or newer |
+| 🍎 **macOS**, Intel | `HexLauncher-x.y.z-darwin-x86_64.dmg` | macOS 11 Big Sur or newer |
+| 🐧 **Linux**, any distribution | `HexLauncher-x.y.z-x86_64.AppImage` | x86-64, WebKitGTK 4.1 |
+| 🐧 **Linux**, Debian / Ubuntu / Mint | `HexLauncher-x.y.z-amd64.deb` | Ubuntu 22.04+ or similar |
+| 🐧 **Linux**, Fedora / openSUSE | `HexLauncher-x.y.z-x86_64.rpm` | Fedora 38+ or similar |
+
+A short wizard opens on the first run on every system. Every step can be skipped and found again in Settings.
+
+### 🪟 Windows
+
+1. Run **`HexLauncher-Setup-x.y.z.exe`**. No administrator rights needed: it installs for your account only.
+2. Microsoft Edge WebView2 is installed automatically if missing.
+
+> **"Windows protected your PC" / "Unknown publisher"?**
 > The installer is not signed with a paid code-signing certificate, so SmartScreen warns about every new app from a small author.
-> Click **More info**, then **Run anyway**. You can check the file against `SHA256SUMS.txt` from the release
-> (`Get-FileHash .\HexLauncher-Setup-x.y.z.exe -Algorithm SHA256`), or verify its origin with
-> `gh attestation verify HexLauncher-Setup-x.y.z.exe --repo HexArchy/hex-launcher`. Updates inside the app are checked against the project's key.
+> Click **More info**, then **Run anyway**. You can compare the file with `SHA256SUMS.txt` from the release:
+> `Get-FileHash .\HexLauncher-Setup-x.y.z.exe -Algorithm SHA256`. Updates inside the app are checked against the project's key.
 
-## Privacy
+### 🍎 macOS
 
-No ads. No telemetry. The launcher only reads other launchers' library files, never touches game processes, and keeps account keys encrypted with Windows DPAPI.
-It talks to the network only for artwork, the stores you signed in to, and update checks (details in the FAQ below).
+1. Open the `.dmg` for your Mac (Apple menu > About This Mac: "Apple M…" means Apple Silicon) and drag **Hex Launcher** to **Applications**.
+2. Start it from Launchpad or Applications. The app is signed with an Apple Developer ID and notarized by Apple, so it opens without warnings.
 
-## FAQ
+**Windows games on a Mac.** Install [CrossOver](https://www.codeweavers.com/crossover) or [Whisky](https://getwhisky.app), put a game (or Steam for Windows) into a bottle, and Hex Launcher shows it in the library with one-click start.
+Each game also gets an **"On Mac"** label: *native*, *via CrossOver*, *with issues* or *won't run*, from Steam and ProtonDB data. With CrossOver installed, Home also lists the Windows games that run well in it.
+Home on a Mac shows the games that can run there; the rest stay in the Library.
 
-<details><summary><b>Is it safe? It is not signed.</b></summary>
+### 🐧 Linux
 
-The code is public to read, releases are built by GitHub Actions from tagged source with a build provenance attestation and published checksums,
-and the in-app updater accepts only files signed with the project key. SmartScreen's warning only means "few people have downloaded this yet".
+- **AppImage:** `chmod +x HexLauncher-*.AppImage`, then run it. Updates itself.
+- **deb:** `sudo apt install ./HexLauncher-x.y.z-amd64.deb`
+- **rpm:** `sudo dnf install ./HexLauncher-x.y.z-x86_64.rpm`
+
+Works on desktop distributions and Steam Deck desktop mode; Proton games are matched to their Windows builds. The Linux build is new: if something looks off, please [open an issue](https://github.com/HexArchy/hex-launcher/issues).
+
+## 🔒 Privacy
+
+No ads. No telemetry. The launcher only reads other launchers' library files, never touches game processes, and keeps account keys in the system's secret store (DPAPI, Keychain, Secret Service).
+It talks to the network only for artwork, game data (Steam, ProtonDB), the stores you signed in to, and update checks (details in the FAQ below).
+
+## ❓ FAQ
+
+<details><summary><b>Is it safe? The Windows installer is not signed.</b></summary>
+
+The code is public to read, every release lists SHA-256 checksums of all files, and the in-app updater accepts only files signed with the project key (on all three systems).
+The macOS app is signed with an Apple Developer ID and notarized by Apple. SmartScreen's warning on Windows only means "few people have downloaded this yet".
 
 </details>
 
@@ -101,7 +172,14 @@ No. It reads their library files and starts games through their normal links. Ga
 
 </details>
 
-<details><summary><b>The window does not open.</b></summary>
+<details><summary><b>Will a Windows game run on my Mac?</b></summary>
+
+Look at the "On Mac" line in the game's info card. *Native* means Steam has a macOS build. *Via CrossOver* means it is already in a bottle or works well under Wine according to ProtonDB (platinum / gold).
+*With issues* (silver / bronze) usually starts but may need tweaks; *won't run* is known to fail (often anti-cheat). Games with kernel anti-cheat (Valorant, many shooters) do not run under Wine at all.
+
+</details>
+
+<details><summary><b>The window does not open (Windows).</b></summary>
 
 The launcher tries a chain of repairs: reinstalls WebView2, downloads a standalone copy if needed (about 420 MB, once) and offers to remove blocks left by "optimizer" tools.
 If it still fails, open an issue and attach `%USERPROFILE%\.hex-launcher\logs\startup.log`.
@@ -110,70 +188,84 @@ If it still fails, open an issue and attach `%USERPROFILE%\.hex-launcher\logs\st
 
 <details><summary><b>Where is my data?</b></summary>
 
-Library, play time, settings and images: `%USERPROFILE%\.hex-launcher`. Program: `%LOCALAPPDATA%\Hex Launcher`. Another folder: set `HEX_DATA`, or put a `data` folder next to `hex-launcher.exe` (portable mode).
-The uninstaller asks whether to delete data; by default it stays.
+| | data | program |
+|---|---|---|
+| Windows | `%USERPROFILE%\.hex-launcher` | `%LOCALAPPDATA%\Hex Launcher` |
+| macOS | `~/Library/Application Support/Hex Launcher` (caches and logs in `~/Library/Caches`, `~/Library/Logs`) | `/Applications/Hex Launcher.app` |
+| Linux | `~/.local/share/hex-launcher` (caches in `~/.cache`, logs in `~/.local/state`) | where the package put it |
+
+Another folder: set `HEX_DATA`, or put a `data` folder next to the program (portable mode). The Windows uninstaller asks whether to delete data; by default it stays.
 
 </details>
 
 <details><summary><b>What does it send over the network?</b></summary>
 
-Steam artwork (only the game number), the stores you signed in to (to list owned games), update checks against this repository's releases, and, only if you choose,
-Real-ESRGAN (about 45 MB) and WebView2 downloads. No telemetry, no ads. Offline it works with what is already on your PC.
+Steam artwork and store data (only the game number), ProtonDB summaries on macOS (only the game number), the stores you signed in to (to list owned games), update checks against this repository's releases,
+and, only if you choose, Real-ESRGAN (about 45 MB) and WebView2 downloads. No telemetry, no ads. Offline it works with what is already on your computer.
 
 </details>
 
-## Addons
+## 🧱 Addons
 
 An addon is a small package that adds a row to Home, an item to the game menu, a theme, a list of games or a setting, and can replace a store integration.
 They run in a sandbox with explicit permissions, and you may write and share them under any license, even commercially ([addon exception](ADDONS-EXCEPTION.md)).
 Since addons can change almost everything, you do not need to fork the launcher. Start with [`docs/addons.md`](docs/addons.md) and the examples in [`examples/addons`](examples/addons).
 
-## Use with an AI assistant (MCP)
+## 🤖 Use with an AI assistant (MCP)
 
-Settings > MCP has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start `hex-launcher.exe --mcp` and ask about your library and stats.
+Settings > MCP has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start the launcher with `--mcp` and ask about your library and stats.
 It is read-mostly, rate limited and audited; it never runs arbitrary code, and starting a game always needs your confirmation inside the launcher. Details: [`docs/mcp.md`](docs/mcp.md).
 Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets coding agents build, drive and screenshot the app.
 
-## Controls
+## 🎛️ Controls
 
-| | Keyboard | Gamepad |
-|---|---|---|
-| Play | `Enter` | A |
-| Back | `Esc` | B |
-| Game menu | | X |
-| Search | | Y |
-| Launcher tabs | | LB / RB |
-| Settings | | Options |
-| Full screen | `F11` | |
+| | Keyboard | Xbox | PlayStation |
+|---|---|:---:|:---:|
+| Play / select | `Enter` | A | ✕ |
+| Back | `Esc` | B | ◯ |
+| Game menu | `Menu` | X | ▢ |
+| Search | `Ctrl F` | Y | △ |
+| Games ↔ Store | `Ctrl ←` `Ctrl →` | LB / RB | L1 / R1 |
+| Page left / right | | LT / RT | L2 / R2 |
+| Filters | | View | Create |
+| Settings | | Menu | Options |
+| Full screen | `F11` | | |
 
-## Platforms
+Typing anywhere starts a search. Button hints in the bottom bar follow the pad in use (PlayStation, Xbox or Switch style).
 
-| | status |
-|---|---|
-| Windows 10 / 11 | supported, this is what releases are for |
-| Linux (AppImage, deb, rpm) | **coming in the next release**: packages are built by CI; the app is still being finished there ([`docs/platform.md`](docs/platform.md)) |
-| macOS (dmg) | **coming in the next release**, same plan |
-| Third-party launchers (Minecraft: Prism, TLauncher, CurseForge, Modrinth and more), Heroic, Lutris | **coming in the next release**; see `Unreleased` in the [changelog](https://github.com/HexArchy/hex-launcher/blob/next/CHANGELOG.md) |
+## 🛠️ Build from source
 
-## Build from source
-
-Needs Rust (stable, MSVC on Windows) and PowerShell. See [`AGENTS.md`](AGENTS.md) for commands and rules, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
+Needs Rust (stable; MSVC on Windows, Xcode command line tools on macOS, WebKitGTK 4.1 dev packages on Linux) and `tauri-cli` 2.
+See [`AGENTS.md`](AGENTS.md) for commands and rules, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design and [`docs/platform.md`](docs/platform.md) for the macOS / Linux layer.
 
 ```powershell
+# Windows: installer in dist\
 cargo install tauri-cli --version "^2" --locked --root target\tools
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1
 ```
 
-The installer appears in `dist\`. Releases are built by the `release` GitHub workflow when a `v*` tag is pushed (0.3.0 is built locally with `tools\release.ps1`).
+```bash
+# macOS / Linux: bundles in target/release/bundle/
+cargo install tauri-cli --version "^2" --locked
+tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}'
+cd crates/hex-app && cargo tauri build --config ../../target/ci-config.json   # --bundles app,dmg  or  appimage,deb,rpm
+```
+
 Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Security: [`SECURITY.md`](SECURITY.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
 
-## Contributing
+## 💬 Contributing
 
 Issues and ideas are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first (the UI stays calm, every screen works with mouse, keyboard and gamepad, every string exists in Russian and English). Security reports: [`SECURITY.md`](SECURITY.md).
 
-## License
+## 📜 License
 
 Source-available under [PolyForm Strict 1.0.0](LICENSE): free to use for personal and non-commercial purposes; copying, changing and redistributing the code or your own builds is not allowed.
 **Addons are the exception**: build and distribute them under any license, commercially too ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
 Third-party licenses and Real-ESRGAN: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Store logos are from [Simple Icons](https://simpleicons.org) (CC0).
-Game and store names, covers and backgrounds in screenshots belong to their owners; the program ships none of them, they come from your PC or the stores.
+Game and store names, covers and backgrounds in screenshots belong to their owners; the program ships none of them, they come from your computer or the stores.
+CrossOver is a trademark of CodeWeavers; Hex Launcher is not affiliated with it, Whisky, Valve or any store.
+
+<div align="center">
+<br>
+<sub>Made for friends who just want to press Play.</sub>
+</div>
