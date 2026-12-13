@@ -5,7 +5,11 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-13
+
 ### Fixed
+- **Store search, game pages and prices could hang or show "No price in your region"**: background work (art warm-up, refresh, tile art lookups) used up the Steam call budget the user's own actions needed. Background calls now have a separate, smaller budget.
+- **Controller rumble only on one side**: several patterns drove only the left (or only the right) motor, and the Soft level dropped small values to zero. Every pattern now drives both motors on every level.
 - **Trophies screen was empty** ("No trophies yet", even after Refresh) for people whose Steam profile is private or whose sign-in was refused: trophies came only from the network. They are now also read from the Steam client's own files on this PC (`appcache/stats`: what you earned, names, icons, hidden flags, in your language), with no sign-in and no key, for the signed-in account or else the Steam user that signed in last. Rarity tiers still come from the public percentages when online. Games with stats but no recorded playtime are listed too, a cached "no trophies" answer no longer hides local data, a refused token no longer stops the scan, and the empty-state text says where trophies are read from.
 - **Store tiles without a picture**: Deals (and Wishlist) used guessed Steam art addresses that 404 for newer games (for example "Dirt Town"), and the tile stayed an empty box for many seconds while the fallbacks were tried. Deals now use the addresses Steam itself returns, every Steam tile resolves its real art, a tile always shows a generated title placeholder until its picture loads, and a title with no working art is looked up in the store search. After Steam and GOG the lookup also tries the Xbox and PlayStation Stores by exact title.
 - **Steam hardware (Steam Frame, Steam Machine, ...) in Catalog rows** no longer shows as "Free", and a game repeated in one row is shown once.
