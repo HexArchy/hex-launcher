@@ -20,28 +20,65 @@ pub fn login_host_allowed(store: Source, host: &str) -> bool {
     }
 }
 
-/// Sign-in pages of the accounts Epic lets you sign in with. Only the window may show them; no token is ever sent there.
+/// The same provider host on a country domain, written as its `.com` name: sign-ins hop through the visitor's country domain
+/// (accounts.google.co.uz, accounts.google.ru, www.facebook.co.uk, appleid.apple.com.cn, accounts.google.com.tr ...).
+/// `<name>.<cc>`, `<name>.co.<cc>` and `<name>.com.<cc>` become `<name>.com`; any other host is returned as is.
+fn as_dot_com(host: &str) -> String {
+    let cc = |s: &str| s.len() == 2 && s.bytes().all(|b| b.is_ascii_lowercase());
+    let parts: Vec<&str> = host.split('.').collect();
+    let n = parts.len();
+    let cut = match parts.as_slice() {
+        [.., a, b, c] if matches!(*b, "co" | "com") && cc(c) && !a.is_empty() && n >= 4 => n - 2,
+        [.., a, c] if cc(c) && !a.is_empty() && n >= 3 => n - 1,
+        _ => return host.to_string(),
+    };
+    format!("{}.com", parts[..cut].join("."))
+}
+
+/// Sign-in pages of the accounts Epic lets you sign in with (Google, Apple, Facebook, Xbox / Microsoft, PlayStation, Nintendo,
+/// Steam, LEGO), with the hops each one makes on the way: consent and two-step pages, country domains, account-recovery pages.
+/// Only the window may show them; no token is ever sent there.
 fn epic_social_host(host: &str) -> bool {
+    let host = as_dot_com(&host.to_ascii_lowercase());
     matches(
-        host,
+        &host,
         &[
+            // Google
             "accounts.google.com",
             "accounts.youtube.com",
+            "consent.google.com",
+            "gds.google.com",
+            "myaccount.google.com",
+            // Apple (account.apple.com is the newer name of appleid.apple.com)
             "appleid.apple.com",
+            "account.apple.com",
             "idmsa.apple.com",
+            "iforgot.apple.com",
+            // Facebook
             "www.facebook.com",
             "m.facebook.com",
+            "web.facebook.com",
+            "mbasic.facebook.com",
+            // Xbox / Microsoft account
             "login.live.com",
             "account.live.com",
+            "signup.live.com",
             "login.microsoftonline.com",
-            "my.account.sony.com",
-            "ca.account.sony.com",
+            "login.microsoft.com",
+            "account.microsoft.com",
+            "sisu.xboxlive.com",
+            // Nintendo
             "accounts.nintendo.com",
+            // Steam
             "steamcommunity.com",
             "store.steampowered.com",
+            "login.steampowered.com",
+            "help.steampowered.com",
+            // LEGO
             "identity.lego.com",
         ],
-        &[],
+        // PlayStation: my.account.sony.com, ca.account.sony.com, id/auth.api.sonyentertainmentnetwork.com; Nintendo's api host
+        &[".account.sony.com", ".sonyentertainmentnetwork.com", ".accounts.nintendo.com"],
     )
 }
 
@@ -82,6 +119,53 @@ mod tests {
         assert!(!login_host_allowed(Source::Epic, "evil.google.com.example"));
         assert!(!login_host_allowed(Source::Epic, "mail.google.com"));
         assert!(!login_host_allowed(Source::Gog, "accounts.google.com"), "only Epic shows other providers");
+        for h in [
+            "accounts.google.co.uz",
+            "accounts.google.ru",
+            "accounts.google.com.tr",
+            "ACCOUNTS.GOOGLE.KZ",
+            "accounts.google.co.uk",
+            "www.facebook.co.uk",
+            "appleid.apple.com.cn",
+            "my.account.sony.de",
+        ] {
+            assert!(login_host_allowed(Source::Epic, h), "{h}: Google's country hop");
+        }
+        for h in [
+            "accounts.google.evil.com",
+            "accounts.google.co.uz.evil.com",
+            "accounts.google.com.evil",
+            "accounts.google.xyz",
+            "accounts.google.co.u1",
+            "xaccounts.google.co.uz",
+            "google.uz",
+            "accounts.google.org.uz",
+        ] {
+            assert!(!login_host_allowed(Source::Epic, h), "{h}");
+        }
+        assert!(!api_host_allowed(Source::Epic, "accounts.google.co.uz"));
+        for h in [
+            "appleid.apple.com",
+            "account.apple.com",
+            "web.facebook.com",
+            "login.live.com",
+            "account.live.com",
+            "login.microsoftonline.com",
+            "my.account.sony.com",
+            "ca.account.sony.com",
+            "id.sonyentertainmentnetwork.com",
+            "accounts.nintendo.com",
+            "api.accounts.nintendo.com",
+            "steamcommunity.com",
+            "login.steampowered.com",
+            "identity.lego.com",
+        ] {
+            assert!(login_host_allowed(Source::Epic, h), "{h}: Epic's sign-in with other accounts");
+            assert!(!login_host_allowed(Source::Gog, h) || h.contains("steam"), "{h}: only Epic");
+        }
+        for h in ["apple.com", "www.apple.com", "facebook.com.evil.io", "sony.com", "evilaccount.sony.com", "live.com.evil", "nintendo.com"] {
+            assert!(!login_host_allowed(Source::Epic, h), "{h}");
+        }
         assert!(!api_host_allowed(Source::Epic, "accounts.google.com"), "a token never goes there");
         assert!(login_host_allowed(Source::Gog, "login.gog.com"));
         assert!(login_host_allowed(Source::Ea, "signin.ea.com"));

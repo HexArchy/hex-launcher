@@ -1,6 +1,9 @@
 //! Riot Games adapter: read-only. `%ProgramData%\Riot Games\RiotClientInstalls.json` gives the Riot Client,
 //! `Metadata\<product>.<patchline>\*.product_settings.yaml` gives each installed product and its folder.
 //! Launching is data: `RiotClientServices.exe --launch-product=<p> --launch-patchline=<l>`.
+//! That command only starts the game when it also starts the client: an already running client takes it as "show this
+//! game's page" (its log: "Client is already running. Explicitly request focus instead of launching"). The running
+//! client is then asked through its own local API (`launch_via_client`), the same request its Play button sends.
 
 use crate::reg;
 use crate::util::{program_data, read_text, win_path};
@@ -158,6 +161,55 @@ pub fn last_played(product: &str, install: Option<&Path>, local_app_data: Option
     best
 }
 
+/// `%LOCALAPPDATA%\Riot Games\Riot Client\Config\lockfile`: `name:pid:port:password:protocol`, written by a running client.
+fn client_lockfile() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Riot Games").join("Riot Client").join("Config").join("lockfile"))
+}
+
+/// Port and password of the running client's local API (the password is only ever sent back to 127.0.0.1, never logged).
+pub fn parse_lockfile(text: &str) -> Option<(u16, String)> {
+    let parts: Vec<&str> = text.trim().split(':').collect();
+    if parts.len() < 5 || parts[4] != "https" {
+        return None;
+    }
+    let port = parts[2].parse::<u16>().ok().filter(|p| *p > 0)?;
+    let pw = parts[3];
+    (!pw.is_empty()).then(|| (port, pw.to_string()))
+}
+
+/// A Riot Client is running now (its lockfile exists; the client deletes it when it quits).
+pub fn client_running() -> bool {
+    client_lockfile().is_some_and(|l| l.is_file())
+}
+
+/// Asks the running Riot Client to start `<product>.<patchline>` (what its Play button does). Errors: no running
+/// client, not signed in yet, or the client refused; the caller then falls back to the command line.
+pub fn launch_via_client(native: &str) -> Result<(), String> {
+    use base64::Engine as _;
+    let (product, patchline) = native.rsplit_once('.').ok_or_else(|| format!("bad riot id: {native}"))?;
+    let ok = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    if !ok(product) || !ok(patchline) {
+        return Err(format!("bad riot id: {native}"));
+    }
+    let lock = client_lockfile().ok_or("no LOCALAPPDATA")?;
+    let text = std::fs::read_to_string(&lock).map_err(|_| "Riot Client is not running".to_string())?;
+    let (port, pw) = parse_lockfile(&text).ok_or("Riot Client lockfile not understood")?;
+    // the client serves its API on loopback with a self-signed certificate: accepted for 127.0.0.1 only
+    let tls = native_tls::TlsConnector::builder().danger_accept_invalid_certs(true).danger_accept_invalid_hostnames(true).build().map_err(|e| e.to_string())?;
+    let agent = ureq::AgentBuilder::new()
+        .tls_connector(std::sync::Arc::new(tls))
+        .timeout(std::time::Duration::from_secs(5))
+        .redirects(0)
+        .build();
+    let auth = base64::engine::general_purpose::STANDARD.encode(format!("riot:{pw}"));
+    let url = format!("https://127.0.0.1:{port}/product-launcher/v1/products/{product}/patchlines/{patchline}");
+    match agent.post(&url).set("Authorization", &format!("Basic {auth}")).set("Content-Type", "application/json").send_string("{}") {
+        Ok(_) => Ok(()),
+        Err(ureq::Error::Status(code, _)) => Err(format!("Riot Client answered {code}")),
+        Err(e) => Err(format!("Riot Client not reachable: {}", e.kind())),
+    }
+}
+
 fn args_for(native: &str) -> Result<Vec<String>, SourceError> {
     let (product, patchline) = native.rsplit_once('.').ok_or_else(|| SourceError::Other(format!("bad riot id: {native}")))?;
     Ok(vec![format!("--launch-product={product}"), format!("--launch-patchline={patchline}")])
@@ -203,6 +255,17 @@ impl LibrarySource for RiotSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lockfile() {
+        assert_eq!(parse_lockfile("Riot Client:1234:51234:abcDEF_12:https\r\n"), Some((51234, "abcDEF_12".into())));
+        assert_eq!(parse_lockfile("Riot Client:1234:0:x:https"), None);
+        assert_eq!(parse_lockfile("Riot Client:1234:51234::https"), None);
+        assert_eq!(parse_lockfile("Riot Client:1234:51234:x:http"), None);
+        assert_eq!(parse_lockfile("garbage"), None);
+        assert!(launch_via_client("valorant").is_err());
+        assert!(launch_via_client("../x.live").is_err());
+    }
 
     #[test]
     fn client_json() {

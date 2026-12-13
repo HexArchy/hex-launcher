@@ -54,7 +54,7 @@
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
       "nsis": {
-        "installMode": "currentUser",
+        "installMode": "perMachine",
         "startMenuFolder": "Hex Launcher",
         "languages": ["English", "Russian"],
         "displayLanguageSelector": false,

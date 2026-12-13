@@ -90,11 +90,16 @@ struct Sink {
 
 impl LaunchSink for Sink {
     fn state(&self, event: GameStateEvent) {
+        // with the play line this tells "never started" (stopped without running) from "started and closed" in a friend's log
+        if event.state != hex_core::GameRunState::Launching {
+            crate::diag::note(&format!("game {}: {:?}", event.id, event.state).to_lowercase());
+        }
         crate::sysmod::on_game_state(&self.app, &event.id, event.state);
         crate::haptics::on_game_state(&event.id, event.state);
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }
     fn session(&self, game_id: &str, session: Session) {
+        crate::diag::note(&format!("game {game_id}: session {} s recorded", session.secs));
         if let Ok(mut st) = self.store.lock() {
             let _ = st.record_session(game_id, session);
         }

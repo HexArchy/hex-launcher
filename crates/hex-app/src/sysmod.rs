@@ -534,6 +534,12 @@ pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
         for (s, (n, i)) in &counts {
             out.push_str(&format!("  {s}: {n} ({i} installed)\n"));
         }
+        // which launchers this PC has (a store whose games are missing above is then either not found or found without games)
+        out.push_str("\nlaunchers found:\n");
+        for src in &state.sources {
+            let d = src.detect();
+            out.push_str(&format!("  {}: {}\n", src.id().as_str(), if d.installed { "yes" } else { "no" }));
+        }
         let mut sj = serde_json::to_value(&settings).unwrap_or_default();
         if let Some(o) = sj.as_object_mut() {
             o.remove("wallpaper");

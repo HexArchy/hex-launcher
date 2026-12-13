@@ -136,33 +136,52 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     if let Some(o) = state.launch_opts.get(&game.id) {
         cmd = crate::launchopts::apply(cmd, &game, &o);
     }
+    let riot_was_running = game.source == Source::Riot && hex_sources::riot::client_running();
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
     let out = state.launch.play(&game, &cmd).map_err(err);
     crate::diag::note(&format!(
-        "play {}: {described}{} -> {}",
+        "play {}: {described}{}{} -> {}",
         game.id,
         if with_opts { " (+ own launch options)" } else { "" },
+        if game.install_dir.is_none() { " (no install folder: the game cannot be followed)" } else { "" },
         out.as_ref().map(|_| "started".to_string()).unwrap_or_else(|e| format!("failed: {e}"))
     ));
     if out.is_ok() && game.source == Source::Riot {
-        riot_nudge(state.launch.clone(), game.id.clone(), cmd);
+        riot_nudge(state.launch.clone(), game.id.clone(), cmd, riot_was_running);
     }
     out
 }
 
-/// The Riot Client drops the "launch this game" request when it arrives while the client is still starting, updating or
-/// signing in: it then just shows its own page with the Play button. While the game has not started, the request is sent
-/// again a few times (the client ignores it once the game runs). Stops as soon as the game runs or the user stopped waiting.
-fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd) {
+/// Getting a Riot game to really start. The command line starts the game only when it also starts the client; a client
+/// that is already running just shows the game's page. So the running client is asked through its local API right away
+/// (what its Play button does), and again a few times while the game is not up (the client drops the request while it
+/// is still starting, updating or waiting for sign-in). Without the API (client not up yet) the command is repeated.
+/// Stops as soon as a process of the game folder runs or the user stopped waiting.
+fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd, was_running: bool) {
+    let native = id.strip_prefix("riot:").unwrap_or(&id).to_string();
     let _ = std::thread::Builder::new().name("hex-riot-nudge".into()).spawn(move || {
-        for (n, wait) in [20u64, 25, 35].into_iter().enumerate() {
+        for (n, wait) in [2u64, 15, 20, 25, 35].into_iter().enumerate() {
             std::thread::sleep(std::time::Duration::from_secs(wait));
             // no longer launching (stopped, given up) or a process of the game folder is up: nothing to do
             if !launch.is_active(&id) || !launch.game_pids(&id).is_empty() {
                 return;
             }
-            let r = launch.run_untracked(&cmd);
-            crate::diag::note(&format!("play {id}: game not up yet, asked the Riot Client again ({}) -> {}", n + 1, if r.is_ok() { "sent" } else { "failed" }));
+            // a client started by the command launches the game itself: the quick first ask is only for one already running
+            if n == 0 && !was_running {
+                continue;
+            }
+            match hex_sources::riot::launch_via_client(&native) {
+                Ok(()) => crate::diag::note(&format!("play {id}: asked the running Riot Client to start it ({}) -> sent", n + 1)),
+                Err(e) if n == 0 => crate::diag::note(&format!("play {id}: Riot Client API not usable yet ({e})")),
+                Err(e) => {
+                    let r = launch.run_untracked(&cmd);
+                    crate::diag::note(&format!(
+                        "play {id}: game not up yet, Riot Client API: {e}; asked by command again ({}) -> {}",
+                        n + 1,
+                        if r.is_ok() { "sent" } else { "failed" }
+                    ));
+                }
+            }
         }
     });
 }

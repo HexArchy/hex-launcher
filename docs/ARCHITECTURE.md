@@ -152,7 +152,7 @@ registry value (and what the installer does).
 ### Installer
 
 `cargo tauri build --bundles nsis` (tauri-cli installed with `cargo install tauri-cli --root target/tools`), config `crates/hex-app/tauri.conf.json` + `crates/hex-app/installer/`:
-per-user NSIS (`installMode: currentUser`, no admin), languages Russian + English, start-menu shortcut always, desktop shortcut optional (MUI finish-page checkbox), WebView2 bootstrapper
+per-machine NSIS (`installMode: perMachine`: `C:\Program Files\Hex Launcher`, the installer and every update ask for administrator rights; an old per-user copy in `%LOCALAPPDATA%\Hex Launcher` is removed after install, its shortcuts re-pointed on update), languages Russian + English, start-menu shortcut always, desktop shortcut optional (MUI finish-page checkbox), WebView2 bootstrapper
 download when missing, upgrade in place over an older version, uninstaller asks whether to remove user data (default: keep; asks only about `%USERPROFILE%\.hex-launcher`, deletes nothing else).
 `tools\export-playnite.ps1` and `THIRD-PARTY-NOTICES.txt` are installed next to the exe. Output copied to `dist\HexLauncher-Setup-0.1.0.exe`. The installer is NOT signed (README says so).
 
@@ -497,7 +497,7 @@ Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_en
 * **Per-window command ACL (not done)**: every command is allowed for the `main` window through `capabilities/default.json`; remote sign-in windows cannot call commands in Tauri 2.13
   (they are remote origins and have no capability). A `tauri_build` app manifest listing the ~140 commands would add a second list to keep in sync with `main.rs`; it was left out on purpose.
 * **Elevated helper** (`--vibepollo add|remove`): first call is `SetDefaultDllDirectories(System32)`; in a release build it runs only from `Program Files` or `%LOCALAPPDATA%\Hex Launcher`.
-  The per-user install is still user-writable, so the earlier advice stands (Program Files for hosts that run entries elevated). Adding the entry through the host's local API is not done.
+  Installs are per-machine (Program Files, not user-writable) since 0.4.6; the `%LOCALAPPDATA%` location is still accepted for copies installed before that. Adding the entry through the host's local API is not done.
 * **Windows programs** (`rundll32`, `powershell`, `explorer`, `expand`, `icacls`, `whoami`) are started by absolute path (`hex_store::sysdir`). The WebView2 bootstrapper must have the exact Microsoft subject.
 * **Test switches** (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, ...) work only in debug and `local.hex.selftest*` builds (`devenv.rs`).
 * `ui_log` caps `kind` (16 chars), strips control characters and has a 256 KiB budget per run; the sign-in nonce comes from `getrandom`.

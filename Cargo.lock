@@ -1819,10 +1819,12 @@ dependencies = [
  "base64 0.22.1",
  "hex-core",
  "hex-platform",
+ "native-tls",
  "rusty-leveldb",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "ureq",
  "winreg",
 ]
 

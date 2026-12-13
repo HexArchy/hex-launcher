@@ -1,5 +1,5 @@
 <#
- Hex Launcher: build dist\HexLauncher-Setup-<version>.exe (per-user NSIS installer, unsigned).
+ Hex Launcher: build dist\HexLauncher-Setup-<version>.exe (per-machine NSIS installer, asks for administrator rights, unsigned).
  Needs: cargo on PATH, tauri-cli in target\tools (cargo install tauri-cli --root target\tools --locked).
  Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1
 #>

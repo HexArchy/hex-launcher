@@ -66,8 +66,11 @@ fn cdn_url(v: Option<&Value>) -> Option<String> {
 fn collect_media(m: &Value, name: &str, shots: &mut Vec<Shot>, movies: &mut Vec<Movie>) {
     match m.get("type").and_then(Value::as_str) {
         Some("image") => {
-            let w = m.get("dimensions").and_then(|d| d.get("width")).and_then(Value::as_u64).unwrap_or(0);
-            if let Some(full) = cdn_url(m.get("url")).filter(|_| w == 0 || w >= 600) {
+            let dim = |k: &str| m.get("dimensions").and_then(|d| d.get(k)).and_then(Value::as_u64).unwrap_or(0);
+            let (w, h) = (dim("width"), dim("height"));
+            // the very wide PNG strips behind the site's sections are pale decoration panels, not pictures of the game
+            let strip = h > 0 && w > h * 29 / 10 && m.get("url").and_then(Value::as_str).is_some_and(|u| u.contains(".png"));
+            if let Some(full) = cdn_url(m.get("url")).filter(|_| (w == 0 || w >= 600) && !strip) {
                 if shots.iter().all(|s| s.full != full) {
                     let sep = if full.contains('?') { '&' } else { '?' };
                     shots.push(Shot { thumb: format!("{full}{sep}w=640"), full });
@@ -92,8 +95,21 @@ pub(crate) fn parse(id: &str, page: &Value, ru: bool) -> GameDetails {
     let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").trim().to_string();
     let mut about = Vec::new();
     let (mut shots, mut movies) = (Vec::new(), Vec::new());
+    // key art of the latest posts (trailers, seasons, events): 16:9 and big, so good backdrops; texts and titles are not taken
+    let mut news = Vec::new();
     for b in page.get("blades").and_then(Value::as_array).into_iter().flatten() {
         let kind = b.get("type").and_then(Value::as_str).unwrap_or("");
+        if kind == "articleCardCarousel" {
+            for it in b.get("items").and_then(Value::as_array).into_iter().flatten() {
+                let Some(m) = it.get("media").filter(|m| m.get("type").and_then(Value::as_str) == Some("image")) else { continue };
+                let dim = |k: &str| m.get("dimensions").and_then(|d| d.get(k)).and_then(Value::as_u64).unwrap_or(0);
+                let (w, h) = (dim("width"), dim("height"));
+                if w >= 1600 && h > 0 && (16..=19).contains(&(w * 10 / h)) {
+                    news.push(m.clone());
+                }
+            }
+            continue;
+        }
         if !matches!(kind, "gameSimpleMasthead" | "mediaPromo" | "centeredPromotion") {
             continue; // news, champion lists, sign-up bars
         }
@@ -112,6 +128,9 @@ pub(crate) fn parse(id: &str, page: &Value, ru: bool) -> GameDetails {
         if let Some(m) = b.get("backdrop").and_then(|d| d.get("background")) {
             collect_media(m, &title, &mut shots, &mut movies);
         }
+    }
+    for m in news.iter().take(4) {
+        collect_media(m, "", &mut shots, &mut movies);
     }
     // the videos have no poster of their own: the first pictures stand in
     for (i, m) in movies.iter_mut().enumerate() {
@@ -169,7 +188,10 @@ mod tests {
       "blades":[
         {"type":"riotbar"},
         {"type":"gameSimpleMasthead","header":{"title":"VALORANT"},"backdrop":{"background":{"type":"video","sources":[{"src":"https://cmsassets.rgpub.io/sanity/files/a.mp4?accountingTag=VAL","type":"video/mp4"}]}}},
-        {"type":"articleCardCarousel","items":[{"title":"news","media":{"type":"image","url":"https://cmsassets.rgpub.io/news.jpg"}}]},
+        {"type":"articleCardCarousel","items":[{"title":"news","media":{"type":"image","url":"https://cmsassets.rgpub.io/news.jpg"}},
+          {"title":"trailer","media":{"type":"image","url":"https://cmsassets.rgpub.io/trailer.jpg","dimensions":{"width":1920,"height":1080}}},
+          {"title":"square","media":{"type":"image","url":"https://cmsassets.rgpub.io/sq.jpg","dimensions":{"width":2000,"height":2000}}}]},
+        {"type":"mediaPromo","item":{"title":"Strip"},"backdrop":{"background":{"type":"image","url":"https://cmsassets.rgpub.io/strip.png","dimensions":{"width":5120,"height":1616}}}},
         {"type":"mediaPromo","item":{"title":"АГЕНТЫ","description":{"type":"html","body":"<p>Умения агентов.</p><p>Второй абзац.</p>"},
           "media":{"type":"image","url":"https://cmsassets.rgpub.io/sanity/images/agents.png?accountingTag=VAL","dimensions":{"width":1232,"height":1232}}}},
         {"type":"mediaPromo","item":{"title":"Evil","media":{"type":"image","url":"https://evil.example/x.png","dimensions":{"width":2000}}},
@@ -185,7 +207,8 @@ mod tests {
         assert_eq!(d.about, ["АГЕНТЫ", "Умения агентов.", "Второй абзац."]);
         assert_eq!(d.developers, ["Riot Games"]);
         assert_eq!(d.genres[0], "Шутер");
-        assert_eq!(d.screenshots.len(), 1, "news, foreign hosts and tiny pictures are left out");
+        assert_eq!(d.screenshots.len(), 2, "foreign hosts, tiny pictures, pale strips and news pictures that are not big 16:9 are left out");
+        assert_eq!(d.screenshots[1].full, "https://cmsassets.rgpub.io/trailer.jpg", "big 16:9 news art comes after the game's own");
         assert_eq!(d.screenshots[0].thumb, "https://cmsassets.rgpub.io/sanity/images/agents.png?accountingTag=VAL&w=640");
         assert_eq!(d.movies.len(), 1);
         assert_eq!(d.movies[0].mp4.as_deref(), Some("https://cmsassets.rgpub.io/sanity/files/a.mp4?accountingTag=VAL"));
