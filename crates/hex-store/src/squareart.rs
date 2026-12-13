@@ -1084,7 +1084,9 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
             && store.lock().ok().and_then(|st| st.art_failed_at(key)).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS)
     };
     let mut consecutive_net = 0u32;
-    'hero: for j in jobs.iter().filter(|j| j.needs_hero && !j.composed_only && (!opts.heroes_only || ((j.installed || j.recent > 0) && !j.ids.iter().any(|i| i.starts_with("steam:"))))) {
+    'hero: for j in jobs.iter().filter(|j| {
+        j.needs_hero && !j.composed_only && (!opts.heroes_only || ((j.installed || j.recent > 0) && !j.ids.iter().any(|i| i.starts_with("steam:"))))
+    }) {
         if crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| j.dir.join(format!("{s}.{e}")).is_file())) {
             continue;
         }
@@ -1509,7 +1511,8 @@ mod tests {
     fn offline_stops_quietly_and_remembers_nothing() {
         let (d, store) = setup("offline");
         let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: true });
-        let rep = run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false }, &|| {});
+        let rep =
+            run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false }, &|| {});
         assert!(rep.aborted_offline || rep.xbox_misses == 0);
         assert_eq!(rep.xbox_misses, 0);
         assert!(store.lock().unwrap().art_failed_at("sqx:hades").is_none());

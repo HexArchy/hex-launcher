@@ -11,7 +11,7 @@ fn main() {
         Ok(b) => {
             let sug = parse_suggest(&b);
             for s in &sug {
-                println!("  suggest: {:?}", s);
+                println!("  suggest: {s:?}");
             }
             match pick_match(&q, &sug, false) {
                 None => println!("xbox: NO MATCH"),
