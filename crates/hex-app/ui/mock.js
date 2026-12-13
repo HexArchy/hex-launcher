@@ -271,7 +271,10 @@ const commands = {
   play: async ({ id }) => {
     const g = find(id);
     if (!g || !g.installed) throw 'game is not installed';
+    // design-time: &playfail = the start fails, &nostart = the game never shows up (the Play button walks through its phases)
+    if (location.hash.includes('playfail')) { await sleep(600); throw 'launcher not installed'; }
     emit('game-state', { id, state: 'launching' });
+    if (location.hash.includes('nostart')) return;
     await sleep(1500);
     emit('game-state', { id, state: 'running' });
     const start = Math.floor(Date.now() / 1000);

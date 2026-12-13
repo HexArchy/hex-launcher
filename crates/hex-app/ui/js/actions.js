@@ -3,7 +3,7 @@ import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgr
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch } from './state.js';
 import { toast } from './parts/toast.js';
-import { openMenu } from './parts/menu.js';
+import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 import { askText } from './parts/ask.js';
@@ -12,17 +12,72 @@ import { buzz } from './haptics.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
+// ---- launch status: the Play button tells what is going on ("Запускаю..." -> "Ждём Riot Client..." -> "Не запускается?")
+const WAIT_S = 8, STUCK_S = 60;
+const launchInfo = new Map();   // id -> { at, timers }
+/** '' (not launching), 'start', 'wait' (a launcher is starting it), 'stuck' (a minute and still no game: the button offers help). */
+export function launchPhase(id) {
+  const i = launchInfo.get(id);
+  if (!i || state.running[id] !== 'launching') return '';
+  const s = (Date.now() - i.at) / 1000;
+  return s >= STUCK_S ? 'stuck' : s >= WAIT_S ? 'wait' : 'start';
+}
+function trackLaunch(id) {
+  untrackLaunch(id);
+  // a fresh `running` object makes the Play buttons repaint with the next phase
+  const bump = () => { if (state.running[id] === 'launching') set({ running: { ...state.running } }); };
+  launchInfo.set(id, { at: Date.now(), timers: [setTimeout(bump, WAIT_S * 1000 + 50), setTimeout(bump, STUCK_S * 1000 + 50)] });
+}
+function untrackLaunch(id) {
+  const i = launchInfo.get(id);
+  if (i) i.timers.forEach(clearTimeout);
+  launchInfo.delete(id);
+}
+const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source);
+
+/** Help when a game did not start: open its launcher, save diagnostics, stop waiting. `failed`: the start itself failed. */
+export function launchHelp(id, failed = false) {
+  const g = gameById(id);
+  if (!g) return;
+  const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
+  const list = [];
+  if (hasLauncherApp(g)) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
+  list.push({ label: t('launch.diag'), run: () => saveDiag() });
+  if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
+  list.push({ label: t('launch.close'), run: () => {} });
+  const title = failed ? t('launch.failTitle', { t: g.title }) : t('launch.stuckTitle');
+  openMenu(anchor || null, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
+}
+
+const saveDiag = async () => { try { await api.exportDiagnostics(); toast(t('set.d.diagDone')); } catch (e) { console.error(e); toast(t('toast.saveFail')); } };
+
+/** An error with a way out: a small menu titled with what went wrong, its one clear action first (Retry, Open ...), then
+ *  Save diagnostics and Close. It hangs on the focused control when there is one, else in the middle. */
+export function errorHelp(title, action = null) {
+  if (isMenuOpen()) { toast(title); return; }   // never pull a menu the user has open from under them
+  const ae = document.activeElement;
+  const anchor = ae && ae !== document.body && ae.offsetParent ? ae : null;
+  const list = [];
+  if (action) list.push(action);
+  list.push({ label: t('launch.diag'), run: saveDiag });
+  list.push({ label: t('launch.close'), run: () => {} });
+  buzz('error');
+  openMenu(anchor, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
+}
+const retry = (run) => ({ label: t('err.retry'), run });
+
 export async function play(id, via = null) {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }   // a tile or library game of an addon
   const g = gameById(id);
   if (!g) return;
   if (!g.installed) return install(id);
-  if (state.running[id]) return;
+  if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // Minecraft and co: the launcher to use, or a picker (which calls play again)
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offer to switch first
   if (state.running[id]) return;
   buzz('launch');
   set({ running: { ...state.running, [id]: 'launching' } });
+  trackLaunch(id);
   try {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;   // launch hooks of addons (docs/addons.md)
     const hooks = !!ad && ad.hasLaunchHooks();
@@ -31,8 +86,9 @@ export async function play(id, via = null) {
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
 
+    untrackLaunch(id);
     const r = { ...state.running }; delete r[id]; set({ running: r });
-    if (!quiet(e)) { console.error(e); buzz('error'); toast(t('toast.playFail', { t: g.title })); }
+    if (!quiet(e)) { console.error(e); buzz('error'); launchHelp(id, true); }
   }
 }
 
@@ -40,12 +96,12 @@ export async function install(id) {
   const g = gameById(id);
   if (!g) return;
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
-  catch (e) { console.error(e); toast(t('toast.installFail', { t: g.title })); }
+  catch (e) { console.error(e); errorHelp(t('toast.installFail', { t: g.title }), retry(() => install(id))); }
 }
 
 export async function openLauncher(source) {
   try { await api.openLauncher(source); }
-  catch (e) { console.error(e); toast(t('toast.launcherFail', { app: sourceApp(source) })); }
+  catch (e) { console.error(e); errorHelp(t('toast.launcherFail', { app: sourceApp(source) }), { label: t('err.getApp', { app: sourceApp(source) }), run: () => openDownload(source) }); }
 }
 
 export async function openFolder(id) {
@@ -73,7 +129,7 @@ export async function refresh({ silent = false } = {}) {
   if (state.refreshing) return;
   set({ refreshing: true });
   try { setLibrary(await api.refresh()); if (!silent) toast(t('toast.refreshed')); return true; }
-  catch (e) { console.error(e); if (!silent) toast(t('toast.refreshFail')); return false; }
+  catch (e) { console.error(e); if (!silent) errorHelp(t('toast.refreshFail'), retry(() => refresh())); return false; }
   finally { set({ refreshing: false }); }
 }
 
@@ -117,6 +173,9 @@ export function bindBackendEvents() {
     if (c.state === 'ready' && was && was.state === 'downloading' && !state.settings.aiUpscale) patchSettings({ aiUpscale: true });
   });
   onGameState(({ id, state: st }) => {
+    // launching -> stopped after the "stuck" minute without ever running: the game never showed up (an untracked game stops after 15 s)
+    if (st === 'stopped' && state.running[id] === 'launching' && launchPhase(id) === 'stuck') { const g = gameById(id); if (g) toast(t('launch.never', { t: g.title }), 6000); }
+    if (st !== 'launching') untrackLaunch(id);
     const r = { ...state.running };
     if (st === 'stopped') delete r[id]; else r[id] = st;
     set({ running: r });
@@ -163,7 +222,7 @@ export async function accountSignIn(source) {
     const a = await api.signIn(source);
     putAccount(a);
     if (a && a.state === 'signedIn' && !(cur && cur.state === 'signedIn')) toast(t('toast.signedIn', { name: sourceName(source) }));
-  } catch (e) { console.error(e); if (cur) putAccount(cur); toast(t('toast.accFail')); }
+  } catch (e) { console.error(e); if (cur) putAccount(cur); errorHelp(t('toast.accFail'), retry(() => accountSignIn(source))); }
 }
 export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }
 export async function accountSignOut(source) {
@@ -171,10 +230,10 @@ export async function accountSignOut(source) {
   catch (e) { console.error(e); toast(t('toast.accFail')); }
 }
 export async function accountSync(source) {
-  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); toast(t('toast.accFail')); }
+  try { putAccount(await api.syncAccount(source)); } catch (e) { console.error(e); errorHelp(t('toast.accFail'), retry(() => accountSync(source))); }
 }
 export async function openDownload(source) {
-  try { await api.openStoreDownload(source); } catch (e) { console.error(e); toast(t('toast.downloadFail')); }
+  try { await api.openStoreDownload(source); } catch (e) { console.error(e); errorHelp(t('toast.downloadFail'), retry(() => openDownload(source))); }
 }
 
 // ---- quit a running game: polite close first, then (after 5 s and only on the user's say-so) force

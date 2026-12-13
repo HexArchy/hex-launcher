@@ -75,6 +75,10 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
   x = Math.max(m, Math.min(edge - bw, x));
   y = Math.max(m, Math.min(H - bh - m, y));
   box.style.transform = `translate(${x}px, ${y}px)`;
+  // the menu grows out of what it hangs on (the button, the pointer, the top bar's end), not out of its own corner
+  const ar = !at && anchor ? anchor.getBoundingClientRect() : null;
+  const ax = at ? at.x : ar ? ar.left + ar.width / 2 : x, ay = at ? at.y : ar ? ar.top + ar.height / 2 : y;
+  box.style.transformOrigin = `${Math.max(0, Math.min(bw, ax - x))}px ${Math.max(0, Math.min(bh, ay - y))}px`;
   lastAt = { x, y };
   requestAnimationFrame(() => box.classList.add('shown'));
 }

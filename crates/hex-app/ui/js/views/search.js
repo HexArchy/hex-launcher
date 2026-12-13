@@ -1,6 +1,7 @@
 // Search: full-screen dimmed overlay, big input line, results as square tiles in two sections:
 // "В библиотеке" (games you have) and "В магазине" (Steam store search for your region). An owned game shows up only as owned.
 import { h, ico } from '../dom.js';
+import { flyToPage } from '../parts/fly.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, searchGames, gameById, recentlyPlayed } from '../state.js';
 import { play } from '../actions.js';
@@ -17,13 +18,15 @@ export function mountSearch(root) {
   const input = h('input', { class: 's-input', type: 'text', placeholder: t('search.placeholder'), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('search.placeholder') });
   const bar = h('div', { class: 's-bar' }, ico('search'), input);
   const hint = h('p', { class: 's-hint' }, t('search.hint'));
+  // the last few things searched for (kept in this webview's storage, only on this PC): one press runs them again
+  const qrow = h('div', { class: 's-qrow', hidden: true });
   const libHead = h('h2', { class: 's-head', hidden: true }, t('search.inLibrary'));
   const grid = h('div', { class: 'lib-grid' });
   const storeHead = h('h2', { class: 's-head', hidden: true }, t('search.inStore'));
   const sgrid = h('div', { class: 'sgrid s-sgrid' });
   const storeNote = h('div', { class: 's-note', hidden: true });
   const note = h('div', { class: 'lib-empty' });
-  const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, libHead, grid, storeHead, sgrid, storeNote, note);
+  const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, qrow, libHead, grid, storeHead, sgrid, storeNote, note);
   root.append(bar, scroll);
   // The native caret sits flush against the last letter; this one is drawn a small gap further (measured on a hidden copy of the text).
   const caret = h('i', { class: 's-caret', 'aria-hidden': 'true' });
@@ -42,22 +45,35 @@ export function mountSearch(root) {
   new MutationObserver(() => requestAnimationFrame(placeCaret)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
 
+  const QKEY = 'hex.searchRecent', QMAX = 6;
+  const loadQ = () => { try { const v = JSON.parse(localStorage.getItem(QKEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, QMAX) : []; } catch { return []; } };
+  function rememberQ() {
+    const q = input.value.trim();
+    if (q.length < 2) return;
+    const rest = loadQ().filter((x) => x.toLowerCase() !== q.toLowerCase());
+    try { localStorage.setItem(QKEY, JSON.stringify([q, ...rest].slice(0, QMAX))); } catch { /* storage off: nothing to remember */ }
+  }
+  let qList = [];                  // recent queries shown while nothing is typed
+
   let libList = [], shopList = [];
   let shopState = 'idle';          // idle | loading | done | hidden (no answer: the section stays out of the way)
   let fi = -1;                     // index into libList ++ shopList; -1: the input has the focus
   let ticket = 0;
 
   let noneBtn = null;              // the one action of an empty result: open the store catalogue
-  const flat = () => (noneBtn ? [{ kind: 'act' }] : [...libList.map((g) => ({ kind: 'lib', id: g.id })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))]);
-  const sectionOf = (i) => (i < libList.length ? 0 : 1);
-  const bounds = (s) => (s === 0 ? [0, libList.length] : [libList.length, libList.length + shopList.length]);
-  const colsOf = (s) => (s === 0 ? COLS : STORE_COLS);
+  // focus order: recent queries (one row), library tiles, store cards
+  const flat = () => (noneBtn ? [{ kind: 'act' }] : [...(isOskOpen() ? [] : qList).map((q) => ({ kind: 'q', id: q })), ...libList.map((g) => ({ kind: 'lib', id: g.id })), ...shopList.map((s) => ({ kind: 'store', id: s.key, item: s }))]);
+  const qn = () => (isOskOpen() ? 0 : qList.length);   // the row is hidden under the on-screen keyboard
+  const sectionOf = (i) => (i < qn() ? -1 : i < qn() + libList.length ? 0 : 1);
+  const bounds = (s) => (s === -1 ? [0, qn()] : s === 0 ? [qn(), qn() + libList.length] : [qn() + libList.length, qn() + libList.length + shopList.length]);
+  const colsOf = (s) => (s === -1 ? Infinity : s === 0 ? COLS : STORE_COLS);
 
   function paint(scrollIt) {
     const cur = fi >= 0 ? flat()[fi] : null;
     setFocusCell(grid, cur && cur.kind === 'lib' ? cur.id : null, !!scrollIt && !!cur && cur.kind === 'lib');
     let target = null;
     if (noneBtn) noneBtn.classList.toggle('is-focus', !!cur && cur.kind === 'act');
+    for (const c of qrow.children) c.classList.toggle('focus', !!cur && cur.kind === 'q' && c.dataset.q === cur.id);
     for (const c of sgrid.children) { const on = !!cur && cur.kind === 'store' && c.dataset.key === cur.id; c.classList.toggle('focus', on); if (on) target = c; }
     if (target && scrollIt) reveal(target);
   }
@@ -88,6 +104,9 @@ export function mountSearch(root) {
     const q = input.value;
     const empty = !q.trim();
     libList = empty ? recentlyPlayed(8) : searchGames(q);   // nothing typed yet: the games you played last
+    qList = empty ? loadQ() : [];
+    qrow.replaceChildren(...qList.map((x) => h('button', { class: 'cbtn ghost s-q', type: 'button', tabindex: '-1', dataset: { q: x }, onclick: () => useQ(x) }, ico('search'), h('span', null, x))));
+    qrow.hidden = !qList.length;
     hint.hidden = !empty;
     libHead.textContent = t(empty ? 'search.recent' : 'search.inLibrary');
     shopList = [];
@@ -121,6 +140,7 @@ export function mountSearch(root) {
     paint(false);
   }, 300);
 
+  function useQ(x) { input.value = x; run(); input.focus(); input.setSelectionRange(x.length, x.length); }
   function openCatalog() { set({ overlay: null, storeTab: 'catalog', screen: 'store' }); }
   function focusResult(i) {
     const n = flat().length;
@@ -131,25 +151,33 @@ export function mountSearch(root) {
   }
   function focusInput() { fi = -1; paint(false); input.focus(); }
   const showKeys = (press) => openOsk(input, { press: press === true, ondone: () => { if (flat().length) focusResult(0); } });
-  function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
-  function openItem(x) { if (x.kind === 'act') openCatalog(); else if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title, x.item); }
+  function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } const from = state.screen === 'page' ? 'home' : state.screen; flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => set({ overlay: null, pageId: id, pageFrom: from, screen: 'page' })); }
+  function openItem(x) {
+    if (x.kind === 'q') { useQ(x.id); return; }
+    if (x.kind === 'act') { openCatalog(); return; }
+    rememberQ();   // a query that led to a game is worth offering again
+    if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title, x.item);
+  }
 
   function vertical(dir) {
     const n = flat().length;
     if (!n) return;
     if (fi < 0) { focusResult(0); return; }
     if (noneBtn) { if (dir < 0) focusInput(); return; }
-    const s = sectionOf(fi), [lo, hi] = bounds(s), cols = colsOf(s), col = (fi - lo) % cols;
+    const s = sectionOf(fi), [lo, hi] = bounds(s);
+    if (s === -1) { if (dir > 0) { if (libList.length) focusResult(qn()); else if (shopList.length) focusResult(qn() + libList.length); } else focusInput(); return; }
+    const cols = colsOf(s), col = (fi - lo) % cols;
     if (dir > 0) {
       if (fi + cols < hi) return focusResult(fi + cols);
-      if (s === 0 && shopList.length) return focusResult(libList.length + Math.min(col, shopList.length - 1));
+      if (s === 0 && shopList.length) return focusResult(qn() + libList.length + Math.min(col, shopList.length - 1));
       return;
     }
     if (fi - cols >= lo) return focusResult(fi - cols);
     if (s === 1 && libList.length) {
       const last = Math.floor((libList.length - 1) / COLS) * COLS;
-      return focusResult(Math.min(libList.length - 1, last + col));
+      return focusResult(qn() + Math.min(libList.length - 1, last + col));
     }
+    if (s === 0 && qn()) return focusResult(0);
     focusInput();
   }
 
@@ -159,11 +187,12 @@ export function mountSearch(root) {
     else if (e.key === 'Escape') { e.preventDefault(); set({ overlay: null }); }
     e.stopPropagation();
   });
-  grid.addEventListener('pointerover', (e) => { const c = e.target.closest('.lcell'); if (c) { fi = libList.findIndex((g) => g.id === c.dataset.id); paint(false); } });
-  grid.addEventListener('click', (e) => { const c = e.target.closest('.lcell'); if (c) openGame(c.dataset.id); });
+  qrow.addEventListener('pointerover', (e) => { const c = e.target.closest('.s-q'); if (c) { fi = qList.indexOf(c.dataset.q); paint(false); } });
+  grid.addEventListener('pointerover', (e) => { const c = e.target.closest('.lcell'); if (c) { const i = libList.findIndex((g) => g.id === c.dataset.id); if (i >= 0) { fi = qn() + i; paint(false); } } });
+  grid.addEventListener('click', (e) => { const c = e.target.closest('.lcell'); if (c) { rememberQ(); openGame(c.dataset.id); } });
   grid.addEventListener('dblclick', (e) => { const c = e.target.closest('.lcell'); if (c) { set({ overlay: null }); play(c.dataset.id); } });
-  sgrid.addEventListener('pointerover', (e) => { const c = e.target.closest('.scard'); if (c) { const i = shopList.findIndex((s) => s.key === c.dataset.key); if (i >= 0) { fi = libList.length + i; paint(false); } } });
-  sgrid.addEventListener('click', (e) => { const c = e.target.closest('.scard'); if (c) { const s = shopList.find((x) => x.key === c.dataset.key); s && openStorePage(s.key, s.title, s); } });
+  sgrid.addEventListener('pointerover', (e) => { const c = e.target.closest('.scard'); if (c) { const i = shopList.findIndex((s) => s.key === c.dataset.key); if (i >= 0) { fi = qn() + libList.length + i; paint(false); } } });
+  sgrid.addEventListener('click', (e) => { const c = e.target.closest('.scard'); if (c) { const s = shopList.find((x) => x.key === c.dataset.key); if (s) { rememberQ(); openStorePage(s.key, s.title, s); } } });
 
   subscribe((keys) => {
     if (!keys.has('overlay')) return;
@@ -172,7 +201,7 @@ export function mountSearch(root) {
     if (on) { requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {
       ticket++; closeOsk();
-      root.classList.remove('shown'); input.value = ''; input.blur(); libList = []; shopList = []; shopState = 'idle';
+      root.classList.remove('shown'); input.value = ''; input.blur(); libList = []; shopList = []; qList = []; qrow.replaceChildren(); qrow.hidden = true; shopState = 'idle';
       renderGrid(grid, []); libHead.hidden = true; hint.hidden = false; renderShop();
     }
   });

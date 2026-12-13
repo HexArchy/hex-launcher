@@ -20,7 +20,7 @@ const ru = {
   'det.mute': 'Включить звук', 'det.unmute': 'Выключить звук', 'det.close': 'Закрыть', 'det.play': 'Воспроизвести', 'det.pause': 'Пауза', 'det.openInBrowser': 'Открыть в браузере', 'det.noPlay': 'Встроенный плеер не смог воспроизвести этот трейлер.', 'det.noReviews': 'Обзоров пока нет', 'det.openBrowser': 'Открываю трейлер в браузере',
   'det.hint': 'Вниз: подробности',
   // play
-  'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.more': 'Ещё',
+  'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.diag': 'Сохранить диагностику', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': '«{t}» так и не запустилась', 'play.more': 'Ещё',
   // info
   'info.time': 'Время в игре', 'info.last': 'Последний запуск', 'info.size': 'Размер', 'info.mac': 'На Mac', 'mac.native': 'Нативно', 'mac.crossover': 'Через CrossOver', 'mac.maybe': 'С оговорками', 'mac.no': 'Не пойдёт', 'info.folder': 'Папка', 'info.launcher': 'Лаунчер', 'info.hltb': 'Пройти', 'page.friendsIn': 'Сейчас играют: {names}',
   'info.notInstalled': 'Не установлена', 'info.details': 'Сведения',
@@ -118,6 +118,7 @@ const ru = {
   'wz.r.scan': 'Ищу игры', 'wz.r.found': 'Найдено игр: {n}', 'wz.r.scanFail': 'Не удалось просмотреть библиотеку. Это можно повторить в настройках.',
   'wz.r.art': 'Картинки подтянутся в фоне', 'wz.r.artN': 'Загружено {done} из {total}', 'wz.r.artOff': 'Скачивание картинок выключено.',
   'wz.r.bg': 'Продолжить в фоне', 'wz.r.doneTitle': 'Всё готово',
+  'wz.s.games': 'Найдено', 'wz.s.accounts': 'Аккаунты', 'wz.s.noAccounts': 'пока нет, войти можно в настройках', 'wz.s.pad': 'Геймпад', 'wz.s.padOn': 'подключён, можно играть с дивана', 'wz.s.padOff': 'не найден, подключите в любой момент',
   'wz.r.doneText': 'Управление: стрелки и Enter, Esc назад, F11 полный экран. Просто начните печатать, чтобы найти игру. Геймпад: A играть, B назад, LB и RB переключают лаунчеры.',
   'wz.r.open': 'Начать',
   'err.offline': 'Нет соединения с интернетом. Проверьте подключение и попробуйте ещё раз.',
@@ -455,7 +456,7 @@ const en = {
   'det.positive': '{p}% positive', 'det.total': '{n} in total', 'det.hours': '{h} h played', 'det.up': 'Recommended', 'det.down': 'Not recommended',
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.', 'det.noReviews': 'No reviews yet', 'det.openBrowser': 'Opening the trailer in your browser',
   'det.hint': 'Down: details',
-  'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.more': 'More',
+  'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.waitFor': 'Waiting for {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.diag': 'Save diagnostics', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game has not shown up', 'launch.never': '"{t}" never started', 'play.more': 'More',
   'info.time': 'Time played', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.folder': 'Folder', 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
   'info.notInstalled': 'Not installed', 'info.details': 'Details',
   'fmt.never': 'Never played', 'fmt.neverLaunched': 'Not launched yet', 'fmt.justNow': 'Just now', 'fmt.minAgo': '{n} min ago',
@@ -545,6 +546,7 @@ const en = {
   'wz.r.scan': 'Looking for games', 'wz.r.found': 'Games found: {n}', 'wz.r.scanFail': 'The library could not be scanned. You can try again in settings.',
   'wz.r.art': 'Pictures arrive in the background', 'wz.r.artN': '{done} of {total} downloaded', 'wz.r.artOff': 'Picture download is switched off.',
   'wz.r.bg': 'Continue in the background', 'wz.r.doneTitle': 'All set',
+  'wz.s.games': 'Found', 'wz.s.accounts': 'Accounts', 'wz.s.noAccounts': 'none yet, sign in from Settings', 'wz.s.pad': 'Gamepad', 'wz.s.padOn': 'connected, ready for the couch', 'wz.s.padOff': 'not found, plug one in any time',
   'wz.r.doneText': 'Controls: arrows and Enter, Esc to go back, F11 for full screen. Just start typing to find a game. Gamepad: A play, B back, LB and RB switch launchers.',
   'wz.r.open': 'Get started',
   'err.offline': 'No internet connection. Check your connection and try again.',

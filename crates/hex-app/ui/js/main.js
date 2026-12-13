@@ -1,5 +1,7 @@
 // Bootstrap: load settings + library, mount the views, wire screens.
 import { api, isTauri, onGenresUpdated } from './ipc.js';
+import { mountParallax } from './parts/parallax.js';
+import { staggerIn } from './parts/stagger.js';
 import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, refresh, loadComponents, loadThirdParty } from './actions.js';
@@ -60,6 +62,7 @@ async function boot() {
   const renderTop = mountTopbar($('topbar'));
   const renderWin = mountWinctl($('winctl'));
   const bg = mountBackground($('bg'));
+  mountParallax($('bg'));
   const home = mountHome($('home'));
   const page = mountPage($('page'));
   const store = mountStore($('store'));
@@ -82,8 +85,12 @@ async function boot() {
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
   const syncScreen = () => {
     app.dataset.screen = state.screen;
+    const was = Object.entries(screens).find(([, el]) => el.classList.contains('active'));
     for (const [k, el] of Object.entries(screens)) { el.classList.toggle('active', k === state.screen); el.inert = k !== state.screen; }
     renderTop();
+    // the tiles of the screen that opened come in one after another (after its content is rendered); not when coming back
+    // from a game / store page (Back returns to a screen the user has just seen)
+    if (!was || (was[0] !== state.screen && !['page', 'storepage'].includes(was[0]))) { const el = screens[state.screen]; requestAnimationFrame(() => staggerIn(el)); }
   };
   const osReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const syncMotion = () => document.documentElement.classList.toggle('reduce-motion', !!state.settings.reduceMotion || osReduce.matches || location.hash.includes('static'));

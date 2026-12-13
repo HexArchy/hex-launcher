@@ -4,10 +4,17 @@ import { unitPx } from '../scale.js';
 import { state } from '../state.js';
 import { t } from '../i18n.js';
 import { logoInfo } from './art.js';
+import { launchPhase } from '../actions.js';
+import { sourceShort } from '../util.js';
 
 export function playLabel(game) {
   const r = state.running[game.id];
-  if (r === 'launching') return t('play.launching');
+  if (r === 'launching') {
+    const ph = launchPhase(game.id);
+    if (ph === 'stuck') return t('play.stuck');
+    if (ph === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
+    return t('play.launching');
+  }
   if (r === 'running') return t('play.running');
   return game.installed ? t('play.play') : t('play.install');
 }
@@ -57,8 +64,16 @@ export function createGameBlock({ onPlay, onMore }) {
     if (changed) { shownKey = ''; art.replaceChildren(); }
     paintArt(game);
     const label = playLabel(game);
-    if (play.textContent !== label) play.textContent = label;
-    play.setAttribute('aria-disabled', state.running[game.id] ? 'true' : 'false');
+    const ph = launchPhase(game.id);
+    const busy = state.running[game.id] === 'launching' && ph !== 'stuck';
+    if (play.textContent !== label || play.classList.contains('busy') !== busy) {
+      // a small spinning ring while a start is on its way; the label alone otherwise
+      play.replaceChildren(...(busy ? [h('i', { class: 'pspin', 'aria-hidden': 'true' })] : []), h('span', { class: 'plbl' }, label));
+    }
+    play.classList.toggle('busy', busy);
+    play.classList.toggle('stuck', ph === 'stuck');
+    // "Не запускается?" stays pressable: it opens the help menu
+    play.setAttribute('aria-disabled', state.running[game.id] && ph !== 'stuck' ? 'true' : 'false');
     if (changed && animate) enter([art, actions], 0);
   }
   window.addEventListener('resize', () => { shownKey = ''; cur && paintArt(cur); });

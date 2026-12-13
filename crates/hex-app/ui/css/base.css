@@ -41,6 +41,10 @@ h1, h2, p { margin: 0; font-weight: 300; }
 .bg-layer.in { opacity: 1; transform: translate3d(0, 0, 0) scale(1.03); }
 .bg-layer.out { transform: translate3d(-1.2%, 0, 0) scale(1.03); }
 .bg-layer.rest { will-change: auto; }
+/* light parallax (js/parts/parallax.js): the art's `translate` adds to its own transform (settle / push animation); at most
+   0.6% of the window, well inside the 1.5% the layer's scale(1.03) keeps beyond the edges */
+.bg-layer img.hero { translate: var(--bgpx, 0px) var(--bgpy, 0px); transition: translate 1400ms var(--ease); }
+.reduce-motion .bg-layer img.hero { translate: none; }
 /* rotation on one game: a long dissolve in place (no slide) and a very slow push-in for the picture's whole stay */
 .bg-layer.dissolve, .bg-layer.dissolve.in { transform: scale(1.03); transition: opacity 2000ms cubic-bezier(.45, 0, .25, 1); }
 .bg-layer.dissolve img.hero { animation: bg-push 28s linear both; }
@@ -117,3 +121,7 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 html.quiet *, html.quiet *::before, html.quiet *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 /* the page keeps missing its frame budget: no blur, no filters */
 html.lite *, html.lite *::before, html.lite *::after { backdrop-filter: none !important; filter: none !important; }
+
+/* a tile's cover flying into the game page (js/parts/fly.js): above everything, never takes input */
+.fly-ghost.fly-ghost { position: fixed; z-index: 90; margin: 0; box-sizing: border-box; overflow: hidden; object-fit: cover; pointer-events: none; transform-origin: 50% 50%; will-change: transform, opacity;
+  border-radius: calc(24 * var(--u)); box-shadow: 0 calc(18 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .45); }

@@ -1,6 +1,7 @@
 // Single store + selectors. Views subscribe and patch their DOM; nothing here touches the DOM.
 import { api } from './ipc.js';
 import { normalize, debounce } from './util.js';
+import { fuzzyMatch } from './fuzzy.js';
 
 export const SPECIAL_LIB = '#lib';
 
@@ -264,7 +265,10 @@ export function knownGenres() {
 export function searchGames(query) {
   const q = normalize(query.trim());
   if (!q) return [];
-  return state.games.filter((g) => shown(g) && normalize(g.title).includes(q)).sort(cmpRecent);
+  const exact = state.games.filter((g) => shown(g) && normalize(g.title).includes(q)).sort(cmpRecent);
+  // then what is close enough: a typo, a missing letter, the title typed in Cyrillic (fuzzy.js)
+  const have = new Set(exact.map((g) => g.id));
+  return [...exact, ...state.games.filter((g) => shown(g) && !have.has(g.id) && fuzzyMatch(query, g.title)).sort(cmpRecent).slice(0, 6)];
 }
 
 export function launcherInfo(source) { return state.launchers.find((l) => l.source === source) || null; }

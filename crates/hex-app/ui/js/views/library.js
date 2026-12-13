@@ -1,5 +1,6 @@
 // PS5 "Game Library": text tabs, plain dropdowns, grid of square tiles (virtualised: only the rows in view are in the DOM).
 import { h, ico } from '../dom.js';
+import { flyToPage } from '../parts/fly.js';
 import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount } from '../state.js';
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
@@ -125,7 +126,8 @@ export function mountLibrary(root) {
     g && openMenu(null, gameMenuItems(g, { page: () => openPage(g.id) }), { at: { x: e.clientX, y: e.clientY } });
   });
 
-  function openPage(id) { set({ pageId: id, pageFrom: 'library', screen: 'page' }); }
+  // the tile's cover flies to the page's logo (parts/fly.js)
+  function openPage(id) { flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => set({ pageId: id, pageFrom: 'library', screen: 'page' })); }
 
   let warmed = false;
   subscribe((keys) => {

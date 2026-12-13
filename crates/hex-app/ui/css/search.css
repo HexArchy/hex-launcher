@@ -13,6 +13,13 @@
 [data-overlay] .screen.active, [data-overlay] .topbar { opacity: 0; }
 .s-hint { margin: calc(40 * var(--u)) calc(230 * var(--u)) calc(10 * var(--u)); font-size: calc(34 * var(--u)); font-weight: 400; color: var(--text-dim); }
 .s-hint[hidden] { display: none; }
+/* recent queries: one row of quiet pills under the hint */
+.s-qrow { display: flex; flex-wrap: wrap; gap: calc(18 * var(--u)); margin: calc(26 * var(--u)) calc(230 * var(--u)) 0; }
+.s-qrow[hidden] { display: none; }
+.s-q { max-width: calc(560 * var(--u)); font-size: calc(30 * var(--u)); }
+.s-q span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-q .ico { opacity: .7; }
+html.osk-open .s-qrow { display: none; }
 .s-scroll .lname { font-size: calc(30 * var(--u)); font-weight: 400; text-align: left; }
 .s-scroll .s-head { margin-top: calc(36 * var(--u)); }
 .s-scroll .lib-grid + .s-head { margin-top: calc(70 * var(--u)); }

@@ -134,3 +134,13 @@
 .wz-rows.fr > :first-child, .wz-rows.fr > :last-child { grid-column: 1 / -1; }
 .wz-rows.fr + .wz-note { margin-top: calc(20 * var(--u)); }
 .wz-keyhow { margin-top: calc(8 * var(--u)); display: flex; }
+
+/* the last step: what the first run found (launchers with game counts, accounts, gamepad) */
+.wz-sum { margin-top: calc(48 * var(--u)); width: calc(1100 * var(--u)); display: flex; flex-direction: column; gap: calc(22 * var(--u)); }
+.wz-sum-l { display: flex; align-items: baseline; gap: calc(28 * var(--u)); font-size: calc(30 * var(--u)); }
+.wz-sum-l .k { flex: none; width: calc(200 * var(--u)); font-weight: 600; }
+.wz-sum-l .v { color: rgba(255, 255, 255, .8); font-weight: 400; }
+.wz-chips { display: flex; flex-wrap: wrap; gap: calc(14 * var(--u)); }
+.wz-chip { display: inline-flex; align-items: center; gap: calc(12 * var(--u)); height: calc(72 * var(--u)); padding: 0 calc(26 * var(--u)) 0 calc(10 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(255, 255, 255, .1); font-weight: 400; }
+.wz-chip .lmark { width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: calc(14 * var(--u)); font-size: calc(28 * var(--u)); background: rgba(255, 255, 255, .16); }
+.wz-chip .lmark svg { width: 62%; height: 62%; }

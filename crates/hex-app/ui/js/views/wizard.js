@@ -254,12 +254,25 @@ export function mountWizard(root) {
       return {
         mark: true, title: ready ? t('wz.r.doneTitle') : t('wz.r.title'), text: ready ? t('wz.r.doneText') : t('wz.r.text'),
         body: [h('div', { class: 'wz-progs' }, scanRow, artRow),
+          ready ? foundSummary() : null,
           p.offline ? note(t('wz.r.offline'), 'quiet') : null,
           p.error ? note(t('wz.r.error', { e: plainError(p.error) }), 'warn') : null],
         foot: [btn(ready ? t('wz.r.open') : t('wz.r.bg'), { primary: true, on: finish, k: 'finish' })],
       };
     },
   };
+
+  /** What the first run found, at a glance: launchers with their game counts, signed-in accounts, a connected gamepad. */
+  function foundSummary() {
+    const ls = byLauncherOrder(state.launchers.filter((l) => l.source !== 'custom' && l.gameCount > 0 && !draft.disabled.has(l.source)));
+    const accs = sortAccounts(state.accounts.filter((a) => a.state === 'signedIn')).map((a) => sourceName(a.source));
+    const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((g) => g && g.connected);
+    const line = (label, value) => h('div', { class: 'wz-sum-l' }, h('span', { class: 'k' }, label), value);
+    return h('div', { class: 'wz-sum' },
+      ls.length ? line(t('wz.s.games'), h('span', { class: 'wz-chips' }, ls.map((l) => h('span', { class: 'wz-chip' }, launcherMark(l.source), h('span', null, `${sourceName(l.source)} · ${l.gameCount}`))))) : null,
+      line(t('wz.s.accounts'), h('span', { class: 'v' }, accs.length ? accs.join(', ') : t('wz.s.noAccounts'))),
+      line(t('wz.s.pad'), h('span', { class: 'v' }, pad ? t('wz.s.padOn') : t('wz.s.padOff'))));
+  }
 
   // ---- actions
   async function detect() {
