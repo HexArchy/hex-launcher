@@ -346,7 +346,9 @@ pub fn specials(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<Special>> 
     let cc = steam_cc(region);
     let key = format!("specials-{cc}");
     let c: Cached<Vec<Special>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
+    // a cache written before the art addresses were kept has none: fetch again
+    let no_art = c.value.as_ref().is_some_and(|v| !v.is_empty() && v.iter().all(|s| s.art.is_empty()));
+    if !network || (c.value.is_some() && !c.stale && !no_art) {
         return c;
     }
     let url = format!("https://store.steampowered.com/api/featuredcategories?cc={cc}&l=russian");

@@ -628,6 +628,8 @@ impl ShopService {
             let specials = steam::specials(ctx, &region, true);
             self.prefetch_catalog(ctx);
             let _ = self.wish_items(ctx, owned, true);
+            // the real (hashed) art of every deal tile goes into the cache now: the Store home reads the cache only
+            let _ = self.deals_inner(ctx, owned, true);
             let ok =
                 ctx.rates.is_some_and(|r| hex_core::age_secs(ctx.now, r.fetched_at) < crate::cache::TTL_RATES) || specials.value.is_some() && !specials.stale;
             self.offline.store(!ok && free.is_empty(), Ordering::SeqCst);

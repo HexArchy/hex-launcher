@@ -192,6 +192,13 @@ pub fn start_art_pass(app: &AppHandle) {
         let _ = hex_store::squareart::spawn_pass_with(state.store.clone(), network, false, move || {
             let _ = crate::commands::emit_library_changed(&handle);
         });
+        if network {
+            // wide Xbox / PlayStation backgrounds of installed and played non-Steam games (Fortnite, VALORANT, ...), at once, beside the Steam pass
+            let handle = app.clone();
+            let _ = hex_store::squareart::spawn_hero_pass(state.store.clone(), move || {
+                let _ = crate::commands::emit_library_changed(&handle);
+            });
+        }
     }
     if std::env::var("HEX_NO_ART").as_deref() == Ok("1") {
         // no downloads, but squares composed from the art already on disk are local and free
@@ -241,7 +248,7 @@ pub fn start_square_pass(app: &AppHandle, network: bool) {
     let state = app.state::<AppState>();
     let handle = app.clone();
     let guard = PassGuard::new();
-    let pass = hex_store::squareart::spawn_pass_with(state.store.clone(), network, false, move || {
+    let pass = hex_store::squareart::spawn_pass_with(state.store.clone(), network, network, move || {
         let _ = crate::commands::emit_library_changed(&handle);
     });
     let again = app.clone();

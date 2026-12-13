@@ -12,7 +12,7 @@ fn main() {
     println!("data root: {}", root.display());
     let net: Option<Arc<dyn squareart::Net>> = if local { None } else { Some(Arc::new(squareart::HttpNet::new().expect("http client"))) };
     let refresh = args.iter().any(|a| a == "--refresh");
-    let opts = squareart::Options { network: !local, refresh, ..Default::default() };
+    let opts = squareart::Options { network: !local, refresh, heroes_only: args.iter().any(|a| a == "--heroes-only"), ..Default::default() };
     let rep = squareart::run_pass(&store, net, &opts, &|| eprint!("."));
     println!("\n{rep:#?}");
     let st = store.lock().unwrap();
