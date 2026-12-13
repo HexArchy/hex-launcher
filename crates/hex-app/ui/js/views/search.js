@@ -132,7 +132,7 @@ export function mountSearch(root) {
   function focusInput() { fi = -1; paint(false); input.focus(); }
   const showKeys = (press) => openOsk(input, { press: press === true, ondone: () => { if (flat().length) focusResult(0); } });
   function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } set({ overlay: null, pageId: id, pageFrom: state.screen === 'page' ? 'home' : state.screen, screen: 'page' }); }
-  function openItem(x) { if (x.kind === 'act') openCatalog(); else if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title); }
+  function openItem(x) { if (x.kind === 'act') openCatalog(); else if (x.kind === 'lib') openGame(x.id); else openStorePage(x.id, x.item.title, x.item); }
 
   function vertical(dir) {
     const n = flat().length;
@@ -163,7 +163,7 @@ export function mountSearch(root) {
   grid.addEventListener('click', (e) => { const c = e.target.closest('.lcell'); if (c) openGame(c.dataset.id); });
   grid.addEventListener('dblclick', (e) => { const c = e.target.closest('.lcell'); if (c) { set({ overlay: null }); play(c.dataset.id); } });
   sgrid.addEventListener('pointerover', (e) => { const c = e.target.closest('.scard'); if (c) { const i = shopList.findIndex((s) => s.key === c.dataset.key); if (i >= 0) { fi = libList.length + i; paint(false); } } });
-  sgrid.addEventListener('click', (e) => { const c = e.target.closest('.scard'); if (c) { const s = shopList.find((x) => x.key === c.dataset.key); s && openStorePage(s.key, s.title); } });
+  sgrid.addEventListener('click', (e) => { const c = e.target.closest('.scard'); if (c) { const s = shopList.find((x) => x.key === c.dataset.key); s && openStorePage(s.key, s.title, s); } });
 
   subscribe((keys) => {
     if (!keys.has('overlay')) return;

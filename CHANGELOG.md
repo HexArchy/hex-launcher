@@ -23,6 +23,8 @@ A game page with more to it, a full trophy list per game, Down on Home for the g
 ### Fixed
 - **Friends: steadier Steam list.** A short Steam Web API hiccup (dropped connection, 5xx) is tried again twice before giving up, a 4xx is no longer reported as "no connection", and with a Web API key set the key is used as a second route when the sign-in route fails. The reason of a failure goes to the log (no tokens).
 - **Friends panel no longer jumps or blinks**: hovering a row does not scroll the list, a refresh with nothing new does not rebuild it, a library scan does not reload every row, and avatars / game art already shown appear at once.
+- **Store search answers sooner**: after the Steam search itself, prices / release dates and the art lookup now run side by side instead of one after another.
+- **A store page opened from a tile or from search shows that game's art at once** (backdrop and tile) instead of the previous backdrop and an empty tile while the page loads; Steam pages opened from elsewhere use Steam's standard art.
 - **Store: "recently viewed" tiles of Epic games have their picture** (from the free-games list already on disk); any owned game the store has no picture for falls back to the library's art.
 
 ## [0.4.2] - 2026-12-13

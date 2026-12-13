@@ -54,9 +54,11 @@ export function bindShopEvents() {
 }
 
 /** Open the store game page for `key` (steam:<appid>); Esc returns to the screen it was opened from. */
-export function openStorePage(key, title = null) {
+export function openStorePage(key, title = null, item = null) {
   const from = state.screen === 'storepage' ? state.storeFrom : state.screen;
-  set({ overlay: null, storePageKey: key, storePageTitle: title, storeFrom: from === 'page' ? 'home' : from, screen: 'storepage' });
+  const cover = item && (item.image || item.cover), hero = item && item.hero;
+  const art = cover || hero ? { cover: cover || hero, hero: hero || cover } : null;
+  set({ overlay: null, storePageKey: key, storePageTitle: title, storePageArt: art, storeFrom: from === 'page' ? 'home' : from, screen: 'storepage' });
 }
 
 export async function openExternal(url) {

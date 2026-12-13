@@ -23,6 +23,7 @@ export const state = {
   pageId: null,        // game shown on the game page
   storeTab: 'wishlist',// store sub-tab: wishlist | free | deals
   storePageKey: null,  // store key (steam:<appid>) shown on the store game page
+  storePageArt: null,  // { cover, hero } of the tile the page was opened from: shown at once while the page loads
   storePageTitle: null,// title hint for that page while it loads
   storeFrom: 'store',  // screen Esc on the store page returns to
   store: null,         // StoreHome from shop_home

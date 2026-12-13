@@ -73,7 +73,7 @@ export function mountStore(root) {
 
   // ---- content builders
   function itemMenu(item, ignorable = false, onWishlist = false) {
-    const rows = [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title) }];
+    const rows = [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;
     const steam = isSteamKey(item.key);
     if (!owned && steam) rows.push({ label: item.inWishlist ? t('store.removeWish') : t('store.addWish'), run: async () => { item.inWishlist = await toggleWish(item.key, item.title, item.inWishlist); } });
@@ -91,7 +91,7 @@ export function mountStore(root) {
     return rows;
   }
   function itemCell(item, opts) {
-    return { el: createStoreCard(item, opts), item, activate: () => openStorePage(item.key, item.title), menu: () => itemMenu(item, true) };
+    return { el: createStoreCard(item, opts), item, activate: () => openStorePage(item.key, item.title, item), menu: () => itemMenu(item, true) };
   }
   function wishCell(w) {
     const verdictBadge = w.verdict === 'atLow' ? t('store.lowNote') : w.verdict === 'goodPrice' ? t('store.goodPrice') : null;
@@ -116,7 +116,7 @@ export function mountStore(root) {
       storeArt(g.image, title, { owned, lookup: !g.mystery }), h('span', { class: 'sname' }, title), meta, badge);
     // a mystery game is only a promo picture (big shop logo): it never becomes the page background
     const item = { key: g.key, title, image: g.mystery ? null : g.image, hero: g.mystery ? null : g.image };
-    return { el: card, item, activate: () => g.url && openStorePage(g.key, title),
+    return { el: card, item, activate: () => g.url && openStorePage(g.key, title, item),
       menu: () => (g.url && !owned ? [{ label: t('store.menu.epic'), run: () => openExternal(g.url) }] : null) };
   }
 
@@ -130,7 +130,7 @@ export function mountStore(root) {
   function catCell(item) {
     const soon = item.comingSoon ? (item.releaseAt ? t('cat.soonDate', { date: dateText(item.releaseAt) }) : t('sp.soon')) : null;
     const badge = item.score != null && !item.comingSoon ? t('det.positive', { p: item.score }) : item.ignored ? t('cat.ignoredNote') : null;
-    return { el: createStoreCard(item, { soon, badge }), item, activate: () => openStorePage(item.key, item.title), menu: () => itemMenu(item, true) };
+    return { el: createStoreCard(item, { soon, badge }), item, activate: () => openStorePage(item.key, item.title, item), menu: () => itemMenu(item, true) };
   }
   const pill = (cls, ...kids) => h('button', { class: cls, type: 'button', tabindex: '-1' }, ...kids);
   function skeletons(n) { return Array.from({ length: n }, () => h('span', { class: 'scard skel', 'aria-hidden': 'true' }, h('span', { class: 'sfwrap' }, h('span', { class: 'sface' })), h('span', { class: 'sname' }), h('span', { class: 'smeta' }))); }
@@ -163,7 +163,7 @@ export function mountStore(root) {
     for (const src of ['gog', 'epic']) {
       const items = uniq(extras[src]);
       if (!items.length) continue;   // source off, unreachable or empty: no row at all, no error
-      const row = items.map((it) => ({ el: createStoreCard(it), item: it, activate: () => openStorePage(it.key, it.title), menu: () => itemMenu(it, true) }));
+      const row = items.map((it) => ({ el: createStoreCard(it), item: it, activate: () => openStorePage(it.key, it.title, it), menu: () => itemMenu(it, true) }));
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.src.' + src)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }
@@ -255,7 +255,7 @@ export function mountStore(root) {
     // free forever: the catalogue's free-to-play, most popular first (hidden when it cannot be loaded)
     const fl = uniq(forever).filter((x) => !(x.ownership && x.ownership.owned));
     if (fl.length) {
-      const row = fl.slice(0, 10).map((it) => ({ el: createStoreCard(it, { badge: it.score != null ? t('det.positive', { p: it.score }) : null }), item: it, activate: () => openStorePage(it.key, it.title), menu: () => itemMenu(it, true) }));
+      const row = fl.slice(0, 10).map((it) => ({ el: createStoreCard(it, { badge: it.score != null ? t('det.positive', { p: it.score }) : null }), item: it, activate: () => openStorePage(it.key, it.title, it), menu: () => itemMenu(it, true) }));
       const all = pill('scard call', h('span', { class: 'call-in' }, t('cat.all'), ico('chevron')));
       row.push({ el: all, activate: () => { selectSub('catalog'); openGrid({ freeToPlay: true }); } });
       list.append(h('h3', { class: 'sfh' }, t('store.freeForever')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));
@@ -362,7 +362,7 @@ export function mountStore(root) {
     } else {
       heroSub.append(priceLine(it.priceNow || it.price));
       heroBtn.textContent = t('store.open');
-      heroAction = () => openStorePage(it.key, it.title);
+      heroAction = () => openStorePage(it.key, it.title, it);
     }
   }
 

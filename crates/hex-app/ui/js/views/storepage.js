@@ -374,7 +374,11 @@ export function mountStorePage(root) {
   async function load() {
     const key = state.storePageKey;
     if (!key) return;
-    seed = /^(epic|gog):/.test(key) && state.backdrop ? state.backdrop : null;
+    // the tile's own art, else (epic / gog) the backdrop it set, else Steam's standard addresses: the page never shows the previous backdrop
+    const app = /^steam:(\d+)$/.exec(key);
+    seed = state.storePageArt || (/^(epic|gog):/.test(key) && state.backdrop ? state.backdrop : null)
+      || (app ? { cover: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/header.jpg`, hero: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/library_hero.jpg` } : null);
+    if (seed) setBackdrop({ key, hero: seed.hero || seed.cover, image: seed.cover || seed.hero });
     const my = ++token;
     page = null; hw = null; loadingFailed = false; regOpen = false; lastRight = 0;
     peek.style.display = 'none';

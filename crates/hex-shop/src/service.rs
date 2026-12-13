@@ -397,8 +397,18 @@ impl ShopService {
                     it
                 })
                 .collect();
-            self.fill_unpriced(ctx, &mut items, true);
-            self.resolve_art(ctx, &mut items);
+            // prices / release dates and the art lookup are independent: side by side instead of one after the other
+            // (the search hits already carry header / hero addresses, the lookup only swaps in better ones)
+            let mut art = items.clone();
+            std::thread::scope(|sc| {
+                let a = sc.spawn(|| self.resolve_art(ctx, &mut art));
+                self.fill_unpriced(ctx, &mut items, true);
+                let _ = a.join();
+            });
+            for (it, a) in items.iter_mut().zip(art) {
+                it.image = a.image;
+                it.hero = a.hero;
+            }
             // a game that is not out has no library hero: its search capsule is the only art Steam gives, used as the backdrop
             for it in items.iter_mut().filter(|i| i.coming_soon && i.price.is_none()) {
                 if let Some(img) = hits.iter().find(|h| Some(h.id) == it.steam_app_id).and_then(|h| h.image.clone()) {
