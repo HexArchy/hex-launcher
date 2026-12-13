@@ -157,7 +157,7 @@ function lookupArt(title) {
   if (LOOKED.has(k)) return LOOKED.get(k);
   if (lookups >= 60 || navigator.onLine === false) return Promise.resolve(null);   // bounded per session; one request at a time, spaced out
   lookups++;
-  const p = lookChain.then(() => api.shopSearch(title)).then((list) => {
+  const p = lookChain.then(() => api.shopArtSearch(title)).then((list) => {
     const hit = (list || []).find((x) => norm(x.title) === k) || null;
     return hit ? [hit.image, hit.hero] : null;
   }).catch(() => null).then((alt) => alt || api.shopTitleArt(title).then((u) => (u ? [u] : null)).catch(() => null));   // then Xbox / PlayStation Store art (a data: address)

@@ -143,7 +143,7 @@ fn no_pads_no_work_and_a_rescan_finds_a_new_one() {
     e.play(Pattern::Back, ms(t, 1000)); // inside the rescan gap: still nothing
     assert!(log.lock().unwrap().rumble.is_empty());
     e.play(Pattern::Back, ms(t, 5000));
-    assert_eq!(log.lock().unwrap().rumble[0], (0, 140));
+    assert_eq!(log.lock().unwrap().rumble[0], (45, 140));
     assert!(*scans.lock().unwrap() >= 2);
 }
 

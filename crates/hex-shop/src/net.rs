@@ -106,9 +106,27 @@ impl RateGate {
     }
 }
 
+thread_local! {
+    static BACKGROUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` as background work: its Steam calls use a separate, smaller budget, so warm-ups and refresh passes never use up
+/// the calls a search or a game page (the user waiting) needs.
+pub fn as_background<R>(f: impl FnOnce() -> R) -> R {
+    let prev = BACKGROUND.with(|b| b.replace(true));
+    let r = f();
+    BACKGROUND.with(|b| b.set(prev));
+    r
+}
+
+pub fn is_background() -> bool {
+    BACKGROUND.with(|b| b.get())
+}
+
 pub struct UreqHttp {
     agent: ureq::Agent,
     steam: RateGate,
+    steam_bg: RateGate,
 }
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
@@ -123,11 +141,11 @@ impl UreqHttp {
             .redirects(0)
             .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION")))
             .build();
-        Ok(UreqHttp { agent, steam: RateGate::steam() })
+        Ok(UreqHttp { agent, steam: RateGate::steam(), steam_bg: RateGate::new(Duration::from_millis(900), 60, Duration::from_secs(300)) })
     }
 
     fn once(&self, url: &str) -> Result<Result<Vec<u8>, String>, NetError> {
-        if is_steam(url) && !self.steam.acquire() {
+        if is_steam(url) && !(if is_background() { self.steam_bg.acquire() } else { self.steam.acquire() }) {
             return Err(NetError::Net("steam rate cap reached".into()));
         }
         match self.agent.get(url).call() {

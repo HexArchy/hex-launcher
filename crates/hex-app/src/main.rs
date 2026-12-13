@@ -446,6 +446,7 @@ fn main() {
             shop::shop_deals,
             shop::shop_search,
             shop::shop_title_art,
+            shop::shop_art_search,
             shop::shop_page,
             shop::shop_wishlist,
             shop::shop_wishlist_add,

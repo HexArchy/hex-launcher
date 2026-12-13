@@ -120,6 +120,7 @@ export const api = {
   shopDeals: () => call('shop_deals'),
   shopSearch: (term) => call('shop_search', { term }),
   shopTitleArt: (title) => call('shop_title_art', { title }),
+  shopArtSearch: (term) => call('shop_art_search', { term }),
   shopPage: (key, title, lang) => call('shop_page', { key, title, lang }),
   // catalogue: the backend validates the query (bad values are an error), answers from its cache when offline
   shopCatalog: (query) => call('shop_catalog', { query }),

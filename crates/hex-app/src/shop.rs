@@ -71,7 +71,7 @@ fn run_refresh(app: &AppHandle) -> Option<DropReport> {
         return None;
     }
     let owned = owned_snapshot(app);
-    let report = shop(app).refresh_all(&owned)?;
+    let report = hex_shop::net::as_background(|| shop(app).refresh_all(&owned))?;
     emit_changed(app, "home");
     let _ = app.emit("shop-badge", report.badge);
     for d in report.drops.iter().filter(|d| d.target) {
@@ -396,4 +396,14 @@ pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<S
         return Ok(None);
     }
     blocking(move || shop(&app).title_art(&title)).await
+}
+
+/// The store search used by tiles looking for art of the same title: background work, on the smaller Steam budget, so it never
+/// eats the calls a search or a game page the user is waiting for needs.
+#[tauri::command]
+pub async fn shop_art_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreItem>> {
+    if term.len() > 200 {
+        return Err("search text too long".into());
+    }
+    blocking(move || hex_shop::net::as_background(|| shop(&app).search(&term, &owned_snapshot(&app)))).await
 }
