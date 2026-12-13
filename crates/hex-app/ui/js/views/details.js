@@ -11,6 +11,7 @@ import { state, subscribe } from '../state.js';
 import { createViewer } from '../parts/viewer.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
+import { openGameTrophies } from './gametro.js';
 
 /** A game page carousel: native scroll, also by dragging with the mouse (a drag hands the position back to the mouse, not to the focus parking). */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -241,15 +242,18 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const bar = h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(g.unlocked ? 3 : 0, g.percent)}%` }));
     const sum = card('pfact tsum' + (g.platinum ? ' plat' : ''), g.platinum ? platinumBadge() : h('span', { class: 'tsum-top' }, cup('common', 'big'), h('b', { class: 'pfv' }, lineText(g))),
       h('span', { class: 'pfl' }, t('tro.summary', { u: g.unlocked, n: g.total })), bar);
-    const cards = [sum];
+    const row = prow();
+    const gid = cur && cur.id;
+    row.append(register(s, sum, () => openGameTrophies(gid)));
     for (const x of g.items.slice(0, 100)) {
       const secret = x.hidden && !x.unlocked;
       const sub = x.unlocked ? (x.at ? t('tro.at', { date: dateText(x.at) }) : '') : t('tro.locked');
-      cards.push(card('pfact trophy' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), trophyIcon(x),
+      const c = card('pfact trophy' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), trophyIcon(x),
         h('span', { class: 'tbody' }, h('b', { class: 'pfv' }, trophyName(x)), secret ? h('span', { class: 'pfl' }, t('tro.hiddenHint')) : (x.desc ? h('span', { class: 'pfl' }, x.desc) : null),
-          h('span', { class: 'pfl trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null)));
+          h('span', { class: 'pfl trar' }, cup(x.tier), h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null));
+      row.append(register(s, c, () => openGameTrophies(gid, { focus: x.id })));
     }
-    rowOf(s, cards, t('det.tro'));
+    s.el.append(heading(t('det.tro')), row);
   }
 
 

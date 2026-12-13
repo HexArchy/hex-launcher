@@ -1,5 +1,5 @@
 // Trophies overview (overlay): totals per rarity tier, recent unlocks, games by completion. Reached from Settings (not a top tab).
-// Up / down walk the rows (Refresh first, then the recent unlocks, then the games), Enter opens the game, B / Esc leaves.
+// Up / down walk the rows (Refresh first, then the recent unlocks, then the games), Enter opens that game's trophy list (gametro.js), B / Esc leaves.
 // Mouse: everything is clickable and the wheel scrolls. Trophies are Steam achievements read from the signed-in account (see js/trophies.js).
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
@@ -7,6 +7,7 @@ import { state, set, subscribe } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, tierName, tlang, cup, lineText, trophyIcon, rarityText } from '../trophies.js';
 import { reveal } from '../nav.js';
+import { openGameTrophies } from './gametro.js';
 
 export const openTrophies = () => set({ overlay: 'trophies' });
 
@@ -34,12 +35,6 @@ export function mountTrophies(root) {
 
   function leave() { set({ overlay: 'settings', settingsPage: null }); }
 
-  function openGame(id) {
-    const g = state.games.find((x) => x.id === id);
-    if (!g) return;
-    set({ overlay: null, pageId: g.id, pageFrom: 'home', screen: 'page' });
-  }
-
   const reg = (el, run) => {
     const i = items.length;
     el.addEventListener('pointerenter', () => { fi = i; paint(false); });
@@ -52,17 +47,19 @@ export function mountTrophies(root) {
   const plain = (big, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, String(big)));
 
   function recentRow(r) {
-    const b = h('button', { class: 'tro-r ringable', type: 'button', onclick: () => { fi = items.findIndex((x) => x.el === b); openGame(r.gameId); } },
+    const open = () => openGameTrophies(r.gameId, { focus: r.name, from: 'trophies' });
+    const b = h('button', { class: 'tro-r ringable', type: 'button', onclick: () => { fi = items.findIndex((x) => x.el === b); open(); } },
       trophyIcon({ ...r, unlocked: true, hidden: false }, 'sm'),
       h('span', { class: 'tro-rb' }, h('b', null, r.name), h('span', null, r.game + '  ·  ' + when(r.at)), h('span', { class: 'trar' }, cup(r.tier), h('em', null, rarityText(r)))));
-    return reg(b, () => openGame(r.gameId));
+    return reg(b, open);
   }
 
   function gameRow(g) {
-    const b = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { fi = items.findIndex((x) => x.el === b); openGame(g.gameId); } },
+    const open = () => openGameTrophies(g.gameId, { from: 'trophies' });
+    const b = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { fi = items.findIndex((x) => x.el === b); open(); } },
       h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv tro-gv' }, g.platinum ? cup('platinum') : null, lineText(g)),
       h('span', { class: 'stt-bar' }, h('i', { style: `width:${Math.max(g.unlocked ? 3 : 0, g.percent)}%` })));
-    return reg(b, () => openGame(g.gameId));
+    return reg(b, open);
   }
 
   function content(d) {
@@ -109,12 +106,16 @@ export function mountTrophies(root) {
   // the library scan and finished sessions move the numbers: ask the disk again (at most every 1.5 s)
   const refresh = () => { if (timer || state.overlay !== 'trophies') return; timer = setTimeout(() => { timer = 0; if (state.overlay === 'trophies') load('view'); }, 1500); };
 
+  let prev = null;
   subscribe((keys) => {
     if (keys.has('overlay')) {
       const on = state.overlay === 'trophies';
       root.hidden = !on;
-      if (on) { fi = 0; data = null; scroller.scrollTop = 0; load('scan'); requestAnimationFrame(() => root.classList.add('shown')); }
+      if (on && prev === 'gametro') load('view');   // back from a game's list: same place, fresh numbers
+      else if (on) { fi = 0; data = null; scroller.scrollTop = 0; load('scan'); }
+      if (on) requestAnimationFrame(() => root.classList.add('shown'));
       else root.classList.remove('shown');
+      prev = state.overlay;
     } else if (keys.has('trophyVer')) refresh();
   });
 

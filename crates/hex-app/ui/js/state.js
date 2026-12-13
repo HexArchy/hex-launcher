@@ -42,6 +42,7 @@ export const state = {
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
   homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
+  pageInfo: false,     // the game page opens straight on its second screen (Down on Home); Up from its top goes back where it came from
   recsVer: 0,          // bumped when the store recommendations for the Home row arrive
   running: {},         // id -> launching | running
   loading: true,
@@ -49,7 +50,7 @@ export const state = {
   maximized: false,
   fullscreen: false,
   launchBig: false,    // started with --big-screen (Vibepollo / a shortcut): Back on Home offers to leave the mode
-  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | manage | artpick
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick
   artPickId: null,     // the game of the "Картинки игры" screen
   manageId: null,      // the game of the "Управление игрой" screen
   prepare: null,       // PrepareState from prepare-progress (first scan, art pass)

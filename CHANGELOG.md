@@ -5,6 +5,15 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Added
+- **A full trophy list for every game.** The trophy line on the game page, the summary card and any trophy card open it; in Settings > Trophies a game or a recent unlock opens it too. Categories (all / earned / not earned), the four rarity tiers as filters with their counts, and a sort (newest, rarest, most common, by name). Mouse, keyboard and controller (LB / RB switch the category).
+
+### Changed
+- **Down on Home shows the game's info** (description, media, reviews, trophies...), like on a console; Up comes straight back. On the "all games" tile Down opens the Library.
+- The list of rows under the hero (Continue, Recently added, ...) and its Settings page are gone from the interface. A newly found game is now focused on Home instead.
+- **A single click on a Library tile opens the game** (it used to only move the focus; double click started it).
+- Rotating backgrounds change a bit faster: first after 12 s, then every 15 s, with a 2 s dissolve.
+
 ## [0.4.2] - 2026-12-13
 
 The first release for **macOS** (Apple Silicon and Intel) and **Linux** next to Windows. All three update themselves from now on.

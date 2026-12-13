@@ -42,7 +42,7 @@ h1, h2, p { margin: 0; font-weight: 300; }
 .bg-layer.out { transform: translate3d(-1.2%, 0, 0) scale(1.03); }
 .bg-layer.rest { will-change: auto; }
 /* rotation on one game: a long dissolve in place (no slide) and a very slow push-in for the picture's whole stay */
-.bg-layer.dissolve, .bg-layer.dissolve.in { transform: scale(1.03); transition: opacity 2400ms cubic-bezier(.45, 0, .25, 1); }
+.bg-layer.dissolve, .bg-layer.dissolve.in { transform: scale(1.03); transition: opacity 2000ms cubic-bezier(.45, 0, .25, 1); }
 .bg-layer.dissolve img.hero { animation: bg-push 28s linear both; }
 .bg-layer img.hero { width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; display: block;
   transform-origin: 55% 45%; animation: bg-settle 18s var(--ease) both; }

@@ -115,7 +115,6 @@ export function mountSettings(root) {
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
-      nav('home', 'set.cat.home', 'set.cat.homeHint'),
       ...(feature('haptics') ? [nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', t('set.g.v.' + (state.settings.vibration || 'soft')))] : []),
       nav('library', 'set.cat.library', 'set.cat.libraryHint'),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', activeProfileName()),

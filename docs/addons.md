@@ -377,7 +377,7 @@ Not available in API 1 (the manifest refuses them instead of ignoring them):
   `signIn: { hosts: [...] }`; the host opens its own sign-in window restricted to those hosts, keeps the resulting tokens in its vault
   and gives the add-on only scoped results (signed in or not, a display name) through a handler; the add-on never reads a token.
 * Applying `provider.storeData` and the art of `metadata.get` inside the built-in store screens and game art (today `storeData` is routed
-  and sanitised, and store sources show as Home rows; art from metadata providers is not applied yet).
+  and sanitised, and store sources would show as Home rows, which the interface no longer opens (13.12.2026); art from metadata providers is not applied yet).
 * Persisting the scheduled-task clock across restarts (it restarts with the app), a notification-centre entry for `hex.notify`.
 
 ## Testing

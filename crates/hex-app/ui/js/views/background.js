@@ -14,7 +14,7 @@ import { defaultTint } from '../theme.js';
 
 
 // calm, console-like: the first change after a while on the game, then a slow dissolve every ROTATE_MS (2.4 s, no slide)
-const ROTATE_FIRST_MS = 20000, ROTATE_MS = 24000, DISSOLVE_MS = 2400;
+const ROTATE_FIRST_MS = 12000, ROTATE_MS = 15000, DISSOLVE_MS = 2000;
 /** Good enough for a full-window backdrop: wide (not a portrait or a strip), big enough not to look soft. */
 const goodBackdrop = (img) => {
   const w = img.naturalWidth, hh = img.naturalHeight, r = w / hh;

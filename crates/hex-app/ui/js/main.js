@@ -18,6 +18,7 @@ import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { mountSettings } from './views/settings.js';
 import { mountStats } from './views/stats.js';
 import { mountTrophies } from './views/trophies.js';
+import { mountGameTrophies } from './views/gametro.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountWizard } from './views/wizard.js';
@@ -68,12 +69,13 @@ async function boot() {
   const settingsView = mountSettings($('settings'));
   const stats = mountStats($('stats'));
   const trophies = mountTrophies($('trophies'));
+  const gametro = mountGameTrophies($('gametro'));
   const wizard = mountWizard($('wizard'));
   const friends = mountFriends($('friends'));
   const manage = mountManage($('manage'));
   const artpick = mountArtPick($('artpick'));
   mountCustomDrop();
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, wizard, friends, manage, artpick });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick });
   mountHints($('hints'));
   mountQuiet();
 

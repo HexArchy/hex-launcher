@@ -1,4 +1,6 @@
-// Home: tile row, title line, logo + Play, info row (the hero). Down / the chevron / the wheel move to the list of rows below (homerows.js).
+// Home: tile row, title line, logo + Play, info row (the hero). Down / the chevron on a game open its info (the game page's second screen: about,
+// media, trophies, ...), PS5-style; on the library tile they open the Library. The list of rows (homerows.js) is no longer reached from here
+// (the owner found it unneeded, 13.12.2026); its code stays for now because add-ons can register rows.
 // Focus of the hero lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game (the backdrop).
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, homeGames, SPECIAL_LIB } from '../state.js';
@@ -70,24 +72,24 @@ export function mountHome(root) {
   function openStore(item) { set({ overlay: null, storePageKey: item.key, storePageTitle: item.title, storeFrom: 'home', screen: 'storepage' }); }
 
   // ---- hero <-> rows
-  /** Show the list of rows (optionally on row `id`). False when no row has anything to show. */
-  function showRows(id) {
-    if (!rows.enter(id)) return false;
-    if (!state.homeRows) heroId = state.focusId;
-    set({ homeRows: true });
-    return true;
-  }
-  function showHero() {
+  function showHero(jump) {
+    if (jump === 'recent') { const g = entries.find((x) => x.game && x.id === newestId()); if (g) set({ focusId: g.id, lastGameId: g.id }); }
     if (!state.homeRows) return;
     const back = entries.some((e) => e.id === heroId) ? { focusId: heroId, ...(heroId !== SPECIAL_LIB ? { lastGameId: heroId } : {}) } : {};
     set({ homeRows: false, ...back });
   }
-  /** Down from the hero: the rows, or (nothing to list) the game page like before. */
+  /** Down from the hero: the focused game's info (PS5-style), or the list of rows from the library tile. */
   function down() {
-    if (showRows()) return true;
     const e = entries[idx()];
-    if (e && e.game) openPage(e.id);
+    if (e && e.game && !e.game.addon) set({ pageId: e.id, pageFrom: 'home', pageInfo: true, screen: 'page' });
+    else if (e && e.id === SPECIAL_LIB) set({ screen: 'library' });
     return true;
+  }
+  /** The game added last (a scan just found new games): Home focuses it instead of opening the old "recently added" row. */
+  function newestId() {
+    let best = null;
+    for (const e of entries) if (e.game && (!best || (e.game.addedAt || 0) > (best.addedAt || 0))) best = e.game;
+    return best && best.addedAt ? best.id : null;
   }
   function paintMode() {
     const on = state.homeRows;
@@ -105,7 +107,7 @@ export function mountHome(root) {
     block.el.classList.toggle('off', !g);
     libLine.hidden = !!g || !(e && e.id === SPECIAL_LIB);
     card.el.classList.toggle('off', !g);
-    peek.classList.toggle('off', !g || !!g.addon);
+    peek.classList.toggle('off', !!(g && g.addon) || (!g && !(e && e.id === SPECIAL_LIB)));
     badge.hidden = !(g && g.status);   // where a game comes from does not matter on Home; its play status does
     if (g && g.status) badge.textContent = t('st.' + g.status);
     if (g) {
@@ -150,7 +152,7 @@ export function mountHome(root) {
     if (keys.has('homeJump') && state.homeJump) {
       const j = state.homeJump === 'first' ? null : state.homeJump;
       set({ homeJump: null });
-      if (state.screen === 'home') showRows(j);
+      if (state.screen === 'home') showHero(j);
     }
     if (keys.has('homeRows')) paintMode();
     if (keys.has('libVer') || keys.has('settings') || keys.has('recsVer') || keys.has('addonSections') || keys.has('homeRows')) refreshRows();

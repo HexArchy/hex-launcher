@@ -99,7 +99,7 @@ export function mountLibrary(root) {
     paintFocus(scrollTo);
   }
 
-  // pointer: hover = focus, double click = play, right click = menu
+  // pointer: hover = focus, click = open (the game page; an addon's tile starts it), right click = menu
   // only a pointer that really moved takes the focus: tiles appearing or scrolling under a resting cursor must not (the library used to open on whatever lay under it)
   let px = null, py = 0;
   grid.addEventListener('pointermove', (e) => {
@@ -110,8 +110,13 @@ export function mountLibrary(root) {
     if (c && c.dataset.id !== state.libFocusId) { set({ libFocusId: c.dataset.id }); paintFocus(false); }
   });
   grid.addEventListener('pointerleave', () => { px = null; });
-  grid.addEventListener('click', (e) => { const c = e.target.closest('.lcell'); if (c) { set({ libFocusId: c.dataset.id }); paintFocus(false); } });
-  grid.addEventListener('dblclick', (e) => { const c = e.target.closest('.lcell'); if (c) play(c.dataset.id); });
+  grid.addEventListener('click', (e) => {
+    const c = e.target.closest('.lcell');
+    if (!c) return;
+    set({ libFocusId: c.dataset.id }); paintFocus(false);
+    const g = gameById(c.dataset.id);
+    if (g) { if (g.addon) play(g.id); else openPage(g.id); }
+  });
   grid.addEventListener('contextmenu', (e) => {
     const c = e.target.closest('.lcell');
     if (!c) return;

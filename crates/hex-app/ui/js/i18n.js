@@ -322,6 +322,9 @@ const ru = {
   'tro.recent': 'Недавно получены', 'tro.byGame': 'Игры по завершённости', 'tro.earned': 'Всего получено', 'tro.platinums': 'Платиновых игр', 'tro.byTier': 'По редкости',
   'tro.scan': 'Читаю игры: {d} из {n}', 'tro.rescan': 'Обновить', 'tro.none': 'Пока нет трофеев', 'tro.noneHint': 'Трофеи читаются из файлов клиента Steam на этом ПК и из вашего аккаунта. Запустите Steam, сыграйте в игру с достижениями и нажмите «Обновить».',
   'tro.noAccount': 'Трофеи берутся из Steam', 'tro.noAccountHint': 'Установите и откройте Steam на этом ПК или войдите в Steam в настройках аккаунтов. Закрытый профиль тоже подойдёт.', 'tro.openAccounts': 'Аккаунты',
+  'gtro.title': 'Трофеи · {g}', 'gtro.all': 'Все', 'gtro.earned': 'Полученные', 'gtro.locked': 'Не полученные', 'gtro.tierCount': '{t}: {u} из {n}',
+  'gtro.sortTitle': 'Сортировка', 'gtro.sort.default': 'Сначала новые', 'gtro.sort.rare': 'Сначала редкие', 'gtro.sort.common': 'Сначала частые', 'gtro.sort.name': 'По названию',
+  'gtro.empty': 'В этой категории трофеев нет', 'gtro.showAll': 'Показать все', 'hint.trophies': 'Все трофеи',
   'tro.loadFail': 'Не удалось загрузить трофеи', 'toast.trophy': 'Трофей: {n}', 'toast.trophies': 'Новых трофеев: {n}. {g}', 'tro.more': 'и ещё {n}',
   'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
   // optional data settings
@@ -746,6 +749,9 @@ const en = {
   'tro.recent': 'Recently earned', 'tro.byGame': 'Games by completion', 'tro.earned': 'Earned in total', 'tro.platinums': 'Platinum games', 'tro.byTier': 'By rarity',
   'tro.scan': 'Reading games: {d} of {n}', 'tro.rescan': 'Refresh', 'tro.none': 'No trophies yet', 'tro.noneHint': 'Trophies are read from the Steam client files on this PC and from your account. Start Steam, play a game with achievements, then press Refresh.',
   'tro.noAccount': 'Trophies come from Steam', 'tro.noAccountHint': 'Install and start Steam on this PC, or sign in to Steam in the account settings. A private profile works too.', 'tro.openAccounts': 'Accounts',
+  'gtro.title': 'Trophies · {g}', 'gtro.all': 'All', 'gtro.earned': 'Earned', 'gtro.locked': 'Not earned', 'gtro.tierCount': '{t}: {u} of {n}',
+  'gtro.sortTitle': 'Sort', 'gtro.sort.default': 'Newest first', 'gtro.sort.rare': 'Rarest first', 'gtro.sort.common': 'Most common first', 'gtro.sort.name': 'By name',
+  'gtro.empty': 'No trophies in this category', 'gtro.showAll': 'Show all', 'hint.trophies': 'All trophies',
   'tro.loadFail': 'Could not load the trophies', 'toast.trophy': 'Trophy: {n}', 'toast.trophies': 'New trophies: {n}. {g}', 'tro.more': 'and {n} more',
   'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
   // optional data settings

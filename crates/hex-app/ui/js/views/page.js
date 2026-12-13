@@ -11,6 +11,7 @@ import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
+import { openGameTrophies } from './gametro.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts } from '../steam.js';
 
 export function mountPage(root) {
@@ -35,11 +36,13 @@ export function mountPage(root) {
       col(t('info.time'), v.time), colLast, col(t('info.size'), v.size),
       col(t('info.launcher'), v.launcher), colOwner, col(t('info.folder'), v.folder, 'wide')));
   // one compact trophy line under the details: the cup, "23/50 · 46%", a thin bar; hidden when the game has no trophies for this account
-  const tline = h('div', { class: 'ptro', hidden: true });
+  const tline = h('button', { class: 'ptro', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   sec.append(tline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
-  const det = createDetails({ onUp: () => closeDetails() });
+  // opened straight on the info (Down on Home): Up from the top of it goes back there, not to the buttons
+  let direct = false;
+  const det = createDetails({ onUp: () => { if (direct) set({ screen: state.pageFrom }); else closeDetails(); } });
   root.append(ptop, block.el, sec, peek, det.el);
 
   let inDetails = false;
@@ -139,7 +142,12 @@ export function mountPage(root) {
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('screen')) {
-      if (state.screen === 'page') { closeDetails(); setFocus(0); fill(); } else closeDetails();
+      direct = false;
+      if (state.screen === 'page') {
+        closeDetails(); setFocus(0); fill();
+        if (state.pageInfo) { direct = true; openDetails(); }
+      } else closeDetails();
+      if (state.pageInfo) set({ pageInfo: false });
     }
   });
   fill();
