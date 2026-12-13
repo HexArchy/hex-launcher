@@ -279,7 +279,9 @@ async function thirdPartyLauncher(g) {
   if (!state.thirdParty.length) await loadThirdParty();
   const grp = groupOf(g);
   if (!grp) { toast(t('tp.gone', { g: g.title })); return null; }
-  if (grp.launchers.length === 1 || grp.chosen) return grp.current;
+  const ok = grp.launchers.filter((l) => !l.needsJava);
+  if (!ok.length) { toast(t('tp.needJava', { g: grp.name })); return null; }
+  if (ok.length === 1 || grp.chosen) return grp.current;
   pickThirdParty(g, grp);
   return null;
 }
@@ -288,7 +290,7 @@ async function thirdPartyLauncher(g) {
 export function pickThirdParty(g, grp = groupOf(g)) {
   if (!grp) return;
   const at = { x: Math.round(innerWidth * 0.34), y: Math.round(innerHeight * 0.3) };
-  openMenu(null, grp.launchers.map((l) => ({ label: l.name, check: grp.chosen ? l.id === grp.current : undefined, run: () => play(g.id, l.id) })), { at, title: t('tp.pick', { g: grp.name }) });
+  openMenu(null, grp.launchers.filter((l) => !l.needsJava).map((l) => ({ label: l.name, check: grp.chosen ? l.id === grp.current : undefined, run: () => play(g.id, l.id) })), { at, title: t('tp.pick', { g: grp.name }) });
 }
 
 /** Starts one launcher from the Settings list (no game session, nothing remembered). */

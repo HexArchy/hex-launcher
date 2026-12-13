@@ -13,6 +13,9 @@ pub struct GroupLauncher {
     /// Stable id inside its group (`prism`, `tlauncher`).
     pub id: String,
     pub name: String,
+    /// Found, but it is a `.jar` and no Java is installed: shown as "requires Java", cannot be started.
+    #[serde(default)]
+    pub needs_java: bool,
 }
 
 /// A family of games with the launchers found for it. Never contains an empty group.

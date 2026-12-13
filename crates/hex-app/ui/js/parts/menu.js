@@ -147,7 +147,7 @@ export function gameMenuItems(g, { page, onPage } = {}) {
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
   if (state.running[g.id]) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
-  if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
+  if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
   list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });

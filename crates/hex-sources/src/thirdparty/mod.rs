@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 pub struct Found {
     pub id: &'static str,
     pub name: &'static str,
-    pub cmd: LaunchCmd,
+    /// `None`: a `.jar` launcher and no Java runtime on this PC. It is listed ("requires Java") but cannot be started.
+    pub cmd: Option<LaunchCmd>,
 }
 
 /// A family with at least one launcher found.
@@ -167,14 +168,20 @@ fn sorted(p: &dyn Probe, dir: &Path) -> Vec<String> {
 
 // ---- rules -----------------------------------------------------------------------------------------------------------------------
 
-/// How to start a file: a `.jar` runs through Java (none found: not launchable, so not listed), anything else is run from its folder.
-fn file_cmd(p: &dyn Probe, f: &Path) -> Option<LaunchCmd> {
+/// The launcher is there but a Java runtime is not (a `.jar`).
+#[derive(Debug, Clone, Copy)]
+struct NoJava;
+
+type Hit = Result<LaunchCmd, NoJava>;
+
+/// How to start a file: a `.jar` runs through Java (none found: `NoJava`), anything else is run from its folder.
+fn file_cmd(p: &dyn Probe, f: &Path) -> Hit {
     let cwd = f.parent().map(s);
     if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("jar")) {
-        let java = find_java(p)?;
-        return Some(LaunchCmd::Exe { exe: s(&java), args: vec!["-jar".into(), s(f)], cwd });
+        let java = find_java(p).ok_or(NoJava)?;
+        return Ok(LaunchCmd::Exe { exe: s(&java), args: vec!["-jar".into(), s(f)], cwd });
     }
-    Some(LaunchCmd::Exe { exe: s(f), args: Vec::new(), cwd })
+    Ok(LaunchCmd::Exe { exe: s(f), args: Vec::new(), cwd })
 }
 
 fn desktop_dirs(p: &dyn Probe) -> Vec<PathBuf> {
@@ -230,18 +237,18 @@ fn icon_file(v: &str) -> &str {
     v
 }
 
-fn run_rule(p: &dyn Probe, r: &Rule) -> Option<LaunchCmd> {
+fn run_rule(p: &dyn Probe, r: &Rule) -> Option<Hit> {
     let os = p.os();
     match *r {
         Rule::Exe(t) => {
             let f = expand(p, t)?;
-            p.is_file(&f).then(|| file_cmd(p, &f)).flatten()
+            p.is_file(&f).then(|| file_cmd(p, &f))
         }
         Rule::Glob(t) => {
             let (dir, pat) = t.rsplit_once('/')?;
             let dir = expand(p, dir)?;
             let best = sorted(p, &dir).into_iter().rev().find(|n| glob_match(n, pat) && p.is_file(&dir.j(os, n)))?;
-            file_cmd(p, &dir.j(os, best))
+            Some(file_cmd(p, &dir.j(os, best)))
         }
         Rule::Uninstall { name, exe } => {
             if p.os() != Os::Windows {
@@ -252,7 +259,7 @@ fn run_rule(p: &dyn Probe, r: &Rule) -> Option<LaunchCmd> {
                 let inside = u.location.as_deref().map(|l| native(Os::Windows, l.trim().trim_matches('"')).j(Os::Windows, exe)).filter(|f| p.is_file(f));
                 let by_icon = u.icon.as_deref().map(|i| native(Os::Windows, icon_file(i))).filter(|f| lower(&s(f)).ends_with(".exe") && p.is_file(f));
                 if let Some(f) = inside.or(by_icon) {
-                    return file_cmd(p, &f);
+                    return Some(file_cmd(p, &f));
                 }
             }
             None
@@ -263,7 +270,7 @@ fn run_rule(p: &dyn Probe, r: &Rule) -> Option<LaunchCmd> {
             }
             let (name, publisher) = family.split_once('_')?;
             let found = p.appx_packages().iter().any(|k| k.starts_with(&format!("{name}_")) && k.ends_with(&format!("__{publisher}")));
-            found.then(|| LaunchCmd::Exe { exe: "explorer.exe".into(), args: vec![format!("shell:AppsFolder\\{family}!{app}")], cwd: None })
+            found.then(|| Ok(LaunchCmd::Exe { exe: "explorer.exe".into(), args: vec![format!("shell:AppsFolder\\{family}!{app}")], cwd: None }))
         }
         Rule::Flatpak(id) => {
             if p.os() != Os::Linux {
@@ -271,9 +278,9 @@ fn run_rule(p: &dyn Probe, r: &Rule) -> Option<LaunchCmd> {
             }
             let mut dirs = vec![PathBuf::from("/var/lib/flatpak/app")];
             dirs.extend(p.var("HOME").map(|h| h.j(os, ".local/share/flatpak/app")));
-            dirs.iter().any(|d| p.is_dir(&d.j(os, id))).then(|| LaunchCmd::Exe { exe: "flatpak".into(), args: vec!["run".into(), id.into()], cwd: None })
+            dirs.iter().any(|d| p.is_dir(&d.j(os, id))).then(|| Ok(LaunchCmd::Exe { exe: "flatpak".into(), args: vec!["run".into(), id.into()], cwd: None }))
         }
-        Rule::Desktop(id) => (p.os() == Os::Linux).then(|| desktop_cmd(p, id)).flatten(),
+        Rule::Desktop(id) => (p.os() == Os::Linux).then(|| desktop_cmd(p, id)).flatten().map(Ok),
         Rule::Bundle(name) => {
             if p.os() != Os::MacOs {
                 return None;
@@ -281,7 +288,7 @@ fn run_rule(p: &dyn Probe, r: &Rule) -> Option<LaunchCmd> {
             let mut dirs = vec![PathBuf::from("/Applications")];
             dirs.extend(p.var("HOME").map(|h| h.j(os, "Applications")));
             let app = dirs.iter().map(|d| d.j(os, name)).find(|b| p.is_dir(b))?;
-            Some(LaunchCmd::Exe { exe: "open".into(), args: vec!["-a".into(), s(&app)], cwd: None })
+            Some(Ok(LaunchCmd::Exe { exe: "open".into(), args: vec!["-a".into(), s(&app)], cwd: None }))
         }
     }
 }
@@ -294,14 +301,21 @@ fn plat(d: &LauncherDef, os: Os) -> &Plat {
     }
 }
 
-/// Is one launcher here? The first rule that hits gives the command.
+/// Is one launcher here? The first rule that gives a command wins; a `.jar` found while no Java is installed is remembered
+/// (`cmd: None`) unless a later rule finds a launchable copy.
 fn find(p: &dyn Probe, d: &'static LauncherDef) -> Option<Found> {
     let pl = plat(d, p.os());
-    let cmd = pl.rules.iter().find_map(|r| run_rule(p, r)).or_else(|| {
-        let proven = pl.proof.is_empty() || pl.proof.iter().filter_map(|t| expand(p, t)).any(|f| p.is_file(&f) || p.is_dir(&f));
-        proven.then(|| pl.loose.iter().find_map(|r| run_rule(p, r))).flatten()
-    })?;
-    Some(Found { id: d.id, name: d.name, cmd })
+    let proven = pl.proof.is_empty() || pl.proof.iter().filter_map(|t| expand(p, t)).any(|f| p.is_file(&f) || p.is_dir(&f));
+    let mut no_java = false;
+    // loose files only count next to the launcher's own data folder (or when it has none to show)
+    for r in pl.rules.iter().chain(pl.loose.iter().filter(|_| proven)) {
+        match run_rule(p, r) {
+            Some(Ok(cmd)) => return Some(Found { id: d.id, name: d.name, cmd: Some(cmd) }),
+            Some(Err(NoJava)) => no_java = true,
+            None => {}
+        }
+    }
+    no_java.then_some(Found { id: d.id, name: d.name, cmd: None })
 }
 
 /// Every group of `groups` with the launchers found through `p`. A group nobody has is left out.
@@ -352,12 +366,17 @@ impl Choices {
     }
 }
 
-/// The launcher that starts for `d` given the remembered `choice`: that one when it is still installed, else the first found.
+/// The launcher that starts for `d` given the remembered `choice`: that one when it is still installed and can start, else the
+/// first one that can (the first found when none can: they all need Java).
 fn pick<'a>(d: &'a Detected, choice: Option<&str>) -> (&'a Found, bool) {
-    match choice.and_then(|c| d.launchers.iter().find(|l| l.id == c)) {
+    match choice.and_then(|c| d.launchers.iter().find(|l| l.id == c && l.cmd.is_some())) {
         Some(l) => (l, true),
-        None => (&d.launchers[0], false),
+        None => (d.launchers.iter().find(|l| l.cmd.is_some()).unwrap_or(&d.launchers[0]), false),
     }
+}
+
+fn has_launchable(d: &Detected) -> bool {
+    d.launchers.iter().any(|l| l.cmd.is_some())
 }
 
 /// The wire form of a detection.
@@ -366,7 +385,7 @@ pub fn to_group(d: &Detected, choice: Option<&str>) -> LauncherGroup {
     LauncherGroup {
         id: d.id.into(),
         name: d.name.into(),
-        launchers: d.launchers.iter().map(|l| GroupLauncher { id: l.id.into(), name: l.name.into() }).collect(),
+        launchers: d.launchers.iter().map(|l| GroupLauncher { id: l.id.into(), name: l.name.into(), needs_java: l.cmd.is_none() }).collect(),
         current: cur.id.into(),
         chosen,
     }
@@ -381,13 +400,12 @@ pub fn groups(choices: &Choices) -> Vec<LauncherGroup> {
 pub fn launch_cmd_for(found: &[Detected], group: &str, launcher: Option<&str>, choices: &Choices) -> Result<LaunchCmd, SourceError> {
     let d = found.iter().find(|d| d.id == group).ok_or(SourceError::NotInstalled)?;
     let want = launcher.map(String::from).or_else(|| choices.get(group));
-    let (l, _) = pick(d, want.as_deref());
     if let Some(w) = launcher {
-        if l.id != w {
-            return Err(SourceError::Other("that launcher is not installed".into()));
-        }
+        let l = d.launchers.iter().find(|l| l.id == w).ok_or_else(|| SourceError::Other("that launcher is not installed".into()))?;
+        return l.cmd.clone().ok_or_else(|| SourceError::Other("that launcher needs Java, which is not installed".into()));
     }
-    Ok(l.cmd.clone())
+    let (l, _) = pick(d, want.as_deref());
+    l.cmd.clone().ok_or_else(|| SourceError::Other("the launchers found need Java, which is not installed".into()))
 }
 
 // ---- the library source ----------------------------------------------------------------------------------------------------------
@@ -419,11 +437,12 @@ impl LibrarySource for ThirdPartySource {
     }
 
     fn detect(&self) -> LauncherInfo {
-        LauncherInfo { installed: !detect().is_empty(), exe: None }
+        LauncherInfo { installed: detect().iter().any(has_launchable), exe: None }
     }
 
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        Ok(detect().iter().map(|d| ScannedGame::new(Source::Thirdparty, d.id, d.name, true)).collect())
+        // a family whose launchers all wait for Java is shown in Settings only, not as a library tile that cannot start
+        Ok(detect().iter().filter(|d| has_launchable(d)).map(|d| ScannedGame::new(Source::Thirdparty, d.id, d.name, true)).collect())
     }
 
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {

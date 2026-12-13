@@ -299,8 +299,8 @@ const commands = {
   // third-party launchers (Minecraft): #...&tp=one shows a single launcher, #...&tp=none none (the Settings entry and the tile's picker go away)
   third_party_groups: async () => {
     const one = location.hash.includes('tp=one'), none = location.hash.includes('tp=none');
-    const all = [['minecraft-launcher', 'Minecraft Launcher'], ['tlauncher', 'TLauncher'], ['prism', 'Prism Launcher'], ['modrinth', 'Modrinth App']];
-    return none ? [] : [{ id: 'minecraft', name: 'Minecraft', launchers: (one ? all.slice(0, 1) : all).map(([id, name]) => ({ id, name })), current: tpChoice || all[0][0], chosen: !!tpChoice && !one }];
+    const all = [['minecraft-launcher', 'Minecraft Launcher'], ['tlauncher', 'TLauncher'], ['sklauncher', 'SKLauncher', true], ['prism', 'Prism Launcher'], ['modrinth', 'Modrinth App']];
+    return none ? [] : [{ id: 'minecraft', name: 'Minecraft', launchers: (one ? all.slice(0, 1) : all).map(([id, name, needsJava]) => ({ id, name, needsJava: !!needsJava })), current: tpChoice || all[0][0], chosen: !!tpChoice && !one }];
   },
   third_party_open: async ({ group, launcher }) => { if (group !== 'minecraft' || !launcher) throw 'unknown launcher'; },
   third_party_play: async ({ group, launcher }) => { if (group !== 'minecraft') throw 'unknown group'; tpChoice = launcher; return commands.play({ id: 'thirdparty:minecraft' }); },
