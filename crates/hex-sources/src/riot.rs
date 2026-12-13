@@ -55,12 +55,69 @@ pub fn yaml_top_level(text: &str, key: &str) -> Option<String> {
         }
         if let Some((k, v)) = line.split_once(':') {
             if k.trim() == key {
-                let v = v.trim().trim_matches('"').trim_matches('\'');
-                return if v.is_empty() { None } else { Some(v.to_string()) };
+                let v = v.trim();
+                let v = if v.len() >= 2 && v.starts_with('"') && v.ends_with('"') {
+                    yaml_unescape(&v[1..v.len() - 1])
+                } else {
+                    v.trim_matches('\'').to_string()
+                };
+                return if v.is_empty() { None } else { Some(v) };
             }
         }
     }
     None
+}
+
+/// A YAML double-quoted string body: `\\`, `\"`, `\/`, `\t`, `\xXX`, `\uXXXX`, `\UXXXXXXXX` (a folder like `D:/Игры` may be
+/// written with escapes).
+fn yaml_unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        let hex = |it: &mut std::str::Chars, n: usize| -> Option<char> {
+            let h: String = it.by_ref().take(n).collect();
+            (h.len() == n).then(|| u32::from_str_radix(&h, 16).ok().and_then(char::from_u32)).flatten()
+        };
+        match it.next() {
+            Some('x') => out.extend(hex(&mut it, 2)),
+            Some('u') => out.extend(hex(&mut it, 4)),
+            Some('U') => out.extend(hex(&mut it, 8)),
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some(o) => out.push(o),
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// `D:/Riot Games/VALORANT/live/` -> `valorant.live`: the product from the game's folder name (Riot's own folder names), the
+/// patchline from the last part. None for a folder that is not one of Riot's games.
+pub fn native_from_folder(dir: &str) -> Option<String> {
+    let parts: Vec<&str> = dir.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let (game, patchline) = match parts.as_slice() {
+        [.., g, p] => (g.to_ascii_lowercase(), p.to_ascii_lowercase()),
+        _ => return None,
+    };
+    let product = match game.as_str() {
+        "valorant" => "valorant",
+        "league of legends" => "league_of_legends",
+        "lor" | "legends of runeterra" => "bacon",
+        "2xko" => "lion",
+        _ => return None,
+    };
+    let ok = !patchline.is_empty() && patchline.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    ok.then(|| format!("{product}.{patchline}"))
+}
+
+/// Folders of `associated_client` in RiotClientInstalls.json (one per installed game).
+pub fn associated_folders(json: &str) -> Vec<String> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json.trim_start_matches('\u{feff}')) else { return Vec::new() };
+    v.get("associated_client").and_then(|a| a.as_object()).map(|o| o.keys().cloned().collect()).unwrap_or_default()
 }
 
 /// `(display title, main exe name)` for the products Riot ships.
@@ -225,6 +282,31 @@ impl LibrarySource for RiotSource {
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut games = self.dir().map(|d| scan_metadata(&d.join("Metadata"))).unwrap_or_default();
+        // The metadata files are not always there or not current (moved game, other drive, cleaned ProgramData): the client's
+        // own list of game folders and the "Apps & features" entries Riot writes per game fill in what is missing.
+        let mut extra: Vec<(String, PathBuf)> = Vec::new();
+        if let Some(json) = self.dir().and_then(|d| read_text(&d.join("RiotClientInstalls.json")).ok()) {
+            extra.extend(associated_folders(&json).into_iter().filter_map(|f| native_from_folder(&f).map(|n| (n, win_path(f.trim_end_matches(['/', '\\']))))));
+        }
+        for u in reg::uninstall_entries() {
+            if let (Some(native), Some(loc)) = (u.key.strip_prefix("Riot Game "), u.location.as_deref()) {
+                if !native.starts_with("Riot_Client") && native.contains('.') {
+                    extra.push((native.to_string(), win_path(loc.trim_matches('"').trim_end_matches(['/', '\\']))));
+                }
+            }
+        }
+        for (native, dir) in extra {
+            if games.iter().any(|g| g.native_id == native) || !dir.is_dir() {
+                continue;
+            }
+            let product = native.rsplit_once('.').map(|(p, _)| p).unwrap_or(&native).to_string();
+            let (title, exe) = product_info(&product);
+            let mut g = ScannedGame::new(Source::Riot, native, title, true);
+            g.install_dir = Some(dir);
+            g.exe_hint = exe.map(str::to_string);
+            games.push(g);
+        }
+        games.sort_by(|a, b| a.native_id.cmp(&b.native_id));
         // sizes: Riot writes an Uninstall entry per product ("Riot Game valorant.live", EstimatedSize in KB)
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
         for g in &mut games {
@@ -255,6 +337,22 @@ impl LibrarySource for RiotSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn other_records_of_installed_games() {
+        assert_eq!(native_from_folder("D:/Games/Other/Riot Games/VALORANT/live/").as_deref(), Some("valorant.live"));
+        assert_eq!(native_from_folder(r"C:\Riot Games\League of Legends\live").as_deref(), Some("league_of_legends.live"));
+        assert_eq!(native_from_folder("C:/Riot Games/LoR/pbe").as_deref(), Some("bacon.pbe"));
+        assert_eq!(native_from_folder("C:/Riot Games/Riot Client"), None);
+        assert_eq!(native_from_folder("live"), None);
+        let j = r#"{"associated_client":{"D:/Games/Riot Games/VALORANT/live/":"C:/Riot Games/Riot Client/RiotClientServices.exe"},"rc_live":"x"}"#;
+        assert_eq!(associated_folders(j), vec!["D:/Games/Riot Games/VALORANT/live/".to_string()]);
+        assert!(associated_folders("{").is_empty());
+        let y = "product_install_full_path: \"D:/\\u0418\\u0433\\u0440\\u044b/Riot Games/VALORANT/live\"\nx: 'a'\n";
+        assert_eq!(yaml_top_level(y, "product_install_full_path").as_deref(), Some("D:/Игры/Riot Games/VALORANT/live"));
+        assert_eq!(yaml_top_level(y, "x").as_deref(), Some("a"));
+        assert_eq!(yaml_top_level("p: \"C:\\\\Riot\\\\x\"\n", "p").as_deref(), Some("C:\\Riot\\x"));
+    }
 
     #[test]
     fn lockfile() {
