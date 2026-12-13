@@ -158,6 +158,12 @@ pub async fn shop_related(app: AppHandle, key: String, lang: String) -> CmdResul
     blocking(move || shop(&app).related(&key, &lang, &owned_snapshot(&app))).await?
 }
 
+/// Exchange rates (RUB per unit, CBR) for the "show prices in" setting.
+#[tauri::command]
+pub async fn shop_rates(app: AppHandle) -> CmdResult<Option<hex_shop::money::Rates>> {
+    blocking(move || shop(&app).rates()).await
+}
+
 /// "Не интересует" on / off for a Steam game.
 #[tauri::command]
 pub async fn shop_ignore(app: AppHandle, key: String, on: bool) -> CmdResult<()> {

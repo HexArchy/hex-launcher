@@ -7,8 +7,6 @@ mod background;
 mod commands;
 mod customgames;
 mod details;
-mod riotinfo;
-mod wikiinfo;
 mod devenv;
 mod diag;
 mod display;
@@ -24,6 +22,7 @@ mod notify;
 mod platform;
 mod prepare;
 mod profiles;
+mod riotinfo;
 mod setup;
 mod shop;
 mod state;
@@ -35,6 +34,7 @@ mod updater;
 mod vibepollo;
 mod webview_block;
 mod webview_rt;
+mod wikiinfo;
 mod winstate;
 
 use state::AppState;
@@ -467,6 +467,7 @@ fn main() {
             shop::shop_catalog_meta,
             shop::shop_front,
             shop::shop_related,
+            shop::shop_rates,
             shop::shop_ignore,
             shop::shop_wishlist_target,
             shop::shop_recent,

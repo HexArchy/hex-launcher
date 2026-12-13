@@ -466,9 +466,13 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails, String> {
-    // Riot's own games are not on Steam: their official site describes them
+    // Riot's own games are not on Steam: their official site describes them (also when another store lists one: Epic's VALORANT)
     if crate::riotinfo::handles(id) {
         return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, id, lang);
+    }
+    let title = app.try_state::<crate::state::AppState>().and_then(|s| s.store.lock().ok().and_then(|st| st.game(id)).map(|g| g.title));
+    if let Some(p) = title.as_deref().and_then(hex_sources::riot::product_for_title) {
+        return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, &format!("riot:{p}.live"), lang);
     }
     let dir = cache_dir(app).ok_or("store unavailable")?;
     if let Some(appid) = resolve_appid(app, id) {

@@ -8,6 +8,8 @@ import { playDash } from './dashplay.js';
 import { unitPx } from '../scale.js';
 
 let muted = false;   // the trailer player remembers the choice
+let volume = (() => { let v = 0; try { v = Number(localStorage.getItem('hex.trailerVolume')); } catch { /* no storage */ } return v > 0 && v <= 1 ? v : 0.8; })();   // and the level (this device only)
+const VOL_STEP = 0.1;
 const SEEK = 10;     // seconds per Left / Right
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const YT_ID = /^[\w-]{11}$/;
@@ -32,18 +34,33 @@ export function createViewer() {
   const fillBar = h('i', { class: 'vfill' });
   const clockEl = h('span', { class: 'vtime' });
   const prog = h('div', { class: 'vprog' }, h('div', { class: 'vtrack' }, fillBar), clockEl);
-  const bar = h('div', { class: 'vbar' }, bPrev, bPlay, bMute, bNext, bClose, bWeb);
+  // volume: a slider next to the sound button (click / drag / wheel; focused, Left / Right change it instead of seeking)
+  const volFill = h('i', { class: 'vfill' });
+  const bVol = h('button', { class: 'vvol ringable', type: 'button', role: 'slider', 'aria-label': t('det.volume'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vtrack' }, volFill));
+  const bar = h('div', { class: 'vbar' }, bPrev, bPlay, bMute, bVol, bNext, bClose, bWeb);
   const el = h('div', { class: 'pview' }, stage, prog, bar);
   el.hidden = true;
   bWeb.hidden = prog.hidden = true;
   let kind = null, list = [], idx = 0, video = null, dash = null, gen = 0, _fi = 0, failed = null, frame = false;
 
-  const buttons = () => [bPrev, bPlay, bMute, bNext, bClose, bWeb].filter((b) => !b.hidden);
+  const buttons = () => [bPrev, bPlay, bMute, bVol, bNext, bClose, bWeb].filter((b) => !b.hidden);
   const setFocus = (b) => { const bs = buttons(); _fi = Math.max(0, bs.indexOf(b)); bs.forEach((x) => x.classList.toggle('is-focus', x === b)); };
   const paintMute = () => {
     bMute.replaceChildren(ico(muted ? 'mute' : 'volume'));
     bMute.setAttribute('aria-label', muted ? t('det.mute') : t('det.unmute'));
+    const shown = muted ? 0 : volume;
+    volFill.style.transform = `scaleX(${shown})`;
+    bVol.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
   };
+  function setVolume(v) {
+    volume = Math.round(Math.max(0, Math.min(1, v)) * 100) / 100;
+    muted = volume === 0;
+    if (volume > 0) try { localStorage.setItem('hex.trailerVolume', String(volume)); } catch { /* quota */ }
+    if (video) { video.volume = Math.max(volume, 0); video.muted = muted; }
+    paintMute();
+  }
+  // from a muted start the first step up starts from the remembered level's bottom, not from the old level
+  const nudgeVolume = (d) => setVolume((muted ? 0 : volume) + d);
   const paintPlay = () => {
     const paused = !video || video.paused;
     bPlay.replaceChildren(ico(paused ? 'play' : 'pause'));
@@ -56,7 +73,7 @@ export function createViewer() {
     clockEl.textContent = `${clock(video.currentTime)} / ${clock(d)}`;
   };
 
-  const layout = () => { bPlay.hidden = !(kind === 'video' && video); bMute.hidden = !(kind === 'video' && !frame && !failed); };
+  const layout = () => { bPlay.hidden = !(kind === 'video' && video); bMute.hidden = bVol.hidden = !(kind === 'video' && !frame && !failed); };
 
   function stopVideo() {
     gen++;
@@ -104,6 +121,7 @@ export function createViewer() {
     const mine = ++gen;
     video = h('video', { class: 'vvideo', autoplay: true, playsinline: true, preload: 'auto', poster: it.thumbnail || null });
     video.muted = muted;
+    video.volume = volume || 0.8;
     video.addEventListener('error', () => { if (video && mine === gen) fail(it); });
     video.addEventListener('click', togglePlay);
     video.addEventListener('play', paintPlay);
@@ -151,7 +169,7 @@ export function createViewer() {
     show();
     if (!el.hidden && !failed) setFocus(buttons().includes(document.activeElement) ? document.activeElement : (d < 0 ? bPrev : bNext));
   }
-  function toggleMute() { muted = !muted; if (video) video.muted = muted; paintMute(); }
+  function toggleMute() { muted = !muted; if (!muted && volume === 0) volume = 0.5; if (video) { video.muted = muted; video.volume = volume; } paintMute(); }
   function browser() {
     const m = failed;
     close();
@@ -165,7 +183,18 @@ export function createViewer() {
   bMute.addEventListener('click', toggleMute);
   bClose.addEventListener('click', close);
   bWeb.addEventListener('click', browser);
-  for (const b of [bPrev, bPlay, bMute, bNext, bClose, bWeb]) b.addEventListener('pointerenter', () => setFocus(b));
+  for (const b of [bPrev, bPlay, bMute, bVol, bNext, bClose, bWeb]) b.addEventListener('pointerenter', () => setFocus(b));
+  const volAt = (e) => { const r = bVol.querySelector('.vtrack').getBoundingClientRect(); setVolume((e.clientX - r.left) / Math.max(1, r.width)); };
+  bVol.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    bVol.setPointerCapture(e.pointerId);
+    volAt(e);
+    const mv = (ev) => volAt(ev);
+    bVol.addEventListener('pointermove', mv);
+    bVol.addEventListener('pointerup', () => bVol.removeEventListener('pointermove', mv), { once: true });
+  });
+  bVol.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); nudgeVolume(e.deltaY < 0 ? VOL_STEP : -VOL_STEP); }, { passive: false });
+  bVol.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); nudgeVolume(e.key === 'ArrowRight' ? VOL_STEP : -VOL_STEP); } });
   prog.addEventListener('click', (e) => { if (video && video.duration) { const r = prog.getBoundingClientRect(); video.currentTime = video.duration * Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); } });
 
   function command(cmd) {
@@ -175,6 +204,7 @@ export function createViewer() {
     const playing = kind === 'video' && !!video;
     switch (cmd) {
       case 'left': case 'right':
+        if (cur === bVol) { nudgeVolume(cmd === 'right' ? VOL_STEP : -VOL_STEP); return true; }
         if (playing) seek(cmd === 'left' ? -SEEK : SEEK); else move(cmd === 'left' ? -1 : 1);
         return true;
       case 'up': case 'down':

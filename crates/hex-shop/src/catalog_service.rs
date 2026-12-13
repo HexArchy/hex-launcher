@@ -271,8 +271,23 @@ impl ShopService {
                     break;
                 }
             }
+            // more of the same developer: its other games, without this one, the hidden ones and those already among the similar
+            let developer = info.as_ref().and_then(|g| g.developers.first().cloned()).filter(|d| !d.trim().is_empty());
+            let mut by_developer: Vec<CatalogItem> = Vec::new();
+            if let Some(dev) = developer.as_deref() {
+                let ids: Vec<u32> =
+                    catalog::developer_ids(ctx, dev, &region, true).value.unwrap_or_default().into_iter().filter(|id| *id != appid).take(16).collect();
+                let in_similar: std::collections::HashSet<String> = similar.iter().map(|c| c.item.key.clone()).collect();
+                by_developer = catalog::games_by_id(ctx, &ids, &region, lang, true)
+                    .iter()
+                    .filter(|g| !hidden(g) && !in_similar.contains(&format!("steam:{}", g.id)))
+                    .take(12)
+                    .map(|g| self.catalog_item(ctx, g, owned, &wl, ctx.now, false))
+                    .collect();
+            }
             let offline = ids.value.is_none() && info.is_none() && similar.is_empty();
-            Related { dlc, demo, similar, offline }
+            let developer = developer.filter(|_| !by_developer.is_empty());
+            Related { dlc, demo, similar, by_developer, developer, offline }
         }))
     }
 

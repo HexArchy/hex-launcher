@@ -35,6 +35,8 @@ pub struct ShopService {
     updated_at: AtomicI64,
     /// Tests: a fixed clock (0 = real time).
     fixed_now: AtomicI64,
+    /// Nothing was saved before this start (see `adopt_region`).
+    fresh: AtomicBool,
 }
 
 pub fn steam_app_id(key: &str) -> Option<u32> {
@@ -58,6 +60,7 @@ impl ShopService {
     pub fn with_http(paths: &Paths, http: Arc<dyn Http>) -> ShopService {
         let root = paths.root.join("shop");
         let wl_path = root.join("wishlist.json");
+        let fresh = !wl_path.exists();
         let state = Wishlist::load(&wl_path);
         ShopService {
             http,
@@ -69,6 +72,21 @@ impl ShopService {
             offline: AtomicBool::new(false),
             updated_at: AtomicI64::new(0),
             fixed_now: AtomicI64::new(0),
+            fresh: AtomicBool::new(fresh),
+        }
+    }
+
+    /// First start (nothing saved yet): the store region is the computer's own country when Steam prices it in a known currency
+    /// (Uzbekistan -> UZ, priced in USD), instead of the built-in Russia. Later starts keep what was saved or picked.
+    pub fn adopt_region(&self, place: &str) {
+        if !self.fresh.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let Some(r) = normalize_region(place).filter(|r| expected_currency(r).is_some()) else { return };
+        let mut w = self.lock();
+        if w.settings.region != r {
+            w.settings.region = r;
+            self.save(&w);
         }
     }
 
@@ -106,11 +124,20 @@ impl ShopService {
         self.lock().settings.clone()
     }
 
+    /// CBR rates (RUB per unit) for showing prices in the currency the owner picked; `None` offline with nothing cached.
+    pub fn rates(&self) -> Option<Rates> {
+        self.with_ctx(true, |ctx| ctx.rates.cloned())
+    }
+
     /// Region is normalised to two uppercase letters; anything else is a programmer error.
     pub fn set_settings(&self, s: ShopSettings) -> Result<ShopSettings, String> {
         let region = normalize_region(&s.region).ok_or("region must be two letters")?;
+        let currency = s.currency.trim().to_ascii_uppercase();
+        if !(currency.is_empty() || (currency.len() == 3 && currency.chars().all(|c| c.is_ascii_uppercase()))) {
+            return Err("currency must be a three-letter code".into());
+        }
         let mut w = self.lock();
-        w.settings = ShopSettings { region, ..s };
+        w.settings = ShopSettings { region, currency, ..s };
         self.save(&w);
         Ok(w.settings.clone())
     }
@@ -180,7 +207,9 @@ impl ShopService {
             for id in &ids {
                 if let Some(c) = prices.get(id).filter(|c| !c.stale) {
                     // an answer in another currency (Steam falls back to USD for a region it does not price) would wipe the history
-                    if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()).filter(|raw| expected_currency(&region).is_none_or(|e| e == raw.currency)) {
+                    if let Some(raw) =
+                        c.value.as_ref().and_then(|v| v.price.as_ref()).filter(|raw| expected_currency(&region).is_none_or(|e| e == raw.currency))
+                    {
                         changed |= w.record_price(&format!("steam:{id}"), &region, &Money::new(raw.fin, &raw.currency), c.fetched_at);
                     }
                 }

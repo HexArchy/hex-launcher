@@ -127,3 +127,15 @@ html.reduce-motion .pskel { animation: none; }
 .vtime { font-size: calc(30 * var(--u)); color: rgba(255, 255, 255, .8); font-variant-numeric: tabular-nums; min-width: calc(190 * var(--u)); text-align: right; }
 .vweb { height: calc(94 * var(--u)); padding: 0 calc(48 * var(--u)); border-radius: calc(47 * var(--u)); background: rgba(255, 255, 255, .18); color: #fff; font-size: calc(34 * var(--u)); }
 .vweb.is-focus, .vweb:hover { background: rgba(255, 255, 255, .3); }
+
+/* trailer volume: a short track beside the sound button, as tall as the buttons so it is easy to hit */
+.vvol { width: calc(260 * var(--u)); height: calc(94 * var(--u)); padding: 0 calc(34 * var(--u)); border-radius: calc(47 * var(--u)); background: rgba(255, 255, 255, .18); display: flex; align-items: center; touch-action: none;
+  transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }
+.vvol[hidden] { display: none; }
+.vvol::after { border-radius: calc(47 * var(--u)); }
+.vvol .vtrack { display: block; flex: 1; }
+.vvol:hover, html.kbd .vvol:focus-visible, .vvol.is-focus { background: rgba(255, 255, 255, .3); transform: scale(1.04); }
+
+/* the mouse way back on the game and store pages (same look as the settings back button) */
+.pback { z-index: 4; }
+.screen:has(.pview:not([hidden])) .pback { visibility: hidden; }   /* the trailer / screenshot viewer has its own close button */

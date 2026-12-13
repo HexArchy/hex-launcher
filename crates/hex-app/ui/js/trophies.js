@@ -57,9 +57,33 @@ export function bindTrophyEvents() {
 }
 
 /** A trophy's picture: always fills its square (cover); a hidden locked one is blurred. */
+/** The same Steam icon on Steam's other CDNs (one host or path is often slow or failing from a given country): the address the
+ *  backend gives first, then the others. Anything that is not a Steam achievement icon is used as it is. */
+const STEAM_ICON = /^https:\/\/[a-z0-9.-]+\.steamstatic\.com\/(?:steamcommunity\/public|community_assets)\/images\/apps\/(\d{1,10})\/([0-9a-f]{40})\.(jpg|png)$/i;
+export function iconMirrors(url) {
+  const m = STEAM_ICON.exec(url || '');
+  if (!m) return url ? [url] : [];
+  const [, app, hash, ext] = m;
+  const all = [
+    url,
+    `https://shared.fastly.steamstatic.com/community_assets/images/apps/${app}/${hash}.${ext}`,
+    `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${app}/${hash}.${ext}`,
+    `https://shared.akamai.steamstatic.com/community_assets/images/apps/${app}/${hash}.${ext}`,
+    `https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/${app}/${hash}.${ext}`,
+  ];
+  return [...new Set(all)];
+}
+
 export function trophyIcon(x, cls = '') {
   const box = h('span', { class: 'ticon' + (x.unlocked ? '' : ' off') + (x.hidden && !x.unlocked ? ' secret' : '') + (cls ? ' ' + cls : '') });
-  if (x.icon) { const im = h('img', { src: x.icon, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }); im.addEventListener('error', () => im.remove()); box.append(im); }
+  if (x.icon) {
+    const srcs = iconMirrors(x.icon);
+    let i = 0;
+    const im = h('img', { src: srcs[0], alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+    // a failing address: the next mirror; when none answers, only the cup stays
+    im.addEventListener('error', () => { if (++i < srcs.length) im.src = srcs[i]; else im.remove(); });
+    box.append(im);
+  }
   box.append(h('span', { class: 'tcorner' }, cup(x.unlocked || !x.hidden ? x.tier : 'common')));
   return box;
 }

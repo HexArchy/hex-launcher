@@ -8,7 +8,8 @@ import { accountRows, accountDetailRows, platformAccounts } from '../parts/accpl
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { createRows } from '../parts/rows.js';
-import { saveShopSettings } from '../shop.js';
+import { saveShopSettings, loadRates } from '../shop.js';
+import { REGION_CURRENCY } from '../regions.js';
 import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, NOT_A_STORE, byLauncherOrder, gamesCountText } from '../util.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
@@ -30,9 +31,32 @@ import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
 const LANGS = ['auto', 'ru', 'en'];
-const REGIONS = ['RU', 'KZ', 'BY', 'UA', 'TR', 'AR', 'US', 'DE', 'PL'];   // DE stands for the euro zone
-const regionName = (r) => { try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(r) + (r === 'DE' ? ' (EUR)' : ''); } catch { return r; } };
+// the store's countries: the ones first in the menu, then every country Steam prices in a known currency (hex-shop offers.rs STEAM_REGIONS)
+const REGIONS = ['RU', 'KZ', 'UZ', 'BY', 'UA', 'TR', 'AR', 'US', 'DE', 'PL'];
+const ALL_REGIONS = Object.keys(REGION_CURRENCY);
+const CURRENCIES = ['RUB', 'USD', 'EUR', 'KZT', 'UZS', 'BYN', 'UAH', 'TRY'];   // first in the menu; the rest come from the CBR list
+const uiLang = () => document.documentElement.lang || 'ru';
+const regionName = (r) => { try { return new Intl.DisplayNames([uiLang()], { type: 'region' }).of(r); } catch { return r; } };
+const currencyName = (c) => { let n = c; try { n = new Intl.DisplayNames([uiLang()], { type: 'currency' }).of(c); } catch { /* the code */ } return n === c ? c : `${n[0].toUpperCase()}${n.slice(1)} (${c})`; };
+const byName = (name) => (a, b) => name(a).localeCompare(name(b), uiLang());
 const langName = (l) => (l === 'auto' ? t('set.lang.auto') : l === 'ru' ? 'Русский' : 'English');   // endonyms stay as they are
+
+/**
+ * A long list in the popup menu: "Найти..." on top (types into the usual text box, works with the on-screen keyboard), then the frequent
+ * choices, then everything by name. A search shows its matches in the same menu.
+ */
+function pickSearch(anchor, { title, first, all, name, current, pick }) {
+  const item = (v) => ({ label: name(v), check: v === current, run: () => pick(v) });
+  const rest = all.filter((v) => !first.includes(v)).sort(byName(name));
+  const find = async () => {
+    const q = await askText({ title, placeholder: t('set.shop.findHint') });
+    if (!q) return;
+    const n = q.toLocaleLowerCase();
+    const hits = [...first, ...rest].filter((v) => v && (name(v).toLocaleLowerCase().includes(n) || v.toLowerCase() === n));
+    openMenu(anchor, hits.length ? hits.map(item) : [{ label: t('set.shop.findNone'), run: find }], { title: q, align: 'right' });
+  };
+  openMenu(anchor, [{ label: t('set.shop.find') + '…', run: find }, ...first.map((v, i) => ({ ...item(v), sep: i === 0 })), ...rest.map((v, i) => ({ ...item(v), sep: i === 0 }))], { title, align: 'right' });
+}
 
 export function mountSettings(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => goBack() }, ico('back'));
@@ -211,7 +235,16 @@ export function mountSettings(root) {
       const s = state.shopSettings || { region: 'RU', hideRiskySellers: true };
       return [
         { key: 'intro', kind: 'info', label: t('set.shop.regionHint') },
-        { key: 'region', kind: 'action', chev: true, label: t('set.shop.region'), value: regionName(s.region), run: () => openMenu(rl.el('region'), REGIONS.map((r) => ({ label: regionName(r), run: () => saveShopSettings({ region: r }) }))) },
+        { key: 'region', kind: 'action', chev: true, label: t('set.shop.region'), value: regionName(s.region),
+          run: () => pickSearch(rl.el('region'), { title: t('set.shop.region'), first: REGIONS, all: ALL_REGIONS, name: regionName, current: s.region, pick: (r) => saveShopSettings({ region: r }) }) },
+        { key: 'currency', kind: 'action', chev: true, label: t('set.shop.currency'), desc: t('set.shop.currencyHint'), value: s.currency ? currencyName(s.currency) : t('set.shop.curAuto', { cur: REGION_CURRENCY[s.region] || '—' }),
+          run: async () => {
+            const rates = await loadRates();
+            if (!rates || !rates.perRub) { toast(t('set.shop.curOffline')); return; }
+            const all = ['RUB', ...Object.keys(rates.perRub)];
+            pickSearch(rl.el('currency'), { title: t('set.shop.currency'), first: ['', ...CURRENCIES.filter((c) => all.includes(c))], all, name: (c) => (c ? currencyName(c) : t('set.shop.curAuto', { cur: REGION_CURRENCY[s.region] || '—' })),
+              current: s.currency || '', pick: (c) => saveShopSettings({ currency: c }) });
+          } },
         { key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) },
         { key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) },
         { key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) },

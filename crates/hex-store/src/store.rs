@@ -1067,7 +1067,14 @@ impl ImageIndex {
 /// Best copy first: installed, then launcher-bar order, then most played, then id.
 fn pref_cmp(a: &Game, b: &Game) -> std::cmp::Ordering {
     let order = |s: Source| Source::ALL.iter().position(|x| *x == s).unwrap_or(usize::MAX);
-    b.installed.cmp(&a.installed).then(order(a.source).cmp(&order(b.source))).then(b.playtime_secs.cmp(&a.playtime_secs)).then(a.id.cmp(&b.id))
+    // a Riot game is always the Riot Client's copy when there is one (an older Epic copy of VALORANT only opens the Riot Client)
+    let home = |g: &Game| g.source == Source::Riot && hex_sources::riot::product_for_title(&g.title).is_some();
+    b.installed
+        .cmp(&a.installed)
+        .then(home(b).cmp(&home(a)))
+        .then(order(a.source).cmp(&order(b.source)))
+        .then(b.playtime_secs.cmp(&a.playtime_secs))
+        .then(a.id.cmp(&b.id))
 }
 
 fn make_tile(members: &[Game]) -> Game {
@@ -1099,6 +1106,23 @@ mod tests {
 
     fn report(src: Source, games: Result<Vec<ScannedGame>, SourceError>) -> ScanReport {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: games }
+    }
+
+    #[test]
+    fn a_riot_game_is_the_riot_clients_copy() {
+        let d = tmp("riot-home");
+        std::fs::create_dir_all(&d).unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let epic = ScannedGame::new(Source::Epic, "602eb4abc8764c87b7f2607a1ef8c18e", "VALORANT", true);
+        let riot = ScannedGame::new(Source::Riot, "valorant.live", "VALORANT", true);
+        let other = ScannedGame::new(Source::Epic, "ff", "Fortnite", true);
+        let other_riot = ScannedGame::new(Source::Steam, "1", "Fortnite", true);
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![epic, other])), report(Source::Riot, Ok(vec![riot])), report(Source::Steam, Ok(vec![other_riot]))])
+            .unwrap();
+        let games = st.games();
+        assert_eq!(games.iter().find(|g| g.title == "VALORANT").unwrap().id, "riot:valorant.live", "Riot before Epic for Riot's games");
+        assert_eq!(games.iter().find(|g| g.title == "Fortnite").unwrap().id, "steam:1", "other games keep the launcher order");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -28,12 +28,21 @@ impl RiotSource {
     fn client_exe(&self) -> Option<PathBuf> {
         let json = self.dir().and_then(|d| read_text(&d.join("RiotClientInstalls.json")).ok());
         let from_json = json.as_deref().and_then(parse_client_installs);
-        let from_reg = reg::uninstall_entries()
-            .into_iter()
+        // the client may live anywhere: its own uninstall entry, the program every game's uninstall entry calls, and the handler
+        // of its riotclient:// links all name the real place
+        let un = reg::uninstall_entries();
+        let from_reg = un
+            .iter()
             .find(|u| u.key == "Riot Game Riot_Client.")
-            .and_then(|u| u.location)
-            .map(|l| win_path(&l).join("RiotClientServices.exe"));
-        from_json.into_iter().chain(from_reg).find(|p| p.is_file())
+            .and_then(|u| u.location.as_deref())
+            .map(|l| win_path(l.trim_matches('"')).join("RiotClientServices.exe"));
+        let from_games = un
+            .iter()
+            .filter(|u| u.key.starts_with("Riot Game "))
+            .filter_map(|u| u.uninstall.as_deref().and_then(crate::util::exe_from_command))
+            .filter(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("RiotClientServices.exe")));
+        let from_link = reg::protocol_command("riotclient").as_deref().and_then(crate::util::exe_from_command);
+        from_json.into_iter().chain(from_reg).chain(from_games).chain(from_link).find(|p| p.is_file())
     }
 }
 
@@ -56,11 +65,8 @@ pub fn yaml_top_level(text: &str, key: &str) -> Option<String> {
         if let Some((k, v)) = line.split_once(':') {
             if k.trim() == key {
                 let v = v.trim();
-                let v = if v.len() >= 2 && v.starts_with('"') && v.ends_with('"') {
-                    yaml_unescape(&v[1..v.len() - 1])
-                } else {
-                    v.trim_matches('\'').to_string()
-                };
+                let v =
+                    if v.len() >= 2 && v.starts_with('"') && v.ends_with('"') { yaml_unescape(&v[1..v.len() - 1]) } else { v.trim_matches('\'').to_string() };
                 return if v.is_empty() { None } else { Some(v) };
             }
         }
@@ -120,6 +126,24 @@ pub fn associated_folders(json: &str) -> Vec<String> {
     v.get("associated_client").and_then(|a| a.as_object()).map(|o| o.keys().cloned().collect()).unwrap_or_default()
 }
 
+/// Riot's product for a game title from any launcher ("VALORANT" on Epic is Riot's `valorant`). Riot's games are always
+/// started, updated and described by the Riot Client, whichever store listed them.
+pub fn product_for_title(title: &str) -> Option<&'static str> {
+    match crate::util::normalize_title(title).as_str() {
+        "valorant" => Some("valorant"),
+        "league of legends" | "teamfight tactics" => Some("league_of_legends"),
+        "legends of runeterra" => Some("bacon"),
+        "2xko" => Some("lion"),
+        _ => None,
+    }
+}
+
+/// The Riot Client command that starts `<product>.<patchline>`, when the Riot Client is installed (anywhere).
+pub fn client_launch_cmd(native: &str) -> Option<LaunchCmd> {
+    let exe = RiotSource::new().client_exe()?;
+    Some(LaunchCmd::exe(exe.to_string_lossy(), args_for(native).ok()?))
+}
+
 /// `(display title, main exe name)` for the products Riot ships.
 pub fn product_info(product: &str) -> (String, Option<&'static str>) {
     match product {
@@ -168,6 +192,18 @@ pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
     }
     out.sort_by(|a, b| a.native_id.cmp(&b.native_id));
     out
+}
+
+/// Bytes of the files under `p` (links are never followed).
+fn dir_size(p: &Path) -> u64 {
+    let Ok(rd) = std::fs::read_dir(p) else { return 0 };
+    rd.flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map(|m| m.len()).unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
 }
 
 fn mtime_secs(p: &Path) -> Option<i64> {
@@ -253,11 +289,7 @@ pub fn launch_via_client(native: &str) -> Result<(), String> {
     let (port, pw) = parse_lockfile(&text).ok_or("Riot Client lockfile not understood")?;
     // the client serves its API on loopback with a self-signed certificate: accepted for 127.0.0.1 only
     let tls = native_tls::TlsConnector::builder().danger_accept_invalid_certs(true).danger_accept_invalid_hostnames(true).build().map_err(|e| e.to_string())?;
-    let agent = ureq::AgentBuilder::new()
-        .tls_connector(std::sync::Arc::new(tls))
-        .timeout(std::time::Duration::from_secs(5))
-        .redirects(0)
-        .build();
+    let agent = ureq::AgentBuilder::new().tls_connector(std::sync::Arc::new(tls)).timeout(std::time::Duration::from_secs(5)).redirects(0).build();
     let auth = base64::engine::general_purpose::STANDARD.encode(format!("riot:{pw}"));
     let url = format!("https://127.0.0.1:{port}/product-launcher/v1/products/{product}/patchlines/{patchline}");
     match agent.post(&url).set("Authorization", &format!("Basic {auth}")).set("Content-Type", "application/json").send_string("{}") {
@@ -313,10 +345,13 @@ impl LibrarySource for RiotSource {
             let product = g.native_id.split('.').next().unwrap_or("").to_string();
             g.last_played = last_played(&product, g.install_dir.as_deref(), local.as_deref());
         }
+        // Size: the game folder itself. Riot's EstimatedSize in the uninstall entry is not kept current (seen: 72 MB for a
+        // 35 GB VALORANT); it is only used when the folder cannot be read.
         let un = reg::uninstall_entries();
         for g in &mut games {
             let key = format!("Riot Game {}", g.native_id);
-            g.size_bytes = un.iter().find(|u| u.key == key).and_then(|u| u.size_kb).map(|k| k * 1024);
+            let measured = g.install_dir.as_deref().map(dir_size).filter(|b| *b > 0);
+            g.size_bytes = measured.or_else(|| un.iter().find(|u| u.key == key).and_then(|u| u.size_kb).map(|k| k * 1024));
         }
         Ok(games)
     }
@@ -352,6 +387,15 @@ mod tests {
         assert_eq!(yaml_top_level(y, "product_install_full_path").as_deref(), Some("D:/Игры/Riot Games/VALORANT/live"));
         assert_eq!(yaml_top_level(y, "x").as_deref(), Some("a"));
         assert_eq!(yaml_top_level("p: \"C:\\\\Riot\\\\x\"\n", "p").as_deref(), Some("C:\\Riot\\x"));
+    }
+
+    #[test]
+    fn riot_titles_from_other_stores() {
+        assert_eq!(product_for_title("VALORANT"), Some("valorant"));
+        assert_eq!(product_for_title("League of Legends"), Some("league_of_legends"));
+        assert_eq!(product_for_title("Legends of Runeterra"), Some("bacon"));
+        assert_eq!(product_for_title("Valorant Soundtrack"), None);
+        assert_eq!(product_for_title("Fortnite"), None);
     }
 
     #[test]

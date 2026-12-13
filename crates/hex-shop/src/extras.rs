@@ -230,7 +230,7 @@ impl ShopService {
                         .collect()
                 }
                 _ => {
-                    let lang = if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UA") { "ru" } else { "en" };
+                    let lang = if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UZ" | "UA") { "ru" } else { "en" };
                     let c = epic::catalog(ctx, &country(&region), lang, true);
                     let (at, stale) = (c.fetched_at, c.stale);
                     c.value

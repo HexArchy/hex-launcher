@@ -23,7 +23,7 @@ const byKey = (key) => POOL.find((p) => p.key === key);
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9а-я]+/g, ' ').trim();
 
 export function makeShopCommands({ games, art, emit, NOW }) {
-  const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: flag('epiccat') };
+  const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: flag('epiccat'), currency: '' };
   const targets = new Map([['steam:1145350', 129900]]);   // key -> minor
   const recent = ['steam:1086940', 'steam:892970', 'steam:1332010'];
   const steamIn = !flag('nosteam');
@@ -221,7 +221,10 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const demo = p && p.appid % 2 === 1 ? { ...mk(9, p.title + ' Demo', 0, null, 4), price: null, free: true } : null;
     const tag = a ? a[1][0] : 19;
     const similar = POOL.filter((x) => x.key !== key && ATTR[x.appid] && ATTR[x.appid][1].includes(tag)).sort((x, y) => reviewCount(y) - reviewCount(x)).slice(0, 10).map(catItem);
-    return { dlc, demo, similar, offline: flag('catoffline') };
+    // "more from the developer": a few other pool games, none of the similar ones
+    const seen = new Set(similar.map((x) => x.key));
+    const byDeveloper = p ? POOL.filter((x) => x.key !== key && !seen.has(x.key) && x.appid % 3 === p.appid % 3).slice(0, 6).map(catItem) : [];
+    return { dlc, demo, similar, byDeveloper, developer: byDeveloper.length ? 'Hex Studio' : null, offline: flag('catoffline') };
   }
   const cLang = (l) => (l === 'en' ? 'en' : 'ru');
 
@@ -261,6 +264,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
         comingSoon: COMING.map(comingItem), genres: GENRES.slice(0, 12).map((id) => tag(TAGS.find((t) => t[0] === id))), updatedAt: NOW - age, offline: false };
     },
     shop_related: async ({ key }) => { await sleep(400); return related(key); },
+    shop_rates: async () => (flag('offline') ? null : { date: '12.12.2026', fetchedAt: 0, perRub: { USD: 78.2, EUR: 91.4, KZT: 0.152, UZS: 0.0061, TRY: 2.21, UAH: 1.88, BYN: 26.1, CNY: 10.8, GBP: 104.3, JPY: 0.52, PLN: 21.4, AMD: 0.2, GEL: 28.9 } }),
     shop_ignore: async ({ key, on }) => { if (on) ignored.add(key); else ignored.delete(key); },
     shop_wishlist: async () => [...wish.keys()].map(byKey).filter(Boolean).map(wishItem),
     shop_wishlist_add: async ({ key, title }) => {
@@ -319,7 +323,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
         verdict: low ? 'lowRam' : flag('lowdisk') ? 'lowDisk' : 'ok' };
     },
     shop_get_settings: async () => ({ ...settings }),
-    shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase() }); changed('home'); return { ...settings }; },
+    shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase() }); changed('home'); return { ...settings }; },
     shop_open_external: async ({ url }) => { console.info('[mock] open external', url); },
     shop_badge: async () => badge,
     shop_mark_seen: async () => { badge = false; },

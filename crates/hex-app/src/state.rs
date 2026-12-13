@@ -162,7 +162,13 @@ impl AppState {
             prepare_emit: Mutex::new(Instant::now()),
             accounts: accounts.clone(),
             signin: Mutex::new(None),
-            shop: Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone()))),
+            shop: {
+                let s = Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone())));
+                if let Some(c) = system_country() {
+                    s.adopt_region(&c);
+                }
+                s
+            },
             notes: Arc::new(crate::notify::Notes::open(&root)),
             display_prefs: crate::display::Prefs::open(&root),
             launch_opts: crate::launchopts::Prefs::open(&root),
@@ -280,4 +286,16 @@ fn seed_ea_offers(store: &Arc<Mutex<Store>>, cache: &std::path::Path) {
     if !pairs.is_empty() {
         hex_sources::ea::remember_offers(cache, &pairs);
     }
+}
+
+/// The computer's country (two letters): Windows' location setting, else the country part of the locale (`uz_UZ.UTF-8`).
+fn system_country() -> Option<String> {
+    use hex_sources::reg::{string, Hive};
+    let geo = string(Hive::Cu, r"Control Panel\International\Geo", "Name");
+    let loc = || string(Hive::Cu, r"Control Panel\International", "LocaleName").or_else(|| std::env::var("LANG").ok());
+    let pick = |s: &str| {
+        let c = s.split(['.', '@']).next().unwrap_or("").rsplit(['-', '_']).next().unwrap_or("").to_ascii_uppercase();
+        (c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase())).then_some(c)
+    };
+    geo.as_deref().and_then(pick).or_else(|| loc().as_deref().and_then(pick))
 }

@@ -7,7 +7,8 @@ import { play, install } from './actions.js';
 import { t } from './i18n.js';
 import { askText } from './parts/ask.js';
 import { openMenu } from './parts/menu.js';
-import { moneyText } from './parts/priceline.js';
+import { moneyText, setShownCurrency } from './parts/priceline.js';
+import { shownCurrency } from './regions.js';
 
 const EMPTY_HOME = { region: 'RU', ratesDate: null, hero: null, badge: false, wishlist: [], free: [], deals: [], steamSignedIn: false, updatedAt: 0, offline: true };
 
@@ -25,12 +26,24 @@ export function loadStore() {
 
 export async function loadShopSettings() {
   try { set({ shopSettings: await api.shopGetSettings() }); } catch (e) { console.error(e); }
+  await loadRates();
+  applyShownCurrency();
 }
+
+/** CBR rates (RUB per unit): what "show prices in" converts with and the list of currencies it offers. */
+export async function loadRates() {
+  if (state.shopRates) return state.shopRates;
+  try { set({ shopRates: (await api.shopRates()) || null }); } catch (e) { console.error(e); }
+  return state.shopRates;
+}
+const applyShownCurrency = () => setShownCurrency(shownCurrency(state.shopSettings), state.shopRates);
 
 export async function saveShopSettings(patch) {
   const next = { ...(state.shopSettings || { region: 'RU', hideRiskySellers: true, notifyToast: false }), ...patch };
   try { set({ shopSettings: await api.shopSetSettings(next) }); } catch (e) { console.error(e); toast(t('toast.saveFail')); return; }
-  if (patch.region) loadStore();
+  applyShownCurrency();
+  // other prices on screen: the store reads its answer again and redraws (a new region also means other prices from Steam)
+  if (patch.region || 'currency' in patch) loadStore();
 }
 
 /** Called when the Store tab opens: the badge is "seen". */

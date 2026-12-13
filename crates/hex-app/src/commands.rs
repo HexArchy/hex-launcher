@@ -136,7 +136,15 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     if let Some(o) = state.launch_opts.get(&game.id) {
         cmd = crate::launchopts::apply(cmd, &game, &o);
     }
-    let riot_was_running = game.source == Source::Riot && hex_sources::riot::client_running();
+    // a Riot game: Riot's own copy, or one another store lists (Epic's VALORANT), which is now started by the Riot Client too
+    let riot_native = match game.source {
+        Source::Riot => Some(game.native_id().to_string()),
+        Source::Epic => {
+            hex_sources::riot::product_for_title(&game.title).filter(|_| matches!(cmd, hex_core::LaunchCmd::Exe { .. })).map(|p| format!("{p}.live"))
+        }
+        _ => None,
+    };
+    let riot_was_running = riot_native.is_some() && hex_sources::riot::client_running();
     // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
     let out = state.launch.play(&game, &cmd).map_err(err);
     crate::diag::note(&format!(
@@ -146,8 +154,8 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
         if game.install_dir.is_none() { " (no install folder: the game cannot be followed)" } else { "" },
         out.as_ref().map(|_| "started".to_string()).unwrap_or_else(|e| format!("failed: {e}"))
     ));
-    if out.is_ok() && game.source == Source::Riot {
-        riot_nudge(state.launch.clone(), game.id.clone(), cmd, riot_was_running);
+    if let (true, Some(native)) = (out.is_ok(), riot_native) {
+        riot_nudge(state.launch.clone(), game.id.clone(), native, cmd, riot_was_running);
     }
     out
 }
@@ -157,8 +165,7 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
 /// (what its Play button does), and again a few times while the game is not up (the client drops the request while it
 /// is still starting, updating or waiting for sign-in). Without the API (client not up yet) the command is repeated.
 /// Stops as soon as a process of the game folder runs or the user stopped waiting.
-fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd, was_running: bool) {
-    let native = id.strip_prefix("riot:").unwrap_or(&id).to_string();
+fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, native: String, cmd: hex_core::LaunchCmd, was_running: bool) {
     let _ = std::thread::Builder::new().name("hex-riot-nudge".into()).spawn(move || {
         for (n, wait) in [2u64, 15, 20, 25, 35].into_iter().enumerate() {
             std::thread::sleep(std::time::Duration::from_secs(wait));

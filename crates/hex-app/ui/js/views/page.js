@@ -49,7 +49,9 @@ export function mountPage(root) {
   // opened straight on the info (Down on Home): Up from the top of it goes back there, not to the buttons
   let direct = false;
   const det = createDetails({ onUp: () => { if (direct) set({ screen: state.pageFrom }); else closeDetails(); } });
-  root.append(ptop, block.el, sec, peek, det.el);
+  // a mouse needs a visible way back too (keys, the pad and the wheel already have one)
+  const back = h('button', { class: 'st-back pback ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => self.command('back') }, ico('back'));
+  root.append(ptop, block.el, sec, peek, det.el, back);
 
   let inDetails = false;
   let fi = 0;   // 0 play, 1 more, 2 quit (only while the game runs)
@@ -204,7 +206,7 @@ export function mountPage(root) {
   fill();
   setFocus(0);
 
-  return {
+  const self = {
     /** Mouse wheel / scroll: down opens the details, up goes back one level. */
     wheel(dir) {
       if (inDetails) return det.command(dir > 0 ? 'down' : 'up');
@@ -228,4 +230,5 @@ export function mountPage(root) {
       }
     },
   };
+  return self;
 }

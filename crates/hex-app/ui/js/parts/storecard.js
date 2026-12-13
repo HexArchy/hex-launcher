@@ -58,8 +58,8 @@ export function placeholder(title) {
 /** The addresses a tile will try, in order (dead ones last): what `fillStoreFace` loads, and what the warm-up fetches ahead of time. */
 export function storeArtUrls(src) {
   const all = artChain(src).map(imgUrl).filter(Boolean);
-  const live = all.filter((u) => !isDead(u));
-  return live.length ? live : all;
+  // a failure is often only a throttled burst (a game page loads two dozen tiles at once): a dead address is still tried, last
+  return all.filter((u) => !isDead(u)).concat(all.filter(isDead));
 }
 
 /**
@@ -108,6 +108,7 @@ export function fillStoreFace(face, src, title, { fit = false, lookup: canLook =
     }, { once: true });
     img.addEventListener('load', () => {
       if (face._fill !== tok) return;
+      clearDead(url);
       const ar = img.naturalWidth / Math.max(1, img.naturalHeight);
       if (img.naturalWidth < 16 || img.naturalHeight < 16) { img.dispatchEvent(new Event('error')); return; }
       if (fit && i === 0 && (ar < 1.7 || ar > 2.8)) {   // not banner-shaped: show it whole over its own blurred copy (fallback art just fills the tile)

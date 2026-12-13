@@ -129,6 +129,7 @@ export const api = {
   shopCatalogMeta: (lang) => call('shop_catalog_meta', { lang }),
   shopFront: (lang) => call('shop_front', { lang }),
   shopRelated: (key, lang) => call('shop_related', { key, lang }),
+  shopRates: () => call('shop_rates'),
   shopIgnore: (key, on) => call('shop_ignore', { key, on }),
   shopWishlist: () => call('shop_wishlist'),
   shopWishlistAdd: (key, title) => call('shop_wishlist_add', { key, title }),

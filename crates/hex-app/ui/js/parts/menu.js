@@ -14,7 +14,7 @@ const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
 
-export function openMenu(anchor, list, { at, onclose, title } = {}) {
+export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -56,8 +56,10 @@ export function openMenu(anchor, list, { at, onclose, title } = {}) {
     if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
   } else {
     const r = anchor.getBoundingClientRect();
-    x = r.left; y = r.bottom + 14;
+    x = align === 'right' ? r.right - bw : r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
+    // a long list fits neither under nor over its row: centred on the row instead of pinned to the window's top-left corner
+    if (y < m && align === 'right') y = r.top + r.height / 2 - bh / 2;
     // the "..." button sits under the big title: the menu opens to its right so it never covers the title
     // (y never rises above the title block's bottom edge; if it does not fit there, below / above the button, whichever clears the title)
     const art = anchor.classList.contains('more') && anchor.closest('.gblock') ? anchor.closest('.gblock').querySelector('.gart') : null;

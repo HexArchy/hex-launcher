@@ -5,6 +5,27 @@ import { t, locale } from '../i18n.js';
 
 const nf = (opts) => new Intl.NumberFormat(locale(), opts);
 
+// the currency the owner picked in Settings (empty = rubles where a rate exists, as the store always did) and the CBR rates
+let shown = { cur: '', perRub: null };
+export function setShownCurrency(cur, rates) { shown = { cur: String(cur || '').toUpperCase(), perRub: (rates && rates.perRub) || null }; }
+
+/** The price's minor units in the picked currency, or null when it is that currency already or no rate converts it. */
+function inShown(m) {
+  const cur = shown.cur, per = shown.perRub;
+  if (!cur || !m || m.currency === cur || !per) return null;
+  const rub = m.currency === 'RUB' ? m.minor : per[m.currency] ? m.minor * per[m.currency] : null;
+  if (rub == null) return null;
+  if (cur === 'RUB') return { minor: Math.round(rub), currency: 'RUB' };
+  return per[cur] ? { minor: Math.round(rub / per[cur]), currency: cur } : null;
+}
+// a converted price is an estimate: three significant digits ("≈ 656 000 UZS", "≈ 41,20 $"), whole units from 100 up
+function roundShown(m) {
+  const major = Math.abs(m.minor) / 100;
+  if (major < 100) return m;
+  const step = major >= 1000 ? 10 ** (Math.floor(Math.log10(major)) - 2) : 1;
+  return { ...m, minor: Math.sign(m.minor) * Math.round(major / step) * step * 100 };
+}
+
 /** 359900 kopecks -> "3 599 ₽". Other currencies use the standard currency format. */
 export function moneyText(m) {
   if (!m) return '';
@@ -18,6 +39,9 @@ export function moneyText(m) {
 /** What the user pays in rubles: the price itself, or "≈ N ₽" for a converted one. */
 export function priceText(price) {
   if (!price) return '';
+  const conv = inShown(price.money);
+  if (conv) return '≈ ' + moneyText(roundShown(conv));
+  if (shown.cur && shown.cur === price.money.currency) return moneyText(price.money);
   if (price.money.currency === 'RUB') return moneyText(price.money);
   if (price.rub != null) return (price.approx ? '≈ ' : '') + moneyText({ minor: price.rub, currency: 'RUB' });
   return moneyText(price.money);
@@ -26,6 +50,9 @@ export function priceText(price) {
 /** Original price when it is shown struck through (same currency treatment as priceText). */
 export function oldPriceText(price) {
   if (!price || !price.initial || price.discountPercent <= 0) return '';
+  const conv = inShown(price.initial);
+  if (conv) return '≈ ' + moneyText(roundShown(conv));
+  if (shown.cur && shown.cur === price.money.currency) return moneyText(price.initial);
   if (price.money.currency === 'RUB' || price.rub == null) return moneyText(price.initial);
   const rub = Math.round(price.rub * price.initial.minor / Math.max(1, price.money.minor));
   return (price.approx ? '≈ ' : '') + moneyText({ minor: rub, currency: 'RUB' });

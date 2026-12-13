@@ -90,7 +90,8 @@ type StorePage = { key: string; title: string; image: string|null; hero: string|
                    official: Array<{ store: 'gog'|'epic'|'ea'|'ubisoft'|'xbox'; offer: Offer|null; note: 'noData'|null }>;
                    regions: Array<{ region: string; price: Price }>;    // block 5, buyable=false, reference only
                    ratesDate: string|null; settings: ShopSettings };
-type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: boolean };
+type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: boolean; gogCatalog: boolean; epicCatalog: boolean;
+                      currency: string /* '' = Steam's own currency of the region; else an ISO code converted at the CBR rate (≈) */ };
 type DropReport = { drops: Array<{ key: string; title: string; from: Money; to: Money }>; newFree: string[] /*keys*/; badge: boolean };
 ```
 Block 2 (`best`) = lowest `price.rub` among `buyable` offers (Steam in region, GOG in region, plati key/gift whose regions cover the user's). The UI labels it with `offer.type` ("ключ" / "гифт" / "официально").
@@ -115,8 +116,9 @@ All commands `async fn x(app: AppHandle, ...) -> Result<T, String>`, work inside
 | `shop_wishlist_add` | `{ key: string, title: string }` | `WishItem` |
 | `shop_wishlist_remove` | `{ key: string }` | `()` |
 | `shop_wishlist_import_steam` | `{}` | `{ added: number, total: number, status: 'ok'|'notSignedIn'|'privateOrEmpty'|'failed' }` (steamid from `steam_id`; owned games are skipped) |
-| `shop_get_settings` / `shop_set_settings` | `{}` / `{ settings: ShopSettings }` | `ShopSettings` (region normalised to 2 uppercase letters; changing it clears nothing, caches are keyed by region) |
+| `shop_get_settings` / `shop_set_settings` | `{}` / `{ settings: ShopSettings }` | `ShopSettings` (region normalised to 2 uppercase letters, offered list and Steam currency per country = `offers::STEAM_REGIONS`, mirrored in `ui/js/regions.js`; a first start takes the computer's country when it is in that list; `currency` empty or 3 letters; changing the region clears nothing, caches are keyed by region) |
 | `shop_open_external` | `{ url: string }` | `()` — only `https://` URLs whose host is in {`store.epicgames.com`, `store.steampowered.com`, `www.gog.com`, `plati.market`, `plati.io`}; opens with `state.launch.run_untracked(&LaunchCmd::uri(url))` (same path as `open_store_download`) |
+| `shop_rates` | `{}` | `{ date, fetchedAt, perRub: { [code]: number } } \| null` (CBR, RUB per unit; the "show prices in" setting converts with it in the UI) |
 | `shop_badge` | `{}` | `boolean` (cheap, cache only) |
 | `shop_mark_seen` | `{}` | `()` clears the badge (called when the Store tab is opened) |
 

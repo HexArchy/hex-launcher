@@ -409,6 +409,14 @@ pub fn price_steps(currency: &str) -> Vec<i64> {
         "UAH" => vec![150, 300, 600, 1200, 2000],
         "KZT" => vec![2000, 4000, 8000, 15000, 25000],
         "PLN" => vec![20, 40, 80, 150, 250],
+        "BRL" | "MYR" | "ILS" | "AED" | "SAR" | "QAR" | "CNY" | "HKD" | "PEN" => vec![20, 50, 100, 150, 250],
+        "JPY" => vec![500, 1000, 2000, 4000, 7000],
+        "KRW" => vec![5000, 10000, 20000, 40000, 70000],
+        "INR" | "PHP" | "THB" | "TWD" | "MXN" | "ZAR" | "NOK" | "UYU" => vec![200, 400, 800, 1500, 2500],
+        "IDR" => vec![50000, 100000, 200000, 400000, 700000],
+        "VND" => vec![100000, 200000, 400000, 800000, 1200000],
+        "CLP" | "CRC" => vec![3000, 6000, 12000, 25000, 40000],
+        "COP" => vec![20000, 40000, 80000, 150000, 250000],
         _ => vec![5, 10, 20, 30, 60],
     }
 }
@@ -615,6 +623,43 @@ pub fn related_ids(ctx: &Ctx, appid: u32, region: &str, lang: &str, network: boo
         Some(r) => {
             ctx.cache.put(&key, &r, ctx.now);
             Cached { value: Some(r), fetched_at: ctx.now, stale: false }
+        }
+        None => c,
+    }
+}
+
+/// Appids in a Steam search answer (`search/results?json=1`): each item has only a name and a capsule picture whose address
+/// carries the appid (`.../apps/<appid>/...`). Order kept, no repeats.
+pub fn parse_search_ids(bytes: &[u8]) -> Option<Vec<u32>> {
+    let v: Value = serde_json::from_slice(bytes).ok()?;
+    let items = v.get("items")?.as_array()?;
+    let mut out = Vec::new();
+    for it in items {
+        let logo = it.get("logo").and_then(Value::as_str).unwrap_or("");
+        let id = logo.split("/apps/").nth(1).and_then(|r| r.split('/').next()).and_then(|n| n.parse::<u32>().ok());
+        if let Some(id) = id.filter(|id| *id > 0 && !out.contains(id)) {
+            out.push(id);
+        }
+    }
+    Some(out)
+}
+
+/// The games (not add-ons) a developer has on Steam, by Steam's own developer filter (the exact name as the store writes it).
+pub fn developer_ids(ctx: &Ctx, developer: &str, region: &str, network: bool) -> Cached<Vec<u32>> {
+    let key = format!("developer/{}", hash_key(developer));
+    let c: Cached<Vec<u32>> = ctx.cache.get(&key, TTL_INFO, ctx.now);
+    if !network || (c.value.is_some() && !c.stale) || developer.trim().is_empty() {
+        return c;
+    }
+    let url = format!(
+        "https://store.steampowered.com/search/results/?developer={}&category1=998&json=1&count=25&cc={}",
+        enc(developer.trim()),
+        crate::offers::steam_cc(region)
+    );
+    match ctx.http.get(&url).ok().and_then(|b| parse_search_ids(&b)) {
+        Some(ids) => {
+            ctx.cache.put(&key, &ids, ctx.now);
+            Cached { value: Some(ids), fetched_at: ctx.now, stale: false }
         }
         None => c,
     }
@@ -881,5 +926,14 @@ mod hardware_tests {
         let names: Vec<&str> = f.top_sellers.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(names, ["Game A", "Free Game"]);
         assert!(f.top_sellers[1].free && !f.top_sellers[0].free);
+    }
+
+    #[test]
+    fn developer_search_answer_gives_appids() {
+        let j = br#"{"desc":"","items":[{"name":"ELDEN RING","logo":"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1245620/capsule_sm_120.jpg?t=1"},
+            {"name":"DARK SOULS III","logo":"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/374320/capsule_sm_120.jpg"},
+            {"name":"again","logo":"https://x/apps/374320/a.jpg"},{"name":"no picture"}]}"#;
+        assert_eq!(parse_search_ids(j), Some(vec![1245620, 374320]));
+        assert_eq!(parse_search_ids(b"{}"), None);
     }
 }

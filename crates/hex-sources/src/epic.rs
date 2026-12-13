@@ -150,9 +150,18 @@ impl LibrarySource for EpicSource {
         let mut out = self.data().map(|d| scan_data(&d)).unwrap_or_default();
         // Linux / macOS: Heroic's Epic games (nothing on Windows)
         crate::heroic::merge_into(Source::Epic, &mut out);
+        // Epic's entry of a Riot game is only a link to the Riot Client: its size (seen: 72 MB for VALORANT) is not the game's
+        for g in out.iter_mut().filter(|g| crate::riot::product_for_title(&g.title).is_some()) {
+            g.size_bytes = None;
+        }
         Ok(out)
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        // a Riot game listed by Epic (VALORANT, League of Legends): Epic's link only opens the Riot Client, so the Riot Client
+        // is asked for the game directly
+        if let Some(c) = crate::riot::product_for_title(&game.title).and_then(|p| crate::riot::client_launch_cmd(&format!("{p}.live"))) {
+            return Ok(c);
+        }
         if let Some(c) = crate::heroic::launch_cmd(Source::Epic, game.native_id()) {
             return Ok(c);
         }

@@ -31,6 +31,7 @@ export const state = {
   catVer: 0,           // bumped whenever the catalogue state (js/catalog.js) changes
   storeBadge: false,   // dot on the Store tab: a wishlist game got cheaper / a new free game
   shopSettings: null,  // ShopSettings (region, ...)
+  shopRates: null,     // CBR rates { date, perRub } for "show prices in" (loaded on demand)
   backdrop: null,      // art of the focused store item: { id, hero, cover } (see shop.js)
   focusId: null,       // focused tile on home: game id or SPECIAL_LIB
   lastGameId: null,    // last focused real game (keeps the background while a special tile is focused)

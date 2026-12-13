@@ -20,19 +20,31 @@ pub fn country(region: &str) -> String {
 }
 
 /// Currency Steam answers in for the region; a different currency in the answer means it is not that region's price.
+/// `None`: a country Steam's own table is not known for here (its answers are then taken as they come).
 pub fn expected_currency(region: &str) -> Option<&'static str> {
-    Some(match region.to_ascii_uppercase().as_str() {
-        "RU" => "RUB",
-        "KZ" => "KZT",
-        "UA" => "UAH",
-        "US" => "USD",
-        "EU" | "DE" | "FR" | "ES" | "IT" | "NL" => "EUR",
-        "PL" => "PLN",
-        // Steam prices these regions in USD (real regional prices, not a fallback)
-        "TR" | "AR" | "BY" => "USD",
-        _ => return None,
-    })
+    let r = region.to_ascii_uppercase();
+    STEAM_REGIONS.iter().find(|(c, _)| *c == r).map(|(_, cur)| *cur)
 }
+
+/// Every country the store setting offers, with the currency Steam prices it in. Steam's catalogue answer carries bare numbers,
+/// so a country is offered only when its currency is known. The regional USD groups (CIS, Turkey, Latin America, MENA, South Asia)
+/// are real regional prices, not a fallback.
+#[rustfmt::skip]
+pub const STEAM_REGIONS: &[(&str, &str)] = &[
+    ("RU", "RUB"), ("KZ", "KZT"), ("UA", "UAH"), ("US", "USD"), ("PL", "PLN"), ("GB", "GBP"), ("CH", "CHF"), ("LI", "CHF"), ("NO", "NOK"),
+    ("EU", "EUR"), ("AT", "EUR"), ("BE", "EUR"), ("BG", "EUR"), ("HR", "EUR"), ("CY", "EUR"), ("CZ", "EUR"), ("DK", "EUR"), ("EE", "EUR"),
+    ("FI", "EUR"), ("FR", "EUR"), ("DE", "EUR"), ("GR", "EUR"), ("HU", "EUR"), ("IE", "EUR"), ("IT", "EUR"), ("LV", "EUR"), ("LT", "EUR"),
+    ("LU", "EUR"), ("MT", "EUR"), ("NL", "EUR"), ("PT", "EUR"), ("RO", "EUR"), ("SK", "EUR"), ("SI", "EUR"), ("ES", "EUR"), ("SE", "EUR"),
+    ("BR", "BRL"), ("JP", "JPY"), ("ID", "IDR"), ("MY", "MYR"), ("PH", "PHP"), ("SG", "SGD"), ("TH", "THB"), ("VN", "VND"), ("KR", "KRW"),
+    ("MX", "MXN"), ("CA", "CAD"), ("AU", "AUD"), ("NZ", "NZD"), ("CN", "CNY"), ("IN", "INR"), ("CL", "CLP"), ("PE", "PEN"), ("CO", "COP"),
+    ("ZA", "ZAR"), ("HK", "HKD"), ("TW", "TWD"), ("SA", "SAR"), ("AE", "AED"), ("IL", "ILS"), ("KW", "KWD"), ("QA", "QAR"), ("CR", "CRC"),
+    ("UY", "UYU"),
+    // regional USD
+    ("TR", "USD"), ("AR", "USD"), ("BY", "USD"), ("UZ", "USD"), ("AM", "USD"), ("AZ", "USD"), ("GE", "USD"), ("KG", "USD"), ("MD", "USD"),
+    ("TJ", "USD"), ("TM", "USD"), ("EG", "USD"), ("MA", "USD"), ("DZ", "USD"), ("TN", "USD"), ("JO", "USD"), ("LB", "USD"), ("IQ", "USD"),
+    ("OM", "USD"), ("BH", "USD"), ("PK", "USD"), ("BD", "USD"), ("NP", "USD"), ("LK", "USD"), ("BO", "USD"), ("EC", "USD"), ("PY", "USD"),
+    ("GT", "USD"), ("HN", "USD"), ("NI", "USD"), ("PA", "USD"), ("SV", "USD"), ("DO", "USD"), ("VE", "USD"),
+];
 
 /// "RU" -> true: ISO alpha-2 or `EU`, two ASCII letters.
 pub fn normalize_region(s: &str) -> Option<String> {
@@ -67,7 +79,7 @@ fn token_alias(w: &str) -> Option<&'static str> {
         "MD" => "MD",
         "TJ" => "TJ",
         "TM" => "TM",
-        "UZ" => "UZ",
+        "UZ" | "УЗБЕКИСТАН" | "UZBEKISTAN" => "UZ",
         _ => return None,
     })
 }
@@ -549,7 +561,11 @@ mod tests {
         assert_eq!(expected_currency("tr"), Some("USD"));
         assert_eq!(expected_currency("ar"), Some("USD"));
         assert_eq!(expected_currency("BY"), Some("USD"));
-        assert_eq!(expected_currency("JP"), None);
+        assert_eq!(expected_currency("JP"), Some("JPY"));
+        assert_eq!(expected_currency("se"), Some("EUR"));
+        assert_eq!(expected_currency("XX"), None);
+        let mut seen = std::collections::HashSet::new();
+        assert!(STEAM_REGIONS.iter().all(|(c, cur)| seen.insert(*c) && c.len() == 2 && cur.len() == 3), "one row per country");
         assert_eq!(normalize_region(" ru "), Some("RU".into()));
         assert_eq!(normalize_region("RUS"), None);
         assert_eq!(normalize_region("1a"), None);

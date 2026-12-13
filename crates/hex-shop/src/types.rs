@@ -317,11 +317,13 @@ pub struct ShopSettings {
     pub gog_catalog: bool,
     /// Epic catalogue rows (unofficial graphql, may stop working): off by default, fails quietly.
     pub epic_catalog: bool,
+    /// Currency prices are shown in (ISO code with a CBR rate, or `RUB`); empty = as before: rubles where a rate exists.
+    pub currency: String,
 }
 
 impl Default for ShopSettings {
     fn default() -> Self {
-        ShopSettings { region: "RU".into(), hide_risky_sellers: true, notify_toast: false, gog_catalog: true, epic_catalog: false }
+        ShopSettings { region: "RU".into(), hide_risky_sellers: true, notify_toast: false, gog_catalog: true, epic_catalog: false, currency: String::new() }
     }
 }
 
@@ -589,5 +591,10 @@ pub struct Related {
     pub dlc: Vec<StoreItem>,
     pub demo: Option<StoreItem>,
     pub similar: Vec<CatalogItem>,
+    /// Other games of the same developer (after the similar ones on the page); `developer` is its name as the store writes it.
+    #[serde(default)]
+    pub by_developer: Vec<CatalogItem>,
+    #[serde(default)]
+    pub developer: Option<String>,
     pub offline: bool,
 }

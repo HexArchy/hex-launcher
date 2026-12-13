@@ -38,7 +38,8 @@ export function mountStorePage(root) {
   const head = h('div', { class: 'sphead' }, h('span', { class: 'ptile' }, headFace), headName);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('sp.hint'), onclick: () => openDetails() }, ico('chevron'));
   const det = createDetails({ onUp: () => closeDetails(), onOpenItem: (it) => { closeDetails(); openStorePage(it.key, it.title); } });
-  root.append(left, right, peek, head, det.el);
+  const back = h('button', { class: 'st-back pback ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => self.command('back') }, ico('back'));
+  root.append(left, right, peek, head, det.el, back);
   const app = document.getElementById('app');
   right.addEventListener('scroll', () => right.classList.toggle('scrolled', right.scrollTop > 2), { passive: true });
   let inDetails = false;
@@ -408,7 +409,7 @@ export function mountStorePage(root) {
     }
   });
 
-  return {
+  const self = {
     open: load,
     inDetails: () => inDetails,
     atBottom: () => right.scrollTop + right.clientHeight >= right.scrollHeight - 4,
@@ -444,6 +445,7 @@ export function mountStorePage(root) {
       }
     },
   };
+  return self;
 }
 // Steam publishes some requirement lines in capitals ("INTEL CORE I5-8400 or AMD RYZEN 3 3300X"): tidy the case, and say "или" in Russian
 const REQ_UPPER = new Set(['AMD', 'NVIDIA', 'GPU', 'CPU', 'GTX', 'RTX', 'GT', 'RX', 'HD', 'UHD', 'APU', 'FX', 'XT', 'TI', 'SLI', 'DDR', 'DX', 'GB', 'MB', 'SSE', 'AVX', 'II', 'III', 'IV', 'VR', 'LE', 'SE', 'OR', 'AND']);
