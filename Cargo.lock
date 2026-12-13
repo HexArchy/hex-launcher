@@ -1667,7 +1667,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hex-accounts"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "base64 0.22.1",
  "hex-core",
@@ -1683,7 +1683,7 @@ dependencies = [
 
 [[package]]
 name = "hex-addons"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "base64 0.22.1",
  "native-tls",
@@ -1699,7 +1699,7 @@ dependencies = [
 
 [[package]]
 name = "hex-app"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "getrandom 0.3.4",
  "hex-accounts",
@@ -1727,7 +1727,7 @@ dependencies = [
 
 [[package]]
 name = "hex-core"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -1736,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "hex-e2e"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "base64 0.22.1",
  "png",
@@ -1748,7 +1748,7 @@ dependencies = [
 
 [[package]]
 name = "hex-mcp"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "getrandom 0.3.4",
  "hmac",
@@ -1762,7 +1762,7 @@ dependencies = [
 
 [[package]]
 name = "hex-mcp-dev"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "base64 0.22.1",
  "rmcp",
@@ -1775,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "hex-perf"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "serde_json",
  "tungstenite",
@@ -1783,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "hex-platform"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -1801,7 +1801,7 @@ dependencies = [
 
 [[package]]
 name = "hex-shop"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "hex-core",
  "hex-store",
@@ -1814,7 +1814,7 @@ dependencies = [
 
 [[package]]
 name = "hex-sources"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "base64 0.22.1",
  "hex-core",
@@ -1828,7 +1828,7 @@ dependencies = [
 
 [[package]]
 name = "hex-store"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "hex-core",
  "hex-platform",

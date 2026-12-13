@@ -231,7 +231,7 @@ export function mountFriends(root) {
     data = null; failed = false; offOpen = false; fi = 0; sig = ''; rows = [{ el: more, run: () => moreMenu() }];
     loadFriendsCfg();
     render();
-    load(false).then(() => { if (state.overlay !== 'friends') return; fi = rows.length > 1 ? 1 : 0; paint(); load(true); });
+    load(false).then(() => { if (state.overlay !== 'friends') return; if (fi === 0) { fi = rows.length > 1 ? 1 : 0; paint(); } load(true); });
     clearInterval(timer);
     timer = setInterval(() => { if (state.overlay === 'friends') load(true); }, EVERY);
     requestAnimationFrame(() => root.classList.add('shown'));

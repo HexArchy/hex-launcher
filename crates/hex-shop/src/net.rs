@@ -157,6 +157,11 @@ impl UreqHttp {
             return Err(NetError::Capped);
         }
         match self.agent.get(url).call() {
+            // ureq 2 with `redirects(0)` returns a 3xx as Ok (only >= 400 is an Err): follow it here, never read it as the body
+            Ok(r) if (300..400).contains(&r.status()) => match r.header("Location") {
+                Some(l) => Ok(Err(resolve(url, l))),
+                None => Err(NetError::Status(r.status())),
+            },
             Ok(r) => {
                 let mut buf = Vec::new();
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;

@@ -193,7 +193,7 @@ export async function logoInfo(path) {
       remember(key, box);
     }
     return { src, nw: img.naturalWidth, nh: img.naturalHeight, box };
-  })().catch(() => null);
+  })().catch(() => { if (logoCache.get(src) === p) logoCache.delete(src); return null; });   // a passing failure is tried again later
   logoCache.set(src, p);
   return p;
 }

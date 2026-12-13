@@ -551,7 +551,8 @@ export async function runLaunchHooks(when, g) {
 /** Scheduled tasks: one timer, and only while an enabled addon has granted `background` and declares tasks. The host decides what is due. */
 let taskTimer = 0, taskBusy = false;
 async function runDueTasks() {
-  if (taskBusy || !isTauri) return;
+  // a game running (or the launcher idling) is the "quiet" mode: no addon work then, the next tick catches up
+  if (taskBusy || !isTauri || document.documentElement.classList.contains('quiet')) return;
   taskBusy = true;
   try {
     for (const d of await api.addonsTasksDue()) {

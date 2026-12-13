@@ -113,6 +113,11 @@ impl HttpFetcher {
 
     fn fetch_once(&self, url: &str) -> Result<Hop, FetchError> {
         match self.agent.get(url).call() {
+            // ureq 2 with `redirects(0)` returns a 3xx as Ok: a redirect, not a (broken) picture recorded as a miss
+            Ok(r) if (300..400).contains(&r.status()) => match r.header("Location") {
+                Some(l) => Ok(Hop::Redirect(resolve_location(url, l))),
+                None => Err(FetchError::Net(format!("http {} without location", r.status()))),
+            },
             Ok(r) => {
                 let mut buf = Vec::new();
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;

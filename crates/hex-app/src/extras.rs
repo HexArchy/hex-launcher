@@ -125,6 +125,11 @@ fn key_credential(key: &str) -> hex_accounts::Credential {
 
 // ------------------------------------------------------------------ network plumbing
 
+thread_local! {
+    /// Set when a call on this thread was refused by our own rate gate: that failure says nothing about the service.
+    static CAPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(crate) struct Gated<'a> {
     pub(crate) http: &'a dyn Http,
     pub(crate) gate: &'a RateGate,
@@ -133,12 +138,14 @@ pub(crate) struct Gated<'a> {
 impl Http for Gated<'_> {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
         if !self.gate.acquire() {
+            CAPPED.with(|c| c.set(true));
             return Err(NetError::Capped);
         }
         self.http.get(url)
     }
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Vec<u8>, NetError> {
         if !self.gate.acquire() {
+            CAPPED.with(|c| c.set(true));
             return Err(NetError::Capped);
         }
         self.http.post_json(url, headers, body)
@@ -182,11 +189,15 @@ pub(crate) fn cached<T: Serialize + for<'d> Deserialize<'d>>(
 ) -> Option<T> {
     let from = |v: Value| serde_json::from_value::<Option<T>>(v).ok().flatten();
     if let Some(v) = read_cache(path, ttl, false) {
-        return from(v);
+        // an entry written by an older build that no longer reads (a new field) is a miss, not "nothing" for the whole TTL
+        if serde_json::from_value::<Option<T>>(v.clone()).is_ok() {
+            return from(v);
+        }
     }
     if recently_failed(fail_key) {
         return read_cache(path, 0, true).and_then(from);
     }
+    CAPPED.with(|c| c.set(false));
     match fetch() {
         Ok(v) => {
             if let Ok(j) = serde_json::to_value(&v) {
@@ -195,7 +206,10 @@ pub(crate) fn cached<T: Serialize + for<'d> Deserialize<'d>>(
             v
         }
         Err(()) => {
-            mark_failed(fail_key);
+            // only a real failure pauses the service (for every game): running out of our own budget does not
+            if !CAPPED.with(|c| c.replace(false)) {
+                mark_failed(fail_key);
+            }
             read_cache(path, 0, true).and_then(from)
         }
     }

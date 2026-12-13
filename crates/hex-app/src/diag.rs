@@ -66,20 +66,28 @@ pub fn init() {
     }));
     std::thread::spawn(|| {
         let mut waited = 0;
-        while waited < 25 {
+        // a slow disk, antivirus or a first start with a big library can take a while: note it at 25 s, and only a start
+        // that still has no window after 90 s gets the blocking box (it opens on top while the start keeps going)
+        let mut noted = false;
+        while waited < 90 && !SHOWN.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_secs(1));
             if !BUSY.load(Ordering::SeqCst) {
                 waited += 1;
             }
+            if waited == 25 && !noted {
+                noted = true;
+                let last = LAST.lock().map(|s| s.clone()).unwrap_or_default();
+                append(&format!("WATCHDOG: no window after 25 s, still waiting, last step: {last}"));
+            }
         }
         if !SHOWN.load(Ordering::SeqCst) {
             let last = LAST.lock().map(|s| s.clone()).unwrap_or_default();
-            append(&format!("WATCHDOG: no window after 25 s, last step: {last}"));
+            append(&format!("WATCHDOG: no window after 90 s, last step: {last}"));
             crate::setup::fatal_error(&format!("Запуск завис / start hangs: {last}\n\n{}", report_hint()), &hex_store::Paths::default_root());
         } else {
             std::thread::sleep(Duration::from_secs(20));
             if !UI_READY.load(Ordering::SeqCst) {
-                append("WATCHDOG: the window is open but the interface did not report ready in 45 s");
+                append("WATCHDOG: the window is open but the interface did not report ready 20 s later");
             }
         }
     });

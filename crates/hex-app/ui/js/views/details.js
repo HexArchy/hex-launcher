@@ -20,11 +20,19 @@ export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
 const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
-const memo = new Map();   // `${kind}|${id}|${lang}` -> Promise (the backend keeps the disk cache; this one saves round trips)
+const memo = new Map();   // `${kind}|${id}|${lang}` -> { p: Promise, at } (the backend keeps the disk cache; this one saves round trips)
+// what changes while the app runs (your own screenshots, who is playing now) is asked again after a while; the rest stays
+const LIVE_MS = { mine: 120000, friends: 120000 };
+const MEMO_MAX = 160;   // games looked at in one session: the oldest go first
 function once(kind, id, fn) {
   const k = `${kind}|${id}|${storeLang()}`;
-  if (!memo.has(k)) memo.set(k, fn(id, storeLang()).catch((e) => { memo.delete(k); throw e; }));
-  return memo.get(k);
+  const e = memo.get(k);
+  if (e && !(LIVE_MS[kind] && Date.now() - e.at > LIVE_MS[kind])) return e.p;
+  memo.delete(k);
+  const p = fn(id, storeLang()).catch((err) => { if (memo.get(k) && memo.get(k).p === p) memo.delete(k); throw err; });
+  memo.set(k, { p, at: Date.now() });
+  while (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value);
+  return p;
 }
 
 
@@ -350,7 +358,11 @@ export function createDetails({ onUp, onOpenItem = null }) {
   function open(game) {
     active = true;
     scroller.scrollTop = 0;
-    if (!cur || cur.id !== game.id || !rows().length) { cur = game; load(game); } else refocus();
+    if (!cur || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
+    refocus();
+    // the same game again: trophies may have moved while the details were closed (a play session, a scan step)
+    const my = token;
+    trophiesOf(game.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } }).catch(() => {});
   }
   function reset() {
     active = false;

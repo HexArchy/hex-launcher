@@ -56,7 +56,7 @@ export function edgeScroll(layer, dir) {
   const sign = FOLLOW[dir];
   if (!sign || !layer) return false;
   const vertical = dir === 'up' || dir === 'down';
-  const all = scrollersIn(layer);
+  const all = cachedScrollers(layer);   // the same short-lived scan as the snapshot: no full style walk on every held arrow at an edge
   const mark = layer.querySelector(MARK) || (document.activeElement && layer.contains(document.activeElement) ? document.activeElement : null);
   const around = mark ? all.filter((e) => e.contains(mark)).reverse() : [];   // innermost first
   const rest = all.filter((e) => !around.includes(e)).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);

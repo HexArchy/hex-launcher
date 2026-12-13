@@ -369,11 +369,12 @@ pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, lang: &str, network: bool) 
     let mut need = Vec::new();
     for &id in appids {
         let c: Cached<Meta> = ctx.cache.get(&format!("steam-meta/{lang}/{id}"), TTL_META, ctx.now);
-        match c.value {
-            Some(m) => {
-                out.insert(id, m);
-            }
-            None => need.push(id),
+        // a stale name is still served (and kept if the refresh fails), but it is asked for again once the TTL is over
+        if c.value.is_none() || c.stale {
+            need.push(id);
+        }
+        if let Some(m) = c.value {
+            out.insert(id, m);
         }
     }
     if network {

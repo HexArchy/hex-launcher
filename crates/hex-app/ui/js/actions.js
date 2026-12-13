@@ -80,9 +80,16 @@ export async function refresh({ silent = false } = {}) {
 /** Patch one or more settings: only these fields are sent (the backend merges them). Shown at once, then replaced by the stored answer. */
 export async function patchSettings(patch) {
   if ('onboarded' in patch) { const { onboarded, ...rest } = patch; patch = { ...rest, setupDone: onboarded }; }
+  const before = state.settings;
   set({ settings: { ...state.settings, ...patch } });
   try { await savePatch(patch); }
-  catch (e) { console.error(e); toast(t('toast.saveFail')); }
+  catch (e) {
+    console.error(e); toast(t('toast.saveFail'));
+    // not saved: put back the fields this patch changed (unless something newer changed them meanwhile), so the screen never shows a value that is lost on restart
+    const back = {};
+    for (const k of Object.keys(patch)) if (state.settings[k] === patch[k]) back[k] = before[k];
+    if (Object.keys(back).length) set({ settings: { ...state.settings, ...back } });
+  }
 }
 
 export async function loadComponents() {

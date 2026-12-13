@@ -176,6 +176,9 @@ pub fn http_get(url: &str, max: u64) -> Result<Vec<u8>, String> {
         .user_agent("HexLauncher-Registry/1")
         .build();
     let resp = agent.get(url).call().map_err(|e| e.to_string())?;
+    if !(200..300).contains(&resp.status()) {
+        return Err(format!("http {}", resp.status()));   // a 3xx comes back as Ok with `redirects(0)`: not the file
+    }
     let mut buf = Vec::new();
     resp.into_reader().take(max + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
     if buf.len() as u64 > max {

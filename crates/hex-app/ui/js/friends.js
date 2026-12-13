@@ -99,12 +99,28 @@ export const openFriends = () => set({ overlay: 'friends' });
 const key = (s) => normalize(String(s || '')).replace(/[™®©]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** The library game a friend is playing, when the user owns it: by Steam appid, else by title. */
+// id and normalised-title indexes of the live library, rebuilt only when the game list or the disabled sources change
+let idx = { games: null, off: null, byId: null, byTitle: null };
+function libIndex() {
+  const off = state.settings.disabledSources || [];
+  if (idx.games !== state.games || idx.off !== off) {
+    const byId = new Map(), byTitle = new Map();
+    for (const g of state.games) {
+      if (g.owned === false || off.includes(g.source)) continue;
+      byId.set(g.id, g);
+      const k = key(g.title);
+      if (k && !byTitle.has(k)) byTitle.set(k, g);
+    }
+    idx = { games: state.games, off, byId, byTitle };
+  }
+  return idx;
+}
 export function ownedGameFor(fg) {
   if (!fg) return null;
-  const live = state.games.filter((g) => g.owned !== false && !(state.settings.disabledSources || []).includes(g.source));
-  if (fg.appid) { const g = live.find((x) => x.id === 'steam:' + fg.appid); if (g) return g; }
+  const { byId, byTitle } = libIndex();
+  if (fg.appid) { const g = byId.get('steam:' + fg.appid); if (g) return g; }
   const k = key(fg.title);
-  return k ? live.find((g) => key(g.title) === k) || null : null;
+  return k ? byTitle.get(k) || null : null;
 }
 
 /** Picture candidates for a friend's game, best first. The tile is wide (about 2.1 : 1) and always filled:

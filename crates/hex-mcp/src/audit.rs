@@ -38,6 +38,8 @@ pub fn tidy(s: &str, max: usize) -> String {
 pub struct AuditLog {
     path: Option<PathBuf>,
     inner: Mutex<VecDeque<AuditEntry>>,
+    /// Lines in the file now: appends until it holds twice `KEEP`, then one atomic rewrite back to `KEEP` (not one per call).
+    file_lines: std::sync::atomic::AtomicUsize,
 }
 
 fn now() -> i64 {
@@ -47,24 +49,24 @@ fn now() -> i64 {
 impl AuditLog {
     /// In memory only (tests).
     pub fn memory() -> AuditLog {
-        AuditLog { path: None, inner: Mutex::new(VecDeque::new()) }
+        AuditLog { path: None, inner: Mutex::new(VecDeque::new()), file_lines: Default::default() }
     }
 
     pub fn open(root: &std::path::Path) -> AuditLog {
         let path = root.join(FILE);
-        let mut v: VecDeque<AuditEntry> =
-            std::fs::read_to_string(&path).map(|s| s.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()).unwrap_or_default();
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let lines = text.lines().count();
+        let mut v: VecDeque<AuditEntry> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
         while v.len() > KEEP {
             v.pop_front();
         }
-        AuditLog { path: Some(path), inner: Mutex::new(v) }
+        AuditLog { path: Some(path), inner: Mutex::new(v), file_lines: lines.into() }
     }
 
     pub fn record(&self, client: &str, tool: &str, outcome: &str, note: &str) {
         let e = AuditEntry { at: now(), client: tidy(client, 40), tool: tidy(tool, 40), outcome: outcome.into(), note: tidy(note, 120) };
         let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         g.push_back(e.clone());
-        let trimmed = g.len() > KEEP;
         while g.len() > KEEP {
             g.pop_front();
         }
@@ -72,12 +74,21 @@ impl AuditLog {
             if let Some(dir) = p.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            if trimmed || std::fs::metadata(p).map(|m| m.len() > MAX_FILE).unwrap_or(false) {
+            use std::sync::atomic::Ordering::Relaxed;
+            if self.file_lines.load(Relaxed) >= 2 * KEEP || std::fs::metadata(p).map(|m| m.len() > MAX_FILE).unwrap_or(false) {
+                // rewrite to the last KEEP entries through a temp file: a crash mid-write never leaves a truncated log
                 let text: String = g.iter().filter_map(|x| serde_json::to_string(x).ok()).map(|l| l + "\n").collect();
-                let _ = std::fs::write(p, text);
+                let tmp = p.with_extension("jsonl.tmp");
+                if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, p).is_ok() {
+                    self.file_lines.store(g.len(), Relaxed);
+                } else {
+                    let _ = std::fs::remove_file(&tmp);
+                }
             } else if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
                 if let Ok(l) = serde_json::to_string(&e) {
-                    let _ = writeln!(f, "{l}");
+                    if writeln!(f, "{l}").is_ok() {
+                        self.file_lines.fetch_add(1, Relaxed);
+                    }
                 }
             }
         }
@@ -92,6 +103,7 @@ impl AuditLog {
         self.inner.lock().unwrap_or_else(|p| p.into_inner()).clear();
         if let Some(p) = &self.path {
             let _ = std::fs::remove_file(p);
+            self.file_lines.store(0, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
@@ -118,6 +130,13 @@ mod tests {
         assert_eq!(log.recent(10_000).len(), KEEP);
         let again = AuditLog::open(&dir);
         assert_eq!(again.recent(1)[0].note, format!("n{}", KEEP + 19));
+        // the file is rewritten only now and then, never grows past twice KEEP lines
+        for i in 0..3 * KEEP {
+            again.record("c", "list_games", "ok", &format!("m{i}"));
+        }
+        let lines = std::fs::read_to_string(dir.join("mcp-audit.jsonl")).map(|t| t.lines().count()).unwrap_or(0);
+        assert!((KEEP..=2 * KEEP).contains(&lines), "{lines}");
+        assert_eq!(AuditLog::open(&dir).recent(KEEP).len(), KEEP);
         again.clear();
         assert!(again.recent(5).is_empty());
         let _ = std::fs::remove_dir_all(dir);

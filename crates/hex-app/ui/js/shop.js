@@ -11,10 +11,11 @@ import { moneyText } from './parts/priceline.js';
 
 const EMPTY_HOME = { region: 'RU', ratesDate: null, hero: null, badge: false, wishlist: [], free: [], deals: [], steamSignedIn: false, updatedAt: 0, offline: true };
 
-let loading = null;
-/** Fetch StoreHome (the backend answers from disk at once and refreshes in the background). */
+let loading = null, again = null;
+/** Fetch StoreHome (the backend answers from disk at once and refreshes in the background). A call while one is in flight
+ *  (a wishlist change right after a window-focus reload) gets one more read after it, never the older answer. */
 export function loadStore() {
-  if (loading) return loading;
+  if (loading) return again || (again = loading.then(() => { again = null; return loadStore(); }));
   loading = api.shopHome()
     .then((home) => set({ store: home, storeBadge: !!home.badge }))
     .catch((e) => { console.error(e); if (!state.store) set({ store: { ...EMPTY_HOME } }); })

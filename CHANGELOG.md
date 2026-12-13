@@ -5,7 +5,23 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-13
+
+A stability release: Steam no longer looks offline after a busy minute, the controller survives errors, and many small races are gone.
+
 ### Fixed
+- **Redirects are followed again.** With redirects switched off in the HTTP client, a 3xx answer came back as an ordinary success and its empty body was read as the page or the picture: store data then looked missing and a Steam picture was recorded as "no art" for days. The store, the art downloads and addon downloads now handle a redirect as one.
+- **No false "start hangs" box on a slow start.** The start-up watchdog no longer shows its blocking message after 25 s without a window (a slow disk, antivirus, a first start with a big library); that moment is only logged, and the message appears only if there is still no window after 90 s.
+- **Time to beat and PC Gaming Wiki blocks no longer vanish for 10 minutes** for every game when the app's own request budget for that site runs out; only a real failure pauses the site. A cached entry written by an older version that no longer reads is fetched again instead of hiding the block for up to 30 days.
+- **Store names and descriptions refresh** after 30 days instead of staying as first cached (the old text is kept if the refresh fails).
+- **The MCP activity log is no longer rewritten on every call** once full: it grows to twice its size and is then cut back in one go, through a temporary file, so a crash cannot leave it empty.
+- **Game details** ask again for your own screenshots and for friends who are playing after two minutes, refresh the trophies when the same game's details are reopened, and keep at most the last 160 games in memory.
+- **A setting that could not be saved goes back** to its old value on screen (with the "could not save" note) instead of looking saved until a restart.
+- A game's title logo that failed to load once is tried again later instead of never in that session.
+- The friends panel no longer moves the ring back to the first friend after you moved it, and finding friends' games in the library uses an index instead of comparing every title with every friend.
+- The store home asks once more after a change made while it was loading (a wishlist add right after the window regained focus) instead of showing the older answer.
+- A game page whose game left the library while open (its source switched off) goes back instead of keeping a Play button that does nothing.
+- Addon background tasks wait while a game is running. Holding an arrow at the edge of a long list no longer re-measures every element each time.
 - **Steam no longer looks "offline" for a minute after a busy background pass.** When the app's own courtesy budget for Steam ran out, the network layer took that for a dead host and refused every Steam call for 60 s, search and game pages included. The budget now has its own error and pauses nothing.
 - **Gamepad no longer goes dead after an error**: a command that failed stopped the controller polling until the window was hidden and shown again. One failing screen also no longer stops the others from updating.
 - **Home recommendations no longer loop** asking the catalogue over and over when it is offline or has nothing: an empty answer waits a minute.

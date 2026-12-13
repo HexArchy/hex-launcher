@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/hex-accounts", "crates/hex-shop", "crates/hex-addons", "crates/hex-app", "crates/hex-e2e", "crates/hex-perf", "crates/hex-mcp", "crates/hex-mcp-dev", "crates/hex-platform"]
 
 [workspace.package]
-version = "0.4.3"
+version = "0.4.4"
 edition = "2021"
 publish = false
 

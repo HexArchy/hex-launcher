@@ -82,6 +82,7 @@ impl Net for HttpNet {
             return Err(FetchError::NotFound);
         }
         match self.agent.get(url).call() {
+            Ok(r) if (300..400).contains(&r.status()) => Err(FetchError::NotFound),   // ureq 2 returns a 3xx as Ok with `redirects(0)`
             Ok(r) => {
                 let mut buf = Vec::new();
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;

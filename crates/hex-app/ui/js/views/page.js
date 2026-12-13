@@ -159,7 +159,8 @@ export function mountPage(root) {
   let shown = null;
   function fill() {
     const g = gameById(state.pageId);
-    if (!g) return;
+    // the game left the library while its page was open (source switched off, an addon removed): back, not a dead Play button
+    if (!g) { if (shown && state.screen === 'page') { shown = null; set({ screen: state.pageFrom || 'home' }); } return; }
     const animate = g.id !== shown && state.screen === 'page';
     if (g.id !== shown) closeDetails();
     shown = g.id;
