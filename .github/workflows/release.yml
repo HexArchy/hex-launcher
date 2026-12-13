@@ -10,7 +10,9 @@
 #
 # Environment secrets (Settings > Environments > release):
 #   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD     updater key (CI releases start with 0.3.1; 0.3.0 is released locally)
-#   optional, macOS: APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+#   optional, macOS: APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_TEAM_ID, and for notarization
+#     either APPLE_API_KEY (key id), APPLE_API_ISSUER, APPLE_API_KEY_P8 (App Store Connect API key, preferred)
+#     or APPLE_ID, APPLE_PASSWORD (app-specific password)
 name: release
 
 on:
@@ -66,7 +68,7 @@ jobs:
     steps:
       - id: m
         env:
-          HAVE_APPLE: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_SIGNING_IDENTITY != '' && secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+          HAVE_APPLE: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_SIGNING_IDENTITY != '' && secrets.APPLE_TEAM_ID != '' && ((secrets.APPLE_API_KEY != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY_P8 != '') || (secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '')) }}
           BUILD_LINUX: ${{ vars.BUILD_LINUX }}
         run: |
           set -euo pipefail
@@ -117,6 +119,16 @@ jobs:
           rm -rf target/ui-dist && mkdir -p target/ui-dist
           (cd crates/hex-app/ui && find . -type f ! -name mock-real.json ! -name mock-local.js -exec install -D {} ../../../target/ui-dist/{} \;)
           echo '{"build":{"frontendDist":"../../target/ui-dist"}}' > target/ci-config.json
+      - name: App Store Connect API key for notarization (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          [ -n "$P8" ] || exit 0
+          umask 077
+          printf '%s\n' "$P8" > "$RUNNER_TEMP/notary.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
       - name: Build, sign the update, notarize (macOS)
         shell: bash
         working-directory: crates/hex-app
@@ -127,8 +139,11 @@ jobs:
           APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          # notarization: API key (APPLE_API_KEY_PATH comes from the step above) or Apple ID + app-specific password
+          APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY == '' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY == '' && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=.
           CARGO_BUILD_LOCKED: "true"
