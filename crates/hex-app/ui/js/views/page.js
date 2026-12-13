@@ -4,7 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { play, quitGame } from '../actions.js';
 import { api } from '../ipc.js';
-import { sourceName, fmtPlaytime, fmtLast, fmtSizeOrApprox } from '../util.js';
+import { sourceName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t, locale } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
@@ -28,6 +28,7 @@ export function mountPage(root) {
   block.actions.append(quit);
   const v = { time: h('b'), last: h('b'), size: h('b'), hltb: h('b'), launcher: h('b'), folder: h('b') };
   const col = (label, b, cls = '') => h('div', { class: 'k ' + cls }, h('span', null, label), b);
+  const colTime = col(t('info.time'), v.time);
   const colLast = col(t('info.last'), v.last);
   const colHltb = col(t('info.hltb'), v.hltb);
   colHltb.hidden = true;
@@ -36,7 +37,7 @@ export function mountPage(root) {
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
   const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
     h('div', { class: 'cols' },
-      col(t('info.time'), v.time), colLast, col(t('info.size'), v.size), colHltb,
+      colTime, colLast, col(t('info.size'), v.size), colHltb,
       col(t('info.launcher'), v.launcher), colOwner, col(t('info.folder'), v.folder, 'wide')));
   // one compact trophy line under the details: the cup, "23/50 · 46%", a thin bar; hidden when the game has no trophies for this account
   const tline = h('button', { class: 'ptro', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
@@ -170,7 +171,10 @@ export function mountPage(root) {
     block.update(g, { animate });
     quit.hidden = !state.running[g.id];
     if (quit.hidden && fi > 1) setFocus(1);
-    v.time.textContent = fmtPlaytime(g.playtimeSecs);
+    const pt = playtimeInfo(g);
+    colTime.firstChild.textContent = pt.label;
+    v.time.textContent = pt.text;
+    colTime.hidden = !pt.text;
     v.last.textContent = fmtLast(g);
     colLast.hidden = !v.last.textContent;
     fillSize(g);

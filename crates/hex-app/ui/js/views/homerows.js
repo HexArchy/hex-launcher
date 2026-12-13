@@ -7,7 +7,7 @@ import { recsItems } from '../recs.js';
 import { fillFace } from '../parts/art.js';
 import { fillStoreFace, itemArt } from '../parts/storecard.js';
 import { t, plural } from '../i18n.js';
-import { fmtLastPlayed, fmtPlaytime, sourceName } from '../util.js';
+import { fmtLastPlayed, fmtPlaytime, playtimeInfo, sourceName } from '../util.js';
 import { dragSteps } from '../parts/dragscroll.js';
 import { unitPx } from '../scale.js';
 
@@ -22,7 +22,8 @@ function hintOf(id, e) {
   if (!g) return '';
   if (id === 'continue') return fmtLastPlayed(g.lastPlayed);
   if (!g.installed) return sourceName(g.source);
-  return g.playtimeSecs >= 60 ? fmtPlaytime(g.playtimeSecs) : sourceName(g.source);
+  // a time only Hex Launcher saw would read as the whole time played: the launcher's name instead
+  return g.playtimeSecs >= 60 && !playtimeInfo(g).own ? fmtPlaytime(g.playtimeSecs) : sourceName(g.source);
 }
 
 export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {

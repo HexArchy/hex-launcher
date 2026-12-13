@@ -15,6 +15,17 @@ export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' 
 /** Name of the launcher program for "open launcher" commands. */
 export const sourceApp = (s) => APP[s] || t('app.custom');
 
+// Only Steam and Hydra know how long a game was played in all; a game added by hand only ever starts from here. For the other
+// launchers (Riot, Epic, EA, ...) the time is only what Hex Launcher itself saw, so it is labelled that way, and a game that was
+// played (a last launch is known) with no time counted shows no time at all instead of "Not played".
+const FULL_TIME = new Set(['steam', 'hydra', 'custom']);
+export function playtimeInfo(g) {
+  const s = g.playtimeSecs || 0;
+  if (FULL_TIME.has(g.source) || (s < 60 && !g.lastPlayed)) return { label: t('info.time'), text: fmtPlaytime(s), own: false };
+  if (s < 60) return { label: t('info.time'), text: '', own: true };
+  return { label: t('info.timeHex'), text: fmtPlaytime(s), own: true };
+}
+
 export function fmtPlaytime(secs) {
   if (!secs || secs < 60) return t('fmt.never');
   const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
