@@ -7,7 +7,7 @@ import { state } from './state.js';
 const GAIN = { soft: 0.6, normal: 1, strong: 1.65 };
 // fallback effects: [ms, strong 0..1, weak 0..1] at "normal"
 const FALLBACK = {
-  focus: [14, 0, 0.45], edge: [60, 0.4, 0.15], select: [22, 0.28, 0.8], back: [16, 0, 0.55], open: [220, 0.45, 0.1],
+  focus: [14, 0.18, 0.45], edge: [60, 0.4, 0.2], select: [22, 0.28, 0.8], back: [16, 0.18, 0.55], open: [220, 0.45, 0.2],
   launch: [330, 0.8, 0.5], error: [140, 0.6, 0.35], trophy: [420, 0.6, 0.5], preview: [260, 0.5, 0.5],
 };
 const GAP = { focus: 120, edge: 250, select: 60, back: 60 };   // the same event again sooner is dropped (Rust limits again, on its clock)
