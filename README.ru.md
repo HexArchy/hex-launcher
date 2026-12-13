@@ -24,7 +24,7 @@
 
 <br>
 
-<a href="https://github.com/HexArchy/hex-launcher/releases/latest"><img src="https://img.shields.io/badge/⬇%20%20%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20%D0%BF%D0%BE%D1%81%D0%BB%D0%B5%D0%B4%D0%BD%D1%8E%D1%8E%20%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8E-111418?style=for-the-badge&labelColor=111418" alt="Скачать последнюю версию" height="44"></a>
+<a href="https://github.com/HexArchy/hex-launcher/releases/latest"><img src="https://img.shields.io/badge/⬇%20%20%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-%D0%BF%D0%BE%D1%81%D0%BB%D0%B5%D0%B4%D0%BD%D1%8E%D1%8E%20%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8E-c45bff?style=for-the-badge&labelColor=5b8cff" alt="Скачать последнюю версию" height="44"></a>
 
 </div>
 

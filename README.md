@@ -24,7 +24,7 @@ one library, one big screen, one Play button.
 
 <br>
 
-<a href="https://github.com/HexArchy/hex-launcher/releases/latest"><img src="https://img.shields.io/badge/⬇%20%20Download%20the%20latest%20release-111418?style=for-the-badge&labelColor=111418" alt="Download the latest release" height="44"></a>
+<a href="https://github.com/HexArchy/hex-launcher/releases/latest"><img src="https://img.shields.io/badge/⬇%20%20Download-latest%20release-c45bff?style=for-the-badge&labelColor=5b8cff" alt="Download the latest release" height="44"></a>
 
 </div>
 
