@@ -107,6 +107,12 @@ export function mountSearch(root) {
     qList = empty ? loadQ() : [];
     qrow.replaceChildren(...qList.map((x) => h('button', { class: 'cbtn ghost s-q', type: 'button', tabindex: '-1', dataset: { q: x }, onclick: () => useQ(x) }, ico('search'), h('span', null, x))));
     qrow.hidden = !qList.length;
+    // one calm row: pills that would wrap to a second line are left out (and out of the focus order)
+    const kids = [...qrow.children];
+    if (kids.length > 1 && kids[0].offsetParent) {
+      const top = kids[0].offsetTop, keep = kids.findIndex((k) => k.offsetTop > top);
+      if (keep > 0) { kids.slice(keep).forEach((k) => k.remove()); qList = qList.slice(0, keep); }
+    }
     hint.hidden = !empty;
     libHead.textContent = t(empty ? 'search.recent' : 'search.inLibrary');
     shopList = [];

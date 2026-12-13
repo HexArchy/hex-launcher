@@ -144,3 +144,4 @@
 .wz-chip { display: inline-flex; align-items: center; gap: calc(12 * var(--u)); height: calc(72 * var(--u)); padding: 0 calc(26 * var(--u)) 0 calc(10 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(255, 255, 255, .1); font-weight: 400; }
 .wz-chip .lmark { width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: calc(14 * var(--u)); font-size: calc(28 * var(--u)); background: rgba(255, 255, 255, .16); }
 .wz-chip .lmark svg { width: 62%; height: 62%; }
+.wz-chip.more { padding: 0 calc(26 * var(--u)); color: rgba(255, 255, 255, .8); }

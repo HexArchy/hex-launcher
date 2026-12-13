@@ -6,7 +6,9 @@ import { toast } from './parts/toast.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
-import { askText } from './parts/ask.js';
+import { askText, isAskOpen } from './parts/ask.js';
+import { isSheetOpen } from './parts/filtersheet.js';
+import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
 import { buzz } from './haptics.js';
 
@@ -35,17 +37,24 @@ function untrackLaunch(id) {
 }
 const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source);
 
+// a menu the user has open, or a dialog / sheet / on-screen keyboard that owns the keys: a help menu would be out of reach
+// for the gamepad or would pull the user's menu from under them, so the message goes to a toast instead
+const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen();
+
 /** Help when a game did not start: open its launcher, save diagnostics, stop waiting. `failed`: the start itself failed. */
 export function launchHelp(id, failed = false) {
   const g = gameById(id);
   if (!g) return;
+  if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
   const list = [];
+  if (failed) list.push({ label: t('err.retry'), run: () => play(id) });
   if (hasLauncherApp(g)) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
   list.push({ label: t('launch.diag'), run: () => saveDiag() });
   if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
   list.push({ label: t('launch.close'), run: () => {} });
-  const title = failed ? t('launch.failTitle', { t: g.title }) : t('launch.stuckTitle');
+  const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
+  const title = failed ? t('launch.failTitle', { t: name }) : t('launch.stuckTitle');
   openMenu(anchor || null, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
 }
 
@@ -54,7 +63,7 @@ const saveDiag = async () => { try { await api.exportDiagnostics(); toast(t('set
 /** An error with a way out: a small menu titled with what went wrong, its one clear action first (Retry, Open ...), then
  *  Save diagnostics and Close. It hangs on the focused control when there is one, else in the middle. */
 export function errorHelp(title, action = null) {
-  if (isMenuOpen()) { toast(title); return; }   // never pull a menu the user has open from under them
+  if (helpBusy()) { toast(title); return; }
   const ae = document.activeElement;
   const anchor = ae && ae !== document.body && ae.offsetParent ? ae : null;
   const list = [];
@@ -85,10 +94,11 @@ export async function play(id, via = null) {
     await (via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(id));
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
-
+    // still starting in the backend (after "Stop waiting" the launcher may still be busy with it): keep showing that
+    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id); return; }
     untrackLaunch(id);
     const r = { ...state.running }; delete r[id]; set({ running: r });
-    if (!quiet(e)) { console.error(e); buzz('error'); launchHelp(id, true); }
+    console.error(e); buzz('error'); launchHelp(id, true);
   }
 }
 

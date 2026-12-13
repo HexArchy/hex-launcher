@@ -52,6 +52,8 @@ export function fuzzyMatch(query, title) {
     const sq = skeleton(q);
     // a short skeleton ("rust" -> rst would find "Resist") only counts for a 5+ letter word and only as an exact match ("апекс")
     if (sq.length < 3 || (sq.length === 3 && q.length < 5)) return false;
-    return skeletons(t).some((st) => st === sq || (sq.length >= 4 && (st.startsWith(sq) || within(sq, st, 1))));
+    // the start of a title word ("кибер" -> Cyberpunk); a slip in the skeleton only for longer ones ("стардью" must not find "Strike")
+    // a missed consonant is fine from 4 on ("форнайт" -> frnt ~ frtnt), a different one only from 5 on
+    return skeletons(t).some((st) => st === sq || st.startsWith(sq) || (sq.length >= 4 && st.length === sq.length + 1 && within(sq, st, 1)) || (sq.length >= 5 && within(sq, st, 1)));
   }));
 }

@@ -67,13 +67,13 @@
 .play:active { transform: scale(.985); }
 .play[aria-disabled="true"] { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
 /* launch status: ring + label while a start is on its way; "Не запускается?" is a quiet glass button that opens the help menu */
-.play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(26 * var(--u)); font-size: calc(34 * var(--u)); }
+.play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: calc(34 * var(--u)); }
 .play .plbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; padding: 0 calc(24 * var(--u)); }
 .play.busy .plbl { padding: 0; min-width: 0; flex: 0 1 auto; }
 .play .pspin { flex: none; width: calc(30 * var(--u)); height: calc(30 * var(--u)); border-radius: 50%; border: calc(4 * var(--u)) solid rgba(255, 255, 255, .3); border-top-color: #fff;
   animation: play-spin 900ms linear infinite; }
 .reduce-motion .play .pspin { animation: none; border-color: rgba(255, 255, 255, .6); }   /* the label carries the status */
-.play.stuck { background: rgba(255, 255, 255, .16); color: #fff; box-shadow: none; font-size: calc(34 * var(--u)); }
+.play.stuck { background: rgba(255, 255, 255, .26); color: #fff; box-shadow: none; font-size: calc(34 * var(--u)); }
 @keyframes play-spin { to { transform: rotate(360deg); } }
 .more { width: calc(94 * var(--u)); height: calc(94 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, .18); display: grid; place-items: center;
   transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }

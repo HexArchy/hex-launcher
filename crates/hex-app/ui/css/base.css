@@ -44,7 +44,7 @@ h1, h2, p { margin: 0; font-weight: 300; }
 /* light parallax (js/parts/parallax.js): the art's `translate` adds to its own transform (settle / push animation); at most
    0.6% of the window, well inside the 1.5% the layer's scale(1.03) keeps beyond the edges */
 .bg-layer img.hero { translate: var(--bgpx, 0px) var(--bgpy, 0px); transition: translate 1400ms var(--ease); }
-.reduce-motion .bg-layer img.hero { translate: none; }
+.reduce-motion .bg-layer img.hero, html.lite .bg-layer img.hero { translate: none; transition: none; }
 /* rotation on one game: a long dissolve in place (no slide) and a very slow push-in for the picture's whole stay */
 .bg-layer.dissolve, .bg-layer.dissolve.in { transform: scale(1.03); transition: opacity 2000ms cubic-bezier(.45, 0, .25, 1); }
 .bg-layer.dissolve img.hero { animation: bg-push 28s linear both; }

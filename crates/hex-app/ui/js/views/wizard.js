@@ -269,7 +269,10 @@ export function mountWizard(root) {
     const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((g) => g && g.connected);
     const line = (label, value) => h('div', { class: 'wz-sum-l' }, h('span', { class: 'k' }, label), value);
     return h('div', { class: 'wz-sum' },
-      ls.length ? line(t('wz.s.games'), h('span', { class: 'wz-chips' }, ls.map((l) => h('span', { class: 'wz-chip' }, launcherMark(l.source), h('span', null, `${sourceName(l.source)} · ${l.gameCount}`))))) : null,
+      // at most six chips; the rest as one "+N" so the step never grows past the screen
+      ls.length ? line(t('wz.s.games'), h('span', { class: 'wz-chips' },
+        ls.slice(0, 6).map((l) => h('span', { class: 'wz-chip' }, launcherMark(l.source), h('span', null, `${sourceName(l.source)} · ${l.gameCount}`))),
+        ls.length > 6 ? h('span', { class: 'wz-chip more' }, `+${ls.length - 6}`) : null)) : null,
       line(t('wz.s.accounts'), h('span', { class: 'v' }, accs.length ? accs.join(', ') : t('wz.s.noAccounts'))),
       line(t('wz.s.pad'), h('span', { class: 'v' }, pad ? t('wz.s.padOn') : t('wz.s.padOff'))));
   }
