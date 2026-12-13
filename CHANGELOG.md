@@ -5,6 +5,9 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Fixed
+- **Trophies screen was empty** ("No trophies yet", even after Refresh) for people whose Steam profile is private or whose sign-in was refused: trophies came only from the network. They are now also read from the Steam client's own files on this PC (`appcache/stats`: what you earned, names, icons, hidden flags, in your language), with no sign-in and no key, for the signed-in account or else the Steam user that signed in last. Rarity tiers still come from the public percentages when online. Games with stats but no recorded playtime are listed too, a cached "no trophies" answer no longer hides local data, a refused token no longer stops the scan, and the empty-state text says where trophies are read from.
+
 ## [0.4.0] - 2026-12-13
 
 Hex Launcher now runs on Linux and macOS as well as Windows, and recognizes third-party launchers such as the Minecraft ones.

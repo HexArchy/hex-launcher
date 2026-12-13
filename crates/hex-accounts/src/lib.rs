@@ -16,6 +16,7 @@ pub mod http;
 pub mod nav;
 pub mod registry_vdf;
 pub mod steam;
+pub mod steamstats;
 pub mod steamswitch;
 pub mod trophies;
 pub mod urls;
