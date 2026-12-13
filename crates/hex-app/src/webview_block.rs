@@ -9,6 +9,7 @@ const FILES: [&str; 2] = ["msedgewebview2.exe", "msedge.exe"];
 
 /// `(file, debugger value)` for every blocked file.
 pub fn find() -> Vec<(String, String)> {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut out = Vec::new();
     #[cfg(windows)]
     {

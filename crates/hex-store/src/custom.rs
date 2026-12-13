@@ -125,6 +125,14 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
             let args = split_args(&l.arguments.unwrap_or_default());
             Ok(Resolved { def: CustomDef { kind: "exe".into(), target: target.to_string_lossy().into_owned(), cwd, args, source_file }, name_hint: stem(path) })
         }
+        // macOS: a game is an application bundle (a folder); hex-platform starts it through Launch Services
+        "app" if cfg!(target_os = "macos") => {
+            if !path.is_dir() || !path.join("Contents").is_dir() {
+                return Err("not an application".into());
+            }
+            let cwd = path.parent().map(|p| p.to_string_lossy().into_owned());
+            Ok(Resolved { def: CustomDef { kind: "exe".into(), target: source_file.clone(), cwd, args: vec![], source_file }, name_hint: stem(path) })
+        }
         "url" => {
             let text =
                 std::fs::read_to_string(path).or_else(|_| std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned())).map_err(|e| e.to_string())?;

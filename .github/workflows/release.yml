@@ -117,13 +117,11 @@ jobs:
       - name: Stage UI without design-time files (same rule as tools/stage-ui.ps1)
         shell: bash
         run: |
-          rm -rf target/ui-dist && mkdir -p target/ui-dist
-          (cd crates/hex-app/ui && find . -type f ! -name mock-real.json ! -name mock-local.js -exec install -D {} ../../../target/ui-dist/{} \;)
           # an unsigned macOS build has no Apple identity: no .app.tar.gz update artifact either (the updater never serves it)
           if [ "${{ matrix.unsigned }}" = "true" ]; then
-            echo '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}' > target/ci-config.json
+            tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}'
           else
-            echo '{"build":{"frontendDist":"../../target/ui-dist"}}' > target/ci-config.json
+            tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"}}'
           fi
       - name: App Store Connect API key file (macOS notarization)
         if: runner.os == 'macOS' && matrix.unsigned != 'true'

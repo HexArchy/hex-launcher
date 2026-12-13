@@ -51,9 +51,7 @@ jobs:
       - name: Stage UI without design-time files (same rule as tools/stage-ui.ps1)
         shell: bash
         run: |
-          rm -rf target/ui-dist && mkdir -p target/ui-dist
-          (cd crates/hex-app/ui && find . -type f ! -name mock-real.json ! -name mock-local.js -exec install -D {} ../../../target/ui-dist/{} \;)
-          echo '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}' > target/ci-config.json
+          tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}'
       - name: Build (unsigned)
         shell: bash
         working-directory: crates/hex-app

@@ -131,7 +131,9 @@ pub fn webview_error(detail: &str) {
 /// The Vulkan loader is present (the optional AI enhancer needs it): `vulkan-1.dll` on Windows, `libvulkan.so.1` on Linux,
 /// MoltenVK / the Vulkan loader from the SDK or Homebrew on macOS.
 pub fn vulkan_present() -> bool {
-    vulkan_candidates().iter().any(|p| p.is_file())
+    // macOS: the pinned realesrgan-ncnn-vulkan build links MoltenVK statically (straight to Metal), so every Mac with
+    // macOS 11+ can run it; no system Vulkan loader is needed
+    cfg!(target_os = "macos") || vulkan_candidates().iter().any(|p| p.is_file())
 }
 
 fn vulkan_candidates() -> Vec<PathBuf> {

@@ -862,6 +862,38 @@ const en = {
   'mg.addons': 'Add-ons',
 };
 
+// macOS and Linux: the texts above name Windows; there the same keys say what the system really does
+// (Keychain / Secret Service instead of DPAPI, a LaunchAgent / autostart entry instead of the Run key).
+const UA = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+const OS = /Mac/i.test(UA) && !/iPhone|iPad/i.test(UA) ? 'mac' : (/Linux/i.test(UA) && !/Android/i.test(UA) ? 'linux' : 'win');
+const OS_TEXT = {
+  mac: {
+    ru: {
+      'set.lang.auto': 'Как в macOS', 'set.w.autostart': 'Запускать вместе с системой', 'wz.win.auto': 'Запускать вместе с системой',
+      'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа в связке ключей macOS на этом Mac.',
+      'set.n.toast': 'Уведомления macOS', 'cg.err.kind': 'выберите приложение (.app) или ссылку на игру (.url)', 'set.mcp.note': 'MCP {v} · только этот компьютер · ключ в связке ключей macOS',
+    },
+    en: {
+      'set.lang.auto': 'Same as macOS', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
+      'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, in the macOS Keychain on this Mac.',
+      'set.n.toast': 'macOS notifications', 'cg.err.kind': 'pick an application (.app) or a game link (.url)', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the macOS Keychain',
+    },
+  },
+  linux: {
+    ru: {
+      'set.lang.auto': 'Как в системе', 'set.w.autostart': 'Запускать вместе с системой', 'wz.win.auto': 'Запускать вместе с системой',
+      'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа в хранилище секретов системы на этом ПК.',
+      'set.n.toast': 'Системные уведомления', 'set.mcp.note': 'MCP {v} · только этот компьютер · ключ в хранилище секретов системы',
+    },
+    en: {
+      'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
+      'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, in the system secret store on this PC.',
+      'set.n.toast': 'System notifications', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the system secret store',
+    },
+  },
+};
+if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
+
 const DICTS = { ru, en };
 let current = 'ru';
 

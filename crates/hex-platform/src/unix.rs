@@ -46,6 +46,7 @@ pub(crate) fn run_capture(program: &str, args: &[&str], timeout: Duration) -> Op
 }
 
 /// Starts a game or tool in its own session (survives Hex quitting), stdio detached. Returns the pid.
+#[allow(unsafe_code, reason = "setsid in pre_exec")]
 pub(crate) fn spawn_detached(exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
     use std::os::unix::process::CommandExt;
     let mut c = Command::new(exe);
@@ -69,6 +70,7 @@ pub(crate) fn spawn_detached(exe: &Path, args: &[String], cwd: Option<&Path>) ->
 }
 
 /// Sends a signal to each pid, never to pid 0/1 or ourselves. Returns how many were delivered.
+#[allow(unsafe_code, reason = "libc syscalls")]
 pub(crate) fn signal(pids: &[u32], sig: libc::c_int) -> usize {
     let me = std::process::id();
     pids.iter()
@@ -78,9 +80,11 @@ pub(crate) fn signal(pids: &[u32], sig: libc::c_int) -> usize {
         .count()
 }
 
+#[allow(unsafe_code, reason = "libc syscalls")]
 pub(crate) fn free_bytes(path: &Path) -> Result<u64> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| PlatformError::Invalid("path with NUL".into()))?;
+    // SAFETY: statvfs is plain data; all-zero is a valid initial value.
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
     // SAFETY: `c` is a valid C string and `st` a properly sized out-parameter.
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {

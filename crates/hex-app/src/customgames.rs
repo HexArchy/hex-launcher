@@ -134,7 +134,11 @@ fn version_strings(_: &Path) -> (Option<String>, Option<String>) {
 }
 
 fn is_game_file(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "exe" | "lnk" | "url"))
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| match e.to_ascii_lowercase().as_str() {
+        "exe" | "lnk" | "url" => true,
+        "app" => cfg!(target_os = "macos"),
+        _ => false,
+    })
 }
 
 fn title_for(r: &Resolved) -> String {
@@ -210,7 +214,10 @@ pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> Cm
     #[cfg(windows)]
     let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
     #[cfg(not(windows))]
-    let hwnd = 0isize;
+    let hwnd = {
+        let _ = &app;
+        0isize
+    };
     let picked = tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter)).await.map_err(err)?;
     if let Some(p) = &picked {
         grant(p);
@@ -253,7 +260,31 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
     let n = file.iter().position(|c| *c == 0).unwrap_or(file.len());
     Some(String::from_utf16_lossy(&file[..n]))
 }
-#[cfg(not(windows))]
+/// macOS: the system Open panel through AppleScript (`choose file`), starting in /Applications. The title goes in as
+/// `argv`, never into the script source. Cancel makes osascript fail: `None`.
+#[cfg(target_os = "macos")]
+fn open_dialog(_: isize, title: &str, _: &str) -> Option<String> {
+    let out = std::process::Command::new("/usr/bin/osascript")
+        .args([
+            "-e",
+            "on run argv",
+            "-e",
+            "set f to choose file with prompt (item 1 of argv) default location (POSIX file \"/Applications\") of type {\"com.apple.application-bundle\", \"public.unix-executable\", \"com.microsoft.windows-executable\", \"public.item\"}",
+            "-e",
+            "return POSIX path of f",
+            "-e",
+            "end run",
+            &title.replace('\0', " "),
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let p = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
+    (!p.is_empty()).then_some(p)
+}
+#[cfg(not(any(windows, target_os = "macos")))]
 fn open_dialog(_: isize, _: &str, _: &str) -> Option<String> {
     None
 }
