@@ -10,7 +10,8 @@ import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
 
 
-const HOST = 'http://hexaddon.localhost/';
+// Windows (WebView2) and Android serve custom protocols as http://<scheme>.localhost/, WebKit (Linux, macOS) as <scheme>://localhost/
+const HOST = location.protocol === 'tauri:' ? 'hexaddon://localhost/' : 'http://hexaddon.localhost/';
 const CALL_TIMEOUT = 5000;
 const BOOT_TIMEOUT = 6000;
 const PING_TIMEOUT = 4000;
