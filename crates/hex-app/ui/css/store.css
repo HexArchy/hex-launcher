@@ -32,7 +32,7 @@
 html.kbd .stab:focus-visible::after { opacity: 1; }
 .snote { margin-left: auto; font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .8); }
 
-.sscroll { flex: 1; min-height: 0; margin-bottom: calc(112 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(24 * var(--u)) 0 calc(40 * var(--u));   /* the strip under it belongs to the hint bar */
+.sscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(24 * var(--u)) 0 calc(var(--hints-h) + 40 * var(--u)); scroll-padding-bottom: var(--hints-h);   /* the hint bar strip is part of the scroll area: the last row scrolls fully above the bar */
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u)), #000 calc(100% - 30 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(24 * var(--u)), #000 calc(100% - 30 * var(--u)), transparent); }
 .sscroll::-webkit-scrollbar { display: none; }
 .sbody.wishlist, .sbody.deals { display: grid; grid-template-columns: repeat(4, calc(530 * var(--u))); padding-left: calc(210 * var(--u)); }

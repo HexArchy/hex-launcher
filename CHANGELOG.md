@@ -13,6 +13,9 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ### Added
 - **Drag to scroll** with the mouse on every horizontal row (Store, Home, game page), with inertia; a drag never opens the tile under the cursor.
 - **Background warm-up**: after start, when idle, the Store (Deals, Free, Wishlist, Catalog rows), Home rows and the next game backdrops are fetched and decoded ahead, bounded in memory, paused while a game runs, off with "download art" off.
+- **Gamepad plus mouse no longer fight over the input mode.** The mode (mouse, keyboard, pad) now switches only on deliberate input: a button, a key, a click, the wheel, mouse travel of 10+ px, or a stick pushed past 0.5 (right-stick drift and sensor jitter are ignored), with a short cooldown. Hover no longer steals the focus unless the mouse really moved, so tiles sliding under a still cursor stay quiet.
+- **Button hints match the controller**: PlayStation (Cross, Circle, Square, Triangle, L1/R1, L2/R2), Xbox (A/B/X/Y, LB/RB, LT/RT) and Switch-style (L/R, ZL/ZR) glyphs follow the pad in use (Gamepad API id, vendor id, or the HID scan) and change live; the keyboard shows key caps. Glyphs are SVG, so the letters sit exactly in the middle of their circles and pills.
+- **Hint bar** is centred and has its own strip: the Store, Catalog and Library lists scroll their last row fully above it.
 
 ## [0.4.0] - 2026-12-13
 
