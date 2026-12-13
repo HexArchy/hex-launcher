@@ -10,8 +10,16 @@ The release workflow takes the GitHub release notes from the section of the tagg
 A stability release: Steam no longer looks offline after a busy minute, the controller survives errors, and many small races are gone.
 
 ### Fixed
+- **Steam no longer looks "offline" for a minute after a busy background pass.** When the app's own courtesy budget for Steam ran out, the network layer took that for a dead host and refused every Steam call for 60 s, search and game pages included. The budget now has its own error and pauses nothing.
+- **Gamepad no longer goes dead after an error**: a command that failed stopped the controller polling until the window was hidden and shown again. One failing screen also no longer stops the others from updating.
+- **Home recommendations no longer loop** asking the catalogue over and over when it is offline or has nothing: an empty answer waits a minute.
 - **Redirects are followed again.** With redirects switched off in the HTTP client, a 3xx answer came back as an ordinary success and its empty body was read as the page or the picture: store data then looked missing and a Steam picture was recorded as "no art" for days. The store, the art downloads and addon downloads now handle a redirect as one.
 - **No false "start hangs" box on a slow start.** The start-up watchdog no longer shows its blocking message after 25 s without a window (a slow disk, antivirus, a first start with a big library); that moment is only logged, and the message appears only if there is still no window after 90 s.
+- **Store page**: art of a page opened earlier no longer shows on the next one opened from Home; a wishlist or "not interested" answer that lands after you moved to another page no longer changes that page; a backdrop that fails to load falls back to the blurred tile art instead of a plain screen.
+- **Trophies**: a slow older answer no longer overwrites a newer one, a failed refresh keeps the overview on screen, and a game's trophy list never shows another game's trophies after a quick switch.
+- **Friends**: the panel's "nothing changed" check works now (it compared the refresh time too); the Web API key is tried only when Steam answered with something unreadable (not after a dropped line or a 429); a platform skipped because a library sync was running is tried again soon instead of in 10 minutes; "Open game" goes Back to the Library when opened there.
+- **Wishlist price history is no longer wiped** by one Steam answer in another currency.
+- **Saving files on Windows is sturdier**: a save that met a file held for a moment by antivirus or the indexer is retried, and two saves of the same file never share a temp file. Busy flags (first preparation, trophy scan) are cleared even if the work fails, and a cache entry dated in the future is no longer taken as fresh for months.
 - **Time to beat and PC Gaming Wiki blocks no longer vanish for 10 minutes** for every game when the app's own request budget for that site runs out; only a real failure pauses the site. A cached entry written by an older version that no longer reads is fetched again instead of hiding the block for up to 30 days.
 - **Store names and descriptions refresh** after 30 days instead of staying as first cached (the old text is kept if the refresh fails).
 - **The MCP activity log is no longer rewritten on every call** once full: it grows to twice its size and is then cut back in one go, through a temporary file, so a crash cannot leave it empty.
@@ -22,14 +30,6 @@ A stability release: Steam no longer looks offline after a busy minute, the cont
 - The store home asks once more after a change made while it was loading (a wishlist add right after the window regained focus) instead of showing the older answer.
 - A game page whose game left the library while open (its source switched off) goes back instead of keeping a Play button that does nothing.
 - Addon background tasks wait while a game is running. Holding an arrow at the edge of a long list no longer re-measures every element each time.
-- **Steam no longer looks "offline" for a minute after a busy background pass.** When the app's own courtesy budget for Steam ran out, the network layer took that for a dead host and refused every Steam call for 60 s, search and game pages included. The budget now has its own error and pauses nothing.
-- **Gamepad no longer goes dead after an error**: a command that failed stopped the controller polling until the window was hidden and shown again. One failing screen also no longer stops the others from updating.
-- **Home recommendations no longer loop** asking the catalogue over and over when it is offline or has nothing: an empty answer waits a minute.
-- **Store page**: art of a page opened earlier no longer shows on the next one opened from Home; a wishlist or "not interested" answer that lands after you moved to another page no longer changes that page; a backdrop that fails to load falls back to the blurred tile art instead of a plain screen.
-- **Trophies**: a slow older answer no longer overwrites a newer one, a failed refresh keeps the overview on screen, and a game's trophy list never shows another game's trophies after a quick switch.
-- **Friends**: the panel's "nothing changed" check works now (it compared the refresh time too); the Web API key is tried only when Steam answered with something unreadable (not after a dropped line or a 429); a platform skipped because a library sync was running is tried again soon instead of in 10 minutes; "Open game" goes Back to the Library when opened there.
-- **Wishlist price history is no longer wiped** by one Steam answer in another currency.
-- **Saving files on Windows is sturdier**: a save that met a file held for a moment by antivirus or the indexer is retried, and two saves of the same file never share a temp file. Busy flags (first preparation, trophy scan) are cleared even if the work fails, and a cache entry dated in the future is no longer taken as fresh for months.
 - The Store tab no longer redraws all its tiles on every library update while it is not on screen; the rotating backdrop never runs two timers after switching back to the window.
 
 ## [0.4.3] - 2026-12-13
