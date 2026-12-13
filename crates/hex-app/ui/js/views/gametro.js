@@ -167,7 +167,8 @@ export function mountGameTrophies(root) {
       } else if (!on) { root.hidden = true; root.classList.remove('shown'); }
       prev = state.overlay;
     } else if (keys.has('trophyVer') && state.overlay === 'gametro' && data) {
-      trophiesOf(ctx.id).then((r) => { if (r && state.overlay === 'gametro') { data = r; render(); } });
+      const id = ctx.id;
+      trophiesOf(id).then((r) => { if (r && state.overlay === 'gametro' && ctx.id === id) { data = r; render(); } });
     }
   });
 

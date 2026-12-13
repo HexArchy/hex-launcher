@@ -101,7 +101,7 @@ export function set(patch) {
       queued = false;
       const keys = new Set(dirty);
       dirty.clear();
-      for (const fn of subs) fn(keys);
+      for (const fn of subs) { try { fn(keys); } catch (e) { console.error(e); } }   // one broken screen must not starve the others
     });
   }
 }

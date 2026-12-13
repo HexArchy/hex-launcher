@@ -37,8 +37,15 @@ pub fn start(app: &AppHandle) -> PrepareState {
     publish(app, first.clone(), true);
     let handle = app.clone();
     std::thread::spawn(move || {
-        run(&handle);
-        handle.state::<AppState>().prepare_running.store(false, Ordering::SeqCst);
+        // cleared even if `run` panics: a stuck flag would hold back the store, friends and the art pass for the whole session
+        struct Done(AppHandle);
+        impl Drop for Done {
+            fn drop(&mut self) {
+                self.0.state::<AppState>().prepare_running.store(false, Ordering::SeqCst);
+            }
+        }
+        let done = Done(handle);
+        run(&done.0);
     });
     first
 }

@@ -468,10 +468,15 @@ export function mountStore(root) {
     if (state.storeTab === 'catalog' && cat.mode === 'grid' && cat.hasMore && !cat.loading && r >= cells.length - 2) loadMore();
   }
 
+  // a library scan bumps libVer many times: while the Store is not on screen it only marks the tiles stale (redrawn on the way in)
+  let libStale = false;
   subscribe((keys) => {
-    if (keys.has('storeTab') || keys.has('store') || keys.has('libVer') || keys.has('catVer')) render(keys.has('storeTab'));
+    const own = keys.has('storeTab') || keys.has('store') || keys.has('catVer');
+    if (own || (keys.has('libVer') && state.screen === 'store')) { libStale = false; render(keys.has('storeTab')); }
+    else if (keys.has('libVer')) libStale = true;
     if (keys.has('shopSettings')) delete auxAt.cat;
     if (keys.has('screen') && state.screen === 'store') {
+      if (libStale) { libStale = false; render(false); }
       markSeen();
       if (state.storeTab === 'catalog') loadFront();
       loadStore();

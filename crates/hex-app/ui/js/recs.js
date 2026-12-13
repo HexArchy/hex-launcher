@@ -29,20 +29,21 @@ export function openRecommendations() {
 }
 
 // ---- the Home row: a handful of catalogue games on those tags (asked once per tag set, only while the row is on)
-let recsKey = '', recsList = [];
+let recsKey = '', recsList = [], recsFailAt = 0;
 export const recsItems = () => recsList;
 
 /** Ask the catalogue for the Home row (no key, no account). Quiet on failure: the row just does not appear. */
 export async function loadRecs() {
   const tags = recommendedTags();
   const key = tags.join(',');
-  if (!tags.length || key === recsKey) return;
+  if (!tags.length || key === recsKey || Date.now() - recsFailAt < 60000) return;   // after an empty / failed answer: a minute's pause, not a loop
   recsKey = key;
   try {
     const p = await api.shopCatalog({ ...defaultQuery(), tags, hideOwned: true, start: 0 });
     if (recsKey !== key) return;
+    const had = recsList.length;
     recsList = p && !p.offline ? (p.items || []).slice(0, 16) : [];
-    if (!recsList.length) recsKey = '';   // try again next time the row is shown
-  } catch (e) { console.error(e); recsKey = ''; recsList = []; }
+    if (!recsList.length) { recsKey = ''; recsFailAt = Date.now(); if (!had) return; }   // try again later; nothing to repaint
+  } catch (e) { console.error(e); recsKey = ''; recsFailAt = Date.now(); if (!recsList.length) return; recsList = []; }
   set({ recsVer: state.recsVer + 1 });
 }

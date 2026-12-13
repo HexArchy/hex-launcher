@@ -42,7 +42,7 @@ export function mountFriends(root) {
     try {
       const v = await api.friendsGet(refresh);
       if (my !== ticket) return;
-      const s = JSON.stringify(v);
+      const s = JSON.stringify(v, (k, x) => (k === 'updatedAt' ? undefined : x));   // every refresh stamps a new time: not a change
       const same = s === sig && !loading && !failed;
       data = v; failed = false; sig = s;
       if (same) { sub.textContent = v.updatedAt ? t('fr.updated', { when: fmtLastPlayed(v.updatedAt) }) : ''; return; }   // nothing changed: no rebuild, no jump
@@ -218,7 +218,7 @@ export function mountFriends(root) {
     const prof = pick(p, 'profile', t('fr.profile'));
     if (prof) items.push(prof);
     const g = p.game ? ownedGameFor(p.game) : null;
-    if (g) items.push({ label: t('fr.openGame'), run: () => set({ overlay: null, pageId: g.id, pageFrom: 'home', screen: 'page' }) });
+    if (g) items.push({ label: t('fr.openGame'), run: () => set({ overlay: null, pageId: g.id, pageFrom: state.screen === 'library' ? 'library' : 'home', screen: 'page' }) });
     items.push({ label: t('fr.same'), run: () => sameMenu(p), sep: true });
     if (p.accounts.length > 1) {
       items.push({ label: t('fr.apart'), run: async () => { try { await api.friendsUnlink(p.key); await load(false); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } });

@@ -17,6 +17,9 @@ pub enum NetError {
     Status(u16),
     #[error("network: {0}")]
     Net(String),
+    /// Our own courtesy budget for a host is used up: no request was made, so the host is not "down" (no back-off).
+    #[error("rate cap reached")]
+    Capped,
 }
 
 pub trait Http: Send + Sync {
@@ -151,7 +154,7 @@ impl UreqHttp {
 
     fn once(&self, url: &str) -> Result<Result<Vec<u8>, String>, NetError> {
         if is_steam(url) && !(if is_background() { self.steam_bg.acquire() } else { self.steam.acquire() }) {
-            return Err(NetError::Net("steam rate cap reached".into()));
+            return Err(NetError::Capped);
         }
         match self.agent.get(url).call() {
             Ok(r) => {
@@ -372,6 +375,22 @@ mod tests {
         starts.sort();
         // four starts 50 ms apart: the last one at about 150 ms, not later
         assert!(starts[3] >= Duration::from_millis(140) && starts[3] < Duration::from_millis(400), "{starts:?}");
+    }
+
+    #[test]
+    fn our_own_rate_cap_does_not_mark_the_host_down() {
+        struct Seq(Mutex<Vec<Result<Vec<u8>, NetError>>>);
+        impl Http for Seq {
+            fn get(&self, _: &str) -> Result<Vec<u8>, NetError> {
+                self.0.lock().unwrap().remove(0)
+            }
+        }
+        let url = "https://store.steampowered.com/api/storesearch/?term=x";
+        let b = Backoff::new(std::sync::Arc::new(Seq(Mutex::new(vec![Err(NetError::Capped), Ok(b"{}".to_vec()), Err(NetError::Net("reset".into()))]))));
+        assert!(matches!(b.get(url), Err(NetError::Capped)));
+        assert!(b.get(url).is_ok(), "a cap is no reason to pause the host");
+        assert!(matches!(b.get(url), Err(NetError::Net(_))));
+        assert!(matches!(b.get(url), Err(NetError::Net(m)) if m.contains("recently")), "a real network error still pauses it");
     }
 
     #[test]

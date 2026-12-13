@@ -375,7 +375,8 @@ pub(crate) fn now() -> i64 {
 pub(crate) fn read_cache(path: &Path, ttl: i64, allow_stale: bool) -> Option<Value> {
     let w: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let at = w.get("fetchedAt")?.as_i64()?;
-    (allow_stale || now() - at < ttl).then(|| w.get("body").cloned()).flatten()
+    // a time in the future (the clock was set ahead, then corrected) is not fresh: it would freeze the entry for months
+    (allow_stale || (0..ttl).contains(&(now() - at))).then(|| w.get("body").cloned()).flatten()
 }
 
 pub(crate) fn write_cache(path: &Path, body: &Value) {

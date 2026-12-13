@@ -429,6 +429,14 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
     SCAN_TOTAL.store(todo.len() as u32, Ordering::SeqCst);
     let app = app.clone();
     std::thread::spawn(move || {
+        // cleared even if a fetch panics: a stuck flag would stop every later scan
+        struct Done;
+        impl Drop for Done {
+            fn drop(&mut self) {
+                SCANNING.store(false, Ordering::SeqCst);
+            }
+        }
+        let _done = Done;
         let mut started = false;
         for c in todo {
             if recently_failed(FAIL_KEY) {

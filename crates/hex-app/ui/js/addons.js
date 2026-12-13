@@ -146,7 +146,7 @@ window.addEventListener('message', onMessage);
 
 /** Ask an addon's handler something. Rejects on timeout (and then the frame is dropped: the addon cannot hold the UI). */
 export async function invoke(id, method, params = {}, ms = CALL_TIMEOUT) {
-  if (!isTauri) return (await import('./mockaddons.js')).mockHandle(id, method, params);
+  if (!isTauri) return (await import('../mockaddons.js')).mockHandle(id, method, params);
   const a = addonById(id);
   if (!a || !a.enabled || !a.hasEntry) throw new Error('addon is off');
   const b = boxes.get(id) || startBox(id);

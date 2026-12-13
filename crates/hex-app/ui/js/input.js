@@ -320,7 +320,8 @@ function mountGamepad(dispatch, root, stick) {
     const k = padKindOf(p.id, hidKind);
     if (state.padKind !== k) set({ padKind: k });
   }
-  function fire(cmd) { lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd'); padCommand(cmd, dispatch); }
+  // a command that throws must not end the polling loop (the pad would go dead until the window is hidden and shown)
+  function fire(cmd) { lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd'); try { padCommand(cmd, dispatch); } catch (e) { console.error(e); } }
   const stop = () => { cancelAnimationFrame(raf); clearTimeout(timer); raf = timer = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
   const start = () => { if (!raf && !timer && !parked()) timer = setTimeout(() => poll(performance.now()), 0); };

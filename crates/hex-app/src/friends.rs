@@ -349,8 +349,10 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
                 Ok(list) => Ok(Some((list, None))),
                 Err(e) => {
                     crate::diag::note(&format!("friends steam: {e}"));   // AccError text never holds a token or a query string
-                    // the sign-in route failed for another reason than the sign-in: the optional Web API key is a second way to the same list
-                    if !matches!(e, AccError::Auth(_) | AccError::NeedsSession) {
+                    // Steam answered, but not with a list (an odd 4xx, a body that did not parse): the optional Web API key is a
+                    // second way to the same list. Not after a dropped line (already retried; the same line would fail again) or a
+                    // 429 (a second call to a rate-limited API), and not for a sign-in problem.
+                    if matches!(e, AccError::Parse(_)) {
                         if let Ok(Some(got)) = fetch_steam_by_key(app) {
                             return Ok(Some(got));
                         }
@@ -501,7 +503,7 @@ pub fn refresh(app: &AppHandle, interactive: bool) {
         let epoch = f.epoch();
         match fetch_platform(app, p, interactive, epoch) {
             Ok(Some((list, note))) => f.apply_at(Some(epoch), p, Ok(list), note),
-            Ok(None) => {}
+            Ok(None) => f.ungate(p), // nothing was read (not signed in, a library sync holds the store): the next try may come soon
             Err(code) => {
                 f.apply_at(Some(epoch), p, Err(code), None);
                 if !interactive {

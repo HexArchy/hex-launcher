@@ -16,14 +16,30 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
         fs::create_dir_all(dir)?;
     }
     keep_backup(path);
-    let tmp = path.with_extension("json.tmp");
+    // one temp file per writer (two threads saving the same file never share it)
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("json.{}.{n}.tmp", std::process::id()));
     {
         let mut f = fs::File::create(&tmp)?;
         f.write_all(&serde_json::to_vec_pretty(&v)?)?;
         f.sync_all()?;
     }
-    fs::rename(&tmp, path)?;
-    Ok(())
+    // antivirus, the indexer or a backup tool often hold the target for a moment on Windows: a few short retries
+    let mut tries = 0;
+    loop {
+        match fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(_) if tries < 4 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(25 * tries));
+            }
+            Err(e) => {
+                let _ = fs::remove_file(&tmp);
+                return Err(e.into());
+            }
+        }
+    }
 }
 
 /// Path of the previous-good copy: `library.json` -> `library.json.bak`.
@@ -130,7 +146,7 @@ mod tests {
         write_json_atomic(&p, &T { a: 1 }).unwrap();
         write_json_atomic(&p, &T { a: 2 }).unwrap();
         assert_eq!(read_json::<T>(&p).unwrap(), Some(T { a: 2 }));
-        assert!(!p.with_extension("json.tmp").exists());
+        assert!(fs::read_dir(&d).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")), "no temp file is left behind");
         fs::write(&p, r#"{"schemaVersion":999,"a":1}"#).unwrap();
         assert!(matches!(read_json::<T>(&p), Err(StoreError::NewerSchema { .. })));
         let _ = fs::remove_dir_all(&d);

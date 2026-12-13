@@ -179,7 +179,8 @@ impl ShopService {
             let mut changed = false;
             for id in &ids {
                 if let Some(c) = prices.get(id).filter(|c| !c.stale) {
-                    if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()) {
+                    // an answer in another currency (Steam falls back to USD for a region it does not price) would wipe the history
+                    if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()).filter(|raw| expected_currency(&region).is_none_or(|e| e == raw.currency)) {
                         changed |= w.record_price(&format!("steam:{id}"), &region, &Money::new(raw.fin, &raw.currency), c.fetched_at);
                     }
                 }

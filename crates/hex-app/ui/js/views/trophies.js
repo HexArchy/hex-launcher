@@ -21,14 +21,19 @@ export function mountTrophies(root) {
   const scroller = h('div', { class: 'stat-scroll' }, body);
   root.append(back, title, tools, scroller);
 
-  let data = null, loading = false, failed = false, timer = 0;
+  let data = null, loading = false, failed = false, timer = 0, ticket = 0;
   let fi = 0;
   let items = [];   // focusable rows: [{ el, run }]
 
   async function load(mode) {
+    const my = ++ticket;
     loading = !data; failed = false;
     if (loading) render();
-    try { data = await api.trophiesOverview(tlang(), mode); } catch (e) { console.error(e); failed = true; }
+    let d = null, err = false;
+    try { d = await api.trophiesOverview(tlang(), mode); } catch (e) { console.error(e); err = true; }
+    if (my !== ticket) return;   // a newer load started: its answer wins
+    if (d) data = d;
+    failed = err && !data;   // a refresh that fails keeps the overview already shown
     loading = false;
     render(mode !== 'view');
   }

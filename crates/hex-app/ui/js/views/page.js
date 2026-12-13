@@ -182,6 +182,7 @@ export function mountPage(root) {
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
+    if (keys.has('pageId') && !keys.has('screen')) direct = false;
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }

@@ -133,13 +133,13 @@ pub(crate) struct Gated<'a> {
 impl Http for Gated<'_> {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
         if !self.gate.acquire() {
-            return Err(NetError::Net("rate cap reached".into()));
+            return Err(NetError::Capped);
         }
         self.http.get(url)
     }
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Vec<u8>, NetError> {
         if !self.gate.acquire() {
-            return Err(NetError::Net("rate cap reached".into()));
+            return Err(NetError::Capped);
         }
         self.http.post_json(url, headers, body)
     }

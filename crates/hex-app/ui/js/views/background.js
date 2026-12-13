@@ -71,7 +71,7 @@ export function mountBackground(root) {
     };
     const fallback = async () => {
       const onStore = state.screen === 'store' || state.screen === 'storepage';   // store art has no portrait cover: no floating tile on the store screens
-      const art = !onStore && game ? (imgUrl(game.square, devW()) || coverSrc) : null;
+      const art = game ? (imgUrl(game.square, devW()) || coverSrc) : null;
       const floatSrc = !onStore ? (coverSrc || imgUrl(game && game.square, devW(0.35))) : null;
       let tint = null;
       if (art) {
@@ -136,16 +136,17 @@ export function mountBackground(root) {
     } catch { /* offline or no Steam app: local art only */ }
     return [...local.map((u) => [u]), ...shots];
   }
+  let rotChain = 0;
   function armRotation(game) {
     clearTimeout(rot.timer);
     if (!game || !game.id) { stopRotation(); return; }
     if (rot.id !== game.id) rot = { id: game.id, list: null, i: 0, timer: 0, src: null };
-    const id = game.id;
+    const id = game.id, chain = ++rotChain;   // re-arming (alt-tab back) retires the running chain instead of adding a second one
     rot.timer = setTimeout(async function tick() {
-      if (rot.id !== id) return;
+      if (rot.id !== id || chain !== rotChain) return;
       if (!rotationAllowed()) { rot.timer = setTimeout(tick, ROTATE_MS); return; }
       if (!rot.list) rot.list = await rotationList(game);
-      if (rot.id !== id) return;
+      if (rot.id !== id || chain !== rotChain) return;
       const cur = imgUrl(pickHero(game), devW());
       // the first picture of the cycle is the usual hero: it is already on screen when the cycle starts.
       // Each entry is [preferred, fallback...]: the 4K original of a screenshot, then its 1080p copy.
@@ -157,7 +158,7 @@ export function mountBackground(root) {
         const entry = cycle[rot.i];
         for (const src of entry) {
           const ok = await show(game, src === cur ? null : src, true);
-          if (rot.id !== id) return;
+          if (rot.id !== id || chain !== rotChain) return;
           if (ok !== false) { shown = true; if (src !== entry[0]) rot.list = rot.list.map((e) => (e === entry ? [src] : e)); break; }
         }
         // weak or broken in every form: never tried again for this game
