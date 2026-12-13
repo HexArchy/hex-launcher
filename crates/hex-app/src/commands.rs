@@ -530,3 +530,32 @@ mod tests {
         assert!(merge_settings(&cur, json!([1])).is_err());
     }
 }
+
+// ---- third-party launchers (Minecraft and other families): one library tile, many launchers ------------------------------------------
+
+/// The groups of third-party launchers found on this PC (empty: the entry is hidden), with the remembered choice of each.
+#[tauri::command(async)]
+pub fn third_party_groups(state: State<'_, AppState>) -> CmdResult<Vec<hex_core::LauncherGroup>> {
+    Ok(hex_sources::thirdparty::groups(&state.thirdparty))
+}
+
+fn third_party_pick(state: &AppState, group: &str, launcher: &str) -> CmdResult<hex_core::LaunchCmd> {
+    let found = hex_sources::thirdparty::detect();
+    let cmd = hex_sources::thirdparty::launch_cmd_for(&found, group, Some(launcher), &state.thirdparty).map_err(err)?;
+    Ok(cmd)
+}
+
+/// Starts one launcher of a group (the list in Settings): no game session, nothing remembered.
+#[tauri::command(async)]
+pub fn third_party_open(state: State<'_, AppState>, group: String, launcher: String) -> CmdResult<()> {
+    let cmd = third_party_pick(&state, &group, &launcher)?;
+    state.launch.run_untracked(&cmd).map_err(err)
+}
+
+/// Remembers the launcher of a group and starts the group's library game with it.
+#[tauri::command(async)]
+pub fn third_party_play(state: State<'_, AppState>, group: String, launcher: String) -> CmdResult<()> {
+    third_party_pick(&state, &group, &launcher)?;
+    state.thirdparty.set(&group, &launcher).map_err(err)?;
+    play_impl(&state, &Source::Thirdparty.make_id(&group))
+}
