@@ -26,7 +26,7 @@ why = "the art placeholder shows the game title; very long titles are clamped on
 [[allow]]
 check = "clip"
 selector = ".row > .track > .tile"
-why = "the Home row slides under the window edge like the PS5 row; the focused tile is checked separately (focus ring check)"
+why = "the Home row slides under the window edge like a console row; the focused tile is checked separately (focus ring check)"
 
 [[allow]]
 check = "text"

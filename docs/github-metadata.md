@@ -2,7 +2,7 @@
 
 **Description** (max 350 characters; 300 below):
 
-> A calm, PS5-style home screen for the games of all your launchers: Steam, Epic, EA, Riot, GOG, Battle.net and Ubisoft in one library. Mouse, keyboard or gamepad. Trophies, friends, stats, store tab, MCP for your AI assistant and addons that can change almost everything. Rust + Tauri 2, Windows first.
+> A calm, console-style home screen for the games of all your launchers: Steam, Epic, EA, Riot, GOG, Battle.net and Ubisoft in one library. Mouse, keyboard or gamepad. Trophies, friends, stats, store tab, MCP for your AI assistant and addons that can change almost everything. Rust + Tauri 2, Windows first.
 
 **Website:** the latest release page (`https://github.com/HexArchy/hex-launcher/releases/latest`).
 
