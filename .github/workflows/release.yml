@@ -2,8 +2,9 @@
 #
 # Flow:  verify (no secrets) -> plan + build (environment "release": required reviewer, signing secrets) -> publish.
 #   * Windows: NSIS installer (always).
-#   * macOS dmg: only if the APPLE_* secrets exist in the environment; otherwise skipped with a notice.
-#   * Linux AppImage / deb / rpm: only if the repository variable BUILD_LINUX is "true" (turn it on after phase 2 of docs/platform.md).
+#   * macOS dmg: signed and notarized when the APPLE_* secrets exist; otherwise an UNSIGNED arm64 dmg (HexLauncher-<ver>-darwin-aarch64-unsigned.dmg,
+#     right-click > Open on first start) that is never listed in latest.json, so the updater never offers it to macOS installs.
+#   * Linux AppImage / deb / rpm: only if the repository variable BUILD_LINUX is "true" (the packages build in ci.yml, job bundle).
 #   * Updater artifacts are signed with TAURI_SIGNING_PRIVATE_KEY; latest.json lists every platform that was built.
 #   * There is no Authenticode / code-signing certificate for Windows (owner decision): Windows SmartScreen shows "Unknown publisher"
 #     (README, FAQ). Integrity comes from SHA256SUMS.txt, the updater signature and the build provenance attestation.
@@ -75,7 +76,8 @@ jobs:
             m="$m"',{"plat":"darwin-aarch64","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"}'
             m="$m"',{"plat":"darwin-x86_64","os":"macos-latest","target":"x86_64-apple-darwin","bundles":"app,dmg"}'
           else
-            echo "::notice::APPLE_* secrets not set: macOS build skipped"
+            echo "::notice::APPLE_* secrets not set: building an UNSIGNED macOS dmg (not in latest.json)"
+            m="$m"',{"plat":"darwin-aarch64-unsigned","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"dmg","unsigned":"true"}'
           fi
           if [ "$BUILD_LINUX" = "true" ]; then
             m="$m"',{"plat":"linux-x86_64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","bundles":"appimage,deb,rpm"}'
@@ -116,7 +118,12 @@ jobs:
         run: |
           rm -rf target/ui-dist && mkdir -p target/ui-dist
           (cd crates/hex-app/ui && find . -type f ! -name mock-real.json ! -name mock-local.js -exec install -D {} ../../../target/ui-dist/{} \;)
-          echo '{"build":{"frontendDist":"../../target/ui-dist"}}' > target/ci-config.json
+          # an unsigned macOS build has no Apple identity: no .app.tar.gz update artifact either (the updater never serves it)
+          if [ "${{ matrix.unsigned }}" = "true" ]; then
+            echo '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}' > target/ci-config.json
+          else
+            echo '{"build":{"frontendDist":"../../target/ui-dist"}}' > target/ci-config.json
+          fi
       - name: Build, sign the update, notarize (macOS)
         shell: bash
         working-directory: crates/hex-app
@@ -151,6 +158,8 @@ jobs:
             windows-*)
               pick "$b/nsis/*-setup.exe"        "HexLauncher-Setup-$VER.exe"
               pick "$b/nsis/*-setup.exe.sig"    "HexLauncher-Setup-$VER.exe.sig" ;;
+            darwin-*-unsigned)
+              pick "$b/dmg/*.dmg"               "HexLauncher-$VER-$PLAT.dmg" ;;
             darwin-*)
               pick "$b/macos/*.app.tar.gz"      "HexLauncher-$VER-$PLAT.app.tar.gz"
               pick "$b/macos/*.app.tar.gz.sig"  "HexLauncher-$VER-$PLAT.app.tar.gz.sig"
