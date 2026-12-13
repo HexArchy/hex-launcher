@@ -5,6 +5,23 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-13
+
+### Added
+- **macOS: Windows games through CrossOver or Whisky.** Bottles are found by themselves; Steam for Windows inside a bottle and the Start Menu / Desktop shortcuts list their games in the library (new CrossOver row), with Steam art, and one click starts them through the bottle's Wine.
+- **macOS: "On Mac" in the info card**: native, via CrossOver, with issues or won't run, from Steam platforms and ProtonDB (cached 7 days). Once CrossOver is installed, Home also lists the Windows games that run well under it.
+- **macOS: controllers and Game Mode.** Settings > Controller lists every controller the system sees with its charge; the app declares Game Mode support, so full screen it gets CPU / GPU priority and lower controller latency.
+- **Backgrounds**: every store gets its quality art; backdrops rotate slowly between a game's best pictures with a calm 2.4 s dissolve and a slow push-in (every ~24 s), honouring reduced motion.
+- **macOS: Home lists only the games that can run on this Mac.** Real-ESRGAN art upscaling works on Mac too.
+
+### Changed
+- **Store loads about twice as fast**: Steam calls are spaced without serialising the threads, a game page fetches prices, details, GOG and key-shop offers in parallel, and the Store home appears as soon as Free and Deals are ready (catalog rows follow).
+- Store cache files older than 60 days are pruned (library games kept). Art links for editions ("Enhanced", "Final Cut") are chosen correctly; sequels and bundles are refused.
+- "Start with Windows" is now "Start with the system".
+
+### Fixed
+- macOS: "asset not found: index.html" on start.
+
 ## [0.4.1] - 2026-12-13
 
 ### Fixed
