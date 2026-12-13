@@ -9,6 +9,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 pub mod battlenet;
 pub mod ea;
 pub mod epic;
+pub mod external;
 pub mod gog;
 pub mod heroic;
 pub mod hydra;
@@ -25,6 +26,7 @@ pub use util::normalize_title;
 pub use battlenet::BattleNetSource;
 pub use ea::EaSource;
 pub use epic::EpicSource;
+pub use external::ExternalSource;
 pub use gog::GogSource;
 pub use hydra::HydraSource;
 pub use riot::RiotSource;
@@ -43,6 +45,8 @@ pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
         Box::new(HydraSource::new()),
+        Box::new(ExternalSource::heroic()),
+        Box::new(ExternalSource::lutris()),
         Box::new(ThirdPartySource::new()),
     ]
 }
@@ -75,6 +79,8 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
         Box::new(HydraSource::new()),
+        Box::new(ExternalSource::heroic()),
+        Box::new(ExternalSource::lutris()),
         Box::new(tp),
     ]
 }
@@ -142,7 +148,19 @@ mod tests {
         let ids: Vec<_> = all_sources().iter().map(|s| s.id()).collect();
         assert_eq!(
             ids,
-            vec![Source::Steam, Source::Epic, Source::Ea, Source::Riot, Source::Gog, Source::BattleNet, Source::Ubisoft, Source::Hydra, Source::Thirdparty]
+            vec![
+                Source::Steam,
+                Source::Epic,
+                Source::Ea,
+                Source::Riot,
+                Source::Gog,
+                Source::BattleNet,
+                Source::Ubisoft,
+                Source::Hydra,
+                Source::Heroic,
+                Source::Lutris,
+                Source::Thirdparty
+            ]
         );
     }
 }

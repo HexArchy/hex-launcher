@@ -763,7 +763,7 @@ impl Store {
         self.all_copies_raw()
             .into_iter()
             .filter(|g| match g.source {
-                Source::Custom | Source::Thirdparty => true,
+                Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris => true,
                 Source::Hydra => hex_sources::hydra::steam_appid(g.native_id()).is_none(),
                 _ => false,
             })

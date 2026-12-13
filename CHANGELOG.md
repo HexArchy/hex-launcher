@@ -7,6 +7,10 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ### Added
 - **Third-party launchers**: Minecraft appears as one game, whatever you play it with. Detected (only what is installed, no network): the official Minecraft Launcher (classic, Microsoft Store / Xbox, Linux, macOS), TLauncher, Prism Launcher, MultiMC, PolyMC, ATLauncher, GDLauncher, CurseForge, Modrinth App, SKLauncher, Lunar Client, Badlion Client, Feather Client, LabyMod Launcher, Technic Launcher and FTB App, on Windows, Linux and macOS. With several launchers, the tile asks which one and remembers the choice. Settings > Launchers has a new "Third-party launchers" entry that opens the list of what was found. The table of launchers is data, so other game families can be added later.
+- **Heroic and Lutris libraries (Linux, macOS for Heroic)**: Heroic's Amazon and sideloaded games and every Lutris game now show up as their own launchers in the library and start through Heroic / Lutris. Lutris entries that run through Steam stay with Steam.
+
+### Changed
+- Windows display modes, game-pad haptics (HID and XInput), toasts, the UAC helper and the Vibepollo / Sunshine lookup moved into the platform layer (`hex_platform::windows`). Behaviour on Windows is unchanged.
 
 ## [0.3.0] - 2026-12-12
 

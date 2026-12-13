@@ -41,6 +41,8 @@ impl StoreId {
             Source::Ubisoft => StoreId::Ubisoft,
             Source::BattleNet => StoreId::BattleNet,
             Source::Hydra => StoreId::Hydra,
+            Source::Heroic => StoreId::Heroic,
+            Source::Lutris => StoreId::Lutris,
             Source::Thirdparty | Source::Custom => return None,
         })
     }
@@ -90,11 +92,15 @@ pub struct ExternalGame {
 
 impl ExternalGame {
     /// Heroic's Epic and GOG games map onto the existing sources, so the library merges them with what accounts
-    /// sync reports (owned-not-installed). The launch goes through Heroic. Everything else has no `Source` yet (phase 2).
+    /// sync reports (owned-not-installed); its Amazon and sideloaded games are `Source::Heroic`, every Lutris game `Source::Lutris`. The launch goes through the launcher.
     pub fn to_scanned(&self) -> Option<(ScannedGame, LaunchCmd)> {
         let source = match (self.store, self.origin.as_str()) {
             (StoreId::Heroic, "epic") => Source::Epic,
             (StoreId::Heroic, "gog") => Source::Gog,
+            (StoreId::Heroic, "amazon" | "sideload") => Source::Heroic,
+            // Lutris's Steam-runner entries are Steam games: the Steam source already lists them
+            (StoreId::Lutris, "steam") => return None,
+            (StoreId::Lutris, _) => Source::Lutris,
             _ => return None,
         };
         let mut g = ScannedGame::new(source, self.id.clone(), self.title.clone(), true);
@@ -307,7 +313,19 @@ mod tests {
         assert_eq!(cmd, LaunchCmd::Uri { uri: g.launch_uri.clone() });
         let mut amazon = g.clone();
         amazon.origin = "amazon".into();
-        assert!(amazon.to_scanned().is_none());
+        assert_eq!(amazon.to_scanned().unwrap().0.source, Source::Heroic);
+        let mut side = g.clone();
+        side.origin = "sideload".into();
+        assert_eq!(side.to_scanned().unwrap().0.source, Source::Heroic);
+        let mut lutris = g.clone();
+        lutris.store = StoreId::Lutris;
+        lutris.origin = "wine".into();
+        assert_eq!(lutris.to_scanned().unwrap().0.source, Source::Lutris);
+        lutris.origin = "steam".into();
+        assert!(lutris.to_scanned().is_none());
+        let mut gog_other = g.clone();
+        gog_other.origin = "unknown".into();
+        assert!(gog_other.to_scanned().is_none());
     }
 
     #[test]
