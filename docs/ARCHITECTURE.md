@@ -52,6 +52,9 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `get_library` | none | `LibraryPayload` |
 | `refresh` | none | `LibraryPayload` (rescans all launchers off the UI thread, emits `library-changed`) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
+| `stage_begin` | `{id}` | `null` (launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
+| `stage_handoff` | none | `null` (the page has faded to black: the window steps down right below the game's window) |
+| `stage_end` | none | `null` (launch screen left or finished: not topmost, windowed again if it was) |
 | `install` | `{id}` | `"installer"` (the store's install dialog was requested) or `"launcher"` (no install link for this store: only its launcher was opened) |
 | `open_launcher` | `{source}` | `null` |
 | `open_folder` | `{id}` | `null` (Explorer on `installDir`) |
@@ -89,6 +92,7 @@ Events (Tauri `listen`):
 |---|---|
 | `library-changed` | `LibraryPayload` |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped"}` |
+| `stage` | `{id:string, phase:"game"|"back", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `back`: return to the launcher) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 
 `ui/api.js` is the only place that calls `window.__TAURI__`; everything else uses `api.*`, `onLibraryChanged`, `onGameState`, `imgUrl`.
@@ -231,6 +235,10 @@ deleted with `remove_component`.
 NEVER `OpenProcess`, handles, injection, hooks or memory access on game processes (Vanguard, EAAC and others). Emits `running`, then `stopped`,
 and reports a `Session{start, secs}` to the sink, which records it and emits `library-changed`.
 `play` on an already active game returns `LaunchError::AlreadyRunning`.
+
+### Launch screen (`hex-app/src/stage.rs`, `ui/js/parts/stage.js`)
+
+Play opens a full-screen launch screen (the tile morphs into the key art, Ken Burns drift, logo, shimmer). `stage_begin` makes OUR window full screen and topmost, so store windows (Steam "Launching...", Riot Client, Epic, EAC splash) and other programs that grab the foreground stay hidden under it. A watcher (30 ms) classifies the foreground window as ours / the game (owner in the game's processes; for an untracked game a window that fills the monitor and is not a store or shell process) / foreign. Game in front -> `stage{game}` -> the page fades to black -> `stage_handoff` places our window right below the game (never hidden or minimised, so when the game closes Windows activates the launcher, not the desktop). Gives up (`back`) after 75 s without a game window, 25 s of a foreign window in front (our window then goes right below that window: a store asking for sign-in or an update stays visible), or a tracked launch that stopped. A game window that exists behind a store window holding the foreground for 3 s is handed over to as well. Playing: back when our window gets the focus or the game is gone (Steam `RunningAppID`, game processes, or the exe name of the game window's process for an untracked game) for 1.2 s. Only our own window is moved; other windows are only observed (`GetForegroundWindow`, `EnumWindows`, `GetWindowRect`), no process handles. The background mode does not throttle while the screen shows.
 
 ## Window
 

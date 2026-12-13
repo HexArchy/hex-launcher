@@ -215,6 +215,7 @@ const setAcc = (source, over) => { accounts = accounts.map((a) => (a.source === 
 const accOf = (source) => { const a = accounts.find((x) => x.source === source); if (!a) throw 'unknown source'; return a; };
 
 const runs = new Map();   // id -> stop timer of a mock running game
+let staged = null;   // id of the game the mock launch screen is covering
 
 // Steam store data of the details screen. #...&nodata = "no Steam data", #...&detfail = request error.
 const LOREM = [
@@ -268,6 +269,10 @@ const commands = {
     await sleep(400); const l = library(); emit('library-changed', l);
     return l;
   },
+  // console-style launch screen: &nostart gives up after 12 s like the real one does after its limits
+  stage_begin: async ({ id }) => { staged = id; if (location.hash.includes('nostart')) setTimeout(() => { if (staged === id) { staged = null; emit('stage', { id, phase: 'back', reason: 'timeout' }); } }, 12000); },
+  stage_handoff: async () => {},
+  stage_end: async () => { staged = null; },
   play: async ({ id }) => {
     const g = find(id);
     if (!g || !g.installed) throw 'game is not installed';
@@ -277,12 +282,15 @@ const commands = {
     if (location.hash.includes('nostart')) return;
     await sleep(1500);
     emit('game-state', { id, state: 'running' });
+    // the game window takes the foreground a moment later: the launch screen steps down behind it (src/stage.rs)
+    if (staged === id) setTimeout(() => { if (staged === id) emit('stage', { id, phase: 'game', reason: '' }); }, 900);
     const start = Math.floor(Date.now() / 1000);
     // design-time: #...&longplay keeps the game running until it is quit
     const stop = () => {
       if (!runs.has(id)) return;
       clearTimeout(runs.get(id)); runs.delete(id);
       g.lastPlayed = start; g.playtimeSecs += 60;
+      if (staged === id) { staged = null; emit('stage', { id, phase: 'back', reason: 'exit' }); }
       emit('game-state', { id, state: 'stopped' });
       if (g.source === 'steam') emit('trophies-changed', { gameId: id, title: g.title, gained: ['Неудержимый'], count: 1 });
       emit('library-changed', library());

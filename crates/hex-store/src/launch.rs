@@ -158,6 +158,11 @@ impl LaunchService {
         lock(&self.active).contains(game_id)
     }
 
+    /// Whether an active game can be followed by its folder (false for a link with no install folder: its processes are unknown).
+    pub fn game_tracked(&self, game_id: &str) -> bool {
+        lock(&self.matchers).get(game_id).is_some_and(Matcher::can_track)
+    }
+
     /// Whether any game is currently launching or running (background work pauses then).
     pub fn any_active(&self) -> bool {
         !lock(&self.active).is_empty()

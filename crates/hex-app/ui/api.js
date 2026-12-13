@@ -69,6 +69,10 @@ export const api = {
   getLibrary: () => call('get_library'),
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
+  // console-style launch screen (src/stage.rs): cover the screen while the game starts, step down when it is in front
+  stageBegin: (id) => call('stage_begin', { id }),
+  stageHandoff: () => call('stage_handoff'),
+  stageEnd: () => call('stage_end'),
   install: (id) => call('install', { id }),
   openLauncher: (source) => call('open_launcher', { source }),
   thirdPartyGroups: () => call('third_party_groups'),
@@ -272,6 +276,11 @@ export async function onGenresUpdated(fn) {
   return (await getBackend()).listen('genres-updated', (e) => fn(e.payload));
 }
 /** Subscribe to `game-state` (payload: {id, state}). Returns Promise<unlisten>. */
+/** Subscribe to `stage` (payload: {id, phase: 'game'|'back', reason}). Returns Promise<unlisten>. */
+export async function onStage(fn) {
+  return (await getBackend()).listen('stage', (e) => fn(e.payload));
+}
+
 export async function onGameState(fn) {
   return (await getBackend()).listen('game-state', (e) => fn(e.payload));
 }

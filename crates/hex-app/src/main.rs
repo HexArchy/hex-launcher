@@ -27,6 +27,7 @@ mod setup;
 mod shop;
 mod state;
 mod stats;
+mod stage;
 mod steamswitch;
 mod sysmod;
 mod trophies;
@@ -372,6 +373,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             platform::platform_capabilities,
+            stage::stage_begin,
+            stage::stage_handoff,
+            stage::stage_end,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,

@@ -7,7 +7,7 @@ use hex_core::{
 };
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-type CmdResult<T> = Result<T, String>;
+pub(crate) type CmdResult<T> = Result<T, String>;
 
 fn err<E: std::fmt::Display>(e: E) -> String {
     let s = e.to_string();
