@@ -756,14 +756,14 @@ impl Store {
         &self.lib.art_links
     }
 
-    /// Games that should get an automatic picture lookup by title: custom and Hydra games that are not Steam apps, have no link yet
+    /// Games that should get an automatic picture lookup by title: custom, third-party-group (Minecraft) and Hydra games that are not Steam apps, have no link yet
     /// and were not looked up in the last 30 days. `(id, title)`.
     pub fn needs_art_link(&self) -> Vec<(String, String)> {
         let now = now_unix();
         self.all_copies_raw()
             .into_iter()
             .filter(|g| match g.source {
-                Source::Custom => true,
+                Source::Custom | Source::Thirdparty => true,
                 Source::Hydra => hex_sources::hydra::steam_appid(g.native_id()).is_none(),
                 _ => false,
             })
