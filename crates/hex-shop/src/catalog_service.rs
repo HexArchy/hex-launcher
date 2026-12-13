@@ -71,12 +71,20 @@ impl ShopService {
     /// paths, so the plain ones answer 404 and the tile would be a grey box): the store assets of one cached `GetItems` call; an add-on
     /// with no art at all gets its base game's header.
     pub(crate) fn resolve_art(&self, ctx: &Ctx, items: &mut [StoreItem]) {
+        self.resolve_art_net(ctx, items, true);
+    }
+
+    /// `resolve_art` for lists of any length (40 ids per call); with `network` false only what is already cached is used.
+    pub(crate) fn resolve_art_net(&self, ctx: &Ctx, items: &mut [StoreItem], network: bool) {
         let ids: Vec<u32> = items.iter().filter_map(|i| i.steam_app_id).collect();
         if ids.is_empty() {
             return;
         }
         let region = ctx.settings.region.clone();
-        let games = catalog::games_by_id(ctx, &ids, &region, "en", true);
+        let mut games = Vec::new();
+        for part in ids.chunks(40) {
+            games.extend(catalog::games_by_id(ctx, part, &region, "en", network));
+        }
         for it in items.iter_mut() {
             let Some(g) = it.steam_app_id.and_then(|id| games.iter().find(|g| g.id == id)) else { continue };
             if let Some(u) = catalog::tile_image(&g.art) {

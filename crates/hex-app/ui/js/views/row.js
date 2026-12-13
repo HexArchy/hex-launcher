@@ -3,6 +3,8 @@ import { h, ico } from '../dom.js';
 import { SPECIAL_LIB } from '../state.js';
 import { fillFace } from '../parts/art.js';
 import { t } from '../i18n.js';
+import { dragSteps } from '../parts/dragscroll.js';
+import { unitPx } from '../scale.js';
 
 export const MARGIN = 230, FOCUS = 240, SMALL_PX = 152, PITCH = 170;
 const FIRST_AFTER = MARGIN + FOCUS + 30;           // left edge of the first neighbour
@@ -63,6 +65,9 @@ export function createRow({ onPick, onActivate, onMenu }) {
       n.style.zIndex = i === f ? 2 : 1;
     }
   }
+
+  // mouse drag along the row moves the focus tile by tile (the row is moved by script, there is nothing to scroll natively)
+  dragSteps(el, { pitch: () => PITCH * unitPx(), step: (d) => { const n = Math.max(0, Math.min(entries.length - 1, _focus + d)); if (n !== _focus) onPick(n, false); } });
 
   const idxOf = (tg) => { const b = tg.closest('.tile'); return b ? +b.dataset.i : -1; };
   el.addEventListener('click', (e) => { const i = idxOf(e.target); if (i >= 0) onPick(i, true); });

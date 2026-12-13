@@ -124,7 +124,8 @@ impl ShopService {
             let w = self.lock();
             (w.recent.clone(), w.clone())
         };
-        self.with_ctx(false, |ctx| {
+        self.with_ctx(true, |ctx| {
+            let region = ctx.settings.region.clone();
             let mut items: Vec<StoreItem> = list
                 .iter()
                 .map(|r| match crate::service::steam_app_id(&r.key) {
@@ -133,6 +134,15 @@ impl ShopService {
                 })
                 .collect();
             self.fill_unpriced(ctx, &mut items, false);
+            // a GOG page has no Steam art: the cover from GOG's own catalogue (cached search by title / slug)
+            for it in items.iter_mut().filter(|i| i.image.is_none()) {
+                let Some(slug) = it.key.strip_prefix("gog:") else { continue };
+                let found = crate::providers::gog::search(ctx, &it.title, &region, true).value.unwrap_or_default();
+                if let Some(c) = crate::providers::gog::pick(&found, &it.title, Some(slug)).and_then(|p| p.cover.clone()) {
+                    it.image = Some(c.clone());
+                    it.hero = Some(c);
+                }
+            }
             items
         })
     }

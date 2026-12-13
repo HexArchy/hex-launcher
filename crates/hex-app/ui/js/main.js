@@ -30,6 +30,7 @@ import { bindMcpEvents } from './mcp.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
 import { mountQuiet } from './parts/quiet.js';
+import { startPreload } from './preload.js';
 import { setUiScale } from './scale.js';
 import { applyTheme } from './theme.js';
 import { loadNotes, bindSystemEvents, loadDisplay } from './system.js';
@@ -124,6 +125,7 @@ async function boot() {
   } finally {
   bg.start();   // library, route and focus are in place: the first frame already carries the hero
   }
+  startPreload();   // idle-time warm-up of Store / Home / hero art (js/preload.js)
   if (window.__hexReady) window.__hexReady();
 }
 
