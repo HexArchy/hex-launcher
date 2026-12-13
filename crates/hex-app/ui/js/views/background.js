@@ -13,7 +13,8 @@ import { pickHero, loadImg, analyze, focusPos, devW, rotationArt } from '../part
 import { defaultTint } from '../theme.js';
 
 
-const ROTATE_FIRST_MS = 9000, ROTATE_MS = 11000;
+// calm, console-like: the first change after a while on the game, then a slow dissolve every ROTATE_MS (2.4 s, no slide)
+const ROTATE_FIRST_MS = 20000, ROTATE_MS = 24000, DISSOLVE_MS = 2400;
 /** Good enough for a full-window backdrop: wide (not a portrait or a strip), big enough not to look soft. */
 const goodBackdrop = (img) => {
   const w = img.naturalWidth, hh = img.naturalHeight, r = w / hh;
@@ -46,7 +47,7 @@ export function mountBackground(root) {
 
   const scrims = () => [h('i', { class: 'scrim s-left' }), h('i', { class: 'scrim s-top' }), h('i', { class: 'scrim s-bottom' })];
 
-  async function show(game, alt = null) {
+  async function show(game, alt = null, slow = !!alt) {
     const path = game ? pickHero(game) : null;
     const heroSrc = alt || imgUrl(path, devW());
     const coverSrc = game ? imgUrl(game.cover, devW(0.35)) : null;
@@ -58,14 +59,15 @@ export function mountBackground(root) {
     const finish = (tint) => {
       if (my !== gen) return;
       layer.style.setProperty('--tint', tint);
+      if (slow) layer.classList.add('dissolve');   // rotation: a long dissolve in place with a slow camera push, no parallax slide
       layer.append(...scrims());
       root.append(layer);
       latest = layer;
       app.style.setProperty('--tint', tint);
       void layer.offsetWidth;   // commit opacity 0 so the fade-in transition runs
-      for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way under the fade (parallax)
+      if (!slow) for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way under the fade (parallax)
       layer.classList.add('in');
-      setTimeout(() => { for (const c of [...root.children]) if (c !== latest && c !== wall) c.remove(); layer.classList.add('rest'); }, 760);   // the newest layer survives an older layer's timer
+      setTimeout(() => { for (const c of [...root.children]) if (c !== latest && c !== wall) c.remove(); layer.classList.add('rest'); }, slow ? DISSOLVE_MS + 150 : 760);   // the newest layer survives an older layer's timer
     };
     const fallback = async () => {
       const onStore = state.screen === 'store' || state.screen === 'storepage';   // store art has no portrait cover: no floating tile on the store screens
@@ -154,7 +156,7 @@ export function mountBackground(root) {
         rot.i = (rot.i + 1) % cycle.length;
         const entry = cycle[rot.i];
         for (const src of entry) {
-          const ok = await show(game, src === cur ? null : src);
+          const ok = await show(game, src === cur ? null : src, true);
           if (rot.id !== id) return;
           if (ok !== false) { shown = true; if (src !== entry[0]) rot.list = rot.list.map((e) => (e === entry ? [src] : e)); break; }
         }

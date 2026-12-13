@@ -604,6 +604,30 @@ static WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// Pause between two Steam requests while warming, and the most games one run fetches.
 const WARM_GAP: std::time::Duration = std::time::Duration::from_millis(1500);
 const WARM_MAX: usize = 200;
+/// Store pages, reviews and trophies not touched for this long are deleted (games that left the library, old store visits).
+const CACHE_KEEP_SECS: i64 = 60 * 24 * 3600;
+
+/// Keeps `store-cache` small: removes files older than `CACHE_KEEP_SECS`, except the store data of games in the library
+/// (genres and platforms are read from it even when stale, so it is refreshed, never dropped).
+fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let keep = name.split_once('-').and_then(|(a, _)| a.parse::<u32>().ok()).is_some_and(|id| library.contains(&id));
+        if keep {
+            continue;
+        }
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .is_none_or(|d| now - d.as_secs() as i64 > CACHE_KEEP_SECS);
+        if old && e.file_type().is_ok_and(|t| t.is_file()) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
 
 /// Fetch the store data (genres, platforms, screenshots) of library games that have none cached yet, slowly (one request per
 /// 1.5 s, at most 200 per call, Steam allows about 200 per 5 minutes), in the
@@ -624,8 +648,10 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
         let _reset = Reset;
         let Some(dir) = cache_dir(&app) else { return };
         let lang = safe_lang(&lang);
+        let lib = library_appids(&app);
+        prune_cache(&dir, &lib.iter().map(|t| t.1).collect(), now());
         let mut todo: Vec<(u32, bool)> = Vec::new();
-        for (_, appid, installed) in library_appids(&app) {
+        for (_, appid, installed) in lib {
             if !dir.join(format!("{appid}-{lang}.json")).exists() && !todo.iter().any(|t| t.0 == appid) {
                 todo.push((appid, installed));
             }
@@ -679,6 +705,23 @@ pub fn open_external(url: String) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn prune_keeps_library_store_data_and_fresh_files() {
+        let d = std::env::temp_dir().join(format!("hex-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for f in ["10-english.json", "20-english.json", "20-reviews-english.json", "trophy-x.json"] {
+            std::fs::write(d.join(f), b"{}").unwrap();
+        }
+        let lib: std::collections::HashSet<u32> = [10].into_iter().collect();
+        prune_cache(&d, &lib, now());
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 4, "fresh files stay");
+        prune_cache(&d, &lib, now() + CACHE_KEEP_SECS + 3600);
+        let left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(left, vec!["10-english.json".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn platforms_come_from_any_cached_language() {
