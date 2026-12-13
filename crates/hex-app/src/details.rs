@@ -463,6 +463,10 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails, String> {
+    // Riot's own games are not on Steam: their official site describes them
+    if crate::riotinfo::handles(id) {
+        return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, id, lang);
+    }
     let Some(appid) = resolve_appid(app, id) else { return Ok(GameDetails::default()) };
     let dir = cache_dir(app).ok_or("store unavailable")?;
     let lang = safe_lang(lang);
@@ -777,7 +781,9 @@ pub async fn get_store_size(app: AppHandle, id: String, lang: String) -> Result<
 /// Open an https link on a Steam host in the default browser (trailers that the webview cannot play).
 #[tauri::command]
 pub fn open_external(url: String) -> Result<(), String> {
-    if !hex_store::steamart::url_allowed(&url) || url.chars().any(|c| c.is_control() || c == ' ') {
+    // Steam's pages and CDNs, or the Riot CDN of a Riot game's trailer (the viewer's "open in the browser")
+    let riot = url.starts_with("https://cmsassets.rgpub.io/");
+    if !(hex_store::steamart::url_allowed(&url) || riot) || url.chars().any(|c| c.is_control() || c == ' ' || c == '\\') {
         return Err("link not allowed".into());
     }
     crate::platform::get().launcher().open_uri(&url).map_err(|e| e.to_string())

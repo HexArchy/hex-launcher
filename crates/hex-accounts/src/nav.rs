@@ -141,7 +141,9 @@ mod tests {
     fn foreign_hosts_open_in_the_browser() {
         assert_eq!(decide(Source::Steam, "https://example.com/"), NavDecision::External);
         assert_eq!(decide(Source::Steam, "https://store.steampowered.com.evil.io/login"), NavDecision::External);
-        assert_eq!(decide(Source::Epic, "https://accounts.google.com/o/oauth2/auth"), NavDecision::External);
+        assert_eq!(decide(Source::Epic, "https://accounts.google.com/o/oauth2/auth"), NavDecision::Allow, "sign-in with Google");
+        assert_eq!(decide(Source::Epic, "http://accounts.google.com/o/oauth2/auth"), NavDecision::Block);
+        assert_eq!(decide(Source::Epic, "https://example.com/"), NavDecision::External);
         assert_eq!(decide(Source::Steam, "https://api.steampowered.com@evil.io/"), NavDecision::External);
     }
 

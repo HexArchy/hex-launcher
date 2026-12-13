@@ -30,7 +30,7 @@ pub trait Http: Send + Sync {
     }
 }
 
-const HOSTS: [&str; 11] = [
+const HOSTS: [&str; 13] = [
     "steamcommunity.com",
     "store.epicgames.com",
     "store.steampowered.com",
@@ -42,6 +42,9 @@ const HOSTS: [&str; 11] = [
     "catalog.gog.com",
     "www.pcgamingwiki.com",
     "howlongtobeat.com",
+    // official Riot game sites: the facts of Riot's games on the game page (they are not on Steam)
+    "playvalorant.com",
+    "www.leagueoflegends.com",
 ];
 
 /// https only, no credentials / odd ports / backslashes in the authority, host exactly one of [`HOSTS`] (or `*.steamstatic.com`).

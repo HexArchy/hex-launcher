@@ -5,7 +5,13 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Added
+- **Signing in to Epic with Google, Apple, Xbox, PlayStation and the other accounts Epic offers.** Their sign-in pages now open inside the Epic sign-in window instead of being refused with "signing in through another site is not possible here".
+- **VALORANT and League of Legends get a full game page.** These games are not on Steam, so the page used to say "no data in Steam"; the description, pictures and trailers now come from the official Riot site (cached for 3 days).
+
 ### Fixed
+- **Riot games start even when the Riot Client was not ready.** The client drops the launch request while it is starting, updating or signing in and just shows its own page with the Play button; the request is now sent again a few times until the game is up.
+- **Every launch is written to the diagnostic log** (program, whether it was found, the store's own arguments, the result), so "the game did not open" on a friend's PC can be explained from "Save diagnostics". User-typed launch options are not written.
 - **Installing into a protected folder no longer fails with "cannot open file for writing".** The installer works without administrator rights (it installs for the current user), so a folder such as `C:\Program Files` picked on the folder page could not be written. The chosen folder is now tested before anything is copied; when it is not writable the installer says so and installs into the usual per-user folder (`%LOCALAPPDATA%\Hex Launcher`) instead.
 
 ## [0.4.4] - 2026-12-13

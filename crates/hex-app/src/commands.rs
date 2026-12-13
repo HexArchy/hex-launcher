@@ -118,16 +118,67 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
-    let mut cmd = if game.source == Source::Custom {
+    let built = if game.source == Source::Custom {
         // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
-        state.store.lock().map_err(err)?.custom_def(&game.id).map(|d| d.launch_cmd()).ok_or("this custom game has no file")?
+        state.store.lock().map_err(err)?.custom_def(&game.id).map(|d| d.launch_cmd()).ok_or_else(|| "this custom game has no file".to_string())
     } else {
-        source_of(state, game.source)?.launch_cmd(&game).map_err(err)?
+        source_of(state, game.source).and_then(|s| s.launch_cmd(&game).map_err(err))
     };
+    let mut cmd = match built {
+        Ok(c) => c,
+        Err(e) => {
+            crate::diag::note(&format!("play {}: no launch command: {e}", game.id));
+            return Err(e);
+        }
+    };
+    let described = describe_launch(game.source, &cmd);
+    let with_opts = state.launch_opts.get(&game.id).is_some();
     if let Some(o) = state.launch_opts.get(&game.id) {
         cmd = crate::launchopts::apply(cmd, &game, &o);
     }
-    state.launch.play(&game, &cmd).map_err(err)
+    // a game that "did not open" on a friend's PC can then be explained from the log (no user-typed options are written)
+    let out = state.launch.play(&game, &cmd).map_err(err);
+    crate::diag::note(&format!(
+        "play {}: {described}{} -> {}",
+        game.id,
+        if with_opts { " (+ own launch options)" } else { "" },
+        out.as_ref().map(|_| "started".to_string()).unwrap_or_else(|e| format!("failed: {e}"))
+    ));
+    if out.is_ok() && game.source == Source::Riot {
+        riot_nudge(state.launch.clone(), game.id.clone(), cmd);
+    }
+    out
+}
+
+/// The Riot Client drops the "launch this game" request when it arrives while the client is still starting, updating or
+/// signing in: it then just shows its own page with the Play button. While the game has not started, the request is sent
+/// again a few times (the client ignores it once the game runs). Stops as soon as the game runs or the user stopped waiting.
+fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd) {
+    let _ = std::thread::Builder::new().name("hex-riot-nudge".into()).spawn(move || {
+        for (n, wait) in [20u64, 25, 35].into_iter().enumerate() {
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            // no longer launching (stopped, given up) or a process of the game folder is up: nothing to do
+            if !launch.is_active(&id) || !launch.game_pids(&id).is_empty() {
+                return;
+            }
+            let r = launch.run_untracked(&cmd);
+            crate::diag::note(&format!("play {id}: game not up yet, asked the Riot Client again ({}) -> {}", n + 1, if r.is_ok() { "sent" } else { "failed" }));
+        }
+    });
+}
+
+/// One log line for a launch: the program (and whether it exists) with the store's own arguments, or the link's scheme.
+fn describe_launch(source: Source, cmd: &hex_core::LaunchCmd) -> String {
+    match cmd {
+        // a custom game's link may carry anything: only the scheme is written
+        hex_core::LaunchCmd::Uri { uri } if source == Source::Custom => format!("link {}:", uri.split(':').next().unwrap_or("?")),
+        hex_core::LaunchCmd::Uri { uri } => format!("link {uri}"),
+        hex_core::LaunchCmd::Exe { exe, args, .. } => {
+            let found = std::path::Path::new(exe).is_file();
+            let args = if source == Source::Custom { format!("{} args", args.len()) } else { args.join(" ") };
+            format!("{exe} [{}] {args}", if found { "found" } else { "MISSING" })
+        }
+    }
 }
 
 #[tauri::command(async)]

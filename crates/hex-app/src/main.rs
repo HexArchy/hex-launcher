@@ -7,6 +7,7 @@ mod background;
 mod commands;
 mod customgames;
 mod details;
+mod riotinfo;
 mod devenv;
 mod diag;
 mod display;
