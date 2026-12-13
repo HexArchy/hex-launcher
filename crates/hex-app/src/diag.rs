@@ -176,6 +176,11 @@ pub fn step(s: &str) {
     append(s);
 }
 
+/// A plain line in the log (no watchdog stage): a background failure worth seeing later. Callers pass text without secrets.
+pub fn note(s: &str) {
+    append(s);
+}
+
 pub fn window_shown() {
     SHOWN.store(true, Ordering::SeqCst);
     step("window shown");

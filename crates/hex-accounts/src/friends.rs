@@ -5,7 +5,7 @@
 //! (`hosts`). There is no chat: "Написать" is a deep link that opens the platform's own client (see [`link_for`]).
 //! Contract and research notes: docs/ARCHITECTURE.md ("Friends"), docs/ACCOUNTS-RESEARCH.md (section 9).
 use crate::error::{AccError, Result};
-use crate::http::Http;
+use crate::http::{Http, Resp};
 use crate::util::{now_unix, urlencode};
 use crate::vault::Credential;
 use serde::{Deserialize, Serialize};
@@ -101,11 +101,33 @@ fn clean_name(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(64).collect()
 }
 
+/// 401 / 403: sign in again; 429: later; 408 and 5xx: the server or the line (worth a retry); any other code is a real failure, not "no connection".
 fn status_error(platform: &str, status: u16) -> AccError {
     match status {
         401 | 403 => AccError::Auth(format!("{platform} http {status}")),
         429 => AccError::RateLimited,
-        s => AccError::Network(format!("{platform} http {s}")),
+        s if s == 408 || s >= 500 => AccError::Network(format!("{platform} http {s}")),
+        s => AccError::Parse(format!("{platform} http {s}")),
+    }
+}
+
+/// Pauses before the second and the third try of a Web API call (none in tests).
+const RETRY_WAITS_MS: [u64; 2] = if cfg!(test) { [0, 0] } else { [700, 2000] };
+
+/// GET that rides out short hiccups: a dropped connection or a 408 / 5xx answer is tried again (twice at most); a 4xx never is.
+fn get_retry(http: &dyn Http, url: &str) -> Result<Resp> {
+    let mut tries = RETRY_WAITS_MS.iter();
+    loop {
+        let r = http.get(url, &[]);
+        let transient = match &r {
+            Ok(resp) => resp.status == 408 || resp.status >= 500,
+            Err(AccError::Network(_)) => true,
+            Err(_) => false,
+        };
+        match tries.next() {
+            Some(ms) if transient => std::thread::sleep(std::time::Duration::from_millis(*ms)),
+            _ => return r,
+        }
     }
 }
 
@@ -181,9 +203,9 @@ pub fn steam_key_covers(http: &dyn Http, key: &str, steamid: &str) -> Result<boo
 }
 
 fn fetch_steam_with(http: &dyn Http, param: &str, token: &str, me: &str) -> Result<Vec<Friend>> {
-    let r = http.get(
+    let r = get_retry(
+        http,
         &format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?{param}={}&steamid={}&relationship=friend", urlencode(token), urlencode(me)),
-        &[],
     )?;
     if r.status != 200 {
         return Err(match status_error("steam", r.status) {
@@ -194,8 +216,7 @@ fn fetch_steam_with(http: &dyn Http, param: &str, token: &str, me: &str) -> Resu
     let ids = parse_steam_friend_ids(&r.body)?;
     let mut out = Vec::new();
     for chunk in ids.chunks(100) {
-        let r = http
-            .get(&format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")), &[])?;
+        let r = get_retry(http, &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")))?;
         if r.status != 200 {
             return Err(match status_error("steam", r.status) {
                 AccError::Auth(_) => AccError::NeedsSession,
@@ -621,6 +642,18 @@ mod tests {
         let h3 = MockHttp::default();
         assert!(matches!(fetch_steam(&h3, &cred(1_000)), Err(AccError::NeedsSession)));
         assert!(h3.log.lock().unwrap().is_empty(), "an expired token is never sent");
+    }
+
+    #[test]
+    fn steam_hiccups_are_retried_and_4xx_is_not_no_connection() {
+        let h = MockHttp::default();
+        h.on("https://api.steampowered.com/", 502, "");
+        assert!(matches!(fetch_steam(&h, &cred(4_000_000_000)), Err(AccError::Network(_))));
+        assert_eq!(h.log.lock().unwrap().len(), 3, "a 5xx is tried three times in all");
+        let h2 = MockHttp::default();
+        h2.on("https://api.steampowered.com/", 400, "");
+        assert!(matches!(fetch_steam(&h2, &cred(4_000_000_000)), Err(AccError::Parse(_))), "a 400 is a failure, not a dropped line");
+        assert_eq!(h2.log.lock().unwrap().len(), 1, "a 4xx is never retried");
     }
 
     #[test]

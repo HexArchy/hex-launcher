@@ -14,6 +14,11 @@ The release workflow takes the GitHub release notes from the section of the tagg
 - **A single click on a Library tile opens the game** (it used to only move the focus; double click started it).
 - Rotating backgrounds change a bit faster: first after 12 s, then every 15 s, with a 2 s dissolve.
 
+### Fixed
+- **Friends: steadier Steam list.** A short Steam Web API hiccup (dropped connection, 5xx) is tried again twice before giving up, a 4xx is no longer reported as "no connection", and with a Web API key set the key is used as a second route when the sign-in route fails. The reason of a failure goes to the log (no tokens).
+- **Friends panel no longer jumps or blinks**: hovering a row does not scroll the list, a refresh with nothing new does not rebuild it, a library scan does not reload every row, and avatars / game art already shown appear at once.
+- **Store: "recently viewed" tiles of Epic games have their picture** (from the free-games list already on disk); any owned game the store has no picture for falls back to the library's art.
+
 ## [0.4.2] - 2026-12-13
 
 The first release for **macOS** (Apple Silicon and Intel) and **Linux** next to Windows. All three update themselves from now on.

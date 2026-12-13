@@ -134,6 +134,17 @@ impl ShopService {
                 })
                 .collect();
             self.fill_unpriced(ctx, &mut items, false);
+            // an Epic page has no Steam art either: the picture the free-games list already has on disk (no request)
+            if items.iter().any(|i| i.image.is_none() && i.key.starts_with("epic:")) {
+                let (country, lang) = crate::service::free_args(ctx);
+                let free = crate::providers::epic::free_cached(ctx, &country, lang, false).value.unwrap_or_default();
+                for it in items.iter_mut().filter(|i| i.image.is_none() && i.key.starts_with("epic:")) {
+                    if let Some(img) = free.iter().find(|g| g.key == it.key).and_then(|g| g.image.clone()) {
+                        it.image = Some(img.clone());
+                        it.hero = Some(img);
+                    }
+                }
+            }
             // a GOG page has no Steam art: the cover from GOG's own catalogue (cached search by title / slug)
             for it in items.iter_mut().filter(|i| i.image.is_none()) {
                 let Some(slug) = it.key.strip_prefix("gog:") else { continue };

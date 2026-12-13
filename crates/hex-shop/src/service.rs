@@ -676,7 +676,7 @@ impl ShopService {
     }
 }
 
-fn free_args(ctx: &Ctx) -> (String, &'static str) {
+pub(crate) fn free_args(ctx: &Ctx) -> (String, &'static str) {
     let region = &ctx.settings.region;
     let lang = if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UA") { "ru" } else { "en" };
     (country(region), lang)

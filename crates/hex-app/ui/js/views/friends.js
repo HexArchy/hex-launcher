@@ -30,6 +30,10 @@ export function mountFriends(root) {
   let rows = [];   // focusable: [{ el, run, menu, person }]; rows[0] is the "…" button
 
   const close = () => set({ overlay: null });
+  // pictures already shown once in this run: a rebuilt row puts them in at once, without the fade (no blinking on every refresh)
+  const seenAv = new Set();
+  const artPick = new Map();   // game title -> the art source that loaded last time (the fallback chain is not walked again)
+  let sig = '';
 
   async function load(refresh) {
     const my = ++ticket;
@@ -38,7 +42,10 @@ export function mountFriends(root) {
     try {
       const v = await api.friendsGet(refresh);
       if (my !== ticket) return;
-      data = v; failed = false;
+      const s = JSON.stringify(v);
+      const same = s === sig && !loading && !failed;
+      data = v; failed = false; sig = s;
+      if (same) { sub.textContent = v.updatedAt ? t('fr.updated', { when: fmtLastPlayed(v.updatedAt) }) : ''; return; }   // nothing changed: no rebuild, no jump
     } catch (e) { console.error(e); if (my !== ticket) return; failed = true; }
     loading = false;
     render();
@@ -49,9 +56,12 @@ export function mountFriends(root) {
   function avatar(p) {
     const el = h('span', { class: 'fr-av' }, h('span', { class: 'fr-ini' }, initials(p.name)));
     if (p.avatar) {
-      const img = h('img', { alt: '', draggable: 'false', referrerpolicy: 'no-referrer', decoding: 'async' });
-      img.addEventListener('load', () => el.prepend(img), { once: true });
-      img.src = p.avatar;
+      const src = p.avatar;
+      const img = h('img', { alt: '', draggable: 'false', referrerpolicy: 'no-referrer', decoding: 'async', class: seenAv.has(src) ? 'seen' : '' });
+      if (seenAv.has(src)) el.prepend(img);
+      else img.addEventListener('load', () => { seenAv.add(src); el.prepend(img); }, { once: true });
+      img.addEventListener('error', () => { seenAv.delete(src); img.remove(); }, { once: true });
+      img.src = src;
     }
     el.append(h('i', { class: 'fr-dot ' + (p.game ? 'ing' : p.state) }));   // the dot says what the line under the name says: in game, online, away, offline
     return el;
@@ -61,14 +71,20 @@ export function mountFriends(root) {
 
   /** Wide art that always fills its tile; the platform mark when nothing loads. */
   function artTile(p) {
-    const srcs = gameArtSources(p.game, imgUrl);
+    const all = gameArtSources(p.game, imgUrl), known = artPick.get(p.game.title);
+    const srcs = known && all.includes(known) ? [known, ...all.filter((s) => s !== known)] : all;
     const el = h('span', { class: 'fr-art', 'aria-hidden': 'true' });
     const fallback = () => { el.replaceChildren(h('span', { class: 'fr-art-ph' }, launcherMark(p.gamePlatform || p.accounts[0].platform))); };
     const next = (i) => {
       if (i >= srcs.length) { fallback(); return; }
       const img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
       img.addEventListener('error', () => next(i + 1), { once: true });
-      img.addEventListener('load', () => { if (img.naturalWidth < 24) next(i + 1); else { el.replaceChildren(img); img.classList.add('fade-in'); } }, { once: true });
+      img.addEventListener('load', () => {
+        if (img.naturalWidth < 24) { next(i + 1); return; }
+        el.replaceChildren(img);
+        if (artPick.get(p.game.title) !== srcs[i]) img.classList.add('fade-in');
+        artPick.set(p.game.title, srcs[i]);
+      }, { once: true });
       img.src = srcs[i];
     };
     next(0);
@@ -152,10 +168,11 @@ export function mountFriends(root) {
     paint();
   }
 
-  function paint() {
+  // `nav`: a key moved the focus, so bring it into view; a hover or a refresh must never scroll the list (it jumped under the mouse)
+  function paint(nav = false) {
     rows.forEach((r, i) => { r.el.classList.toggle('on', i === fi); r.el.classList.toggle('is-focus', i === fi && document.documentElement.classList.contains('kbd')); });
     const el = rows[fi] && rows[fi].el;
-    if (el && el !== more) reveal(el);
+    if (nav && el && el !== more) reveal(el);
   }
 
   // ---- menus
@@ -211,7 +228,7 @@ export function mountFriends(root) {
 
   // ---- life cycle
   function onOpen() {
-    data = null; failed = false; offOpen = false; fi = 0; rows = [{ el: more, run: () => moreMenu() }];
+    data = null; failed = false; offOpen = false; fi = 0; sig = ''; rows = [{ el: more, run: () => moreMenu() }];
     loadFriendsCfg();
     render();
     load(false).then(() => { if (state.overlay !== 'friends') return; fi = rows.length > 1 ? 1 : 0; paint(); load(true); });
@@ -228,19 +245,19 @@ export function mountFriends(root) {
       const on = state.overlay === 'friends';
       root.hidden = !on;
       if (on) onOpen(); else onClose();
-    } else if (state.overlay === 'friends' && (keys.has('friendsCfg') || keys.has('libVer'))) {
-      render();
+    } else if (state.overlay === 'friends' && keys.has('friendsCfg')) {
+      render();   // not on libVer: a library scan bumps it many times and every rebuild reloaded all the rows
     }
   });
 
   return {
     command(cmd) {
-      if (cmd === 'up') { fi = Math.max(0, fi - 1); paint(); }
-      else if (cmd === 'down') { fi = Math.min(rows.length - 1, fi + 1); paint(); }
-      else if (cmd === 'first') { fi = 0; paint(); }
-      else if (cmd === 'last') { fi = rows.length - 1; paint(); }
-      else if (cmd === 'pageLeft') { fi = Math.max(0, fi - 5); paint(); }
-      else if (cmd === 'pageRight') { fi = Math.min(rows.length - 1, fi + 5); paint(); }
+      if (cmd === 'up') { fi = Math.max(0, fi - 1); paint(true); }
+      else if (cmd === 'down') { fi = Math.min(rows.length - 1, fi + 1); paint(true); }
+      else if (cmd === 'first') { fi = 0; paint(true); }
+      else if (cmd === 'last') { fi = rows.length - 1; paint(true); }
+      else if (cmd === 'pageLeft') { fi = Math.max(0, fi - 5); paint(true); }
+      else if (cmd === 'pageRight') { fi = Math.min(rows.length - 1, fi + 5); paint(true); }
       else if (cmd === 'accept') { const r = rows[fi]; r && r.run && r.run(); }
       else if (cmd === 'menu') { const r = rows[fi]; if (r && r.menu) r.menu(); else moreMenu(); }
       else if (cmd === 'back' || cmd === 'settings') close();

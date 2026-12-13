@@ -348,6 +348,13 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
             match fr::fetch_steam(&http, &cred) {
                 Ok(list) => Ok(Some((list, None))),
                 Err(e) => {
+                    crate::diag::note(&format!("friends steam: {e}"));   // AccError text never holds a token or a query string
+                    // the sign-in route failed for another reason than the sign-in: the optional Web API key is a second way to the same list
+                    if !matches!(e, AccError::Auth(_) | AccError::NeedsSession) {
+                        if let Ok(Some(got)) = fetch_steam_by_key(app) {
+                            return Ok(Some(got));
+                        }
+                    }
                     // names from the Steam client's own files while there is no usable answer and nothing cached
                     if !st.friends.has_friends_of("steam") {
                         if let Some(list) = local_steam(app, &cred).filter(|l| !l.is_empty()) {
@@ -423,7 +430,10 @@ fn fetch_steam_by_key(app: &AppHandle) -> Result<Option<(Vec<Friend>, Option<&'s
     match fr::fetch_steam_key(&http, &key, &id) {
         Ok(list) => Ok(Some((list, Some("key")))),
         Err(AccError::NeedsSession | AccError::Auth(_)) => Err("key-private"),
-        Err(e) => Err(status_code(&e)),
+        Err(e) => {
+            crate::diag::note(&format!("friends steam (key): {e}"));
+            Err(status_code(&e))
+        }
     }
 }
 

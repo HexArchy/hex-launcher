@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { priceLine, dateYearText } from './priceline.js';
 import { trimTile } from '../views/grid.js';
 import { isDead, markDead, clearDead, isReady } from './artcache.js';
+import { gameById } from '../state.js';
 
 const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/(\d+)\/)([^/?]+)/;
 const HASHED = /^[0-9a-f]{32,}$/i;
@@ -37,7 +38,10 @@ export function artChain(...srcs) {
 export function itemArt(item) {
   const id = item && typeof item.key === 'string' && /^steam:\d+$/.test(item.key) ? item.key.slice(6) : null;
   const base = id ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg` : null;
-  return artChain(item ? [item.image, item.hero] : [], base);
+  // an owned game the store has no picture for (an Epic page in "recently viewed"): the art the library already has on disk
+  const g = item && item.ownership && item.ownership.gameId ? gameById(item.ownership.gameId) : null;
+  const lib = g ? [g.hero || (g.heroes && g.heroes[0] && g.heroes[0].path), g.cover] : [];
+  return artChain(item ? [item.image, item.hero, ...lib] : [], base);
 }
 
 /** A tile without a picture (yet, or ever): the title on a calm grey gradient with a faint initial. The angle comes from the title, so neighbours differ a little. */
