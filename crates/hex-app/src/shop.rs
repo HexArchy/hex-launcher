@@ -71,7 +71,8 @@ fn run_refresh(app: &AppHandle) -> Option<DropReport> {
         return None;
     }
     let owned = owned_snapshot(app);
-    let report = hex_shop::net::as_background(|| shop(app).refresh_all(&owned))?;
+    // the Store home redraws as soon as its own data is in (the catalogue and wishlist prices follow in the same pass)
+    let report = hex_shop::net::as_background(|| shop(app).refresh_all_with(&owned, &|| emit_changed(app, "home")))?;
     emit_changed(app, "home");
     let _ = app.emit("shop-badge", report.badge);
     for d in report.drops.iter().filter(|d| d.target) {
@@ -99,10 +100,11 @@ pub async fn shop_home(app: AppHandle) -> CmdResult<StoreHome> {
         let s = shop(&a);
         let home = s.store_home(&owned_snapshot(&a), signed);
         let age = hex_core::age_secs(hex_store::now_unix(), home.updated_at);
-        (home, age)
+        (home, age, s.is_refreshing())
     })
     .await?;
-    if home.1 > REFRESH_MIN_AGE_SECS {
+    // a pass that is already running announces its result: asking again would only queue a second full pass
+    if home.1 > REFRESH_MIN_AGE_SECS && !home.2 {
         refresh_in_background(&app);
     }
     Ok(home.0)

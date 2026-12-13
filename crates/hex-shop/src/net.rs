@@ -83,25 +83,30 @@ impl RateGate {
         RateGate { gap, cap, window, log: Mutex::new(VecDeque::new()) }
     }
     pub fn steam() -> Self {
-        RateGate::new(Duration::from_millis(400), 150, Duration::from_secs(300))
+        RateGate::new(Duration::from_millis(200), 150, Duration::from_secs(300))
     }
-    /// Waits for the spacing and records the call; `false` when the window is full (no call must be made).
+    /// Reserves the next start slot (at least `gap` after the previous one) and waits for it outside the lock, so calls
+    /// from several threads overlap in flight while their starts stay spaced; `false` when the window is full (no call).
     pub fn acquire(&self) -> bool {
-        let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
-        let now = Instant::now();
-        while log.front().is_some_and(|t| now.duration_since(*t) > self.window) {
-            log.pop_front();
-        }
-        if log.len() >= self.cap {
-            return false;
-        }
-        if let Some(last) = log.back() {
-            let since = now.duration_since(*last);
-            if since < self.gap {
-                std::thread::sleep(self.gap - since);
+        let wait = {
+            let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+            let now = Instant::now();
+            while log.front().is_some_and(|t| now.saturating_duration_since(*t) > self.window) {
+                log.pop_front();
             }
+            if log.len() >= self.cap {
+                return false;
+            }
+            let slot = match log.back() {
+                Some(last) if *last + self.gap > now => *last + self.gap,
+                _ => now,
+            };
+            log.push_back(slot);
+            slot.saturating_duration_since(now)
+        };
+        if !wait.is_zero() {
+            std::thread::sleep(wait);
         }
-        log.push_back(Instant::now());
         true
     }
 }
@@ -141,7 +146,7 @@ impl UreqHttp {
             .redirects(0)
             .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION")))
             .build();
-        Ok(UreqHttp { agent, steam: RateGate::steam(), steam_bg: RateGate::new(Duration::from_millis(900), 60, Duration::from_secs(300)) })
+        Ok(UreqHttp { agent, steam: RateGate::steam(), steam_bg: RateGate::new(Duration::from_millis(600), 60, Duration::from_secs(300)) })
     }
 
     fn once(&self, url: &str) -> Result<Result<Vec<u8>, String>, NetError> {
@@ -348,6 +353,25 @@ mod tests {
         let g = RateGate::new(Duration::from_millis(0), 3, Duration::from_secs(60));
         assert!(g.acquire() && g.acquire() && g.acquire());
         assert!(!g.acquire());
+    }
+
+    #[test]
+    fn rate_gate_spaces_starts_without_serialising_threads() {
+        let g = std::sync::Arc::new(RateGate::new(Duration::from_millis(50), 100, Duration::from_secs(60)));
+        let t0 = Instant::now();
+        let hs: Vec<_> = (0..4)
+            .map(|_| {
+                let g = g.clone();
+                std::thread::spawn(move || {
+                    assert!(g.acquire());
+                    Instant::now()
+                })
+            })
+            .collect();
+        let mut starts: Vec<Duration> = hs.into_iter().map(|h| h.join().unwrap() - t0).collect();
+        starts.sort();
+        // four starts 50 ms apart: the last one at about 150 ms, not later
+        assert!(starts[3] >= Duration::from_millis(140) && starts[3] < Duration::from_millis(400), "{starts:?}");
     }
 
     #[test]

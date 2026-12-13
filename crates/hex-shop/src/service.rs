@@ -490,101 +490,121 @@ impl ShopService {
         }
         let hint = title_hint.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
         Ok(self.with_ctx(true, |ctx| {
-            let region = ctx.settings.region.clone();
-            let meta = appid.and_then(|id| steam::meta(ctx, &[id], &region, lang, true).remove(&id));
-            let wl_title = self.lock().find(key).map(|e| e.title.clone());
-            let title = meta.as_ref().map(|m| m.name.clone()).or(hint).or(wl_title).unwrap_or_else(|| rest.replace('_', " "));
-            let ownership = owned.check(key, &title);
-            {
-                let mut w = self.lock();
-                w.record_recent(key, &title, ctx.now);
-                self.save(&w);
-            }
+            std::thread::scope(|sc| {
+                let region = ctx.settings.region.clone();
+                // independent sources run side by side (Steam starts stay spaced by its rate gate, other hosts are not gated):
+                // the reference-region prices and the facts of the page start at once, GOG and plati as soon as the title is known
+                let region_jobs: Vec<_> = appid
+                    .map(|id| {
+                        REFERENCE_REGIONS
+                            .iter()
+                            .filter(|r| !r.eq_ignore_ascii_case(&region))
+                            .map(|r| (*r, sc.spawn(move || steam::price_of(ctx, id, r, true))))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let info_job = appid.map(|id| {
+                    let region = region.clone();
+                    sc.spawn(move || crate::providers::catalog::game_info(ctx, id, &region, lang, true).value)
+                });
+                let meta = appid.and_then(|id| steam::meta(ctx, &[id], &region, lang, true).remove(&id));
+                let wl_title = self.lock().find(key).map(|e| e.title.clone());
+                let title = meta.as_ref().map(|m| m.name.clone()).or(hint).or(wl_title).unwrap_or_else(|| rest.replace('_', " "));
+                let ownership = owned.check(key, &title);
+                {
+                    let mut w = self.lock();
+                    w.record_recent(key, &title, ctx.now);
+                    self.save(&w);
+                }
 
-            let steam_c = appid.map(|id| steam::price_of(ctx, id, &region, true));
-            let steam_offer = appid.zip(steam_c.as_ref()).and_then(|(id, c)| steam::offer(ctx, id, &title, &region, c));
-            let q = Query { steam_app_id: appid, title: title.clone(), gog_slug: (store == "gog").then(|| rest.to_string()) };
-            let gog_offer = gog::GogProvider.quote(ctx, &q, &region).into_iter().next();
-            // owned game: nothing to buy, so no plati request at all
-            let plati = if ownership.owned {
-                PlatiBlock { offers: vec![], hidden_count: 0, note: PlatiNote::NoData }
-            } else {
-                plati::block(ctx, &title, &region, true)
-            };
+                let q = Query { steam_app_id: appid, title: title.clone(), gog_slug: (store == "gog").then(|| rest.to_string()) };
+                let gog_job = {
+                    let region = region.clone();
+                    sc.spawn(move || gog::GogProvider.quote(ctx, &q, &region).into_iter().next())
+                };
+                // owned game: nothing to buy, so no plati request at all
+                let plati_job = (!ownership.owned).then(|| {
+                    let (t, region) = (title.clone(), region.clone());
+                    sc.spawn(move || plati::block(ctx, &t, &region, true))
+                });
+                let steam_c = appid.map(|id| steam::price_of(ctx, id, &region, true));
+                let steam_offer = appid.zip(steam_c.as_ref()).and_then(|(id, c)| steam::offer(ctx, id, &title, &region, c));
+                let gog_offer = gog_job.join().unwrap_or(None);
+                let plati = plati_job.and_then(|j| j.join().ok()).unwrap_or(PlatiBlock { offers: vec![], hidden_count: 0, note: PlatiNote::NoData });
 
-            // "best" only from trusted sellers (risky ones may stay in the list when the user shows them)
-            let mut all: Vec<Offer> = Vec::new();
-            all.extend(steam_offer.clone());
-            all.extend(gog_offer.clone());
-            all.extend(plati.offers.iter().filter(|o| o.seller.as_ref().is_none_or(seller_trusted)).cloned());
-            let best = if ownership.owned { None } else { best_offer(&all).cloned() };
+                // "best" only from trusted sellers (risky ones may stay in the list when the user shows them)
+                let mut all: Vec<Offer> = Vec::new();
+                all.extend(steam_offer.clone());
+                all.extend(gog_offer.clone());
+                all.extend(plati.offers.iter().filter(|o| o.seller.as_ref().is_none_or(seller_trusted)).cloned());
+                let best = if ownership.owned { None } else { best_offer(&all).cloned() };
 
-            // history: only for wishlist games; a fresh price is a new point
-            let (low, verdict) = {
-                let mut w = self.lock();
-                if let (Some(c), true) = (steam_c.as_ref().filter(|c| !c.stale), w.contains(key)) {
-                    if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()) {
-                        if w.record_price(key, &region, &Money::new(raw.fin, &raw.currency), c.fetched_at) {
-                            self.save(&w);
+                // history: only for wishlist games; a fresh price is a new point
+                let (low, verdict) = {
+                    let mut w = self.lock();
+                    if let (Some(c), true) = (steam_c.as_ref().filter(|c| !c.stale), w.contains(key)) {
+                        if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()) {
+                            if w.record_price(key, &region, &Money::new(raw.fin, &raw.currency), c.fetched_at) {
+                                self.save(&w);
+                            }
                         }
                     }
-                }
-                let cur = steam_c.as_ref().and_then(|c| c.value.as_ref()).and_then(|v| v.price.as_ref());
-                match cur {
-                    Some(r) if w.currency(key, &region) == Some(r.currency.as_str()) => {
-                        let pts = w.points(key, &region);
-                        (low_of(pts, ctx.now).map(|m| Money::new(m, &r.currency)), price_verdict(r.fin, pts, ctx.now))
+                    let cur = steam_c.as_ref().and_then(|c| c.value.as_ref()).and_then(|v| v.price.as_ref());
+                    match cur {
+                        Some(r) if w.currency(key, &region) == Some(r.currency.as_str()) => {
+                            let pts = w.points(key, &region);
+                            (low_of(pts, ctx.now).map(|m| Money::new(m, &r.currency)), price_verdict(r.fin, pts, ctx.now))
+                        }
+                        _ => (None, Verdict::Unknown),
                     }
-                    _ => (None, Verdict::Unknown),
+                };
+
+                let mut official = vec![OfficialRow { store: "gog".into(), note: gog_offer.is_none().then(|| "noData".to_string()), offer: gog_offer }];
+                for s in ["epic", "ea", "ubisoft", "xbox"] {
+                    official.push(OfficialRow { store: s.into(), offer: None, note: Some("noData".into()) });
                 }
-            };
 
-            let mut official = vec![OfficialRow { store: "gog".into(), note: gog_offer.is_none().then(|| "noData".to_string()), offer: gog_offer }];
-            for s in ["epic", "ea", "ubisoft", "xbox"] {
-                official.push(OfficialRow { store: s.into(), offer: None, note: Some("noData".into()) });
-            }
-
-            let mut regions = Vec::new();
-            if let Some(id) = appid {
-                for r in REFERENCE_REGIONS.iter().filter(|r| !r.eq_ignore_ascii_case(&region)) {
-                    let c = steam::price_of(ctx, id, r, true);
+                let mut regions = Vec::new();
+                for (r, job) in region_jobs {
+                    let Ok(c) = job.join() else { continue };
                     // Steam answers in USD for regions it does not price: that is not this region's price
                     if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()).filter(|raw| expected_currency(r).is_some_and(|e| e == raw.currency)) {
                         regions.push(RegionPrice { region: r.to_string(), price: steam::to_price(raw, ctx, c.fetched_at, c.stale) });
                     }
                 }
-            }
+                let info = info_job.and_then(|j| j.join().ok().flatten());
 
-            let (history, target) = {
-                let w = self.lock();
-                let pts = w.points(key, &region).iter().map(|p| HistoryPoint { at: p.at, minor: p.minor }).collect::<Vec<_>>();
-                (pts, w.find(key).and_then(|e| e.target.clone()))
-            };
-            let history_currency = self.lock().currency(key, &region).map(str::to_string);
-            let ignored = self.lock().is_ignored(key);
-            StorePage {
-                key: key.to_string(),
-                title,
-                image: appid.map(steam::header_image),
-                hero: appid.map(steam::hero_image),
-                description: meta.and_then(|m| m.description),
-                ownership,
-                in_wishlist: self.lock().contains(key),
-                ignored,
-                best,
-                steam: steam_offer,
-                low,
-                verdict,
-                plati,
-                official,
-                regions,
-                rates_date: ctx.rates.map(|r| r.date.clone()).filter(|d| !d.is_empty()),
-                settings: ctx.settings.clone(),
-                info: appid.and_then(|id| crate::providers::catalog::game_info(ctx, id, &region, lang, true).value).map(|g| self.build_info(ctx, &g, lang)),
-                history,
-                history_currency,
-                target,
-            }
+                let (history, target) = {
+                    let w = self.lock();
+                    let pts = w.points(key, &region).iter().map(|p| HistoryPoint { at: p.at, minor: p.minor }).collect::<Vec<_>>();
+                    (pts, w.find(key).and_then(|e| e.target.clone()))
+                };
+                let history_currency = self.lock().currency(key, &region).map(str::to_string);
+                let ignored = self.lock().is_ignored(key);
+                StorePage {
+                    key: key.to_string(),
+                    title,
+                    image: appid.map(steam::header_image),
+                    hero: appid.map(steam::hero_image),
+                    description: meta.and_then(|m| m.description),
+                    ownership,
+                    in_wishlist: self.lock().contains(key),
+                    ignored,
+                    best,
+                    steam: steam_offer,
+                    low,
+                    verdict,
+                    plati,
+                    official,
+                    regions,
+                    rates_date: ctx.rates.map(|r| r.date.clone()).filter(|d| !d.is_empty()),
+                    settings: ctx.settings.clone(),
+                    info: info.map(|g| self.build_info(ctx, &g, lang)),
+                    history,
+                    history_currency,
+                    target,
+                }
+            })
         }))
     }
 
@@ -596,7 +616,18 @@ impl ShopService {
 
     /// One background pass: rates, free games, specials, wishlist prices, then drop / badge detection.
     /// `None` when another pass is already running.
+    /// A background pass is running now (its result will be announced).
+    pub fn is_refreshing(&self) -> bool {
+        self.refreshing.load(Ordering::SeqCst)
+    }
+
     pub fn refresh_all(&self, owned: &Owned) -> Option<DropReport> {
+        self.refresh_all_with(owned, &|| {})
+    }
+
+    /// `refresh_all` that calls `home_ready` as soon as the Store home has fresh data (free games, specials, deal art),
+    /// before the slower rest (catalogue rows in both languages, every wishlist price): the screen fills in early.
+    pub fn refresh_all_with(&self, owned: &Owned, home_ready: &dyn Fn()) -> Option<DropReport> {
         if self.refreshing.swap(true, Ordering::SeqCst) {
             // a pass is running (maybe for the old region): run once more when it ends
             self.rerun.store(true, Ordering::SeqCst);
@@ -610,9 +641,9 @@ impl ShopService {
             }
         }
         let _guard = Guard(&self.refreshing);
-        let mut report = self.refresh_pass(owned);
+        let mut report = self.refresh_pass(owned, home_ready);
         while self.rerun.swap(false, Ordering::SeqCst) {
-            let next = self.refresh_pass(owned);
+            let next = self.refresh_pass(owned, home_ready);
             report.drops.extend(next.drops);
             report.new_free.extend(next.new_free);
             report.badge = next.badge;
@@ -621,15 +652,17 @@ impl ShopService {
         Some(report)
     }
 
-    fn refresh_pass(&self, owned: &Owned) -> DropReport {
+    fn refresh_pass(&self, owned: &Owned, home_ready: &dyn Fn()) -> DropReport {
         self.with_ctx(true, |ctx| {
             let region = ctx.settings.region.clone();
             let free = self.free_inner(ctx, owned, true);
             let specials = steam::specials(ctx, &region, true);
-            self.prefetch_catalog(ctx);
-            let _ = self.wish_items(ctx, owned, true);
             // the real (hashed) art of every deal tile goes into the cache now: the Store home reads the cache only
             let _ = self.deals_inner(ctx, owned, true);
+            self.updated_at.store(ctx.now, Ordering::SeqCst);
+            home_ready();
+            self.prefetch_catalog(ctx);
+            let _ = self.wish_items(ctx, owned, true);
             let ok =
                 ctx.rates.is_some_and(|r| hex_core::age_secs(ctx.now, r.fetched_at) < crate::cache::TTL_RATES) || specials.value.is_some() && !specials.stale;
             self.offline.store(!ok && free.is_empty(), Ordering::SeqCst);
