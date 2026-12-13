@@ -9,7 +9,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 # package checks: sha-256 of the archive, publisher signatures (ed25519), safe unzip, url / host rules for hex.net.fetch
-sha2 = "0.10"
+sha2 = "0.11"
 ring = "0.17"
 base64 = "0.22"
 zip = { version = "9.9", default-features = false, features = ["deflate"] }

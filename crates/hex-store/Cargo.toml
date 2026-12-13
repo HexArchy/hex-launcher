@@ -17,7 +17,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 ureq = { version = "2", default-features = false, features = ["native-tls"] }
 native-tls = "0.2"
 # Optional upscaler component: pinned-hash check and safe unzip (pure Rust).
-sha2 = "0.10"
+sha2 = "0.11"
 zip = { version = "9.9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
