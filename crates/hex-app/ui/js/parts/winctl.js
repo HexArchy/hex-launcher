@@ -4,7 +4,15 @@ import { api } from '../ipc.js';
 import { state, set } from '../state.js';
 import { t } from '../i18n.js';
 
+// macOS: the system traffic lights (titleBarStyle Overlay, set in main.rs) replace the buttons; only the drag strip stays.
+const MAC = /Mac/i.test(navigator.userAgent) && !/iPhone|iPad/i.test(navigator.userAgent);
+
 export function mountWinctl(root) {
+  if (MAC) {
+    root.append(h('div', { class: 'drag', 'data-tauri-drag-region': '' }));
+    document.documentElement.classList.add('mac');
+    return () => {};
+  }
   const max = h('button', { class: 'wbtn', type: 'button', 'aria-label': t('win.max'), onclick: async () => {
     try { set({ maximized: await api.windowToggleMaximize() }); } catch { /* ignore */ }
   } }, ico('max'));
