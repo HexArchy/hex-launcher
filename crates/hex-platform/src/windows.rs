@@ -9,9 +9,13 @@
 //!   `Reason::ProvidedByApp`, plugged in with `Platform::with_*`.
 
 #![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
+pub mod display;
+pub mod elevation;
 pub mod procs;
 pub mod quit;
+pub mod streaming;
 pub mod sysdir;
+pub mod toast;
 
 use crate::caps::*;
 use crate::error::{PlatformError, Reason, Result};
@@ -32,13 +36,13 @@ pub fn parts() -> Parts {
         sealer: Arc::new(Dpapi::accounts()),
         paths: Arc::new(paths),
         launcher: Arc::new(WinLauncher::new()),
-        display: Arc::new(Unsupported(Reason::ProvidedByApp)),
+        display: Arc::new(display::WinDisplay),
         gamepad: Arc::new(Unsupported(Reason::ProvidedByApp)),
-        notifier: Arc::new(Unsupported(Reason::ProvidedByApp)),
+        notifier: Arc::new(toast::WinToast),
         autostart: Arc::new(RunKey),
-        elevation: Arc::new(Unsupported(Reason::ProvidedByApp)),
+        elevation: Arc::new(elevation::WinElevation),
         system: Arc::new(WinSystem),
-        streaming: Arc::new(Unsupported(Reason::ProvidedByApp)),
+        streaming: Arc::new(streaming::WinStreaming),
         stores: Vec::new(),
         tray: Support::Full,
     }
@@ -387,11 +391,10 @@ mod tests {
     }
 
     #[test]
-    fn app_provided_pieces_are_typed_unsupported() {
+    fn windows_plugs_in_its_own_display_toast_elevation_and_streaming() {
         let p = crate::Platform::from_parts(parts());
-        let e = p.display().hdr_supported().unwrap_err();
-        assert!(matches!(e, PlatformError::Unsupported { reason: Reason::ProvidedByApp, .. }));
-        assert!(!p.supports(Capability::Gamepad));
-        assert!(p.supports(Capability::Autostart));
+        for c in [Capability::DisplayControl, Capability::Notifier, Capability::Elevation, Capability::StreamingHost, Capability::Autostart] {
+            assert!(p.supports(c), "{c:?}");
+        }
     }
 }

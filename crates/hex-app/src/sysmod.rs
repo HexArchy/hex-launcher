@@ -2,7 +2,7 @@
 //! settings, tray. Pure helpers are at the top (tested); Tauri commands below.
 
 use crate::display::{self, Pref};
-use crate::notify::{self, NoteList};
+use crate::notify::NoteList;
 use crate::state::AppState;
 use hex_core::Settings;
 use hex_shop::ShopBackup;
@@ -234,7 +234,7 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
         .unwrap_or(false);
     if toast_on && !in_front {
         let (t, b) = toast_text(ui_ru(app), &note.kind, &note.title, &note.body);
-        notify::windows_toast(&t, &b);
+        let _ = crate::platform::get().notifier().notify(&t, &b);
     }
 }
 
@@ -867,7 +867,7 @@ mod tests {
         assert!(t.contains("Цена") && b.starts_with("Elden Ring"));
         let (t, b) = toast_text(false, "found", "Hades", "3");
         assert_eq!((t.as_str(), b.as_str()), ("New games found", "Hades and 3 more"));
-        for k in notify::KINDS {
+        for k in crate::notify::KINDS {
             for ru in [true, false] {
                 assert!(!toast_text(ru, k, "x", "").0.is_empty());
             }
