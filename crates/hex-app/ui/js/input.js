@@ -10,9 +10,26 @@ import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, edgeScroll, scrollersIn, MARK } from './nav.js';
+import { padKindOf } from './parts/glyphs.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
+
+// ---- input mode (mouse | kbd | pad): only deliberate input switches it. Analog noise and a mouse that merely sits under changing content do not.
+const COOLDOWN = 350;        // ms: a second automatic switch right after one is ignored (no flapping between two devices)
+const MOUSE_PX = 10;         // pointer travel (within MOUSE_WINDOW ms) that counts as "the mouse moved"
+const MOUSE_WINDOW = 250;
+const PAD_ENGAGED = 700;     // ms after pad input during which plain mouse movement cannot take the mode away
+let lastSwitch = -1e9, lastPadAt = -1e9;
+/** deliberate = a key / button press / click (always wins); otherwise movement-like input, subject to the cooldown. */
+function setMode(m, deliberate) {
+  if (state.input === m) return true;
+  const now = performance.now();
+  if (!deliberate && now - lastSwitch < COOLDOWN) return false;
+  lastSwitch = now;
+  set({ input: m });
+  return true;
+}
 
 export function mountInput(v) {   // v = { home, page, library, search, settings }
   const root = document.documentElement;
@@ -132,7 +149,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
 
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
-    if (state.input !== 'kbd') set({ input: 'kbd' });
+    setMode('kbd', true);
     if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); return; }
     const inInput = e.target.tagName === 'INPUT';
     if (inInput) return;                                     // the search box handles its own keys
@@ -157,9 +174,33 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
     }
   });
 
-  const unkbd = () => { root.classList.remove('kbd'); if (state.input !== 'mouse') set({ input: 'mouse' }); };
-  window.addEventListener('pointerdown', unkbd, true);
-  window.addEventListener('pointermove', (() => { let x = 0, y = 0; return (e) => { if (Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 6) unkbd(); x = e.clientX; y = e.clientY; }; })(), { passive: true });
+  const unkbd = (deliberate) => { if (setMode('mouse', deliberate)) root.classList.remove('kbd'); };
+  window.addEventListener('pointerdown', () => unkbd(true), true);
+  // real movement only: net displacement within a short window; synthetic moves (content scrolled under a still cursor) have none
+  let lx = null, ly = 0, ax = 0, ay = 0, anchorAt = 0;   // last point + the anchor the displacement is measured from
+  const mouseMoved = (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return false;
+    const now = performance.now();
+    const first = lx === null, moved = !first && (e.clientX !== lx || e.clientY !== ly);
+    lx = e.clientX; ly = e.clientY;
+    if (first) { ax = lx; ay = ly; return false; }
+    if (!moved) return false;                                    // same spot (a tile slid under a still cursor): not a movement
+    if (now - anchorAt > MOUSE_WINDOW) { ax = lx; ay = ly; }   // a new gesture starts after a pause
+    anchorAt = now;
+    if (Math.hypot(lx - ax, ly - ay) < MOUSE_PX) return false;   // net displacement: a jittering sensor oscillates around its anchor and never gets there
+    if (state.input === 'pad' && now - lastPadAt < PAD_ENGAGED) return false;   // the pad is in use right now
+    return true;
+  };
+  window.addEventListener('pointermove', (e) => { if (mouseMoved(e)) unkbd(false); }, { passive: true, capture: true });
+  // hover must never move the focus unless the mouse itself moved: a tile sliding under a still cursor fires pointerenter too
+  const hoverGate = (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    if (state.input === 'mouse') return;
+    if (mouseMoved(e)) { unkbd(false); if (state.input === 'mouse') return; }
+    e.stopImmediatePropagation();
+  };
+  window.addEventListener('pointerenter', hoverGate, true);
+  window.addEventListener('pointerover', hoverGate, true);
   // after a mouse click the arrows should drive the content again, not the clicked button
   window.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
@@ -184,6 +225,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   }
   let wheelAcc = 0, wheelAt = 0;
   window.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && Math.abs(e.deltaX) + Math.abs(e.deltaY) > 0) unkbd(true);
     if (isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen()) { return; }
     if (state.overlay) return;
     const now = performance.now();
@@ -229,7 +271,7 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
 
 // ---- Gamepad API (standard mapping): A accept, B back, X menu, Y search, LB/RB top tabs, LT/RT page, View/Select filters, Start settings, right stick scroll
 function mountGamepad(dispatch, root, stick) {
-  let raf = 0, timer = 0, last = 0, activeUntil = 0;
+  let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, hidKind = null;
   const held = {};
   const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: ~40 Hz timer (first press still lands within one tick); active: every frame while buttons / sticks moved lately
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings' };
@@ -238,14 +280,16 @@ function mountGamepad(dispatch, root, stick) {
   function poll(t) {
     const pads = (navigator.getGamepads && navigator.getGamepads()) || [];
     const pressed = new Set();
-    let sy = 0;
+    let sy = 0, act = null;
     for (const p of pads) {
       if (!p || !p.connected) continue;
-      p.buttons.forEach((b, i) => { if (b.pressed && MAP[i]) pressed.add(MAP[i]); });
+      let any = false;
+      p.buttons.forEach((b, i) => { if (b.pressed) { any = true; if (MAP[i]) pressed.add(MAP[i]); } });
       const [ax, ay, , ry] = p.axes;
       if (ax < -0.55) pressed.add('left'); else if (ax > 0.55) pressed.add('right');
       if (ay < -0.55) pressed.add('up'); else if (ay > 0.55) pressed.add('down');
       if (Math.abs(ry || 0) > Math.abs(sy)) sy = ry;
+      if (any || Math.abs(ax) > 0.55 || Math.abs(ay) > 0.55 || Math.abs(ry || 0) > 0.5) act = p;   // the pad the player is actually using
     }
     for (const k of Object.keys(held)) if (!pressed.has(k)) { delete held[k]; if (k === 'accept') oskRelease(); }
     for (const k of pressed) {
@@ -254,8 +298,12 @@ function mountGamepad(dispatch, root, stick) {
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
-    if (Math.abs(sy) > 0.2 && stick) { if (state.input !== 'pad') set({ input: 'pad' }); stick(sy, dt); }
-    if (pressed.size || Math.abs(sy) > 0.2) activeUntil = t + ACTIVE_MS;
+    // right stick: it takes over (and may switch the mode) only past 0.5; once on it keeps scrolling down to 0.2, so idle drift never counts
+    const mag = Math.abs(sy);
+    if (stickOn ? mag < 0.2 : mag < (state.input === 'pad' ? 0.3 : 0.5)) stickOn = false; else if (!stickOn) { stickOn = true; setMode('pad', true); }
+    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; stick(sy, dt); }
+    if (act) noteActive(act);
+    if (pressed.size || stickOn) activeUntil = t + ACTIVE_MS;
     schedule(t);
   }
   const parked = () => document.hidden || document.documentElement.classList.contains('quiet');   // nothing is shown or the launcher is idling: no polling
@@ -265,7 +313,13 @@ function mountGamepad(dispatch, root, stick) {
     if (t < activeUntil) raf = requestAnimationFrame(poll);
     else timer = setTimeout(() => poll(performance.now()), IDLE_MS);
   }
-  function fire(cmd) { root.classList.add('kbd'); if (state.input !== 'pad') set({ input: 'pad' }); padCommand(cmd, dispatch); }
+  /** The controller family follows the pad in use (Gamepad API id, else what the Rust HID scan found); the hint glyphs update live. */
+  function noteActive(p) {
+    if (hidKind === null) { hidKind = ''; api.hapticStatus().then((l) => { hidKind = (l && l.length === 1 && l[0].kind) || ''; }).catch(() => {}); }
+    const k = padKindOf(p.id, hidKind);
+    if (state.padKind !== k) set({ padKind: k });
+  }
+  function fire(cmd) { lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd'); padCommand(cmd, dispatch); }
   const stop = () => { cancelAnimationFrame(raf); clearTimeout(timer); raf = timer = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
   const start = () => { if (!raf && !timer && !parked()) timer = setTimeout(() => poll(performance.now()), 0); };

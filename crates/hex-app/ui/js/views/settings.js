@@ -252,7 +252,7 @@ export function mountSettings(root) {
       const v = state.settings.vibration || 'soft', lb = state.settings.lightBar || 'keep';
       const pads = data.pads || [];
       const sony = pads.some((p) => p.kind === 'dualsense' || p.kind === 'dualshock4');
-      const NAMES = { dualsense: 'DualSense', dualshock4: 'DualShock 4', xbox: 'Xbox' }, CONN = { usb: 'USB', bluetooth: 'Bluetooth' };
+      const NAMES = { dualsense: 'DualSense', dualshock4: 'DualShock 4', xbox: 'Xbox', switch: 'Switch' }, CONN = { usb: 'USB', bluetooth: 'Bluetooth' };
       const basic = !pads.length && [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
       const rows = [{ key: 'intro', kind: 'info', label: t('set.g.intro') }];
       if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: pads.length ? pads.map((p) => NAMES[p.kind] + (CONN[p.conn] ? ' · ' + CONN[p.conn] : '')).join(',  ') : basic ? t('set.g.basic') : t('set.g.none') });

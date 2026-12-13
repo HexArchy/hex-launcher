@@ -56,6 +56,7 @@ export const state = {
   env: null,           // Environment from get_environment
   scanFailed: false,
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
+  padKind: 'xbox',     // controller family of the active pad: ps | xbox | switch | generic (button glyphs)
   accounts: [],        // AccountInfo[] from get_accounts / account-changed
   notes: { items: [], unread: 0 },   // notification centre (notes_list)
   settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
