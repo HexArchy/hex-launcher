@@ -40,7 +40,7 @@ jobs:
       - run: cargo fmt --all --check
 
   clippy:
-    # Windows: hex-app is Windows-only until phase 2 of docs/platform.md; then add ubuntu / macos to the matrix.
+    # Windows only: the Linux / macOS code paths are compiled and tested by the test job and the bundle job.
     name: clippy
     if: github.event_name != 'schedule'
     runs-on: windows-latest
@@ -67,9 +67,6 @@ jobs:
         os: [windows-latest, ubuntu-24.04, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    # Off Windows the workspace does not fully build yet (docs/platform.md, phase 2): report, do not block.
-    # Remove this line when phase 2 lands and make the three checks required.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
