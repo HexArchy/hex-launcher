@@ -712,32 +712,26 @@ impl ShopService {
     }
 }
 
-/// Epic's free games for the region. Epic hides the weekly game from some countries (Russia, Belarus: only the "Mystery
-/// Game" comes back) while most people there claim it with an account of another country, so the US list fills in what
-/// the own country's list lacks.
+/// Epic's free games for the region.
 fn epic_free(ctx: &Ctx, network: bool) -> Vec<FreeGame> {
     let (country, lang) = free_args(ctx);
-    let mut list = epic::free_cached(ctx, &country, lang, network).value.unwrap_or_default();
-    if country != "US" {
-        merge_free(&mut list, epic::free_cached(ctx, "US", lang, network).value.unwrap_or_default());
-    }
-    list
+    epic::free_cached(ctx, &country, lang, network).value.unwrap_or_default()
 }
 
-/// Adds the games of `more` that `list` lacks, then keeps the usual order (free now first, then by dates).
-pub(crate) fn merge_free(list: &mut Vec<FreeGame>, more: Vec<FreeGame>) {
-    for g in more {
-        if !list.iter().any(|x| x.key == g.key) {
-            list.push(g);
-        }
+/// The country Epic is asked for. Epic hides the weekly game from Russia and Belarus (only the "Mystery Game" comes back),
+/// and hardly anyone there has an Epic account of that country (people sign in through a VPN with another one), so those
+/// regions ask as Kazakhstan.
+pub(crate) fn epic_country(region: &str) -> String {
+    match country(region).as_str() {
+        "RU" | "BY" => "KZ".to_string(),
+        c => c.to_string(),
     }
-    list.sort_by_key(|g| (g.state == FreeState::Upcoming, g.starts_at.unwrap_or(0), g.ends_at.unwrap_or(i64::MAX)));
 }
 
 pub(crate) fn free_args(ctx: &Ctx) -> (String, &'static str) {
     let region = &ctx.settings.region;
     let lang = if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UA" | "UZ") { "ru" } else { "en" };
-    (country(region), lang)
+    (epic_country(region), lang)
 }
 
 pub(crate) fn buyable_price(region: &str, p: &Price) -> bool {
@@ -779,24 +773,11 @@ pub fn pick_hero(wish: &[WishItem], free: &[FreeGame]) -> Option<Hero> {
 
 #[cfg(test)]
 mod free_tests {
-    use crate::types::{FreeGame, FreeState, Ownership};
-
     #[test]
-    fn a_hidden_weekly_game_comes_from_the_us_list() {
-        let g = |k: &str, state, s| FreeGame {
-            key: k.into(),
-            title: k.into(),
-            image: None,
-            starts_at: Some(s),
-            ends_at: None,
-            state,
-            url: String::new(),
-            store: "epic".into(),
-            ownership: Ownership::default(),
-            mystery: false,
-        };
-        let mut ru = vec![g("epic:mystery", FreeState::Upcoming, 200)];
-        super::merge_free(&mut ru, vec![g("epic:skull", FreeState::Now, 100), g("epic:mystery", FreeState::Upcoming, 200)]);
-        assert_eq!(ru.iter().map(|x| x.key.as_str()).collect::<Vec<_>>(), ["epic:skull", "epic:mystery"]);
+    fn epic_is_asked_as_kazakhstan_for_russia_and_belarus() {
+        assert_eq!(super::epic_country("RU"), "KZ");
+        assert_eq!(super::epic_country("BY"), "KZ");
+        assert_eq!(super::epic_country("UZ"), "UZ");
+        assert_eq!(super::epic_country("US"), "US");
     }
 }
