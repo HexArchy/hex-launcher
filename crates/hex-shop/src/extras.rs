@@ -3,7 +3,7 @@
 use crate::cache::{hash_key, Cached, TTL_META};
 use crate::money::Money;
 use crate::net::enc;
-use crate::offers::{country, expected_currency, make_price};
+use crate::offers::{expected_currency, make_price};
 use crate::providers::{epic, gog};
 use crate::service::{empty_item, ShopService};
 use crate::types::*;
