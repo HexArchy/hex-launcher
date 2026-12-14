@@ -115,6 +115,7 @@ New-Dir $Cache
 # 1. the landing page
 Write-Step 'landing page'
 Copy-Tree (Join-Path $root 'site\src') $Out
+Copy-Item -LiteralPath (Join-Path $root 'docs\media\social-preview.png') -Destination (Join-Path $Out 'assets\og.png')   # one file for both
 # GitHub Pages: serve the files as they are (no Jekyll; folders starting with "_" stay)
 Write-Text (Join-Path $Out '.nojekyll') ''
 
@@ -188,6 +189,14 @@ $ofl = Get-File 'exo2-OFL.txt' 'https://raw.githubusercontent.com/google/fonts/8
 Copy-Item -LiteralPath $ofl -Destination (Join-Path $g 'style\fonts\Exo2-OFL.txt')
 $oflBody = ((Read-Text $ofl) -split "`n", 2)[1]
 Write-Text (Join-Path $g 'style\fa\LICENSE.txt') ("Font Awesome 4.1.0 by Dave Gandy, http://fontawesome.io`nThe font files (fonts/) are under the SIL Open Font License 1.1 (below); the CSS (css/) is under the MIT License.`n" + $oflBody)
+# its storage keys under its own name: the site's origin is shared with the other games and every Pages site of the account
+$n = 0
+foreach ($f in Get-ChildItem -LiteralPath (Join-Path $g 'js') -Filter '*.js') {
+  $s = Read-Text $f.FullName
+  $m = [Text.RegularExpressions.Regex]::Matches($s, '(["''])(saveState|highscores)\1').Count
+  if ($m) { $n += $m; Write-Text $f.FullName ([Text.RegularExpressions.Regex]::Replace($s, '(["''])(saveState|highscores)\1', '$1hextris.$2$1')) }
+}
+if ($n -ne 15) { throw "patch: Hextris storage keys: $n found, 15 expected" }
 # the share buttons and the app-store badges of the start screen lead out of the demo: hidden
 Edit-Text $p '</head>' "<style>#buttonCont { display: none !important; }</style>`n</head>"
 # fonts the game does not use (and whose licences the repo does not state): only Exo 2 (OFL) and Font Awesome stay
@@ -200,8 +209,9 @@ $g = Join-Path $games '2048'
 Copy-Tree $src $g -Only @('index.html', 'LICENSE.txt', 'README.md', 'favicon.ico', 'js', 'style', 'meta')
 # Clear Sans (style/fonts) is under the Apache License 2.0, which wants its text next to the font
 Copy-Item -LiteralPath (Get-File 'apache-LICENSE-2.0.txt' 'https://www.apache.org/licenses/LICENSE-2.0.txt' 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30') -Destination (Join-Path $g 'style\fonts\CLEAR-SANS-LICENSE.txt')
-# a save that is not a 2048 board (an older build of this site let A Dark Room write the same key) is ignored, not a crash
-Edit-Text (Join-Path $g 'js\local_storage_manager.js') 'return stateJSON ? JSON.parse(stateJSON) : null;' 'try { var st = stateJSON ? JSON.parse(stateJSON) : null; return st && st.grid && st.grid.size ? st : null; } catch (e) { return null; }'
+# its storage keys under its own name (the origin is shared, see Hextris)
+Edit-Text (Join-Path $g 'js\local_storage_manager.js') '"bestScore";' '"2048.bestScore";'
+Edit-Text (Join-Path $g 'js\local_storage_manager.js') '"gameState";' '"2048.gameState";'
 
 # --- A Dark Room (MPL-2.0)
 Write-Step 'A Dark Room'
@@ -213,7 +223,7 @@ Edit-Text $p '(?s)<script src="https://ajax.googleapis.com/ajax/libs/jquery/1.10
 Edit-Text $p '(?s)<!-- Google tag \(gtag.js\) -->.*?</script>\s*<script>.*?</script>' '' -Regex
 # the language comes from the address into a document.write: only a language folder's name gets through
 Edit-Text $p "if(lang && lang != 'en'){" "if(lang && !/^[a-z]{2,3}(_[a-z]{2,4})?$/i.test(lang)) lang = null;`n`t`tif(lang && lang != 'en'){"
-# its save under its own name (2048 saves under "gameState" too: the games share this site's storage), and "restart" clears
+# its save under its own name (2048 used "gameState" too: the games share this site's storage), and "restart" clears
 # only that, not the storage of the whole site (the other games' saves, the demo's library)
 $e = Join-Path $g 'script\engine.js'
 Edit-Text $e 'localStorage.gameState' "localStorage['adarkroom.gameState']"
@@ -227,6 +237,10 @@ Copy-Tree $src $g -Only @('index.html', 'launch.js', 'LICENSE', 'README.md', 'fa
 $p = Join-Path $g 'index.html'
 Edit-Text $p '(?s)<script type="text/javascript">\s*//analytics\s*var _gaq.*?</script>' '' -Regex
 Edit-Text $p 'href="http://hexgl.bkcore.com/favicon.png"' 'href="favicon.png"'   # both icon links
+# its storage keys under its own name (the origin is shared, see Hextris)
+Edit-Text (Join-Path $g 'bkcore\hexgl\HexGL.js') "localStorage['score-'" "localStorage['hexgl.score-'"
+Edit-Text (Join-Path $g 'bkcore\hexgl\HexGL.js') "localStorage['race-'" "localStorage['hexgl.race-'"
+Edit-Text (Join-Path $g 'bkcore\hexgl\Gameplay.js') "localStorage['race-'" "localStorage['hexgl.race-'"
 # a typo upstream (JSON.Stringify) throws on a new best time before the results panel shows
 Edit-Text (Join-Path $g 'bkcore\hexgl\HexGL.js') 'JSON.Stringify(' 'JSON.stringify('
 # with no WebGL its start button would take the game's frame to get.webgl.org: a new tab instead

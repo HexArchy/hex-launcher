@@ -1,6 +1,6 @@
 // Pictures and the hero video of the public site, made from the built site (tools/build-site.ps1) in headless Chrome:
-//   site/src/assets: favicon-32.png, apple-touch-icon.png, og.png (1280x640), hero-poster.jpg, hero.mp4, hero.webm (the
-//   small-screen intro), and docs/media: social-preview.png, hero.mp4, hero.webm, hero.gif (the README).
+//   site/src/assets: favicon-32.png, apple-touch-icon.png, hero-poster.jpg, hero.mp4, hero.webm (the
+//   small-screen intro), and docs/media: social-preview.png (1280x640, also the site's og.png: the build copies it), hero.mp4, hero.gif (the README).
 // The video is the demo itself: Home, a few covers, Play, the launch, Freedoom running, hold Esc, the return.
 //   node tools/site/media.mjs <built site> [icons|og|video ...]       (ffmpeg on PATH)
 import fs from 'node:fs';
@@ -68,8 +68,7 @@ try {
         <div style="margin-top:18px;font-size:29px;line-height:1.25;color:#c9ceda;letter-spacing:-.01em">All your games on one calm screen</div>
         <div style="margin-top:34px;font-size:19px;color:#8a91a0">Free and open source (GPL-3.0)<br>Windows · macOS · Linux</div>
       </div>`);
-    await b.shot(path.join(ASSETS, 'og.png'));
-    fs.copyFileSync(path.join(ASSETS, 'og.png'), path.join(MEDIA, 'social-preview.png'));
+    await b.shot(path.join(MEDIA, 'social-preview.png'));
   }
 
   if (want.has('video')) {
@@ -119,7 +118,6 @@ try {
     const len = frames.at(-1).t - frames[0].t;
     const out = len - 0.5;
     ff(...src, '-vf', fade(out) + ',scale=1920:1080:flags=lanczos:out_range=tv,format=yuv420p', '-color_range', 'tv', '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-movflags', '+faststart', '-an', path.join(MEDIA, 'hero.mp4'));
-    ff(...src, '-vf', fade(out) + ',scale=1920:1080:flags=lanczos:out_range=tv,format=yuv420p', '-color_range', 'tv', '-c:v', 'libvpx-vp9', '-crf', '40', '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-an', path.join(MEDIA, 'hero.webm'));
     // the site's own copies (the intro on small screens): smaller
     ff(...src, '-vf', fade(out) + ',scale=960:540:flags=lanczos:out_range=tv,format=yuv420p', '-color_range', 'tv', '-c:v', 'libx264', '-preset', 'slow', '-crf', '29', '-movflags', '+faststart', '-an', path.join(ASSETS, 'hero.mp4'));
     ff(...src, '-vf', fade(out) + ',scale=960:540:flags=lanczos:out_range=tv,format=yuv420p', '-color_range', 'tv', '-c:v', 'libvpx-vp9', '-crf', '44', '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-an', path.join(ASSETS, 'hero.webm'));
@@ -130,7 +128,7 @@ try {
     const pal = path.join(tmp, 'pal.png');
     ff('-i', path.join(MEDIA, 'hero.mp4'), '-vf', cut + ',fps=8,scale=600:-1:flags=lanczos,palettegen=max_colors=96:stats_mode=diff', pal);
     ff('-i', path.join(MEDIA, 'hero.mp4'), '-i', pal, '-lavfi', '[0]' + cut + ',fps=8,scale=600:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', path.join(MEDIA, 'hero.gif'));
-    for (const f of ['hero.mp4', 'hero.webm', 'hero.gif']) console.log(`  docs/media/${f}: ${(fs.statSync(path.join(MEDIA, f)).size / 1048576).toFixed(1)} MB`);
+    for (const f of ['hero.mp4', 'hero.gif']) console.log(`  docs/media/${f}: ${(fs.statSync(path.join(MEDIA, f)).size / 1048576).toFixed(1)} MB`);
     for (const f of ['hero.mp4', 'hero.webm']) console.log(`  site/src/assets/${f}: ${(fs.statSync(path.join(ASSETS, f)).size / 1048576).toFixed(1)} MB`);
   }
 } finally {
