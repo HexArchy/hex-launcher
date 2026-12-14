@@ -812,7 +812,7 @@
     saveLanguage: function(){
       var lang = decodeURIComponent((new RegExp('[?|&]lang=' + '([^&;]+?)(&|#|;|$)').exec(location.search)||[,""])[1].replace(/\+/g, '%20'))||null;
       if(lang && typeof Storage != 'undefined' && localStorage) {
-        localStorage.lang = lang;
+        localStorage['adarkroom.lang'] = lang;
       }
     },
 

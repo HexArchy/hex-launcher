@@ -32,7 +32,7 @@
 		// if no language requested, try to read it from local storage
 		if(!lang){
 			try {
-				lang = localStorage.lang;
+				lang = localStorage['adarkroom.lang'];
 			} catch(e) {}
 		}
 		// if a language different than english requested, load all translations
