@@ -6,14 +6,13 @@
 //! Contract and research notes: docs/ARCHITECTURE.md ("Friends"), docs/ACCOUNTS-RESEARCH.md (section 9).
 use crate::error::{AccError, Result};
 use crate::http::{Http, Resp};
-use crate::util::{now_unix, urlencode};
+use crate::util::{now_unix, urlencode, STEAM64_BASE};
 use crate::vault::Credential;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Platforms that deliver friends, in name priority order (the merged person is named after the first one that knows them).
 pub const PLATFORMS: [&str; 4] = ["steam", "xbox", "epic", "ea"];
-const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -131,7 +130,7 @@ fn get_retry(http: &dyn Http, url: &str) -> Result<Resp> {
     }
 }
 
-// ------------------------------------------------------------------------------------------------ Steam
+// ---- Steam
 
 /// `ISteamUser/GetFriendList` -> steamids.
 pub fn parse_steam_friend_ids(json: &str) -> Result<Vec<String>> {
@@ -202,26 +201,31 @@ pub fn steam_key_covers(http: &dyn Http, key: &str, steamid: &str) -> Result<boo
     }
 }
 
+/// 401 / 403 become `NeedsSession`: with the access token that means the cached sign-in is stale.
+fn steam_refused(status: u16) -> AccError {
+    match status_error("steam", status) {
+        AccError::Auth(_) => AccError::NeedsSession,
+        e => e,
+    }
+}
+
 fn fetch_steam_with(http: &dyn Http, param: &str, token: &str, me: &str) -> Result<Vec<Friend>> {
     let r = get_retry(
         http,
         &format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?{param}={}&steamid={}&relationship=friend", urlencode(token), urlencode(me)),
     )?;
     if r.status != 200 {
-        return Err(match status_error("steam", r.status) {
-            AccError::Auth(_) => AccError::NeedsSession,
-            e => e,
-        });
+        return Err(steam_refused(r.status));
     }
     let ids = parse_steam_friend_ids(&r.body)?;
     let mut out = Vec::new();
     for chunk in ids.chunks(100) {
-        let r = get_retry(http, &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")))?;
+        let r = get_retry(
+            http,
+            &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")),
+        )?;
         if r.status != 200 {
-            return Err(match status_error("steam", r.status) {
-                AccError::Auth(_) => AccError::NeedsSession,
-                e => e,
-            });
+            return Err(steam_refused(r.status));
         }
         out.extend(parse_steam_summaries(&r.body)?);
     }
@@ -230,7 +234,7 @@ fn fetch_steam_with(http: &dyn Http, param: &str, token: &str, me: &str) -> Resu
 
 /// `<Steam>\userdata\<id32>\config\localconfig.vdf` of a steamid64.
 pub fn steam_localconfig_path(steam_root: &std::path::Path, steamid64: &str) -> Option<std::path::PathBuf> {
-    let id32 = steamid64.parse::<u64>().ok()?.checked_sub(STEAM_ID64_BASE)?;
+    let id32 = steamid64.parse::<u64>().ok()?.checked_sub(STEAM64_BASE)?;
     Some(steam_root.join("userdata").join(id32.to_string()).join("config").join("localconfig.vdf"))
 }
 
@@ -251,12 +255,12 @@ pub fn parse_local_steam_friends(text: &str) -> Vec<Friend> {
                 .get_str("avatar")
                 .filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit()))
                 .map(|h| format!("https://avatars.steamstatic.com/{}_full.jpg", h.to_ascii_lowercase()));
-            Some(Friend { platform: "steam".into(), id: (STEAM_ID64_BASE + id32).to_string(), name, avatar, state: Presence::Unknown, game: None })
+            Some(Friend { platform: "steam".into(), id: (STEAM64_BASE + id32).to_string(), name, avatar, state: Presence::Unknown, game: None })
         })
         .collect()
 }
 
-// ------------------------------------------------------------------------------------------------ Epic
+// ---- Epic
 
 const EPIC_FRIENDS: &str = "https://friends-public-service-prod.ol.epicgames.com/friends/api/v1";
 const EPIC_ACCOUNTS: &str = "https://account-public-service-prod03.ol.epicgames.com/account/api/public/account";
@@ -313,7 +317,7 @@ pub fn fetch_epic(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
         .collect())
 }
 
-// ------------------------------------------------------------------------------------------------ EA (beta)
+// ---- EA (beta)
 
 /// GraphQL document for the signed-in player's friends on the juno gateway (the one the owned-games call already uses).
 /// UNVERIFIED against a real account (nobody signs in during development): the parser below is deliberately tolerant and any
@@ -363,23 +367,19 @@ pub fn parse_ea_friends(json: &str) -> Result<Vec<Friend>> {
 
 /// Friends over the EA sign-in Hex already holds (the Bearer token of the owned-games call). Beta: the caller keeps it quiet on failure.
 pub fn fetch_ea(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
-    let token = cred.access_token.as_deref().ok_or(AccError::NeedsSession)?;
-    if cred.expires_at.is_some_and(|e| e <= now_unix() + 30) {
-        return Err(AccError::NeedsSession);
-    }
-    let bearer = format!("Bearer {token}");
+    let bearer = crate::ea::bearer(cred)?;
     let url = format!("{}?query={}", crate::ea::GATEWAY, urlencode(EA_FRIENDS_QUERY));
     let r = http.get(&url, &[("Authorization", &bearer), ("Accept", "application/json")])?;
     match r.status {
         200 => {}
         401 | 403 => return Err(AccError::NeedsSession),
-        400 | 404 => return Err(AccError::Parse(format!("ea-site-changed: http {}", r.status))),
+        400 | 404 => return Err(AccError::Parse(format!("{}: http {}", crate::ea::CHANGED_MESSAGE, r.status))),
         s => return Err(status_error("ea", s)),
     }
     parse_ea_friends(&r.body)
 }
 
-// ------------------------------------------------------------------------------------------------ merging
+// ---- merging
 
 /// One person: the same human seen on one or several platforms.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -73,7 +73,7 @@ pub fn parse_profile_xml(xml: &str) -> Option<String> {
     (!s.is_empty()).then(|| s.to_string())
 }
 
-/// `<Steam>\config\loginusers.vdf` -> (steamid, PersonaName) of the most recent account, and the full map.
+/// `<Steam>\config\loginusers.vdf` -> steamid -> (persona or login name, is the most recent account).
 pub fn parse_loginusers(text: &str) -> BTreeMap<String, (String, bool)> {
     let mut out = BTreeMap::new();
     let Ok(root) = hex_sources::vdf::parse_text(text) else { return out };

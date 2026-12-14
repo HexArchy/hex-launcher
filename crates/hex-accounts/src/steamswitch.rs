@@ -1,4 +1,4 @@
-//! Steam accunt switcher. Quick switching between the accounts Steam already remembers on this PC; no password is ever read,
+//! Steam account switcher. Quick switching between the accounts Steam already remembers on this PC; no password is ever read,
 //! typed or stored. If Steam needs one it shows its own sign-in window.
 //!
 //! Where things are: `<Steam>\config\loginusers.vdf` (accounts with remembered logins, persona names, `MostRecent`),
@@ -10,13 +10,13 @@
 //! only then `loginusers.vdf` is edited (a `.bak` is kept, formatting is preserved line by line) and `AutoLoginUser` is set; then
 //! Steam is started again (`-silent` if it ran silent). If anything fails after the shutdown, Steam is started again anyway.
 
+use crate::util::STEAM64_BASE;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const STEAM64_BASE: u64 = 76_561_197_960_265_728;
 /// How often a running Steam is asked "are you gone?", and for how long in total (cloud sync can make it slow).
 const POLL: Duration = Duration::from_millis(500);
 pub const SHUTDOWN_WAIT: Duration = Duration::from_secs(45);
@@ -33,7 +33,7 @@ pub fn account_id(steam_id: &str) -> Option<u32> {
     n.checked_sub(STEAM64_BASE).and_then(|a| u32::try_from(a).ok())
 }
 
-// ------------------------------------------------------------------------------------------------ the accounts
+// ---- the accounts
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoginUser {
@@ -136,7 +136,7 @@ pub fn parse_owner(manifest: &str) -> Option<(u32, String)> {
     is_steam64(&owner).then_some((appid, owner))
 }
 
-// ------------------------------------------------------------------------------------------------ the environment
+// ---- the environment
 
 /// Registry and process access. The real one is in the app; tests bring a fake. Never used for files.
 pub trait SteamEnv {
@@ -247,7 +247,7 @@ pub fn owner_of(env: &dyn SteamEnv, appid: u32) -> Option<GameOwner> {
     Some(GameOwner { steam_id: owner, name: u.name().to_string(), active, remembered: u.remembered })
 }
 
-// ------------------------------------------------------------------------------------------------ editing loginusers.vdf
+// ---- editing loginusers.vdf
 
 fn eol_of(line: &str) -> &str {
     if line.ends_with("\r\n") {
@@ -426,7 +426,7 @@ pub fn forget(env: &dyn SteamEnv, steam_id: &str) -> Result<(), ForgetError> {
     write_loginusers(&path, &text, &edited).map_err(|_| ForgetError::WriteFailed)
 }
 
-// ------------------------------------------------------------------------------------------------ the switch
+// ---- the switch
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SwitchError {

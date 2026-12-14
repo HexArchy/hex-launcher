@@ -173,10 +173,8 @@ fn plain_drive_path(p: &str) -> bool {
 
 /// A folder the user may pick for an addon's programs: an absolute drive path, not a system place.
 pub fn valid_exe_root(p: &str) -> bool {
-    p.len() >= 4
-        && p.len() <= 240
-        && plain_drive_path(p)
-        && p[3..].trim_end_matches('\\').contains(|c: char| c != '\\') // not a bare drive root
+    p.len() >= 4 && p.len() <= 240 && plain_drive_path(p) && p[3..].trim_end_matches('\\').contains(|c: char| c != '\\')
+    // not a bare drive root
 }
 
 /// Store links only: `steam://store/<id>`, `steam://nav/...`; nothing that starts a game or passes arguments (`steam://run/..`,

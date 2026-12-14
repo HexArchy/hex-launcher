@@ -75,7 +75,7 @@ pub enum Auth<'a> {
     None,
 }
 
-// ------------------------------------------------------------------------------------------------ pure parsing
+// ---- pure parsing
 
 /// Icons only from Steam's own image path (`.../steamcommunity/public/images/apps/<appid>/<40 hex>.<jpg|png>` or `.../community_assets/images/apps/...`), rebuilt on one host.
 pub fn icon_url(raw: &str) -> Option<String> {
@@ -273,11 +273,7 @@ pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<Str
     }
 }
 
-// ------------------------------------------------------------------------------------------------ fetching
-
-fn get(http: &dyn Http, url: &str) -> Result<crate::http::Resp> {
-    http.get(url, &[])
-}
+// ---- fetching
 
 fn auth_param(a: Auth) -> Option<String> {
     match a {
@@ -297,7 +293,8 @@ fn lang_ok(l: &str) -> &str {
 
 /// Rarity of one game (public, no key). Failure = no rarity, never an error for the caller.
 pub fn fetch_global(http: &dyn Http, appid: u32) -> Option<HashMap<String, f32>> {
-    let r = get(http, &format!("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v0002/?gameid={appid}&format=json")).ok()?;
+    let r =
+        http.get(&format!("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v0002/?gameid={appid}&format=json"), &[]).ok()?;
     match r.status {
         200 => Some(parse_global(&r.body).unwrap_or_default()),
         // Steam's own "this game has no percentages": an answer, not a failure
@@ -308,13 +305,13 @@ pub fn fetch_global(http: &dyn Http, appid: u32) -> Option<HashMap<String, f32>>
 
 fn fetch_schema(http: &dyn Http, a: Auth, appid: u32, lang: &str) -> Option<HashMap<String, Raw>> {
     let p = auth_param(a)?;
-    let r = get(http, &format!("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?{p}&appid={appid}&l={}", lang_ok(lang))).ok()?;
+    let r = http.get(&format!("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?{p}&appid={appid}&l={}", lang_ok(lang)), &[]).ok()?;
     (r.status == 200).then(|| parse_schema(&r.body).ok()).flatten()
 }
 
 /// Trophy pictures from the public achievements page of the game (no login, no key): lower-cased name -> icon.
 pub fn fetch_page_icons(http: &dyn Http, appid: u32, lang: &str) -> Option<HashMap<String, String>> {
-    let r = get(http, &format!("https://steamcommunity.com/stats/{appid}/achievements/?l={}", lang_ok(lang))).ok()?;
+    let r = http.get(&format!("https://steamcommunity.com/stats/{appid}/achievements/?l={}", lang_ok(lang)), &[]).ok()?;
     (r.status == 200).then(|| parse_page_icons(&r.body))
 }
 
@@ -344,7 +341,7 @@ pub fn fetch_xml(http: &dyn Http, steamid: &str, appid: u32, lang: &str) -> Resu
     if !(steamid.len() == 17 && steamid.bytes().all(|b| b.is_ascii_digit())) {
         return Ok(None);
     }
-    let r = get(http, &format!("https://steamcommunity.com/profiles/{steamid}/stats/{appid}/achievements/?xml=1&l={}", lang_ok(lang)))?;
+    let r = http.get(&format!("https://steamcommunity.com/profiles/{steamid}/stats/{appid}/achievements/?xml=1&l={}", lang_ok(lang)), &[])?;
     match r.status {
         200 => Ok(parse_xml(&r.body)),
         401 | 403 | 404 => Ok(None),
@@ -425,7 +422,7 @@ pub fn fetch_player(
         let Some(p) = auth_param(a) else { continue };
         let url =
             format!("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/?{p}&steamid={}&appid={appid}&l={lang}", urlencode(steamid));
-        match get(http, &url) {
+        match http.get(&url, &[]) {
             Ok(r) if r.status == 200 => match parse_player(&r.body) {
                 Ok(Some(list)) => {
                     if meta.schema.is_empty() {
