@@ -15,6 +15,8 @@ const NOW = Math.floor(Date.now() / 1000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const abs = (p) => new URL(p, import.meta.url).href;
 const KEY = 'hexdemo.library.v1';
+const SKEY = 'hexdemo.settings.v1';
+const savedSettings = () => { try { const s = JSON.parse(localStorage.getItem(SKEY) || '{}'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } };
 
 // ---- events: ours, plus mock-core's for everything but the library and the play state (those would carry its fake games)
 const listeners = new Map();
@@ -125,7 +127,13 @@ const own = {
   refresh: async () => { await sleep(600); const l = library(); emit('library-changed', l); return l; },
   detect_launchers: async () => { await sleep(700); return []; },
   get_environment: async () => ({ ...(await coreInvoke('get_environment')), version: VERSION, installedGameCount: games.length, dataDir: '~/.hex-launcher' }),
-  get_settings: async () => ({ ...(await coreInvoke('get_settings')), rescanOnStart: false }),
+  get_settings: async () => ({ ...(await coreInvoke('get_settings')), ...savedSettings(), rescanOnStart: false }),
+  // the settings survive a reload (the language switch reloads the page)
+  set_settings: async (a = {}) => {
+    const r = await coreInvoke('set_settings', a);
+    try { localStorage.setItem(SKEY, JSON.stringify({ ...savedSettings(), ...(a.settings || {}) })); } catch { /* private mode */ }
+    return { ...r, rescanOnStart: false };
+  },
   stage_begin: async ({ id }) => {
     staged = id;
     // the launch screen waits for the window to grow to full screen first; the page is as big as it gets already

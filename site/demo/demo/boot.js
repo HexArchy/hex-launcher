@@ -14,7 +14,8 @@
     window.addEventListener(type, function (e) {
       var p = window.__hexDemoPlaying;
       if (!p) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || /^F\d{1,2}$/.test(e.key)) { e.stopImmediatePropagation(); return; }
+      // browser shortcuts (reload, full screen, zoom) keep their default; the game still gets the key (Ctrl fires in Freedoom)
+      if (e.ctrlKey || e.metaKey || e.altKey || /^F\d{1,2}$/.test(e.key)) { e.stopImmediatePropagation(); p.key(e); return; }
       var onClose = !!(e.target && e.target.classList && e.target.classList.contains('demo-close'));
       if (onClose && (e.key === 'Enter' || e.key === ' ')) { e.stopImmediatePropagation(); return; }
       e.preventDefault();
