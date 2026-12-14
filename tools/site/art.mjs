@@ -1,6 +1,7 @@
 // Makes the art of the demo's games (site/games/<id>/art: hero 1920x1080, square tile, cover, logo, screenshots + thumbnails)
-// from screenshots of the games themselves and their own logo files, rendered in headless Edge. The screenshots were taken
-// from the built site with tools/site/cdp.mjs into <src>/shots; fonts and the Freedoom logo come from the build cache. Run:
+// from screenshots of the games themselves and their own logo files, rendered in headless Chrome. The screenshots were taken
+// from the built site with tools/site/cdp.mjs into <src>/shots (they are not in the repo: the results are); fonts come from the build
+// cache next to <src> (the -Cache of tools/build-site.ps1), the Freedoom logo is graphics/m_doom.png of Freedoom 0.13.0. Run:
 //   node tools/site/art.mjs <art-src folder> [game ...]
 // The results are committed; this only needs to run again when the art changes.
 import fs from 'node:fs';
@@ -10,7 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch } from './cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const SRC = path.resolve(process.argv[2] || 'D:/hexbuild/site-cache/art-src');
+if (!process.argv[2]) { console.error('usage: node tools/site/art.mjs <art-src folder: screenshots in shots/, fd-m_doom.png; next to the build cache of tools/build-site.ps1> [game ...]'); process.exit(2); }
+const SRC = path.resolve(process.argv[2]);
 const only = process.argv.slice(3);
 const OUT = (g) => path.join(ROOT, 'site', 'games', g, 'art');
 const f = (p) => pathToFileURL(path.join(SRC, p)).href;

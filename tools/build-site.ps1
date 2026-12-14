@@ -176,6 +176,13 @@ $js = Join-Path $g 'js'
 Edit-Text (Join-Path $js 'initialization.js') "(?s)\(function\(i, s, o, g, r, a, m\) \{.*?'ga'\);\s*ga\('create'[^\n]*\n\s*ga\('send', 'pageview'\);" '' -Regex
 Edit-Text (Join-Path $js 'main.js') "(?s)\(function\(\)\{\s*var script = document.createElement\('script'\);\s*script.src = 'http://hextris.io/a.js';.*?\}\)\(\)" '' -Regex
 Edit-Text (Join-Path $js 'main.js') '$.get(''http://54.183.184.126/'' + String(score))' ''
+# a "visited" cookie nothing reads: gone (the site sets no cookies)
+Edit-Text (Join-Path $js 'view.js') 'Cookies.set("visited",true);' ''
+# the licence texts of the fonts it keeps: Exo 2 (SIL OFL 1.1, google/fonts) and Font Awesome 4.1 (font SIL OFL 1.1, CSS MIT)
+$ofl = Get-File 'exo2-OFL.txt' 'https://raw.githubusercontent.com/google/fonts/8445cfa2e5f80a6c91ccc1a86726761421791476/ofl/exo2/OFL.txt' '7f95a8eeecc6904ffc81cd10cc8ebc7fcee72a67922924bf45f02dff03b88127'
+Copy-Item -LiteralPath $ofl -Destination (Join-Path $g 'style\fonts\Exo2-OFL.txt')
+$oflBody = ((Read-Text $ofl) -split "`n", 2)[1]
+Write-Text (Join-Path $g 'style\fa\LICENSE.txt') ("Font Awesome 4.1.0 by Dave Gandy, http://fontawesome.io`nThe font files (fonts/) are under the SIL Open Font License 1.1 (below); the CSS (css/) is under the MIT License.`n" + $oflBody)
 # the share buttons and the app-store badges of the start screen lead out of the demo: hidden
 Edit-Text $p '</head>' "<style>#buttonCont { display: none !important; }</style>`n</head>"
 # fonts the game does not use (and whose licences the repo does not state): only Exo 2 (OFL) and Font Awesome stay

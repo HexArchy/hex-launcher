@@ -34,6 +34,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     clearTimeout(c.limit); clearTimeout(c.idle); clearTimeout(c.hintT);
     cancelAnimationFrame(c.raf);
     window.__hexDemoPlaying = null;
+    if (c.onMsg) window.removeEventListener('message', c.onMsg);
     document.removeEventListener('pointerlockchange', c.onLock);
     try { c.frame.src = 'about:blank'; } catch { /* gone */ }
     c.wrap.remove();
@@ -64,7 +65,8 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     if (c.synth) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.type === 'keydown') { if (!e.repeat) hold(c, true, 'kbd'); return; }
+    // a repeat starts the hold too: under pointer lock the browser keeps the first press to release the mouse
+    if (e.type === 'keydown') { hold(c, true, 'kbd'); return; }
     if (hold(c, false, 'kbd')) { keyInto(c, 'Escape', 'keydown'); keyInto(c, 'Escape', 'keyup'); }
   }
 
@@ -156,7 +158,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
       c.ready = true;
       setTimeout(() => { if (!c.dead) onRunning(game.id); }, Math.max(0, MIN_STAGE - (performance.now() - t0)));
     };
-    c.onMsg = (e) => { if (e.source === frame.contentWindow && e.data && e.data.hex === 'ready') ready(); if (e.source === frame.contentWindow && e.data && e.data.hex === 'failed') fail(c); };
+    c.onMsg = (e) => { if (e.source === frame.contentWindow && e.data && e.data.hex === 'ready') ready(); if (e.source === frame.contentWindow && e.data && e.data.hex === 'failed') fail(c); if (e.source === frame.contentWindow && e.data && e.data.hex === 'exit') quit(); };
     window.addEventListener('message', c.onMsg);
     frame.addEventListener('load', () => {
       // the initial about:blank of a new frame fires a load too (and so does the blank page of teardown): only the game's counts

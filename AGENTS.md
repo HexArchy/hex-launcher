@@ -16,7 +16,7 @@ Guide for any coding agent working in this repository (Claude Code, Codex, Curso
 | `crates/hex-app` | Tauri shell: thin commands in `src/`, UI in `ui/` (`js/views`, `js/parts`, `i18n.js`, `mock*.js`) |
 | `crates/hex-mcp` | the app's MCP server for AI assistants (tools, token handshake, rate limit, audit) |
 | `crates/hex-mcp-dev` | the development MCP server for this repo (`.mcp.json`) |
-| `site/` | the public site (GitHub Pages, branch `gh-pages`): `src/` the page, `demo/` laid over a staged copy of `crates/hex-app/ui` (the demo backend), `games/` our files per demo game; built by `tools/build-site.ps1` |
+| `site/` | the public site (GitHub Pages, branch `gh-pages`): `src/` the page, `demo/` laid over a staged copy of `crates/hex-app/ui` (the demo backend; its Store tab is `demo/demo/shop.js` over `ui/mockshop.js`: Steam, GOG and Epic prices outside the CIS, plati.ru only for Russian/CIS visitors), `games/` our files per demo game; built by `tools/build-site.ps1` |
 | `docs/` | `ARCHITECTURE.md` (contracts, read first), `roadmap-0.3.md` (UI rules), `store-spec.md`, `mcp.md` |
 
 Signatures in `hex-core` and the IPC contract in `docs/ARCHITECTURE.md` are final: fill in, do not change; if a change is unavoidable, update the document in the same commit.

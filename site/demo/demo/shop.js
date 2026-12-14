@@ -1,0 +1,139 @@
+// The store tab of the demo: the launcher's own design-time store data (mockshop.js, staged next to the app) with the demo's
+// library, real Steam pictures, and prices for where the visitor is. Visitors from Russia and the CIS see the store as the
+// launcher shows it there (rubles, plati.ru offers next to Steam and GOG); everyone else sees Steam, GOG and the Epic Games
+// Store in their own currency and no plati.ru. Prices are examples: the page says so.
+import { makeShopCommands } from '../mockshop.js';
+
+const CIS = ['RU', 'BY', 'KZ', 'UZ', 'KG', 'TJ', 'AM', 'AZ', 'MD', 'GE', 'TM'];
+const CIS_LANG = ['ru', 'be', 'kk', 'uz', 'ky', 'tg', 'hy', 'az'];
+const EURO = ['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK'];
+
+function visitor() {
+  const tags = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).map((s) => String(s));
+  const first = tags[0].split('-');
+  const lang = first[0].toLowerCase();
+  const region = (tags.map((s) => s.split('-')[1]).find((r) => r && /^[A-Za-z]{2}$/.test(r)) || '').toUpperCase();
+  const cis = CIS_LANG.includes(lang) || CIS.includes(region);
+  if (cis) return { cis, region: CIS.includes(region) ? region : 'RU', currency: '' };
+  const cur = region === 'GB' ? 'GBP' : EURO.includes(region) ? 'EUR' : 'USD';
+  return { cis, region: region || 'US', currency: cur };
+}
+
+const CDN = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/';
+// the pool's real Steam games (the made-up ones keep the drawn placeholder)
+const REAL = new Set([1245620, 1091500, 1086940, 1145360, 1145350, 367520, 1593500, 2050650, 1817070, 2358720, 934700, 1868140, 1623730, 1332010,
+  949230, 1030300, 1174180, 271590, 1938090, 892970, 1282100, 1888160, 632470, 504230, 1794680, 105600, 413150, 814380, 782330, 620, 546560,
+  1659420, 268910, 264710, 526870, 427520, 646570, 753640, 870780, 1190460, 1172470, 730, 570, 230410, 227300, 1551360, 1237970, 1971870,
+  1778820, 1364780, 1426210, 739630, 1966720, 2881650, 553850, 1326470, 252490, 108600, 550, 289070, 1142710]);
+const EN_TITLE = { 5660540: 'The Witcher IV' };
+
+const PALETTES = [['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'], ['#9a5b4b', '#2a1511'], ['#5d6f8f', '#141a26']];
+function drawn(w, h, i, title) {
+  const [a, b] = PALETTES[i % PALETTES.length];
+  const esc = String(title).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/>` +
+    `<text x="${w * 0.08}" y="${h * 0.88}" font-family="Segoe UI, sans-serif" font-weight="700" font-size="${Math.round(h / 11)}" fill="#fff" opacity=".85">${esc}</text></svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+
+// a ruble price as a plausible price in another currency: whole units minus a cent
+function convert(minor, cur) {
+  const per = cur === 'GBP' ? 75 : 60;
+  if (minor <= 0) return 0;
+  return Math.max(1, Math.round(minor / 100 / per)) * 100 - 1;
+}
+
+const search = (title) => encodeURIComponent(title);
+const LINK = {
+  gog: (o) => `https://www.gog.com/en/games?query=${search(o.title)}`,
+  plati: (o) => `https://plati.market/search/${search(o.title)}`,
+};
+
+export function makeDemoShop({ games, emit, NOW }) {
+  const who = visitor();
+  const base = makeShopCommands({ games, art: drawn, emit, NOW });
+  const idOf = (key) => { const m = /^steam:(\d+)$/.exec(String(key || '')); return m ? Number(m[1]) : null; };
+
+  // walks a result: real pictures, the visitor's currency, working links, English titles outside the CIS
+  function fix(v, lang) {
+    if (Array.isArray(v)) return v.map((x) => fix(x, lang));
+    if (!v || typeof v !== 'object') return v;
+    const o = {};
+    for (const [k, x] of Object.entries(v)) o[k] = fix(x, lang);
+    if (!who.cis && o.currency === 'RUB' && typeof o.minor === 'number') return { minor: convert(o.minor, who.currency), currency: who.currency };
+    if (!who.cis && o.money && 'approx' in o) o.approx = false;
+    const id = o.steamAppId ?? idOf(o.key);
+    if (id && typeof o.title === 'string') {
+      if (lang !== 'ru' && EN_TITLE[id]) o.title = EN_TITLE[id];
+      if (REAL.has(id)) {
+        if ('image' in o) o.image = CDN + id + '/header.jpg';
+        if ('hero' in o) o.hero = CDN + id + '/library_hero.jpg';
+      }
+    }
+    if (typeof o.url === 'string' && o.provider && LINK[o.provider]) o.url = LINK[o.provider](o);
+    return o;
+  }
+
+  function page(p, lang) {
+    const en = lang !== 'ru';
+    p.description = en
+      ? 'A store page of the Hex Launcher demo. The prices and offers here are examples; in the launcher they come from the stores themselves.'
+      : 'Страница магазина в демо Hex Launcher. Цены и предложения здесь для примера; в лаунчере они приходят из самих магазинов.';
+    if (p.info) { p.info.developers = []; p.info.publishers = []; }
+    if (who.cis) return p;
+    // outside the CIS: Steam, GOG and the Epic Games Store; no plati.ru, no prices of other Steam regions
+    p.plati = null;
+    p.regions = [];
+    const id = idOf(p.key);
+    const official = (p.official || []).filter((x) => x.offer);
+    if (p.steam && id && id % 3 !== 0) {
+      const sm = p.steam.price.money.minor;   // the same as on Steam, or about a tenth less
+      const minor = id % 2 ? sm : Math.max(99, Math.round(sm * 0.9 / 100) * 100 - 1);
+      official.push({ store: 'epic', note: null, offer: { provider: 'Epic Games Store', type: 'official', title: p.title, url: `https://store.epicgames.com/browse?q=${search(p.title)}`,
+        price: { ...p.steam.price, money: { minor, currency: who.currency }, initial: null, discountPercent: 0 }, buyable: true, regions: [] } });
+    }
+    p.official = official;
+    if (!p.ownership || !p.ownership.owned) {
+      const all = [p.steam, ...official.map((x) => x.offer)].filter((o) => o && o.buyable);
+      p.best = all.sort((a, b) => a.price.money.minor - b.price.money.minor)[0] || null;
+    }
+    return p;
+  }
+
+  function related(r, lang) {
+    if (lang !== 'ru') {
+      const EN = { 'Расширение': 'Expansion', 'Саундтрек': 'Soundtrack', 'Набор карт': 'Map Pack' };
+      for (const d of r.dlc || []) d.title = d.title.replace(/: (Расширение|Саундтрек|Набор карт)$/, (_, w) => ': ' + EN[w]);
+    }
+    r.byDeveloper = []; r.developer = null;
+    return r;
+  }
+
+  const cmds = {};
+  for (const [name, fn] of Object.entries(base)) {
+    if (!name.startsWith('shop_')) continue;
+    cmds[name] = async (args = {}) => {
+      const lang = args.lang === 'ru' || (args.lang == null && who.cis) ? 'ru' : 'en';
+      // prices are in the visitor's currency first: the page's own offers are made from them
+      let out = fix(await fn(args), lang);
+      if (name === 'shop_page' && out) out = page(out, lang);
+      if (name === 'shop_related' && out) out = related(out, lang);
+      return out;
+    };
+  }
+  if (!who.cis) {
+    // the visitor's region and currency, as if picked in the launcher's settings; a price target typed in that currency is kept in rubles
+    const fixed = (s) => ({ ...s, region: who.region, currency: who.currency });
+    base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false }) });
+    const set = cmds.shop_set_settings;
+    cmds.shop_set_settings = (a = {}) => set({ ...a, settings: fixed(a.settings || {}) });
+    const target = cmds.shop_wishlist_target;
+    cmds.shop_wishlist_target = (a = {}) => target({ ...a, minor: a.minor == null ? a.minor : Math.round(a.minor * (who.currency === 'GBP' ? 75 : 60)) });
+  }
+  // a browser cannot see the visitor's PC: no "meets the requirements" line
+  cmds.shop_hardware = async () => null;
+  // a store link opens in a new tab
+  cmds.shop_open_external = async ({ url }) => { if (/^https:\/\//.test(String(url))) window.open(url, '_blank', 'noopener'); };
+  return cmds;
+}
