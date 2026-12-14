@@ -16,6 +16,7 @@ Guide for any coding agent working in this repository (Claude Code, Codex, Curso
 | `crates/hex-app` | Tauri shell: thin commands in `src/`, UI in `ui/` (`js/views`, `js/parts`, `i18n.js`, `mock*.js`) |
 | `crates/hex-mcp` | the app's MCP server for AI assistants (tools, token handshake, rate limit, audit) |
 | `crates/hex-mcp-dev` | the development MCP server for this repo (`.mcp.json`) |
+| `site/` | the public site (GitHub Pages, branch `gh-pages`): `src/` the page, `demo/` laid over a staged copy of `crates/hex-app/ui` (the demo backend), `games/` our files per demo game; built by `tools/build-site.ps1` |
 | `docs/` | `ARCHITECTURE.md` (contracts, read first), `roadmap-0.3.md` (UI rules), `store-spec.md`, `mcp.md` |
 
 Signatures in `hex-core` and the IPC contract in `docs/ARCHITECTURE.md` are final: fill in, do not change; if a change is unavoidable, update the document in the same commit.
@@ -29,6 +30,8 @@ cargo build --workspace
 cargo test --workspace                          # also: cargo test -p hex-mcp -p hex-mcp-dev
 cargo clippy --workspace --all-targets          # keep it free of new warnings
 ```
+
+Public site: `powershell -File tools/build-site.ps1 -Out <dir>` builds it (fetches the demo games at pinned commits and checksums; never stages `mock-real.json` / `mock-local.js`), then the contents of `<dir>` are committed to the `gh-pages` branch. The helpers in `tools/site/*.mjs` (game art, social image, hero video over a headless Chrome) are the one place with node (22+); the launcher and its UI still use no node.
 
 Release binary: `target/release/hex-launcher.exe`. Installer and release scripts live in `tools/` (the owner runs them; do not run `release.ps1`).
 

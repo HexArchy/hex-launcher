@@ -171,6 +171,11 @@ Edit-Text $p "<link href='http://fonts.googleapis.com/css?family=Exo+2' rel='sty
 Edit-Text $p '<script data-ad-client="ca-pub-9107422120987163" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>' ''
 Edit-Text $p '(?s)<script> \(function\(i,s,o,g,r,a,m\).*?</script>' '' -Regex
 Edit-Text $p '<link rel="manifest" href="manifest.webmanifest">' ''
+# tracking in the game's own scripts: Google Analytics, a remote script, a score report to a server
+$js = Join-Path $g 'js'
+Edit-Text (Join-Path $js 'initialization.js') "(?s)\(function\(i, s, o, g, r, a, m\) \{.*?'ga'\);\s*ga\('create'[^\n]*\n\s*ga\('send', 'pageview'\);" '' -Regex
+Edit-Text (Join-Path $js 'main.js') "(?s)\(function\(\)\{\s*var script = document.createElement\('script'\);\s*script.src = 'http://hextris.io/a.js';.*?\}\)\(\)" '' -Regex
+Edit-Text (Join-Path $js 'main.js') '$.get(''http://54.183.184.126/'' + String(score))' ''
 # the share buttons and the app-store badges of the start screen lead out of the demo: hidden
 Edit-Text $p '</head>' "<style>#buttonCont { display: none !important; }</style>`n</head>"
 # fonts the game does not use (and whose licences the repo does not state): only Exo 2 (OFL) and Font Awesome stay
