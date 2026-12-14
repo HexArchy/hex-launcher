@@ -1,11 +1,15 @@
 //! Epic free games (`freeGamesPromotions`). Epic encodes "100 % off" as `discountPercentage: 0`.
 
-use super::{Ctx, FreeProvider};
-use crate::cache::{Cached, TTL_FREE};
-use crate::types::{FreeGame, FreeState, Ownership};
+use super::{cached_fetch, get_json_with, Ctx};
+use crate::cache::{hash_key, Cached, TTL_FREE, TTL_PRICE};
+use crate::extras::days_from_civil;
+use crate::money::Money;
+use crate::net::enc;
+use crate::offers::{country as country_code, discount_percent, make_price};
+use crate::types::{FreeGame, FreeState, Offer, OfferKind, Ownership, Provider};
 use serde_json::Value;
 
-pub struct EpicFree;
+const ELEMENTS: &str = "/data/Catalog/searchStore/elements";
 
 fn url(country: &str, lang: &str) -> String {
     format!("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale={lang}&country={country}")
@@ -23,14 +27,7 @@ pub fn parse_iso(s: &str) -> Option<i64> {
     if !(1..=12).contains(&m) || !(1..=31).contains(&day) {
         return None;
     }
-    // days from civil (Howard Hinnant)
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146097 + doe - 719468;
-    Some(days * 86400 + h * 3600 + mi * 60 + se)
+    Some(days_from_civil(y, m, day) * 86400 + h * 3600 + mi * 60 + se)
 }
 
 fn image_ok(u: &str) -> bool {
@@ -56,10 +53,7 @@ fn page_url(e: &Value, lang: &str) -> String {
         .map(str::to_string)
         .or_else(|| e.get("productSlug").and_then(Value::as_str).map(|s| s.trim_end_matches("/home").to_string()))
         .filter(|s| !s.is_empty() && s != "[]" && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/')));
-    match slug {
-        Some(s) => format!("https://store.epicgames.com/{lang}/p/{s}"),
-        None => String::new(),
-    }
+    slug.map_or_else(String::new, |s| format!("https://store.epicgames.com/{lang}/p/{s}"))
 }
 
 /// Offers inside `promotions.<field>[].promotionalOffers[]` that are free (percentage to pay == 0).
@@ -134,36 +128,136 @@ fn rederive(list: Vec<FreeGame>, now: i64) -> Vec<FreeGame> {
 
 /// Cached 1 h per country; the state (now / upcoming) is re-derived from the stored windows on every read.
 pub fn free_cached(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<FreeGame>> {
-    let mut c = free_cached_raw(ctx, country, lang, network);
+    let country = country.to_ascii_uppercase();
+    let mut c = cached_fetch(ctx, &format!("free-{country}"), TTL_FREE, network, || {
+        get_json_with(ctx, &url(&country, lang), ELEMENTS).map(|b| parse_free(&b, lang, ctx.now))
+    });
     c.value = c.value.map(|v| rederive(v, ctx.now));
     c
 }
 
-fn free_cached_raw(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<FreeGame>> {
-    let key = format!("free-{}", country.to_ascii_uppercase());
-    let c: Cached<Vec<FreeGame>> = ctx.cache.get(&key, TTL_FREE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
-    match ctx.http.get(&url(&country.to_ascii_uppercase(), lang)) {
-        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.pointer("/data/Catalog/searchStore/elements").is_some()) => {
-            let g = parse_free(&b, lang, ctx.now);
-            ctx.cache.put(&key, &g, ctx.now);
-            Cached { value: Some(g), fetched_at: ctx.now, stale: false }
-        }
-        _ => c,
-    }
+// The catalogue and price lookups use Epic's unofficial graphql `searchStore`. It may stop working or sit behind a bot check,
+// in which case the answers are simply empty.
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpicProduct {
+    pub slug: String,
+    pub title: String,
+    pub image: Option<String>,
+    pub currency: String,
+    pub base_minor: i64,
+    pub final_minor: i64,
 }
 
-impl FreeProvider for EpicFree {
-    fn free_games(&self, ctx: &Ctx, country: &str, lang: &str) -> Vec<FreeGame> {
-        free_cached(ctx, country, lang, true).value.unwrap_or_default()
+const SEARCH_QUERY: &str = "query($c:String,$l:String){Catalog{searchStore(count:14,country:$c,locale:$l,sortBy:\"currentPrice\",sortDir:\"DESC\",category:\"games/edition/base\",onSale:true){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
+
+/// Slugs may only contain `[a-z0-9-/]`, which also keeps them safe in links.
+fn clean_slug(s: &str) -> Option<String> {
+    let s = s.trim().trim_matches('/');
+    (!s.is_empty() && s.len() <= 120 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))).then(|| s.to_string())
+}
+
+pub fn parse_catalog(bytes: &[u8]) -> Vec<EpicProduct> {
+    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
+    let Some(list) = v.pointer("/data/Catalog/searchStore/elements").and_then(Value::as_array) else { return vec![] };
+    list.iter()
+        .filter_map(|e| {
+            let title = e.get("title")?.as_str()?.trim().to_string();
+            let slug = e
+                .get("offerMappings")
+                .and_then(Value::as_array)
+                .and_then(|m| m.iter().find(|x| x.get("pageType").and_then(Value::as_str) == Some("productHome")))
+                .and_then(|m| m.get("pageSlug"))
+                .and_then(Value::as_str)
+                .or_else(|| e.get("productSlug").and_then(Value::as_str).filter(|s| !s.is_empty()))
+                .or_else(|| e.get("urlSlug").and_then(Value::as_str))
+                .and_then(|s| clean_slug(s.split('/').next().unwrap_or(s)))?;
+            let tp = e.pointer("/price/totalPrice")?;
+            let dec = tp.pointer("/currencyInfo/decimals").and_then(Value::as_i64).unwrap_or(2);
+            let scale = |n: i64| if dec == 2 { n } else { (n as f64 * 100.0 / 10f64.powi(dec as i32)).round() as i64 };
+            let fin = scale(tp.get("discountPrice")?.as_i64()?);
+            let base = scale(tp.get("originalPrice").and_then(Value::as_i64).unwrap_or(0)).max(fin);
+            let currency = tp.get("currencyCode")?.as_str()?.to_ascii_uppercase();
+            let image = e
+                .get("keyImages")
+                .and_then(Value::as_array)
+                .and_then(|a| {
+                    ["OfferImageWide", "DieselStoreFrontWide", "Thumbnail", "OfferImageTall"]
+                        .iter()
+                        .find_map(|t| a.iter().find(|i| i.get("type").and_then(Value::as_str) == Some(t)))
+                })
+                .and_then(|i| i.get("url"))
+                .and_then(Value::as_str)
+                .filter(|u| image_ok(u))
+                .map(str::to_string);
+            (fin > 0).then_some(EpicProduct { slug, title, image, currency, base_minor: base, final_minor: fin })
+        })
+        .collect()
+}
+
+/// Discounted base games of the Epic store. Cached 6 h; any failure keeps the cache (or nothing).
+pub fn catalog(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<EpicProduct>> {
+    let country = country.to_ascii_uppercase();
+    let vars = serde_json::json!({ "c": country, "l": lang });
+    cached_fetch(ctx, &format!("epic-catalog/{country}"), TTL_PRICE, network, || {
+        get_json_with(ctx, &graphql_url(SEARCH_QUERY, &vars), ELEMENTS).map(|b| parse_catalog(&b))
+    })
+}
+
+fn graphql_url(query: &str, vars: &serde_json::Value) -> String {
+    format!("https://store.epicgames.com/graphql?query={}&variables={}", enc(query), enc(&vars.to_string()))
+}
+
+const FIND_QUERY: &str = "query($k:String,$c:String,$l:String){Catalog{searchStore(keywords:$k,count:8,country:$c,locale:$l,category:\"games/edition/base\"){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
+
+/// Search accepts only a product whose normalised title equals the wanted one (like GOG): editions, DLC and sequels never match.
+pub fn pick<'a>(products: &'a [EpicProduct], title: &str) -> Option<&'a EpicProduct> {
+    let want = hex_store::normalize_title(title);
+    if want.is_empty() {
+        return None;
     }
+    products.iter().find(|p| hex_store::normalize_title(&p.title) == want)
+}
+
+/// Epic store search for a title in a country. Cached 6 h per country and title (an empty answer too); a failure keeps the cache.
+pub fn find(ctx: &Ctx, title: &str, country: &str, lang: &str, network: bool) -> Cached<Vec<EpicProduct>> {
+    let country = country.to_ascii_uppercase();
+    let term = title.trim();
+    let key = format!("epic-find/{country}/{}", hash_key(&term.to_lowercase()));
+    let vars = serde_json::json!({ "k": term, "c": country, "l": lang });
+    cached_fetch(ctx, &key, TTL_PRICE, network, || get_json_with(ctx, &graphql_url(FIND_QUERY, &vars), ELEMENTS).map(|b| parse_catalog(&b)))
+}
+
+/// The Epic offer for the game page: the store's price in the country Epic is asked for (`country`). It is buyable only when that
+/// is the user's own country (Russia and Belarus are asked as Kazakhstan: shown, never "best").
+pub fn quote(ctx: &Ctx, title: &str, region: &str, country: &str, lang: &str) -> Option<Offer> {
+    if title.trim().chars().count() < 2 {
+        return None;
+    }
+    let c = find(ctx, title, country, lang, true);
+    let p = c.value.as_ref().and_then(|v| pick(v, title))?;
+    let initial = (p.base_minor > p.final_minor).then(|| Money::new(p.base_minor, &p.currency));
+    let discount = discount_percent(p.base_minor, p.final_minor);
+    let own = country_code(region).eq_ignore_ascii_case(country);
+    Some(Offer {
+        provider: Provider::Epic,
+        kind: OfferKind::Official,
+        title: p.title.clone(),
+        url: format!("https://store.epicgames.com/{lang}/p/{}", p.slug),
+        price: make_price(Money::new(p.final_minor, &p.currency), initial, discount, ctx.rates, c.fetched_at, c.stale),
+        buyable: own,
+        regions: if own { vec![region.to_ascii_uppercase()] } else { vec![country.to_ascii_uppercase()] },
+        seller: None,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cache::temp_cache;
+    use crate::net::FakeHttp;
+    use crate::types::ShopSettings;
 
     #[test]
     fn cached_state_follows_the_clock() {
@@ -249,89 +343,6 @@ mod tests {
         assert!(c.stale && c.value.unwrap().len() == 3, "a broken answer never replaces good data");
         let _ = std::fs::remove_dir_all(&cache.root);
     }
-}
-
-// ---- catalogue (unofficial graphql `searchStore`; may stop working or sit behind a bot check: then it is simply empty) ----
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EpicProduct {
-    pub slug: String,
-    pub title: String,
-    pub image: Option<String>,
-    pub currency: String,
-    pub base_minor: i64,
-    pub final_minor: i64,
-}
-
-const SEARCH_QUERY: &str = "query($c:String,$l:String){Catalog{searchStore(count:14,country:$c,locale:$l,sortBy:\"currentPrice\",sortDir:\"DESC\",category:\"games/edition/base\",onSale:true){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
-
-/// Slugs may only contain `[a-z0-9-/]`, which also keeps them safe in links.
-fn clean_slug(s: &str) -> Option<String> {
-    let s = s.trim().trim_matches('/');
-    (!s.is_empty() && s.len() <= 120 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))).then(|| s.to_string())
-}
-
-pub fn parse_catalog(bytes: &[u8]) -> Vec<EpicProduct> {
-    let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
-    let Some(list) = v.pointer("/data/Catalog/searchStore/elements").and_then(Value::as_array) else { return vec![] };
-    list.iter()
-        .filter_map(|e| {
-            let title = e.get("title")?.as_str()?.trim().to_string();
-            let slug = e
-                .get("offerMappings")
-                .and_then(Value::as_array)
-                .and_then(|m| m.iter().find(|x| x.get("pageType").and_then(Value::as_str) == Some("productHome")))
-                .and_then(|m| m.get("pageSlug"))
-                .and_then(Value::as_str)
-                .or_else(|| e.get("productSlug").and_then(Value::as_str).filter(|s| !s.is_empty()))
-                .or_else(|| e.get("urlSlug").and_then(Value::as_str))
-                .and_then(|s| clean_slug(s.split('/').next().unwrap_or(s)))?;
-            let tp = e.pointer("/price/totalPrice")?;
-            let dec = tp.pointer("/currencyInfo/decimals").and_then(Value::as_i64).unwrap_or(2);
-            let scale = |n: i64| if dec == 2 { n } else { (n as f64 * 100.0 / 10f64.powi(dec as i32)).round() as i64 };
-            let fin = scale(tp.get("discountPrice")?.as_i64()?);
-            let base = scale(tp.get("originalPrice").and_then(Value::as_i64).unwrap_or(0)).max(fin);
-            let currency = tp.get("currencyCode")?.as_str()?.to_ascii_uppercase();
-            let image = e
-                .get("keyImages")
-                .and_then(Value::as_array)
-                .and_then(|a| {
-                    ["OfferImageWide", "DieselStoreFrontWide", "Thumbnail", "OfferImageTall"]
-                        .iter()
-                        .find_map(|t| a.iter().find(|i| i.get("type").and_then(Value::as_str) == Some(t)))
-                })
-                .and_then(|i| i.get("url"))
-                .and_then(Value::as_str)
-                .filter(|u| u.starts_with("https://cdn1.epicgames.com/") || u.starts_with("https://cdn2.unrealengine.com/"))
-                .map(str::to_string);
-            (fin > 0).then_some(EpicProduct { slug, title, image, currency, base_minor: base, final_minor: fin })
-        })
-        .collect()
-}
-
-/// Discounted base games of the Epic store. Cached 6 h; any failure keeps the cache (or nothing).
-pub fn catalog(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<EpicProduct>> {
-    let key = format!("epic-catalog/{}", country.to_ascii_uppercase());
-    let c: Cached<Vec<EpicProduct>> = ctx.cache.get(&key, crate::cache::TTL_PRICE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
-    let vars = format!("{{\"c\":\"{}\",\"l\":\"{}\"}}", country.to_ascii_uppercase(), lang);
-    let url = format!("https://store.epicgames.com/graphql?query={}&variables={}", crate::net::enc(SEARCH_QUERY), crate::net::enc(&vars));
-    match ctx.http.get(&url) {
-        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.pointer("/data/Catalog/searchStore/elements").is_some()) => {
-            let p = parse_catalog(&b);
-            ctx.cache.put(&key, &p, ctx.now);
-            Cached { value: Some(p), fetched_at: ctx.now, stale: false }
-        }
-        _ => c,
-    }
-}
-
-#[cfg(test)]
-mod catalog_tests {
-    use super::*;
 
     #[test]
     fn parses_elements_and_ignores_junk() {
@@ -350,73 +361,6 @@ mod catalog_tests {
         assert!(p[1].image.is_none(), "images only from Epic hosts");
         assert!(parse_catalog(b"<html>cloudflare</html>").is_empty());
     }
-}
-
-// ---- price of one game (same unofficial graphql, searched by title; fails quietly to "no data") ----------------------------
-
-const FIND_QUERY: &str = "query($k:String,$c:String,$l:String){Catalog{searchStore(keywords:$k,count:8,country:$c,locale:$l,category:\"games/edition/base\"){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
-
-/// Search accepts only a product whose normalised title equals the wanted one (like GOG): editions, DLC and sequels never match.
-pub fn pick<'a>(products: &'a [EpicProduct], title: &str) -> Option<&'a EpicProduct> {
-    let want = hex_store::normalize_title(title);
-    if want.is_empty() {
-        return None;
-    }
-    products.iter().find(|p| hex_store::normalize_title(&p.title) == want)
-}
-
-/// Epic store search for a title in a country. Cached 6 h per country and title (an empty answer too); a failure keeps the cache.
-pub fn find(ctx: &Ctx, title: &str, country: &str, lang: &str, network: bool) -> Cached<Vec<EpicProduct>> {
-    let cc = country.to_ascii_uppercase();
-    let term = title.trim();
-    let key = format!("epic-find/{cc}/{}", crate::cache::hash_key(&term.to_lowercase()));
-    let c: Cached<Vec<EpicProduct>> = ctx.cache.get(&key, crate::cache::TTL_PRICE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
-    let vars = serde_json::json!({ "k": term, "c": cc, "l": lang }).to_string();
-    let url = format!("https://store.epicgames.com/graphql?query={}&variables={}", crate::net::enc(FIND_QUERY), crate::net::enc(&vars));
-    match ctx.http.get(&url) {
-        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.pointer("/data/Catalog/searchStore/elements").is_some()) => {
-            let p = parse_catalog(&b);
-            ctx.cache.put(&key, &p, ctx.now);
-            Cached { value: Some(p), fetched_at: ctx.now, stale: false }
-        }
-        _ => c,
-    }
-}
-
-/// The Epic offer for the game page: the store's price in the country Epic is asked for (`country`). It is buyable only when that
-/// is the user's own country (Russia and Belarus are asked as Kazakhstan: shown, never "best").
-pub fn quote(ctx: &Ctx, title: &str, region: &str, country: &str, lang: &str) -> Option<crate::types::Offer> {
-    use crate::money::Money;
-    use crate::types::{Offer, OfferKind, Provider};
-    if title.trim().chars().count() < 2 {
-        return None;
-    }
-    let c = find(ctx, title, country, lang, true);
-    let p = c.value.as_ref().and_then(|v| pick(v, title))?;
-    let initial = (p.base_minor > p.final_minor).then(|| Money::new(p.base_minor, &p.currency));
-    let discount = if p.base_minor > p.final_minor { (100.0 - p.final_minor as f64 * 100.0 / p.base_minor as f64).round() as u32 } else { 0 };
-    let own = crate::offers::country(region).eq_ignore_ascii_case(country);
-    Some(Offer {
-        provider: Provider::Epic,
-        kind: OfferKind::Official,
-        title: p.title.clone(),
-        url: format!("https://store.epicgames.com/{lang}/p/{}", p.slug),
-        price: crate::offers::make_price(Money::new(p.final_minor, &p.currency), initial, discount, ctx.rates, c.fetched_at, c.stale),
-        buyable: own,
-        regions: if own { vec![region.to_ascii_uppercase()] } else { vec![country.to_ascii_uppercase()] },
-        seller: None,
-    })
-}
-
-#[cfg(test)]
-mod find_tests {
-    use super::*;
-    use crate::cache::temp_cache;
-    use crate::net::FakeHttp;
-    use crate::types::ShopSettings;
 
     const BODY: &[u8] = br#"{"data":{"Catalog":{"searchStore":{"elements":[
       {"title":"Hades II","offerMappings":[{"pageSlug":"hades-ii","pageType":"productHome"}],"price":{"totalPrice":{"discountPrice":2999,"originalPrice":2999,"currencyCode":"USD","currencyInfo":{"decimals":2}}}},

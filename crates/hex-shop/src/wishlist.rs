@@ -114,7 +114,7 @@ impl Wishlist {
         if self.contains(key) {
             return false;
         }
-        self.items.push(WishEntry { key: key.into(), title: title.into(), added_at: now, history: BTreeMap::new(), target: None, target_notified: false });
+        self.items.push(WishEntry { key: key.into(), title: title.into(), added_at: now, ..Default::default() });
         true
     }
 
@@ -180,7 +180,7 @@ impl Wishlist {
                 (at > since).then(|| DropInfo { key: e.key.clone(), title: e.title.clone(), from, to, target: false })
             })
             .collect();
-        for e in self.items.iter_mut() {
+        for e in &mut self.items {
             let Some(t) = e.target.clone() else { continue };
             let Some(h) = e.history.get(region).filter(|h| h.currency == t.currency) else { continue };
             let Some(last) = h.points.last().copied() else { continue };
@@ -188,10 +188,9 @@ impl Wishlist {
                 if !e.target_notified {
                     e.target_notified = true;
                     let cur = Money::new(last.minor, &h.currency);
-                    if !drops.iter().any(|d| d.key == e.key) {
-                        drops.push(DropInfo { key: e.key.clone(), title: e.title.clone(), from: t.clone(), to: cur, target: true });
-                    } else if let Some(d) = drops.iter_mut().find(|d| d.key == e.key) {
-                        d.target = true;
+                    match drops.iter_mut().find(|d| d.key == e.key) {
+                        Some(d) => d.target = true,
+                        None => drops.push(DropInfo { key: e.key.clone(), title: e.title.clone(), from: t.clone(), to: cur, target: true }),
                     }
                 }
             } else {

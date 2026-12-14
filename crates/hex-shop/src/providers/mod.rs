@@ -7,10 +7,11 @@ pub mod gog;
 pub mod plati;
 pub mod steam;
 
-use crate::cache::Cache;
+use crate::cache::{Cache, Cached};
 use crate::money::Rates;
 use crate::net::Http;
-use crate::types::{FreeGame, Offer, ShopSettings, StoreItem};
+use crate::types::ShopSettings;
+use serde::{de::DeserializeOwned, Serialize};
 
 /// Everything a provider call needs.
 pub struct Ctx<'a> {
@@ -21,27 +22,24 @@ pub struct Ctx<'a> {
     pub settings: &'a ShopSettings,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct Query {
-    pub steam_app_id: Option<u32>,
-    pub title: String,
-    pub gog_slug: Option<String>,
+/// Cache-first fetch. The cached value is returned when offline or still fresh. Otherwise `fetch` runs and a `Some` replaces the
+/// cache entry; on `None` the old (stale) entry is returned.
+pub(crate) fn cached_fetch<T: Serialize + DeserializeOwned>(ctx: &Ctx, key: &str, ttl: i64, network: bool, fetch: impl FnOnce() -> Option<T>) -> Cached<T> {
+    let c: Cached<T> = ctx.cache.get(key, ttl, ctx.now);
+    if !network || (c.value.is_some() && !c.stale) {
+        return c;
+    }
+    match fetch() {
+        Some(v) => {
+            ctx.cache.put(key, &v, ctx.now);
+            Cached { value: Some(v), fetched_at: ctx.now, stale: false }
+        }
+        None => c,
+    }
 }
 
-pub trait PriceProvider: Send + Sync {
-    fn id(&self) -> &'static str;
-    /// Offers for the game in the user's region; empty = no data.
-    fn quote(&self, ctx: &Ctx, q: &Query, region: &str) -> Vec<Offer>;
-}
-
-pub trait FreeProvider: Send + Sync {
-    fn free_games(&self, ctx: &Ctx, country: &str, lang: &str) -> Vec<FreeGame>;
-}
-
-pub trait CatalogSearch: Send + Sync {
-    fn search(&self, ctx: &Ctx, term: &str, region: &str) -> Vec<StoreItem>;
-}
-
-pub fn default_providers() -> Vec<Box<dyn PriceProvider>> {
-    vec![Box::new(steam::SteamProvider), Box::new(gog::GogProvider), Box::new(plati::PlatiProvider)]
+/// `url` answered with JSON that has `pointer` in it (a broken or error page must never replace good cached data).
+pub(crate) fn get_json_with(ctx: &Ctx, url: &str, pointer: &str) -> Option<Vec<u8>> {
+    let body = ctx.http.get(url).ok()?;
+    serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|v| v.pointer(pointer).is_some()).then_some(body)
 }

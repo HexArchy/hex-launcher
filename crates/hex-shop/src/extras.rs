@@ -3,9 +3,9 @@
 use crate::cache::{hash_key, Cached, TTL_META};
 use crate::money::Money;
 use crate::net::enc;
-use crate::offers::{expected_currency, make_price};
+use crate::offers::{discount_percent, expected_currency, make_price};
 use crate::providers::{epic, gog};
-use crate::service::{empty_item, ShopService};
+use crate::service::{free_args, steam_app_id, steam_item, ShopService};
 use crate::types::*;
 
 /// Who a pasted profile link / text points to.
@@ -48,9 +48,8 @@ pub fn parse_profile_xml(body: &[u8]) -> Option<String> {
     (id.len() == 17 && id.bytes().all(|b| b.is_ascii_digit())).then(|| id.to_string())
 }
 
-// ---- sale calendar -----------------------------------------------------------------------------------------------------
-// Static list, easy to update: (id, store, first day, last day, YYYY-MM-DD, UTC). The UI names an event through `sale.<id>` in i18n.
-// Dates are the stores' announced / usual windows; they are marked `approx` and may shift.
+// (id, store, first day, last day), dates YYYY-MM-DD UTC. The UI names an event through `sale.<id>` in i18n.
+// Dates are the stores' announced or usual windows, so events are marked `approx`.
 const SALES: &[(&str, &str, &str, &str)] = &[
     ("steamWinter", "steam", "2026-12-17", "2027-01-05"),
     ("epicHoliday", "epic", "2026-12-17", "2027-01-08"),
@@ -64,7 +63,7 @@ const SALES: &[(&str, &str, &str, &str)] = &[
 ];
 
 /// Days since 1970-01-01 of a civil date (Howard Hinnant's algorithm).
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -128,16 +127,16 @@ impl ShopService {
             let region = ctx.settings.region.clone();
             let mut items: Vec<StoreItem> = list
                 .iter()
-                .map(|r| match crate::service::steam_app_id(&r.key) {
-                    Some(id) => self.steam_item_nolock(ctx, id, &r.title, None, owned, wl.contains(&r.key)),
-                    None => StoreItem { key: r.key.clone(), title: r.title.clone(), ownership: owned.check(&r.key, &r.title), ..empty_item(ctx) },
+                .map(|r| match steam_app_id(&r.key) {
+                    Some(id) => steam_item(id, &r.title, None, owned, wl.contains(&r.key)),
+                    None => StoreItem { key: r.key.clone(), title: r.title.clone(), ownership: owned.check(&r.key, &r.title), ..Default::default() },
                 })
                 .collect();
             self.fill_unpriced(ctx, &mut items, false);
             // an Epic page has no Steam art either: the picture the free-games list already has on disk (no request)
             if items.iter().any(|i| i.image.is_none() && i.key.starts_with("epic:")) {
-                let (country, lang) = crate::service::free_args(ctx);
-                let free = crate::providers::epic::free_cached(ctx, &country, lang, false).value.unwrap_or_default();
+                let (country, lang) = free_args(ctx);
+                let free = epic::free_cached(ctx, &country, lang, false).value.unwrap_or_default();
                 for it in items.iter_mut().filter(|i| i.image.is_none() && i.key.starts_with("epic:")) {
                     if let Some(img) = free.iter().find(|g| g.key == it.key).and_then(|g| g.image.clone()) {
                         it.image = Some(img.clone());
@@ -149,8 +148,8 @@ impl ShopService {
             for it in items.iter_mut().filter(|i| i.image.is_none()) {
                 let Some(slug) = it.key.strip_prefix("gog:") else { continue };
                 // GOG switched off in the price sources: only what is cached, no request
-                let found = crate::providers::gog::search(ctx, &it.title, &region, ctx.settings.source_on(Source::Gog)).value.unwrap_or_default();
-                if let Some(c) = crate::providers::gog::pick(&found, &it.title, Some(slug)).and_then(|p| p.cover.clone()) {
+                let found = gog::search(ctx, &it.title, &region, ctx.settings.source_on(Source::Gog)).value.unwrap_or_default();
+                if let Some(c) = gog::pick(&found, &it.title, Some(slug)).and_then(|p| p.cover.clone()) {
                     it.image = Some(c.clone());
                     it.hero = Some(c);
                 }
@@ -176,10 +175,8 @@ impl ShopService {
                     ctx.cache.put(&key, &id, ctx.now);
                     Some(id)
                 });
-                match resolved {
-                    Some(id) => id,
-                    None => return bad,
-                }
+                let Some(id) = resolved else { return bad };
+                id
             }
         };
         self.import_steam_wishlist(Some(&id), owned)
@@ -201,8 +198,7 @@ impl ShopService {
         self.with_ctx(true, |ctx| {
             let region = ctx.settings.region.clone();
             let mk = |key: String, title: String, image: Option<String>, cur: &str, base: i64, fin: i64, at: i64, stale: bool| {
-                let discount = if base > fin && base > 0 { (100.0 - fin as f64 * 100.0 / base as f64).round() as u32 } else { 0 };
-                let price = make_price(Money::new(fin, cur), Some(Money::new(base, cur)), discount, ctx.rates, at, stale);
+                let price = make_price(Money::new(fin, cur), Some(Money::new(base, cur)), discount_percent(base, fin), ctx.rates, at, stale);
                 CatalogItem {
                     item: StoreItem {
                         ownership: owned.check(&key, &title),
@@ -212,7 +208,7 @@ impl ShopService {
                         image: image.clone(),
                         hero: image,
                         price: Some(price),
-                        ..empty_item(ctx)
+                        ..Default::default()
                     },
                     score: None,
                     release_at: None,
@@ -220,27 +216,24 @@ impl ShopService {
                     ignored: false,
                 }
             };
-            match source {
-                "gog" => {
-                    let c = gog::trending(ctx, &region, true);
-                    let (at, stale) = (c.fetched_at, c.stale);
-                    c.value
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter(|p| p.final_minor > 0)
-                        .map(|p| mk(format!("gog:{}", p.slug), p.title, p.cover, &p.currency, p.base_minor, p.final_minor, at, stale))
-                        .collect()
-                }
-                _ => {
-                    let lang = if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UZ" | "UA") { "ru" } else { "en" };
-                    let c = epic::catalog(ctx, &crate::service::epic_country(&region), lang, true);
-                    let (at, stale) = (c.fetched_at, c.stale);
-                    c.value
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|p| mk(format!("epic:{}", p.slug), p.title, p.image, &p.currency, p.base_minor, p.final_minor, at, stale))
-                        .collect()
-                }
+            if source == "gog" {
+                let c = gog::trending(ctx, &region, true);
+                let (at, stale) = (c.fetched_at, c.stale);
+                c.value
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|p| p.final_minor > 0)
+                    .map(|p| mk(format!("gog:{}", p.slug), p.title, p.cover, &p.currency, p.base_minor, p.final_minor, at, stale))
+                    .collect()
+            } else {
+                let (country, lang) = free_args(ctx);
+                let c = epic::catalog(ctx, &country, lang, true);
+                let (at, stale) = (c.fetched_at, c.stale);
+                c.value
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|p| mk(format!("epic:{}", p.slug), p.title, p.image, &p.currency, p.base_minor, p.final_minor, at, stale))
+                    .collect()
             }
         })
     }

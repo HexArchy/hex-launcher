@@ -2,19 +2,19 @@
 //! `featuredcategories` rows (top sellers / new / coming soon), and per-game facts through `IStoreBrowseService/GetItems`.
 //!
 //! Everything is cached on disk and falls back to the old answer when the network is down. Filters the service cannot do itself
-//! (price cap, discount, rating, languages, Steam Deck) are applied here to the returned items; a page is filled by reading a few
-//! batches of the service's list, and `next_start` always points at the first raw item that was not looked at yet.
+//! (price cap, discount, rating, languages, Steam Deck) are applied here: a page is filled from a few batches of the service's list
+//! and `next_start` points at the first raw item not looked at yet.
 
 use super::steam::{num, raw_from, Raw};
-use super::Ctx;
+use super::{cached_fetch, Ctx};
 use crate::cache::{hash_key, Cached, TTL_PRICE};
 use crate::net::enc;
-use crate::offers::{country, expected_currency};
+use crate::offers::{country, expected_currency, steam_cc};
 use crate::types::{CatalogQuery, CatalogSort, DeckFilter, RuLang, Tag};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-// ---- the service's undocumented numbers, mapped once ---------------------------------------------------------------------
+// -- the service's undocumented numbers, mapped once --
 // Found by requesting the same query with every `sort` value and checking the order of the answer (2026-12-12):
 //   10 = best sellers incl. free-to-play (Dota 2, CS2 first), 21 = rating (percent positive, then review count),
 //   40 = release date, newest first (41 = oldest first), 50 = discounted games first, popular ones on top.
@@ -58,7 +58,7 @@ const TTL_CATALOG: i64 = 3600;
 const TTL_TAGS: i64 = 7 * 86400;
 const TTL_INFO: i64 = 86400;
 
-// ---- parsed game ----------------------------------------------------------------------------------------------------------
+// -- parsed game --
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -209,7 +209,7 @@ pub fn parse_items(bytes: &[u8], currency: &str, base: u32) -> Option<(Vec<RawGa
     Some((games, raw_count, total))
 }
 
-// ---- filtering ------------------------------------------------------------------------------------------------------------
+// -- filtering --
 
 /// The part of the query that is applied here (the rest went to the service).
 pub fn passes(g: &RawGame, q: &CatalogQuery, currency: &str, hidden: &dyn Fn(&RawGame) -> bool) -> bool {
@@ -250,7 +250,7 @@ pub fn passes(g: &RawGame, q: &CatalogQuery, currency: &str, hidden: &dyn Fn(&Ra
     ok_ru && ok_deck && (!q.controller || g.controller == 2) && (!q.coming_soon || g.coming_soon)
 }
 
-// ---- Query ----------------------------------------------------------------------------------------------------------------
+// -- Query --
 
 pub fn lang_name(lang: &str) -> &'static str {
     if lang.eq_ignore_ascii_case("en") {
@@ -366,7 +366,7 @@ pub fn page(ctx: &Ctx, q: &CatalogQuery, region: &str, network: bool, hidden: &d
     Page { has_more: any && u64::from(next) < total, games, next_start: next, total, offline: !any, stale, fetched_at }
 }
 
-// ---- tags -----------------------------------------------------------------------------------------------------------------
+// -- tags --
 
 pub fn parse_tags(bytes: &[u8]) -> Vec<Tag> {
     let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
@@ -383,23 +383,8 @@ pub fn parse_tags(bytes: &[u8]) -> Vec<Tag> {
 
 /// All store tags in the UI language. Cached a week.
 pub fn tag_list(ctx: &Ctx, lang: &str, network: bool) -> Cached<Vec<Tag>> {
-    let key = format!("tags/{}", lang_name(lang));
-    let c: Cached<Vec<Tag>> = ctx.cache.get(&key, TTL_TAGS, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
     let url = format!("https://api.steampowered.com/IStoreService/GetTagList/v1/?language={}", lang_name(lang));
-    match ctx.http.get(&url) {
-        Ok(b) => {
-            let tags = parse_tags(&b);
-            if tags.is_empty() {
-                return c;
-            }
-            ctx.cache.put(&key, &tags, ctx.now);
-            Cached { value: Some(tags), fetched_at: ctx.now, stale: false }
-        }
-        Err(_) => c,
-    }
+    cached_fetch(ctx, &format!("tags/{}", lang_name(lang)), TTL_TAGS, network, || ctx.http.get(&url).ok().map(|b| parse_tags(&b)).filter(|t| !t.is_empty()))
 }
 
 /// Price caps (major units) offered in the filter sheet for a currency.
@@ -421,7 +406,7 @@ pub fn price_steps(currency: &str) -> Vec<i64> {
     }
 }
 
-// ---- featuredcategories rows ----------------------------------------------------------------------------------------------
+// -- featuredcategories rows --
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -480,9 +465,9 @@ fn featured_list(v: &Value, key: &str) -> Vec<FeaturedItem> {
         .unwrap_or_default()
 }
 
-/// Steam's Russian store data sometimes carries a developer-supplied Latin "localised" title that is not the name on the art
-/// (`featuredcategories?l=russian` returns 'PUKEY GODDESS SHOT TRICK' for 'Drunken Goddess Reflux'; appdetails and GetItems agree, so the
-/// mismatch is in Steam's own Russian name). A Latin-only Russian name that differs from the English one is replaced by the English one.
+/// Steam's Russian data sometimes has a Latin "localised" title unrelated to the game (`featuredcategories?l=russian` gives
+/// 'PUKEY GODDESS SHOT TRICK' for 'Drunken Goddess Reflux'). A Latin-only Russian name that differs from the English one is
+/// replaced by it.
 pub fn prefer_english_name<'a>(local: &'a str, english: Option<&'a str>) -> &'a str {
     let cyr = |s: &str| s.chars().any(|c| ('\u{400}'..='\u{4FF}').contains(&c));
     match english {
@@ -503,23 +488,14 @@ pub fn parse_featured(bytes: &[u8]) -> Option<Featured> {
 
 /// Top sellers / new releases / coming soon for the region. Cached 6 h.
 pub fn featured(ctx: &Ctx, region: &str, lang: &str, network: bool) -> Cached<Featured> {
-    let cc = crate::offers::steam_cc(region);
-    let key = format!("featured2-{cc}-{}", lang_name(lang));
-    let c: Cached<Featured> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
+    let cc = steam_cc(region);
     let url = format!("https://store.steampowered.com/api/featuredcategories?cc={cc}&l={}", lang_name(lang));
-    match ctx.http.get(&url).ok().and_then(|b| parse_featured(&b)) {
-        Some(f) if !f.top_sellers.is_empty() || !f.new_releases.is_empty() => {
-            ctx.cache.put(&key, &f, ctx.now);
-            Cached { value: Some(f), fetched_at: ctx.now, stale: false }
-        }
-        _ => c,
-    }
+    cached_fetch(ctx, &format!("featured2-{cc}-{}", lang_name(lang)), TTL_PRICE, network, || {
+        ctx.http.get(&url).ok().and_then(|b| parse_featured(&b)).filter(|f| !f.top_sellers.is_empty() || !f.new_releases.is_empty())
+    })
 }
 
-// ---- one game ---------------------------------------------------------------------------------------------------------------
+// -- one game --
 
 fn items_url(ids: &[u32], region: &str, lang: &str, prices: bool) -> String {
     let list: Vec<Value> = ids.iter().map(|i| json!({"appid": i})).collect();
@@ -553,7 +529,7 @@ pub fn game_info(ctx: &Ctx, appid: u32, region: &str, lang: &str, network: bool)
 
 /// Games by appid with prices (DLC, demos). Cached 6 h each; misses are fetched in one call.
 pub fn games_by_id(ctx: &Ctx, wanted: &[u32], region: &str, lang: &str, network: bool) -> Vec<RawGame> {
-    let cc = crate::offers::steam_cc(region);
+    let cc = steam_cc(region);
     let mut out: Vec<RawGame> = Vec::new();
     let mut need: Vec<u32> = Vec::new();
     for &id in wanted {
@@ -609,23 +585,8 @@ pub fn parse_related(bytes: &[u8], appid: u32) -> Option<RelatedIds> {
 }
 
 pub fn related_ids(ctx: &Ctx, appid: u32, region: &str, lang: &str, network: bool) -> Cached<RelatedIds> {
-    let key = format!("related/{appid}");
-    let c: Cached<RelatedIds> = ctx.cache.get(&key, TTL_INFO, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
-    let url = format!(
-        "https://store.steampowered.com/api/appdetails?appids={appid}&cc={}&l={}&filters=basic,demos",
-        crate::offers::steam_cc(region),
-        lang_name(lang)
-    );
-    match ctx.http.get(&url).ok().and_then(|b| parse_related(&b, appid)) {
-        Some(r) => {
-            ctx.cache.put(&key, &r, ctx.now);
-            Cached { value: Some(r), fetched_at: ctx.now, stale: false }
-        }
-        None => c,
-    }
+    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&cc={}&l={}&filters=basic,demos", steam_cc(region), lang_name(lang));
+    cached_fetch(ctx, &format!("related/{appid}"), TTL_INFO, network, || ctx.http.get(&url).ok().and_then(|b| parse_related(&b, appid)))
 }
 
 /// Appids in a Steam search answer (`search/results?json=1`): each item has only a name and a capsule picture whose address
@@ -646,23 +607,11 @@ pub fn parse_search_ids(bytes: &[u8]) -> Option<Vec<u32>> {
 
 /// The games (not add-ons) a developer has on Steam, by Steam's own developer filter (the exact name as the store writes it).
 pub fn developer_ids(ctx: &Ctx, developer: &str, region: &str, network: bool) -> Cached<Vec<u32>> {
-    let key = format!("developer/{}", hash_key(developer));
-    let c: Cached<Vec<u32>> = ctx.cache.get(&key, TTL_INFO, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) || developer.trim().is_empty() {
-        return c;
-    }
-    let url = format!(
-        "https://store.steampowered.com/search/results/?developer={}&category1=998&json=1&count=25&cc={}",
-        enc(developer.trim()),
-        crate::offers::steam_cc(region)
-    );
-    match ctx.http.get(&url).ok().and_then(|b| parse_search_ids(&b)) {
-        Some(ids) => {
-            ctx.cache.put(&key, &ids, ctx.now);
-            Cached { value: Some(ids), fetched_at: ctx.now, stale: false }
-        }
-        None => c,
-    }
+    let url =
+        format!("https://store.steampowered.com/search/results/?developer={}&category1=998&json=1&count=25&cc={}", enc(developer.trim()), steam_cc(region));
+    cached_fetch(ctx, &format!("developer/{}", hash_key(developer)), TTL_INFO, network && !developer.trim().is_empty(), || {
+        ctx.http.get(&url).ok().and_then(|b| parse_search_ids(&b))
+    })
 }
 
 /// The two most telling tags of a game (broad ones such as "Singleplayer" are skipped).

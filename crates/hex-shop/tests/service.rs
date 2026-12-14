@@ -22,7 +22,7 @@ fn net() -> Arc<FakeHttp> {
         FakeHttp::new()
             .with_contains("appdetails?appids=1245620&cc=ru", appdetails(359900, 359900, 0, "RUB"))
             .with_contains("appdetails?appids=1245620&cc=kz", appdetails(1500000, 1500000, 0, "KZT"))
-            // US / PL / DE / UA: Steam fell back to USD-less garbage = the RU answer: wrong currency, must be ignored
+            // US / PL / DE / UA: the answer is in RUB, the wrong currency for those regions, and must be ignored
             .with_contains("appdetails?appids=1245620&cc=", appdetails(359900, 359900, 0, "RUB"))
             .with_contains("IStoreBrowseService", fx("steam_getitems.json"))
             .with_contains("plati.market/api/search.ashx", fx("plati_search.json"))
@@ -104,7 +104,7 @@ fn wishlist_history_drop_badge_and_hero() {
     // day 3: the price falls
     s.set_fixed_now(parse_iso("2026-12-15T12:00:00Z").unwrap());
     http.set_contains("appdetails?appids=1245620&cc=ru", appdetails(251900, 359900, 30, "RUB"));
-    // the cache is still fresh (6 h TTL not over? it is: 3 days passed) -> refreshed by the pass
+    // 3 days later the 6 h price cache is stale, so the pass refreshes it
     let report = s.refresh_all(&nothing()).unwrap();
     assert_eq!(report.drops.len(), 1);
     assert_eq!((report.drops[0].from.minor, report.drops[0].to.minor), (359900, 251900));
@@ -245,7 +245,7 @@ fn only_one_background_pass_at_a_time() {
     let _ = std::fs::remove_dir_all(d);
 }
 
-// ---- catalogue ---------------------------------------------------------------------------------------------------------------
+// -- catalogue --
 
 fn cat_net() -> Arc<FakeHttp> {
     Arc::new(

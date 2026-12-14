@@ -1,6 +1,7 @@
 //! Blocking HTTP with a host allow-list of its own (hex-shop never widens `hex_store::steamart::url_allowed`).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
+use std::fmt::Write as _;
 use std::io::Read;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -17,14 +18,14 @@ pub enum NetError {
     Status(u16),
     #[error("network: {0}")]
     Net(String),
-    /// Our own courtesy budget for a host is used up: no request was made, so the host is not "down" (no back-off).
+    /// Our own request budget is used up. Nothing was sent, so the host is not marked down.
     #[error("rate cap reached")]
     Capped,
 }
 
 pub trait Http: Send + Sync {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError>;
-    /// POST a JSON body (extra headers allowed). Not every transport supports it: the default refuses.
+    /// POST a JSON body. The default refuses: not every transport supports it.
     fn post_json(&self, _url: &str, _headers: &[(&str, &str)], _body: &str) -> Result<Vec<u8>, NetError> {
         Err(NetError::Blocked)
     }
@@ -42,10 +43,10 @@ const HOSTS: [&str; 16] = [
     "catalog.gog.com",
     "www.pcgamingwiki.com",
     "howlongtobeat.com",
-    // official Riot game sites: the facts of Riot's games on the game page (they are not on Steam)
+    // Riot sites: facts for Riot games, which are not on Steam
     "playvalorant.com",
     "www.leagueoflegends.com",
-    // Wikidata / Wikipedia: the facts of games that are not on Steam
+    // facts for games that are not on Steam
     "www.wikidata.org",
     "ru.wikipedia.org",
     "en.wikipedia.org",
@@ -99,7 +100,7 @@ impl RateGate {
     /// from several threads overlap in flight while their starts stay spaced; `false` when the window is full (no call).
     pub fn acquire(&self) -> bool {
         let wait = {
-            let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+            let mut log = self.log.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let now = Instant::now();
             while log.front().is_some_and(|t| now.saturating_duration_since(*t) > self.window) {
                 log.pop_front();
@@ -135,7 +136,7 @@ pub fn as_background<R>(f: impl FnOnce() -> R) -> R {
 }
 
 pub fn is_background() -> bool {
-    BACKGROUND.with(|b| b.get())
+    BACKGROUND.with(std::cell::Cell::get)
 }
 
 pub struct UreqHttp {
@@ -154,7 +155,7 @@ impl UreqHttp {
             .timeout_connect(Duration::from_secs(10))
             .timeout(Duration::from_secs(25))
             .redirects(0)
-            // Wikimedia asks every client to say who it is and where to find it (generic agents get 429): the public project page
+            // Wikimedia answers generic agents with 429: say who we are and link the public project page.
             .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION"), " (+https://github.com/HexArchy/hex-launcher)"))
             .build();
         Ok(UreqHttp { agent, steam: RateGate::steam(), steam_bg: RateGate::new(Duration::from_millis(600), 60, Duration::from_secs(300)) })
@@ -165,25 +166,34 @@ impl UreqHttp {
             return Err(NetError::Capped);
         }
         match self.agent.get(url).call() {
-            // ureq 2 with `redirects(0)` returns a 3xx as Ok (only >= 400 is an Err): follow it here, never read it as the body
-            Ok(r) if (300..400).contains(&r.status()) => match r.header("Location") {
-                Some(l) => Ok(Err(resolve(url, l))),
-                None => Err(NetError::Status(r.status())),
-            },
-            Ok(r) => {
-                let mut buf = Vec::new();
-                r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
-                Ok(Ok(buf))
-            }
-            Err(ureq::Error::Status(code, r)) if matches!(code, 301 | 302 | 303 | 307 | 308) => match r.header("Location") {
-                Some(l) => Ok(Err(resolve(url, l))),
-                None => Err(NetError::Status(code)),
-            },
-            Err(ureq::Error::Status(404 | 410, _)) => Err(NetError::NotFound),
-            Err(ureq::Error::Status(400 | 403, _)) => Err(NetError::Forbidden),
-            Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
-            Err(e) => Err(NetError::Net(e.to_string())),
+            // With `redirects(0)` ureq 2 returns a 3xx as Ok (only >= 400 is an Err): follow it, never read it as the body.
+            Ok(r) if (300..400).contains(&r.status()) => redirect_target(url, &r),
+            Ok(r) => Ok(Ok(read_body(r)?)),
+            Err(ureq::Error::Status(301 | 302 | 303 | 307 | 308, r)) => redirect_target(url, &r),
+            Err(e) => Err(map_error(e)),
         }
+    }
+}
+
+fn redirect_target(url: &str, r: &ureq::Response) -> Result<Result<Vec<u8>, String>, NetError> {
+    match r.header("Location") {
+        Some(l) => Ok(Err(resolve(url, l))),
+        None => Err(NetError::Status(r.status())),
+    }
+}
+
+fn read_body(r: ureq::Response) -> Result<Vec<u8>, NetError> {
+    let mut buf = Vec::new();
+    r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
+    Ok(buf)
+}
+
+fn map_error(e: ureq::Error) -> NetError {
+    match e {
+        ureq::Error::Status(404 | 410, _) => NetError::NotFound,
+        ureq::Error::Status(400 | 403, _) => NetError::Forbidden,
+        ureq::Error::Status(code, _) => NetError::Status(code),
+        e => NetError::Net(e.to_string()),
     }
 }
 
@@ -206,17 +216,7 @@ impl Http for UreqHttp {
         for (k, v) in headers {
             req = req.set(k, v);
         }
-        match req.send_string(body) {
-            Ok(r) => {
-                let mut buf = Vec::new();
-                r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| NetError::Net(e.to_string()))?;
-                Ok(buf)
-            }
-            Err(ureq::Error::Status(404 | 410, _)) => Err(NetError::NotFound),
-            Err(ureq::Error::Status(400 | 403, _)) => Err(NetError::Forbidden),
-            Err(ureq::Error::Status(code, _)) => Err(NetError::Status(code)),
-            Err(e) => Err(NetError::Net(e.to_string())),
-        }
+        read_body(req.send_string(body).map_err(map_error)?)
     }
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
         if !allowed(url) {
@@ -245,7 +245,7 @@ pub fn enc(s: &str) -> String {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
             o.push(b as char);
         } else {
-            o.push_str(&format!("%{b:02X}"));
+            let _ = write!(o, "%{b:02X}");
         }
     }
     o
@@ -254,7 +254,7 @@ pub fn enc(s: &str) -> String {
 /// Test double: exact URL -> body; anything else is `NotFound`. Counts calls.
 #[derive(Default)]
 pub struct FakeHttp {
-    pub map: Mutex<std::collections::HashMap<String, Vec<u8>>>,
+    pub map: Mutex<HashMap<String, Vec<u8>>>,
     /// Substring routes, tried after the exact map (`set_contains` for an existing needle replaces its body in place).
     pub routes: Mutex<Vec<(String, Vec<u8>)>>,
     pub calls: Mutex<Vec<String>>,
@@ -305,12 +305,12 @@ impl Http for FakeHttp {
 /// (CBR, plati...) cannot add its connect timeout to every command. HTTP status errors do not count.
 pub struct Backoff {
     inner: std::sync::Arc<dyn Http>,
-    failed: Mutex<std::collections::HashMap<String, Instant>>,
+    failed: Mutex<HashMap<String, Instant>>,
 }
 
 impl Backoff {
     pub fn new(inner: std::sync::Arc<dyn Http>) -> Backoff {
-        Backoff { inner, failed: Mutex::new(Default::default()) }
+        Backoff { inner, failed: Mutex::new(HashMap::default()) }
     }
 
     fn pause(host: &str) -> Duration {
@@ -321,13 +321,13 @@ impl Backoff {
 impl Http for Backoff {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
         let host = url.strip_prefix("https://").unwrap_or(url).split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
-        if let Some(t) = self.failed.lock().unwrap_or_else(|e| e.into_inner()).get(&host) {
+        if let Some(t) = self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&host) {
             if t.elapsed() < Self::pause(&host) {
                 return Err(NetError::Net("host recently unreachable".into()));
             }
         }
         let r = self.inner.get(url);
-        let mut f = self.failed.lock().unwrap_or_else(|e| e.into_inner());
+        let mut f = self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match &r {
             Err(NetError::Net(_)) => {
                 f.insert(host, Instant::now());

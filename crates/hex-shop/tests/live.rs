@@ -26,8 +26,7 @@ fn live_smoke() {
     println!("free: {:?}", g.iter().map(|g| (&g.title, g.state, &g.url)).collect::<Vec<_>>());
     let deals = s.deals(&none, true);
     println!("deals: {}", deals.len());
-    let w = p.ownership.owned;
-    assert!(!w);
+    assert!(!p.ownership.owned);
     let g = s.game_page("gog:the_witcher_3_wild_hunt", Some("The Witcher 3: Wild Hunt"), &none).unwrap();
     println!("gog page: official gog {:?}", g.official[0].offer.as_ref().map(|o| (o.price.rub, &o.url)));
     let _ = std::fs::remove_dir_all(&d);

@@ -1,13 +1,14 @@
 //! The one object `hex-app` holds. All methods block (call them from `spawn_blocking`) and never fail because of the network:
 //! they answer from the disk cache (marked `stale`) or with empty / "no data" values.
 
-use crate::cache::Cache;
+use crate::cache::{Cache, Cached};
 use crate::money::{Money, Rates};
 use crate::net::{Http, NetError, UreqHttp};
 use crate::offers::{best_offer, country, expected_currency, low_of, normalize_region, seller_trusted, verdict as price_verdict};
-use crate::providers::{catalog, cbr, epic, gog, plati, steam, Ctx, PriceProvider, Query};
+use crate::providers::steam::PriceEntry;
+use crate::providers::{catalog, cbr, epic, gog, plati, steam, Ctx};
 use crate::types::*;
-use crate::wishlist::{last_drop, WishEntry, Wishlist};
+use crate::wishlist::{last_drop, Wishlist};
 use hex_store::{now_unix, Paths};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -76,9 +77,8 @@ impl ShopService {
         }
     }
 
-    /// First start (nothing saved yet): the store region is the computer's own country when Steam prices it in a known currency
-    /// (Uzbekistan -> UZ, priced in USD); an unknown country (or none found) is the United States. Later starts keep what was
-    /// saved or picked. The price sources follow the region on their own (`PriceSources::auto`).
+    /// First start only: the region is the computer's country when Steam prices it in a known currency, else the United States.
+    /// Later starts keep what was saved or picked.
     pub fn adopt_region(&self, place: Option<&str>) {
         if !self.fresh.swap(false, Ordering::SeqCst) {
             return;
@@ -108,7 +108,7 @@ impl ShopService {
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, Wishlist> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub(crate) fn save(&self, w: &Wishlist) {
@@ -123,8 +123,6 @@ impl ShopService {
         let ctx = Ctx { rates: rates.as_ref(), ..probe };
         f(&ctx)
     }
-
-    // ---- settings ------------------------------------------------------------------------------------------------------
 
     pub fn settings(&self) -> ShopSettings {
         self.lock().settings.clone().with_active()
@@ -162,24 +160,6 @@ impl ShopService {
 
     fn free_keys_cached(&self) -> Vec<String> {
         self.with_ctx(false, |ctx| epic_free(ctx, false).into_iter().filter(|g| g.state == FreeState::Now).map(|g| g.key).collect())
-    }
-
-    // ---- items ---------------------------------------------------------------------------------------------------------
-
-    fn steam_item(&self, ctx: &Ctx, appid: u32, title: &str, price: Option<Price>, owned: &Owned) -> StoreItem {
-        let key = format!("steam:{appid}");
-        StoreItem {
-            ownership: owned.check(&key, title),
-            in_wishlist: self.lock().contains(&key),
-            key,
-            title: title.to_string(),
-            image: Some(steam::header_image(appid)),
-            hero: Some(steam::hero_image(appid)),
-            steam_app_id: Some(appid),
-            price,
-            free: false,
-            ..empty_item(ctx)
-        }
     }
 
     fn wish_items(&self, ctx: &Ctx, owned: &Owned, network: bool) -> Vec<WishItem> {
@@ -221,9 +201,9 @@ impl ShopService {
                 self.save(&w);
             }
         }
-        let entries: Vec<WishEntry> = self.lock().items.clone();
         let w = self.lock().clone();
-        let mut out: Vec<WishItem> = entries
+        let mut out: Vec<WishItem> = w
+            .items
             .iter()
             .map(|e| {
                 let appid = steam_app_id(&e.key);
@@ -237,13 +217,16 @@ impl ShopService {
                     _ => (None, Verdict::Unknown),
                 };
                 let drop = last_drop(e, &region, ctx.now);
-                let mut item = match appid {
-                    Some(id) => self.steam_item_nolock(ctx, id, &e.title, price.clone(), owned, true),
-                    None => {
-                        StoreItem { key: e.key.clone(), title: e.title.clone(), ownership: owned.check(&e.key, &e.title), in_wishlist: true, ..empty_item(ctx) }
-                    }
+                let item = match appid {
+                    Some(id) => steam_item(id, &e.title, price.clone(), owned, true),
+                    None => StoreItem {
+                        key: e.key.clone(),
+                        title: e.title.clone(),
+                        ownership: owned.check(&e.key, &e.title),
+                        in_wishlist: true,
+                        ..Default::default()
+                    },
                 };
-                item.in_wishlist = true;
                 let target = e.target.clone();
                 let target_hit = target.as_ref().zip(price.as_ref()).is_some_and(|(t, p)| p.money.currency == t.currency && p.money.minor <= t.minor);
                 WishItem {
@@ -260,7 +243,7 @@ impl ShopService {
             })
             .collect();
         let mut items: Vec<StoreItem> = out.iter().map(|w| w.item.clone()).collect();
-        self.resolve_art_net(ctx, &mut items, network);
+        self.resolve_art(ctx, &mut items, network);
         for (w, it) in out.iter_mut().zip(items) {
             w.item.image = it.image;
             w.item.hero = it.hero;
@@ -299,24 +282,6 @@ impl ShopService {
             }
         }
     }
-
-    /// Same as `steam_item` but with a known wishlist flag (avoids re-locking inside loops that already hold a snapshot).
-    pub(crate) fn steam_item_nolock(&self, ctx: &Ctx, appid: u32, title: &str, price: Option<Price>, owned: &Owned, in_wishlist: bool) -> StoreItem {
-        let key = format!("steam:{appid}");
-        StoreItem {
-            ownership: owned.check(&key, title),
-            in_wishlist,
-            key,
-            title: title.to_string(),
-            image: Some(steam::header_image(appid)),
-            hero: Some(steam::hero_image(appid)),
-            steam_app_id: Some(appid),
-            price,
-            ..empty_item(ctx)
-        }
-    }
-
-    // ---- public: lists -------------------------------------------------------------------------------------------------
 
     pub fn wishlist(&self, owned: &Owned) -> Vec<WishItem> {
         self.with_ctx(true, |ctx| self.wish_items(ctx, owned, true))
@@ -359,10 +324,10 @@ impl ShopService {
         let mut sp: Vec<Deal> = Vec::new();
         for s in sc.value.unwrap_or_default() {
             let key = format!("steam:{}", s.id);
-            if seen.contains(&key) || !expected_currency(region).is_some_and(|c| c == s.raw.currency) || s.ends_at.is_some_and(|t| t <= ctx.now) {
+            if seen.contains(&key) || expected_currency(region).is_none_or(|c| c != s.raw.currency) || s.ends_at.is_some_and(|t| t <= ctx.now) {
                 continue;
             }
-            let mut item = self.steam_item(ctx, s.id, &s.name, Some(steam::to_price(&s.raw, ctx, sc_at, sc_stale)), owned);
+            let mut item = steam_item(s.id, &s.name, Some(steam::to_price(&s.raw, ctx, sc_at, sc_stale)), owned, self.lock().contains(&key));
             // the addresses Steam gave with the special beat the guessed plain ones (404 for newer apps)
             if let Some(u) = catalog::tile_image(&s.art) {
                 item.image = Some(u.clone());
@@ -376,7 +341,7 @@ impl ShopService {
         out.extend(sp);
         // every Steam tile gets its real (hashed) art from one cached GetItems call; what it cannot resolve keeps the guess above
         let mut items: Vec<StoreItem> = out.iter().map(|d| d.item.clone()).collect();
-        self.resolve_art_net(ctx, &mut items, network);
+        self.resolve_art(ctx, &mut items, network);
         for (d, it) in out.iter_mut().zip(items) {
             d.item.image = it.image;
             d.item.hero = it.hero;
@@ -423,15 +388,13 @@ impl ShopService {
                 .take(12)
                 .map(|h| {
                     let price = h.price.as_ref().map(|r| steam::to_price(r, ctx, at, stale));
-                    let it = self.steam_item_nolock(ctx, h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)));
-                    it
+                    steam_item(h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)))
                 })
                 .collect();
-            // prices / release dates and the art lookup are independent: side by side instead of one after the other
-            // (the search hits already carry header / hero addresses, the lookup only swaps in better ones)
+            // prices / release dates and the art lookup are independent, so they run side by side
             let mut art = items.clone();
             std::thread::scope(|sc| {
-                let a = sc.spawn(|| self.resolve_art(ctx, &mut art));
+                let a = sc.spawn(|| self.resolve_art(ctx, &mut art, true));
                 self.fill_unpriced(ctx, &mut items, true);
                 let _ = a.join();
             });
@@ -449,8 +412,6 @@ impl ShopService {
         })
     }
 
-    // ---- public: wishlist ----------------------------------------------------------------------------------------------
-
     pub fn wishlist_add(&self, key: &str, title: &str, owned: &Owned) -> Result<WishItem, String> {
         let appid = steam_app_id(key).filter(|_| valid_key(key)).ok_or("only steam:<appid> can be added to the wishlist")?;
         let title = title.trim();
@@ -465,7 +426,6 @@ impl ShopService {
             w.add(key, &name, self.now());
             self.save(&w);
         }
-        // price now: the first history point
         let items = self.wishlist(owned);
         items.into_iter().find(|i| i.item.key == key).ok_or_else(|| "not added".to_string())
     }
@@ -504,12 +464,9 @@ impl ShopService {
             }
             self.save(&w);
         }
-        // first price points
         self.with_ctx(true, |ctx| self.wish_items(ctx, owned, true));
         ImportResult { added, total, status: ImportStatus::Ok }
     }
-
-    // ---- public: game page ---------------------------------------------------------------------------------------------
 
     pub fn game_page(&self, key: &str, title_hint: Option<&str>, owned: &Owned) -> Result<StorePage, String> {
         self.game_page_lang(key, title_hint, "ru", owned)
@@ -560,10 +517,10 @@ impl ShopService {
                     self.save(&w);
                 }
 
-                let q = Query { steam_app_id: appid, title: title.clone(), gog_slug: (store == "gog").then(|| rest.to_string()) };
+                let gog_slug = (store == "gog").then(|| rest.to_string());
                 let gog_job = on(Source::Gog).then(|| {
-                    let region = region.clone();
-                    sc.spawn(move || gog::GogProvider.quote(ctx, &q, &region).into_iter().next())
+                    let (t, region) = (title.clone(), region.clone());
+                    sc.spawn(move || gog::quote(ctx, &t, gog_slug.as_deref(), &region))
                 });
                 // owned game: nothing to buy, so no Epic / plati request at all
                 let epic_job = (on(Source::Epic) && !ownership.owned).then(|| {
@@ -596,38 +553,8 @@ impl ShopService {
                 all.extend(plati.offers.iter().filter(|o| o.seller.as_ref().is_none_or(seller_trusted)).cloned());
                 let best = if ownership.owned { None } else { best_offer(&all).cloned() };
 
-                // history: only for wishlist games; a fresh price is a new point
-                let (low, verdict) = {
-                    let mut w = self.lock();
-                    if let (Some(c), true) = (steam_c.as_ref().filter(|c| !c.stale), w.contains(key)) {
-                        if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()) {
-                            if w.record_price(key, &region, &Money::new(raw.fin, &raw.currency), c.fetched_at) {
-                                self.save(&w);
-                            }
-                        }
-                    }
-                    let cur = steam_c.as_ref().and_then(|c| c.value.as_ref()).and_then(|v| v.price.as_ref());
-                    match cur {
-                        Some(r) if w.currency(key, &region) == Some(r.currency.as_str()) => {
-                            let pts = w.points(key, &region);
-                            (low_of(pts, ctx.now).map(|m| Money::new(m, &r.currency)), price_verdict(r.fin, pts, ctx.now))
-                        }
-                        _ => (None, Verdict::Unknown),
-                    }
-                };
-
-                // a store switched off has no row at all
-                let row = |store: &str, offer: Option<Offer>| OfficialRow { store: store.into(), note: offer.is_none().then(|| "noData".to_string()), offer };
-                let mut official = Vec::new();
-                if on(Source::Gog) {
-                    official.push(row("gog", gog_offer));
-                }
-                if on(Source::Epic) {
-                    official.push(row("epic", epic_offer));
-                }
-                for s in ["ea", "ubisoft", "xbox"] {
-                    official.push(row(s, None));
-                }
+                let (low, verdict) = self.price_history(key, &region, steam_c.as_ref(), ctx.now);
+                let official = official_rows(on(Source::Gog).then_some(gog_offer), on(Source::Epic).then_some(epic_offer));
 
                 let mut regions = Vec::new();
                 for (r, job) in region_jobs {
@@ -639,13 +566,11 @@ impl ShopService {
                 }
                 let info = info_job.and_then(|j| j.join().ok().flatten());
 
-                let (history, target) = {
+                let (history, target, history_currency, ignored, in_wishlist) = {
                     let w = self.lock();
-                    let pts = w.points(key, &region).iter().map(|p| HistoryPoint { at: p.at, minor: p.minor }).collect::<Vec<_>>();
-                    (pts, w.find(key).and_then(|e| e.target.clone()))
+                    let history = w.points(key, &region).iter().map(|p| HistoryPoint { at: p.at, minor: p.minor }).collect::<Vec<_>>();
+                    (history, w.find(key).and_then(|e| e.target.clone()), w.currency(key, &region).map(str::to_string), w.is_ignored(key), w.contains(key))
                 };
-                let history_currency = self.lock().currency(key, &region).map(str::to_string);
-                let ignored = self.lock().is_ignored(key);
                 StorePage {
                     key: key.to_string(),
                     title,
@@ -653,7 +578,7 @@ impl ShopService {
                     hero: appid.map(steam::hero_image),
                     description: meta.and_then(|m| m.description),
                     ownership,
-                    in_wishlist: self.lock().contains(key),
+                    in_wishlist,
                     ignored,
                     best,
                     steam: steam_offer,
@@ -673,19 +598,37 @@ impl ShopService {
         }))
     }
 
-    // ---- background ----------------------------------------------------------------------------------------------------
+    /// Wishlist games only: a fresh Steam price becomes a new history point. Returns the yearly low and the verdict.
+    fn price_history(&self, key: &str, region: &str, steam_c: Option<&Cached<PriceEntry>>, now: i64) -> (Option<Money>, Verdict) {
+        let mut w = self.lock();
+        if let (Some(c), true) = (steam_c.filter(|c| !c.stale), w.contains(key)) {
+            if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()) {
+                if w.record_price(key, region, &Money::new(raw.fin, &raw.currency), c.fetched_at) {
+                    self.save(&w);
+                }
+            }
+        }
+        let cur = steam_c.and_then(|c| c.value.as_ref()).and_then(|v| v.price.as_ref());
+        match cur {
+            Some(r) if w.currency(key, region) == Some(r.currency.as_str()) => {
+                let pts = w.points(key, region);
+                (low_of(pts, now).map(|m| Money::new(m, &r.currency)), price_verdict(r.fin, pts, now))
+            }
+            _ => (None, Verdict::Unknown),
+        }
+    }
 
     pub fn refresh_rates(&self) {
         self.with_ctx(true, |_| ());
     }
 
-    /// One background pass: rates, free games, specials, wishlist prices, then drop / badge detection.
-    /// `None` when another pass is already running.
     /// A background pass is running now (its result will be announced).
     pub fn is_refreshing(&self) -> bool {
         self.refreshing.load(Ordering::SeqCst)
     }
 
+    /// One background pass: rates, free games, specials, wishlist prices, then drop and badge detection.
+    /// `None` when another pass is already running.
     pub fn refresh_all(&self, owned: &Owned) -> Option<DropReport> {
         self.refresh_all_with(owned, &|| {})
     }
@@ -741,15 +684,41 @@ impl ShopService {
     }
 }
 
+/// Official-store rows of a game page. `gog` / `epic` are `Some` when that store is switched on (its offer may still be missing);
+/// a store switched off has no row at all. EA, Ubisoft and Xbox have no price source yet.
+fn official_rows(gog: Option<Option<Offer>>, epic: Option<Option<Offer>>) -> Vec<OfficialRow> {
+    let row = |store: &str, offer: Option<Offer>| OfficialRow { store: store.into(), note: offer.is_none().then(|| "noData".to_string()), offer };
+    let mut rows = Vec::new();
+    rows.extend(gog.map(|o| row("gog", o)));
+    rows.extend(epic.map(|o| row("epic", o)));
+    rows.extend(["ea", "ubisoft", "xbox"].map(|s| row(s, None)));
+    rows
+}
+
+/// A Steam store tile; `in_wishlist` comes from the caller so loops can use one wishlist snapshot.
+pub(crate) fn steam_item(appid: u32, title: &str, price: Option<Price>, owned: &Owned, in_wishlist: bool) -> StoreItem {
+    let key = format!("steam:{appid}");
+    StoreItem {
+        ownership: owned.check(&key, title),
+        in_wishlist,
+        key,
+        title: title.to_string(),
+        image: Some(steam::header_image(appid)),
+        hero: Some(steam::hero_image(appid)),
+        steam_app_id: Some(appid),
+        price,
+        ..Default::default()
+    }
+}
+
 /// Epic's free games for the region.
 fn epic_free(ctx: &Ctx, network: bool) -> Vec<FreeGame> {
     let (country, lang) = free_args(ctx);
     epic::free_cached(ctx, &country, lang, network).value.unwrap_or_default()
 }
 
-/// The country Epic is asked for. Epic hides the weekly game from Russia and Belarus (only the "Mystery Game" comes back),
-/// and hardly anyone there has an Epic account of that country (people sign in through a VPN with another one), so those
-/// regions ask as Kazakhstan.
+/// The country Epic is asked for. Epic hides the weekly game from Russia and Belarus (only the "Mystery Game" comes back), and
+/// people there sign in with another country anyway, so those regions ask as Kazakhstan.
 pub(crate) fn epic_country(region: &str) -> String {
     match country(region).as_str() {
         "RU" | "BY" => "KZ".to_string(),
@@ -765,22 +734,6 @@ pub(crate) fn free_args(ctx: &Ctx) -> (String, &'static str) {
 
 pub(crate) fn buyable_price(region: &str, p: &Price) -> bool {
     expected_currency(region).is_some_and(|c| c == p.money.currency)
-}
-
-pub(crate) fn empty_item(_ctx: &Ctx) -> StoreItem {
-    StoreItem {
-        key: String::new(),
-        title: String::new(),
-        image: None,
-        hero: None,
-        steam_app_id: None,
-        price: None,
-        free: false,
-        ownership: Ownership::default(),
-        in_wishlist: false,
-        coming_soon: false,
-        release_at: None,
-    }
 }
 
 /// Hero of the Store tab: a wishlist game that got cheaper, else one at its local yearly low, else the current free game.
