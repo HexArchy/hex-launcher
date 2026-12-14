@@ -5,6 +5,14 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-14
+
+Games with an anti-cheat launcher (Marathon and other BattlEye or EasyAntiCheat games) now start as smoothly as the rest.
+
+### Fixed
+- **Marathon came back to the launcher right after Play.** The small "BattlEye Launcher" box was taken for the game's window; when it closed, the launcher thought the game had quit. Anti-cheat, bootstrap and crash-reporter windows no longer count as the game, and a Steam game ends only when Steam says so.
+- **The launch screen could wait over a started game.** When the game's window opened under the launch screen without taking the foreground, the screen waited for its 75-second timeout. The game's window is now found wherever it is and brought to the front.
+
 ## [0.4.7] - 2026-12-14
 
 Games start like on a console: press Play and the game's own art takes the stage, the game appears without a single store window in between, and when you quit you land back on the same tile.
