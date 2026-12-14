@@ -321,3 +321,18 @@ fn apple_locale() -> Option<String> {
 fn apple_locale() -> Option<String> {
     None
 }
+
+#[cfg(test)]
+mod country_tests {
+    use super::country_of;
+
+    #[test]
+    fn locale_names_give_the_country_and_bare_languages_none() {
+        assert_eq!(country_of("US", false).as_deref(), Some("US"));
+        assert_eq!(country_of("en-GB", true).as_deref(), Some("GB"));
+        assert_eq!(country_of("uz_UZ.UTF-8", true).as_deref(), Some("UZ"));
+        assert_eq!(country_of("ru_RU@rg=kzzzzz", true).as_deref(), Some("RU"));
+        assert_eq!(country_of("ar", true), None, "a language is not a country (Arabic is not Argentina)");
+        assert_eq!(country_of("C.UTF-8", true), None);
+    }
+}

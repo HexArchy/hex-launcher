@@ -11,7 +11,7 @@ import { toast } from '../parts/toast.js';
 import { STORE_COLS } from './grid.js';
 import { cat, loadFront, openGrid, backToFront, loadMore, setSort, resetFilters, applyQuery, filtersCount, summary, ignoreItem, loadMeta, defaultQuery, SORTS } from '../catalog.js';
 import { openFilters, updateFiltersMeta } from '../parts/filtersheet.js';
-import { loadStore, openStorePage, openExternal, toggleWish, importSteamWishlist, importProfileLink, openTargetMenu, setBackdrop, storeUrl, isSteamKey, markSeen, shopSources } from '../shop.js';
+import { loadStore, openStorePage, openExternal, toggleWish, importSteamWishlist, importProfileLink, openTargetMenu, setBackdrop, storeUrl, isSteamKey, markSeen } from '../shop.js';
 import { api } from '../ipc.js';
 import { reveal } from '../nav.js';
 import { dragScroll } from '../parts/dragscroll.js';
@@ -318,11 +318,11 @@ export function mountStore(root) {
     const tab = state.storeTab;
     let changed = false;
     if (tab === 'catalog' && due('cat', 45)) {
-      const s = state.shopSettings || {}, on = shopSources(s);
+      const s = state.shopSettings || {};
       await Promise.all([
         api.shopRecent().then((r) => { recent = r || []; }).catch(() => {}),
-        s.gogCatalog !== false && on.gog ? api.shopCatalogExtra('gog').then((r) => { extras.gog = r || []; }).catch(() => {}) : (extras.gog = []),
-        s.epicCatalog && on.epic ? api.shopCatalogExtra('epic').then((r) => { extras.epic = r || []; }).catch(() => {}) : (extras.epic = []),
+        s.gogCatalog !== false && (s.sources || {}).gog !== false ? api.shopCatalogExtra('gog').then((r) => { extras.gog = r || []; }).catch(() => {}) : (extras.gog = []),
+        s.epicCatalog && (s.sources || {}).epic !== false ? api.shopCatalogExtra('epic').then((r) => { extras.epic = r || []; }).catch(() => {}) : (extras.epic = []),
       ]);
       changed = true;
     } else if (tab === 'free' && due('free', 120)) {

@@ -311,7 +311,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     },
     shop_catalog_extra: async ({ source }) => {
       await sleep(300);
-      if (flag('offline') || (source === 'gog' && !settings.gogCatalog) || (source === 'epic' && !settings.epicCatalog) || !active()[source]) return [];
+      if (flag('offline') || (source === 'gog' && !settings.gogCatalog) || (source === 'epic' && !settings.epicCatalog) || (settings.sources || {})[source] === false) return [];
       const mk = (slug, title, now, was, n) => ({ key: source + ':' + slug, title, image: art(920, 430, n + 6, title), hero: art(1920, 1080, n + 6, title), steamAppId: null, free: false,
         price: price(now, was), ownership: { owned: false, gameId: null, installed: false }, inWishlist: false, score: null, releaseAt: null, comingSoon: false, ignored: false });
       return source === 'gog'

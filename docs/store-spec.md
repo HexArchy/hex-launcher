@@ -95,7 +95,7 @@ type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: bo
                       sources: { steam?: boolean|null; gog?: boolean|null; epic?: boolean|null; plati?: boolean|null } /* hand choices; null = by region */;
                       active: { steam: boolean; gog: boolean; epic: boolean; plati: boolean } /* in effect now; filled by the backend, ignored on save */ };
 // Price sources by region (hand choices win): Steam and GOG on everywhere; plati.ru on only in the CIS (RU KZ BY AM AZ KG MD TJ TM UZ);
-// Epic on everywhere except RU and BY. A source that is off sends no price request: GOG / Epic / plati.ru: no price, catalogue-row or cover look-up (Epic free games
+// Epic on everywhere except RU and BY. A source that is off sends no price request: GOG / Epic / plati.ru: no price or cover look-up, and switched off by hand no catalogue row either (the rows are their own opt-in, so an Epic row picked in RU stays; Epic free games
 // are a separate feature and stay); Steam: only the game page's Steam price and reference regions are skipped (catalogue, search,
 // wishlist prices, deals and game facts are built on Steam and stay). Epic's price is found by
 // title through the unofficial store graphql (exact normalised title, cached 6 h, quietly "noData" on failure).

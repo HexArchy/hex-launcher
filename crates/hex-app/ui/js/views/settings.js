@@ -233,7 +233,7 @@ export function mountSettings(root) {
 
     shop: () => {
       const s = state.shopSettings || { region: 'RU', hideRiskySellers: true };
-      const act = shopSources(s);
+      const act = shopSources(s), catOk = (k) => (s.sources || {})[k] !== false;
       return [
         { key: 'intro', kind: 'info', label: t('set.shop.regionHint') },
         { key: 'h-prices', kind: 'head', label: t('set.shop.hPrices') },
@@ -253,10 +253,10 @@ export function mountSettings(root) {
         ...['steam', 'gog', 'epic', 'plati'].map((k) => ({ key: 'src-' + k, kind: 'toggle', label: t('set.shop.src.' + k), desc: t('set.shop.src.' + k + 'Hint'), on: !!act[k],
           // plati.ru adds / removes the sellers row above: focus stays on the toggle that was pressed, not on its old index
           run: async () => { await saveShopSettings({ sources: { ...(s.sources || {}), [k]: !act[k] } }); rl.focusKey('src-' + k); } })),
-        // catalogue rows of a store whose prices are off are not offered (they would not load)
-        ...(act.gog || act.epic ? [{ key: 'h-cat', kind: 'head', label: t('set.shop.hCatalog') }] : []),
-        ...(act.gog ? [{ key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) }] : []),
-        ...(act.epic ? [{ key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) }] : []),
+        // catalogue rows are their own opt-in; a store switched off by hand offers none (it would not load)
+        ...(catOk('gog') || catOk('epic') ? [{ key: 'h-cat', kind: 'head', label: t('set.shop.hCatalog') }] : []),
+        ...(catOk('gog') ? [{ key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) }] : []),
+        ...(catOk('epic') ? [{ key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) }] : []),
         { key: 'note', kind: 'info', quiet: true, label: t('set.shop.note') },
       ];
     },
