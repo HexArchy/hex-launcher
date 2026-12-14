@@ -58,11 +58,15 @@ pub struct Limits {
     pub total: Duration,
     /// A window of another program (store client, dialog) holds the foreground this long: it probably wants the user.
     pub foreign: Duration,
-    /// Game processes gone (and Steam says nothing runs) this long while the game was in front: it closed.
+    /// Steam reports nothing running (`RunningAppID` back to 0) this long while the game was in front: it closed.
     pub gone: Duration,
+    /// Other stores: no process of the game in the snapshot this long (a bootstrap exe handing over to the real one leaves
+    /// a short gap; anti-cheat bootstraps a longer one).
+    pub gone_other: Duration,
 }
 
-pub const LIMITS: Limits = Limits { total: Duration::from_secs(75), foreign: Duration::from_secs(25), gone: Duration::from_millis(1200) };
+pub const LIMITS: Limits =
+    Limits { total: Duration::from_secs(75), foreign: Duration::from_secs(25), gone: Duration::from_millis(1200), gone_other: Duration::from_secs(6) };
 
 /// What the foreground window is, as far as the stage cares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,8 +75,71 @@ pub enum Fg {
     Ours,
     /// A window of the game.
     Game,
+    /// A window of the game's processes that is neither a helper nor big enough to be sure: a windowed game, or a splash
+    /// (handed to only when it stays in front for `MAYBE_HOLD`).
+    MaybeGame,
+    /// A window of the game's processes that is a helper's (anti-cheat or bootstrap launcher, crash reporter) or small (a
+    /// launcher box, a splash): the game is still starting, the screen stays up (only the total timeout ends it).
+    Helper,
     /// Anything else (a store client, its "launching" box, a dialog).
     Foreign,
+}
+
+/// A mid-sized window of the game in front this long is the game played in a window (splash screens go sooner).
+const MAYBE_HOLD: Duration = Duration::from_secs(12);
+
+/// Anti-cheat, bootstrap, crash-report, overlay and installer helpers that run from a game's folder (or next to it): their
+/// windows are never "the game window", they stay under the launch screen like the store windows.
+pub fn is_helper_exe(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    let n = n.as_str();
+    const EXACT: &[&str] = &[
+        "start_protected_game.exe",
+        "vgc.exe",
+        "vgtray.exe",
+        "werfault.exe",
+        "unrealcefsubprocess.exe",
+        "gameoverlayui.exe",
+        "dxsetup.exe",
+        "cefsharp.browsersubprocess.exe",
+    ];
+    EXACT.contains(&n)
+        // BattlEye: `<Game>_BE.exe` (the "BattlEye Launcher" window), BEService
+        || n.ends_with("_be.exe")
+        || n.starts_with("beservice")
+        || n.starts_with("battleye")
+        // EasyAntiCheat: `<Game>_EAC.exe`, `_EAC_EOS.exe`, the EAC launcher and its setup
+        || n.contains("easyanticheat")
+        || n.contains("_eac")
+        || n.starts_with("eac")
+        || n.contains("anticheat")
+        // bootstrap launchers (FortniteLauncher.exe, ...), crash reporters, redistributable installers
+        || n.contains("launcher")
+        || n.contains("crashreport")
+        || n.contains("crashhandler")
+        || n.contains("crashpad")
+        || n.starts_with("bugsplat")
+        || n.contains("redist")
+        || n.contains("setup")
+        || n.contains("overlay")
+}
+
+/// A window's size: `(width, height, share of its monitor's area covered, 0..=1)`.
+pub type Geometry = (i32, i32, f32);
+
+/// How a window of the game's processes counts: a game window must be big (half the monitor or more: full screen,
+/// borderless, a large window); a mid-sized one may be a windowed game; small ones (launcher boxes, splashes) and helpers
+/// never are. `geometry` `None`: unknown (macOS, Linux), the window counts as big.
+pub fn game_window_class(helper: bool, geometry: Option<Geometry>) -> Fg {
+    if helper {
+        return Fg::Helper;
+    }
+    match geometry {
+        None => Fg::Game,
+        Some((_, _, cover)) if cover >= 0.5 => Fg::Game,
+        Some((w, h, _)) if w >= 960 && h >= 540 => Fg::MaybeGame,
+        Some(_) => Fg::Helper,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +155,7 @@ pub struct Cover {
     limits: Limits,
     t0: Instant,
     foreign_since: Option<Instant>,
+    maybe_since: Option<Instant>,
     /// The launch service has reported the game as launching at least once (the page starts the screen just before `play`).
     seen_active: bool,
 }
@@ -97,12 +165,19 @@ const NEVER_ACTIVE: Duration = Duration::from_secs(5);
 
 impl Cover {
     pub fn new(limits: Limits, now: Instant) -> Cover {
-        Cover { limits, t0: now, foreign_since: None, seen_active: false }
+        Cover { limits, t0: now, foreign_since: None, maybe_since: None, seen_active: false }
     }
 
     pub fn step(&mut self, now: Instant, fg: Fg, launch_active: bool) -> CoverStep {
         if fg == Fg::Game {
             return CoverStep::HandOff;
+        }
+        if fg == Fg::MaybeGame {
+            if now.duration_since(*self.maybe_since.get_or_insert(now)) >= MAYBE_HOLD {
+                return CoverStep::HandOff;
+            }
+        } else {
+            self.maybe_since = None;
         }
         self.seen_active |= launch_active;
         if !launch_active && (self.seen_active || now.duration_since(self.t0) >= NEVER_ACTIVE) {
@@ -123,42 +198,57 @@ impl Cover {
     }
 }
 
-/// Playing phase, pure: has the game ended (or the user come back)? `alive`: a game process is in the snapshot (or Steam
-/// still reports the game as running).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayStep {
+    Stay,
+    /// Back to the launcher (`exit` / `focus`).
+    Back(&'static str),
+    /// The window handed to is gone while the game still runs, soon after the hand-off: a bootstrap or splash window made
+    /// way for the real game window. The launch screen covers again until that one is in front.
+    Cover,
+}
+
+/// The window handed to closing this soon after the hand-off while the game runs is a hand-over, not an exit.
+pub const RECOVER_PERIOD: Duration = Duration::from_secs(45);
+/// At most this many re-covers per launch.
+pub const RECOVER_TRIES: u8 = 3;
+
+/// Playing phase, pure: has the game ended (or the user come back)?
 #[derive(Debug)]
 pub struct Play {
     limits: Limits,
+    /// Steam game: the exit is Steam's `RunningAppID` going back to 0 (`alive` is Steam's word), else the game's processes.
+    steam: bool,
     gone_since: Option<Instant>,
-    unseen_since: Option<Instant>,
 }
 
 impl Play {
-    pub fn new(limits: Limits) -> Play {
-        Play { limits, gone_since: None, unseen_since: None }
+    pub fn new(limits: Limits, steam: bool) -> Play {
+        Play { limits, steam, gone_since: None }
     }
 
-    /// `alive`: the game runs (its processes, or Steam's word). `shown`: the game still has a window (`None`: unknown). A
-    /// game whose windows are all gone has closed even while its processes still shut down (VALORANT takes ~5 s) and while
-    /// another program keeps the foreground (Windows then does not activate the launcher); the wait is twice the
-    /// process gap, for games that swap a splash window for the game window.
-    pub fn step(&mut self, now: Instant, fg: Fg, alive: bool, shown: Option<bool>) -> Option<&'static str> {
+    /// `alive`: the game runs (Steam's word for a Steam game, else its processes). `window_gone`: the window handed to (and
+    /// every other window of the game) is gone. `may_recover`: still within `RECOVER_PERIOD` / `RECOVER_TRIES`.
+    /// A closed window alone is never an exit: anti-cheat and bootstrap launchers swap windows and processes while the
+    /// game starts; only Steam's word, or no process of the game for `gone_other`, ends the game.
+    pub fn step(&mut self, now: Instant, fg: Fg, alive: bool, window_gone: bool, may_recover: bool) -> PlayStep {
         if fg == Fg::Ours {
-            return Some(if alive && shown != Some(false) { "focus" } else { "exit" });
-        }
-        if shown == Some(false) {
-            let since = *self.unseen_since.get_or_insert(now);
-            if now.duration_since(since) >= self.limits.gone * 2 {
-                return Some("exit");
+            if alive && window_gone && may_recover {
+                return PlayStep::Cover;
             }
-        } else {
-            self.unseen_since = None;
+            return PlayStep::Back(if alive && !window_gone { "focus" } else { "exit" });
         }
         if alive {
             self.gone_since = None;
-            return None;
+            return PlayStep::Stay;
         }
         let since = *self.gone_since.get_or_insert(now);
-        (now.duration_since(since) >= self.limits.gone).then_some("exit")
+        let gap = if self.steam { self.limits.gone } else { self.limits.gone_other };
+        if now.duration_since(since) >= gap {
+            PlayStep::Back("exit")
+        } else {
+            PlayStep::Stay
+        }
     }
 }
 
@@ -371,175 +461,235 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
     let ours = app.get_webview_window("main").map(|w| win::hwnd(&w)).unwrap_or(0);
     let me = std::process::id();
     let steam = steam_appid(&id);
+    let snapshot = || hex_platform::Platform::shared().launcher().processes().unwrap_or_default();
 
-    // pids of the game (from the launch service's snapshot, refreshed a few times a second)
+    // exe names by pid (a fresh snapshot only for a pid not seen yet)
+    let mut names: std::collections::HashMap<u32, String> = std::collections::HashMap::new();
+    let mut name_of = move |pid: u32| -> Option<String> {
+        if !names.contains_key(&pid) {
+            names = snapshot().into_iter().map(|p| (p.pid, p.name)).collect();
+        }
+        names.get(&pid).cloned()
+    };
+
+    // pids of the game (from the launch service's snapshot, refreshed a few times a second), and those of them that are not
+    // helpers (anti-cheat and bootstrap launchers, crash reporters): only those own "the game window"
     let mut pids: Vec<u32> = Vec::new();
+    let mut real: Vec<u32> = Vec::new();
     let mut pids_at = Instant::now() - Duration::from_secs(10);
-    let mut refresh = |every: Duration, pids: &mut Vec<u32>| {
+    let mut refresh = |every: Duration, pids: &mut Vec<u32>, real: &mut Vec<u32>, name_of: &mut dyn FnMut(u32) -> Option<String>| {
         if pids_at.elapsed() >= every {
             *pids = launch.game_pids(&id);
+            *real = pids.iter().copied().filter(|&p| !name_of(p).is_some_and(|n| is_helper_exe(&n))).collect();
             pids_at = Instant::now();
         }
     };
 
-    // ---- covering: wait for a window of the game to take the foreground
-    let mut cover = Cover::new(limits, Instant::now());
-    let t0 = Instant::now();
-    let (game_hwnd, game_owner);
-    // the game's window is up but a store window keeps the foreground (Riot Client): since when
-    let mut behind_since: Option<Instant> = None;
-    let (mut behind_at, mut behind_last) = (Instant::now() - Duration::from_secs(1), None);
-    loop {
-        if !live() {
-            return;
-        }
-        refresh(Duration::from_millis(250), &mut pids);
-        let (fg, owner) = win::foreground(&app);
-        let running_hint = !pids.is_empty() || steam.is_some_and(|a| win::steam_running_appid() == Some(a));
-        let kind = classify(fg, owner, ours, me, &pids, launch.game_tracked(&id), running_hint);
-        let behind = if kind == Fg::Foreign && behind_at.elapsed() >= Duration::from_millis(250) {
-            behind_at = Instant::now();
-            win::game_window(&pids)
-        } else if kind == Fg::Foreign {
-            behind_last
-        } else {
-            None
-        };
-        behind_last = behind;
-        if behind.is_none() {
-            behind_since = None;
-        }
-        // the store keeps its window in front of the running game: go behind the game rather than stay above it (the
-        // store's window stays where the store put it; ours must not end up hiding the game)
-        if let Some((w, pid)) = behind {
-            if behind_since.get_or_insert_with(Instant::now).elapsed() >= BEHIND_STORE {
-                crate::diag::note(&format!("stage {id}: game window behind another program's window after {} ms", t0.elapsed().as_millis()));
-                (game_hwnd, game_owner) = (w, pid);
-                break;
-            }
-        }
-        // an untracked launch "stops" after a short grace while the game may still be loading: only the timeouts end it
-        match cover.step(Instant::now(), kind, launch.is_active(&id) || !launch.game_tracked(&id)) {
-            CoverStep::Wait => {}
-            CoverStep::HandOff => {
-                (game_hwnd, game_owner) = (fg, owner);
-                break;
-            }
-            CoverStep::GiveUp(reason) => {
-                crate::diag::note(&format!("stage {id}: given up after {} ms ({reason})", t0.elapsed().as_millis()));
-                // a store window in front (sign-in, update, a question): it stays visible above us
-                step_down(&app, (kind == Fg::Foreign).then_some(fg));
-                restore_window(&app);
-                emit(&app, &id, "back", reason);
-                return;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(30));
-    }
-    crate::diag::note(&format!("stage {id}: game window in front after {} ms", t0.elapsed().as_millis()));
-    // the page fades to black first (the last frame before the game) and then calls `stage_handoff`; without an answer the
-    // watcher steps down by itself
-    PENDING_GAME.store(game_hwnd, Ordering::SeqCst);
-    emit(&app, &id, "game", "");
-    let asked = Instant::now();
-    while PENDING_GAME.load(Ordering::SeqCst) != 0 && asked.elapsed() < HANDOFF_FALLBACK && live() {
-        std::thread::sleep(Duration::from_millis(15));
-    }
-    if !live() {
-        PENDING_GAME.store(0, Ordering::SeqCst);
-        return;
-    }
-    if hand_off(&app) {
-        crate::diag::note(&format!("stage {id}: stepped down without the page"));
-    }
-
-    // ---- playing: wait for the game to close (or the user to switch back to the launcher)
-    // a game that cannot be followed by its folder is followed by the exe name of its window's process (snapshot, no handle)
     let tracked = launch.game_tracked(&id);
-    let snapshot = || hex_platform::Platform::shared().launcher().processes().unwrap_or_default();
-    let game_exe = if tracked { None } else { snapshot().into_iter().find(|p| p.pid == game_owner).map(|p| p.name.to_ascii_lowercase()) };
-    let mut exe_alive = true;
-    let mut exe_at = Instant::now();
-    let mut play = Play::new(limits);
-    let mut front = Front::new(Instant::now());
-    let mut front_owner: (u32, bool) = (0, false);
+    let mut recovers: u8 = 0;
     let mut steam_seen = false;
     loop {
-        std::thread::sleep(Duration::from_millis(150));
-        if !live() {
-            return;
-        }
-        refresh(Duration::from_millis(1000), &mut pids);
-        if let Some(exe) = game_exe.as_deref() {
-            if exe_at.elapsed() >= Duration::from_millis(1000) {
-                exe_alive = snapshot().iter().any(|p| p.name.eq_ignore_ascii_case(exe));
-                exe_at = Instant::now();
+        // ---- covering: wait for a window of the game to take the foreground
+        let mut cover = Cover::new(limits, Instant::now());
+        let t0 = Instant::now();
+        let (game_hwnd, game_owner);
+        // the game's window is up but a store window keeps the foreground (Riot Client): since when
+        let mut behind_since: Option<Instant> = None;
+        let (mut behind_at, mut behind_last) = (Instant::now() - Duration::from_secs(1), None);
+        let mut last_kind = None;
+        let mut last_real: Vec<u32> = Vec::new();
+        let mut activate_after = false;
+        loop {
+            if !live() {
+                return;
             }
-        }
-        let steam_alive = steam.map(|a| {
-            let r = win::steam_running_appid() == Some(a);
-            steam_seen |= r;
-            r
-        });
-        // Steam: RunningAppID is the signal once it has been seen; others: the game's processes (folder), else its exe name
-        let alive = match steam_alive {
-            Some(r) if steam_seen => r,
-            _ if tracked => !pids.is_empty(),
-            _ => game_exe.is_some() && exe_alive || game_exe.is_none() && launch.is_active(&id),
-        };
-        let (fg, owner) = win::foreground(&app);
-        let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
-        // right after the hand-off a store client's window (the Riot Client) may sit over the game's window: the game's
-        // window is brought to the front, once or twice in the first minute (`Front`); nothing else is done to any window
-        if kind == Fg::Foreign && owner != front_owner.0 {
-            front_owner = (owner, snapshot().iter().any(|p| p.pid == owner && is_store_client(&p.name)));
-        }
-        let store_front = kind == Fg::Foreign && front_owner.0 == owner && front_owner.1;
-        let target = if !store_front {
-            None
-        } else if win::shown(game_hwnd) {
-            Some(game_hwnd)
-        } else if tracked {
-            win::game_window(&pids).map(|(w, _)| w)
-        } else {
-            None
-        };
-        if front.should(Instant::now(), target.is_some_and(|t| t != fg)) {
-            if let Some(t) = target {
-                let ok = activate_on_main(&app, t);
-                crate::diag::note(&format!("stage {id}: a store window was over the game, game window brought to the front: {ok}"));
+            refresh(Duration::from_millis(250), &mut pids, &mut real, &mut name_of);
+            let (fg, owner) = win::foreground(&app);
+            let running_hint = !pids.is_empty() || steam.is_some_and(|a| win::steam_running_appid() == Some(a));
+            let kind = classify(fg, owner, ours, me, &pids, tracked, running_hint, &mut name_of);
+            if last_kind != Some((kind, owner)) {
+                // which window kept the screen up (an anti-cheat launcher, a splash, ours): for the log only
+                if kind != Fg::Game && last_kind.is_some() || kind != Fg::Ours && kind != Fg::Game {
+                    let what = if kind == Fg::Ours { "launcher".to_string() } else { name_of(owner).unwrap_or_default() };
+                    let size = win::geometry(fg).map(|(w, h, c)| format!("{w}x{h} {:.0}%", c * 100.0)).unwrap_or_default();
+                    crate::diag::note(&format!("stage {id}: {kind:?} window in front: {what} {size} at {} ms", t0.elapsed().as_millis()));
+                }
+                last_kind = Some((kind, owner));
             }
-        }
-        // the window handed to, or any other window of the game's processes (a minimised one too); only for a game followed
-        // by its folder (an untracked one may swap its window for one of another process)
-        let shown = match win::window_alive(game_hwnd) {
-            Some(true) => Some(true),
-            Some(false) if tracked => win::any_window(&pids),
-            // the launcher came back while the store still lists the game (Steam keeps RunningAppID for a few seconds):
-            // the window it handed to is gone, so the game has closed
-            Some(false) if kind == Fg::Ours => Some(false),
-            _ => None,
-        };
-        if let Some(reason) = play.step(Instant::now(), kind, alive, shown) {
-            SHOWING.store(true, Ordering::SeqCst);
-            crate::background::leave_now(&app);
-            if kind != Fg::Ours && window_ops_allowed() {
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.set_focus();
+            if real != last_real {
+                let list: Vec<String> = pids.iter().map(|&p| name_of(p).unwrap_or_else(|| p.to_string())).collect();
+                crate::diag::note(&format!("stage {id}: game processes: [{}] at {} ms", list.join(", "), t0.elapsed().as_millis()));
+                last_real = real.clone();
+            }
+            // the game's big window may be up under the launch screen while no one else has the foreground (it was started
+            // by a bootstrap that never had it): it is looked for whatever is in front, except the game itself
+            let behind = if kind != Fg::Game && behind_at.elapsed() >= Duration::from_millis(250) {
+                behind_at = Instant::now();
+                win::game_window(&real)
+            } else if kind != Fg::Game {
+                behind_last
+            } else {
+                None
+            };
+            behind_last = behind;
+            if behind.is_none() {
+                behind_since = None;
+            }
+            // the store keeps its window in front of the running game: go behind the game rather than stay above it (the
+            // store's window stays where the store put it; ours must not end up hiding the game)
+            if let Some((w, pid)) = behind {
+                if behind_since.get_or_insert_with(Instant::now).elapsed() >= BEHIND_STORE {
+                    let whose = if kind == Fg::Ours { "the launch screen" } else { "another program's window" };
+                    crate::diag::note(&format!("stage {id}: game window behind {whose} after {} ms", t0.elapsed().as_millis()));
+                    (game_hwnd, game_owner) = (w, pid);
+                    activate_after = kind == Fg::Ours;
+                    break;
                 }
             }
-            step_down(&app, None);
-            restore_window(&app);
-            crate::diag::note(&format!("stage {id}: back ({reason})"));
-            emit(&app, &id, "back", reason);
+            // an untracked launch "stops" after a short grace while the game may still be loading: only the timeouts end
+            // it; a Steam game that Steam reports running is still launching (its window may not be up yet)
+            let active = launch.is_active(&id) || !tracked || steam.is_some_and(|a| win::steam_running_appid() == Some(a));
+            match cover.step(Instant::now(), kind, active) {
+                CoverStep::Wait => {}
+                CoverStep::HandOff => {
+                    (game_hwnd, game_owner) = (fg, owner);
+                    break;
+                }
+                CoverStep::GiveUp(reason) => {
+                    crate::diag::note(&format!("stage {id}: given up after {} ms ({reason})", t0.elapsed().as_millis()));
+                    // a store window in front (sign-in, update, a question): it stays visible above us
+                    step_down(&app, (kind != Fg::Ours).then_some(fg));
+                    restore_window(&app);
+                    emit(&app, &id, "back", reason);
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        let what = name_of(game_owner).unwrap_or_default();
+        crate::diag::note(&format!("stage {id}: game window in front after {} ms ({what})", t0.elapsed().as_millis()));
+        // the page fades to black first (the last frame before the game) and then calls `stage_handoff`; without an answer
+        // the watcher steps down by itself
+        PENDING_GAME.store(game_hwnd, Ordering::SeqCst);
+        emit(&app, &id, "game", "");
+        let asked = Instant::now();
+        while PENDING_GAME.load(Ordering::SeqCst) != 0 && asked.elapsed() < HANDOFF_FALLBACK && live() {
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        if !live() {
+            PENDING_GAME.store(0, Ordering::SeqCst);
             return;
         }
+        if hand_off(&app) {
+            crate::diag::note(&format!("stage {id}: stepped down without the page"));
+        }
+        // the game's window was under the launch screen, which still has the foreground: give it to the game (once)
+        if activate_after && !win::is_foreground(game_hwnd) {
+            let ok = activate_on_main(&app, game_hwnd);
+            crate::diag::note(&format!("stage {id}: game window brought to the front: {ok}"));
+        }
+
+        // ---- playing: wait for the game to close (or the user to switch back to the launcher)
+        // a game that cannot be followed by its folder is followed by the exe name of its window's process (snapshot, no
+        // handle)
+        let game_exe = if tracked { None } else { name_of(game_owner).map(|n| n.to_ascii_lowercase()) };
+        let mut exe_alive = true;
+        let mut exe_at = Instant::now();
+        let handed_at = Instant::now();
+        let mut play = Play::new(limits, steam.is_some());
+        let mut front = Front::new(Instant::now());
+        let mut front_owner: (u32, bool) = (0, false);
+        let recover = loop {
+            std::thread::sleep(Duration::from_millis(150));
+            if !live() {
+                return;
+            }
+            refresh(Duration::from_millis(1000), &mut pids, &mut real, &mut name_of);
+            if let Some(exe) = game_exe.as_deref() {
+                if exe_at.elapsed() >= Duration::from_millis(1000) {
+                    exe_alive = snapshot().iter().any(|p| p.name.eq_ignore_ascii_case(exe));
+                    exe_at = Instant::now();
+                }
+            }
+            let steam_alive = steam.map(|a| {
+                let r = win::steam_running_appid() == Some(a);
+                steam_seen |= r;
+                r
+            });
+            // Steam: RunningAppID is the signal once it has been seen; others: the game's processes (folder), else its exe
+            let alive = match steam_alive {
+                Some(r) if steam_seen => r,
+                _ if tracked => !pids.is_empty(),
+                _ => game_exe.is_some() && exe_alive || game_exe.is_none() && launch.is_active(&id),
+            };
+            let (fg, owner) = win::foreground(&app);
+            let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
+            // right after the hand-off a store client's window (the Riot Client) may sit over the game's window: the game's
+            // window is brought to the front, once or twice in the first minute (`Front`); nothing else is done to any window
+            if kind == Fg::Foreign && owner != front_owner.0 {
+                front_owner = (owner, name_of(owner).is_some_and(|n| is_store_client(&n)));
+            }
+            let store_front = kind == Fg::Foreign && front_owner.0 == owner && front_owner.1;
+            let target = if !store_front {
+                None
+            } else if win::shown(game_hwnd) {
+                Some(game_hwnd)
+            } else if tracked {
+                win::game_window(&real).map(|(w, _)| w)
+            } else {
+                None
+            };
+            if front.should(Instant::now(), target.is_some_and(|t| t != fg)) {
+                if let Some(t) = target {
+                    let ok = activate_on_main(&app, t);
+                    crate::diag::note(&format!("stage {id}: a store window was over the game, game window brought to the front: {ok}"));
+                }
+            }
+            // the window handed to is gone and so is every other window of the game (a minimised one counts as there); an
+            // untracked game only has the one window known
+            let window_gone = win::window_alive(game_hwnd) == Some(false) && (!tracked || win::any_window(&real) != Some(true));
+            let may_recover = handed_at.elapsed() < RECOVER_PERIOD && recovers < RECOVER_TRIES;
+            match play.step(Instant::now(), kind, alive, window_gone, may_recover) {
+                PlayStep::Stay => {}
+                PlayStep::Cover => break true,
+                PlayStep::Back(reason) => {
+                    SHOWING.store(true, Ordering::SeqCst);
+                    crate::background::leave_now(&app);
+                    if kind != Fg::Ours && window_ops_allowed() {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.set_focus();
+                        }
+                    }
+                    step_down(&app, None);
+                    restore_window(&app);
+                    crate::diag::note(&format!("stage {id}: back ({reason})"));
+                    emit(&app, &id, "back", reason);
+                    break false;
+                }
+            }
+        };
+        if !recover {
+            return;
+        }
+        // the window handed to closed while the game runs (a bootstrap or splash window made way for the game's own): the
+        // launch screen covers again, on top, until the real game window is in front
+        recovers += 1;
+        crate::diag::note(&format!("stage {id}: the window handed to closed while the game runs: covering again"));
+        SHOWING.store(true, Ordering::SeqCst);
+        crate::background::leave_now(&app);
+        if window_ops_allowed() {
+            if let Some(w) = app.get_webview_window("main") {
+                win::topmost(&w, true);
+            }
+        }
+        emit(&app, &id, "cover", "");
     }
 }
 
 /// `fg` / `owner` as `win::foreground` gives them (`fg == -1` with owner 0: another program, which one cannot be told).
-/// `running_hint`: the game's processes are up or Steam reports it running.
-fn classify(fg: isize, owner: u32, ours: isize, me: u32, pids: &[u32], tracked: bool, running_hint: bool) -> Fg {
+/// `running_hint`: the game's processes are up or Steam reports it running. `name_of`: a process's exe name.
+#[allow(clippy::too_many_arguments)]
+fn classify(fg: isize, owner: u32, ours: isize, me: u32, pids: &[u32], tracked: bool, running_hint: bool, name_of: &mut dyn FnMut(u32) -> Option<String>) -> Fg {
     if fg == 0 || fg == ours || owner == me {
         return Fg::Ours;
     }
@@ -547,18 +697,29 @@ fn classify(fg: isize, owner: u32, ours: isize, me: u32, pids: &[u32], tracked: 
         // Linux: the window system does not say which program is in front; the game took it if it runs
         return if running_hint { Fg::Game } else { Fg::Foreign };
     }
-    if pids.contains(&owner) {
-        return Fg::Game;
+    let in_game = pids.contains(&owner);
+    if !in_game && tracked {
+        return Fg::Foreign;
     }
-    // a game that cannot be followed by its folder: a big window of a program that is no store client or shell part
-    if !tracked && win::covers_monitor(fg) {
-        let name = hex_platform::Platform::shared().launcher().processes().unwrap_or_default().into_iter().find(|p| p.pid == owner).map(|p| p.name);
-        if name.is_some_and(|n| !is_store_or_shell(&n)) {
-            return Fg::Game;
-        }
-    }
-    Fg::Foreign
+    classify_window(in_game, name_of(owner).as_deref(), win::geometry(fg))
 }
+
+/// Pure part of `classify` for another program's window. `in_game`: its process is one of the game's (followed by its
+/// folder); otherwise the game cannot be followed and only a window filling its monitor, of a program that is no store,
+/// shell or helper, counts.
+pub fn classify_window(in_game: bool, name: Option<&str>, geometry: Option<Geometry>) -> Fg {
+    let helper = name.is_some_and(is_helper_exe);
+    if in_game {
+        return game_window_class(helper, geometry);
+    }
+    let full = geometry.is_none_or(|(_, _, cover)| cover >= 0.9);
+    if full && name.is_some_and(|n| !is_store_or_shell(n)) && game_window_class(helper, geometry) == Fg::Game {
+        Fg::Game
+    } else {
+        Fg::Foreign
+    }
+}
+
 
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Win32: our own window's z-order; read-only foreground facts; the game window's activation; Steam's registry value")]
@@ -615,26 +776,26 @@ mod win {
         }
     }
 
-    /// The window fills (at least 90 % of) its monitor. Read-only.
-    pub fn covers_monitor(w: isize) -> bool {
+    /// The window's size and the share of its monitor it covers. Read-only.
+    pub fn geometry(w: isize) -> Option<super::Geometry> {
         // SAFETY: read-only queries into locals sized for the calls.
         unsafe {
             let mut r: RECT = std::mem::zeroed();
             let mut mi: MONITORINFO = std::mem::zeroed();
             mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
             if GetWindowRect(w as HWND, &mut r) == 0 || GetMonitorInfoW(MonitorFromWindow(w as HWND, MONITOR_DEFAULTTONEAREST), &mut mi) == 0 {
-                return false;
+                return None;
             }
             let m = mi.rcMonitor;
             let area = |l: i32, t: i32, rr: i32, b: i32| ((rr - l).max(0) as i64) * ((b - t).max(0) as i64);
             let (l, t, rr, b) = (r.left.max(m.left), r.top.max(m.top), r.right.min(m.right), r.bottom.min(m.bottom));
-            area(l, t, rr, b) * 10 >= area(m.left, m.top, m.right, m.bottom) * 9
+            let total = area(m.left, m.top, m.right, m.bottom).max(1);
+            Some((r.right - r.left, r.bottom - r.top, area(l, t, rr, b) as f32 / total as f32))
         }
     }
 
-
-    /// A visible, not minimised top-level window of one of `pids` that fills its monitor (the game's own window, wherever it
-    /// is in the z-order). Read-only enumeration.
+    /// A visible, not minimised top-level window of one of `pids` (helpers left out by the caller) covering half its monitor
+    /// or more (the game's own window, wherever it is in the z-order). Read-only enumeration.
     pub fn game_window(pids: &[u32]) -> Option<(isize, u32)> {
         struct Ctx<'a> {
             pids: &'a [u32],
@@ -647,7 +808,7 @@ mod win {
             // SAFETY: plain queries on a window handle the enumeration just gave us.
             unsafe {
                 GetWindowThreadProcessId(w, &mut pid);
-                if ctx.pids.contains(&pid) && IsWindowVisible(w) != 0 && IsIconic(w) == 0 && covers_monitor(w as isize) {
+                if ctx.pids.contains(&pid) && IsWindowVisible(w) != 0 && IsIconic(w) == 0 && geometry(w as isize).is_some_and(|(_, _, c)| c >= 0.5) {
                     ctx.found = Some((w as isize, pid));
                     return 0;
                 }
@@ -783,9 +944,9 @@ mod win {
         }
     }
 
-    /// No way to measure another app's window here: a frontmost app that is not a store or the shell counts as full screen.
-    pub fn covers_monitor(_: isize) -> bool {
-        true
+    /// No way to measure another app's window here: unknown (a frontmost app that is not a store or the shell counts as big).
+    pub fn geometry(_: isize) -> Option<super::Geometry> {
+        None
     }
 
     pub fn game_window(_: &[u32]) -> Option<(isize, u32)> {
@@ -846,7 +1007,8 @@ fn running_appid_in_vdf(text: &str) -> Option<u32> {
 mod tests {
     use super::*;
 
-    const L: Limits = Limits { total: Duration::from_secs(60), foreign: Duration::from_secs(10), gone: Duration::from_secs(1) };
+    const L: Limits =
+        Limits { total: Duration::from_secs(60), foreign: Duration::from_secs(10), gone: Duration::from_secs(1), gone_other: Duration::from_secs(5) };
 
     fn at(t0: Instant, ms: u64) -> Instant {
         t0 + Duration::from_millis(ms)
@@ -890,24 +1052,97 @@ mod tests {
     #[test]
     fn play_ends_on_exit_or_when_the_user_comes_back() {
         let t0 = Instant::now();
-        let mut p = Play::new(L);
-        assert_eq!(p.step(at(t0, 0), Fg::Foreign, true, Some(true)), None);
-        // a short gap (bootstrap exe -> game exe) is not an exit
-        assert_eq!(p.step(at(t0, 100), Fg::Foreign, false, None), None);
-        assert_eq!(p.step(at(t0, 600), Fg::Foreign, true, None), None);
-        assert_eq!(p.step(at(t0, 700), Fg::Foreign, false, None), None);
-        assert_eq!(p.step(at(t0, 1700), Fg::Foreign, false, None), Some("exit"));
+        // Steam: RunningAppID back to 0 for `gone`
+        let mut p = Play::new(L, true);
+        assert_eq!(p.step(at(t0, 0), Fg::Foreign, true, false, true), PlayStep::Stay);
+        assert_eq!(p.step(at(t0, 100), Fg::Foreign, false, false, true), PlayStep::Stay);
+        assert_eq!(p.step(at(t0, 600), Fg::Foreign, true, true, true), PlayStep::Stay, "window gone, Steam still runs it: no exit");
+        assert_eq!(p.step(at(t0, 700), Fg::Foreign, false, true, true), PlayStep::Stay);
+        assert_eq!(p.step(at(t0, 1700), Fg::Foreign, false, true, true), PlayStep::Back("exit"));
+        // other stores: no game process for `gone_other`; a gap from a bootstrap exe handing over is no exit
+        let mut p = Play::new(L, false);
+        assert_eq!(p.step(at(t0, 0), Fg::Foreign, false, true, true), PlayStep::Stay);
+        assert_eq!(p.step(at(t0, 3000), Fg::Foreign, true, false, true), PlayStep::Stay, "the real exe is up");
+        assert_eq!(p.step(at(t0, 4000), Fg::Foreign, false, true, true), PlayStep::Stay);
+        assert_eq!(p.step(at(t0, 8900), Fg::Foreign, false, true, true), PlayStep::Stay);
+        assert_eq!(p.step(at(t0, 9000), Fg::Foreign, false, true, true), PlayStep::Back("exit"));
         // the launcher came to the front: the game closed (Windows activated us) or the user switched over
-        assert_eq!(Play::new(L).step(at(t0, 0), Fg::Ours, false, None), Some("exit"));
-        assert_eq!(Play::new(L).step(at(t0, 0), Fg::Ours, true, Some(true)), Some("focus"));
-        assert_eq!(Play::new(L).step(at(t0, 0), Fg::Ours, true, Some(false)), Some("exit"), "the store still lists it, its window is gone");
-        // all windows gone while the processes shut down and another program (the Riot Client) keeps the foreground
-        let mut p = Play::new(L);
-        assert_eq!(p.step(at(t0, 0), Fg::Foreign, true, Some(false)), None);
-        assert_eq!(p.step(at(t0, 500), Fg::Foreign, true, Some(true)), None, "a splash window swapped for the game window");
-        assert_eq!(p.step(at(t0, 1000), Fg::Foreign, true, Some(false)), None);
-        assert_eq!(p.step(at(t0, 2900), Fg::Foreign, true, Some(false)), None);
-        assert_eq!(p.step(at(t0, 3000), Fg::Foreign, true, Some(false)), Some("exit"));
+        assert_eq!(Play::new(L, true).step(at(t0, 0), Fg::Ours, false, true, true), PlayStep::Back("exit"));
+        assert_eq!(Play::new(L, true).step(at(t0, 0), Fg::Ours, true, false, true), PlayStep::Back("focus"));
+        assert_eq!(Play::new(L, true).step(at(t0, 0), Fg::Ours, true, true, false), PlayStep::Back("exit"), "late: the store still lists it");
+        // soon after the hand-off the window handed to closed while the game runs: cover again, not back
+        assert_eq!(Play::new(L, true).step(at(t0, 0), Fg::Ours, true, true, true), PlayStep::Cover);
+    }
+
+    #[test]
+    fn helpers_and_small_windows_are_not_the_game_window() {
+        for n in ["Marathon_BE.exe", "BEService.exe", "BEService_x64.exe", "EasyAntiCheat_EOS.exe", "start_protected_game.exe",
+            "FortniteClient-Win64-Shipping_EAC_EOS.exe", "FortniteLauncher.exe", "CrashReportClient.exe", "vgtray.exe",
+            "UnrealCEFSubProcess.exe", "VC_redist.x64.exe"]
+        {
+            assert!(is_helper_exe(n), "{n}");
+        }
+        for n in ["Marathon.exe", "Remnant2-Win64-Shipping.exe", "FortniteClient-Win64-Shipping.exe", "VALORANT-Win64-Shipping.exe", "bf.exe"] {
+            assert!(!is_helper_exe(n), "{n}");
+        }
+        let full = Some((3840, 2160, 1.0));
+        // the "BattlEye Launcher" box (~400x170) of a game followed by its folder: kept under the screen by size and by name
+        assert_eq!(classify_window(true, Some("Marathon_BE.exe"), Some((400, 170, 0.008))), Fg::Helper);
+        assert_eq!(classify_window(true, Some("Marathon.exe"), Some((400, 170, 0.008))), Fg::Helper);
+        assert_eq!(classify_window(true, Some("Marathon_BE.exe"), full), Fg::Helper);
+        assert_eq!(classify_window(true, Some("Marathon.exe"), full), Fg::Game);
+        // a 1200x675 EAC splash on a 4K monitor; a windowed game on 1080p
+        assert_eq!(classify_window(true, Some("FortniteClient-Win64-Shipping.exe"), Some((1200, 675, 0.098))), Fg::MaybeGame);
+        assert_eq!(classify_window(true, Some("Game.exe"), Some((1280, 720, 0.44))), Fg::MaybeGame);
+        assert_eq!(classify_window(true, Some("Game.exe"), Some((2560, 1440, 0.44))), Fg::MaybeGame);
+        assert_eq!(classify_window(true, Some("Game.exe"), Some((2560, 1440, 0.6))), Fg::Game);
+        // a game not followed by its folder: only a full-screen window of a program that is no store, shell or helper
+        assert_eq!(classify_window(false, Some("Game.exe"), full), Fg::Game);
+        assert_eq!(classify_window(false, Some("Game.exe"), Some((2560, 1440, 0.6))), Fg::Foreign);
+        assert_eq!(classify_window(false, Some("steamwebhelper.exe"), full), Fg::Foreign);
+        assert_eq!(classify_window(false, Some("start_protected_game.exe"), full), Fg::Foreign);
+        // macOS / Linux: the size is unknown
+        assert_eq!(classify_window(true, Some("Game"), None), Fg::Game);
+    }
+
+    /// The owner's Marathon log on 0.4.7: the BattlEye Launcher box was handed to, it closed when the game started, and the
+    /// launcher came back over the starting game. Now the box keeps the screen up and the game window gets the hand-off.
+    #[test]
+    fn marathon_battleye_launcher_then_game() {
+        let t0 = Instant::now();
+        let be = classify_window(true, Some("Marathon_BE.exe"), Some((400, 170, 0.008)));
+        let mut c = Cover::new(L, t0);
+        assert_eq!(c.step(at(t0, 500), Fg::Ours, true), CoverStep::Wait);
+        assert_eq!(c.step(at(t0, 1800), Fg::Foreign, true), CoverStep::Wait, "Steam's launching box");
+        assert_eq!(c.step(at(t0, 3076), be, true), CoverStep::Wait, "the BattlEye Launcher box");
+        assert_eq!(c.step(at(t0, 15_000), be, true), CoverStep::Wait, "a slow BattlEye update is no foreign window to give up on");
+        assert_eq!(c.step(at(t0, 16_000), Fg::Ours, true), CoverStep::Wait, "the box closed: RunningAppID says the game starts");
+        assert_eq!(c.step(at(t0, 18_000), classify_window(true, Some("Marathon.exe"), Some((3840, 2160, 1.0))), true), CoverStep::HandOff);
+        // had a bootstrap window been handed to after all: it closes, Windows activates the launcher, Steam still runs the
+        // game -> cover again instead of "back (exit)"
+        let mut p = Play::new(L, true);
+        assert_eq!(p.step(at(t0, 3000), Fg::Foreign, true, false, true), PlayStep::Stay);
+        assert_eq!(p.step(at(t0, 6061), Fg::Ours, true, true, true), PlayStep::Cover);
+    }
+
+    /// Fortnite-like: an EAC splash (mid-sized, ~8 s) of the game's processes, then the full-screen game window.
+    #[test]
+    fn eac_splash_then_game() {
+        let t0 = Instant::now();
+        let splash = classify_window(true, Some("FortniteClient-Win64-Shipping.exe"), Some((1200, 675, 0.098)));
+        let mut c = Cover::new(L, t0);
+        assert_eq!(c.step(at(t0, 2000), Fg::Foreign, true), CoverStep::Wait, "the Epic launcher");
+        assert_eq!(c.step(at(t0, 4000), splash, true), CoverStep::Wait);
+        assert_eq!(c.step(at(t0, 12_000), splash, true), CoverStep::Wait, "8 s of splash: still covered");
+        assert_eq!(c.step(at(t0, 12_500), Fg::Game, true), CoverStep::HandOff);
+        // a mid-sized window that stays in front is a windowed game
+        let mut c = Cover::new(L, t0);
+        assert_eq!(c.step(at(t0, 1000), Fg::MaybeGame, true), CoverStep::Wait);
+        assert_eq!(c.step(at(t0, 13_000), Fg::MaybeGame, true), CoverStep::HandOff);
+        // ... the splash's game exe swap leaves no process gap long enough to count as an exit (non-Steam)
+        let mut p = Play::new(L, false);
+        assert_eq!(p.step(at(t0, 0), Fg::Foreign, false, true, true), PlayStep::Stay);
+        assert_eq!(p.step(at(t0, 2000), Fg::Foreign, true, false, true), PlayStep::Stay);
     }
 
     #[test]

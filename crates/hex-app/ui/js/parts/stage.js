@@ -263,6 +263,21 @@ async function toPlay(id) {
   set({ stage: 'play' });
 }
 
+/** The window handed to closed while the game still runs (a bootstrap or anti-cheat launcher made way for the game): the
+ *  backend is on top again; the black fades back to the launch screen, which waits for the real game window. */
+function recover(id) {
+  const s = st;
+  if (!s || s.id !== id || s.phase !== 'play') return;
+  s.phase = 'cover';
+  s.playedAt = 0;
+  set({ stage: 'cover' });
+  hideCursor();
+  if (s.veil) sanim(s.veil, [{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 300 : T.unveil, easing: EASE });
+  s.anims.forEach((a) => { try { a.play(); } catch { /* finished */ } });
+  clearTimeout(s.hintTimer);
+  if (s.hint) s.hintTimer = setTimeout(() => s.hint.classList.add('on'), T.hintAfter);
+}
+
 /** Back from the game (or the launch was left / given up): the mirror of the opening; the game keeps the focus. */
 async function back(id, reason) {
   const s = st;
@@ -362,16 +377,18 @@ export function bindStage() {
   let focusTimer = 0;
   onStage(({ id, phase, reason }) => {
     if (phase === 'game') toPlay(id);
+    else if (phase === 'cover') { clearTimeout(focusTimer); recover(id); }
     else if (phase === 'back') { clearTimeout(focusTimer); back(id, reason || 'exit'); }
   });
-  // Windows activated the launcher (the game closed, or the user switched over): the backend tells which within a moment
-  // (it knows whether the game's window is gone); without its word the return starts anyway, unless the focus has gone
-  // again (the launcher handed the foreground on to the game, see stage.rs `Front`)
+  // Windows activated the launcher (the game closed, the user switched over, or a launcher window made way for the game):
+  // the backend tells which within a moment (it knows whether the game's window is gone and whether the game still runs:
+  // `back` or `cover`); without its word the return starts anyway, unless the focus has gone again (the launcher handed the
+  // foreground on to the game, see stage.rs `Front`)
   window.addEventListener('focus', () => {
     if (!st || st.phase !== 'play') return;
     const id = st.id;
     clearTimeout(focusTimer);
-    focusTimer = setTimeout(() => { if (st && st.id === id && st.phase === 'play' && document.hasFocus()) back(id, 'focus'); }, 260);
+    focusTimer = setTimeout(() => { if (st && st.id === id && st.phase === 'play' && document.hasFocus()) back(id, 'focus'); }, 600);
   });
   // keys never reach the screens under it (Enter would press the Play button, letters would open search); Esc leaves
   window.addEventListener('keydown', (e) => {
