@@ -1,14 +1,13 @@
-// Click-and-drag for horizontal carousels (mouse / pen / touch), one helper for every row of the app.
-//  * dragScroll(el):  a row that scrolls natively (overflow hidden, scrollLeft): drag moves it, letting go keeps it gliding (inertia).
-//  * dragSteps(el, ...): a row that is moved by script (focus-driven tracks on Home): the drag turns into whole-tile steps, a fling adds a few more.
-// A drag past a small threshold swallows the click that follows it, so letting go over a tile never opens it. Wheel, shift-wheel, keys and
-// gamepad are untouched (this only adds pointer handlers). Vertical movement wins when it comes first, so the page still scrolls.
+// Click-and-drag for horizontal carousels (mouse / pen / touch).
+//  * dragScroll(el): a natively scrolled row; letting go keeps it gliding.
+//  * dragSteps(el, ...): a row moved by script (the focus-driven tracks on Home); the drag turns into whole-tile steps, a fling adds a few more.
+// A drag swallows the click that follows it, so letting go over a tile never opens it. Vertical movement that comes first wins, so the page still scrolls.
 const THRESHOLD = 6;        // px of travel before a press becomes a drag
 const FRICTION = 0.0042;    // per ms, exponential decay of the glide
-const MIN_V = 0.03;         // px/ms: the glide stops below this
+const MIN_V = 0.03;         // px/ms: below this the glide stops
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
 
-/** Swallow the click that ends a drag (capture phase, so no tile handler sees it). */
+/** Swallows the click that ends a drag (capture phase, so no tile handler sees it). */
 function guardClick(el, wasDrag) {
   el.addEventListener('click', (e) => {
     if (!wasDrag()) return;
@@ -30,7 +29,7 @@ function track(el, { onStart, onMove, onEnd }) {
     if (e.pointerId !== id || dead) return;
     const dx = e.clientX - x0, dy = e.clientY - y0;
     if (!dragging) {
-      if (Math.abs(dy) > THRESHOLD && Math.abs(dy) > Math.abs(dx)) { dead = true; return; }   // a vertical gesture: leave it to the page
+      if (Math.abs(dy) > THRESHOLD && Math.abs(dy) > Math.abs(dx)) { dead = true; return; }   // vertical: leave it to the page
       if (Math.abs(dx) < THRESHOLD) return;
       dragging = true;
       try { el.setPointerCapture(id); } catch (err) { /* pointer gone */ }
@@ -49,9 +48,9 @@ function track(el, { onStart, onMove, onEnd }) {
     dragging = false;
     el.classList.remove('dragging');
     try { el.releasePointerCapture(e.pointerId); } catch (err) { /* released */ }
-    justDragged = true; clearT = setTimeout(() => { justDragged = false; }, 60);   // the click event comes right after pointerup
+    justDragged = true; clearT = setTimeout(() => { justDragged = false; }, 60);   // the click comes right after pointerup
     const a = samples[0], b = samples[samples.length - 1];
-    const v = a && b && b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;   // px/ms, signed like the pointer
+    const v = a && b && b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;   // px/ms
     onEnd(v);
   };
   el.addEventListener('pointerup', finish);
@@ -60,7 +59,7 @@ function track(el, { onStart, onMove, onEnd }) {
   el.addEventListener('dragstart', (e) => e.preventDefault());   // no ghost image of a picture / link
 }
 
-/** A natively scrolled row; returns `el`. `onStart` / `onEnd` (optional) run when a drag begins / when it and its glide are over (e.g. to move the focus to what is in view). */
+/** Makes a natively scrolled row draggable and returns it. `onStart` runs when a drag begins, `onEnd` when it and its glide are over. */
 export function dragScroll(el, { onStart, onEnd } = {}) {
   if (!el || el._drag) return el;
   el._drag = true;
@@ -84,14 +83,14 @@ export function dragScroll(el, { onStart, onEnd } = {}) {
       raf = requestAnimationFrame(tick);
     },
   });
-  // the wheel / keys / a new press stop a running glide at once
+  // the wheel stops a running glide at once (so does a new press)
   el.addEventListener('wheel', stop, { passive: true });
   return el;
 }
 
 /**
- * A row moved by script. `pitch()` is the width of one tile in px; `step(d)` moves the row by d tiles (+1 = the next ones come in from the right,
- * like a press of the right arrow). Drag left = +1 per pitch travelled; a fling adds up to `maxFling` more.
+ * Drag support for a row moved by script. `pitch()` is one tile's width in px; `step(d)` moves the row d tiles (+1 = like the right arrow).
+ * Dragging left gives +1 per pitch travelled; a fling adds up to `maxFling` more.
  */
 export function dragSteps(el, { pitch, step, maxFling = 6 }) {
   if (!el || el._drag) return;

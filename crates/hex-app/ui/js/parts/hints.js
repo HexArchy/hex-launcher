@@ -1,4 +1,4 @@
-// The quiet hint bar at the bottom: what the buttons do right now. Glyphs follow the last input device (pad / keyboard); with the mouse it hides.
+// The hint bar at the bottom: what the buttons do right now. Glyphs follow the last input device; with the mouse it hides.
 import { state, subscribe } from '../state.js';
 import { isMenuOpen } from './menu.js';
 import { isSheetOpen, isSheetTags } from './filtersheet.js';
@@ -9,7 +9,7 @@ import { cat } from '../catalog.js';
 
 /** Hints for the current context: [[button, label key], ...]. */
 export function currentHints() {
-  if (isOskOpen()) return [];                       // the keyboard carries its own line
+  if (isOskOpen()) return [];   // the keyboard has its own line
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
@@ -42,8 +42,7 @@ export function mountHints(root) {
     root.replaceChildren(...hintNodes(list, mode, kind));
   };
   subscribe(paint);
-  // menus / sheets / dialogs live outside the state store: repaint when the DOM they change moves (at most once per frame, nothing while idle)
-  // instead of polling four times a second; a slow poll stays as a safety net
+  // Menus, sheets and dialogs live outside the state store: repaint when the DOM changes (once per frame at most). The slow poll is a safety net.
   let queued = 0;
   const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; paint(); }); };
   new MutationObserver(later).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-overlay', 'data-screen'] });

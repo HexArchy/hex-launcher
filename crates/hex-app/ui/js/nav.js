@@ -1,8 +1,7 @@
-// The navigation engine every screen shares, so that no screen needs its own tricks:
-//  * "did the arrow do anything?" (focus moved or content scrolled) and, when it did not, the arrow scrolls the content under the focus
-//    (the nearest scroll container that can still move that way, nested ones first) instead of doing nothing;
-//  * scrolling a focused element into view with margins (what sticks over the scroll area: the top bar, the hint bar, sticky headers);
-//  * a spatial fallback for screens whose own list leaves actionable controls out (nearest control in the pressed direction).
+// What every screen shares for navigation:
+//  * did an arrow do anything (focus moved or content scrolled)? If not, it scrolls the content under the focus instead;
+//  * scrolling a focused element into view past the top bar, the hint bar and sticky headers;
+//  * the list of actionable controls of a layer, for screens whose own list leaves some out.
 // Screens keep their own commands (rows, grids, carousels); this layer only catches what they leave over.
 import { unitPx } from './scale.js';
 
@@ -28,7 +27,7 @@ export function scrollersIn(layer) {
   return out;
 }
 
-// the scan of a layer for scroll areas walks every element: the arrow path (a held key fires 30 times a second) reuses it for a moment
+// Scanning a layer walks every element, and a held arrow fires 30 times a second: reuse the scan for a moment.
 let scanLayer = null, scanAt = 0, scanned = [];
 function cachedScrollers(layer) {
   const now = performance.now();
@@ -36,7 +35,7 @@ function cachedScrollers(layer) {
   return scanned;
 }
 
-/** What the user sees of the focus and the scroll positions: equal before / after an arrow = the arrow did nothing. */
+/** What the user sees of the focus and scroll positions: equal before and after an arrow means it did nothing. */
 export function snapshot(layer) {
   if (!layer) return '';
   const ae = document.activeElement;
@@ -48,15 +47,12 @@ export function snapshot(layer) {
 
 const FOLLOW = { up: -1, left: -1, down: 1, right: 1 };
 
-/**
- * The arrow found nothing to move to: scroll the content that way. The container around the focus goes first, then the others, the biggest first.
- * Returns true when something scrolled.
- */
+/** The arrow found nothing to move to: scroll the content that way, the container around the focus first. Returns true when something scrolled. */
 export function edgeScroll(layer, dir) {
   const sign = FOLLOW[dir];
   if (!sign || !layer) return false;
   const vertical = dir === 'up' || dir === 'down';
-  const all = cachedScrollers(layer);   // the same short-lived scan as the snapshot: no full style walk on every held arrow at an edge
+  const all = cachedScrollers(layer);
   const mark = layer.querySelector(MARK) || (document.activeElement && layer.contains(document.activeElement) ? document.activeElement : null);
   const around = mark ? all.filter((e) => e.contains(mark)).reverse() : [];   // innermost first
   const rest = all.filter((e) => !around.includes(e)).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
@@ -69,7 +65,7 @@ export function edgeScroll(layer, dir) {
     const view = vertical ? el.clientHeight : el.clientWidth;
     const step = Math.max(view * 0.8, 200 * unitPx());
     const to = Math.max(0, Math.min(max, pos + sign * step));
-    // the last bit is not worth another press: land on the end
+    // land on the end instead of leaving a bit for another press
     const target = Math.abs(max - to) < view * 0.25 && sign > 0 ? max : to < view * 0.25 && sign < 0 ? 0 : to;
     el.scrollTo(vertical ? { top: target } : { left: target });
     return true;
@@ -77,7 +73,7 @@ export function edgeScroll(layer, dir) {
   return false;
 }
 
-/** The part of the top / bottom edge of the viewport that is covered by fixed chrome (top bar, hint bar) at this horizontal position. */
+/** How much of the top and bottom of the viewport the fixed chrome (top bar, hint bar) covers. */
 function chromeInsets() {
   let top = 0, bottom = 0;
   const bar = document.getElementById('topbar');
@@ -88,16 +84,16 @@ function chromeInsets() {
 }
 
 /**
- * Scroll `el` into view in every scroll container around it (nested ones included), keeping a margin to the container edge and out from under the
- * top bar and the hint bar (`margin` in px, default 24u; sticky headers inside a container belong to its `scroll-padding`).
- * The first / last control of a container also brings the container's own start / end into view (a heading above, a note or a list of sales below):
- * what has no control of its own can still be reached by walking to the first / last control.
+ * Scroll `el` into view in every scroll container around it, keeping `margin` px (default 24u) to the container edge and out from under
+ * the top bar and the hint bar. Sticky headers inside a container belong to its `scroll-padding`.
+ * The first / last control of a container also brings the container's own start / end into view, so a heading above or a note below
+ * can be reached by walking to the first / last control.
  */
 export function reveal(el, margin = 24 * unitPx()) {
   if (!el || !el.isConnected) return;
   const insets = chromeInsets();
   for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
-    if (p === document.body || p.id === "app") continue;   // the window itself never scrolls: its overflow is clipped content, not a scroll area
+    if (p === document.body || p.id === "app") continue;   // the window itself never scrolls
     const cs = getComputedStyle(p);
     const sy = cs.overflowY !== 'visible' && p.scrollHeight > p.clientHeight + 1;
     const sx = cs.overflowX !== 'visible' && p.scrollWidth > p.clientWidth + 1;
@@ -106,7 +102,7 @@ export function reveal(el, margin = 24 * unitPx()) {
     const pad = (k) => parseFloat(cs.getPropertyValue('scroll-padding-' + k)) || 0;
     if (sy) {
       const top = Math.max(c.top + pad('top'), insets.top) + margin, bottom = Math.min(c.bottom - pad('bottom'), innerHeight - insets.bottom) - margin;
-      if (r.height > bottom - top) p.scrollTop += r.top - top;                    // taller than the window: show its top
+      if (r.height > bottom - top) p.scrollTop += r.top - top;   // taller than the view: show its top
       else if (r.top < top) p.scrollTop -= top - r.top;
       else if (r.bottom > bottom) p.scrollTop += r.bottom - bottom;
     }
@@ -119,7 +115,7 @@ export function reveal(el, margin = 24 * unitPx()) {
     const acts = controls(p).filter((a) => a !== el);
     const after = acts.some((a) => !el.contains(a) && !a.contains(el) && (el.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
     const before = acts.some((a) => !el.contains(a) && !a.contains(el) && (el.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_PRECEDING));
-    // the end of the container comes into view only as far as the focused element stays fully visible
+    // the container's end comes into view only as far as the focused element stays fully visible
     if (sy) {
       const now = el.getBoundingClientRect();
       const top = Math.max(c.top + pad('top'), insets.top) + margin, bottom = Math.min(c.bottom - pad('bottom'), innerHeight - insets.bottom) - margin;
@@ -135,7 +131,7 @@ export function reveal(el, margin = 24 * unitPx()) {
   }
 }
 
-/** The actionable controls of `layer` that are on screen (or below the fold of a scroll container), in no particular order. */
+/** The actionable controls of `layer` that are on screen (or below the fold of a scroll container). */
 export function controls(layer) {
   return [...layer.querySelectorAll(ACTIONABLE)].filter((e) => visible(e) && !e.closest('#winctl,#toast,#hints,[aria-hidden="true"]'));
 }

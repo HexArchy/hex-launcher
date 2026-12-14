@@ -1,5 +1,5 @@
-// Single entry point to the backend. Uses Tauri when window.__TAURI__ exists, otherwise mock.js.
-// The shapes are the contract from docs/ARCHITECTURE.md. Do not call invoke() directly elsewhere.
+// The one entry point to the backend: Tauri when window.__TAURI__ exists, otherwise mock.js.
+// Shapes follow docs/ARCHITECTURE.md. Nothing else may call invoke().
 
 export const isTauri = typeof window !== 'undefined' && !!window.__TAURI__;
 
@@ -30,15 +30,12 @@ const stripMarks = (v) => {
   }
   return v;
 };
-// design-time: #...&fmock shows the friends panel from mockfriends.js inside the real app (the real backend has no friends in a clean data folder)
+// design-time flags: #...&fmock, &tmock and &smock answer friends, trophies and Steam accounts from the mock inside the real app (a clean data folder has none)
 const FMOCK = typeof location !== 'undefined' && /[&#]fmock(?=&|$)/.test(location.hash);
-// design-time: #...&tmock shows the trophies from mockextras.js inside the real app (a clean data folder has no signed-in Steam account)
 const TMOCK = typeof location !== 'undefined' && /[&#]tmock(?=&|$)/.test(location.hash);
-// design-time: #...&smock shows the Steam account switcher from mocksteam.js inside the real app (a switch is never run for real that way)
 const SMOCK_RE = /[&#]smock(?=&|$)/;   // read live: a design-time route sets the hash after the page loaded
 const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.hash);
-// design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock inside the real app
-// (a clean data folder has no store data, no signed-in accounts, no friends): the real library and settings stay real.
+// design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock, the library and settings stay real.
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
   friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
@@ -59,17 +56,15 @@ const call = async (cmd, args) => {
   return cmd.startsWith('shop_') ? stripMarks(r) : r;
 };
 
-// The backend names the switched-off launchers `disabledLaunchers`; the UI calls the same list `disabledSources`.
-// Send exactly one of the two keys (serde rejects the pair as a duplicate field) and fold the answer back.
+// The backend calls the switched-off launchers `disabledLaunchers`, the UI `disabledSources`. Send only one key (serde rejects both).
 const fromBackend = (s) => { if (!s) return s; const { disabledLaunchers, ...rest } = s; return { ...rest, disabledSources: disabledLaunchers || rest.disabledSources || [] }; };
-// Settings go to the backend as a patch: the list is only sent when the patch has it.
 const toBackend = (s) => { const { disabledSources, disabledLaunchers, ...rest } = s; const d = disabledSources ?? disabledLaunchers; return d === undefined ? rest : { ...rest, disabledLaunchers: d }; };
 
 export const api = {
   getLibrary: () => call('get_library'),
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
-  // console-style launch screen (src/stage.rs): cover the screen while the game starts, step down when it is in front
+  // launch screen (src/stage.rs)
   stageBegin: (id) => call('stage_begin', { id }),
   stageHandoff: () => call('stage_handoff'),
   stageEnd: () => call('stage_end'),
@@ -114,14 +109,13 @@ export const api = {
   signOut: (source) => call('sign_out', { source }),
   syncAccount: (source) => call('sync_account', { source }),
   openStoreDownload: (source) => call('open_store_download', { source }),
-  // Steam store data for the game page's details screen (lazy; cached by the backend)
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
   getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
   openExternal: (url) => call('open_external', { url }),
   quitGame: (id, force) => call('quit_game', { id, force: !!force }),
   gameProcessCount: (id) => call('game_process_count', { id }),
-  // store (Магазин): the backend answers from its cache / with empty data when the network is down
+  // store: answers come from the cache, or empty, when the network is down
   shopHome: () => call('shop_home'),
   shopFree: () => call('shop_free'),
   shopDeals: () => call('shop_deals'),
@@ -129,7 +123,6 @@ export const api = {
   shopTitleArt: (title) => call('shop_title_art', { title }),
   shopArtSearch: (term) => call('shop_art_search', { term }),
   shopPage: (key, title, lang) => call('shop_page', { key, title, lang }),
-  // catalogue: the backend validates the query (bad values are an error), answers from its cache when offline
   shopCatalog: (query) => call('shop_catalog', { query }),
   shopCatalogMeta: (lang) => call('shop_catalog_meta', { lang }),
   shopFront: (lang) => call('shop_front', { lang }),
@@ -152,7 +145,6 @@ export const api = {
   shopSales: () => call('shop_sales'),
   shopRefresh: (force) => call('shop_refresh', { force: !!force }),
   shopHardware: (key) => call('shop_hardware', { key }),
-  // system: caches, diagnostics, backup, wallpapers, notification centre, profiles, display per game
   cacheInfo: () => call('cache_info'),
   clearCache: (kind) => call('clear_cache', { kind }),
   exportDiagnostics: () => call('export_diagnostics'),
@@ -175,17 +167,15 @@ export const api = {
   quitApp: () => call('quit_app'),
   // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
   platformCapabilities: () => call('platform_capabilities'),
-  // Vibepollo and big-screen start
   getLaunchMode: () => call('get_launch_mode'),
   enterBigScreen: () => call('enter_big_screen_cmd'),
-  // gamepad haptics: one call per event (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
+  // gamepad haptics (name = focus edge select back open launch error trophy preview)
   haptic: (name) => call('haptic', { name }),
   hapticStatus: () => call('haptic_status'),
   macPads: () => call('mac_pads'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),
   vibepolloRemove: () => call('vibepollo_remove'),
-  // game page: launch options, verify / uninstall through the launcher, play statistics, optional extras of the details screen
   getLaunchOptions: (id) => call('get_launch_options', { id }),
   setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
@@ -195,16 +185,13 @@ export const api = {
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
   getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
-  // Steam account switcher (accounts Steam remembers on this PC; never a password)
   steamAccounts: () => call('steam_accounts'),
   steamGameOwner: (id) => call('steam_game_owner', { id }).catch(() => null),
   steamSwitch: (steamId, playId) => call('steam_switch', { steamId, playId: playId || null }),
   steamForget: (steamId) => call('steam_forget', { steamId }),
-  // trophies: Steam achievements the PS5 way (one game / the whole library)
   getTrophies: (id, lang) => call('get_trophies', { id, lang }).catch(() => null),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
   getFriends: (id) => call('get_friends', { id }).catch(() => null),
-  // friends panel (merged list of the accounts the user signed in with; no chat)
   friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
   friendsCount: () => call('friends_count'),
   friendsGetConfig: () => call('friends_get_config'),
@@ -215,7 +202,6 @@ export const api = {
   friendsXboxSignIn: () => call('friends_xbox_sign_in'),
   friendsXboxCancel: () => call('friends_xbox_cancel'),
   friendsXboxSignOut: () => call('friends_xbox_sign_out'),
-  // custom ("сторонние") games and the picture lookup by title
   pickGameFile: (title, filter) => call('pick_game_file', { title, filter }),
   addCustomGame: (path) => call('add_custom_game', { path }),
   previewCustomGame: (path) => call('preview_custom_game', { path }),
@@ -224,7 +210,6 @@ export const api = {
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
   artCandidates: (id, query, auto) => call('art_candidates', { id, query: query || null, auto: !!auto }),
   setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
-  // MCP for AI assistants (Settings): switch, config snippets, revoke, audit log, the answer to "start this game?"
   mcpGet: () => call('mcp_get'),
   mcpSetEnabled: (enabled) => call('mcp_set_enabled', { enabled: !!enabled }),
   mcpRevoke: () => call('mcp_revoke'),
@@ -234,7 +219,7 @@ export const api = {
   mcpAnswer: (id, decision) => call('mcp_answer', { id, decision }),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
-  // addons (docs/addons.md): packages, permissions, the call gate, themes
+  // addons (docs/addons.md)
   addonsList: () => call('addons_list'),
   addonsInstall: (path) => call('addons_install', { path }),
   addonsRemove: (id) => call('addons_remove', { id }),
@@ -253,7 +238,7 @@ export const api = {
   addonsSetTheme: (addon, theme) => call('addons_set_theme', { addon: addon || null, theme: theme || null }),
   addonsStrike: (id, reason) => call('addons_strike', { id, reason }),
   addonsOpenFolder: () => call('addons_open_folder'),
-  // integration providers: who answers for Steam / EA / ... (built-in code, or an addon the user switched on)
+  // integration providers: built-in code or an addon answers for Steam / EA / ...
   addonsProviders: () => call('addons_providers'),
   addonsSetOverride: (builtin, addon, acknowledged) => call('addons_set_override', { builtin, addon, acknowledged }),
   addonsClearOverride: (builtin) => call('addons_clear_override', { builtin }),
@@ -276,24 +261,21 @@ export async function onLibraryChanged(fn) {
 export async function onGenresUpdated(fn) {
   return (await getBackend()).listen('genres-updated', (e) => fn(e.payload));
 }
-/** Subscribe to `game-state` (payload: {id, state}). Returns Promise<unlisten>. */
 /** Subscribe to `stage` (payload: {id, phase: 'game'|'back', reason}). Returns Promise<unlisten>. */
 export async function onStage(fn) {
   return (await getBackend()).listen('stage', (e) => fn(e.payload));
 }
 
+/** Subscribe to `game-state` (payload: {id, state}). */
 export async function onGameState(fn) {
   return (await getBackend()).listen('game-state', (e) => fn(e.payload));
 }
 
-/**
- * Turn a Game image field into a usable <img src>. Real values are absolute file paths served by the
- * `heximg` protocol (Windows: http://heximg.localhost/<encoded path>, Linux / macOS: heximg://localhost/<encoded path>); data:/http(s): pass through.
- */
+/** Turn a Game image field into an <img src>: file paths go through the `heximg` protocol, data:/http(s): pass through. */
 export function imgUrl(path, width) {
   if (!path) return null;
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path;
-  // `?w=` asks the backend for a copy no wider than needed (device pixels); it serves the original when that is not clearly bigger
+  // `?w=` asks for a copy no wider than needed (device pixels)
   const base = location.protocol === 'tauri:' ? 'heximg://localhost/' : 'http://heximg.localhost/';
   return base + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) : '');
 }
@@ -308,7 +290,6 @@ export async function onPrepareProgress(fn) {
   return (await getBackend()).listen('prepare-progress', (e) => fn(e.payload));
 }
 
-/** Subscribe to `account-changed` (payload: AccountInfo) on every sign-in / sync state change. */
 /** Subscribe to `shop-changed` (payload: { what: home|wishlist|free|badge }). */
 export async function onShopChanged(fn) {
   return (await getBackend()).listen('shop-changed', (e) => fn(e.payload));
@@ -327,6 +308,7 @@ export async function onNotesChanged(fn) {
   return (await getBackend()).listen('notes-changed', (e) => fn(e.payload));
 }
 
+/** Subscribe to `account-changed` (payload: AccountInfo) on every sign-in / sync state change. */
 export async function onAccountChanged(fn) {
   return (await getBackend()).listen('account-changed', (e) => fn(e.payload));
 }

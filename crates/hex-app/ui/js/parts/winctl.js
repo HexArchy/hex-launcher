@@ -1,10 +1,10 @@
-// Tiny window buttons in the top-right corner; they fade in only when the pointer is near the top edge.
+// Window buttons in the top-right corner; they fade in only when the pointer is near the top edge.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set } from '../state.js';
 import { t } from '../i18n.js';
 
-// macOS: the system traffic lights (titleBarStyle Overlay, set in main.rs) replace the buttons; only the drag strip stays.
+// macOS: the system traffic lights (titleBarStyle Overlay, set in main.rs) replace the buttons, only the drag strip stays.
 const MAC = /Mac/i.test(navigator.userAgent) && !/iPhone|iPad/i.test(navigator.userAgent);
 
 export function mountWinctl(root) {

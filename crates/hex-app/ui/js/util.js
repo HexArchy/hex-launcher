@@ -2,7 +2,7 @@ import { t, plural, locale } from './i18n.js';
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// Brand names are not translated. Only "custom" has a translated name.
+// Brand names are not translated; only "custom" and "thirdparty" are.
 const BRAND = {
   steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', xbox: 'Xbox',
 };
@@ -15,9 +15,8 @@ export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' 
 /** Name of the launcher program for "open launcher" commands. */
 export const sourceApp = (s) => APP[s] || t('app.custom');
 
-// Only Steam and Hydra know how long a game was played in all; a game added by hand only ever starts from here. For the other
-// launchers (Riot, Epic, EA, ...) the time is only what Hex Launcher itself saw, so it is labelled that way, and a game that was
-// played (a last launch is known) with no time counted shows no time at all instead of "Not played".
+// Only Steam and Hydra know the total play time, and a game added by hand starts counting here. For the other launchers the time
+// is only what Hex Launcher saw, so it is labelled that way. A game that was played but has no time counted shows no time at all.
 const FULL_TIME = new Set(['steam', 'hydra', 'custom']);
 export function playtimeInfo(g) {
   const s = g.playtimeSecs || 0;

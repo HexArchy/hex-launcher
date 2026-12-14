@@ -1,4 +1,4 @@
-// Tiny DOM helper. No framework: views build elements once and patch classes/text afterwards.
+// DOM helpers. No framework: views build elements once and patch classes and text afterwards.
 import { iconHTML } from './icons.js';
 
 /** h('div', {class:'a', onclick: fn, dataset:{id:1}}, child, 'text') */
@@ -26,7 +26,7 @@ function append(el, children) {
   }
 }
 
-/** Inline SVG icon element (see icons.js). */
+/** An inline SVG icon element (see icons.js). */
 export function ico(name, cls = '') {
   const s = document.createElement('span');
   s.className = 'ico' + (cls ? ' ' + cls : '');

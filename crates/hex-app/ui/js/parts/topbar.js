@@ -1,5 +1,4 @@
-// Top line: PS5-style text tabs (Games, Store) on Home / Store with a gliding underline, heading on Library,
-// search / fullscreen / settings buttons, clock.
+// Top line: text tabs (Games, Store) with a gliding underline, the Library heading, search / fullscreen / settings buttons and the clock.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { unitPx } from '../scale.js';
@@ -10,7 +9,7 @@ import { openFriends } from '../friends.js';
 
 export function toggleFullscreen(force) {
   const f = typeof force === 'boolean' ? force : !state.fullscreen;
-  set({ fullscreen: f, settings: { ...state.settings, startFullscreen: f } });   // the backend remembers it too
+  set({ fullscreen: f, settings: { ...state.settings, startFullscreen: f } });
   api.windowSetFullscreen(f).catch(() => {});
 }
 

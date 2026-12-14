@@ -1,5 +1,5 @@
-// Classic (non-module) script loaded before the app: if the interface cannot start (a module fails to load, an
-// uncaught error, nothing drawn after 15 s) it says so on screen and writes it to <data>\logs\startup.log.
+// Classic (non-module) script loaded before the app. If the interface cannot start (a module fails to load, an uncaught error,
+// nothing drawn after 15 s) it says so on screen and writes it to <data>\logs\startup.log.
 (function () {
   var t = window.__TAURI__;
   function log(kind, msg) {

@@ -1,4 +1,4 @@
-// Single store + selectors. Views subscribe and patch their DOM; nothing here touches the DOM.
+// The single store and its selectors. Views subscribe and patch their DOM; nothing here touches it.
 import { api } from './ipc.js';
 import { normalize, debounce } from './util.js';
 import { fuzzyMatch } from './fuzzy.js';
@@ -8,7 +8,7 @@ export const SPECIAL_LIB = '#lib';
 export const state = {
   games: [],
   launchers: [],
-  thirdParty: [],      // launcher groups found on this PC: [{ id, name, launchers: [{ id, name }], current, chosen }] (Minecraft and its launchers)
+  thirdParty: [],      // launcher groups on this PC (Minecraft and its launchers): [{ id, name, launchers, current, chosen }]
   libVer: 0,           // bumped whenever games change
   settings: {
     view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,
@@ -21,16 +21,16 @@ export const state = {
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
   pageFrom: 'home',    // where Esc on the game page returns to
-  pageId: null,        // game shown on the game page
+  pageId: null,
   storeTab: 'wishlist',// store sub-tab: wishlist | free | deals
   storePageKey: null,  // store key (steam:<appid>) shown on the store game page
-  storePageArt: null,  // { cover, hero } of the tile the page was opened from: shown at once while the page loads
-  storePageTitle: null,// title hint for that page while it loads
+  storePageArt: null,  // { cover, hero } of the tile the page was opened from, shown while the page loads
+  storePageTitle: null,// title shown while it loads
   storeFrom: 'store',  // screen Esc on the store page returns to
-  store: null,         // StoreHome from shop_home
+  store: null,         // shop_home answer
   catVer: 0,           // bumped whenever the catalogue state (js/catalog.js) changes
   storeBadge: false,   // dot on the Store tab: a wishlist game got cheaper / a new free game
-  shopSettings: null,  // ShopSettings (region, ...)
+  shopSettings: null,
   shopRates: null,     // CBR rates { date, perRub } for "show prices in" (loaded on demand)
   backdrop: null,      // art of the focused store item: { id, hero, cover } (see shop.js)
   focusId: null,       // focused tile on home: game id or SPECIAL_LIB
@@ -39,8 +39,8 @@ export const state = {
   sort: 'recent',      // library: recent | name | time | size
   launcher: null,      // library launcher filter: Source | null
   libFocusId: null,
-  libFilter: { genre: null, status: null, collection: null, text: '' },   // library filters (one sheet, one reset)
-  collections: [],     // user collection names
+  libFilter: { genre: null, status: null, collection: null, text: '' },
+  collections: [],
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
@@ -53,38 +53,37 @@ export const state = {
   refreshing: false,
   maximized: false,
   fullscreen: false,
-  launchBig: false,    // started with --big-screen (Vibepollo / a shortcut): Back on Home offers to leave the mode
+  launchBig: false,    // started with --big-screen: Back on Home offers to leave the mode
   overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick
   artPickId: null,     // the game of the "Картинки игры" screen
   manageId: null,      // the game of the "Управление игрой" screen
-  prepare: null,       // PrepareState from prepare-progress (first scan, art pass)
-  platform: null,      // PlatformInfo from platform_capabilities: what this OS can do (features.*); null until loaded = show everything
-  env: null,           // Environment from get_environment
+  prepare: null,       // prepare-progress (first scan, art pass)
+  platform: null,      // platform_capabilities: what this OS can do (features.*); null until loaded = show everything
+  env: null,           // get_environment
   scanFailed: false,
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
   padKind: 'xbox',     // controller family of the active pad: ps | xbox | switch | generic (button glyphs)
-  accounts: [],        // AccountInfo[] from get_accounts / account-changed
+  accounts: [],
   notes: { items: [], unread: 0 },   // notification centre (notes_list)
   settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
-  display: null,       // DisplayInfo from display_info (null until loaded or when unavailable)
+  display: null,       // display_info (null until loaded or when unavailable)
   friends: { enabled: false, inGame: 0, online: 0 },   // friends panel: the numbers on the top-bar icon (friends_count)
   steamKeySet: false,  // the optional Steam Web API key is stored (get_extras_settings); the key itself never comes back
   friendsCfg: null,    // FriendsConfig from friends_get_config (switches per platform, Xbox sign-in)
   trophyVer: 0,        // bumped when trophy answers change (a session ended, the library scan moved): the page line, details and overview ask again
-  steamAcc: null,      // SteamAccountsView from steam_accounts / steam-accounts-changed (accounts Steam remembers on this PC)
+  steamAcc: null,      // steam_accounts / steam-accounts-changed (accounts Steam remembers on this PC)
   steamVer: 0,         // bumped when the signed-in Steam account changed: owners on game pages are asked again
   steamBusy: false,    // a Steam switch is running
   wizardStart: null,   // design-time: the wizard step to open first (#wizard/friends)
-  addons: [],          // AddonInfo[] from addons_list (js/addons.js)
+  addons: [],          // addons_list (js/addons.js)
   addonVer: 0,         // bumped whenever the addon list changes
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
   addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
   baseGames: [],       // the library as the backend sent it (built-in integrations)
-  providers: [],       // ProviderInfo[] from addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
+  providers: [],       // addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
   overridden: [],      // integrations whose library an addon answers right now: their built-in games are left out of `games`
   providerGames: [],   // games the overriding addons returned (Game-shaped, `addon.kind === 'provider'`)
   artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
-
 };
 
 const subs = new Set();
@@ -118,7 +117,6 @@ export function composeGames(base = state.baseGames) {
 }
 
 export function setLibrary(payload) {
-
   const collections = payload.collections || [];
   const f = state.libFilter;
   set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
@@ -148,8 +146,6 @@ export function tabLaunchers() {
 const cmpAdded = (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpName(a, b);
 const NEW_DAYS = 60;
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');
-/** macOS: does the game run here? Installed and custom games do; a store game only when its Steam page lists macOS. Games
- *  without store data (Riot, Battle.net, not fetched yet) are left out: the Library still shows everything. */
 /** CrossOver or Whisky is on this Mac (its source was detected). */
 export const hasCrossover = () => (state.launchers || []).some((l) => l.source === 'crossover' && l.installed);
 /** How a game runs on this Mac: 'native', 'crossover' (in a bottle, or ProtonDB platinum/gold), 'maybe' (silver/bronze),
@@ -162,10 +158,12 @@ export const macRun = (g) => {
   if (p.mac) return 'native';
   return { platinum: 'crossover', gold: 'crossover', silver: 'maybe', bronze: 'maybe', borked: 'no' }[p.wine] || null;
 };
+/** macOS: does the game run here? Installed and custom games do; a store game only when its Steam page lists macOS. Games
+ *  without store data (Riot, Battle.net, not fetched yet) are left out: the Library still shows everything. */
 export const runsHere = (g) => {
   if (!onMac() || g.installed || g.source === 'custom') return true;
   const r = macRun(g);
-  // Windows games that run well under Wine count once CrossOver / Whisky is here to play them
+  // Wine-friendly Windows games count once CrossOver / Whisky is here
   return r === 'native' || (r === 'crossover' && hasCrossover());
 };
 const liveAll = () => state.games.filter((g) => !g.hidden && !g.addon && launcherOn(g.source));
@@ -268,7 +266,7 @@ export function searchGames(query) {
   const q = normalize(query.trim());
   if (!q) return [];
   const exact = state.games.filter((g) => shown(g) && normalize(g.title).includes(q)).sort(cmpRecent);
-  // then what is close enough: a typo, a missing letter, the title typed in Cyrillic (fuzzy.js)
+  // then close matches: a typo, a missing letter, a title typed in Cyrillic (fuzzy.js)
   const have = new Set(exact.map((g) => g.id));
   return [...exact, ...state.games.filter((g) => shown(g) && !have.has(g.id) && fuzzyMatch(query, g.title)).sort(cmpRecent).slice(0, 6)];
 }

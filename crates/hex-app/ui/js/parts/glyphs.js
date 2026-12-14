@@ -1,11 +1,10 @@
-// Button glyphs for the hint bar and the on-screen keyboard. Pad glyphs are drawn as SVG (circle / pill + centred text, or plain shapes
-// for the PlayStation face buttons) so the letters sit exactly in the middle; key caps stay HTML. No console logos, just geometry.
+// Button glyphs for the hint bar and the on-screen keyboard. Pad glyphs are SVG so the letters sit exactly in the middle; key caps are HTML.
 import { h, ico } from '../dom.js';
 import { t } from '../i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
-/** 'ps' | 'xbox' | 'switch' | 'generic' from a Gamepad API id ("054c-0ce6-..." in Firefox, "... Vendor: 054c Product: 0ce6)" in Chromium) and a Rust HID kind hint. */
+/** 'ps' | 'xbox' | 'switch' | 'generic' from a Gamepad API id (Firefox: "054c-0ce6-...", Chromium: "... Vendor: 054c Product: 0ce6)") and a Rust HID kind hint. */
 export function padKindOf(id, hid) {
   const s = String(id || '').toLowerCase();
   const vid = (/vendor:\s*([0-9a-f]{4})/.exec(s) || /^([0-9a-f]{4})-[0-9a-f]{4}/.exec(s) || [])[1];
@@ -17,7 +16,7 @@ export function padKindOf(id, hid) {
   return 'generic';
 }
 
-// the pad labels per kind: face letters are by position (standard mapping: 0 bottom, 1 right, 2 left, 3 top)
+// pad labels per kind; face buttons go by position (standard mapping: 0 bottom, 1 right, 2 left, 3 top)
 const FACE = {
   xbox: { accept: 'A', back: 'B', menu: 'X', search: 'Y' },
   generic: { accept: 'A', back: 'B', menu: 'X', search: 'Y' },
@@ -48,13 +47,12 @@ function el(tag, attrs, text) {
 }
 const label = (txt, x) => el('text', { x, y: 20.5, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'gl-t' }, txt);
 
-const SHAPES = {   // PlayStation face buttons, outlined in the glyph colour, drawn in a 40x40 box
+const SHAPES = {   // PlayStation face buttons in a 40x40 box
   cross: () => el('path', { d: 'M12.5 12.5l15 15M27.5 12.5l-15 15', class: 'gl-s' }),
   circle: () => el('circle', { cx: 20, cy: 20, r: 8.5, class: 'gl-s' }),
   square: () => el('rect', { x: 11.5, y: 11.5, width: 17, height: 17, rx: 1.5, class: 'gl-s' }),
   triangle: () => el('path', { d: 'M20 10.5L29.5 27.5H10.5Z', class: 'gl-s', 'stroke-linejoin': 'round' }),
 };
-
 
 function padCap(x) {
   if (x.ico) return h('span', { class: 'gl gl-ico' }, ico(x.ico));
@@ -71,7 +69,7 @@ function padCaps(id, kind) {
   return EXTRA[id] || [{ txt: id }];
 }
 
-/** One hint: [button id, label key]. `mode` is 'pad' or 'kbd'; `kind` the controller family for pad glyphs. */
+/** One hint for button `id`. `mode` is 'pad' or 'kbd'; `kind` is the controller family. */
 export function hintNode(id, labelKey, mode, kind = 'xbox') {
   const caps = mode === 'pad'
     ? padCaps(id, kind).map(padCap)
