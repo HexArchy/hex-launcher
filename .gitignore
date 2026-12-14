@@ -10,3 +10,7 @@
 
 # CI lint tooling (npm only used in CI)
 node_modules/
+
+# public site build (tools/build-site.ps1)
+/site/dist/
+/site/.cache/

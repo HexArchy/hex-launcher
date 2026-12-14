@@ -20,6 +20,10 @@
 *.exe binary
 *.dll binary
 *.zip binary
+*.mp4 binary
+*.webm binary
+*.ttf binary
+*.otf binary
 
 # Lock file: do not show in diffs by default.
 Cargo.lock -diff

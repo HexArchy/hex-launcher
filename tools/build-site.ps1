@@ -1,0 +1,217 @@
+<#
+ Hex Launcher: build the public site (GitHub Pages, https://hexarchy.github.io/hex-launcher/) into a folder of static files.
+
+ What it does
+  1. copies the landing page (site/src) to the output;
+  2. stages the launcher's own interface (crates/hex-app/ui) into <out>/app as a live demo: the plain-browser mock backend
+     (mock.js) becomes mock-core.js and the demo backend from site/demo answers in its place (open-source games that really
+     run, inside the page); design-time files with personal data (mock-real.json, mock-local.js) are never copied;
+  3. fetches the open-source games at pinned versions (git commits, or files checked by SHA-256), keeps only what they need
+     to run, strips their analytics and remote fonts, and adds the art and the small launch pages from site/games.
+
+ The desktop app is not touched. Third-party downloads are cached in site/.cache (git-ignored).
+ Usage:  powershell -NoProfile -File tools\build-site.ps1 [-Out <folder>] [-Cache <folder>] [-Offline]
+ Licenses of everything fetched here: site/src/credits.html (the "Games and licenses" page of the site).
+#>
+param(
+  [string]$Out = '',
+  [string]$Cache = '',
+  [switch]$Offline
+)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$root = Split-Path $PSScriptRoot -Parent
+if (-not $Out) { $Out = Join-Path $root 'site\dist' }
+if (-not $Cache) { $Cache = Join-Path $root 'site\.cache' }
+$Out = [IO.Path]::GetFullPath($Out); $Cache = [IO.Path]::GetFullPath($Cache)
+$utf8 = New-Object Text.UTF8Encoding($false)
+
+function Write-Step([string]$m) { Write-Host "== $m" }
+function New-Dir([string]$p) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
+
+# Copies a folder tree; $Skip holds file names, $Only (when given) relative paths (prefixes) to keep.
+function Copy-Tree([string]$From, [string]$To, [string[]]$Skip = @(), [string[]]$Only = @()) {
+  $From = (Resolve-Path -LiteralPath $From).Path.TrimEnd('\')
+  New-Dir $To
+  Get-ChildItem -LiteralPath $From -Recurse -File -Force | ForEach-Object {
+    $rel = $_.FullName.Substring($From.Length).TrimStart('\')
+    if ($Skip -contains $_.Name) { return }
+    if ($rel -match '(^|\\)\.git(\\|$)') { return }
+    if ($Only.Count -and -not ($Only | Where-Object { $rel -eq $_ -or $rel.StartsWith($_ + '\') })) { return }
+    $dst = Join-Path $To $rel
+    New-Dir (Split-Path $dst -Parent)
+    Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
+  }
+}
+
+function Read-Text([string]$p) { [IO.File]::ReadAllText($p, $utf8) }
+function Write-Text([string]$p, [string]$s) { [IO.File]::WriteAllText($p, $s, $utf8) }
+
+# Replaces an exact piece of a text file; fails when it is not there (a pinned version changed under us).
+function Edit-Text([string]$p, [string]$old, [string]$new, [switch]$Regex) {
+  $s = Read-Text $p
+  if ($Regex) {
+    if (-not [Text.RegularExpressions.Regex]::IsMatch($s, $old)) { throw "patch: pattern not found in ${p}: $old" }
+    $s = [Text.RegularExpressions.Regex]::Replace($s, $old, $new)
+  } else {
+    if (-not $s.Contains($old)) { throw "patch: text not found in ${p}: $old" }
+    $s = $s.Replace($old, $new)
+  }
+  Write-Text $p $s
+}
+
+# A git repository at an exact commit (the commit id is the integrity check).
+function Get-Repo([string]$Name, [string]$Url, [string]$Commit) {
+  $dir = Join-Path $Cache "git\$Name"
+  if (Test-Path -LiteralPath (Join-Path $dir '.git')) {
+    $have = (& git -C $dir rev-parse HEAD).Trim()
+    if ($have -eq $Commit) { return $dir }
+    Remove-Item -LiteralPath $dir -Recurse -Force
+  }
+  if ($Offline) { throw "offline: $Name is not cached" }
+  New-Dir $dir
+  & git -C $dir init -q
+  & git -C $dir -c advice.detachedHead=false fetch -q --depth 1 $Url $Commit
+  if ($LASTEXITCODE) { throw "git fetch failed: $Url $Commit" }
+  & git -C $dir -c advice.detachedHead=false -c core.autocrlf=false checkout -q FETCH_HEAD
+  if ($LASTEXITCODE) { throw "git checkout failed: $Name" }
+  return $dir
+}
+
+# A single file checked by SHA-256.
+function Get-File([string]$Name, [string]$Url, [string]$Sha256) {
+  $dir = Join-Path $Cache 'files'
+  New-Dir $dir
+  $f = Join-Path $dir $Name
+  $ok = { param($x) (Test-Path -LiteralPath $x) -and ((Get-FileHash -LiteralPath $x -Algorithm SHA256).Hash -eq $Sha256.ToUpper()) }
+  if (& $ok $f) { return $f }
+  if ($Offline) { throw "offline: $Name is not cached" }
+  Invoke-WebRequest -Uri $Url -OutFile "$f.part" -UseBasicParsing -Headers @{ 'Accept-Encoding' = 'identity' }
+  Move-Item -LiteralPath "$f.part" -Destination $f -Force
+  if (-not (& $ok $f)) { $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash; Remove-Item -LiteralPath $f; throw "checksum mismatch for $Name ($h)" }
+  return $f
+}
+
+function Compress-Gzip([string]$From, [string]$To) {
+  $in = [IO.File]::OpenRead($From)
+  try {
+    $out = [IO.File]::Create($To)
+    try { $gz = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionLevel]::Optimal); $in.CopyTo($gz); $gz.Dispose() } finally { $out.Dispose() }
+  } finally { $in.Dispose() }
+}
+
+# ---------------------------------------------------------------------------------------------------------------------
+Write-Step "output: $Out"
+if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
+New-Dir $Out
+New-Dir $Cache
+
+# 1. the landing page
+Write-Step 'landing page'
+Copy-Tree (Join-Path $root 'site\src') $Out
+# GitHub Pages: serve the files as they are (no Jekyll; folders starting with "_" stay)
+Write-Text (Join-Path $Out '.nojekyll') ''
+
+# 2. the launcher interface as the demo
+Write-Step 'launcher interface (demo)'
+$ui = Join-Path $root 'crates\hex-app\ui'
+$app = Join-Path $Out 'app'
+Copy-Tree $ui $app -Skip @('mock-real.json', 'mock-local.js')
+Move-Item -LiteralPath (Join-Path $app 'mock.js') -Destination (Join-Path $app 'mock-core.js')
+Copy-Tree (Join-Path $root 'site\demo') $app
+# the plain-browser mock looks for optional local art next to the UI folder; the demo has none (no 404 on every start)
+New-Dir (Join-Path $Out 'ui-dev')
+Write-Text (Join-Path $Out 'ui-dev\mock-local.js') "// The demo has no local art (see crates/hex-app/ui/mock.js).`nexport const art = [];`n"
+$index = Join-Path $app 'index.html'
+Edit-Text $index '<link rel="stylesheet" href="css/theme.css">' "<link rel=`"stylesheet`" href=`"css/theme.css`">`n<link rel=`"stylesheet`" href=`"demo/demo.css`">"
+Edit-Text $index '<title>Hex Launcher</title>' "<title>Hex Launcher demo</title>`n<meta name=`"robots`" content=`"noindex`">"
+Edit-Text $index '<script src="js/guard.js"></script>' "<script src=`"js/guard.js`"></script>`n<script src=`"demo/boot.js`"></script>"
+Edit-Text $index '<html lang="ru">' '<html lang="en">'
+# the version the demo's About page and notes show: the workspace version (the release the Download button gets)
+$version = ([regex]::Match((Read-Text (Join-Path $root 'Cargo.toml')), '(?m)^version\s*=\s*"([^"]+)"')).Groups[1].Value
+if (-not $version) { throw 'no version in Cargo.toml' }
+Edit-Text (Join-Path $app 'mock.js') '__HEX_VERSION__' $version
+
+# 3. the games
+$games = Join-Path $Out 'games'
+New-Dir $games
+$site = Join-Path $root 'site\games'
+
+# --- Freedoom (BSD-3-Clause data) on Dwasm (PrBoom+ / PrBoomX for WebAssembly, GPL-2.0)
+Write-Step 'Freedoom on Dwasm'
+$g = Join-Path $games 'freedoom'
+New-Dir $g
+# Dwasm v2.2.0 (commit ddf0347a4fc115b11ffb1c5710768b7c47c46698), the build its author publishes; source: https://github.com/GMH-Code/Dwasm
+$dw = 'https://dwasm.m-h.org.uk'
+Copy-Item -LiteralPath (Get-File 'dwasm-2.2.0-index.js' "$dw/index.js" 'e12d2b83171e92818c3b74f707d531abf57cb7a1a670923aee3a681da87491a9') -Destination (Join-Path $g 'index.js')
+Copy-Item -LiteralPath (Get-File 'dwasm-2.2.0-index.wasm' "$dw/index.wasm" 'c694887087efae4f7d969da80fad89608cb9dbad5c06e2953448fa49635b2a05') -Destination (Join-Path $g 'index.wasm')
+Copy-Item -LiteralPath (Get-File 'dwasm-2.2.0-index.data' "$dw/index.data" '5643fb92207c8c10721293dddd29f7b50e7c531d6d3463f278419e830f137946') -Destination (Join-Path $g 'index.data')
+$fdZip = Get-File 'freedoom-0.13.0.zip' 'https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip' '3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59'
+$fdDir = Join-Path $Cache 'freedoom-0.13.0'
+if (-not (Test-Path -LiteralPath (Join-Path $fdDir 'freedoom-0.13.0\freedoom1.wad'))) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  if (Test-Path -LiteralPath $fdDir) { Remove-Item -LiteralPath $fdDir -Recurse -Force }
+  [IO.Compression.ZipFile]::ExtractToDirectory($fdZip, $fdDir)
+}
+$fdGz = Join-Path $Cache 'freedoom1.wad.gz'
+if (-not (Test-Path -LiteralPath $fdGz)) { Compress-Gzip (Join-Path $fdDir 'freedoom-0.13.0\freedoom1.wad') $fdGz }
+Copy-Item -LiteralPath $fdGz -Destination (Join-Path $g 'freedoom1.wad.gz')
+foreach ($f in 'COPYING.txt', 'CREDITS.txt') { Copy-Item -LiteralPath (Join-Path $fdDir "freedoom-0.13.0\$f") -Destination (Join-Path $g "FREEDOOM-$f") }
+$dwRepo = Get-Repo 'dwasm' 'https://github.com/GMH-Code/Dwasm.git' 'ddf0347a4fc115b11ffb1c5710768b7c47c46698'
+Copy-Item -LiteralPath (Join-Path $dwRepo 'COPYING') -Destination (Join-Path $g 'DWASM-COPYING.txt')
+
+# --- Hextris (GPL-3.0)
+Write-Step 'Hextris'
+$src = Get-Repo 'hextris' 'https://github.com/Hextris/hextris.git' '3f4847dc8fd7dab3d1c87e6324b9159d92fbd396'
+$g = Join-Path $games 'hextris'
+Copy-Tree $src $g -Only @('index.html', 'LICENSE.md', 'README.md', 'favicon.ico', 'images', 'js', 'style', 'vendor')
+$p = Join-Path $g 'index.html'
+Edit-Text $p "<link href='http://fonts.googleapis.com/css?family=Exo+2' rel='stylesheet' type='text/css'>" ''
+Edit-Text $p '<script data-ad-client="ca-pub-9107422120987163" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>' ''
+Edit-Text $p '(?s)<script> \(function\(i,s,o,g,r,a,m\).*?</script>' '' -Regex
+Edit-Text $p '<link rel="manifest" href="manifest.webmanifest">' ''
+# the share buttons and the app-store badges of the start screen lead out of the demo: hidden
+Edit-Text $p '</head>' "<style>#buttonCont { display: none !important; }</style>`n</head>"
+# fonts the game does not use (and whose licences the repo does not state): only Exo 2 (OFL) and Font Awesome stay
+foreach ($f in 'Lovelo.otf', 'QuattrocentoSans-Regular.ttf', 'roboto.woff') { Remove-Item -LiteralPath (Join-Path $g "style\fonts\$f") }
+
+# --- 2048 (MIT; Clear Sans font: Apache-2.0)
+Write-Step '2048'
+$src = Get-Repo '2048' 'https://github.com/gabrielecirulli/2048.git' '478b6ec346e3787f589e4af751378d06ded4cbbc'
+$g = Join-Path $games '2048'
+Copy-Tree $src $g -Only @('index.html', 'LICENSE.txt', 'README.md', 'favicon.ico', 'js', 'style', 'meta')
+# Clear Sans (style/fonts) is under the Apache License 2.0, which wants its text next to the font
+Copy-Item -LiteralPath (Get-File 'apache-LICENSE-2.0.txt' 'https://www.apache.org/licenses/LICENSE-2.0.txt' 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30') -Destination (Join-Path $g 'style\fonts\CLEAR-SANS-LICENSE.txt')
+
+# --- A Dark Room (MPL-2.0)
+Write-Step 'A Dark Room'
+$src = Get-Repo 'adarkroom' 'https://github.com/doublespeakgames/adarkroom.git' '1fada4620b6c66bd07bf15a3f1eb8223df8bc1d7'
+$g = Join-Path $games 'adarkroom'
+Copy-Tree $src $g -Only @('index.html', 'LICENSE.md', 'README.md', 'favicon.ico', 'audio', 'css', 'img', 'lang', 'lib', 'script')
+$p = Join-Path $g 'index.html'
+Edit-Text $p '(?s)<script src="https://ajax.googleapis.com/ajax/libs/jquery/1.10.1/jquery.min.js"></script>\s*<script>.*?</script>' '<script src="lib/jquery.min.js"></script>' -Regex
+Edit-Text $p '(?s)<!-- Google tag \(gtag.js\) -->.*?</script>\s*<script>.*?</script>' '' -Regex
+
+# --- HexGL (MIT; three sounds CC BY 3.0, two public domain)
+Write-Step 'HexGL'
+$src = Get-Repo 'hexgl' 'https://github.com/BKcore/HexGL.git' '6addc95a2fce3bf05f4d751823cc054c61a16d68'
+$g = Join-Path $games 'hexgl'
+Copy-Tree $src $g -Only @('index.html', 'launch.js', 'LICENSE', 'README.md', 'favicon.png', 'audio', 'bkcore', 'bkcore.coffee', 'css', 'geometries', 'libs', 'textures', 'textures.full', 'replays') -Skip @('cache.appcache')
+$p = Join-Path $g 'index.html'
+Edit-Text $p '(?s)<script type="text/javascript">\s*//analytics\s*var _gaq.*?</script>' '' -Regex
+Edit-Text $p 'href="http://hexgl.bkcore.com/favicon.png"' 'href="favicon.png"'   # both icon links
+# the 2012 Font Squirrel kit of Bebas Neue gives no licence; the same font is now under the SIL OFL 1.1 (google/fonts)
+Get-ChildItem -LiteralPath (Join-Path $g 'css') -Filter 'BebasNeue-webfont.*' | Remove-Item
+$bb = 'https://raw.githubusercontent.com/google/fonts/1e42f687f08eac15a39bde41db3d32198d269067/ofl/bebasneue'
+Copy-Item -LiteralPath (Get-File 'bebas-BebasNeue-Regular.ttf' "$bb/BebasNeue-Regular.ttf" '08e4623805102d819f58601e46e345648846075e363b2ceb23313c2d1c83ec73') -Destination (Join-Path $g 'css\BebasNeue-Regular.ttf')
+Copy-Item -LiteralPath (Get-File 'bebas-OFL.txt' "$bb/OFL.txt" '72082f6cb4d04be2ecf7cc7d9e1e7d73787f0af8a5a278a47cade70c16b78341') -Destination (Join-Path $g 'css\BebasNeue-OFL.txt')
+Write-Text (Join-Path $g 'css\fonts.css') "/* Bebas Neue, (c) 2010 Dharma Type, SIL Open Font License 1.1 (BebasNeue-OFL.txt) */`n@font-face { font-family: 'BebasNeueRegular'; src: url('BebasNeue-Regular.ttf') format('truetype'); font-weight: normal; font-style: normal; }`n"
+
+# our own files per game: the launch page / bridge, the art (cover, square tile, hero, logo, screenshots)
+Write-Step 'game art and launch pages'
+Copy-Tree $site $games
+
+$n = (Get-ChildItem -LiteralPath $Out -Recurse -File).Count
+$mb = [math]::Round(((Get-ChildItem -LiteralPath $Out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
+Write-Host "built $n files, $mb MB, into $Out"

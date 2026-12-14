@@ -22,7 +22,7 @@ const common = {
 };
 
 export default [
-  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "node_modules/**", "target/**", "tests/**"] },
+  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**"] },
   js.configs.recommended,
   {
     // ES modules of the interface
@@ -56,6 +56,24 @@ export default [
     files: ["crates/hex-e2e/js/**/*.js", "crates/hex-perf/js/**/*.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: { ...globals.browser } },
     rules: { ...common, "no-unused-vars": ["error", { args: "none", caughtErrors: "none", varsIgnorePattern: "^_", argsIgnorePattern: "^_" }] },
+  },
+  {
+    // the public site: the demo backend staged over the interface (modules), its boot script, the page's own script,
+    // and the Freedoom page shell (tools/build-site.ps1)
+    files: ["site/demo/**/*.js"],
+    languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.browser } },
+    rules: { ...common, "no-throw-literal": "off" },
+  },
+  {
+    files: ["site/demo/demo/boot.js", "site/src/assets/site.js", "site/games/**/*.js"],
+    languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: { ...globals.browser } },
+    rules: common,
+  },
+  {
+    // site build helpers (node): the headless-browser driver, the game art, the media
+    files: ["tools/site/**/*.mjs"],
+    languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.node } },
+    rules: common,
   },
   {
     files: ["eslint.config.js"],

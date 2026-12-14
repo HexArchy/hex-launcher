@@ -2,7 +2,9 @@
 
 **English | [Русский](README.ru.md)**
 
-<img src="docs/media/readme/hero.png" alt="Hex Launcher: all your games on one calm screen" width="100%">
+<a href="https://hexarchy.github.io/hex-launcher/"><img src="docs/media/hero.gif" alt="Hex Launcher: Home, a few covers, Play, the launch screen, the game, and back" width="100%"></a>
+
+**[Try the live demo in your browser](https://hexarchy.github.io/hex-launcher/)** · [video (MP4)](docs/media/hero.mp4)
 
 <br>
 

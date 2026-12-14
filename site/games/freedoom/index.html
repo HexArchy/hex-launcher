@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Freedoom</title>
+<!-- Freedoom (BSD-3-Clause, https://freedoom.github.io) on Dwasm 2.2.0 (PrBoom+ / PrBoomX for WebAssembly, GPL-2.0,
+     source: https://github.com/GMH-Code/Dwasm/tree/v2.2.0). This page is a minimal launcher shell for the Hex Launcher demo;
+     it loads freedoom1.wad (gzip-compressed) into the engine's file system and starts it. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  /* the engine sets the canvas size in pixels; it is shown full-window, its aspect kept */
+  canvas { display: block; width: 100vw !important; height: 100vh !important; object-fit: contain; outline: none; border: 0; }
+  #msg[hidden] { display: none; }
+  #msg { position: fixed; inset: 0; display: grid; place-items: center; color: #9aa0a6; font: 16px/1.4 system-ui, sans-serif; text-align: center; padding: 24px; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1"></canvas>
+<div id="msg" hidden></div>
+<script src="shell.js"></script>
+<script src="index.js" async></script>
+</body>
+</html>

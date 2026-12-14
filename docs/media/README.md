@@ -16,6 +16,8 @@ no personal names, no real account data, no real paths. White/grey UI as shipped
 | `mcp.png` | Settings > MCP: the switch, the client config and the audit list |
 | `gamepad.png` | Home with gamepad button hints in the bottom bar |
 | `wizard.png` | First-run wizard |
-| `hero.png` | (optional) wide 2560x1440 banner for the GitHub social preview: Home, no text overlay |
+| `hero.png` | (optional) wide 2560x1440 banner: Home, no text overlay |
+| `hero.gif`, `hero.mp4`, `hero.webm` | the README hero: the live demo of the site, Play, the launch, a game, the return. Made by `tools/site/media.mjs`; the GIF stays under 8 MB |
+| `social-preview.png` | 1280x640 social preview (the site's og.png); upload it in the repository settings |
 
 Old JPG screenshots in `docs/screenshots` stay until these are captured.
