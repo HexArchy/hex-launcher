@@ -35,7 +35,7 @@ function initialize(a) {
 	window.textOpacity = 0;
 	window.prevGameState = undefined;
 	window.op = 0;
-	window.saveState = localStorage.getItem("saveState") || "{}";
+	window.saveState = localStorage.getItem("hextris.saveState") || "{}";
 	if (saveState !== "{}") {
 		op = 1;
 	}
@@ -113,9 +113,9 @@ function initialize(a) {
 	window.numHighScores = 3;
 
 	highscores = [];
-	if (localStorage.getItem('highscores')) {
+	if (localStorage.getItem('hextris.highscores')) {
 		try {
-			highscores = JSON.parse(localStorage.getItem('highscores'));
+			highscores = JSON.parse(localStorage.getItem('hextris.highscores'));
 		} catch (e) {
 			highscores = [];
 		}
@@ -154,8 +154,8 @@ function initialize(a) {
 		$(window).resize(scaleCanvas);
 		$(window).unload(function() {
 
-			if (gameState == 1 || gameState == -1 || gameState === 0) localStorage.setItem("saveState", exportSaveState());
-			else localStorage.setItem("saveState", "{}");
+			if (gameState == 1 || gameState == -1 || gameState === 0) localStorage.setItem("hextris.saveState", exportSaveState());
+			else localStorage.setItem("hextris.saveState", "{}");
 		});
 
 		addKeyListeners();

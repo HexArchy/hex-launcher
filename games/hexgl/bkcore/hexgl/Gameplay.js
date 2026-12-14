@@ -131,7 +131,7 @@ bkcore.hexgl.Gameplay.prototype.start = function(opts)
 		if(this.hud != null) this.hud.messageOnly = true;
 
 		try {
-			var d = localStorage['race-'+this.track.name+'-replay'];
+			var d = localStorage['hexgl.race-'+this.track.name+'-replay'];
 			if(d == undefined)
 			{
 				console.error('No replay data for '+'race-'+this.track.name+'-replay'+'.');

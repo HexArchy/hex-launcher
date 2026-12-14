@@ -113,7 +113,7 @@ function init(b) {
 	infobuttonfading = true;
 	$("#pauseBtn").attr('src',"./images/btn_pause.svg");
 	hideUIElements();
-	var saveState = localStorage.getItem("saveState") || "{}";
+	var saveState = localStorage.getItem("hextris.saveState") || "{}";
 	saveState = JSONfn.parse(saveState);
 	document.getElementById("canvas").className = "";
 	history = {};
@@ -252,7 +252,7 @@ function animLoop() {
 		lastTime = now;
 
 		if (checkGameOver() && !importing) {
-			var saveState = localStorage.getItem("saveState") || "{}";
+			var saveState = localStorage.getItem("hextris.saveState") || "{}";
 			saveState = JSONfn.parse(saveState);
 			gameState = 2;
 

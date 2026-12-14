@@ -219,13 +219,13 @@ bkcore.hexgl.HexGL.prototype.displayScore = function(f, l)
 		// local record
 		if(typeof(Storage)!=="undefined")
 		{
-			if(localStorage['score-'+t+'-'+d] == undefined || localStorage['score-'+t+'-'+d] > f)
+			if(localStorage['hexgl.score-'+t+'-'+d] == undefined || localStorage['hexgl.score-'+t+'-'+d] > f)
 			{
 				dr != undefined && (dr.innerHTML = "New local record!");
-				localStorage['score-'+t+'-'+d] = f;
+				localStorage['hexgl.score-'+t+'-'+d] = f;
 
 				// Export race data
-				localStorage['race-'+t+'-replay'] = JSON.stringify(this.gameplay.raceData.export());
+				localStorage['hexgl.race-'+t+'-replay'] = JSON.stringify(this.gameplay.raceData.export());
 			}
 			else
 			{

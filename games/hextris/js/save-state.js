@@ -1,7 +1,7 @@
 function exportSaveState() {
 	var state = {};
 
-	if(gameState == 1 || gameState == -1 || (gameState === 0 && localStorage.getItem('saveState') !== undefined)) {
+	if(gameState == 1 || gameState == -1 || (gameState === 0 && localStorage.getItem('hextris.saveState') !== undefined)) {
 		state = {
 			hex: $.extend(true, {}, MainHex),
 			blocks: $.extend(true, [], blocks),
@@ -27,7 +27,7 @@ function exportSaveState() {
 		state.blocks.map(descaleBlock);
 	}
 
-	localStorage.setItem('highscores', JSON.stringify(highscores));
+	localStorage.setItem('hextris.highscores', JSON.stringify(highscores));
 
 	return JSONfn.stringify(state);
 }
@@ -51,13 +51,13 @@ function writeHighScores() {
 		}
 	);
 	highscores = highscores.slice(0,3);
-	localStorage.setItem("highscores", JSON.stringify(highscores));
+	localStorage.setItem("hextris.highscores", JSON.stringify(highscores));
 }
 
 function clearSaveState() {
-	localStorage.setItem("saveState", "{}");
+	localStorage.setItem("hextris.saveState", "{}");
 }
 
 function isStateSaved() {
-	return localStorage.getItem("saveState") != "{}" && localStorage.getItem("saveState") != undefined;
+	return localStorage.getItem("hextris.saveState") != "{}" && localStorage.getItem("hextris.saveState") != undefined;
 }
