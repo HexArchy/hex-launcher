@@ -40,10 +40,46 @@ impl EpicSource {
     }
     /// Windows: `%ProgramData%\Epic\EpicGamesLauncher\Data`; macOS: the same folder under Application Support; Linux has no Epic client.
     fn data(&self) -> Option<PathBuf> {
-        self.data_root
-            .clone()
-            .or_else(|| program_data().map(|p| p.join("Epic").join("EpicGamesLauncher").join("Data")))
-            .or_else(|| crate::util::unix_store_root(hex_platform::StoreId::Epic))
+        let dirs = self.data_dirs();
+        dirs.iter().find(|d| d.join("Manifests").is_dir()).or(dirs.first()).cloned()
+    }
+    /// Every place the classic launcher's `Data` folder can be: the default under `%ProgramData%`, and where the registry says it
+    /// is (`AppDataPath` of the launcher's machine key, the overlay's `ModSdkMetadataDir`; a moved or portable launcher).
+    fn data_dirs(&self) -> Vec<PathBuf> {
+        if let Some(d) = &self.data_root {
+            return vec![d.clone()];
+        }
+        let mut v: Vec<PathBuf> = Vec::new();
+        if cfg!(windows) {
+            const KEYS: [(reg::Hive, &str, &str); 4] = [
+                (reg::Hive::Lm, r"SOFTWARE\WOW6432Node\Epic Games\EpicGamesLauncher", "AppDataPath"),
+                (reg::Hive::Lm, r"SOFTWARE\Epic Games\EpicGamesLauncher", "AppDataPath"),
+                (reg::Hive::Cu, r"Software\Epic Games\EpicGamesLauncher", "AppDataPath"),
+                (reg::Hive::Cu, r"Software\Epic Games\EOS", "ModSdkMetadataDir"),
+            ];
+            for (hive, key, value) in KEYS {
+                let got = reg::string(hive, key, value);
+                crate::report::key("registry", &format!(r"{}\{key}\{value}", if hive == reg::Hive::Lm { "HKLM" } else { "HKCU" }), got.is_some());
+                let Some(p) = got.map(|s| win_path(&s)) else { continue };
+                // ModSdkMetadataDir names the Manifests folder itself; AppDataPath its parent (or the per-user launcher's folder)
+                let p = if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Manifests")) { p.parent().map(Path::to_path_buf).unwrap_or(p) } else { p };
+                if p.join("Manifests").is_dir() {
+                    v.push(p);
+                }
+            }
+        }
+        v.extend(program_data().map(|p| p.join("Epic").join("EpicGamesLauncher").join("Data")));
+        v.extend(crate::util::unix_store_root(hex_platform::StoreId::Epic));
+        let mut seen = std::collections::BTreeSet::new();
+        v.retain(|p| seen.insert(p.to_string_lossy().to_lowercase()));
+        v
+    }
+    /// `%ProgramData%\Epic\UnrealEngineLauncher\LauncherInstalled.dat` (tests: `LauncherInstalled.dat` inside the data override).
+    fn installed_dat(&self) -> Option<PathBuf> {
+        match &self.data_root {
+            Some(d) => Some(d.join("LauncherInstalled.dat")),
+            None => program_data().map(|p| p.join("Epic").join("UnrealEngineLauncher").join("LauncherInstalled.dat")),
+        }
     }
     fn exe(&self) -> Option<PathBuf> {
         let from_handler = reg::protocol_command("com.epicgames.launcher").and_then(|c| exe_from_command(&c));
@@ -58,28 +94,54 @@ impl EpicSource {
     }
 }
 
-fn is_games_category(cats: &[String]) -> bool {
-    cats.is_empty() || cats.iter().any(|c| c == "games" || c.starts_with("games/"))
-}
-
-/// One `.item` manifest -> an installed game (None for DLC, engines, incomplete installs, malformed files).
-pub fn parse_item(text: &str) -> Option<ScannedGame> {
-    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
-    let app = v.get("AppName")?.as_str()?.to_string();
-    let title = v.get("DisplayName")?.as_str()?.to_string();
+/// Why a manifest is not a game of its own (`None`: it is one). Same rules as Playnite's Epic library: add-ons that cannot be
+/// started, engine plugins and engines are skipped; a manifest without categories is a game.
+fn not_a_game(v: &Value, app: &str) -> Option<&'static str> {
+    let low = |k: &str| -> Vec<String> {
+        v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_lowercase)).collect()).unwrap_or_default()
+    };
+    let cats = low("AppCategories");
+    let launchable = cats.iter().any(|c| c == "addons/launchable");
+    if app.starts_with("UE_") || cats.iter().any(|c| c == "engines" || c.starts_with("engines/")) {
+        return Some("engine");
+    }
+    if cats.iter().any(|c| c == "plugins" || c.starts_with("plugins/"))
+        || low("CompatibleApps").iter().any(|c| c.starts_with("ue_"))
+        || v.get("TechnicalType").and_then(|x| x.as_str()).is_some_and(|t| t.to_lowercase().contains("plugins"))
+    {
+        return Some("engine plugin");
+    }
+    if !launchable && cats.iter().any(|c| c == "addons" || c.starts_with("addons/")) {
+        return Some("DLC / add-on");
+    }
     if let Some(main) = v.get("MainGameAppName").and_then(|x| x.as_str()) {
-        if !main.is_empty() && main != app {
-            return None; // DLC
+        if !launchable && !main.is_empty() && main != app {
+            return Some("DLC of another game");
         }
     }
-    let cats: Vec<String> =
-        v.get("AppCategories").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_lowercase)).collect()).unwrap_or_default();
-    if !is_games_category(&cats) || app.starts_with("UE_") {
-        return None;
+    None
+}
+
+/// One `.item` manifest -> a game, or why it is not one (DLC, engine, malformed file). A manifest whose folder is missing or
+/// whose install is incomplete is a known, not installed game.
+pub fn classify_item(text: &str) -> Result<ScannedGame, String> {
+    let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}').trim()).map_err(|e| format!("not JSON: {e}"))?;
+    let app = v.get("AppName").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).ok_or("no AppName")?.to_string();
+    if let Some(why) = not_a_game(&v, &app) {
+        return Err(why.to_string());
     }
+    let loc = v.get("InstallLocation").and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty()).map(win_path);
+    // Playnite's fallback for a manifest without a name: the install folder's name
+    let title = v
+        .get("DisplayName")
+        .and_then(|x| x.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| loc.as_ref().and_then(|l| l.file_name()).map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| app.clone());
     let mut g = ScannedGame::new(Source::Epic, app, title, false);
     let incomplete = v.get("bIsIncompleteInstall").and_then(|x| x.as_bool()).unwrap_or(false);
-    let loc = v.get("InstallLocation").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(win_path);
     if let Some(loc) = loc.filter(|l| l.is_dir()) {
         g.installed = !incomplete;
         g.install_dir = Some(loc);
@@ -91,7 +153,45 @@ pub fn parse_item(text: &str) -> Option<ScannedGame> {
         g.install_dir = None;
         g.size_bytes = None;
     }
-    Some(g)
+    Ok(g)
+}
+
+/// One `.item` manifest -> a game (None for DLC, engines, malformed files).
+pub fn parse_item(text: &str) -> Option<ScannedGame> {
+    classify_item(text).ok()
+}
+
+/// Why a game read from a manifest is not installed (for the detection report).
+fn not_installed_reason(text: &str) -> &'static str {
+    let v = json(text);
+    let incomplete = v.as_ref().and_then(|v| v.get("bIsIncompleteInstall")?.as_bool()).unwrap_or(false);
+    let has_loc = v.as_ref().and_then(|v| v.get("InstallLocation")?.as_str().map(|s| !s.trim().is_empty())).unwrap_or(false);
+    if incomplete {
+        "incomplete install"
+    } else if has_loc {
+        "install folder missing"
+    } else {
+        "no install folder in the manifest"
+    }
+}
+
+/// One install of the classic launcher's `LauncherInstalled.dat` (`%ProgramData%\Epic\UnrealEngineLauncher`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatInstall {
+    pub app: String,
+    pub dir: String,
+}
+
+/// `{"InstallationList":[{"InstallLocation":..,"AppName":..,"ArtifactId":..,"NamespaceId":..,"ItemId":..}]}`.
+pub fn parse_launcher_installed(text: &str) -> Vec<DatInstall> {
+    let Some(v) = json(text) else { return Vec::new() };
+    let Some(list) = v.get("InstallationList").and_then(|x| x.as_array()) else { return Vec::new() };
+    list.iter()
+        .filter_map(|e| {
+            let s = |k: &str| e.get(k).and_then(|x| x.as_str()).map(str::trim).filter(|x| !x.is_empty()).map(str::to_string);
+            Some(DatInstall { app: s("AppName").or_else(|| s("ArtifactId"))?, dir: s("InstallLocation")? })
+        })
+        .collect()
 }
 
 /// Owned games from the decoded catalog cache JSON (array of catalog items).
@@ -142,10 +242,11 @@ pub fn user_data_root() -> Option<PathBuf> {
     if !cfg!(windows) {
         return None;
     }
-    reg::string(reg::Hive::Cu, r"Software\Epic Games\EpicGamesLauncher", "AppDataPath")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("com.epicgames.eglv2")))
-        .filter(|p| p.is_dir())
+    // the value may also name the classic launcher's Data folder (no installations.jsonl there): then the default place is tried
+    let from_reg = reg::string(reg::Hive::Cu, r"Software\Epic Games\EpicGamesLauncher", "AppDataPath").map(|s| win_path(&s));
+    let default = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("com.epicgames.eglv2"));
+    let cands: Vec<PathBuf> = from_reg.into_iter().chain(default).filter(|p| p.is_dir()).collect();
+    cands.iter().find(|p| p.join("installations.jsonl").is_file()).or(cands.first()).cloned()
 }
 
 fn json(text: &str) -> Option<Value> {
@@ -159,7 +260,8 @@ pub fn parse_installations(text: &str) -> Vec<UserInstall> {
     for v in text.lines().map(str::trim).filter(|l| !l.is_empty()).filter_map(json) {
         let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string).filter(|x| !x.is_empty());
         let Some(id) = s("installationId") else { continue };
-        let gone = v.get("complete").and_then(|x| x.as_bool()) != Some(true) || v.get("removed").and_then(|x| x.as_bool()) == Some(true);
+        // a line without `complete` counts as complete (only an explicit `false` is an install in progress)
+        let gone = v.get("complete").and_then(|x| x.as_bool()) == Some(false) || v.get("removed").and_then(|x| x.as_bool()) == Some(true);
         let one = match (gone, s("artifactId"), s("dir")) {
             (false, Some(app), Some(dir)) => {
                 Some(UserInstall { app, namespace: s("namespace").unwrap_or_default(), item: s("itemId").unwrap_or_default(), dir, exe: s("launchExecutable") })
@@ -174,7 +276,16 @@ pub fn parse_installations(text: &str) -> Vec<UserInstall> {
 /// The installs of the per-user launcher as games. Titles, sizes and the DLC filter come from the launcher's copy of the
 /// classic manifests (`import-scan\v1-items\*.item`) when it has one; otherwise the app name stands in for the title.
 pub fn scan_user_data(root: &Path) -> Vec<ScannedGame> {
-    let Ok(text) = read_text(&root.join("installations.jsonl")) else { return Vec::new() };
+    let file = root.join("installations.jsonl");
+    if !crate::report::path("per-user launcher installs", &file) {
+        return Vec::new();
+    }
+    let Ok(text) = read_text(&file) else {
+        crate::report::note("installations.jsonl unreadable");
+        return Vec::new();
+    };
+    let lines = text.lines().filter(|l| l.contains("\"installationId\"")).count();
+    crate::report::read(lines);
     let mut meta: BTreeMap<String, ScannedGame> = BTreeMap::new();
     let mut skip: Vec<String> = Vec::new();
     if let Ok(rd) = std::fs::read_dir(root.join("import-scan").join("v1-items")) {
@@ -194,6 +305,7 @@ pub fn scan_user_data(root: &Path) -> Vec<ScannedGame> {
     let mut out = Vec::new();
     for i in parse_installations(&text) {
         if skip.contains(&i.app) || i.app.starts_with("UE_") {
+            crate::report::dropped(&i.app, "DLC or engine (per-user launcher)");
             continue;
         }
         let dir = win_path(&i.dir);
@@ -204,6 +316,8 @@ pub fn scan_user_data(root: &Path) -> Vec<ScannedGame> {
             g.installed = true;
             g.install_dir = Some(dir);
             g.size_bytes = m.as_ref().and_then(|g| g.size_bytes);
+        } else {
+            crate::report::note(format!("not installed: {} (folder missing: {})", g.title, dir.display()));
         }
         g.exe_hint = i.exe.map(|s| if cfg!(windows) { s.replace('/', "\\") } else { s }).or_else(|| m.and_then(|g| g.exe_hint));
         out.push(g);
@@ -238,26 +352,118 @@ pub fn launch_uri(app: &str, path: Option<&str>) -> String {
 }
 
 pub fn scan_data(data: &Path) -> Vec<ScannedGame> {
+    scan_data_full(data).0
+}
+
+/// [`scan_data`] plus the app names of the manifests that are not games (DLC, add-ons, plugins, engines).
+pub fn scan_data_full(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
+    use crate::report;
     let mut by_id: BTreeMap<String, ScannedGame> = BTreeMap::new();
-    if let Ok(rd) = std::fs::read_dir(data.join("Manifests")) {
-        for e in rd.flatten() {
-            if e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("item")) {
-                if let Some(g) = read_text(&e.path()).ok().and_then(|t| parse_item(&t)) {
-                    by_id.insert(g.native_id.clone(), g);
+    let mut rejected: Vec<String> = Vec::new();
+    let manifests = data.join("Manifests");
+    if report::path("manifests", &manifests) {
+        match std::fs::read_dir(&manifests) {
+            Ok(rd) => {
+                for e in rd.flatten() {
+                    let p = e.path();
+                    if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("item")) {
+                        continue;
+                    }
+                    report::read(1);
+                    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let text = match read_text(&p) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            report::dropped(&name, &format!("unreadable: {e}"));
+                            continue;
+                        }
+                    };
+                    match classify_item(&text) {
+                        Ok(g) => {
+                            if !g.installed {
+                                report::note(format!("not installed: {} ({})", g.title, not_installed_reason(&text)));
+                            }
+                            // two manifests of one app (a leftover and the real install): the installed one wins
+                            match by_id.get(&g.native_id) {
+                                Some(o) if o.installed && !g.installed => {}
+                                _ => {
+                                    by_id.insert(g.native_id.clone(), g);
+                                }
+                            }
+                        }
+                        Err(why) => {
+                            let v = json(&text);
+                            rejected.extend(v.as_ref().and_then(|v| v.get("AppName")?.as_str().map(str::to_string)));
+                            let title = v.and_then(|v| v.get("DisplayName")?.as_str().map(str::to_string)).unwrap_or(name);
+                            report::dropped(&title, &why);
+                        }
+                    }
                 }
             }
+            Err(e) => report::note(format!("manifests folder unreadable: {e}")),
         }
     }
-    if let Ok(raw) = std::fs::read(data.join("Catalog").join("catcache.bin")) {
-        if let Some(json) = decode_catcache(&raw) {
-            for g in parse_catalog(&json) {
+    let cat = data.join("Catalog").join("catcache.bin");
+    if report::path("owned-games cache", &cat) {
+        if let Some(json) = std::fs::read(&cat).ok().and_then(|raw| decode_catcache(&raw)) {
+            let owned = parse_catalog(&json);
+            report::note(format!("owned games in the cache: {}", owned.len()));
+            for g in owned {
                 by_id.entry(g.native_id.clone()).or_insert(g);
             }
+        } else {
+            report::note("owned-games cache: not readable");
         }
     }
     let mut v: Vec<_> = by_id.into_values().collect();
     v.sort_by_key(|g| g.title.to_lowercase());
-    v
+    rejected.retain(|a| !v.iter().any(|g| g.native_id == *a));
+    (v, rejected)
+}
+
+/// Installs listed in `LauncherInstalled.dat` complete the manifests: a game whose manifest points at a missing folder (or has
+/// no manifest at all) but whose folder the launcher recorded there is installed. Apps whose manifest is not a game
+/// (`rejected`: DLC, add-ons, plugins) stay out, and so does an entry in the folder of a game already known (a DLC of it).
+/// Known games are placed first, so a DLC listed before its game cannot take the game's folder.
+pub fn merge_launcher_installed(out: &mut Vec<ScannedGame>, list: &[DatInstall], rejected: &[String]) {
+    use crate::report;
+    report::read(list.len());
+    let (known, rest): (Vec<&DatInstall>, Vec<&DatInstall>) = list.iter().partition(|i| out.iter().any(|g| g.native_id == i.app));
+    for i in known {
+        let dir = win_path(&i.dir);
+        if let Some(g) = out.iter_mut().find(|g| g.native_id == i.app) {
+            if !g.installed && dir.is_dir() {
+                report::note(format!("installed by LauncherInstalled.dat: {}", g.title));
+                g.installed = true;
+                g.install_dir = Some(dir);
+            }
+        }
+    }
+    for i in rest {
+        let dir = win_path(&i.dir);
+        if i.app.starts_with("UE_") {
+            report::dropped(&i.app, "engine");
+            continue;
+        }
+        if rejected.contains(&i.app) {
+            report::dropped(&i.app, "not a game by its manifest (LauncherInstalled.dat)");
+            continue;
+        }
+        if !dir.is_dir() {
+            report::dropped(&i.app, "folder from LauncherInstalled.dat missing");
+            continue;
+        }
+        let key = dir.to_string_lossy().to_lowercase();
+        if out.iter().any(|g| g.install_dir.as_ref().is_some_and(|d| d.to_string_lossy().to_lowercase() == key)) {
+            report::dropped(&i.app, "inside another game's folder (DLC)");
+            continue;
+        }
+        let title = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| i.app.clone());
+        report::note(format!("from LauncherInstalled.dat only: {title}"));
+        let mut g = ScannedGame::new(Source::Epic, i.app.clone(), title, true);
+        g.install_dir = Some(dir);
+        out.push(g);
+    }
 }
 
 impl LibrarySource for EpicSource {
@@ -273,9 +479,36 @@ impl LibrarySource for EpicSource {
         LauncherInfo { installed, exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        let mut out = self.data().map(|d| scan_data(&d)).unwrap_or_default();
+        let mut out: Vec<ScannedGame> = Vec::new();
+        let mut rejected: Vec<String> = Vec::new();
+        for d in self.data_dirs() {
+            let (games, rej) = scan_data_full(&d);
+            rejected.extend(rej);
+            for g in games {
+                match out.iter_mut().find(|o| o.native_id == g.native_id) {
+                    Some(o) if g.installed && !o.installed => *o = g,
+                    Some(_) => {}
+                    None => out.push(g),
+                }
+            }
+        }
+        if let Some(dat) = self.installed_dat() {
+            if crate::report::path("LauncherInstalled.dat", &dat) {
+                match read_text(&dat) {
+                    Ok(t) => {
+                        rejected.retain(|a| !out.iter().any(|g| g.native_id == *a));
+                        merge_launcher_installed(&mut out, &parse_launcher_installed(&t), &rejected);
+                    }
+                    Err(e) => crate::report::note(format!("LauncherInstalled.dat unreadable: {e}")),
+                }
+            }
+        }
         // the per-user launcher: its installs win over what the classic launcher still lists (a game moved over, or reinstalled)
-        if let Some(u) = self.user_data() {
+        let user = self.user_data();
+        if user.is_none() && cfg!(windows) && self.data_root.is_none() {
+            crate::report::note("per-user launcher data folder (com.epicgames.eglv2): not found");
+        }
+        if let Some(u) = user {
             for g in scan_user_data(&u) {
                 match out.iter_mut().find(|o| o.native_id == g.native_id) {
                     Some(o) if g.installed || !o.installed => {
@@ -286,8 +519,8 @@ impl LibrarySource for EpicSource {
                     None => out.push(g),
                 }
             }
-            out.sort_by_key(|g| g.title.to_lowercase());
         }
+        out.sort_by_key(|g| g.title.to_lowercase());
         // Linux / macOS: Heroic's Epic games (nothing on Windows)
         crate::heroic::merge_into(Source::Epic, &mut out);
         // Epic's entry of a Riot game is only a link to the Riot Client: its size (seen: 72 MB for VALORANT) is not the game's
@@ -437,6 +670,56 @@ mod tests {
         assert!(s.detect().installed);
         let g = Game::merge(ScannedGame::new(Source::Epic, "Fortnite", "Fortnite", true), &UserState::default());
         assert_eq!(s.launch_cmd(&g).unwrap(), LaunchCmd::uri("com.epicgames.launcher://apps/fn%3A4fe7%3AFortnite?action=launch&silent=true"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn manifest_layouts_launcher_installed_and_encodings() {
+        let root = tmp("layouts");
+        let data = root.join("Data");
+        std::fs::create_dir_all(data.join("Manifests")).unwrap();
+        let (a, b, c, d) = (root.join("Игры").join("Alpha"), root.join("Beta"), root.join("Gamma"), root.join("Delta"));
+        for p in [&a, &b, &c, &d] {
+            std::fs::create_dir_all(p).unwrap();
+        }
+        let js = |p: &Path| serde_json::to_string(&p.to_string_lossy()).unwrap();
+        // a game without a "games" category (only applications), in a non-ASCII folder, as UTF-16 with a BOM
+        let alpha = format!(r#"{{"AppName":"alpha","DisplayName":"Alpha","InstallLocation":{},"AppCategories":["public","applications"]}}"#, js(&a));
+        let utf16: Vec<u8> = [0xFF, 0xFE].into_iter().chain(alpha.encode_utf16().flat_map(|u| u.to_le_bytes())).collect();
+        std::fs::write(data.join("Manifests").join("A.item"), utf16).unwrap();
+        // a launchable add-on is a game; a plain add-on is not
+        let launchable = format!(
+            r#"{{"AppName":"beta","DisplayName":"Beta Mode","InstallLocation":{},"MainGameAppName":"alpha","AppCategories":["addons","addons/launchable"]}}"#,
+            js(&b)
+        );
+        std::fs::write(data.join("Manifests").join("B.item"), launchable).unwrap();
+        std::fs::write(data.join("Manifests").join("C.item"), r#"{"AppName":"dlc1","DisplayName":"Pack","AppCategories":["addons"]}"#).unwrap();
+        // the manifest's folder is gone, LauncherInstalled.dat knows where the game is now
+        std::fs::write(data.join("Manifests").join("D.item"), r#"{"AppName":"gamma","DisplayName":"Gamma","InstallLocation":"Z:\\gone"}"#).unwrap();
+        std::fs::write(data.join("Manifests").join("E.item"), "").unwrap();
+        let plugin_dir = root.join("UE_5.4").join("Plugins").join("Foo");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(data.join("Manifests").join("F.item"), r#"{"AppName":"foo","DisplayName":"Foo","AppCategories":["plugins","plugins/engine"]}"#).unwrap();
+        let dat = serde_json::json!({"InstallationList": [
+            // a DLC listed before its game, in the game's (new) folder; a plugin in a folder of its own
+            {"InstallLocation": c.to_string_lossy(), "AppName": "dlc1"},
+            {"InstallLocation": plugin_dir.to_string_lossy(), "AppName": "foo"},
+            {"InstallLocation": c.to_string_lossy(), "AppName": "gamma", "NamespaceId": "n", "ItemId": "i"},
+            {"InstallLocation": d.to_string_lossy(), "AppName": "delta"},
+            {"InstallLocation": a.to_string_lossy(), "AppName": "alpha-dlc"},
+            {"InstallLocation": "Z:\\nope", "AppName": "gone"},
+            {"InstallLocation": "C:\\UE", "AppName": "UE_5.4"}
+        ]});
+        std::fs::write(data.join("LauncherInstalled.dat"), dat.to_string()).unwrap();
+        crate::report::begin();
+        let s = EpicSource::with_roots(&data, root.join("no-user"));
+        let games = s.scan().unwrap();
+        let inst: Vec<&str> = games.iter().filter(|g| g.installed).map(|g| g.native_id.as_str()).collect();
+        assert_eq!(inst, ["alpha", "beta", "delta", "gamma"], "{games:?}");
+        assert_eq!(games.iter().find(|g| g.native_id == "gamma").unwrap().install_dir.as_deref(), Some(c.as_path()));
+        assert_eq!(games.iter().find(|g| g.native_id == "delta").unwrap().title, "Delta");
+        assert!(!games.iter().any(|g| ["dlc1", "alpha-dlc", "foo"].contains(&g.native_id.as_str()) || g.native_id.starts_with("UE_")));
+        crate::report::finish(Source::Epic, &LauncherInfo::default(), &Ok(games));
         let _ = std::fs::remove_dir_all(root);
     }
 

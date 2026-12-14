@@ -119,6 +119,7 @@ is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.j
 |---|---|---|
 | `get_environment` | none | `Environment` |
 | `detect_launchers` | none | `LauncherDetection[]` (async: runs a real scan of every adapter, stores the result, emits `library-changed`; seconds on a big library) |
+| `detection_report` | none | `string` (async: the detection report of the last scan, per adapter: paths and registry keys checked, entries read and dropped with the reason; probes every adapter when nothing was scanned yet; profile folder written as `%USERPROFILE%`) |
 | `detect_playnite` | none | `PlayniteInfo` (cheap, file checks only) |
 | `import_playnite` | none | `PlayniteImportReport` (async; needs `PlayniteInfo.found`; emits `library-changed`; rejects with an English string on failure) |
 | `cancel_component` | `{id}` | `ComponentInfo` (stops a running download as soon as the next data chunk arrives, state becomes `absent`, partial files are deleted). Retry = `install_component` again |

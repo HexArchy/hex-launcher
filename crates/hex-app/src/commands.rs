@@ -84,6 +84,7 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         let state = handle.state::<AppState>();
         let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
         let reports: Vec<_> = state.sources.iter().filter(|s| !disabled.contains(&s.id())).map(|s| hex_sources::scan_one(s.as_ref())).collect();
+        crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
         let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
@@ -435,6 +436,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     let out = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
         let reports: Vec<_> = state.sources.iter().map(|s| hex_sources::scan_one(s.as_ref())).collect();
+        crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
         let facts: Vec<(Source, bool, Option<String>)> = reports
             .iter()
@@ -471,6 +473,23 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     .map_err(err)??;
     let _ = emit_library_changed(&app);
     Ok(out)
+}
+
+/// The detection report of the last library scan, as text for the clipboard (Settings > Лаунчеры, the wizard's "no games"
+/// rows). Nothing scanned yet in this run: every adapter is probed now (read only, the library is not changed).
+#[tauri::command]
+pub async fn detection_report(app: AppHandle) -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if hex_sources::report::is_empty() {
+            let state = app.state::<AppState>();
+            for s in state.sources.iter() {
+                let _ = hex_sources::scan_one(s.as_ref());
+            }
+        }
+        crate::diag::detection_report()
+    })
+    .await
+    .map_err(err)
 }
 
 #[tauri::command(async)]
