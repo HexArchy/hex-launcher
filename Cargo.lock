@@ -1669,7 +1669,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 name = "hex-accounts"
 version = "0.4.9"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "hex-core",
  "hex-platform",
  "hex-sources",
@@ -1685,7 +1685,7 @@ dependencies = [
 name = "hex-addons"
 version = "0.4.9"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "native-tls",
  "ring",
  "serde",
@@ -1740,7 +1740,7 @@ dependencies = [
 name = "hex-e2e"
 version = "0.4.9"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "png",
  "serde",
  "serde_json",
@@ -1766,7 +1766,7 @@ dependencies = [
 name = "hex-mcp-dev"
 version = "0.4.9"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "rmcp",
  "serde",
  "serde_json",
@@ -1787,7 +1787,7 @@ dependencies = [
 name = "hex-platform"
 version = "0.4.9"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chacha20poly1305",
  "getrandom 0.2.17",
  "hex-core",
@@ -1818,7 +1818,7 @@ dependencies = [
 name = "hex-sources"
 version = "0.4.9"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "hex-core",
  "hex-platform",
  "native-tls",
