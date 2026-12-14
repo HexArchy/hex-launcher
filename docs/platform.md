@@ -100,7 +100,7 @@ Two facts shape the rest:
 | shared | reg.rs:22, :58, :107, :113 | HKLM/HKCU/HKCR reader, Uninstall entries, protocol handlers, `[HKEY_...]` references |
 | Steam | steam.rs:68, :338, :87 | `HKCU\Software\Valve\Steam\SteamPath`, HKLM InstallPath, `%ProgramFiles(x86)%\Steam`; needs `steam.exe` |
 | Steam account switch | hex-accounts/src/steamswitch.rs:142; hex-app/src/steamswitch.rs:38 | `HKCU\Software\Valve\Steam` AutoLoginUser / ActiveProcess |
-| Epic | epic.rs:26, :29 | `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests`, `HKCR\com.epicgames.launcher` |
+| Epic | epic.rs:42, :141 | `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests`, the per-user launcher's `installations.jsonl` (`HKCU\Software\Epic Games\EpicGamesLauncher\AppDataPath`, default `%LocalAppData%\com.epicgames.eglv2`), `HKCR\com.epicgames.launcher` |
 | EA | ea.rs:175, :189, :339 | `%ProgramData%\EA Desktop`, `HKCR\origin2`, Uninstall, HKLM Install Dir |
 | GOG | gog.rs:9, :37 | `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<id>`, GalaxyClient path |
 | Ubisoft | ubisoft.rs:9 | `HKLM\...\Ubisoft\Launcher\Installs`, `HKCR\uplay` |
