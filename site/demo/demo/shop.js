@@ -14,7 +14,7 @@ function visitor() {
   const tags = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).map((s) => String(s));
   const first = tags[0].split('-');
   const lang = first[0].toLowerCase();
-  const region = (/^[A-Za-z]{2}$/.test(first[1] || '') ? first[1] : '').toUpperCase();   // the first language decides, as on the page
+  const region = (first.slice(1).find((t) => /^[A-Za-z]{2}$/.test(t)) || '').toUpperCase();   // the first language decides (zh-Hans-CN: the region after the script)
   const cis = CIS_LANG.includes(lang) || CIS.includes(region);
   if (cis) return { cis, region: CIS.includes(region) ? region : 'RU', currency: '' };
   // a language with no region: the euro for the euro area's own languages, else the dollar
