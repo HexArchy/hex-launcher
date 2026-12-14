@@ -1,5 +1,7 @@
 // Launch screen: Play makes the game's backdrop the stage while the other screens recede, the logo lifts to the centre,
 // and everything fades to black when the game takes the foreground. Back is the mirror of that.
+// Meanwhile the window is full screen and topmost (src/stage.rs) so store windows (Steam's launching box, the Epic or Riot
+// client) stay under it; on the `stage` event (phase `game`) the backend puts the launcher right below the game (`stage_handoff`).
 // Back (B / Esc / the hint) leaves it at any time; the game keeps starting. Reduced motion gets plain crossfades.
 import { h } from '../dom.js';
 import { api, onStage, imgUrl } from '../ipc.js';
@@ -253,7 +255,7 @@ async function toPlay(id) {
 }
 
 /** The handed-off window closed while the game still runs (a bootstrap or anti-cheat launcher made way for the game): the
- *  black fades back to the launch screen, which waits for the real game window. */
+ *  backend is on top again and the black fades back to the launch screen, which waits for the real game window. */
 function recover(id) {
   const s = st;
   if (!s || s.id !== id || s.phase !== 'play') return;

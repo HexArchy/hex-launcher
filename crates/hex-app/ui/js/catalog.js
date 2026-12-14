@@ -1,4 +1,5 @@
 // Catalogue state: the front rows, the filtered grid with paging, and the filter query. store.js draws it.
+// Every backend call may fail: the screen then shows its offline state with a Retry, never a stack trace.
 import { api } from './ipc.js';
 import { state, set } from './state.js';
 import { lang, t } from './i18n.js';

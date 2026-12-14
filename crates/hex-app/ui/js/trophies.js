@@ -1,5 +1,6 @@
 // Trophies: shared pieces of the game page line, the details row and the overview screen.
 // Data comes from hex-accounts/trophies.rs (Steam achievements with a PS5 rarity tier). Text goes in via textContent only.
+// The tier glyphs are the only colour (muted bronze/silver/gold/platinum, css/trophies.css); everything else is white and grey.
 import { h, ico } from './dom.js';
 import { api, onTrophiesChanged } from './ipc.js';
 import { state, set } from './state.js';
@@ -71,6 +72,7 @@ export function iconMirrors(url) {
   return [...new Set(all)];
 }
 
+/** A trophy's picture always fills its square; a hidden locked one is blurred. */
 export function trophyIcon(x, cls = '') {
   const box = h('span', { class: 'ticon' + (x.unlocked ? '' : ' off') + (x.hidden && !x.unlocked ? ' secret' : '') + (cls ? ' ' + cls : '') });
   if (x.icon) {

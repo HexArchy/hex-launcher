@@ -31,7 +31,7 @@ export function applyHash() {
       });
     }
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
-    if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage
+    if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage, add &keys=... to walk it
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
     if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid({ tags: [19] }); else loadFront(); }
@@ -52,8 +52,8 @@ export function applyHash() {
     if (flag('addgame') != null) setTimeout(() => import('./custom.js').then((m) => m.addGameFlow()), 900);   // &addgame (mock: &apmulti for the pick screen)
     if (flag('scrollrow') != null) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 476 * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
-  else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<page>
-  else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11
+  else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<page>, or add &keys=ArrowDown.Enter
+  else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/<step>
   else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock, #friends/off

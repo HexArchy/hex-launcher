@@ -30,7 +30,7 @@ const stripMarks = (v) => {
   }
   return v;
 };
-// design-time flags: #...&fmock, &tmock and &smock answer friends, trophies and Steam accounts from the mock inside the real app (a clean data folder has none)
+// design-time flags: #...&fmock, &tmock and &smock answer friends, trophies and Steam accounts from the mock inside the real app (a clean data folder has none; a Steam switch is never run for real that way)
 const FMOCK = typeof location !== 'undefined' && /[&#]fmock(?=&|$)/.test(location.hash);
 const TMOCK = typeof location !== 'undefined' && /[&#]tmock(?=&|$)/.test(location.hash);
 const SMOCK_RE = /[&#]smock(?=&|$)/;   // read live: a design-time route sets the hash after the page loaded
@@ -169,7 +169,7 @@ export const api = {
   platformCapabilities: () => call('platform_capabilities'),
   getLaunchMode: () => call('get_launch_mode'),
   enterBigScreen: () => call('enter_big_screen_cmd'),
-  // gamepad haptics (name = focus edge select back open launch error trophy preview)
+  // gamepad haptics (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
   haptic: (name) => call('haptic', { name }),
   hapticStatus: () => call('haptic_status'),
   macPads: () => call('mac_pads'),
@@ -271,7 +271,8 @@ export async function onGameState(fn) {
   return (await getBackend()).listen('game-state', (e) => fn(e.payload));
 }
 
-/** Turn a Game image field into an <img src>: file paths go through the `heximg` protocol, data:/http(s): pass through. */
+/** Turn a Game image field into an <img src>: file paths go through the `heximg` protocol
+ *  (Windows http://heximg.localhost/<path>, Linux and macOS heximg://localhost/<path>); data:/http(s): pass through. */
 export function imgUrl(path, width) {
   if (!path) return null;
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path;
