@@ -335,7 +335,7 @@ fn wait_while_paused(cx: &Ctx) {
 pub struct ArtService {
     cx: Ctx,
     state: Mutex<(bool, bool)>, // (running, rerun)
-    /// Set by `stop_and_wait`, cleared by `resume`. While set, `kick()` does nothing.
+    /// Set by `stop_and_wait`, cleared by `resume`. While set, `kick()` does nothing, so nothing clears the stop flag or starts an engine.
     held: AtomicBool,
     on_change: Arc<dyn Fn() + Send + Sync>,
 }

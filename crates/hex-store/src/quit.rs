@@ -2,7 +2,8 @@
 //!
 //! Only processes whose image lies inside the game's install folder are selected, never this process, a store launcher or
 //! an anti-cheat component (touching those looks like tampering). Closing is two-step: [`close_windows`] asks politely
-//! (WM_CLOSE to the windows, no process handle), and only after the user confirms does [`terminate`] end the processes.
+//! (WM_CLOSE to the windows, no process handle), and only after the user confirms does [`terminate`] open the selected pids,
+//! with PROCESS_TERMINATE access only.
 
 use crate::launch::Matcher;
 use crate::procs::ProcInfo;

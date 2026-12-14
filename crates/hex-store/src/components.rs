@@ -194,7 +194,8 @@ impl Components {
         ComponentInfo { id: self.spec.id.to_string(), version: self.spec.version.to_string(), state, progress, error, size_bytes: None }
     }
 
-    /// Asks a running install to stop. Partial files are removed and the state goes back to `Absent`.
+    /// Asks a running install to stop; checked on every downloaded chunk and before the move into place. Partial files are
+    /// removed and the state goes back to `Absent`.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
