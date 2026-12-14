@@ -22,7 +22,7 @@ pub enum NavDecision {
     Allow,
     /// Cancel the navigation and finish the sign-in with this value.
     Capture(Capture),
-    /// Cancel the navigation and open the URL in the default browser (not a store host).
+    /// Cancel the navigation and show a hint in the window (an https page of another site; never opened in a browser).
     External,
     /// Cancel and ignore (unsafe scheme, unparsable).
     Block,
@@ -204,7 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn foreign_hosts_open_in_the_browser() {
+    fn foreign_hosts_are_cancelled_with_a_hint() {
         assert_eq!(decide(Source::Steam, "https://example.com/"), NavDecision::External);
         assert_eq!(decide(Source::Steam, "https://store.steampowered.com.evil.io/login"), NavDecision::External);
         assert_eq!(decide(Source::Epic, "https://accounts.google.com/o/oauth2/auth"), NavDecision::Allow, "sign-in with Google");

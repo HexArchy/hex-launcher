@@ -71,6 +71,8 @@ struct WebRun {
     capture: Arc<Mutex<Option<Capture>>>,
     closed: Arc<AtomicBool>,
     popup: Arc<Mutex<Option<WebviewWindow>>>,
+    /// set by `close_web`: a pop-up finished after that destroys itself
+    ended: Arc<AtomicBool>,
 }
 
 /// A fresh secret for one sign-in window: 32 hex digits from the OS random generator (audit L3). It is an integrity check only:
@@ -146,6 +148,7 @@ struct Gate {
     trace: bool,
     capture: Arc<Mutex<Option<Capture>>>,
     popup: Arc<Mutex<Option<WebviewWindow>>>,
+    ended: Arc<AtomicBool>,
 }
 
 impl Gate {
@@ -278,6 +281,14 @@ impl Gate {
             }
         };
         *lock(&self.popup) = Some(w.clone());
+        // the sign-in window closed while this one was being built: it must not outlive it
+        if self.ended.load(Ordering::SeqCst) {
+            let late = lock(&self.popup).take();
+            if let Some(p) = late {
+                let _ = p.destroy();
+            }
+            return None;
+        }
         Some(w)
     }
 }
@@ -300,6 +311,7 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
         trace: crate::devenv::is_set("HEX_SIGNIN_TRACE"),
         capture: Arc::new(Mutex::new(None)),
         popup: Arc::new(Mutex::new(None)),
+        ended: Arc::new(AtomicBool::new(false)),
     };
     let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
         .title(window_title(app, s, url))
@@ -331,7 +343,7 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
             flag.store(true, Ordering::SeqCst);
         }
     });
-    Ok(WebRun { win, capture: gate.capture, closed, popup: gate.popup })
+    Ok(WebRun { win, capture: gate.capture, closed, popup: gate.popup, ended: gate.ended })
 }
 
 /// "Вход на сайте: host" + connection kind, from the real current URL.
@@ -399,11 +411,17 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
         }
         // the pop-up's page closed itself (GOG and EA do after handing the sign-in to the opener): the empty window goes too
         // (only a pop-up whose webview was seen alive before: a window still being built is not mistaken for a closed one)
-        if let Some(p) = lock(&run.popup).clone() {
+        let popup = lock(&run.popup).clone();
+        if let Some(p) = popup {
             if !webview_gone(&p) {
                 popup_alive = Some(p.label().to_string());
             } else if popup_alive.as_deref() == Some(p.label()) {
-                *lock(&run.popup) = None;
+                {
+                    let mut slot = lock(&run.popup);
+                    if slot.as_ref().is_some_and(|q| q.label() == p.label()) {
+                        *slot = None;
+                    }
+                }
                 popup_alive = None;
                 let _ = p.destroy();
             }
@@ -460,7 +478,9 @@ fn webview_gone(_: &WebviewWindow) -> bool {
 
 fn close_web(run: &WebRun) {
     // the pop-up first: it shares the window's profile and must not outlive it
-    if let Some(p) = lock(&run.popup).take() {
+    run.ended.store(true, Ordering::SeqCst);
+    let popup = lock(&run.popup).take();
+    if let Some(p) = popup {
         let _ = p.destroy();
     }
     let _ = run.win.destroy();

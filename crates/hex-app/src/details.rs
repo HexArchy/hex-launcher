@@ -50,7 +50,8 @@ pub struct GameDetails {
     pub movies: Vec<Movie>,
     pub screenshots: Vec<Shot>,
     pub size_bytes: Option<u64>,
-    /// where the facts come from: "steam", "riot" (the official site) or "wikipedia" (Wikipedia + Wikidata, shown with credit)
+    /// where the facts come from: "steam", "riot" (the official site), "wikipedia" (Wikipedia + Wikidata), "epic" or "gog" (the
+    /// store's own catalogue); all but "steam" are shown with a credit line
     pub source: String,
 }
 
