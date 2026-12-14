@@ -125,6 +125,18 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 
 При первом запуске на любой системе открывается короткий мастер. Любой шаг можно пропустить и найти потом в настройках.
 
+### 📦 Менеджеры пакетов
+
+```sh
+# Windows (на проверке в winget-pkgs, пока недоступно)
+winget install HexArchy.HexLauncher
+
+# macOS
+brew install --cask hexarchy/tap/hex-launcher
+```
+
+Пакет winget ждёт проверки ([microsoft/winget-pkgs#506310](https://github.com/microsoft/winget-pkgs/pull/506310)); пока его не приняли, берите установщик со страницы релиза. Hex Launcher обновляется сам, поэтому `winget upgrade` и `brew upgrade` не нужны.
+
 ### 🪟 Windows
 
 1. Запустите **`HexLauncher-Setup-x.y.z.exe`**. Права администратора не нужны: ставится только для вашей учётной записи.
