@@ -79,7 +79,7 @@ const DEFAULT: &[&str] = &[
     "idle-hidden",
 ];
 
-fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
+fn parse_args(target: &Path) -> Res<Opts> {
     let mut o = Opts {
         names: vec![],
         exe: None,
@@ -101,7 +101,6 @@ fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
         cores: 0,
         reps: 1,
     };
-    let _ = root;
     let mut a = std::env::args().skip(1);
     while let Some(x) = a.next() {
         let mut val = |n: &str| a.next().ok_or_else(|| format!("{n} needs a value"));
@@ -137,10 +136,10 @@ fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
         }
     }
     if o.names.is_empty() || o.names.iter().any(|n| n == "default") {
-        o.names = DEFAULT.iter().map(|s| s.to_string()).collect();
+        o.names = DEFAULT.iter().map(ToString::to_string).collect();
     }
     if o.names.iter().any(|n| n == "all") {
-        o.names = ALL.iter().map(|s| s.to_string()).collect();
+        o.names = ALL.iter().map(ToString::to_string).collect();
     }
     for n in &o.names {
         if !ALL.contains(&n.as_str()) {
@@ -161,7 +160,7 @@ impl Env<'_> {
     fn launch(&self, no_throttle: bool, tray: bool) -> Res<(App, u16)> {
         fixture::prepare(&self.root, self.o.data.as_deref(), &self.work.join("data"), self.o.games, tray)?;
         let port = self.o.port.map(Ok).unwrap_or_else(app::free_port)?;
-        let app = App::start(&Launch { exe: &self.exe, data: &self.work.join("data"), window: self.o.window, port, no_throttle, extra_args: "", tray })?;
+        let app = App::start(&Launch { exe: &self.exe, data: &self.work.join("data"), window: self.o.window, port, no_throttle, tray })?;
         Ok((app, port))
     }
 
@@ -302,8 +301,7 @@ impl Env<'_> {
 }
 
 /// Soak: the same loop over every screen for N minutes inside one page (no reload), each cycle ends with a GC and a measurement.
-fn soak(run: &mut Run, minutes: f64, pid: u32, hz: f64) -> Res<Row> {
-    let _ = hz;
+fn soak(run: &mut Run, minutes: f64, pid: u32) -> Res<Row> {
     let mut r = Row::new("soak", "soak");
     let steps: &[(&str, &str)] = &[
         ("home", "set({overlay:null,screen:'home',pageId:null})"),
@@ -492,7 +490,7 @@ fn to_json(label: &str, rows: &[Row], extra: &Value) -> Value {
 fn real_main() -> Res<i32> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize()?;
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
-    let o = parse_args(&root, &target)?;
+    let o = parse_args(&target)?;
     if o.list {
         println!("{}", ALL.join("\n"));
         return Ok(0);
@@ -507,14 +505,12 @@ fn real_main() -> Res<i32> {
     std::fs::create_dir_all(&work)?;
     let env = Env { o: &o, root: root.clone(), exe, work: work.clone() };
     let mut rows: Vec<Row> = vec![];
-    let mut env_info =
-        json!({ "label": o.label, "data": o.data.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| format!("synthetic {} games", o.games)) });
+    let mut env_info = json!({ "label": o.label, "data": o.data.as_ref().map_or_else(|| format!("synthetic {} games", o.games), |d| d.display().to_string()) });
 
-    let names = o.names.clone();
     let mut refresh_ms = 16.67;
     // transitions share one app instance (warm), started lazily
     let mut shared: Option<(App, Run)> = None;
-    for name in &names {
+    for name in &o.names {
         eprintln!("== {name}");
         if name.starts_with("start-") || name.starts_with("idle-") {
             // these start their own app: the shared one (same profile folder) must be gone first
@@ -522,73 +518,7 @@ fn real_main() -> Res<i32> {
                 a.stop();
             }
         }
-        let res: Res<Vec<Row>> = (|| {
-            match name.as_str() {
-                "lint" => {
-                    let f = lint::lint(&root.join("crates/hex-app/ui/css"));
-                    let mut r = Row::new("css-lint", "lint");
-                    r.set("errors", f.errors.len() as f64);
-                    r.set("warnings", f.warns.len() as f64);
-                    r.set("will_change", f.will_change.len() as f64);
-                    r.set("backdrop_filter", f.backdrop.len() as f64);
-                    r.fails = f.errors.iter().take(40).cloned().collect();
-                    r.warns = f.warns.iter().take(40).cloned().collect();
-                    r.detail = lint::to_json(&f);
-                    Ok(vec![r])
-                }
-                "start-cold" => Ok(vec![env.start_row("start-cold", true)?]),
-                "start-warm" => Ok(vec![env.start_row("start-warm", false)?]),
-                "idle-visible" => Ok(vec![env.idle_row("idle-visible", false, true)?]),
-                "idle-visible-nopad" => Ok(vec![env.idle_row("idle-visible-nopad", false, false)?]),
-                "idle-hidden" => Ok(vec![env.idle_row("idle-hidden", true, true)?]),
-                "idle-anim" => Ok(vec![env.idle_anim_row()?]),
-                _ => {
-                    if shared.is_none() {
-                        let (app, port) = env.launch(true, false)?;
-                        let mut run = Run::connect(port, app.pid, o.trace, true)?;
-                        run.go("home/0", 1500)?;
-                        if o.cores > 0 {
-                            app::limit_cores(app.pid, o.cores)?; // weak PC: the same budgets on N cores
-                            env_info["cores"] = o.cores.into();
-                        }
-                        run.cdp.pump(1500)?;
-                        let hz = run.cdp.eval("__perf.refresh(120)")?;
-                        refresh_ms = hz["refreshMs"].as_f64().unwrap_or(16.67);
-                        env_info["refresh"] = hz;
-                        eprintln!("  display refresh as seen by rAF: {env_info}", env_info = env_info["refresh"]);
-                        shared = Some((app, run));
-                    }
-                    let (app, run) = shared.as_mut().unwrap();
-                    if !app.alive() {
-                        return Err("the app exited".into());
-                    }
-                    let hz = refresh_ms;
-                    match name.as_str() {
-                        "trailer" => scen::trailer(run, hz, &o.trailer_url),
-                        "soak" => Ok(vec![soak(run, o.soak_min, app.pid, hz)?]),
-                        n => {
-                            let f = scen::TRANSITIONS.iter().find(|(x, _)| *x == n).map(|x| x.1).ok_or("unknown scenario")?;
-                            // --reps N: the quietest repetition counts; a spike that shows up in every repetition is the app, one that does not is the machine
-                            let mut rs = f(run, hz)?;
-                            for _ in 1..o.reps {
-                                let again = f(run, hz)?;
-                                rs = rs.into_iter().zip(again).map(|(a, b)| quieter(a, b)).collect();
-                            }
-                            let s = app::sample(app.pid)?;
-                            for r in rs.iter_mut() {
-                                r.set("rss_mb", s.rss_mb);
-                                r.set("gpu_dedicated_mb", s.gpu_dedicated_mb);
-                                r.set("gpu_shared_mb", s.gpu_shared_mb);
-                            }
-                            for e in run.cdp.take_console() {
-                                rs[0].warns.push(format!("console: {e}"));
-                            }
-                            Ok(rs)
-                        }
-                    }
-                }
-            }
-        })();
+        let res = env.run_scenario(name, &mut shared, &mut refresh_ms, &mut env_info);
         match res {
             Ok(rs) => {
                 for r in &rs {
@@ -637,7 +567,7 @@ fn real_main() -> Res<i32> {
     std::fs::write(o.out.join(format!("summary-{}.md", o.label)), &md)?;
     println!("{md}");
     println!("\nresults: {}", file.display());
-    Ok(if fails > 0 && o.strict { 1 } else { 0 })
+    Ok(i32::from(fails > 0 && o.strict))
 }
 
 fn main() {
@@ -651,6 +581,75 @@ fn main() {
 }
 
 impl Env<'_> {
+    /// Runs one named scenario. Transition-style scenarios share one warm app instance, started on first use.
+    fn run_scenario(&self, name: &str, shared: &mut Option<(App, Run)>, refresh_ms: &mut f64, env_info: &mut Value) -> Res<Vec<Row>> {
+        match name {
+            "lint" => {
+                let f = lint::lint(&self.root.join("crates/hex-app/ui/css"));
+                let mut r = Row::new("css-lint", "lint");
+                r.set("errors", f.errors.len() as f64);
+                r.set("warnings", f.warns.len() as f64);
+                r.set("will_change", f.will_change.len() as f64);
+                r.set("backdrop_filter", f.backdrop.len() as f64);
+                r.fails = f.errors.iter().take(40).cloned().collect();
+                r.warns = f.warns.iter().take(40).cloned().collect();
+                r.detail = lint::to_json(&f);
+                Ok(vec![r])
+            }
+            "start-cold" => Ok(vec![self.start_row("start-cold", true)?]),
+            "start-warm" => Ok(vec![self.start_row("start-warm", false)?]),
+            "idle-visible" => Ok(vec![self.idle_row("idle-visible", false, true)?]),
+            "idle-visible-nopad" => Ok(vec![self.idle_row("idle-visible-nopad", false, false)?]),
+            "idle-hidden" => Ok(vec![self.idle_row("idle-hidden", true, true)?]),
+            "idle-anim" => Ok(vec![self.idle_anim_row()?]),
+            _ => {
+                if shared.is_none() {
+                    let (app, port) = self.launch(true, false)?;
+                    let mut run = Run::connect(port, app.pid, self.o.trace, true)?;
+                    run.go("home/0", 1500)?;
+                    if self.o.cores > 0 {
+                        app::limit_cores(app.pid, self.o.cores)?; // weak PC: the same budgets on N cores
+                        env_info["cores"] = self.o.cores.into();
+                    }
+                    run.cdp.pump(1500)?;
+                    let hz = run.cdp.eval("__perf.refresh(120)")?;
+                    *refresh_ms = hz["refreshMs"].as_f64().unwrap_or(16.67);
+                    env_info["refresh"] = hz;
+                    eprintln!("  display refresh as seen by rAF: {env_info}", env_info = env_info["refresh"]);
+                    *shared = Some((app, run));
+                }
+                let (app, run) = shared.as_mut().unwrap();
+                if !app.alive() {
+                    return Err("the app exited".into());
+                }
+                let hz = *refresh_ms;
+                match name {
+                    "trailer" => scen::trailer(run, hz, &self.o.trailer_url),
+                    "soak" => Ok(vec![soak(run, self.o.soak_min, app.pid)?]),
+                    n => {
+                        let f = scen::TRANSITIONS.iter().find(|(x, _)| *x == n).map(|x| x.1).ok_or("unknown scenario")?;
+                        // --reps N: the quietest repetition counts; a spike that shows up in every repetition is the app, one that does not is the machine
+                        let mut rs = f(run, hz)?;
+                        for _ in 1..self.o.reps {
+                            let again = f(run, hz)?;
+                            rs = rs.into_iter().zip(again).map(|(a, b)| quieter(a, b)).collect();
+                        }
+                        let s = app::sample(app.pid)?;
+                        for r in &mut rs {
+                            r.set("rss_mb", s.rss_mb);
+                            r.set("gpu_dedicated_mb", s.gpu_dedicated_mb);
+                            r.set("gpu_shared_mb", s.gpu_shared_mb);
+                        }
+                        for e in run.cdp.take_console() {
+                            rs[0].warns.push(format!("console: {e}"));
+                        }
+                        Ok(rs)
+                    }
+                }
+            }
+        }
+    }
+
     /// Which infinite animations cost the idle CPU: the same page, measured with everything running, then with groups of animations paused.
     fn idle_anim_row(&self) -> Res<Row> {
         let (app, port) = self.launch(true, false)?;
