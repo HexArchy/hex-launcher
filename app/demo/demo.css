@@ -8,7 +8,7 @@ html.demo #winctl { display: none; }
 .demo-game.on { visibility: visible; pointer-events: auto; }
 .demo-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; color-scheme: normal; }
 
-/* "Hold Esc to return": shown for a moment when the game comes up, and while Esc / View is held (the ring fills) */
+/* "Hold Esc to return": shown for a moment when the game comes up, and while Esc / View is held (the disc behind the key fills) */
 .demo-hint { position: absolute; top: calc(36 * var(--u)); left: 50%; display: flex; align-items: center; gap: calc(18 * var(--u));
   padding: calc(12 * var(--u)) calc(30 * var(--u)) calc(12 * var(--u)) calc(14 * var(--u)); border-radius: calc(60 * var(--u));
   background: rgba(16, 18, 22, .78); color: #fff; font-size: calc(28 * var(--u)); line-height: 1.2; white-space: nowrap;
@@ -16,8 +16,8 @@ html.demo #winctl { display: none; }
   opacity: 0; transform: translate(-50%, calc(-14 * var(--u))); transition: opacity 260ms ease, transform 420ms cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
 .demo-game.hinted .demo-hint { opacity: 1; transform: translate(-50%, 0); }
 .demo-key { position: relative; display: grid; place-items: center; width: calc(68 * var(--u)); height: calc(68 * var(--u)); flex: none; }
-.demo-ringsvg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.demo-ringsvg circle { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
+.demo-ringsvg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.demo-ringsvg circle { fill: rgba(255, 255, 255, .32); stroke: none; transform-box: fill-box; transform-origin: center; transform: scale(0); }
 .demo-key::before { content: ''; position: absolute; inset: calc(4 * var(--u)); border-radius: 50%; border: calc(2 * var(--u)) solid rgba(255, 255, 255, .28); }
 .demo-glyph { font-size: calc(28 * var(--u)); font-weight: 600; letter-spacing: .02em; }
 .demo-glyph .ico { width: calc(28 * var(--u)); height: calc(28 * var(--u)); display: block; }
