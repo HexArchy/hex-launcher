@@ -48,14 +48,15 @@ export function createHost({ find, onRunning, onExit, onFail }) {
       c.holding = via;
       c.wrap.classList.add('holding', 'hinted');
       c.ring.getAnimations().forEach((a) => a.cancel());
-      const a = c.ring.animate([{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], { duration: HOLD, easing: 'linear', fill: 'forwards' });
+      // the disc behind the key grows to full while held (transform only)
+      const a = c.ring.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: HOLD, easing: 'linear', fill: 'forwards' });
       a.onfinish = () => { if (c.holding) quit(); };
       showHint(c, via, 2600);
     } else if (c.holding === via) {
       c.holding = null;
       c.wrap.classList.remove('holding');
       c.ring.getAnimations().forEach((a) => a.cancel());
-      return true;   // let go before the ring closed: a plain press
+      return true;   // let go before the disc filled: a plain press
     }
     return false;
   }
@@ -146,10 +147,10 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     const t0 = performance.now();
     const m = game.meta;
     const url = new URL(`../../games/${m.url}`, import.meta.url);
-    if (m.key === 'adarkroom' && lang() === 'ru') url.searchParams.set('lang', 'ru');
+    if (m.key === 'adarkroom') url.searchParams.set('lang', lang() === 'ru' ? 'ru' : 'en');   // explicit: the game remembers its last language
     const frame = h('iframe', { class: 'demo-frame', title: game.title, allow: 'autoplay; fullscreen; gamepad', allowfullscreen: true, tabindex: '0' });
     const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    for (const [k, v] of Object.entries({ cx: 20, cy: 20, r: 15.9, pathLength: 100, class: 'demo-ring' })) ring.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ cx: 20, cy: 20, r: 15.9, class: 'demo-ring' })) ring.setAttribute(k, v);
     const ringSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     ringSvg.setAttribute('viewBox', '0 0 40 40'); ringSvg.setAttribute('class', 'demo-ringsvg'); ringSvg.setAttribute('aria-hidden', 'true');
     ringSvg.append(ring);

@@ -153,6 +153,12 @@ export function makeDemoShop({ games, emit, NOW }) {
     base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false }) });
     const set = cmds.shop_set_settings;
     cmds.shop_set_settings = (a = {}) => set({ ...a, settings: fixed(a.settings || {}) });
+    // the catalogue's price filter in the visitor's currency too (the pool's prices are rubles underneath)
+    const per = () => (who.currency === 'GBP' ? 75 : 60);
+    const meta = cmds.shop_catalog_meta;
+    cmds.shop_catalog_meta = async (a) => ({ ...(await meta(a)), currency: who.currency, priceSteps: [5, 10, 20, 40, 60] });
+    const catalog = cmds.shop_catalog;
+    cmds.shop_catalog = (a = {}) => catalog({ ...a, query: a.query && a.query.maxPrice != null ? { ...a.query, maxPrice: a.query.maxPrice * per() } : a.query });
     const target = cmds.shop_wishlist_target;
     cmds.shop_wishlist_target = async (a = {}) => {
       if (a.minor == null) typed.delete(a.key); else typed.set(a.key, a.minor);
