@@ -1,8 +1,7 @@
-// Demo backend of the public site (staged as app/mock.js by tools/build-site.ps1; the launcher's own plain-browser mock is
-// staged next to it as mock-core.js). The library holds real open-source browser games (demo/games.js) that really start:
-// Play runs the launcher's own launch screen while the game loads, then the game plays inside the page (demo/host.js), and
-// quitting it brings the launcher's return animation. Every other command is answered by mock-core.js, except the ones that
-// would show its fake library or need a real computer.
+// Demo backend of the public site, staged as app/mock.js by tools/build-site.ps1 (the launcher's own mock is staged
+// next to it as mock-core.js). The library holds real open-source browser games (demo/games.js): Play shows the launch
+// screen while the game loads, then the game runs inside the page (demo/host.js). Commands not defined here go to
+// mock-core.js.
 import { mockInvoke as coreInvoke, mockListen as coreListen } from './mock-core.js';
 import { GAMES, HOUR, DAY } from './demo/games.js';
 import { createHost } from './demo/host.js';
@@ -18,7 +17,7 @@ const KEY = 'hexdemo.library.v1';
 const SKEY = 'hexdemo.settings.v1';
 const savedSettings = () => { try { const s = JSON.parse(localStorage.getItem(SKEY) || '{}'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } };
 
-// ---- events: ours, plus mock-core's for everything but the library and the play state (those would carry its fake games)
+// ---- events: ours, plus mock-core's except the ones that would carry its fake games
 const listeners = new Map();
 const OWN = new Set(['shop-changed', 'library-changed', 'game-state', 'stage', 'trophies-changed']);
 function emit(event, payload) { (listeners.get(event) || []).forEach((fn) => fn({ event, payload })); }
@@ -68,14 +67,13 @@ function details(g, lang) {
 }
 const GENRES = { 1: ['Action', 'Экшены'], 4: ['Casual', 'Казуальные игры'], 9: ['Racing', 'Гонки'], 23: ['Indie', 'Инди'], 25: ['Adventure', 'Приключенческие игры'] };
 
-// ---- notes for the bell: what a fresh install would say
+// ---- notes for the bell
 const notes = [
   { id: 2, kind: 'found', key: 'demo', title: 'Freedoom', body: String(games.length - 1), at: NOW - 3 * HOUR, read: false },
   { id: 1, kind: 'update', key: VERSION, title: VERSION, body: '', at: NOW - 2 * DAY, read: true },
 ];
 
-// ---- statistics and the game page's extras: mock-core's, over the demo's library (a play log made from its play times), plus
-// what is played on this visit
+// ---- statistics and game page extras: mock-core's, over the demo's library, plus what is played on this visit
 const played = [];
 const extras = makeExtraCommands({ games, find, NOW, mockShot: () => null, emit });
 async function stats(a) {
@@ -136,7 +134,7 @@ const own = {
   },
   stage_begin: async ({ id }) => {
     staged = id;
-    // the launch screen waits for the window to grow to full screen first; the page is as big as it gets already
+    // the launch screen waits for the window to reach full size; the page is already as big as it gets
     setTimeout(() => dispatchEvent(new Event('resize')), 0);
   },
   stage_handoff: async () => { host.reveal(); },
@@ -152,7 +150,7 @@ const own = {
   install: async () => 'installer',
   open_folder: async () => { throw 'a browser game has no folder'; },
   get_store_size: async () => null,
-  // a store game's details (the store page's peek) come from mock-core, without its made-up trailer addresses
+  // store games come from mock-core, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
   get_stats: stats,
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
@@ -183,7 +181,7 @@ const own = {
   notes_clear: async () => { notes.length = 0; emit('notes-changed', 0); },
   send_bug_report: async () => { await sleep(300); throw 'the demo sends nothing'; },
 };
-// the store tab: the launcher's design-time store data, for where the visitor is (demo/shop.js)
+// the store tab (demo/shop.js)
 Object.assign(own, makeDemoShop({ games, emit, NOW }));
 
 export async function mockInvoke(cmd, args = {}) {

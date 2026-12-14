@@ -1,5 +1,5 @@
-// Hex Launcher public site: starts the live demo (the launcher's own interface in app/), picks the right download for this
-// computer from the latest GitHub release, translates the page into Russian for Russian-speaking browsers.
+// Public site: starts the live demo (the launcher's own interface in app/), picks the download for this computer
+// from the latest GitHub release, and translates the page to Russian for Russian browsers.
 (function () {
   'use strict';
   var REPO = 'HexArchy/hex-launcher';
@@ -10,7 +10,7 @@
 
   // ---------------------------------------------------------------- language (the demo follows the browser the same way)
   var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
-  var RU = /^ru\b/i.test(langs[0] || '');   // as the demo's launcher (its system language is Russian only for ru)
+  var RU = /^ru\b/i.test(langs[0] || '');   // same rule as the demo's launcher
   var T = {
     'skip': 'Пропустить демо',
     'doc.title': 'Hex Launcher: все ваши игры на одном спокойном экране',
@@ -62,10 +62,10 @@
         var ok;
         try { ok = !!w.__hexIsReady; } catch (e) { ok = true; }
         if (!ok && tries++ < 150) { setTimeout(wait, 60); return; }
-        // the launcher's first frame is up: the black lifts, the keyboard and the gamepad go to it
+        // first frame is up: lift the veil and hand over the keyboard and gamepad
         requestAnimationFrame(function () {
           veil.classList.add('gone');
-          // only when nothing has the focus yet (a keyboard user who tabbed to the skip link or the dock keeps it)
+          // only if nothing has focus yet, so a keyboard user on the skip link or the dock keeps it
           if (window.scrollY < 40 && (!document.activeElement || document.activeElement === document.body)) { try { app.focus(); w.focus(); } catch (e) { /* none */ } }
         });
       }());
@@ -76,12 +76,12 @@
   else {
     intro.hidden = false;
     veil.classList.add('gone');
-    // a short film of the demo behind the text (only the still picture when motion is turned down)
+    // a short film behind the text (only the poster with reduced motion)
     var film = $('introVideo');
     if (film && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       film.preload = 'auto';
       var p = film.play(); if (p && p.catch) p.catch(function () { /* autoplay refused: the poster stays */ });
-      // it plays once; it can be stopped (and started again)
+      // plays once; the visitor can pause and restart it
       var pb = $('introPause');
       var sync = function () { pb.textContent = film.paused ? tr('intro.play', 'Play the film') : tr('intro.pause', 'Pause the film'); };
       pb.hidden = false; sync();
@@ -100,7 +100,7 @@
     if (/Linux|X11|CrOS/i.test(p + ua)) return 'linux';
     return 'other';
   }
-  // Apple silicon or Intel: the browser says so (Chromium), else the graphics chip does (Safari, Firefox); unsure = Apple silicon
+  // Chromium reports the CPU; Safari and Firefox are guessed from the GPU name. Unsure means Apple silicon.
   function macArch() {
     return new Promise(function (done) {
       var uad = navigator.userAgentData;
@@ -117,7 +117,7 @@
       if (/Intel|AMD|Radeon|NVIDIA/i.test(r)) return 'intel';
       if (/Apple M\d/i.test(r)) return 'arm';
     } catch (e) { /* no WebGL */ }
-    return null;   // Safari says only "Apple GPU" on any Mac: both .dmg buttons, none picked
+    return null;   // Safari says only "Apple GPU" on any Mac: show both .dmg buttons
   }
   var PICK = {
     win: function (n) { return /Setup.*\.exe$/i.test(n); },
@@ -163,7 +163,7 @@
     document.querySelectorAll('[data-asset]').forEach(function (a) { a.href = urls[a.getAttribute('data-asset')] || LATEST; });
     var mine = os === 'mac' ? 'mac' : os;
     document.querySelectorAll('.plat').forEach(function (el) { el.classList.toggle('mine', el.getAttribute('data-os') === mine); });
-    // rebuilt when the release answers: a menu item in focus keeps it
+    // rebuilt when the release answers; keep the focused item
     var had = [].slice.call(menu.querySelectorAll('a')).indexOf(document.activeElement);
     menu.textContent = '';
     ['win', 'mac-arm', 'mac-intel', 'appimage', 'deb', 'rpm'].forEach(function (k) {
@@ -196,7 +196,7 @@
       v.textContent = (RU ? 'Версия ' : 'Version ') + r.tag.replace(/^v/, '') + (d ? ' · ' + d.toLocaleDateString(RU ? 'ru-RU' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '');
     }
     paint();
-  }).catch(function () { paint(); });   // offline or rate-limited: every button opens the latest release page
+  }).catch(function () { paint(); });   // offline or rate-limited: buttons open the release page
 
   function openMenu(on) {
     menu.hidden = !on;

@@ -1,5 +1,4 @@
-/* Hex Launcher public site. The hero is the launcher itself (app/, in an iframe); everything here frames it: the dock under it,
-   a few short sections, the download. Same look as the app: white and grey on near-black, system fonts, calm motion. */
+/* Public site. The hero is the launcher itself (app/, in an iframe); the rest frames it: the dock, a few sections, the download. */
 :root {
   --bg: #0b0d12; --bg2: #11141b; --line: rgba(255, 255, 255, .09); --text: #f4f6fa; --dim: #a3a9b6; --faint: #8a91a0;
   --r: 18px; --dock: 68px; --ease: cubic-bezier(.2, .8, .2, 1); --glide: cubic-bezier(.16, 1, .3, 1);
@@ -22,13 +21,13 @@ a { color: inherit; }
 .hero { position: relative; height: 100vh; height: 100svh; min-height: 560px; display: flex; flex-direction: column; background: #000; isolation: isolate; }
 .screen { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #0b0d12; }
 .app { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #0b0d12; color-scheme: dark; }
-/* the first paint: the logo on black while the launcher boots, then a soft fade (no flash of an empty frame) */
+/* logo on black while the launcher boots, then a fade, so there is no flash of an empty frame */
 .veil { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: #0b0d12; transition: opacity .7s var(--ease), visibility 0s linear .7s; }
 .veil img { width: 84px; height: 84px; animation: breathe 2.4s ease-in-out infinite; }
 .veil.gone { opacity: 0; visibility: hidden; }
 @keyframes breathe { 0%, 100% { opacity: .55; transform: scale(.96); } 50% { opacity: 1; transform: scale(1); } }
 
-/* the dock: one line under the launcher (the site's own controls; the wheel here scrolls the page) */
+/* the dock under the launcher; the wheel here scrolls the page */
 .dock { position: relative; z-index: 3; height: var(--dock); flex: none; display: flex; align-items: center; gap: 20px; padding: 0 clamp(16px, 3vw, 40px);
   background: #090b0f; border-top: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; flex: none; }
@@ -72,7 +71,7 @@ a { color: inherit; }
 .dl-menu a:hover, .dl-menu a:focus-visible { background: rgba(255, 255, 255, .09); outline: none; }
 .dl-menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 8px; }
 
-/* small screens and touch: a video of the demo and the download (the launcher itself wants a big screen) */
+/* small screens and touch: a video instead of the demo, and the download */
 .intro { position: absolute; inset: 0; z-index: 4; display: grid; place-items: end center; background: #05060a; overflow: hidden; }
 .intro-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .62; }
 .intro::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, #05060a 8%, rgba(5, 6, 10, .55) 55%, rgba(5, 6, 10, .1)); }
