@@ -10,7 +10,7 @@
 
   // ---------------------------------------------------------------- language (the demo follows the browser the same way)
   var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
-  var RU = /^ru\b/i.test(langs[0] || '');
+  var RU = /^ru\b/i.test(langs[0] || '');   // as the demo's launcher (its system language is Russian only for ru)
   var T = {
     'skip': 'Пропустить демо',
     'h1': 'Hex Launcher: живое демо', 'app.title': 'Живое демо Hex Launcher', 'gh': 'Исходный код на GitHub', 'stores': 'Какие лаунчеры он читает', 'features': 'Возможности', 'links': 'Ссылки',
@@ -60,7 +60,8 @@
         // the launcher's first frame is up: the black lifts, the keyboard and the gamepad go to it
         requestAnimationFrame(function () {
           veil.classList.add('gone');
-          if (window.scrollY < 40 && !document.activeElement.closest('.dock')) { try { app.focus(); w.focus(); } catch (e) { /* none */ } }
+          // only when nothing has the focus yet (a keyboard user who tabbed to the skip link or the dock keeps it)
+          if (window.scrollY < 40 && (!document.activeElement || document.activeElement === document.body)) { try { app.focus(); w.focus(); } catch (e) { /* none */ } }
         });
       }());
     }, { once: true });

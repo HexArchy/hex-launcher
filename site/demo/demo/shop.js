@@ -5,7 +5,9 @@
 import { makeShopCommands } from '../mockshop.js';
 
 const CIS = ['RU', 'BY', 'KZ', 'UZ', 'KG', 'TJ', 'AM', 'AZ', 'MD', 'GE', 'TM'];
-const CIS_LANG = ['ru', 'be', 'kk', 'uz', 'ky', 'tg', 'hy', 'az'];
+// a Russian browser (the demo's launcher and the page are Russian exactly then) or a region of the CIS gets the store as it is
+// there; anything else the international one
+const CIS_LANG = ['ru'];
 const EURO = ['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK', 'BG'];
 
 function visitor() {
@@ -15,9 +17,9 @@ function visitor() {
   const region = (/^[A-Za-z]{2}$/.test(first[1] || '') ? first[1] : '').toUpperCase();   // the first language decides, as on the page
   const cis = CIS_LANG.includes(lang) || CIS.includes(region);
   if (cis) return { cis, region: CIS.includes(region) ? region : 'RU', currency: '' };
-  const cur = region === 'GB' ? 'GBP' : EURO.includes(region) ? 'EUR' : 'USD';
-  return { cis, region: region || 'US', currency: cur };
+  return { cis, region: region || 'US', currency: currencyOf(region) };
 }
+const currencyOf = (region) => (region === 'GB' ? 'GBP' : EURO.includes(region) ? 'EUR' : 'USD');
 
 const CDN = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/';
 // the pool's real Steam games (the made-up ones keep the drawn placeholder)
@@ -147,31 +149,35 @@ export function makeDemoShop({ games, emit, NOW }) {
       return out;
     };
   }
-  if (!who.cis) {
-    // the visitor's region and currency, as if picked in the launcher's settings; a price target typed in that currency is kept in rubles
-    // the region and currency picked in Settings are kept (a currency the demo has no prices in stays the last one)
-    const fixed = (s) => {
-      if (s.region) who.region = String(s.region).slice(0, 2).toUpperCase();
-      const cur = String(s.currency || '').toUpperCase();
-      if (['USD', 'EUR', 'GBP'].includes(cur)) who.currency = cur;
-      return { ...s, region: who.region, currency: who.currency };
-    };
-    base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false }) });
-    const set = cmds.shop_set_settings;
-    cmds.shop_set_settings = (a = {}) => set({ ...a, settings: fixed(a.settings || {}) });
-    // the catalogue's price filter in the visitor's currency too (the pool's prices are rubles underneath)
-    const per = () => (who.currency === 'GBP' ? 75 : 60);
-    const meta = cmds.shop_catalog_meta;
-    cmds.shop_catalog_meta = async (a) => ({ ...(await meta(a)), currency: who.currency, priceSteps: [5, 10, 20, 40, 60] });
-    const catalog = cmds.shop_catalog;
-    cmds.shop_catalog = (a = {}) => catalog({ ...a, query: a.query && a.query.maxPrice != null ? { ...a.query, maxPrice: a.query.maxPrice * per() } : a.query });
-    const target = cmds.shop_wishlist_target;
-    cmds.shop_wishlist_target = async (a = {}) => {
-      if (a.minor == null) typed.delete(a.key); else typed.set(a.key, a.minor);
-      return withTyped(await target({ ...a, minor: a.minor == null ? a.minor : Math.round(a.minor * (who.currency === 'GBP' ? 75 : 60)) }));
-    };
-    for (const name of ['shop_home', 'shop_wishlist', 'shop_page']) { const fn = cmds[name]; cmds[name] = async (a) => withTyped(await fn(a)); }
-  }
+  // the region and currency picked in the launcher's Settings: a region in the CIS gives the store as it is there (rubles,
+  // plati.ru), any other one Steam, GOG and Epic in dollars, euros or pounds (a currency the demo has no prices in keeps the last one)
+  const fixed = (s) => {
+    if (s.region) {
+      who.region = String(s.region).slice(0, 2).toUpperCase();
+      who.cis = CIS.includes(who.region);
+      if (who.cis) who.currency = '';
+      else if (!who.currency) who.currency = currencyOf(who.region);
+    }
+    const cur = String(s.currency || '').toUpperCase();
+    if (!who.cis && ['USD', 'EUR', 'GBP'].includes(cur)) who.currency = cur;
+    return { ...s, region: who.region, currency: who.currency };
+  };
+  base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false }) });
+  const set = cmds.shop_set_settings;
+  cmds.shop_set_settings = (a = {}) => set({ ...a, settings: fixed(a.settings || {}) });
+  // outside the CIS the catalogue's price filter and a typed price target are in the visitor's currency (rubles underneath)
+  const per = () => (who.currency === 'GBP' ? 75 : 60);
+  const meta = cmds.shop_catalog_meta;
+  cmds.shop_catalog_meta = async (a) => (who.cis ? meta(a) : { ...(await meta(a)), currency: who.currency, priceSteps: [5, 10, 20, 40, 60] });
+  const catalog = cmds.shop_catalog;
+  cmds.shop_catalog = (a = {}) => catalog(who.cis || !a.query || a.query.maxPrice == null ? a : { ...a, query: { ...a.query, maxPrice: a.query.maxPrice * per() } });
+  const target = cmds.shop_wishlist_target;
+  cmds.shop_wishlist_target = async (a = {}) => {
+    if (who.cis) { typed.delete(a.key); return target(a); }
+    if (a.minor == null) typed.delete(a.key); else typed.set(a.key, a.minor);
+    return withTyped(await target({ ...a, minor: a.minor == null ? a.minor : Math.round(a.minor * per()) }));
+  };
+  for (const name of ['shop_home', 'shop_wishlist', 'shop_page']) { const fn = cmds[name]; cmds[name] = async (a) => (who.cis ? fn(a) : withTyped(await fn(a))); }
   // a browser cannot see the visitor's PC: no "meets the requirements" line
   cmds.shop_hardware = async () => null;
   // a store link opens in a new tab

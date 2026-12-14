@@ -103,7 +103,12 @@ function Compress-Gzip([string]$From, [string]$To) {
 
 # ---------------------------------------------------------------------------------------------------------------------
 Write-Step "output: $Out"
-if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
+if (Test-Path -LiteralPath $Out) {
+  # only a folder this script built (it has the .nojekyll marker) is emptied, and a git checkout's .git is never touched
+  $items = @(Get-ChildItem -LiteralPath $Out -Force)
+  if ($items.Count -and -not (Test-Path -LiteralPath (Join-Path $Out '.nojekyll'))) { throw "refusing to empty ${Out}: it is not a folder this script built (no .nojekyll)" }
+  $items | Where-Object { $_.Name -ne '.git' } | Remove-Item -Recurse -Force
+}
 New-Dir $Out
 New-Dir $Cache
 
