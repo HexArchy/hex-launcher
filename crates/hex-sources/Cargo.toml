@@ -10,7 +10,6 @@ hex-core.workspace = true
 hex-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
 base64 = "0.22"
 # Riot Client local API (loopback only, see riot.rs `launch_via_client`)
 ureq = { version = "2", default-features = false, features = ["native-tls"] }
@@ -20,10 +19,6 @@ rusty-leveldb = "4"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
-
-[[example]]
-name = "scan"
-path = "examples/scan.rs"
 
 [lints]
 workspace = true

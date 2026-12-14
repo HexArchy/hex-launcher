@@ -26,7 +26,7 @@ impl Os {
     }
 }
 
-/// For the UI: `get_platform_capabilities` (phase 2) returns this list and the UI hides what is not usable.
+/// One row of the capability list; the UI hides what is not usable.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapabilityStatus {
@@ -127,7 +127,7 @@ impl Platform {
         self.p.stores.iter().find(|s| s.store() == id).map(|s| &**s)
     }
 
-    // Phase 1 plug points: hex-app hands in the implementations that still live in the binary.
+    // Plug points: hex-app hands in implementations that live in the binary.
     pub fn with_display(mut self, d: Arc<dyn DisplayControl>) -> Self {
         self.p.display = d;
         self

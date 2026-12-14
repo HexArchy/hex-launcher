@@ -1,15 +1,13 @@
 //! GOG catalog prices (public catalog API, fuzzy search: only an exact / prefix title match is accepted).
 
-use super::{Ctx, PriceProvider, Query};
+use super::{cached_fetch, get_json_with, Ctx};
 use crate::cache::{hash_key, Cached, TTL_PRICE};
 use crate::money::Money;
 use crate::net::enc;
-use crate::offers::{country, make_price};
+use crate::offers::{country, discount_percent, expected_currency, make_price};
 use crate::types::{Offer, OfferKind, Provider};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-pub struct GogProvider;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,70 +68,43 @@ pub fn search(ctx: &Ctx, term: &str, region: &str, network: bool) -> Cached<Vec<
     let norm = hex_store::normalize_title(term);
     let term = if norm.is_empty() { term.trim() } else { norm.as_str() };
     let cc = country(region);
-    let cur = crate::offers::expected_currency(region).unwrap_or("USD");
+    let cur = expected_currency(region).unwrap_or("USD");
     let key = format!("gog/{cc}/{}", hash_key(&term.trim().to_lowercase()));
-    let c: Cached<Vec<GogProduct>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
     let url = format!("https://catalog.gog.com/v1/catalog?query=like:{}&countryCode={cc}&currencyCode={cur}&productType=in:game&limit=5", enc(term));
-    match ctx.http.get(&url) {
-        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.get("products").is_some()) => {
-            let p = parse_catalog(&b);
-            ctx.cache.put(&key, &p, ctx.now);
-            Cached { value: Some(p), fetched_at: ctx.now, stale: false }
-        }
-        _ => c,
-    }
+    catalog_fetch(ctx, &key, network, &url)
 }
 
-impl PriceProvider for GogProvider {
-    fn id(&self) -> &'static str {
-        "gog"
+fn catalog_fetch(ctx: &Ctx, key: &str, network: bool, url: &str) -> Cached<Vec<GogProduct>> {
+    cached_fetch(ctx, key, TTL_PRICE, network, || get_json_with(ctx, url, "/products").map(|b| parse_catalog(&b)))
+}
+
+/// The GOG offer for a game page: the catalogue's exact title (or slug) match, if it has a price.
+pub fn quote(ctx: &Ctx, title: &str, slug: Option<&str>, region: &str) -> Option<Offer> {
+    if title.trim().chars().count() < 2 {
+        return None;
     }
-    fn quote(&self, ctx: &Ctx, q: &Query, region: &str) -> Vec<Offer> {
-        if q.title.trim().chars().count() < 2 {
-            return vec![];
-        }
-        let c = search(ctx, &q.title, region, true);
-        let Some(p) = c.value.as_ref().and_then(|v| pick(v, &q.title, q.gog_slug.as_deref())) else { return vec![] };
-        if p.final_minor <= 0 {
-            return vec![];
-        }
-        let initial = (p.base_minor > p.final_minor).then(|| Money::new(p.base_minor, &p.currency));
-        let discount = if p.base_minor > p.final_minor { (100.0 - p.final_minor as f64 * 100.0 / p.base_minor as f64).round() as u32 } else { 0 };
-        vec![Offer {
-            provider: Provider::Gog,
-            kind: OfferKind::Official,
-            title: p.title.clone(),
-            url: safe_link(&p.link, &p.slug),
-            price: make_price(Money::new(p.final_minor, &p.currency), initial, discount, ctx.rates, c.fetched_at, c.stale),
-            // the catalog answered for the user's countryCode: purchasable there
-            buyable: true,
-            regions: vec![region.to_ascii_uppercase()],
-            seller: None,
-        }]
-    }
+    let c = search(ctx, title, region, true);
+    let p = c.value.as_ref().and_then(|v| pick(v, title, slug)).filter(|p| p.final_minor > 0)?;
+    let initial = (p.base_minor > p.final_minor).then(|| Money::new(p.base_minor, &p.currency));
+    Some(Offer {
+        provider: Provider::Gog,
+        kind: OfferKind::Official,
+        title: p.title.clone(),
+        url: safe_link(&p.link, &p.slug),
+        price: make_price(Money::new(p.final_minor, &p.currency), initial, discount_percent(p.base_minor, p.final_minor), ctx.rates, c.fetched_at, c.stale),
+        // the catalogue answered for the user's countryCode: purchasable there
+        buyable: true,
+        regions: vec![region.to_ascii_uppercase()],
+        seller: None,
+    })
 }
 
 /// "Trending" games of the public catalogue (the catalogue rows of the Store). Cached like prices; `None` value = nothing known.
 pub fn trending(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<GogProduct>> {
     let cc = country(region);
-    let cur = crate::offers::expected_currency(region).unwrap_or("USD");
-    let key = format!("gog-trending/{cc}");
-    let c: Cached<Vec<GogProduct>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
+    let cur = expected_currency(region).unwrap_or("USD");
     let url = format!("https://catalog.gog.com/v1/catalog?countryCode={cc}&currencyCode={cur}&productType=in:game&order=desc:trending&limit=14");
-    match ctx.http.get(&url) {
-        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.get("products").is_some()) => {
-            let p = parse_catalog(&b);
-            ctx.cache.put(&key, &p, ctx.now);
-            Cached { value: Some(p), fetched_at: ctx.now, stale: false }
-        }
-        _ => c,
-    }
+    catalog_fetch(ctx, &format!("gog-trending/{cc}"), network, &url)
 }
 
 #[cfg(test)]
@@ -173,22 +144,19 @@ mod tests {
         let cache = temp_cache("gog");
         let s = ShopSettings::default();
         let ctx = Ctx { http: &http, cache: &cache, now: 9, rates: None, settings: &s };
-        let q = Query { steam_app_id: None, title: "The Witcher 3: Wild Hunt".into(), gog_slug: None };
-        let o = GogProvider.quote(&ctx, &q, "RU");
-        assert_eq!(o.len(), 1);
-        assert!(o[0].buyable && o[0].price.rub == Some(35650) && o[0].price.discount_percent == 80);
-        assert_eq!(o[0].kind, OfferKind::Official);
-        assert!(o[0].url.starts_with("https://www.gog.com/"));
+        let o = quote(&ctx, "The Witcher 3: Wild Hunt", None, "RU").unwrap();
+        assert!(o.buyable && o.price.rub == Some(35650) && o.price.discount_percent == 80);
+        assert_eq!(o.kind, OfferKind::Official);
+        assert!(o.url.starts_with("https://www.gog.com/"));
         // free product: no price row
-        let q2 = Query { steam_app_id: None, title: "Free Thing".into(), gog_slug: None };
         let http2 = FakeHttp::new()
             .with("https://catalog.gog.com/v1/catalog?query=like:free%20thing&countryCode=RU&currencyCode=RUB&productType=in:game&limit=5", fx());
         let ctx2 = Ctx { http: &http2, ..ctx };
-        assert!(GogProvider.quote(&ctx2, &q2, "RU").is_empty());
+        assert!(quote(&ctx2, "Free Thing", None, "RU").is_none());
         // endpoint down: no data, no panic
         let dead = FakeHttp::new();
         let ctx3 = Ctx { http: &dead, ..ctx };
-        assert!(GogProvider.quote(&ctx3, &Query { title: "Zzz Zzz".into(), ..Default::default() }, "RU").is_empty());
+        assert!(quote(&ctx3, "Zzz Zzz", None, "RU").is_none());
         let _ = std::fs::remove_dir_all(&cache.root);
     }
 }

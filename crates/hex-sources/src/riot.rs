@@ -67,7 +67,7 @@ pub fn yaml_top_level(text: &str, key: &str) -> Option<String> {
                 let v = v.trim();
                 let v =
                     if v.len() >= 2 && v.starts_with('"') && v.ends_with('"') { yaml_unescape(&v[1..v.len() - 1]) } else { v.trim_matches('\'').to_string() };
-                return if v.is_empty() { None } else { Some(v) };
+                return (!v.is_empty()).then_some(v);
             }
         }
     }
@@ -116,8 +116,12 @@ pub fn native_from_folder(dir: &str) -> Option<String> {
         "2xko" => "lion",
         _ => return None,
     };
-    let ok = !patchline.is_empty() && patchline.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    ok.then(|| format!("{product}.{patchline}"))
+    is_id_part(&patchline).then(|| format!("{product}.{patchline}"))
+}
+
+/// A product or patchline name: letters, digits, `_` and `-` only.
+fn is_id_part(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 /// Folders of `associated_client` in RiotClientInstalls.json (one per installed game).
@@ -280,8 +284,7 @@ pub fn client_running() -> bool {
 pub fn launch_via_client(native: &str) -> Result<(), String> {
     use base64::Engine as _;
     let (product, patchline) = native.rsplit_once('.').ok_or_else(|| format!("bad riot id: {native}"))?;
-    let ok = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    if !ok(product) || !ok(patchline) {
+    if !is_id_part(product) || !is_id_part(patchline) {
         return Err(format!("bad riot id: {native}"));
     }
     let lock = client_lockfile().ok_or("no LOCALAPPDATA")?;
@@ -314,13 +317,14 @@ impl LibrarySource for RiotSource {
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut games = self.dir().map(|d| scan_metadata(&d.join("Metadata"))).unwrap_or_default();
-        // The metadata files are not always there or not current (moved game, other drive, cleaned ProgramData): the client's
-        // own list of game folders and the "Apps & features" entries Riot writes per game fill in what is missing.
+        // The metadata files can be missing or stale (moved game, other drive, cleaned ProgramData). The client's own list of
+        // game folders and the "Apps & features" entries Riot writes per game fill in the gaps.
         let mut extra: Vec<(String, PathBuf)> = Vec::new();
         if let Some(json) = self.dir().and_then(|d| read_text(&d.join("RiotClientInstalls.json")).ok()) {
             extra.extend(associated_folders(&json).into_iter().filter_map(|f| native_from_folder(&f).map(|n| (n, win_path(f.trim_end_matches(['/', '\\']))))));
         }
-        for u in reg::uninstall_entries() {
+        let un = reg::uninstall_entries();
+        for u in &un {
             if let (Some(native), Some(loc)) = (u.key.strip_prefix("Riot Game "), u.location.as_deref()) {
                 if !native.starts_with("Riot_Client") && native.contains('.') {
                     extra.push((native.to_string(), win_path(loc.trim_matches('"').trim_end_matches(['/', '\\']))));
@@ -331,24 +335,20 @@ impl LibrarySource for RiotSource {
             if games.iter().any(|g| g.native_id == native) || !dir.is_dir() {
                 continue;
             }
-            let product = native.rsplit_once('.').map(|(p, _)| p).unwrap_or(&native).to_string();
-            let (title, exe) = product_info(&product);
+            let product = native.rsplit_once('.').map_or(native.as_str(), |(p, _)| p);
+            let (title, exe) = product_info(product);
             let mut g = ScannedGame::new(Source::Riot, native, title, true);
             g.install_dir = Some(dir);
             g.exe_hint = exe.map(str::to_string);
             games.push(g);
         }
         games.sort_by(|a, b| a.native_id.cmp(&b.native_id));
-        // sizes: Riot writes an Uninstall entry per product ("Riot Game valorant.live", EstimatedSize in KB)
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
         for g in &mut games {
-            let product = g.native_id.split('.').next().unwrap_or("").to_string();
-            g.last_played = last_played(&product, g.install_dir.as_deref(), local.as_deref());
-        }
-        // Size: the game folder itself. Riot's EstimatedSize in the uninstall entry is not kept current (seen: 72 MB for a
-        // 35 GB VALORANT); it is only used when the folder cannot be read.
-        let un = reg::uninstall_entries();
-        for g in &mut games {
+            let product = g.native_id.split('.').next().unwrap_or("");
+            g.last_played = last_played(product, g.install_dir.as_deref(), local.as_deref());
+            // Measure the game folder: Riot's EstimatedSize in the uninstall entry is stale (seen: 72 MB for a 35 GB VALORANT),
+            // so it is only the fallback when the folder cannot be read.
             let key = format!("Riot Game {}", g.native_id);
             let measured = g.install_dir.as_deref().map(dir_size).filter(|b| *b > 0);
             g.size_bytes = measured.or_else(|| un.iter().find(|u| u.key == key).and_then(|u| u.size_kb).map(|k| k * 1024));
@@ -477,6 +477,7 @@ mod tests {
         assert!(last_played("valorant", None, Some(&local)).unwrap() >= t);
         let _ = std::fs::remove_dir_all(&base);
     }
+
     #[test]
     fn args() {
         assert_eq!(args_for("valorant.live").unwrap(), vec!["--launch-product=valorant", "--launch-patchline=live"]);

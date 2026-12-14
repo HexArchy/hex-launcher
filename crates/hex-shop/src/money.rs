@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -87,7 +88,7 @@ pub fn fmt_rub(minor: i64) -> String {
         out.push(c);
     }
     if k != 0 {
-        out.push_str(&format!(",{k:02}"));
+        let _ = write!(out, ",{k:02}");
     }
     format!("{}{}\u{a0}₽", if neg { "-" } else { "" }, out)
 }

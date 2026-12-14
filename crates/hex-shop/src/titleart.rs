@@ -1,7 +1,7 @@
-//! Art for a title from the Xbox and PlayStation stores (the last fallback of a store tile before the generated placeholder).
-//! The lookups, matcher and host allow-list are `hex_store::squareart`'s (same exact-title confidence rules); this module only asks for a
-//! wide picture, shrinks nothing itself (the CDNs resize by `w`), paces its requests and caches the answer (hit and miss) on disk.
-//! The picture goes to the page as a `data:` address: the page's CSP does not list the Microsoft / Sony image hosts.
+//! Art for a title from the Xbox and PlayStation stores: the last fallback of a store tile before the generated placeholder.
+//! Lookups, matcher and host allow-list come from `hex_store::squareart`; this module asks for a wide picture, paces the
+//! requests and caches hits and misses on disk. The picture goes to the page as a `data:` address because the page's CSP does
+//! not list the Microsoft / Sony image hosts.
 
 use crate::cache::{hash_key, TTL_META};
 use crate::net::enc;
@@ -17,7 +17,7 @@ static LAST: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// One request at a time, at least `GAP` after the previous one (all callers together).
 fn polite<T>(f: impl FnOnce() -> T) -> T {
-    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(t) = *last {
         if let Some(wait) = GAP.checked_sub(t.elapsed()) {
             std::thread::sleep(wait);

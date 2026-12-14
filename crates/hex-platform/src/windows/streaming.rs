@@ -1,5 +1,4 @@
-//! Moonlight host on Windows: Vibepollo, then Apollo, then Sunshine, from the uninstall list and the Program Files folders
-//! (moved from hex-app's `vibepollo.rs`; the rules are unchanged).
+//! Moonlight host on Windows: Vibepollo, then Apollo, then Sunshine, from the uninstall list and the Program Files folders.
 
 use crate::caps::{StreamingHost, Support};
 use crate::error::Result;
@@ -122,7 +121,7 @@ fn registry_candidates(elevated: bool) -> Vec<(String, PathBuf)> {
                 let u: String = sub.get_value("UninstallString").or_else(|_| sub.get_value("DisplayIcon")).unwrap_or_default();
                 let u = u.trim().trim_start_matches('"');
                 let u = u.split('"').next().unwrap_or(u);
-                let u = u.split(",").next().unwrap_or(u);
+                let u = u.split(',').next().unwrap_or(u);
                 dir = Path::new(u).parent().map(|p| p.to_path_buf()).unwrap_or_default();
             }
             if !dir.as_os_str().is_empty() {

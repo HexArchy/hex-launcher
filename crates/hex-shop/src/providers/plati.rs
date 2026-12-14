@@ -1,15 +1,13 @@
 //! plati.ru marketplace listings (public search JSON). Fuzzy and not a price API: titles are matched strictly, accounts / rent /
 //! wallet top-ups are dropped, untrusted sellers are hidden (settings), and the user buys on the site.
 
-use super::{Ctx, PriceProvider, Query};
+use super::{cached_fetch, Ctx};
 use crate::cache::{hash_key, Cached, TTL_PLATI};
 use crate::money::Money;
 use crate::net::enc;
 use crate::offers::{filter_plati, good_share, make_price, regions_cover, Classified, PlatiItem};
-use crate::types::{Offer, OfferKind, PlatiBlock, PlatiNote, Provider, Seller};
+use crate::types::{Offer, PlatiBlock, PlatiNote, Provider, Seller};
 use serde_json::Value;
-
-pub struct PlatiProvider;
 
 const MAX_OFFERS: usize = 8;
 
@@ -51,18 +49,12 @@ pub fn parse_search(bytes: &[u8]) -> Option<Vec<PlatiItem>> {
 /// `plati.market`, then `plati.io` (same JSON) when the first does not answer. Cached 2 h per title.
 pub fn search(ctx: &Ctx, title: &str, network: bool) -> Cached<Vec<PlatiItem>> {
     let key = format!("plati/{}", hash_key(&title.trim().to_lowercase()));
-    let c: Cached<Vec<PlatiItem>> = ctx.cache.get(&key, TTL_PLATI, ctx.now);
-    if !network || (c.value.is_some() && !c.stale) {
-        return c;
-    }
-    for host in ["plati.market", "plati.io"] {
-        let url = format!("https://{host}/api/search.ashx?query={}&response=json&pagesize=20", enc(title.trim()));
-        if let Some(items) = ctx.http.get(&url).ok().and_then(|b| parse_search(&b)) {
-            ctx.cache.put(&key, &items, ctx.now);
-            return Cached { value: Some(items), fetched_at: ctx.now, stale: false };
-        }
-    }
-    c
+    cached_fetch(ctx, &key, TTL_PLATI, network, || {
+        ["plati.market", "plati.io"].iter().find_map(|host| {
+            let url = format!("https://{host}/api/search.ashx?query={}&response=json&pagesize=20", enc(title.trim()));
+            ctx.http.get(&url).ok().and_then(|b| parse_search(&b))
+        })
+    })
 }
 
 /// Seller titles are decorated with colour emoji ("ELDEN RING 🔑 Steam 0%"): pictographs, variation selectors and joiners are
@@ -108,29 +100,12 @@ pub fn block(ctx: &Ctx, title: &str, region: &str, network: bool) -> PlatiBlock 
     PlatiBlock { offers, hidden_count: hidden, note }
 }
 
-impl PriceProvider for PlatiProvider {
-    fn id(&self) -> &'static str {
-        "plati"
-    }
-    fn quote(&self, ctx: &Ctx, q: &Query, region: &str) -> Vec<Offer> {
-        block(ctx, &q.title, region, true).offers
-    }
-}
-
-pub fn kind_label(k: OfferKind) -> &'static str {
-    match k {
-        OfferKind::Key => "key",
-        OfferKind::Gift => "gift",
-        OfferKind::Official => "official",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cache::temp_cache;
     use crate::net::FakeHttp;
-    use crate::types::ShopSettings;
+    use crate::types::{OfferKind, ShopSettings};
 
     #[test]
     fn pictographs_are_stripped_from_titles() {

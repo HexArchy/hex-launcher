@@ -1,4 +1,4 @@
-//! Per-game HDR and desktop mode through DisplayConfig and GDI (moved from hex-app's `display::win`, logic unchanged).
+//! Per-game HDR and desktop mode through DisplayConfig and GDI.
 
 #![allow(unsafe_code, reason = "Win32 display configuration / mode calls")]
 use crate::caps::{DisplayControl, DisplayMode, Support};

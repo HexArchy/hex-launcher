@@ -62,7 +62,7 @@ impl Probe for RealProbe {
         p.is_dir()
     }
     fn list(&self, dir: &Path) -> Vec<String> {
-        std::fs::read_dir(dir).map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
+        std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
     }
     fn read_text(&self, p: &Path) -> Option<String> {
         // a .desktop file is a few KB; anything bigger is not one

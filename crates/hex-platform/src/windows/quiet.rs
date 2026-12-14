@@ -39,7 +39,7 @@ pub fn handler_command(template: &str, uri: &str) -> Option<String> {
         return None;
     }
     let mut out = String::new();
-    let mut it = template.chars().peekable();
+    let mut it = template.chars();
     let mut used = false;
     while let Some(c) = it.next() {
         if c != '%' {

@@ -2,14 +2,12 @@
 //! game, and the local "не интересует" list.
 
 use crate::offers::expected_currency;
-use crate::providers::catalog::{self, RawGame, GENRE_IDS, HIDDEN_TAGS};
+use crate::providers::catalog::{self, RawGame, GENRE_IDS, HIDDEN_TAGS, MAX_TAGS};
 use crate::providers::{steam, Ctx};
-use crate::service::{steam_app_id, ShopService};
+use crate::service::{steam_app_id, steam_item, ShopService};
 use crate::types::*;
 use crate::wishlist::Wishlist;
 use std::collections::HashMap;
-
-use crate::providers::catalog::MAX_TAGS;
 
 fn lang_ok(l: &str) -> bool {
     matches!(l, "ru" | "en")
@@ -39,7 +37,7 @@ impl ShopService {
             .as_ref()
             .filter(|r| expected_currency(&ctx.settings.region).is_none_or(|c| c == r.currency) && r.fin > 0)
             .map(|r| steam::to_price(r, ctx, at, stale));
-        let mut item = self.steam_item_nolock(ctx, g.id, &g.name, price, owned, wl.contains(&key));
+        let mut item = steam_item(g.id, &g.name, price, owned, wl.contains(&key));
         item.free = g.free && !g.coming_soon && item.price.is_none();
         if let Some(u) = catalog::tile_image(&g.art) {
             item.image = Some(u.clone());
@@ -67,15 +65,9 @@ impl ShopService {
         }
     }
 
-    /// Real picture addresses for Steam items built from the plain `apps/<id>/header.jpg` paths (newer apps keep their art under hashed
-    /// paths, so the plain ones answer 404 and the tile would be a grey box): the store assets of one cached `GetItems` call; an add-on
-    /// with no art at all gets its base game's header.
-    pub(crate) fn resolve_art(&self, ctx: &Ctx, items: &mut [StoreItem]) {
-        self.resolve_art_net(ctx, items, true);
-    }
-
-    /// `resolve_art` for lists of any length (40 ids per call); with `network` false only what is already cached is used.
-    pub(crate) fn resolve_art_net(&self, ctx: &Ctx, items: &mut [StoreItem], network: bool) {
+    /// Swaps the guessed `apps/<id>/header.jpg` addresses for the real hashed-path ones (the plain ones 404 for newer apps).
+    /// An add-on with no art gets its base game's. With `network` false only the cache is used.
+    pub(crate) fn resolve_art(&self, ctx: &Ctx, items: &mut [StoreItem], network: bool) {
         let ids: Vec<u32> = items.iter().filter_map(|i| i.steam_app_id).collect();
         if ids.is_empty() {
             return;
@@ -290,8 +282,6 @@ impl ShopService {
             Related { dlc, demo, similar, by_developer, developer, offline }
         }))
     }
-
-    // ---- "не интересует" -----------------------------------------------------------------------------------------------
 
     pub fn set_ignored(&self, key: &str, on: bool) -> Result<(), String> {
         steam_app_id(key).ok_or("only steam:<appid> can be hidden")?;

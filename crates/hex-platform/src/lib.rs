@@ -5,8 +5,8 @@
 //! A capability the OS cannot provide answers with the typed [`PlatformError::Unsupported`], and
 //! [`Platform::capabilities`] lists them up front so the UI can hide the matching features instead of failing later.
 //!
-//! The Windows adapter wraps the functions that exist in hex-sources / hex-store and owns display modes, HID / XInput
-//! haptics, toasts, UAC and the Vibepollo lookup itself (`windows/`); `Platform::with_*` still swaps any piece in tests.
+//! The Windows adapter owns display modes, HID / XInput haptics, toasts, UAC and the Vibepollo lookup (`windows/`).
+//! `Platform::with_*` swaps any piece, e.g. in tests.
 //!
 //! Pure logic (paths, Heroic / Lutris readers, autostart files, gamepad ids, sealing) is compiled on every OS so its
 //! tests run on any machine; only the parts that call the OS are behind `cfg`.

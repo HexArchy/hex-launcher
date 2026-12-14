@@ -4,8 +4,6 @@ use crate::money::{to_rub, Money, Rates};
 use crate::types::{Offer, OfferKind, Price, Verdict};
 use crate::wishlist::Point;
 
-// ---- regions ---------------------------------------------------------------------------------------------------------
-
 /// Steam `cc` parameter: `EU` is shown through Germany.
 pub fn steam_cc(region: &str) -> String {
     match region.to_ascii_uppercase().as_str() {
@@ -27,8 +25,7 @@ pub fn expected_currency(region: &str) -> Option<&'static str> {
 }
 
 /// Every country the store setting offers, with the currency Steam prices it in. Steam's catalogue answer carries bare numbers,
-/// so a country is offered only when its currency is known. The regional USD groups (CIS, Turkey, Latin America, MENA, South Asia)
-/// are real regional prices, not a fallback.
+/// so a country is offered only when its currency is known. The regional USD groups are real regional prices, not a fallback.
 #[rustfmt::skip]
 pub const STEAM_REGIONS: &[(&str, &str)] = &[
     ("RU", "RUB"), ("KZ", "KZT"), ("UA", "UAH"), ("US", "USD"), ("PL", "PLN"), ("GB", "GBP"), ("CH", "CHF"), ("LI", "CHF"), ("NO", "NOK"),
@@ -46,7 +43,7 @@ pub const STEAM_REGIONS: &[(&str, &str)] = &[
     ("GT", "USD"), ("HN", "USD"), ("NI", "USD"), ("PA", "USD"), ("SV", "USD"), ("DO", "USD"), ("VE", "USD"),
 ];
 
-/// "RU" -> true: ISO alpha-2 or `EU`, two ASCII letters.
+/// Two ASCII letters (ISO alpha-2 or `EU`), uppercased.
 pub fn normalize_region(s: &str) -> Option<String> {
     let t = s.trim().to_ascii_uppercase();
     (t.len() == 2 && t.chars().all(|c| c.is_ascii_uppercase())).then_some(t)
@@ -90,14 +87,13 @@ fn token_alias(w: &str) -> Option<&'static str> {
 }
 
 fn words_upper(s: &str) -> Vec<String> {
-    s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.to_uppercase()).collect()
+    s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_uppercase).collect()
 }
 
 const NEGATIONS: [&str; 7] = ["КРОМЕ", "EXCEPT", "EXCLUDING", "NOT", "БЕЗ", "WITHOUT", "NO"];
 
-/// Activation regions of a listing: from "Activation regions: AM, AZ, ... RU" in the English description when present, else from
-/// words of the title ("РФ+СНГ", "RU", "Global", "Турция"). Any negation ("кроме РФ") makes the list unusable (empty): such a
-/// listing is never treated as buyable.
+/// Activation regions of a listing: from "Activation regions: AM, AZ, ... RU" in the English description, else from words of the
+/// title ("РФ+СНГ", "Global", "Турция"). Any negation ("кроме РФ") makes the list empty, so the listing is never buyable.
 pub fn activation_regions(name: &str, description_eng: &str) -> Vec<String> {
     let desc = strip_tags(description_eng);
     let lower = desc.to_lowercase();
@@ -141,8 +137,6 @@ fn strip_tags(s: &str) -> String {
     }
     o
 }
-
-// ---- plati -----------------------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PlatiItem {
@@ -308,9 +302,7 @@ pub fn title_matches(wanted: &str, listing: &str) -> bool {
 
 /// Trust filter: positive share of reviews >= 0.90 and at least 20 sales.
 pub fn is_risky(positive: u32, negative: u32, sold: u32) -> bool {
-    let total = positive + negative;
-    let share = if total == 0 { 0.0 } else { positive as f64 / total as f64 };
-    share < 0.90 || sold < 20
+    good_share(positive, negative) < 0.90 || sold < 20
 }
 
 /// Seller passes the trust rule (same thresholds as [`is_risky`]).
@@ -349,7 +341,14 @@ pub fn filter_plati(items: Vec<PlatiItem>, wanted_title: &str, hide_risky: bool)
     (kept, hidden)
 }
 
-// ---- prices ----------------------------------------------------------------------------------------------------------
+/// Percent off `base`, rounded; 0 when `fin` is not lower.
+pub fn discount_percent(base: i64, fin: i64) -> u32 {
+    if base > fin && base > 0 {
+        (100.0 - fin as f64 * 100.0 / base as f64).round() as u32
+    } else {
+        0
+    }
+}
 
 pub fn make_price(money: Money, initial: Option<Money>, discount: u32, rates: Option<&Rates>, fetched_at: i64, stale: bool) -> Price {
     let rub = match rates {
@@ -403,7 +402,7 @@ mod tests {
     use crate::types::Provider;
 
     fn s(v: &[&str]) -> Vec<String> {
-        v.iter().map(|x| x.to_string()).collect()
+        v.iter().map(ToString::to_string).collect()
     }
 
     #[test]

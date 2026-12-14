@@ -1,14 +1,11 @@
-//! Windows game pads: Sony pads through the HID API (SetupAPI to find them, WriteFile for output reports), Xbox pads through XInput
-//! (moved from hex-app's `haptics::win`; the logic is unchanged, only the report bytes stay in the app).
+//! Windows game pads: Sony pads through the HID API (SetupAPI to find them, WriteFile for output reports), Xbox pads through XInput.
 //!
 //! `PadWriter::write` takes the output report for a Sony pad (the app builds it) and `[strong, weak]` motor speeds for an Xbox pad.
 
 #![allow(unsafe_code, reason = "Win32 HID / SetupAPI / XInput calls")]
 use crate::caps::{GamepadIo, PadDevice, PadWriter, Support};
 use crate::error::{PlatformError, Result};
-use crate::gamepad::{PadConn, PadKind};
-
-const SONY_VID: u16 = 0x054C;
+use crate::gamepad::{PadConn, PadKind, SONY_VID};
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -133,13 +130,13 @@ fn sony_paths() -> Vec<String> {
     out
 }
 
-/// Opens a Sony game pad (not its other interfaces) and works out what it is and how it is connected.
 enum Opened {
     Pad(Sony),
     NotPad,
     Busy,
 }
 
+/// Opens a Sony game pad (not its other interfaces) and works out what it is and how it is connected.
 fn open_sony(path: &str) -> Opened {
     // SAFETY: `w` is NUL-terminated and outlives the calls; the handle is checked and closed on every path.
     unsafe {

@@ -36,12 +36,8 @@ mod imp {
 
     pub fn string(hive: Hive, path: &str, name: &str) -> Option<String> {
         let v: String = open(hive, path)?.get_value(name).ok()?;
-        let v = v.trim_end_matches('\0').to_string();
-        if v.is_empty() {
-            None
-        } else {
-            Some(v)
-        }
+        let v = v.trim_end_matches('\0');
+        (!v.is_empty()).then(|| v.to_string())
     }
 
     pub fn dword(hive: Hive, path: &str, name: &str) -> Option<u32> {
@@ -49,10 +45,7 @@ mod imp {
     }
 
     pub fn subkeys(hive: Hive, path: &str) -> Vec<String> {
-        match open(hive, path) {
-            Some(k) => k.enum_keys().filter_map(|x| x.ok()).collect(),
-            None => Vec::new(),
-        }
+        open(hive, path).map(|k| k.enum_keys().filter_map(Result::ok).collect()).unwrap_or_default()
     }
 
     pub fn uninstall_entries() -> Vec<Uninstall> {
@@ -122,7 +115,7 @@ pub fn resolve_reference(s: &str) -> Option<String> {
     };
     let (key, value) = path.rsplit_once('\\')?;
     let base = string(hive, key, value).or_else(|| {
-        // 32-bit view fallback
+        // 32-bit registry view
         let alt = key.replacen(r"SOFTWARE\", r"SOFTWARE\WOW6432Node\", 1);
         string(hive, &alt, value)
     })?;

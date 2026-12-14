@@ -14,6 +14,7 @@
 //! touched. The scan is skipped when the folder's file list, sizes and times did not change.
 
 use crate::reg;
+use crate::report;
 use crate::util::win_path;
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use rusty_leveldb::{LdbIterator, Options, DB};
@@ -126,7 +127,7 @@ fn copy_db(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)?.flatten() {
         let name = e.file_name();
-        if name == "LOCK" || !e.metadata().map(|m| m.is_file()).unwrap_or(false) {
+        if name == "LOCK" || !e.metadata().is_ok_and(|m| m.is_file()) {
             continue;
         }
         std::fs::copy(e.path(), to.join(&name))?;
@@ -141,7 +142,6 @@ impl Drop for Scratch {
     }
 }
 
-/// Raw `(key, value)` pairs of the `games` sublevel, read from a private copy of the database.
 /// What is read from Hydra's database: the `games` and `downloads` sublevels (`(key without prefix, JSON)`) and the
 /// `userPreferences` value.
 #[derive(Debug, Default)]
@@ -178,7 +178,6 @@ fn read_games(db_dir: &Path) -> Result<Rows, SourceError> {
     let games = read_prefix(&mut db, GAMES_PREFIX)?;
     let downloads = read_prefix(&mut db, DOWNLOADS_PREFIX)?;
     let prefs = db.get(b"userPreferences").map(|v| v.to_vec());
-    drop(db);
     Ok(Rows { games, downloads, prefs })
 }
 
@@ -195,7 +194,6 @@ fn text<'a>(o: &'a serde_json::Map<String, Value>, k: &str) -> Option<&'a str> {
     o.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
 }
 
-/// A local picture of the game: `customOriginalXPath` / `originalXPath`, or a `customXUrl` of the form `local:<path>`.
 /// The path in a `local:` URL: `local:/C:/pics/a.png` is a Windows path (the slash before the drive goes), `local:/home/u/a.png` is
 /// already a Unix path.
 fn local_path(p: &str) -> PathBuf {
@@ -207,6 +205,7 @@ fn local_path(p: &str) -> PathBuf {
     }
 }
 
+/// A local picture of the game: `customOriginalXPath` / `originalXPath`, or a `customXUrl` of the form `local:<path>`.
 fn local_picture(o: &serde_json::Map<String, Value>, what: &str) -> Option<PathBuf> {
     let keys = [format!("customOriginal{what}Path"), format!("original{what}Path")];
     let urls = [format!("custom{what}Url"), format!("custom{what}ImageUrl")];
@@ -245,11 +244,6 @@ pub fn parse_time(v: &Value) -> Option<i64> {
         }
         _ => None,
     }
-}
-
-/// One `games` entry -> a library game, or `None` (deleted, no title, no executable, executable gone).
-pub fn game_from_entry(key: &str, json: &[u8], exe_exists: impl Fn(&Path) -> bool) -> Option<ScannedGame> {
-    classify_entry(key, json, None, &exe_exists).ok()
 }
 
 /// The finished download of a game (`downloads` sublevel): its folder `<downloadPath>\<folderName>` (Hydra's default download
@@ -371,11 +365,10 @@ impl LibrarySource for HydraSource {
     }
 
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        use crate::report;
         for d in &self.dbs {
             report::path("database", &d.join("CURRENT"));
         }
-        let Some(dir) = self.db_dir() else { return Err(SourceError::NotInstalled) };
+        let dir = self.db_dir().ok_or(SourceError::NotInstalled)?;
         report::note(format!("reading: {}", dir.display()));
         let now = stamp(&dir).ok_or_else(|| SourceError::Io("Hydra's database folder is unreadable".into()))?;
         if let Ok(c) = self.cache.lock() {
@@ -571,7 +564,7 @@ mod tests {
         let da = fixture(&a, &[]);
         std::thread::sleep(std::time::Duration::from_millis(30));
         let db = fixture(&b, &[]);
-        assert_eq!(HydraSource::with_dirs(vec![da.clone(), db.clone()]).db_dir(), Some(db));
+        assert_eq!(HydraSource::with_dirs(vec![da, db.clone()]).db_dir(), Some(db));
         let _ = std::fs::remove_dir_all(&a);
         let _ = std::fs::remove_dir_all(&b);
     }
@@ -579,10 +572,11 @@ mod tests {
     #[test]
     fn entry_parsing_edge_cases() {
         let ok = |_: &Path| true;
-        assert!(game_from_entry("k", b"not json", ok).is_none());
+        let entry = |key: &str, json: &[u8]| classify_entry(key, json, None, &ok).ok();
+        assert!(entry("k", b"not json").is_none());
         let exe = if cfg!(windows) { r"C:\\a\\b.exe" } else { "/a/b.exe" };
-        assert!(game_from_entry("k", format!(r#"{{"title":"","executablePath":"{exe}"}}"#).as_bytes(), ok).is_none());
-        let g = game_from_entry("steam:9", format!(r#"{{"title":"T","executablePath":"{exe}","lastTimePlayed":1700000000000}}"#).as_bytes(), ok).unwrap();
+        assert!(entry("k", format!(r#"{{"title":"","executablePath":"{exe}"}}"#).as_bytes()).is_none());
+        let g = entry("steam:9", format!(r#"{{"title":"T","executablePath":"{exe}","lastTimePlayed":1700000000000}}"#).as_bytes()).unwrap();
         assert_eq!((g.native_id.as_str(), g.last_played), ("steam:9", Some(1_700_000_000)));
         assert_eq!(parse_time(&serde_json::json!("1970-01-02T00:00:01Z")), Some(86_401));
         assert_eq!(parse_time(&serde_json::json!("nonsense")), None);

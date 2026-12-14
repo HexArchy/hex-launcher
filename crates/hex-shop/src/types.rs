@@ -74,7 +74,7 @@ pub struct Ownership {
     pub installed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreItem {
     pub key: String,
@@ -284,7 +284,8 @@ pub enum HwVerdict {
     Unknown,
 }
 
-/// Compared with numbers: memory, video memory (when the requirement names it) and free disk space; CPU / GPU models are only shown side by side (they cannot be ranked reliably offline).
+/// Memory, video memory (when the requirement names it) and free disk space are compared; CPU / GPU models are only shown
+/// side by side, since they cannot be ranked reliably offline.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HardwareCheck {
@@ -294,7 +295,7 @@ pub struct HardwareCheck {
     pub verdict: HwVerdict,
 }
 
-/// One entry of the static sale calendar (`sales.rs`).
+/// One entry of the static sale calendar (`extras::upcoming_sales`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaleEvent {
@@ -307,8 +308,6 @@ pub struct SaleEvent {
     pub approx: bool,
     pub active: bool,
 }
-
-/// Tiny rows of "recently viewed" and extra catalogue sources use `CatalogItem` / `StoreItem`.
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -477,14 +476,7 @@ impl Owned {
 
     /// Match by store id first (`steam:<appid>` is a library id too), then by normalised title.
     pub fn check(&self, key: &str, title: &str) -> Ownership {
-        let hit = self.by_id.get(key).or_else(|| {
-            let n = hex_store::normalize_title(title);
-            if n.is_empty() {
-                None
-            } else {
-                self.by_title.get(&n)
-            }
-        });
+        let hit = self.by_id.get(key).or_else(|| self.by_title.get(&hex_store::normalize_title(title)));
         match hit.map(|&i| &self.list[i]) {
             Some(o) => Ownership { owned: true, game_id: Some(o.id.clone()), installed: o.installed },
             None => Ownership::default(),
@@ -492,7 +484,7 @@ impl Owned {
     }
 }
 
-// ---- catalogue (Steam IStoreQueryService, no key) ----------------------------------------------------------------------
+// -- catalogue (Steam IStoreQueryService, no key) --
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

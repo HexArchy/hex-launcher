@@ -1,16 +1,14 @@
 //! Steam: appdetails prices (batched), storesearch, featured specials, names (GetItems), public wishlist import.
 
-use super::{Ctx, PriceProvider, Query};
+use super::Ctx;
 use crate::cache::{hash_key, Cached, TTL_META, TTL_PRICE};
 use crate::money::Money;
 use crate::net::enc;
-use crate::offers::{expected_currency, make_price, steam_cc};
+use crate::offers::{country, expected_currency, make_price, steam_cc};
 use crate::types::{Offer, OfferKind, Price, Provider};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
-
-pub struct SteamProvider;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -206,6 +204,16 @@ pub fn parse_releases(bytes: &[u8]) -> Vec<(u32, Release)> {
         .unwrap_or_default()
 }
 
+/// `IStoreBrowseService/GetItems` call for `ids`; `include` names the one `data_request` flag asked for.
+fn get_items_url(ids: &[u32], language: &str, region: &str, include: &str) -> String {
+    let ids = ids.iter().map(|i| format!("{{\"appid\":{i}}}")).collect::<Vec<_>>().join(",");
+    let json = format!(
+        "{{\"ids\":[{ids}],\"context\":{{\"language\":\"{language}\",\"country_code\":\"{}\"}},\"data_request\":{{\"{include}\":true}}}}",
+        country(region)
+    );
+    format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json))
+}
+
 /// Release state by appid, cached like prices (6 h); with `network` the missing / stale ones are asked in one `GetItems` call per 100 ids.
 pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashMap<u32, Release> {
     let mut out = HashMap::new();
@@ -223,13 +231,7 @@ pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashM
         need.sort_unstable();
         need.dedup();
         for chunk in need.chunks(100) {
-            let ids = chunk.iter().map(|i| format!("{{\"appid\":{i}}}")).collect::<Vec<_>>().join(",");
-            let json = format!(
-                "{{\"ids\":[{ids}],\"context\":{{\"language\":\"english\",\"country_code\":\"{}\"}},\"data_request\":{{\"include_release\":true}}}}",
-                crate::offers::country(region)
-            );
-            let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json));
-            let Ok(b) = ctx.http.get(&url) else { continue };
+            let Ok(b) = ctx.http.get(&get_items_url(chunk, "english", region, "include_release")) else { continue };
             let found = parse_releases(&b);
             // ids Steam did not return are remembered too (as "out, no date"), so a search does not repeat the call
             let valid = serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v.get("response").is_some());
@@ -310,17 +312,6 @@ pub fn offer(ctx: &Ctx, appid: u32, title: &str, region: &str, c: &Cached<PriceE
     })
 }
 
-impl PriceProvider for SteamProvider {
-    fn id(&self) -> &'static str {
-        "steam"
-    }
-    fn quote(&self, ctx: &Ctx, q: &Query, region: &str) -> Vec<Offer> {
-        let Some(id) = q.steam_app_id else { return vec![] };
-        let c = price_of(ctx, id, region, true);
-        offer(ctx, id, &q.title, region, &c).into_iter().collect()
-    }
-}
-
 /// Steam store search in the region (`type == app` only). Cached 6 h by (cc, term).
 pub fn search(ctx: &Ctx, term: &str, region: &str, network: bool) -> Cached<Vec<SearchHit>> {
     let cc = steam_cc(region);
@@ -381,14 +372,7 @@ pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, lang: &str, network: bool) 
         need.sort_unstable();
         need.dedup();
         for chunk in need.chunks(100) {
-            let ids = chunk.iter().map(|i| format!("{{\"appid\":{i}}}")).collect::<Vec<_>>().join(",");
-            let json = format!(
-                "{{\"ids\":[{ids}],\"context\":{{\"language\":\"{}\",\"country_code\":\"{}\"}},\"data_request\":{{\"include_basic_info\":true}}}}",
-                api_lang,
-                crate::offers::country(region)
-            );
-            let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json));
-            let Ok(b) = ctx.http.get(&url) else { continue };
+            let Ok(b) = ctx.http.get(&get_items_url(chunk, api_lang, region, "include_basic_info")) else { continue };
             for (id, m) in parse_getitems(&b) {
                 ctx.cache.put(&format!("steam-meta/{lang}/{id}"), &m, ctx.now);
                 out.insert(id, m);

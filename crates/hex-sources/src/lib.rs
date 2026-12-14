@@ -38,20 +38,7 @@ pub use ubisoft::UbisoftSource;
 
 /// All built-in adapters, in launcher-bar order. (Source::Custom has no adapter: the store owns it.)
 pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
-    vec![
-        Box::new(SteamSource::new()),
-        Box::new(EpicSource::new()),
-        Box::new(EaSource::new()),
-        Box::new(RiotSource::new()),
-        Box::new(GogSource::new()),
-        Box::new(BattleNetSource::new()),
-        Box::new(UbisoftSource::new()),
-        Box::new(HydraSource::new()),
-        Box::new(ExternalSource::heroic()),
-        Box::new(ExternalSource::lutris()),
-        Box::new(bottles::BottlesSource::new()),
-        Box::new(ThirdPartySource::new()),
-    ]
+    all_sources_with(&SourceOptions::default())
 }
 
 /// Per-install settings for the adapters (all optional).

@@ -17,8 +17,7 @@ pub fn powershell() -> PathBuf {
 
 /// `<Windows>\explorer.exe` (Explorer lives in the Windows folder, not in System32).
 pub fn explorer() -> PathBuf {
-    let sys = system_dir();
-    sys.parent().map(|w| w.join("explorer.exe")).unwrap_or_else(|| PathBuf::from("C:\\Windows\\explorer.exe"))
+    system_dir().parent().map_or_else(|| PathBuf::from("C:\\Windows\\explorer.exe"), |w| w.join("explorer.exe"))
 }
 
 pub fn system_dir() -> PathBuf {
