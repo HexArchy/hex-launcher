@@ -24,11 +24,41 @@ pub struct Opts {
     pub args: String,
     /// Executable relative to the install folder; None = the launcher's own way.
     pub exe: Option<String>,
+    /// Start the game without its own pre-launcher, with the argument the pre-launcher takes for that (`skip_arg`).
+    pub skip_launcher: bool,
 }
 
 impl Opts {
     pub fn is_empty(&self) -> bool {
-        self.args.trim().is_empty() && self.exe.is_none()
+        self.args.trim().is_empty() && self.exe.is_none() && !self.skip_launcher
+    }
+}
+
+/// The game is started through `steam://run/<id>//<args>` (arguments, no chosen exe): Steam asks the user to confirm that
+/// launch every time (a security question that cannot be turned off).
+pub fn asks_steam(game: &Game, o: &Opts) -> bool {
+    o.exe.is_none() && !args_text(game, o).is_empty()
+}
+
+/// The argument a game's own pre-launcher takes to start the game at once, when the game folder has such a pre-launcher:
+/// CD Projekt RED's REDprelauncher (Cyberpunk 2077, The Witcher 3 4.0+) `--launcher-skip`, Larian's launcher (Baldur's Gate
+/// 3) `--skip-launcher`. Bethesda's launchers have none (only starting the game's exe directly skips them).
+pub fn skip_arg(dir: &Path) -> Option<&'static str> {
+    if dir.join("REDprelauncher.exe").is_file() {
+        Some("--launcher-skip")
+    } else if dir.join("Launcher").join("LariLauncher.exe").is_file() {
+        Some("--skip-launcher")
+    } else {
+        None
+    }
+}
+
+/// The user's arguments, with the pre-launcher's skip argument in front when it is asked for and the game has one.
+fn args_text(game: &Game, o: &Opts) -> String {
+    let args = o.args.trim();
+    match o.skip_launcher.then(|| game.install_dir.as_deref().and_then(skip_arg)).flatten() {
+        Some(a) if !split_args(args).iter().any(|x| x == a) => format!("{a} {args}").trim_end().to_string(),
+        _ => args.to_string(),
     }
 }
 
@@ -197,6 +227,8 @@ pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
             return LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args, cwd };
         }
     }
+    let text = args_text(game, o);
+    let args = split_args(&text);
     if args.is_empty() {
         return cmd;
     }
@@ -206,7 +238,7 @@ pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
             LaunchCmd::Exe { exe, args: base, cwd }
         }
         LaunchCmd::Uri { uri } => match uri.strip_prefix("steam://rungameid/") {
-            Some(id) if id.chars().all(|c| c.is_ascii_digit()) => LaunchCmd::Uri { uri: format!("steam://run/{id}//{}/", pct(o.args.trim())) },
+            Some(id) if id.chars().all(|c| c.is_ascii_digit()) => LaunchCmd::Uri { uri: format!("steam://run/{id}//{}/", pct(&text)) },
             _ => LaunchCmd::Uri { uri },
         },
     }
@@ -251,6 +283,9 @@ pub struct LaunchInfo {
     pub can_uninstall: bool,
     /// The launcher opens the game's own page instead of doing it at once.
     pub manage_opens_page: bool,
+    /// The game has a pre-launcher that can be skipped with this argument, and arguments reach it.
+    pub skip_arg: Option<String>,
+    pub skip_launcher: bool,
 }
 
 fn game_of(state: &AppState, id: &str) -> CmdResult<Game> {
@@ -269,7 +304,10 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))
             || matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. }));
         let uninstall = manage_uri(g.source, g.native_id(), Manage::Uninstall).is_some();
+        let skip = g.install_dir.as_deref().filter(|_| direct && !own_file).and_then(skip_arg).map(str::to_string);
         Ok(LaunchInfo {
+            skip_arg: skip,
+            skip_launcher: o.skip_launcher,
             args: o.args,
             exe: o.exe,
             exes,
@@ -284,7 +322,9 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
 }
 
 #[tauri::command(async)]
-pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, exe: Option<String>) -> CmdResult<()> {
+pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, exe: Option<String>, skip: Option<bool>) -> CmdResult<()> {
+    // without `skip` (an older page) the stored choice stays
+    let skip_launcher = skip.unwrap_or_else(|| state.launch_opts.get(&id).is_some_and(|o| o.skip_launcher));
     let g = game_of(&state, &id)?;
     let args = clean_args(&args)?;
     let exe = match exe.filter(|e| !e.trim().is_empty()) {
@@ -295,7 +335,7 @@ pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, 
         }
         None => None,
     };
-    state.launch_opts.set(&id, Opts { args, exe })
+    state.launch_opts.set(&id, Opts { args, exe, skip_launcher })
 }
 
 fn manage(state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
@@ -354,7 +394,7 @@ mod tests {
     #[test]
     fn steam_arguments_go_through_the_run_uri() {
         let g = game(Source::Steam, "730", None);
-        let o = Opts { args: "-novid +fps_max 144".into(), exe: None };
+        let o = Opts { args: "-novid +fps_max 144".into(), exe: None, ..Default::default() };
         assert_eq!(apply(LaunchCmd::uri("steam://rungameid/730"), &g, &o), LaunchCmd::uri("steam://run/730//-novid%20%2Bfps_max%20144/"));
         let none = Opts::default();
         assert_eq!(apply(LaunchCmd::uri("steam://rungameid/730"), &g, &none), LaunchCmd::uri("steam://rungameid/730"));
@@ -363,7 +403,7 @@ mod tests {
     #[test]
     fn other_launchers_keep_their_uri_but_exe_launches_take_args() {
         let g = game(Source::Epic, "Sugar", None);
-        let o = Opts { args: "-x".into(), exe: None };
+        let o = Opts { args: "-x".into(), exe: None, ..Default::default() };
         let epic = LaunchCmd::uri("com.epicgames.launcher://apps/Sugar?action=launch&silent=true");
         assert_eq!(apply(epic.clone(), &g, &o), epic);
         let direct = apply(LaunchCmd::exe("a.exe", vec!["-base".into()]), &g, &o);
@@ -384,7 +424,7 @@ mod tests {
         assert!(resolve_exe(&d, "readme.txt").is_none());
         assert!(resolve_exe(&d, "bin/missing.exe").is_none());
         let g = game(Source::Steam, "5", Some(&d));
-        let o = Opts { args: "-dx11".into(), exe: Some("bin/Game64.exe".into()) };
+        let o = Opts { args: "-dx11".into(), exe: Some("bin/Game64.exe".into()), ..Default::default() };
         match apply(LaunchCmd::uri("steam://rungameid/5"), &g, &o) {
             LaunchCmd::Exe { exe, args, cwd } => {
                 assert!(exe.ends_with("Game64.exe"));
@@ -394,6 +434,40 @@ mod tests {
             other => panic!("{other:?}"),
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn pre_launcher_skip_argument_goes_in_front_of_the_users_arguments() {
+        let d = tmp("skip");
+        std::fs::write(d.join("REDprelauncher.exe"), b"x").unwrap();
+        assert_eq!(skip_arg(&d), Some("--launcher-skip"));
+        let g = game(Source::Steam, "1091500", Some(&d));
+        let o = Opts { args: "-skipStartScreen".into(), skip_launcher: true, ..Default::default() };
+        assert!(asks_steam(&g, &o));
+        assert_eq!(apply(LaunchCmd::uri("steam://rungameid/1091500"), &g, &o), LaunchCmd::uri("steam://run/1091500//--launcher-skip%20-skipStartScreen/"));
+        let o = Opts { skip_launcher: true, ..Default::default() };
+        assert!(!o.is_empty());
+        assert_eq!(apply(LaunchCmd::uri("steam://rungameid/1091500"), &g, &o), LaunchCmd::uri("steam://run/1091500//--launcher-skip/"));
+        // typed by hand already: not twice; off: the plain Steam link
+        let o = Opts { args: "--launcher-skip".into(), skip_launcher: true, ..Default::default() };
+        assert_eq!(apply(LaunchCmd::uri("steam://rungameid/1091500"), &g, &o), LaunchCmd::uri("steam://run/1091500//--launcher-skip/"));
+        assert_eq!(apply(LaunchCmd::uri("steam://rungameid/1091500"), &g, &Opts::default()), LaunchCmd::uri("steam://rungameid/1091500"));
+        // Larian's launcher; a folder without a known pre-launcher gets nothing
+        let l = tmp("skip-larian");
+        std::fs::create_dir_all(l.join("Launcher")).unwrap();
+        std::fs::write(l.join("Launcher").join("LariLauncher.exe"), b"x").unwrap();
+        assert_eq!(skip_arg(&l), Some("--skip-launcher"));
+        let n = tmp("skip-none");
+        assert_eq!(skip_arg(&n), None);
+        let g = game(Source::Steam, "377160", Some(&n));
+        assert!(!asks_steam(&g, &Opts { skip_launcher: true, ..Default::default() }), "no pre-launcher left: Steam asks nothing");
+        assert_eq!(
+            apply(LaunchCmd::uri("steam://rungameid/377160"), &g, &Opts { skip_launcher: true, ..Default::default() }),
+            LaunchCmd::uri("steam://rungameid/377160")
+        );
+        for x in [d, l, n] {
+            let _ = std::fs::remove_dir_all(x);
+        }
     }
 
     #[test]
@@ -410,7 +484,7 @@ mod tests {
     fn prefs_roundtrip_and_empty_removes() {
         let d = tmp("prefs");
         let p = Prefs::open(&d);
-        p.set("steam:1", Opts { args: "-a".into(), exe: None }).unwrap();
+        p.set("steam:1", Opts { args: "-a".into(), exe: None, ..Default::default() }).unwrap();
         assert_eq!(Prefs::open(&d).get("steam:1").unwrap().args, "-a");
         p.set("steam:1", Opts::default()).unwrap();
         assert!(Prefs::open(&d).get("steam:1").is_none());

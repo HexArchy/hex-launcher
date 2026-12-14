@@ -83,15 +83,17 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
     get_launch_options: async ({ id }) => {
       const g = find(id);
       if (!g || flag('nolaunchinfo')) throw 'unknown game';
-      const o = opts[id] || { args: '', exe: null };
+      const o = opts[id] || { args: '', exe: null, skip: false };
+      // games with their own pre-launcher that takes a skip argument (REDprelauncher, Larian's launcher)
+      const skipArg = !g.installDir ? null : /cyberpunk|witcher/i.test(g.title) ? '--launcher-skip' : /baldur/i.test(g.title) ? '--skip-launcher' : null;
       const exes = g.installDir ? [g.title.replace(/[^\w]/g, '') + '.exe', 'bin/' + g.title.replace(/[^\w]/g, '') + '64.exe', 'Launcher/start.exe'] : [];
       return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', 'gog'].includes(g.source),
-        canUninstall: g.installed && ['steam', 'gog'].includes(g.source), manageOpensPage: g.source !== 'steam' };
+        canUninstall: g.installed && ['steam', 'gog'].includes(g.source), manageOpensPage: g.source !== 'steam', skipArg, skipLauncher: !!o.skip };
     },
-    set_launch_options: async ({ id, args, exe }) => {
+    set_launch_options: async ({ id, args, exe, skip }) => {
       if (!find(id)) throw 'unknown game';
       if (/[\r\n]/.test(args) || args.length > 1000) throw 'bad arguments';
-      opts[id] = { args: args.trim(), exe: exe || null };
+      opts[id] = { args: args.trim(), exe: exe || null, skip: !!skip };
       called.push(['set_launch_options', id]);
     },
     game_verify: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; called.push(['verify', id]); },

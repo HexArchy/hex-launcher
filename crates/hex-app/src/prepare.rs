@@ -67,6 +67,7 @@ fn run(app: &AppHandle) {
         );
         reports.push(hex_sources::scan_one(*s));
     }
+    crate::diag::log_detection();
     let scan_error = match state.store.lock() {
         Ok(mut st) => st.apply_scan(reports).err().map(|e| e.to_string()),
         Err(_) => Some("store lock".into()),
