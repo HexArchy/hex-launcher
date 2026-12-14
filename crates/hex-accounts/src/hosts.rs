@@ -73,9 +73,9 @@ impl Provider {
         }
     }
 
-    /// Google's sign-in hops through the visitor's country domain (accounts.google.co.uz, accounts.google.ru), and Google holds
-    /// google.<country> everywhere. Nobody else gets the rule: a country name of theirs may belong to anyone (Apple's China
-    /// page is listed by name).
+    /// Google's sign-in hops through the visitor's country domain (accounts.google.co.uz, accounts.google.ru): the ones Google
+    /// itself lists (`GOOGLE_COUNTRIES`). Nobody else gets the rule: a country name of theirs may belong to anyone (Apple's
+    /// China page is listed by name).
     fn country_domains(self) -> bool {
         self == Provider::Google
     }
@@ -120,18 +120,27 @@ pub fn login_host_allowed(store: Source, host: &str) -> bool {
     store_host(store, host) || provider_of(store, host).is_some()
 }
 
-/// The same host on a country domain, written as its `.com` name: `<name>.<cc>`, `<name>.co.<cc>` and `<name>.com.<cc>` become
-/// `<name>.com`; any other host is returned as is.
+/// Google's own country domains (google.com/supported_domains, December 2026), after "google.".
+const GOOGLE_COUNTRIES: &[&str] = &[
+    "ad", "ae", "com.af", "com.ag", "al", "am", "co.ao", "com.ar", "as", "at", "com.au", "az", "ba", "com.bd", "be", "bf", "bg", "com.bh", "bi", "bj",
+    "com.bn", "com.bo", "com.br", "bs", "bt", "co.bw", "by", "com.bz", "ca", "cd", "cf", "cg", "ch", "ci", "co.ck", "cl", "cm", "cn", "com.co", "co.cr",
+    "com.cu", "cv", "com.cy", "cz", "de", "dj", "dk", "dm", "com.do", "dz", "com.ec", "ee", "com.eg", "es", "com.et", "fi", "com.fj", "fm", "fr", "ga", "ge",
+    "gg", "com.gh", "com.gi", "gl", "gm", "gr", "com.gt", "gy", "com.hk", "hn", "hr", "ht", "hu", "co.id", "ie", "co.il", "im", "co.in", "iq", "is", "it",
+    "je", "com.jm", "jo", "co.jp", "co.ke", "com.kh", "ki", "kg", "co.kr", "com.kw", "kz", "la", "com.lb", "li", "lk", "co.ls", "lt", "lu", "lv", "com.ly",
+    "co.ma", "md", "me", "mg", "mk", "ml", "com.mm", "mn", "com.mt", "mu", "mv", "mw", "com.mx", "com.my", "co.mz", "com.na", "com.ng", "com.ni", "ne", "nl",
+    "no", "com.np", "nr", "nu", "co.nz", "com.om", "com.pa", "com.pe", "com.pg", "com.ph", "com.pk", "pl", "pn", "com.pr", "ps", "pt", "com.py", "com.qa",
+    "ro", "ru", "rw", "com.sa", "com.sb", "sc", "se", "com.sg", "sh", "si", "sk", "com.sl", "sn", "so", "sm", "sr", "st", "com.sv", "td", "tg", "co.th",
+    "com.tj", "tl", "tm", "tn", "to", "com.tr", "tt", "com.tw", "co.tz", "com.ua", "co.ug", "co.uk", "com.uy", "co.uz", "com.vc", "co.ve", "co.vi", "com.vn",
+    "vu", "ws", "rs", "co.za", "co.zm", "co.zw", "cat",
+];
+
+/// A Google sign-in host on one of Google's country domains (accounts.google.co.uz -> accounts.google.com), written as its
+/// `.com` name; any other host is returned as is.
 fn as_dot_com(host: &str) -> String {
-    let cc = |s: &str| s.len() == 2 && s.bytes().all(|b| b.is_ascii_lowercase());
-    let parts: Vec<&str> = host.split('.').collect();
-    let n = parts.len();
-    let cut = match parts.as_slice() {
-        [.., a, b, c] if matches!(*b, "co" | "com") && cc(c) && !a.is_empty() && n >= 4 => n - 2,
-        [.., a, c] if cc(c) && !a.is_empty() && n >= 3 => n - 1,
-        _ => return host.to_string(),
-    };
-    format!("{}.com", parts[..cut].join("."))
+    match host.split_once(".google.") {
+        Some((name, cc)) if !name.is_empty() && GOOGLE_COUNTRIES.contains(&cc) => format!("{name}.google.com"),
+        _ => host.to_string(),
+    }
 }
 
 /// Hosts Hex may call with that store's token (HTTPS only, checked again in `http`).
@@ -185,6 +194,11 @@ mod tests {
             "xaccounts.google.co.uz",
             "google.uz",
             "accounts.google.org.uz",
+            "accounts.google.co",
+            "accounts.google.com.zz",
+            "accounts.google.zz",
+            ".google.ru",
+            "accounts.google.ru.evil.io",
             "www.facebook.co.uk",
             "my.account.sony.de",
             "appleid.apple.com.uz",

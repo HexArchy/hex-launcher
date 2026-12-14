@@ -1,7 +1,7 @@
 //! hex-accounts: sign-in state, keys and owned games of the stores that have an account API.
 //!
 //! No Tauri and no UI here. The app (`hex-app/src/accounts.rs`) opens the store's own login page in a separate WebView window,
-//! asks `nav::decide` what each navigation may do, and hands the result (an authorization code, a cookie, a token) to [`Accounts`].
+//! asks `nav::decide_n` (with the window's nonce) what each navigation may do, and hands the result (an authorization code, a cookie, a token) to [`Accounts`].
 //! Hex never sees a password. Keys are stored with Windows DPAPI (`vault`), sent only to the store's own API hosts (`hosts`, `http`).
 //! Contract: docs/ARCHITECTURE.md ("Accounts").
 
