@@ -34,7 +34,6 @@
 
 Большой фон выбранной игры, одна лента обложек, время в игре и запуск одной кнопкой. Мышь, клавиатура или геймпад.
 Hex Launcher сам находит игры всех лаунчеров на компьютере, а после входа в магазины показывает и купленные, но не установленные.
-Без рекламы и телеметрии, ничто не мешает нажать «Играть».
 
 <table>
   <tr>
@@ -78,7 +77,7 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 | **Купленные, но не установленные** | Вход на сайте самого магазина; лаунчер никогда не видит ваш пароль. |
 | **Трофеи, друзья, статистика** | Трофеи с редкостью, друзья Steam и во что они играют, время в игре по дням и месяцам. |
 | **Вкладка «Магазин»** | Цены по регионам и в магазинах ключей, скидки, бесплатные игры, список желаемого с целевой ценой. |
-| **Красиво сразу** | Качественные обложки для всех магазинов, плавная смена лучших фонов игры, по желанию — улучшение мелких обложек через Real-ESRGAN. |
+| **Обложки без настройки** | Обложки и фоны для игр из всех магазинов, плавная смена лучших фонов игры, по желанию — улучшение мелких обложек через Real-ESRGAN. |
 | **Как на консоли** | Геймпад в приоритете: вибрация и подсветка DualSense на поддерживаемых геймпадах, подсказки кнопок PlayStation, Xbox и Switch; клавиатура и мышь тоже; полный экран по `F11`. |
 | **Windows-игры на Mac** | Бутылки CrossOver / Whisky — отдельный ряд в библиотеке с запуском одной кнопкой; у каждой игры видно, пойдёт ли она на вашем Mac. |
 | **Смена аккаунтов** | Несколько аккаунтов магазина, переключение в один клик. |
@@ -94,8 +93,8 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 |---|:---:|:---:|:---:|
 | Steam | ✅ | ✅ | ✅ обычный, Flatpak, Snap |
 | Epic Games | ✅ | ✅ | ✅ через Heroic |
-| GOG Galaxy | ✅ | ✅ | ✅ через Heroic |
-| Battle.net | ✅ | ✅ | |
+| GOG Galaxy | ✅ | ✅ через Heroic | ✅ через Heroic |
+| Battle.net | ✅ | | |
 | EA app · Riot · Ubisoft Connect | ✅ | | |
 | Hydra, лаунчеры Minecraft (Prism, TLauncher, CurseForge, Modrinth …) | ✅ | | |
 | Heroic | | ✅ | ✅ |
@@ -120,7 +119,7 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 
 ### 🪟 Windows
 
-1. Запустите **`HexLauncher-Setup-x.y.z.exe`**. Права администратора не нужны: ставится только для вашей учётной записи.
+1. Запустите **`HexLauncher-Setup-x.y.z.exe`**. Программа ставится в Program Files для всех пользователей, поэтому Windows спросит права администратора (обновления тоже).
 2. Microsoft Edge WebView2 установится сам, если его нет.
 
 > **«Система Windows защитила ваш компьютер» / «Неизвестный издатель»?**
@@ -183,7 +182,7 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 
 | | данные | программа |
 |---|---|---|
-| Windows | `%USERPROFILE%\.hex-launcher` | `%LOCALAPPDATA%\Hex Launcher` |
+| Windows | `%USERPROFILE%\.hex-launcher` | `C:\Program Files\Hex Launcher` |
 | macOS | `~/Library/Application Support/Hex Launcher` (кэш и журналы в `~/Library/Caches`, `~/Library/Logs`) | `/Applications/Hex Launcher.app` |
 | Linux | `~/.local/share/hex-launcher` (кэш в `~/.cache`, журналы в `~/.local/state`) | куда поставил пакет |
 
@@ -229,7 +228,7 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 ## 🛠️ Сборка из исходников
 
 Нужны Rust (stable; MSVC в Windows, Xcode Command Line Tools в macOS, dev-пакеты WebKitGTK 4.1 в Linux) и `tauri-cli` 2.
-Команды и правила — в [`AGENTS.md`](AGENTS.md), устройство — в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), слой macOS / Linux — в [`docs/platform.md`](docs/platform.md).
+Тесты и линтеры — в [`CONTRIBUTING.md`](CONTRIBUTING.md), устройство — в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), слой macOS / Linux — в [`docs/platform.md`](docs/platform.md).
 
 ```powershell
 # Windows: установщик в dist\
@@ -244,11 +243,10 @@ tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"c
 cd crates/hex-app && cargo tauri build --config ../../target/ci-config.json   # --bundles app,dmg  или  appimage,deb,rpm
 ```
 
-Как помочь: [`CONTRIBUTING.md`](CONTRIBUTING.md). Безопасность: [`SECURITY.md`](SECURITY.md). Изменения: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## 💬 Участие
 
-Issues и идеи приветствуются. Сначала прочитайте [`CONTRIBUTING.md`](CONTRIBUTING.md) (интерфейс остаётся спокойным, каждый экран работает с мышью, клавиатурой и геймпадом, каждая строка есть на русском и английском). Сообщения об уязвимостях: [`SECURITY.md`](SECURITY.md).
+Сообщения об ошибках, идеи и pull request'ы приветствуются; как собрать, проверить и каким должно быть изменение, написано в [`CONTRIBUTING.md`](CONTRIBUTING.md). Уязвимости — только приватно, см. [`SECURITY.md`](SECURITY.md). Что менялось в каждой версии — [`CHANGELOG.md`](CHANGELOG.md).
 
 ## 📜 Лицензия
 
