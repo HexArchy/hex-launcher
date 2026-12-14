@@ -6,6 +6,7 @@ members = ["crates/hex-core", "crates/hex-sources", "crates/hex-store", "crates/
 version = "0.4.8"
 edition = "2021"
 publish = false
+license = "GPL-3.0-only"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

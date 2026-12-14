@@ -19,7 +19,7 @@
 
 [![Release](https://img.shields.io/github/v/release/HexArchy/hex-launcher?style=flat-square&label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=5b8cff&labelColor=111418&cacheSeconds=600)](https://github.com/HexArchy/hex-launcher/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/HexArchy/hex-launcher/total?style=flat-square&label=%D1%81%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9&color=5b8cff&labelColor=111418&cacheSeconds=3600)](https://github.com/HexArchy/hex-launcher/releases)
-[![License](https://img.shields.io/badge/license-PolyForm%20Strict-ff6b9d?style=flat-square&labelColor=111418)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0-ff6b9d?style=flat-square&labelColor=111418)](LICENSE)
 [![Rust + Tauri 2](https://img.shields.io/badge/Rust%20%2B%20Tauri%202-7b5bff?style=flat-square&logo=rust&logoColor=white&labelColor=111418)](docs/ARCHITECTURE.md)
 
 <br>
@@ -259,8 +259,9 @@ Issues и идеи приветствуются. Сначала прочитай
 
 ## 📜 Лицензия
 
-Исходный код открыт по лицензии [PolyForm Strict 1.0.0](LICENSE): бесплатно для личного и некоммерческого использования; копировать, изменять и распространять код или свои сборки нельзя.
-**Исключение — аддоны**: их можно делать и распространять под любой лицензией, в том числе коммерчески ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
+Свободная программа с открытым кодом по лицензии [GNU GPL v3](LICENSE): пользуйтесь, изучайте, меняйте и делитесь; распространяемые версии остаются под GPL вместе с исходным кодом.
+**Аддоны** можно выпускать под любой лицензией, в том числе коммерчески ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
+Название «Hex Launcher» и логотип — товарные знаки и в GPL не входят: форки приветствуются под своим названием ([TRADEMARKS.md](TRADEMARKS.md)).
 Сторонние лицензии и Real-ESRGAN: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Логотипы магазинов — [Simple Icons](https://simpleicons.org) (CC0).
 Названия игр и магазинов, обложки и фоны на скриншотах принадлежат их владельцам; программа их не содержит, они берутся с вашего компьютера или из магазинов.
 CrossOver — товарный знак CodeWeavers; Hex Launcher не связан с ним, с Whisky, Valve или каким-либо магазином.

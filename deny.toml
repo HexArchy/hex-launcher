@@ -35,7 +35,7 @@ allow = [
 
 
 [licenses.private]
-ignore = true   # workspace crates are publish = false and covered by LICENSE (PolyForm Strict)
+ignore = true   # workspace crates are publish = false and covered by LICENSE (GPL-3.0-only)
 
 [bans]
 multiple-versions = "warn"
