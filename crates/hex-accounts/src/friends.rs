@@ -216,10 +216,7 @@ fn fetch_steam_with(http: &dyn Http, param: &str, token: &str, me: &str) -> Resu
     let ids = parse_steam_friend_ids(&r.body)?;
     let mut out = Vec::new();
     for chunk in ids.chunks(100) {
-        let r = get_retry(
-            http,
-            &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")),
-        )?;
+        let r = get_retry(http, &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={}", urlencode(token), chunk.join(",")))?;
         if r.status != 200 {
             return Err(match status_error("steam", r.status) {
                 AccError::Auth(_) => AccError::NeedsSession,
