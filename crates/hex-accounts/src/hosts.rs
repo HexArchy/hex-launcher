@@ -47,7 +47,7 @@ impl Provider {
         match self {
             Provider::Google => &["accounts.google.com", "accounts.youtube.com", "consent.google.com", "gds.google.com", "myaccount.google.com"],
             // account.apple.com is the newer name of appleid.apple.com
-            Provider::Apple => &["appleid.apple.com", "account.apple.com", "idmsa.apple.com", "iforgot.apple.com"],
+            Provider::Apple => &["appleid.apple.com", "account.apple.com", "idmsa.apple.com", "iforgot.apple.com", "appleid.apple.com.cn"],
             Provider::Facebook => &["www.facebook.com", "m.facebook.com", "web.facebook.com", "mbasic.facebook.com"],
             Provider::Xbox => &[
                 "login.live.com",
@@ -73,10 +73,11 @@ impl Provider {
         }
     }
 
-    /// Sign-ins of these providers hop through the visitor's country domain (accounts.google.co.uz, www.facebook.co.uk,
-    /// appleid.apple.com.cn, my.account.sony.de); the others never do, so a look-alike country domain of theirs is refused.
+    /// Google's sign-in hops through the visitor's country domain (accounts.google.co.uz, accounts.google.ru), and Google holds
+    /// google.<country> everywhere. Nobody else gets the rule: a country name of theirs may belong to anyone (Apple's China
+    /// page is listed by name).
     fn country_domains(self) -> bool {
-        matches!(self, Provider::Google | Provider::Apple | Provider::Facebook | Provider::PlayStation)
+        self == Provider::Google
     }
 
     pub fn owns(self, host: &str) -> bool {
@@ -170,17 +171,10 @@ mod tests {
         assert!(login_host_allowed(Source::Epic, "appleid.apple.com"));
         assert!(!login_host_allowed(Source::Epic, "evil.google.com.example"));
         assert!(!login_host_allowed(Source::Epic, "mail.google.com"));
-        for h in [
-            "accounts.google.co.uz",
-            "accounts.google.ru",
-            "accounts.google.com.tr",
-            "ACCOUNTS.GOOGLE.KZ",
-            "accounts.google.co.uk",
-            "www.facebook.co.uk",
-            "appleid.apple.com.cn",
-            "my.account.sony.de",
-        ] {
-            assert!(login_host_allowed(Source::Epic, h), "{h}: Google's country hop");
+        for h in
+            ["accounts.google.co.uz", "accounts.google.ru", "accounts.google.com.tr", "ACCOUNTS.GOOGLE.KZ", "accounts.google.co.uk", "appleid.apple.com.cn"]
+        {
+            assert!(login_host_allowed(Source::Epic, h), "{h}: a country hop");
         }
         for h in [
             "accounts.google.evil.com",
@@ -191,6 +185,10 @@ mod tests {
             "xaccounts.google.co.uz",
             "google.uz",
             "accounts.google.org.uz",
+            "www.facebook.co.uk",
+            "my.account.sony.de",
+            "appleid.apple.com.uz",
+            "idmsa.apple.com.cn",
         ] {
             assert!(!login_host_allowed(Source::Epic, h), "{h}");
         }

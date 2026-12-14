@@ -466,12 +466,13 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
 }
 
 /// The Steam app id for the game page: the library's own (Steam copy, link, same title on Steam here), else the Steam store
-/// search by the game's title (games owned only in Epic, EA, Ubisoft, GOG...), cached in `gamelookup`.
+/// search by the title for games owned only in Epic, EA, Ubisoft or GOG, cached in `gamelookup`.
 pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     if let Some(a) = resolve_appid(app, id) {
         return Some(a);
     }
-    if id.starts_with("steam:") {
+    // the stores whose games are mostly on Steam too (Battle.net, Xbox, Riot and own launchers keep their own pages)
+    if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog")) {
         return None;
     }
     let title = game_title(app, id)?;

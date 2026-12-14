@@ -368,6 +368,7 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
     let mut ea_nav_at: Option<Instant> = None;
     let mut myaccount_since: Option<Instant> = None;
     let mut tick = 0u32;
+    let mut popup_alive: Option<String> = None;
     loop {
         if let Some(c) = lock(&run.capture).take() {
             return match c {
@@ -397,10 +398,15 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
             });
         }
         // the pop-up's page closed itself (GOG and EA do after handing the sign-in to the opener): the empty window goes too
-        let popup = lock(&run.popup).clone();
-        if let Some(p) = popup.filter(webview_gone) {
-            *lock(&run.popup) = None;
-            let _ = p.destroy();
+        // (only a pop-up whose webview was seen alive before: a window still being built is not mistaken for a closed one)
+        if let Some(p) = lock(&run.popup).clone() {
+            if !webview_gone(&p) {
+                popup_alive = Some(p.label().to_string());
+            } else if popup_alive.as_deref() == Some(p.label()) {
+                *lock(&run.popup) = None;
+                popup_alive = None;
+                let _ = p.destroy();
+            }
         }
         tick += 1;
         if tick.is_multiple_of(4) {
