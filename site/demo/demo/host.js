@@ -137,7 +137,9 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     win.addEventListener('blur', () => hold(c, false, 'kbd'));
     win.addEventListener('pointermove', () => poke(c), { passive: true, capture: true });
     win.addEventListener('pointerdown', () => poke(c), { passive: true, capture: true });
-    // a link out of the game (its author's site, its source) opens in a new tab: the game stays, and so does the way back
+    // a link out of the game (its author's site, its source) opens in a new tab: the game stays, and so does the way back;
+    // the game's own window.open (share buttons) too, never with a way back to this page
+    win.open = (u) => { try { const to = new URL(String(u), win.location.href); if (/^https?:$/.test(to.protocol)) window.open(to.href, '_blank', 'noopener'); } catch { /* not an address */ } return null; };
     win.addEventListener('click', (e) => {
       const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
       if (!a) return;

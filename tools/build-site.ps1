@@ -223,6 +223,9 @@ Edit-Text $p '(?s)<script src="https://ajax.googleapis.com/ajax/libs/jquery/1.10
 Edit-Text $p '(?s)<!-- Google tag \(gtag.js\) -->.*?</script>\s*<script>.*?</script>' '' -Regex
 # the language comes from the address into a document.write: only a language folder's name gets through
 Edit-Text $p "if(lang && lang != 'en'){" "if(lang && !/^[a-z]{2,3}(_[a-z]{2,4})?$/i.test(lang)) lang = null;`n`t`tif(lang && lang != 'en'){"
+# its language choice under its own name too
+Edit-Text $p 'lang = localStorage.lang;' "lang = localStorage['adarkroom.lang'];"
+Edit-Text (Join-Path $g 'script\engine.js') 'localStorage.lang = lang;' "localStorage['adarkroom.lang'] = lang;"
 # its save under its own name (2048 used "gameState" too: the games share this site's storage), and "restart" clears
 # only that, not the storage of the whole site (the other games' saves, the demo's library)
 $e = Join-Path $g 'script\engine.js'
@@ -241,6 +244,8 @@ Edit-Text $p 'href="http://hexgl.bkcore.com/favicon.png"' 'href="favicon.png"'  
 Edit-Text (Join-Path $g 'bkcore\hexgl\HexGL.js') "localStorage['score-'" "localStorage['hexgl.score-'"
 Edit-Text (Join-Path $g 'bkcore\hexgl\HexGL.js') "localStorage['race-'" "localStorage['hexgl.race-'"
 Edit-Text (Join-Path $g 'bkcore\hexgl\Gameplay.js') "localStorage['race-'" "localStorage['hexgl.race-'"
+# libs/ also holds a saved web page of an editor and an older three.js that the game never loads: left out
+foreach ($x in 'Editor.html', 'Editor_files', 'Three.r53.js') { Remove-Item -LiteralPath (Join-Path $g "libs\$x") -Recurse -Force }
 # a typo upstream (JSON.Stringify) throws on a new best time before the results panel shows
 Edit-Text (Join-Path $g 'bkcore\hexgl\HexGL.js') 'JSON.Stringify(' 'JSON.stringify('
 # with no WebGL its start button would take the game's frame to get.webgl.org: a new tab instead
