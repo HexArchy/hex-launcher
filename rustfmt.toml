@@ -1,4 +1,4 @@
-# Keep close to rustfmt defaults; the codebase uses long lines for readability (see AGENTS.md), so the width is relaxed.
+# Close to rustfmt defaults, but with a wider line: the codebase prefers long lines to wrapped ones.
 edition = "2021"
 max_width = 160
 use_small_heuristics = "Max"

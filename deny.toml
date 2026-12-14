@@ -41,11 +41,7 @@ ignore = true   # workspace crates are publish = false and covered by LICENSE (G
 multiple-versions = "warn"
 wildcards = "allow"
 deny = [
-    # TODO(platform phase): ureq pulls native-tls and therefore openssl-sys on Linux (schannel on Windows is fine). Switch ureq to rustls,
-    # then enable these three bans:
-    # { name = "openssl-sys" },
-    # { name = "openssl" },
-    # { name = "native-tls" },
+    # ureq uses native-tls, which pulls openssl-sys on Linux; openssl / native-tls can be banned here once ureq moves to rustls.
 ]
 
 [sources]
