@@ -45,6 +45,12 @@ fn ok(v: Value) -> Result<CallToolResult, McpError> {
 fn fail(msg: impl Into<String>) -> Result<CallToolResult, McpError> {
     Ok(CallToolResult::error(vec![ContentBlock::text(msg.into())]))
 }
+fn reply(r: Result<Value, String>) -> Result<CallToolResult, McpError> {
+    match r {
+        Ok(v) => ok(v),
+        Err(e) => fail(e),
+    }
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -302,7 +308,9 @@ impl DevServer {
             return fail("route: letters, digits and / _ : . , = & - % only, up to 200 characters");
         }
         if let Some(l) = a.lang {
-            route.push_str(if route.is_empty() { "home/0" } else { "" });
+            if route.is_empty() {
+                route.push_str("home/0");
+            }
             route.push_str(match l {
                 Lang::Ru => "&lang=ru",
                 Lang::En => "&lang=en",
@@ -342,10 +350,7 @@ impl DevServer {
                 app.cdp.eval(checks::state_probe()).map_err(e2s)
             })
             .await;
-        match r {
-            Ok(v) => ok(v),
-            Err(e) => fail(e),
-        }
+        reply(r)
     }
 
     #[tool(
@@ -365,10 +370,7 @@ impl DevServer {
                 app.cdp.eval(checks::state_probe()).map_err(e2s)
             })
             .await;
-        match r {
-            Ok(v) => ok(v),
-            Err(e) => fail(e),
-        }
+        reply(r)
     }
 
     #[tool(
@@ -398,10 +400,7 @@ impl DevServer {
             return fail("selector: 1 to 200 characters");
         }
         let js = checks::read_dom(&serde_json::to_string(&a.selector).unwrap_or_default(), a.limit.unwrap_or(10).clamp(1, 30));
-        match self.with_app(move |app, _| app.cdp.eval(&js).map_err(e2s)).await {
-            Ok(v) => ok(v),
-            Err(e) => fail(e),
-        }
+        reply(self.with_app(move |app, _| app.cdp.eval(&js).map_err(e2s)).await)
     }
 
     #[tool(
@@ -414,14 +413,11 @@ impl DevServer {
             return fail("selector: 1 to 200 characters");
         }
         let js = checks::read_text(&serde_json::to_string(&sel).unwrap_or_default());
-        match self.with_app(move |app, _| app.cdp.eval(&js).map_err(e2s)).await {
-            Ok(v) => ok(v),
-            Err(e) => fail(e),
-        }
+        reply(self.with_app(move |app, _| app.cdp.eval(&js).map_err(e2s)).await)
     }
 
     #[tool(
-        description = "Basic UI checks on the current screen: clipping, focus, i18n (ru/en key parity from the source, broken or untranslated texts on screen), console errors, mock parity. The e2e branch will extend these.",
+        description = "Basic UI checks on the current screen: clipping, focus, i18n (ru/en key parity from the source, broken or untranslated texts on screen), console errors, mock parity.",
         annotations(title = "Run checks", read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
     async fn run_checks(&self, Parameters(a): Parameters<ChecksArgs>) -> Result<CallToolResult, McpError> {
@@ -481,10 +477,7 @@ impl DevServer {
         annotations(title = "List routes", read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
     async fn list_routes(&self, Parameters(_): Parameters<NoArgs>) -> Result<CallToolResult, McpError> {
-        match self.i.repo.read("crates/hex-app/ui/js/hashstate.js") {
-            Ok(s) => ok(repo::routes(&s)),
-            Err(e) => fail(e),
-        }
+        reply(self.i.repo.read("crates/hex-app/ui/js/hashstate.js").map(|s| repo::routes(&s)))
     }
 
     #[tool(
@@ -501,15 +494,10 @@ impl DevServer {
         let i = self.i.clone();
         let app = tokio::task::spawn_blocking(move || {
             let mut g = i.app.lock().unwrap_or_else(|p| p.into_inner());
-            match g.as_mut() {
-                Some(a) => {
-                    if a.alive() {
-                        json!({ "running": true, "pid": a.pid, "route": a.route })
-                    } else {
-                        json!({ "running": false })
-                    }
-                }
-                None => json!({ "running": false }),
+            let alive = g.as_mut().is_some_and(App::alive);
+            match g.as_ref() {
+                Some(a) if alive => json!({ "running": true, "pid": a.pid, "route": a.route }),
+                _ => json!({ "running": false }),
             }
         })
         .await

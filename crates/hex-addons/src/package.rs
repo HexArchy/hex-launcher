@@ -191,18 +191,6 @@ pub fn read_zip(bytes: &[u8]) -> Result<Package, PackageError> {
     from_files(files)
 }
 
-/// A folder or a `.hexaddon` file.
-pub fn read_path(path: &Path) -> Result<Package, PackageError> {
-    if path.is_dir() {
-        return read_folder(path);
-    }
-    let meta = std::fs::metadata(path).map_err(|e| PackageError::Io(e.to_string()))?;
-    if meta.len() > MAX_TOTAL * 2 {
-        return Err(PackageError::TooLarge);
-    }
-    read_zip(&std::fs::read(path).map_err(|e| PackageError::Io(e.to_string()))?)
-}
-
 /// Writes the package to `<root>/<id>/` (through a scratch folder, replacing an older version in one rename).
 pub fn install(root: &Path, pkg: &Package) -> Result<(), PackageError> {
     let io = |e: std::io::Error| PackageError::Io(e.to_string());

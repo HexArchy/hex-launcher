@@ -2,7 +2,7 @@
 //! There is no markup, no CSS and no script in it: every string is plain text (set with `textContent`), images come from the package or a
 //! small data: url. The tree is bounded (depth, node count, text length), so a panel can never become a wall of text or a layout hack.
 
-use crate::providers::art_ok;
+use crate::content::valid_art;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -106,7 +106,7 @@ fn node(v: &Value, depth: usize, budget: &mut usize) -> Option<Node> {
             Node::Progress { value: n.clamp(0.0, 1.0), label: text(o, "label", 40) }
         }
         "image" => {
-            let src = o.get("src")?.as_str().filter(|s| art_ok(s))?.to_string();
+            let src = o.get("src")?.as_str().filter(|s| valid_art(s))?.to_string();
             Node::Image { src, alt: text(o, "alt", 80).unwrap_or_default() }
         }
         "button" => Node::Button { id: o.get("id")?.as_str().filter(|s| button_id_ok(s))?.to_string(), label: text(o, "label", 40)? },

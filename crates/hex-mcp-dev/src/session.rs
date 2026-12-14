@@ -20,7 +20,7 @@ pub enum Build {
 }
 
 pub struct Builder {
-    pub state: Arc<Mutex<Build>>,
+    state: Arc<Mutex<Build>>,
     log: PathBuf,
     child: Arc<Mutex<Option<Child>>>,
 }
@@ -121,7 +121,7 @@ impl Drop for App {
     }
 }
 
-pub fn free_port() -> Res<u16> {
+fn free_port() -> Res<u16> {
     let l = std::net::TcpListener::bind("127.0.0.1:0")?;
     Ok(l.local_addr()?.port())
 }

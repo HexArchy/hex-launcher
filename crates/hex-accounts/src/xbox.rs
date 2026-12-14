@@ -73,11 +73,6 @@ pub fn nav_decide(url: &str, state: &str) -> Nav {
     }
 }
 
-fn err_code(json: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(json).ok()?;
-    v.get("error").and_then(|e| e.as_str()).map(str::to_string)
-}
-
 /// Microsoft token answer -> credential (access + refresh token, lifetime).
 pub fn parse_ms_token(json: &str) -> Result<Credential> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("xbox token: not json".into()))?;
@@ -100,8 +95,8 @@ pub fn parse_ms_token(json: &str) -> Result<Credential> {
 fn token_answer(status: u16, body: &str) -> Result<Credential> {
     match status {
         200 => parse_ms_token(body),
-        400 | 401 | 403 => match (parse_ms_token(body), err_code(body)) {
-            (Err(e @ AccError::Auth(_)), _) => Err(e),
+        400 | 401 | 403 => match parse_ms_token(body) {
+            Err(e @ AccError::Auth(_)) => Err(e),
             _ => Err(AccError::Auth(format!("xbox http {status}"))),
         },
         429 => Err(AccError::RateLimited),

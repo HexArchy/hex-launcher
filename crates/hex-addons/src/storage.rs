@@ -76,10 +76,11 @@ impl Storage {
         if !valid_key(key) {
             return Err(StorageError::BadKey);
         }
-        let new = size_of(key, &value);
-        if value.to_string().len() > MAX_VALUE_BYTES {
+        let value_len = value.to_string().len();
+        if value_len > MAX_VALUE_BYTES {
             return Err(StorageError::TooLarge);
         }
+        let new = key.len() + value_len;
         let old = self.map.get(key).map(|v| size_of(key, v));
         if old.is_none() && self.map.len() >= MAX_KEYS {
             return Err(StorageError::Quota);

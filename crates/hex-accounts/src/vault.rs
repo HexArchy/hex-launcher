@@ -78,17 +78,15 @@ impl Vault {
     }
 
     pub fn get(&self, s: Source) -> Option<Credential> {
-        self.data.stores.get(s.as_str()).cloned()
+        self.get_key(s.as_str())
     }
 
     pub fn put(&mut self, s: Source, c: Credential) -> Result<()> {
-        self.data.stores.insert(s.as_str().to_string(), c);
-        self.save()
+        self.put_key(s.as_str(), c)
     }
 
     pub fn remove(&mut self, s: Source) -> Result<()> {
-        self.data.stores.remove(s.as_str());
-        self.save()
+        self.remove_key(s.as_str())
     }
 
     /// Credentials that belong to no library store (the optional Xbox sign-in for friends): same file, same encryption.

@@ -69,12 +69,17 @@ pub fn parse_owned(json: &str) -> Result<(Vec<(String, String)>, Option<String>)
     Ok((out, next))
 }
 
-pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Owned> {
+/// The `Authorization` value of the cached EA token, or `NeedsSession` when there is none or it is about to expire.
+pub(crate) fn bearer(cred: &Credential) -> Result<String> {
     let token = cred.access_token.as_deref().ok_or(AccError::NeedsSession)?;
     if cred.expires_at.is_some_and(|e| e <= now_unix() + 30) {
         return Err(AccError::NeedsSession);
     }
-    let bearer = format!("Bearer {token}");
+    Ok(format!("Bearer {token}"))
+}
+
+pub fn fetch_owned(http: &dyn Http, cred: &Credential) -> Result<Owned> {
+    let bearer = bearer(cred)?;
     let mut games: Vec<(String, String)> = Vec::new();
     let mut offset = 0u32;
     let mut complete = false;

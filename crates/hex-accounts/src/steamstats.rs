@@ -7,11 +7,10 @@
 //! Pure parsing plus small file lookups; nothing here reads tokens, `config.vdf` or `ssfn` files.
 
 use crate::trophies::{icon_url, Raw};
+use crate::util::STEAM64_BASE;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// `steamid64 - accountid` for individual accounts.
-const ID64_BASE: u64 = 76_561_197_960_265_728;
 /// A stats / schema file is some KB (the biggest seen: under 1 MB); anything bigger is not one.
 const MAX_FILE: u64 = 8 * 1024 * 1024;
 const MAX_DEPTH: usize = 24;
@@ -147,7 +146,7 @@ pub fn parse_binary_kv(data: &[u8]) -> Option<Kv> {
     (!out.is_empty()).then_some(Kv::Map(out))
 }
 
-// ------------------------------------------------------------------------------------------------ schema + player
+// ---- schema + player
 
 /// One achievement of the schema: which stat and bit it lives in, and how it looks.
 #[derive(Debug, Clone, PartialEq)]
@@ -255,7 +254,7 @@ pub fn join(schema: &[SchemaAch], player: &[u8]) -> Option<Vec<Raw>> {
     )
 }
 
-// ------------------------------------------------------------------------------------------------ files
+// ---- files
 
 fn read_small(p: &Path) -> Option<Vec<u8>> {
     let md = std::fs::metadata(p).ok()?;
@@ -272,12 +271,12 @@ fn stats_dir(steam_root: &Path) -> PathBuf {
 /// The 32-bit account id of a SteamID64 (`None` when it is not an individual's id).
 pub fn account_id(id64: &str) -> Option<u32> {
     let n: u64 = id64.trim().parse().ok()?;
-    n.checked_sub(ID64_BASE).filter(|a| *a > 0 && *a <= u32::MAX as u64).map(|a| a as u32)
+    n.checked_sub(STEAM64_BASE).filter(|a| *a > 0 && *a <= u32::MAX as u64).map(|a| a as u32)
 }
 
 /// The SteamID64 of an account id.
 pub fn id64_of(account: u32) -> String {
-    (ID64_BASE + u64::from(account)).to_string()
+    (STEAM64_BASE + u64::from(account)).to_string()
 }
 
 /// `(accountid, appid)` of every `UserGameStats_<accountid>_<appid>.bin` in the stats folder.
@@ -571,14 +570,14 @@ mod tests {
         let lu = |a: u32, b: u32| {
             format!(
                 "\"users\"\n{{\n\t\"{}\"\n\t{{\n\t\t\"MostRecent\"\t\"0\"\n\t}}\n\t\"{}\"\n\t{{\n\t\t\"MostRecent\"\t\"1\"\n\t}}\n}}\n",
-                ID64_BASE + a as u64,
-                ID64_BASE + b as u64
+                STEAM64_BASE + a as u64,
+                STEAM64_BASE + b as u64
             )
         };
         std::fs::write(d.join("config").join("loginusers.vdf"), lu(100, 200)).unwrap();
         assert_eq!(local_account(&d, None), Some(200));
-        assert_eq!(local_account(&d, Some(&(ID64_BASE + 100).to_string())), Some(100), "the asked account wins when it has files");
-        assert_eq!(local_account(&d, Some(&(ID64_BASE + 300).to_string())), Some(200), "an account without files is ignored");
+        assert_eq!(local_account(&d, Some(&(STEAM64_BASE + 100).to_string())), Some(100), "the asked account wins when it has files");
+        assert_eq!(local_account(&d, Some(&(STEAM64_BASE + 300).to_string())), Some(200), "an account without files is ignored");
         assert_eq!(local_appids(&d, 200), [440, 441]);
         let g = read_game(&d, 200, 440, "english").unwrap();
         assert_eq!(g.iter().filter(|x| x.unlocked).count(), 2);

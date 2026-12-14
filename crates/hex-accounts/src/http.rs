@@ -67,6 +67,12 @@ impl UreqHttp {
         Ok(())
     }
 
+    /// Checks the url, then builds the request with its headers.
+    fn request(&self, method: &str, url: &str, headers: &[(&str, &str)]) -> Result<ureq::Request> {
+        self.check(url)?;
+        Ok(headers.iter().fold(self.agent.request(method, url), |r, (k, v)| r.set(k, v)))
+    }
+
     fn finish(url: &str, r: std::result::Result<ureq::Response, ureq::Error>) -> Result<Resp> {
         let resp = match r {
             Ok(r) => r,
@@ -82,36 +88,16 @@ impl UreqHttp {
 
 impl Http for UreqHttp {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp> {
-        self.check(url)?;
-        let mut r = self.agent.get(url);
-        for (k, v) in headers {
-            r = r.set(k, v);
-        }
-        Self::finish(url, r.call())
+        Self::finish(url, self.request("GET", url, headers)?.call())
     }
     fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> Result<Resp> {
-        self.check(url)?;
-        let mut r = self.agent.post(url);
-        for (k, v) in headers {
-            r = r.set(k, v);
-        }
-        Self::finish(url, r.send_form(form))
+        Self::finish(url, self.request("POST", url, headers)?.send_form(form))
     }
     fn delete(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp> {
-        self.check(url)?;
-        let mut r = self.agent.delete(url);
-        for (k, v) in headers {
-            r = r.set(k, v);
-        }
-        Self::finish(url, r.call())
+        Self::finish(url, self.request("DELETE", url, headers)?.call())
     }
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp> {
-        self.check(url)?;
-        let mut r = self.agent.post(url).set("Content-Type", "application/json");
-        for (k, v) in headers {
-            r = r.set(k, v);
-        }
-        Self::finish(url, r.send_string(body))
+        Self::finish(url, self.request("POST", url, headers)?.set("Content-Type", "application/json").send_string(body))
     }
 }
 
@@ -155,20 +141,22 @@ pub mod mock {
         }
     }
 
+    fn pairs(p: &[(&str, &str)]) -> String {
+        p.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")
+    }
+
     impl Http for MockHttp {
         fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp> {
-            self.answer(url, headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&"))
+            self.answer(url, pairs(headers))
         }
         fn post_form(&self, url: &str, headers: &[(&str, &str)], form: &[(&str, &str)]) -> Result<Resp> {
-            let h = headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
-            self.answer(url, format!("{h}|{}", form.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")))
+            self.answer(url, format!("{}|{}", pairs(headers), pairs(form)))
         }
         fn delete(&self, url: &str, headers: &[(&str, &str)]) -> Result<Resp> {
-            self.answer(url, headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&"))
+            self.answer(url, pairs(headers))
         }
         fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Resp> {
-            let h = headers.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
-            self.answer(url, format!("{h}|{body}"))
+            self.answer(url, format!("{}|{body}", pairs(headers)))
         }
     }
 }

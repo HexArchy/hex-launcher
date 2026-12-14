@@ -184,44 +184,41 @@ impl UserServer {
     async fn launch(&self, client: &str, id: String) -> (CallToolResult, &'static str) {
         let _one_at_a_time = self.s.launch_gate.lock().await;
         let (c, i, sh) = (client.to_string(), id.clone(), self.s.clone());
-        let step = self
-            .blocking(move |b| {
-                let Some(title) = b.game_title(&i) else { return Err("no such installed game (use list_games with installed=true for ids)".to_string()) };
+        // Err carries the message for the assistant and the audit outcome.
+        let asked = self
+            .blocking(move |b| -> Result<(), (&'static str, &'static str)> {
+                let Some(title) = b.game_title(&i) else { return Err(("no such installed game (use list_games with installed=true for ids)", "error")) };
                 if b.client_trusted(&c) {
-                    return Ok(title);
+                    return Ok(());
                 }
-                if let Some(t) = *sh.cooldown_until.lock().unwrap_or_else(|p| p.into_inner()) {
-                    if Instant::now() < t {
-                        return Err("COOLDOWN".into());
-                    }
+                if sh.cooldown_until.lock().unwrap_or_else(|p| p.into_inner()).is_some_and(|t| Instant::now() < t) {
+                    return Err(("The user just declined a launch request; wait a bit before asking again.", "denied"));
                 }
                 let d = b.confirm_launch(&c, &i, &title);
                 if matches!(d, Decision::Deny | Decision::Timeout) {
                     *sh.cooldown_until.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now() + sh.cooldown);
                 }
                 match d {
-                    Decision::Once => Ok(title),
+                    Decision::Once => Ok(()),
                     Decision::Always => {
                         b.trust_client(&c);
-                        Ok(title)
+                        Ok(())
                     }
-                    Decision::Deny => Err("DENIED".into()),
-                    Decision::Timeout => Err("TIMEOUT".into()),
+                    Decision::Deny => Err(("The user declined to start this game.", "denied")),
+                    Decision::Timeout => Err(("The user did not answer in the app in time; nothing was started.", "denied")),
                 }
             })
             .await;
-        match step {
-            Ok(Ok(_title)) => {
+        match asked {
+            Ok(Ok(())) => {
                 let i = id.clone();
                 match self.blocking(move |b| b.launch(&i)).await {
                     Ok(Ok(())) => (ok_json(json!({ "launched": true, "id": id })), "ok"),
                     Ok(Err(e)) | Err(e) => (fail(format!("Hex could not start the game: {e}")), "error"),
                 }
             }
-            Ok(Err(e)) if e == "COOLDOWN" => (fail("The user just declined a launch request; wait a bit before asking again."), "denied"),
-            Ok(Err(e)) if e == "DENIED" => (fail("The user declined to start this game."), "denied"),
-            Ok(Err(e)) if e == "TIMEOUT" => (fail("The user did not answer in the app in time; nothing was started."), "denied"),
-            Ok(Err(e)) | Err(e) => (fail(e), "error"),
+            Ok(Err((msg, outcome))) => (fail(msg), outcome),
+            Err(e) => (fail(e), "error"),
         }
     }
 }
@@ -260,7 +257,8 @@ impl ServerHandler for UserServer {
             self.s.audit.record(&client, &tidy(&name, 40), "invalid", "unknown tool");
             return Err(McpError::invalid_params(format!("unknown tool: {}", tidy(&name, 40)), None));
         }
-        let verdict = self.s.limiter.lock().unwrap_or_else(|p| p.into_inner()).check("*", class_of(&name), Instant::now()); // one budget for every connection: the client-reported name is not an identity
+        // One budget for every connection: the client-reported name is not an identity.
+        let verdict = self.s.limiter.lock().unwrap_or_else(|p| p.into_inner()).check("*", class_of(&name), Instant::now());
         if let Err(wait) = verdict {
             self.s.audit.record(&client, &name, "limited", &note);
             return Ok(fail(format!("Too many calls: try again in {} s.", wait.as_secs())).into());

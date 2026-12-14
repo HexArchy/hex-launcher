@@ -4,7 +4,7 @@
 use crate::content::{self, Item, ItemRules, Launch};
 use crate::manifest::{ext_of, is_image_path, safe_rel_path, Contributes, Manifest, Text, MANIFEST_FILE};
 use crate::net;
-use crate::package::{self, PackageError};
+use crate::package;
 use crate::perms::{method_need, Need, Permission, Risk};
 use crate::providers::{self, Capability};
 use crate::ratelimit::Limits;
@@ -180,10 +180,6 @@ fn to_json<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
-fn pkg_err(e: PackageError) -> String {
-    e.to_string()
-}
-
 fn mime_of(path: &str) -> &'static str {
     match ext_of(path).as_str() {
         "png" => "image/png",
@@ -203,6 +199,7 @@ fn note(warnings: &mut Vec<String>, w: String) {
 }
 
 /// `state.json` -> `state.json.tmp` (written and flushed) -> old file copied to `state.json.bak` -> tmp renamed over `state.json`.
+/// A crash or a full disk leaves either the old or the new file, never half of one.
 fn write_state(root: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     let file = root.join(STATE_FILE);
@@ -312,8 +309,7 @@ impl AddonHost {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Writes `state.json` atomically: a temp file next to it, then a rename over the old one; the previous good file is kept as
-    /// `state.json.bak`. A crash or a full disk leaves either the old or the new file, never half of one.
+    /// Saves `state.json` (see [`write_state`]); a failure becomes a warning, never an error.
     fn save(&self, g: &mut Inner) {
         let text = match serde_json::to_string_pretty(&g.state) {
             Ok(t) => t,
@@ -365,6 +361,25 @@ impl AddonHost {
     fn declared_granted(g: &Inner, id: &str) -> Vec<Permission> {
         let (Some(m), Some(st)) = (g.addons.get(id), g.state.addons.get(id)) else { return Vec::new() };
         m.declared().into_iter().filter(|p| st.granted.contains(&p.to_string())).collect()
+    }
+
+    fn is_on(g: &Inner, id: &str) -> bool {
+        g.state.addons.get(id).is_some_and(|s| s.enabled)
+    }
+
+    /// The granted permissions of an addon that is on (`disabled` otherwise).
+    fn on_and_granted(g: &Inner, id: &str) -> Result<Vec<Permission>, ApiError> {
+        if !Self::is_on(g, id) {
+            return Err(ApiError::new("disabled", "the addon is off"));
+        }
+        Ok(Self::declared_granted(g, id))
+    }
+
+    /// Forgets the theme in use when it belongs to `id`.
+    fn drop_theme_of(g: &mut Inner, id: &str) {
+        if g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
+            g.state.theme = None;
+        }
     }
 
     fn info_of(g: &Inner, id: &str) -> Option<AddonInfo> {
@@ -438,14 +453,14 @@ impl AddonHost {
             }
             package::read_zip(&bytes)
         }
-        .map_err(pkg_err)?;
+        .map_err(|e| e.to_string())?;
         self.install_package(pkg)
     }
 
     /// Installs a registry archive that the caller already verified. The signature covers the id and version from the index, so the
     /// archive's own manifest must say the same, and an installed addon is only ever replaced by a newer version.
     pub fn install_registry(&self, bytes: &[u8], id: &str, version: &str) -> Result<InstallOutcome, String> {
-        let pkg = package::read_zip(bytes).map_err(pkg_err)?;
+        let pkg = package::read_zip(bytes).map_err(|e| e.to_string())?;
         if pkg.manifest.id != id || pkg.manifest.version != version {
             return Err("the archive does not match the registry entry".into());
         }
@@ -460,7 +475,7 @@ impl AddonHost {
     fn install_package(&self, pkg: package::Package) -> Result<InstallOutcome, String> {
         let id = pkg.manifest.id.clone();
         let old = self.lock().addons.get(&id).map(|m| m.version.clone());
-        package::install(&self.root, &pkg).map_err(pkg_err)?;
+        package::install(&self.root, &pkg).map_err(|e| e.to_string())?;
         let mut g = self.lock();
         g.addons.insert(id.clone(), pkg.manifest.clone());
         let st = g.state.addons.entry(id.clone()).or_default();
@@ -495,9 +510,7 @@ impl AddonHost {
         g.locales.remove(id);
         g.task_runs.retain(|k, _| !k.starts_with(&format!("{id}/")));
         Self::prune_overrides(&mut g, None);
-        if g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
-            g.state.theme = None;
-        }
+        Self::drop_theme_of(&mut g, id);
         self.save(&mut g);
         let _ = std::fs::remove_dir_all(self.root.join(id));
         let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.json")));
@@ -516,8 +529,8 @@ impl AddonHost {
         if on {
             st.error = None;
         }
-        if !on && g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
-            g.state.theme = None;
+        if !on {
+            Self::drop_theme_of(&mut g, id);
         }
         g.strikes.remove(id);
         Self::prune_overrides(&mut g, None);
@@ -539,8 +552,8 @@ impl AddonHost {
         if on {
             st.granted.push(name);
         }
-        if !on && p == Permission::Theme && g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
-            g.state.theme = None;
+        if !on && p == Permission::Theme {
+            Self::drop_theme_of(&mut g, id);
         }
         Self::prune_overrides(&mut g, None);
         self.save(&mut g);
@@ -571,9 +584,7 @@ impl AddonHost {
             st.enabled = false;
             st.error = Some(reason.chars().filter(|c| !c.is_control()).take(160).collect());
         }
-        if g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
-            g.state.theme = None;
-        }
+        Self::drop_theme_of(&mut g, id);
         Self::prune_overrides(&mut g, Some(&format!("the addon was switched off ({reason}): back to the built-in integration")));
         self.save(&mut g);
     }
@@ -613,7 +624,7 @@ impl AddonHost {
         let g = self.lock();
         let mut out = Vec::new();
         for (id, m) in &g.addons {
-            let enabled = g.state.addons.get(id).is_some_and(|s| s.enabled);
+            let enabled = Self::is_on(&g, id);
             if !enabled || !Self::declared_granted(&g, id).contains(&Permission::Theme) {
                 continue;
             }
@@ -665,7 +676,7 @@ impl AddonHost {
         let (entry, ok) = {
             let g = self.lock();
             let m = g.addons.get(id).ok_or_else(|| ApiError::new("not_found", "not installed"))?;
-            (m.entry.clone(), g.state.addons.get(id).is_some_and(|s| s.enabled))
+            (m.entry.clone(), Self::is_on(&g, id))
         };
         if !ok {
             return Err(ApiError::new("disabled", "the addon is off"));
@@ -695,10 +706,7 @@ impl AddonHost {
     /// Tiles (`"tiles"`) or library games (`"games"`) returned by an addon handler, reduced to safe data.
     pub fn sanitize(&self, id: &str, kind: &str, value: &Value) -> Result<Vec<Item>, ApiError> {
         let g = self.lock();
-        if !g.state.addons.get(id).is_some_and(|s| s.enabled) {
-            return Err(ApiError::new("disabled", "the addon is off"));
-        }
-        let granted = Self::declared_granted(&g, id);
+        let granted = Self::on_and_granted(&g, id)?;
         let roots = Self::exe_policy(&g, id);
         let allow_exe = roots.is_some();
         let fix = |mut items: Vec<Item>, need_launch: bool| {
@@ -726,10 +734,7 @@ impl AddonHost {
     /// Re-checks a launch target the UI hands back for execution.
     pub fn check_launch(&self, id: &str, launch: &Value) -> Result<Launch, ApiError> {
         let g = self.lock();
-        if !g.state.addons.get(id).is_some_and(|s| s.enabled) {
-            return Err(ApiError::new("disabled", "the addon is off"));
-        }
-        let granted = Self::declared_granted(&g, id);
+        let granted = Self::on_and_granted(&g, id)?;
         let provider = granted.iter().any(|p| matches!(p, Permission::Override(_)));
         let wanted = granted.contains(&Permission::HomeSections)
             || granted.contains(&Permission::LibrarySource)
@@ -979,7 +984,7 @@ impl AddonHost {
     fn override_caps(g: &Inner, builtin: &str, addon: &str) -> Option<Vec<Capability>> {
         let m = g.addons.get(addon)?;
         let decl = m.contributes.provider.as_ref()?;
-        let on = g.state.addons.get(addon).is_some_and(|s| s.enabled);
+        let on = Self::is_on(g, addon);
         if !on || !m.overrides.iter().any(|o| o == builtin) || !Self::declared_granted(g, addon).contains(&Permission::Override(builtin.to_string())) {
             return None;
         }
@@ -1018,7 +1023,7 @@ impl AddonHost {
                         addon: m.id.clone(),
                         addon_name: m.name.clone(),
                         capabilities: m.contributes.provider.as_ref().map(|d| d.caps().iter().map(|c| c.key()).collect()).unwrap_or_default(),
-                        enabled: g.state.addons.get(&m.id).is_some_and(|s| s.enabled),
+                        enabled: Self::is_on(&g, &m.id),
                         granted: Self::declared_granted(&g, &m.id).contains(&Permission::Override(b.id.to_string())),
                     })
                     .collect();
@@ -1049,7 +1054,7 @@ impl AddonHost {
         if !m.overrides.iter().any(|o| o == builtin) {
             return Err("the addon does not override this integration".into());
         }
-        if !g.state.addons.get(addon).is_some_and(|s| s.enabled) {
+        if !Self::is_on(&g, addon) {
             return Err("turn the addon on first".into());
         }
         if !Self::declared_granted(&g, addon).contains(&Permission::Override(builtin.to_string())) {
@@ -1141,10 +1146,7 @@ impl AddonHost {
     /// answer is reduced to safe data here, never in the page.
     pub fn sanitize_rich(&self, id: &str, kind: &str, value: &Value) -> Result<Value, ApiError> {
         let g = self.lock();
-        if !g.state.addons.get(id).is_some_and(|s| s.enabled) {
-            return Err(ApiError::new("disabled", "the addon is off"));
-        }
-        let granted = Self::declared_granted(&g, id);
+        let granted = Self::on_and_granted(&g, id)?;
         let need = |p: Permission| if granted.contains(&p) { Ok(()) } else { Err(ApiError::new("denied", "permission not granted")) };
         match kind {
             "panel" => {
@@ -1165,9 +1167,9 @@ impl AddonHost {
             }
             "command" => {
                 need(Permission::Commands)?;
-                Ok(
-                    json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)), "launch": value.get("launch").and_then(|l| { let roots = Self::exe_policy(&g, id); restrict_exe(content::sanitize_launch(l, roots.is_some()), &roots) }) }),
-                )
+                let roots = Self::exe_policy(&g, id);
+                let launch = value.get("launch").and_then(|l| restrict_exe(content::sanitize_launch(l, roots.is_some()), &roots));
+                Ok(json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)), "launch": launch }))
             }
             _ => Err(ApiError::new("bad_params", "unknown kind")),
         }
@@ -1182,7 +1184,7 @@ impl AddonHost {
         }
         let mut due = Vec::new();
         'all: for (id, m) in &g.addons {
-            if m.entry.is_none() || !g.state.addons.get(id).is_some_and(|s| s.enabled) || !Self::declared_granted(&g, id).contains(&Permission::Background) {
+            if m.entry.is_none() || !Self::is_on(&g, id) || !Self::declared_granted(&g, id).contains(&Permission::Background) {
                 continue;
             }
             for t in &m.contributes.tasks {
@@ -1208,25 +1210,18 @@ impl AddonHost {
         let rel = {
             let g = self.lock();
             let m = g.addons.get(addon).ok_or_else(|| ApiError::new("not_found", "not installed"))?;
-            if !g.state.addons.get(addon).is_some_and(|s| s.enabled) {
-                return Err(ApiError::new("disabled", "the addon is off"));
-            }
-            if !Self::declared_granted(&g, addon).contains(&Permission::Wallpapers) {
+            if !Self::on_and_granted(&g, addon)?.contains(&Permission::Wallpapers) {
                 return Err(ApiError::new("denied", "permission not granted"));
             }
             m.contributes.wallpapers.iter().find(|w| w.id == id).map(|w| w.image.clone()).ok_or_else(|| ApiError::new("not_found", "no such wallpaper"))?
         };
         let (bytes, mime) = self.asset(addon, &rel).ok_or_else(|| ApiError::new("not_found", "image missing"))?;
-        Ok((
-            bytes,
-            if mime == "image/png" {
-                "png"
-            } else if mime == "image/webp" {
-                "webp"
-            } else {
-                "jpg"
-            },
-        ))
+        let ext = match mime {
+            "image/png" => "png",
+            "image/webp" => "webp",
+            _ => "jpg",
+        };
+        Ok((bytes, ext))
     }
 
     /// `hex.i18n.t(key, vars)`: the addon's own language files (`contributes.locales`), the requested language first, then `en`, then any.
