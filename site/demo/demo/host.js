@@ -153,7 +153,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
 
   function launch(game) {
     if (cur && cur.done) cur.done();   // a game still fading out is finished first: its time counts and it reports stopped
-    else if (cur) teardown(cur);
+    else if (cur) { const old = cur; teardown(old); onFail(old.id); }   // one still loading: dropped, and it says so (no message)
     const t0 = performance.now();
     const m = game.meta;
     const url = new URL(`../../games/${m.url}`, import.meta.url);
@@ -225,7 +225,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
   function quit() {
     const c = cur;
     if (!c || c.leaving || c.dead) return;
-    if (!c.revealed) { fail(c); return; }
+    if (!c.revealed) { window.removeEventListener('message', c.onMsg); teardown(c); onFail(c.id); return; }   // still loading: dropped quietly
     c.leaving = true;
     c.holding = null;
     window.__hexDemoPlaying = null;
