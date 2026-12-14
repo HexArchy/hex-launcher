@@ -34,9 +34,6 @@ html.demo #winctl { display: none; }
 html.reduce-motion .demo-hint, html.reduce-motion .demo-close { transition: opacity 200ms ease; transform: translate(-50%, 0); }
 html.reduce-motion .demo-close { transform: none; }
 
-/* the store tab: real prices from real stores need the desktop app (the demo answers as an offline store) */
-html.demo .topbar .tab[data-screen="store"] { display: none; }
-
 /* inside the site's page the wheel belongs to the launcher (rows, screens, lists); it never scrolls the page around it
    (the page scrolls from the dock under the demo) */
 html.demo, html.demo body { overscroll-behavior: none; }

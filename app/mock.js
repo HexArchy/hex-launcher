@@ -6,6 +6,7 @@
 import { mockInvoke as coreInvoke, mockListen as coreListen } from './mock-core.js';
 import { GAMES, HOUR, DAY } from './demo/games.js';
 import { createHost } from './demo/host.js';
+import { makeDemoShop } from './demo/shop.js';
 
 const VERSION = '0.4.8';   // stamped by tools/build-site.ps1 from Cargo.toml
 const NOW = Math.floor(Date.now() / 1000);
@@ -15,7 +16,7 @@ const KEY = 'hexdemo.library.v1';
 
 // ---- events: ours, plus mock-core's for everything but the library and the play state (those would carry its fake games)
 const listeners = new Map();
-const OWN = new Set(['library-changed', 'game-state', 'stage', 'trophies-changed']);
+const OWN = new Set(['shop-changed', 'library-changed', 'game-state', 'stage', 'trophies-changed']);
 function emit(event, payload) { (listeners.get(event) || []).forEach((fn) => fn({ event, payload })); }
 
 // ---- the library
@@ -143,10 +144,8 @@ const own = {
   notes_clear: async () => { notes.length = 0; emit('notes-changed', 0); },
   send_bug_report: async () => { await sleep(300); throw 'the demo sends nothing'; },
 };
-// the store's free games and deals: an empty, offline store (its own data would be made-up prices)
-own.shop_home = async () => { throw 'offline'; };
-own.shop_free = async () => [];
-own.shop_deals = async () => [];
+// the store tab: the launcher's design-time store data, for where the visitor is (demo/shop.js)
+Object.assign(own, makeDemoShop({ games, emit, NOW }));
 
 export async function mockInvoke(cmd, args = {}) {
   const fn = own[cmd];

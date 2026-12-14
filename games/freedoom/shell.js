@@ -6,10 +6,13 @@
   var canvas = document.getElementById('canvas');
   var msg = document.getElementById('msg');
   var told = false;
+  function post(what) {
+    try { if (window.parent !== window) window.parent.postMessage({ hex: what }, location.origin); } catch (e) { /* standalone */ }
+  }
   function tell(what) {
     if (told) return;
     told = true;
-    try { if (window.parent !== window) window.parent.postMessage({ hex: what }, location.origin); } catch (e) { /* standalone */ }
+    post(what);
   }
   function fail(text) {
     msg.hidden = false;
@@ -39,7 +42,7 @@
       // (newer browsers answer with a promise that rejects without a click first: the next click locks it)
       try { if (!document.pointerLockElement) { var p = canvas.requestPointerLock(); if (p && p.catch) p.catch(function () {}); } } catch (e) { /* not allowed now */ }
     },
-    softExit: function () { tell('failed'); },
+    softExit: function () { if (told) post('exit'); else tell('failed'); },   // Quit in the game's own menu: back to the launcher
     preRun: [function () {
       addRunDependency('freedoom1.wad');
       wad.then(function (bytes) {

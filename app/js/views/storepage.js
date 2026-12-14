@@ -177,6 +177,8 @@ export function mountStorePage(root) {
   }
 
   function platiBlock() {
+    // no plati.ru block at all when the source is off (the backend sends null); the desktop backend always sends one today
+    if (page.plati === null) return null;
     const pl = page.plati || { offers: [], hiddenCount: 0, note: 'noData' };
     const kids = [];
     // the best offer is already shown above: it is not repeated here

@@ -13,6 +13,7 @@
   var RU = /^ru\b/i.test(langs[0] || '');
   var T = {
     'skip': 'Пропустить демо',
+    'h1': 'Hex Launcher: живое демо', 'app.title': 'Живое демо Hex Launcher', 'gh': 'Исходный код на GitHub', 'stores': 'Какие лаунчеры он читает', 'features': 'Возможности', 'links': 'Ссылки',
     'intro.title': 'Все ваши игры на одном спокойном экране',
     'intro.text': 'Hex Launcher — приложение для Windows, macOS и Linux. Для живого демо нужен экран побольше и клавиатура, мышь или геймпад.',
     'intro.demo': 'Всё равно открыть демо',
@@ -30,7 +31,7 @@
     'get.macArm': 'Apple silicon (.dmg)', 'get.macIntel': 'Intel (.dmg)', 'get.linux': 'x86-64; AppImage обновляется сам',
     'get.all': 'Все файлы и контрольные суммы', 'get.changes': 'Что нового', 'get.readme': 'Описание',
     'foot.license': 'Лицензия: GPL-3.0', 'foot.tm': 'Товарные знаки', 'foot.credits': 'Игры демо и лицензии',
-    'foot.note': 'Сайт не ставит cookie и не собирает статистику. Чтобы предложить нужный файл, он спрашивает у GitHub последний выпуск; демо хранит время в играх только в вашем браузере. «Hex Launcher» и его логотип — товарные знаки проекта. Hex Launcher не связан с Valve, Epic Games, Electronic Arts, Riot Games, GOG, Blizzard и Ubisoft; их названия — товарные знаки их владельцев.',
+    'foot.note': 'Сайт не ставит cookie и не собирает статистику. Чтобы предложить нужный файл, он спрашивает у GitHub последний выпуск, а магазин в демо показывает картинки игр с серверов Steam (цены в нём для примера); демо и его игры хранят время в играх и сохранения только в вашем браузере. «Hex Launcher» и его логотип — товарные знаки проекта. Hex Launcher не связан с Valve, Epic Games, Electronic Arts, Riot Games, GOG, Blizzard и Ubisoft; их названия — товарные знаки их владельцев.',
   };
   var EN = {};
   function tr(key, en) { return RU && T[key] ? T[key] : (EN[key] || en); }
@@ -38,6 +39,7 @@
     doc.lang = 'ru';
     document.querySelectorAll('[data-i18n]').forEach(function (el) { var k = el.getAttribute('data-i18n'); EN[k] = el.textContent; if (T[k]) el.textContent = T[k]; });
     document.querySelectorAll('[data-i18n-label]').forEach(function (el) { var k = el.getAttribute('data-i18n-label'); if (T[k]) el.setAttribute('aria-label', T[k]); });
+    document.querySelectorAll('[data-i18n-title]').forEach(function (el) { var k = el.getAttribute('data-i18n-title'); if (T[k]) el.setAttribute('title', T[k]); });
   }
 
   // ---------------------------------------------------------------- the demo
@@ -103,7 +105,7 @@
   }
   var PICK = {
     win: function (n) { return /Setup.*\.exe$/i.test(n); },
-    'mac-arm': function (n) { return /darwin-aarch64\.dmg$/i.test(n); },
+    'mac-arm': function (n) { return /darwin-aarch64(-unsigned)?\.dmg$/i.test(n); },
     'mac-intel': function (n) { return /darwin-x86_64\.dmg$/i.test(n); },
     appimage: function (n) { return /\.AppImage$/i.test(n); },
     deb: function (n) { return /\.deb$/i.test(n); },
