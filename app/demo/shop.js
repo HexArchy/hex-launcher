@@ -17,7 +17,9 @@ function visitor() {
   const region = (/^[A-Za-z]{2}$/.test(first[1] || '') ? first[1] : '').toUpperCase();   // the first language decides, as on the page
   const cis = CIS_LANG.includes(lang) || CIS.includes(region);
   if (cis) return { cis, region: CIS.includes(region) ? region : 'RU', currency: '' };
-  return { cis, region: region || 'US', currency: currencyOf(region) };
+  // a language with no region: the euro for the euro area's own languages, else the dollar
+  const guess = ['de', 'fr', 'es', 'it', 'nl', 'pt', 'fi', 'el', 'sk', 'sl', 'et', 'lv', 'lt', 'ga', 'mt', 'hr', 'bg'].includes(lang) ? 'DE' : 'US';
+  return { cis, region: region || guess, currency: currencyOf(region || guess) };
 }
 const currencyOf = (region) => (region === 'GB' ? 'GBP' : EURO.includes(region) ? 'EUR' : 'USD');
 

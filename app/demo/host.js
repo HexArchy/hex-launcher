@@ -99,6 +99,9 @@ export function createHost({ find, onRunning, onExit, onFail }) {
   function padLoop(c) {
     const map = c.game.meta.pad && c.game.meta.pad !== 'native' ? c.game.meta.pad : null;
     const down = new Set();
+    // what is held as the game comes up (A that pressed Play, a stick still pushed) is not a press: it counts once let go
+    const stale = new Set();
+    let first = true;
     const tick = () => {
       if (c.dead) return;
       c.raf = requestAnimationFrame(tick);
@@ -110,6 +113,9 @@ export function createHost({ find, onRunning, onExit, onFail }) {
         if (x < -0.55) now.add(14); if (x > 0.55) now.add(15); if (y < -0.55) now.add(12); if (y > 0.55) now.add(13);
         c.padKind = padKindOf(p.id);
       }
+      if (first) { first = false; now.forEach((i) => stale.add(i)); }
+      for (const i of [...stale]) if (!now.has(i)) stale.delete(i);
+      stale.forEach((i) => now.delete(i));
       if (now.has(16) && !down.has(16)) { quit(); return; }
       if (now.has(8) && !down.has(8)) hold(c, true, 'pad');
       if (!now.has(8) && down.has(8)) hold(c, false, 'pad');
