@@ -29,6 +29,8 @@ const REAL = new Set([1245620, 1091500, 1086940, 1145360, 1145350, 367520, 15935
   949230, 1030300, 1174180, 271590, 1938090, 892970, 1282100, 1888160, 632470, 504230, 1794680, 105600, 413150, 814380, 782330, 620, 546560,
   1659420, 268910, 264710, 526870, 427520, 646570, 753640, 870780, 1190460, 1172470, 730, 570, 230410, 227300, 1551360, 1237970, 1971870,
   1778820, 1364780, 1426210, 739630, 1966720, 2881650, 553850, 1326470, 252490, 108600, 550, 289070, 1142710]);
+// games of the pool that are sold on the Epic Games Store too (an Epic offer is shown only for these)
+const ON_EPIC = new Set([1091500, 1145360, 1593500, 1817070, 934700, 1174180, 271590, 1282100, 632470, 870780, 1190460, 264710, 526870, 753640, 1659420, 1426210]);
 const EN_TITLE = [['Ведьмак 4', 'The Witcher IV']];   // the pool's one Russian title, in every title made from it
 
 const PALETTES = [['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'], ['#9a5b4b', '#2a1511'], ['#5d6f8f', '#141a26']];
@@ -122,7 +124,7 @@ export function makeDemoShop({ games, emit, NOW }) {
     const id = idOf(p.key);
     // an unreleased game has no price anywhere yet
     const official = (p.official || []).filter((x) => x.offer && x.offer.price && x.offer.price.money.minor > 0);
-    if (p.steam && id && id % 3 !== 0 && p.steam.price.money.minor > 0) {
+    if (p.steam && ON_EPIC.has(id) && p.steam.price.money.minor > 0) {
       const sm = p.steam.price.money.minor;   // the same as on Steam, or about a tenth less
       const minor = id % 2 ? sm : nice(sm * 0.9);
       official.push({ store: 'epic', note: null, offer: { provider: 'Epic Games Store', type: 'official', title: p.title, url: `https://store.epicgames.com/browse?q=${search(p.title)}`,
