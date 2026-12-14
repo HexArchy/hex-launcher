@@ -1,7 +1,7 @@
-// Home: tile row, title line, logo + Play, info row (the hero). Down / the chevron on a game open its info (the game page's second screen: about,
-// media, trophies, ...), PS5-style; on the library tile they open the Library. The list of rows (homerows.js) is no longer reached from here
-// (the owner found it unneeded, 13.12.2026); its code stays for now because add-ons can register rows.
-// Focus of the hero lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game (the backdrop).
+// Home: tile row, title line, logo + Play, info row (the hero). Down or the chevron opens the game's info (the game page's
+// second screen); on the library tile they open the Library.
+// The list of rows (homerows.js) is not reachable from here any more, but add-ons can still register rows.
+// The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, homeGames, SPECIAL_LIB } from '../state.js';
 import { loadRecs, recommendedTags } from '../recs.js';
@@ -13,7 +13,6 @@ import { createHomeRows } from './homerows.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
-
 
 export function mountHome(root) {
   let entries = [];
@@ -34,7 +33,6 @@ export function mountHome(root) {
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')));
 
-  // the list of rows under the hero
   let heroId = null;   // the hero's focus while the rows are open
   const rows = createHomeRows({
     onActivate: (e) => { if (e.game) play(e.id); else openStore(e.item); },
@@ -71,7 +69,6 @@ export function mountHome(root) {
     set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
   function openStore(item) { set({ overlay: null, storePageKey: item.key, storePageTitle: item.title, storeFrom: 'home', screen: 'storepage' }); }
 
-  // ---- hero <-> rows
   function showHero(jump) {
     if (jump === 'recent') { const g = entries.find((x) => x.game && x.id === newestId()); if (g) set({ focusId: g.id, lastGameId: g.id }); }
     if (!state.homeRows) return;
@@ -85,7 +82,7 @@ export function mountHome(root) {
     else if (e && e.id === SPECIAL_LIB) set({ screen: 'library' });
     return true;
   }
-  /** The game added last (a scan just found new games): Home focuses it instead of opening the old "recently added" row. */
+  /** The game added last, which Home focuses after a scan finds new games. */
   function newestId() {
     let best = null;
     for (const e of entries) if (e.game && (!best || (e.game.addedAt || 0) > (best.addedAt || 0))) best = e.game;
@@ -108,7 +105,7 @@ export function mountHome(root) {
     libLine.hidden = !!g || !(e && e.id === SPECIAL_LIB);
     card.el.classList.toggle('off', !g);
     peek.classList.toggle('off', !!(g && g.addon) || (!g && !(e && e.id === SPECIAL_LIB)));
-    badge.hidden = !(g && g.status);   // where a game comes from does not matter on Home; its play status does
+    badge.hidden = !(g && g.status);
     if (g && g.status) badge.textContent = t('st.' + g.status);
     if (g) {
       block.update(g, { animate }); card.update(g, { animate });
@@ -124,8 +121,8 @@ export function mountHome(root) {
 
   function rebuild() {
     buildEntries();
-    // keep focus when still present, else the first game (or the library tile when the tab is empty)
-    // the library was still empty when focus was first placed (first run): move to the first game once there is one
+    // keep focus when still present, else the first game (or the library tile when empty);
+    // on first run the library was empty when focus was placed: move to the first game once there is one
     const stale = state.focusId === SPECIAL_LIB && !state.lastGameId && entries.some((e) => e.game);
     const mine = state.homeRows ? heroId : state.focusId;
     if (stale || !entries.some((e) => e.id === mine)) {
@@ -136,7 +133,7 @@ export function mountHome(root) {
     fillInfo();
   }
 
-  /** The recommendations row asks the store only while it is switched on and there are genres to go on. */
+  /** The recommendations row asks the store only while it is on and there are genres to go on. */
   function wantRecs() {
     const on = (state.settings.homeRows || []).some((r) => r.id === 'recs' && r.on);
     if (!on) return;

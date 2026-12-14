@@ -1,15 +1,14 @@
-// Tiles of a screen that just opened come in one after another (30 ms apart, a short rise + fade) instead of all at once.
-// Only tiles on screen, at most 24. The animations add to the tile's own transform (its focus scale stays intact) and end on
-// its own opacity (a dimmed tile stays dimmed). Off with reduced motion.
+// Tiles of a screen that just opened come in one after another (a short rise and fade), only those on screen, at most 24.
+// The animations add to the tile's own transform and end on its own opacity, so focus scale and dimming stay intact.
 import { unitPx } from '../scale.js';
 
 const SEL = '.lcell, .tile, .scard';
-const EASE = 'cubic-bezier(.2, .8, .2, 1)';   // --ease
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';   // same as --ease
 
 export function staggerIn(root) {
   const cl = document.documentElement.classList;
   if (!root || cl.contains('reduce-motion') || cl.contains('quiet') || cl.contains('lite')) return;
-  // library and store already rise as a whole: there the tiles only fade in one after another
+  // library and store already rise as a whole: their tiles only fade in
   const lift = !root.classList.contains('library') && !root.classList.contains('store');
   const rise = Math.round(18 * unitPx());
   const items = [...root.querySelectorAll(SEL)].filter((el) => {

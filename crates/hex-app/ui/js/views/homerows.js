@@ -1,6 +1,6 @@
-// Home rows: the PS5-style vertical list under the hero. Each row is a labelled line of wide tiles (Продолжить, Избранное, ...).
-// The list slides as one piece (transform only); only the rows around the focused one and the tiles around the focused tile exist in the DOM.
-// Focus lives here (row + tile per row, remembered), not in state.focusId; onFocus tells Home which game the backdrop should show.
+// Home rows: the vertical list of labelled rows of wide tiles. The list slides as one piece (transform only) and only the
+// rows and tiles around the focus exist in the DOM. Focus lives here, not in state.focusId; onFocus tells Home which game
+// the backdrop should show.
 import { h, ico } from '../dom.js';
 import { state, homeRows } from '../state.js';
 import { recsItems } from '../recs.js';
@@ -11,7 +11,7 @@ import { fmtLastPlayed, fmtPlaytime, playtimeInfo, sourceName } from '../util.js
 import { dragSteps } from '../parts/dragscroll.js';
 import { unitPx } from '../scale.js';
 
-export const ROW_H = 480, PITCH = 472, VIS = 4;   // design units (2560x1440); VIS = tiles that fit fully next to the left margin
+export const ROW_H = 480, PITCH = 472, VIS = 4;   // design units at 2560x1440; VIS = tiles that fit fully
 const BEHIND = 2, AHEAD = 4;                      // rows kept around the focused one
 const T_BEHIND = 3, T_AHEAD = 4;                  // tiles kept around the visible ones
 
@@ -22,7 +22,7 @@ function hintOf(id, e) {
   if (!g) return '';
   if (id === 'continue') return fmtLastPlayed(g.lastPlayed);
   if (!g.installed) return sourceName(g.source);
-  // a time only Hex Launcher saw would read as the whole time played: the launcher's name instead
+  // a time only Hex Launcher saw would read as the whole time played, so show the launcher's name instead
   return g.playtimeSecs >= 60 && !playtimeInfo(g).own ? fmtPlaytime(g.playtimeSecs) : sourceName(g.source);
 }
 
@@ -33,7 +33,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
 
   let rows = [];                 // [{ id, label, entries: [{ id, game | item }] }]
   let r = 0;                     // focused row
-  const foc = new Map();         // row id -> focused tile index (the per-row focus memory)
+  const foc = new Map();         // row id -> focused tile index
   const scr = new Map();         // row id -> index of the first visible tile
   const nodes = new Map();       // row id -> { el, track, tiles: Map(i -> el), sig }
 
@@ -46,7 +46,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
     rows = next;
     const k = rows.findIndex((x) => x.id === keep);
     r = k >= 0 ? k : Math.max(0, Math.min(r, rows.length - 1));
-    for (const x of rows) {   // the remembered tile may have left the row: keep its place by game, else clamp
+    for (const x of rows) {   // the remembered tile may have left the row: clamp
       const f = foc.get(x.id);
       if (f != null && f >= x.entries.length) foc.set(x.id, x.entries.length - 1);
     }
@@ -72,7 +72,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
     const n = row.entries.length;
     const head = h('div', { class: 'hr-head' }, h('b', null, row.label), h('span', null, row.id === 'recs' ? '' : `${n} ${plural('u.game', n)}`));
     const rowEl = h('section', { class: 'hr-row', dataset: { id: row.id } }, head, h('div', { class: 'hr-wrap' }, track));
-    // drag along the row = move its focus tile by tile (the track is moved by script)
+    // dragging along the row moves its focus tile by tile
     dragSteps(rowEl.querySelector('.hr-wrap'), { pitch: () => PITCH * unitPx(), step: (d) => { const k = rows.findIndex((x) => x.id === row.id); if (k >= 0) focusAt(k, (foc.get(row.id) || 0) + d); } });
     return { el: rowEl, track, tiles: new Map(), sig: '', ri };
   }
@@ -142,7 +142,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
     onMenu(c.entry.game, at ? { at } : { anchor: tl ? tl.querySelector('.wt-in') : null });
   }
 
-  // mouse: a click on the focused tile does what Enter does, a click on another one focuses it; right click = the game menu
+  // a click on the focused tile does what Enter does, on another one it focuses it; right click opens the game menu
   const hit = (e) => {
     const b = e.target.closest('.wtile'), rowEl = e.target.closest('.hr-row');
     if (!b || !rowEl) return null;
@@ -155,9 +155,9 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
 
   return {
     el,
-    /** Rebuild the data (library, settings or recommendations changed). Returns how many rows there are. */
+    /** Rebuilds the data and returns the number of rows. */
     refresh() { const n = collect(); layout(); return n; },
-    /** Take the focus: the row `id` when it exists, else the one used last. Returns false when there is nothing to show. */
+    /** Takes the focus: the row `id` when it exists, else the last one. Returns false when there is nothing to show. */
     enter(id) {
       if (!collect()) { layout(); return false; }
       const k = id ? rows.findIndex((x) => x.id === id) : -1;
@@ -183,7 +183,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
         default: return false;
       }
     },
-    /** Mouse wheel: one step. Horizontal wheel moves along the row, the vertical one between rows. */
+    /** One wheel step: along the row for a horizontal wheel, between rows for a vertical one. */
     wheel(dir, e) { if (e && Math.abs(e.deltaX) > Math.abs(e.deltaY)) moveTile(dir); else moveRow(dir); },
   };
 }

@@ -1,13 +1,12 @@
-// A tile flies into the game page: a copy of its cover moves from the tile to where the page shows the game's logo and fades
-// out there while the page's own entrance fades the logo in (FLIP: first rect, last rect, then one transform + opacity animation). Nothing else moves,
-// the screens keep their own transitions. Skipped with reduced motion, an unloaded cover or a tile that is off screen.
+// A tile flies into the game page: a copy of its cover moves to where the page shows the logo and fades out there while the
+// page's own entrance fades the logo in. Skipped with reduced motion, an unloaded cover or a tile that is off screen.
 
 const EASE = 'cubic-bezier(.2, .8, .2, 1)';   // --ease
 const DUR = 520;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
 
-/** Where an element sits once everything has settled: layout boxes only, no transforms (the page is still sliding in and its
- *  logo still rising while we measure, so the visual rect would be a moving target). */
+/** Where an element sits once everything has settled: layout boxes only, no transforms, because the page is still
+ *  sliding in while we measure. */
 function restRect(el) {
   let x = 0, y = 0;
   for (let n = el; n; n = n.offsetParent) { x += n.offsetLeft - (n === el ? 0 : n.scrollLeft); y += n.offsetTop - (n === el ? 0 : n.scrollTop); }
@@ -22,14 +21,14 @@ function onScreen(r) {
 function target() {
   const page = document.getElementById('page');
   if (!page || !page.classList.contains('active')) return null;
-  const el = page.querySelector('.gart .logo') || page.querySelector('.gart .gtitle');   // the visible (cropped) logo box, not its full image
+  const el = page.querySelector('.gart .logo') || page.querySelector('.gart .gtitle');
   return el ? { el, ready: true } : (page.querySelector('.gart') ? { el: page.querySelector('.gart'), ready: false } : null);
 }
 
-/** Run `go` (which opens the game page) with the cover of `tile` flying to the page's logo. */
+/** Runs `go` (which opens the game page) with the cover of `tile` flying to the page's logo. */
 export function flyToPage(tile, go) {
   const img = tile && tile.querySelector('img');
-  // the cover when it is loaded, else the tile's face as it is (placeholder, title)
+  // the cover once loaded, else the tile's face (placeholder, title)
   const src = img && img.complete && img.naturalWidth ? img : tile && (tile.querySelector('.lface') || tile);
   const a = src && src.getBoundingClientRect();
   if (!src || reduced() || !onScreen(a) || typeof src.animate !== 'function') { go(); return; }
@@ -39,18 +38,18 @@ export function flyToPage(tile, go) {
   if (src === img) { ghost.className = 'fly-ghost'; ghost.alt = ''; } else ghost.classList.add('fly-ghost');   // a cover drops its fade-in class
   Object.assign(ghost.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` });
   document.body.append(ghost);
-  // never left behind: a hidden window runs no frames, and the flight may never start
+  // a hidden window runs no frames, so the flight may never start: never leave the ghost behind
   const done = () => ghost.remove();
   setTimeout(done, DUR + 700);
   go();
   const t0 = performance.now();
-  // the logo is painted asynchronously (its bounds are measured first): wait a few frames for it, then fly to what is there
+  // the logo is painted asynchronously: wait a few frames for it
   const step = () => {
     const tg = target();
     if ((!tg || !tg.ready) && performance.now() - t0 < 260) { setTimeout(step, 16); return; }
     const b = tg && restRect(tg.el);
     if (!b || !onScreen(b)) { ghost.remove(); return; }
-    // keep the cover's proportions: it lands centred on the logo, as large as the logo's box allows
+    // keeps the cover's proportions, centred on the logo and as large as its box allows
     const s = Math.max(0.3, Math.min(b.width / a.width, b.height / a.height) || 1);
     const dx = b.left + b.width / 2 - (a.left + a.width / 2);
     const dy = b.top + b.height / 2 - (a.top + a.height / 2);

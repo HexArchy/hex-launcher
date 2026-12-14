@@ -1,10 +1,8 @@
-/* Console-style launch screen (js/parts/stage.js). The game's backdrop (#bg) is the stage: the screens around it recede, the
-   backdrop pushes in and comes alive, the logo rises to the centre. This layer only adds light (bloom, a sweep), the logo, the
-   loading light, the hint and the black veil. The script drives transform / opacity with Web Animations.
-   .calm = reduced motion: plain crossfades. */
+/* Launch screen (js/parts/stage.js). The game's backdrop (#bg) is the stage; this layer adds the light, the logo, the
+   loading light, the hint and the black veil. The script animates them with Web Animations. .calm = reduced motion. */
 .stage { position: fixed; inset: 0; z-index: 120; overflow: hidden; pointer-events: auto; cursor: default; contain: strict; }
 .stage-art, .stage-shade, .stage-bloom, .stage-veil { position: absolute; inset: 0; pointer-events: none; }
-/* the game's art when the backdrop on screen is not this game (launched from a list): crossfaded in first */
+/* the game's art when the backdrop on screen is not this game (launched from a list) */
 .stage-art { opacity: 0; background: #05070a; will-change: transform, opacity; transform-origin: 46% 42%; }
 .stage-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; display: block; }
 /* a soft vignette so the centred logo reads on any art */
@@ -28,7 +26,7 @@
 .stage-load { position: absolute; left: 50%; display: flex; flex-direction: column; align-items: center; gap: calc(30 * var(--u)); opacity: 0; transform: translateX(-50%); will-change: opacity; }
 .stage-bar { position: relative; width: calc(460 * var(--u)); height: calc(3 * var(--u)); border-radius: calc(2 * var(--u)); background: rgba(255, 255, 255, .14); overflow: hidden;
   transition: opacity 400ms ease; }
-/* a pre-launcher is above the screen and waits for the user: the loading light rests, the status says what to do */
+/* a pre-launcher is above the screen and waits for the user: the loading light rests */
 .stage.pre .stage-bar { opacity: 0; }
 .stage-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: inherit; animation: stage-run 2.1s cubic-bezier(.45, 0, .55, 1) infinite;
   background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, .95) 50%, rgba(255, 255, 255, 0)); }

@@ -1,20 +1,20 @@
-// Full-size viewer of the game page and the store page: the built-in trailer player (PS5 style) and the screenshot viewer.
-// Trailers never leave the app: Steam DASH (own MSE player), plain mp4/webm, or YouTube in a sandboxed privacy-enhanced iframe.
-// Only when nothing of that can play there is an explicit "Open in browser" button; no path opens the browser by itself.
+// Full-size viewer of the game and store pages: the built-in trailer player and the screenshot viewer.
+// Trailers stay in the app: Steam DASH (own MSE player), plain mp4/webm, or YouTube in a sandboxed privacy-enhanced iframe.
+// Only when none of these can play is there an "Open in browser" button; nothing opens the browser by itself.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { t } from '../i18n.js';
 import { playDash } from './dashplay.js';
 import { unitPx } from '../scale.js';
 
-let muted = false;   // the trailer player remembers the choice
-let volume = (() => { let v = 0; try { v = Number(localStorage.getItem('hex.trailerVolume')); } catch { /* no storage */ } return v > 0 && v <= 1 ? v : 0.8; })();   // and the level (this device only)
+let muted = false;
+let volume = (() => { let v = 0; try { v = Number(localStorage.getItem('hex.trailerVolume')); } catch { /* no storage */ } return v > 0 && v <= 1 ? v : 0.8; })();
 const VOL_STEP = 0.1;
-const SEEK = 10;     // seconds per Left / Right
+const SEEK = 10;     // seconds
 const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const YT_ID = /^[\w-]{11}$/;
 
-/** What the webview can play from a movie entry: { type: 'dash' | 'file' | 'yt', ... } or null. */
+/** What the webview can play from a movie entry: `{ type: 'dash' | 'file' | 'yt', ... }` or null. */
 export function pickSource(m, probe = document.createElement('video')) {
   if (m.yt && YT_ID.test(m.yt)) return { type: 'yt', id: m.yt };
   if (m.mp4 && probe.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')) return { type: 'file', url: m.mp4 };
@@ -34,7 +34,7 @@ export function createViewer() {
   const fillBar = h('i', { class: 'vfill' });
   const clockEl = h('span', { class: 'vtime' });
   const prog = h('div', { class: 'vprog' }, h('div', { class: 'vtrack' }, fillBar), clockEl);
-  // volume: a slider next to the sound button (click / drag / wheel; focused, Left / Right change it instead of seeking)
+  // focused, Left / Right change the volume instead of seeking
   const volFill = h('i', { class: 'vfill' });
   const bVol = h('button', { class: 'vvol ringable', type: 'button', role: 'slider', 'aria-label': t('det.volume'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vtrack' }, volFill));
   const bar = h('div', { class: 'vbar' }, bPrev, bPlay, bMute, bVol, bNext, bClose, bWeb);
@@ -59,7 +59,7 @@ export function createViewer() {
     if (video) { video.volume = Math.max(volume, 0); video.muted = muted; }
     paintMute();
   }
-  // from a muted start the first step up starts from the remembered level's bottom, not from the old level
+  // from a muted start the first step up begins at zero, not at the old level
   const nudgeVolume = (d) => setVolume((muted ? 0 : volume) + d);
   const paintPlay = () => {
     const paused = !video || video.paused;
@@ -134,10 +134,10 @@ export function createViewer() {
     layout();
     if (src.type === 'file') video.src = src.url;
     else {
-      // the stage is min(1125u, 78vh) high (gamepage.css): computed, not measured, so opening the viewer forces no layout
+      // the stage is min(1125u, 78vh) high (gamepage.css); computed, not measured, so opening forces no layout
       const maxHeight = Math.min(1080, Math.max(360, Math.round(Math.min(1125 * unitPx(), innerHeight * 0.78) * (window.devicePixelRatio || 1)) || 720));
-      // the manifest, the first segments and the decoder start only after the viewer has been painted: the poster is on screen meanwhile and the decoder's
-      // one-off start (about 80 ms in the GPU process, only for the first trailer of a session) never lands on the frame that opens the viewer
+      // start after the viewer is painted: the decoder's one-off start (about 80 ms in the GPU process, first trailer of a
+      // session) must not land on the frame that opens it; the poster shows meanwhile
       setTimeout(() => {
         if (mine !== gen) return;
         playDash(video, src.url, { maxHeight }).then((p) => { if (mine === gen) dash = p; else p.destroy(); }, (e) => { if (mine === gen) { console.warn('trailer:', e.message); fail(it); } });
@@ -174,7 +174,7 @@ export function createViewer() {
     const m = failed;
     close();
     const url = m && (m.dash || m.hls || m.mp4 || m.webm);
-    if (url) api.openExternal(url).catch((e) => console.error(e));   // explicit user choice only
+    if (url) api.openExternal(url).catch((e) => console.error(e));   // only on the user's click
   }
 
   bPrev.addEventListener('click', () => step(-1));
