@@ -1,5 +1,5 @@
-//! System features: caches, diagnostics, backup of settings and wishlist, wallpapers, notification centre, profiles, per-game display
-//! settings, tray. Pure helpers are at the top (tested); Tauri commands below.
+//! System features: caches, diagnostics, backup of settings and wishlist, wallpapers, notification centre, profiles,
+//! per-game display settings, tray. Pure (tested) helpers come first, Tauri commands below.
 
 use crate::display::{self, Pref};
 use crate::notify::NoteList;
@@ -42,8 +42,8 @@ pub fn dir_size(p: &Path) -> u64 {
         .sum()
 }
 
-/// What "store cache" means: downloaded store pages, prices, search answers (`shop`, without the wishlist file) and the details cache.
-/// Never the wishlist, targets, ignored games or notifications.
+/// The "store cache": downloaded store pages, prices and search answers (`shop`, without the wishlist file) plus the details
+/// cache. Never the wishlist, targets, ignored games or notifications.
 pub fn store_cache_paths(root: &Path) -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Ok(rd) = std::fs::read_dir(root.join("shop")) {
@@ -60,7 +60,7 @@ pub fn store_cache_paths(root: &Path) -> Vec<PathBuf> {
 }
 
 fn remove_any(p: &Path) {
-    // a link is removed itself, never followed
+    // A link is removed itself, never followed.
     match std::fs::symlink_metadata(p) {
         Ok(m) if m.is_dir() => {
             let _ = std::fs::remove_dir_all(p);
@@ -110,7 +110,7 @@ pub fn portable_settings(mut s: Settings) -> Settings {
     s
 }
 
-/// Settings from a file, onto the current ones: the machine-specific parts and the "wizard done" flag stay as they are here.
+/// Applies imported settings onto the current ones. The machine-specific parts and the "wizard done" flag stay as they are.
 pub fn merge_imported(cur: &Settings, imported: Settings) -> Settings {
     let mut s = imported.clamped();
     s.autostart = cur.autostart;
@@ -136,7 +136,7 @@ pub fn valid_backup_name(n: &str) -> bool {
 }
 
 fn stamp(at: i64) -> String {
-    // yyyymmdd-hhmmss in UTC from a unix time (no date crate)
+    // yyyymmdd-hhmmss in UTC, without a date crate
     let days = at.div_euclid(86400);
     let secs = at.rem_euclid(86400);
     let (y, m, d) = civil_from_days(days);
@@ -222,7 +222,7 @@ fn ui_ru(app: &AppHandle) -> bool {
     }
 }
 
-/// Add to the centre, tell the UI, and show a Windows toast when asked for and the window is not in front.
+/// Adds a note to the centre, tells the UI, and shows a toast if enabled and the window is not in front.
 pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str) {
     let st = app.state::<AppState>();
     let Some(note) = st.notes.push(kind, key, title, body, hex_store::now_unix()) else { return };
@@ -245,11 +245,11 @@ pub static TRAY_ON: AtomicBool = AtomicBool::new(false);
 
 const TRAY_ID: &str = "hex-tray";
 
-/// WebView2 does not notice that its host window was hidden (tray): the page keeps drawing at the monitor's refresh rate. Telling the
-/// controller makes the page `hidden`: frames and animation timers stop.
-/// Set by every path that hides / shows the window through `set_webview_visible` (read by the background-mode supervisor).
+/// Set by `set_webview_visible`, read by the background-mode supervisor.
 pub static WEBVIEW_HIDDEN: AtomicBool = AtomicBool::new(false);
 
+/// WebView2 does not notice that its host window was hidden (tray) and keeps drawing at the monitor's refresh rate.
+/// Telling the controller makes the page `hidden`, which stops frames and animation timers.
 #[allow(unsafe_code, reason = "WebView2 COM call")]
 pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
     WEBVIEW_HIDDEN.store(!visible, Ordering::SeqCst);
@@ -271,10 +271,10 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// Everything that must happen before the process ends, however it ends (quit, `--close`, profile switch, update, window gone):
-/// a running game is recorded as a session, the display and the pad go back. Runs once; later calls do nothing.
+/// Everything that must happen before the process ends, however it ends (quit, `--close`, profile switch, update, window
+/// gone): a running game is recorded as a session, the display and the pad go back. Runs once; later calls do nothing.
 pub fn shutdown_cleanup(app: &AppHandle) {
-    // held for the whole cleanup: a second caller (window close racing the Exit event) waits until it is finished
+    // Held for the whole cleanup, so a second caller (window close racing the Exit event) waits until it is finished.
     static DONE: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
     let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
     if *done {
@@ -293,7 +293,6 @@ pub fn shutdown_cleanup(app: &AppHandle) {
     crate::haptics::shutdown();
 }
 
-/// Real exit.
 pub fn quit(app: &AppHandle) {
     shutdown_cleanup(app);
     app.exit(0);
@@ -303,7 +302,7 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
     TRAY_ON.store(on, Ordering::SeqCst);
     if !on {
         let had = app.remove_tray_by_id(TRAY_ID).is_some();
-        // the window may be hidden: never leave the app without any way to reach it
+        // The window may be hidden, so never leave the app without a way to reach it.
         if had {
             show_main(app);
         }
@@ -318,15 +317,15 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         use tauri::menu::{Menu, MenuItem};
         use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
         let open = MenuItem::with_id(app, "open", open_l, true, None::<&str>)?;
-        let quit = MenuItem::with_id(app, "quit", quit_l, true, None::<&str>)?;
-        let menu = Menu::with_items(app, &[&open, &quit])?;
+        let quit_item = MenuItem::with_id(app, "quit", quit_l, true, None::<&str>)?;
+        let menu = Menu::with_items(app, &[&open, &quit_item])?;
         let mut b = TrayIconBuilder::with_id(TRAY_ID).tooltip("Hex Launcher").menu(&menu).show_menu_on_left_click(false);
         if let Some(icon) = app.default_window_icon() {
             b = b.icon(icon.clone());
         }
         b.on_menu_event(|app, ev| match ev.id().as_ref() {
             "open" => show_main(app),
-            "quit" => quit_app_handle(app),
+            "quit" => quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, ev| {
@@ -339,13 +338,9 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
     };
     if let Err(e) = build() {
         crate::diag::step(&format!("tray icon failed: {e}"));
-        // without an icon the window must not hide: tray mode is off in effect
+        // Without an icon the window must not hide, so tray mode is off in effect.
         TRAY_ON.store(false, Ordering::SeqCst);
     }
-}
-
-fn quit_app_handle(app: &AppHandle) {
-    quit(app);
 }
 
 // ---- display ----------------------------------------------------------------------------------------------------------------
@@ -363,7 +358,7 @@ enum DisplayJob {
     Restore(String),
 }
 
-/// One worker runs the display jobs in the order the game events arrived, so a quick Stopped can never overtake its Launching.
+/// One worker runs display jobs in event order, so a quick Stopped can never overtake its Launching.
 fn display_worker() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<DisplayJob>> {
     static W: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<DisplayJob>>> = std::sync::OnceLock::new();
     W.get_or_init(|| {
@@ -373,7 +368,7 @@ fn display_worker() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<Display
                 let Ok(mut c) = display::global(&base_root()).lock() else { continue };
                 match job {
                     DisplayJob::Apply(id, pref) => {
-                        // another game still has its changes active: leave them alone (they are given back when it stops)
+                        // Another game's changes are active: leave them, they are given back when it stops.
                         if c.active_game().is_some_and(|g| g != id) {
                             continue;
                         }
@@ -382,7 +377,7 @@ fn display_worker() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<Display
                         }
                     }
                     DisplayJob::Restore(id) => {
-                        // only the game that changed it gives it back
+                        // Only the game that changed it gives it back.
                         if c.active_game().as_deref() == Some(id.as_str()) && c.restore() {
                             crate::diag::step(&format!("display restored after {id}"));
                         }
@@ -400,8 +395,8 @@ fn display_job(job: DisplayJob) {
     }
 }
 
-/// Called with the launcher's game-state events. The display change is applied when the launch starts, so a game can briefly see the
-/// old mode before it switches (opt-in feature, known).
+/// Called with the launcher's game-state events. The display change is applied when the launch starts, so a game can
+/// briefly see the old mode before it switches (known, and the feature is opt-in).
 pub fn on_game_state(app: &AppHandle, id: &str, state: hex_core::GameRunState) {
     use hex_core::GameRunState::*;
     match state {
@@ -438,8 +433,8 @@ pub async fn cache_info(app: AppHandle) -> CmdResult<CacheInfo> {
     tauri::async_runtime::spawn_blocking(move || cache_info_now(&app.state::<AppState>())).await.map_err(err)?
 }
 
-/// `kind`: "store" (prices, store pages, search answers) or "art" (downloaded and enhanced pictures; fetched again afterwards).
-/// The wishlist, target prices, collections and every other piece of user data stay.
+/// `kind` is "store" (prices, store pages, search answers) or "art" (downloaded and enhanced pictures, fetched again
+/// afterwards). The wishlist, target prices, collections and other user data stay.
 #[tauri::command]
 pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
     let a = app.clone();
@@ -471,7 +466,7 @@ pub async fn clear_cache(app: AppHandle, kind: String) -> CmdResult<CacheInfo> {
     .await
     .map_err(err)??;
     if is_art {
-        // art comes back by itself: the passes run once per start, so allow them again now
+        // The art passes run once per start, so allow them again to refill the cache.
         let _ = crate::commands::emit_library_changed(&app);
         crate::state::rerun_art_passes(&app);
     }
@@ -498,8 +493,8 @@ fn os_line() -> String {
     crate::platform::get().system().os_line()
 }
 
-/// A text file the user can attach to a bug report: versions, counts, settings, the end of the log. No game list, no names,
-/// no account details; the user name in paths is replaced.
+/// A text file the user can attach to a bug report: versions, counts, settings, the end of the log. No game list, names or
+/// account details, and the user name in paths is replaced.
 #[tauri::command]
 pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -515,11 +510,11 @@ pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
     .map_err(err)?
 }
 
-/// Where "Сообщить о баге" sends to (HexArchy/vps: cluster/apps/sites/hexlauncher-report.yaml).
+/// The bug report endpoint (HexArchy/vps: cluster/apps/sites/hexlauncher-report.yaml).
 const REPORT_URL: &str = "https://hexlauncher.hexarch.me/report";
 
-/// "Сообщить о баге": the text the user typed and, when they left it on, the same diagnostics report as the file above,
-/// sent to the developer. Only on the user's own press, never in the background. Returns the report number.
+/// Sends the text the user typed and, if they left it on, the diagnostics report to the developer. Only on the user's own
+/// press, never in the background. Returns the report number.
 #[tauri::command]
 pub async fn send_bug_report(app: AppHandle, text: String, with_diagnostics: bool) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -538,7 +533,13 @@ pub async fn send_bug_report(app: AppHandle, text: String, with_diagnostics: boo
                 Ok(id)
             }
             Err(ureq::Error::Status(429, _)) => Err("too many reports".into()),
-            Err(e) => Err(format!("report not sent: {}", match e { ureq::Error::Status(c, _) => format!("HTTP {c}"), ureq::Error::Transport(t) => t.kind().to_string() })),
+            Err(e) => Err(format!(
+                "report not sent: {}",
+                match e {
+                    ureq::Error::Status(c, _) => format!("HTTP {c}"),
+                    ureq::Error::Transport(t) => t.kind().to_string(),
+                }
+            )),
         }
     })
     .await
@@ -547,70 +548,68 @@ pub async fn send_bug_report(app: AppHandle, text: String, with_diagnostics: boo
 
 /// The diagnostics report (redacted), as text.
 fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
-    {
-        let state = app.state::<AppState>();
-        let (settings, counts, root, warnings, installed) = {
-            let st = state.store.lock().map_err(err)?;
-            let games = st.games();
-            let mut counts: BTreeMap<String, (u32, u32)> = BTreeMap::new();
-            for g in &games {
-                let e = counts.entry(g.source.as_str().to_string()).or_default();
-                e.0 += 1;
-                e.1 += g.installed as u32;
-            }
-            (st.settings(), counts, st.paths().root.clone(), st.open_warnings().to_vec(), games.iter().filter(|g| g.installed).count())
-        };
-        let mut out = String::new();
-        let now = hex_store::now_unix();
-        out.push_str(&format!(
-            "Hex Launcher diagnostics\nversion: {}\ncreated: {} (UTC)\nos: {}\nwebview2: {}\n",
-            env!("CARGO_PKG_VERSION"),
-            stamp(now),
-            os_line(),
-            tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))
-        ));
-        out.push_str(&format!(
-            "data dir: {}\nprofile: {}\nportable: {}\n",
-            root.display(),
-            crate::profiles::load(&base_root()).active,
-            std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == base_root())
-        ));
-        out.push_str(&format!("\ngames: {} installed of {}\n", installed, counts.values().map(|c| c.0).sum::<u32>()));
-        for (s, (n, i)) in &counts {
-            out.push_str(&format!("  {s}: {n} ({i} installed)\n"));
+    let state = app.state::<AppState>();
+    let (settings, counts, root, warnings, installed) = {
+        let st = state.store.lock().map_err(err)?;
+        let games = st.games();
+        let mut counts: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+        for g in &games {
+            let e = counts.entry(g.source.as_str().to_string()).or_default();
+            e.0 += 1;
+            e.1 += g.installed as u32;
         }
-        // which launchers this PC has (a store whose games are missing above is then either not found or found without games)
-        out.push_str("\nlaunchers found:\n");
-        for src in &state.sources {
-            let d = src.detect();
-            out.push_str(&format!("  {}: {}\n", src.id().as_str(), if d.installed { "yes" } else { "no" }));
-        }
-        let mut sj = serde_json::to_value(&settings).unwrap_or_default();
-        if let Some(o) = sj.as_object_mut() {
-            o.remove("wallpaper");
-        }
-        out.push_str(&format!("\nsettings:\n{}\n", serde_json::to_string_pretty(&sj).unwrap_or_default()));
-        out.push_str(&format!("\nstore settings:\n{}\n", serde_json::to_string_pretty(&state.shop.settings()).unwrap_or_default()));
-        out.push_str("\naccounts (state only):\n");
-        for a in hex_accounts::card_sources() {
-            let c = crate::accounts::card(app, a);
-            out.push_str(&format!("  {}: {:?}\n", c.name, c.state));
-        }
-        let ci = state.components.info();
-        out.push_str(&format!("\ncomponent {}: {:?}\n", ci.id, ci.state));
-        if !warnings.is_empty() {
-            out.push_str("\ndata warnings:\n");
-            for w in warnings {
-                out.push_str(&format!("  {w}\n"));
-            }
-        }
-        let info = display::global(&base_root()).lock().map(|mut c| c.info(BTreeMap::new())).unwrap_or_default();
-        out.push_str(&format!("\ndisplay: hdr supported {}, hdr on {}, current {:?}\n", info.hdr_supported, info.hdr_on, info.current));
-        out.push_str(&format!("\nlog (last 300 lines):\n{}\n", log_tail(300)));
-        let home = crate::platform::get().paths().home_dir().map(|h| h.display().to_string()).unwrap_or_default();
-        let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default();
-        Ok(redact(&out, &home, &user))
+        (st.settings(), counts, st.paths().root.clone(), st.open_warnings().to_vec(), games.iter().filter(|g| g.installed).count())
+    };
+    let mut out = String::new();
+    let now = hex_store::now_unix();
+    out.push_str(&format!(
+        "Hex Launcher diagnostics\nversion: {}\ncreated: {} (UTC)\nos: {}\nwebview2: {}\n",
+        env!("CARGO_PKG_VERSION"),
+        stamp(now),
+        os_line(),
+        tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))
+    ));
+    out.push_str(&format!(
+        "data dir: {}\nprofile: {}\nportable: {}\n",
+        root.display(),
+        crate::profiles::load(&base_root()).active,
+        std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == base_root())
+    ));
+    out.push_str(&format!("\ngames: {} installed of {}\n", installed, counts.values().map(|c| c.0).sum::<u32>()));
+    for (s, (n, i)) in &counts {
+        out.push_str(&format!("  {s}: {n} ({i} installed)\n"));
     }
+    // A store whose games are missing above is either not found here or found without games.
+    out.push_str("\nlaunchers found:\n");
+    for src in &state.sources {
+        let d = src.detect();
+        out.push_str(&format!("  {}: {}\n", src.id().as_str(), if d.installed { "yes" } else { "no" }));
+    }
+    let mut sj = serde_json::to_value(&settings).unwrap_or_default();
+    if let Some(o) = sj.as_object_mut() {
+        o.remove("wallpaper");
+    }
+    out.push_str(&format!("\nsettings:\n{}\n", serde_json::to_string_pretty(&sj).unwrap_or_default()));
+    out.push_str(&format!("\nstore settings:\n{}\n", serde_json::to_string_pretty(&state.shop.settings()).unwrap_or_default()));
+    out.push_str("\naccounts (state only):\n");
+    for a in hex_accounts::card_sources() {
+        let c = crate::accounts::card(app, a);
+        out.push_str(&format!("  {}: {:?}\n", c.name, c.state));
+    }
+    let ci = state.components.info();
+    out.push_str(&format!("\ncomponent {}: {:?}\n", ci.id, ci.state));
+    if !warnings.is_empty() {
+        out.push_str("\ndata warnings:\n");
+        for w in warnings {
+            out.push_str(&format!("  {w}\n"));
+        }
+    }
+    let info = display::global(&base_root()).lock().map(|mut c| c.info(BTreeMap::new())).unwrap_or_default();
+    out.push_str(&format!("\ndisplay: hdr supported {}, hdr on {}, current {:?}\n", info.hdr_supported, info.hdr_on, info.current));
+    out.push_str(&format!("\nlog (last 300 lines):\n{}\n", log_tail(300)));
+    let home = crate::platform::get().paths().home_dir().map(|h| h.display().to_string()).unwrap_or_default();
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default();
+    Ok(redact(&out, &home, &user))
 }
 
 /// Writes settings + wishlist (+ per-game display choices) to `<data>\backups\hex-backup-<time>.json` and shows it in Explorer.

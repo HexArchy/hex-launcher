@@ -12,6 +12,8 @@ static SHOWN: AtomicBool = AtomicBool::new(false);
 static UI_READY: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
 static THIRD_PARTY_AV: Mutex<String> = Mutex::new(String::new());
+static LAST: Mutex<String> = Mutex::new(String::new());
+static START: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Antivirus products other than Microsoft Defender, as found by [`environment_report`] (empty if none or not run).
 pub fn third_party_antivirus() -> String {
@@ -22,8 +24,6 @@ pub fn third_party_antivirus() -> String {
 pub fn set_busy(on: bool) {
     BUSY.store(on, Ordering::SeqCst);
 }
-static LAST: Mutex<String> = Mutex::new(String::new());
-static START: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub fn log_dir() -> PathBuf {
     hex_store::Paths::default_root().join("logs")
@@ -119,8 +119,7 @@ pub fn environment_report() -> String {
     let groups = run_hidden("whoami.exe", &["/groups", "/fo", "csv", "/nh"]);
     let level = groups
         .lines()
-        .filter_map(|l| l.split(',').map(|c| c.trim_matches('"')).find(|c| c.starts_with("S-1-16-")))
-        .next()
+        .find_map(|l| l.split(',').map(|c| c.trim_matches('"')).find(|c| c.starts_with("S-1-16-")))
         .map(|s| match s {
             "S-1-16-8192" => "medium".to_string(),
             "S-1-16-12288" => "HIGH (elevated)".to_string(),

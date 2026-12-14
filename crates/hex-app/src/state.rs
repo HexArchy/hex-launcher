@@ -194,39 +194,31 @@ pub fn start_art_pass(app: &AppHandle) {
             }
         });
     }
-    // squares already on disk (store box art, composed ones) are applied at once, not after the whole Steam pass: until then a tile
-    // would show a centre crop of the portrait cover. (A second pass after the Steam art composes from the new heroes.)
-    if state.store.lock().map(|st| st.settings().setup_done).unwrap_or(false) {
+    let settings = state.store.lock().map(|st| st.settings()).unwrap_or_default();
+    let no_art = std::env::var("HEX_NO_ART").as_deref() == Ok("1");
+    // Squares already on disk are applied at once, not after the whole Steam pass. Until then a tile would show a centre crop
+    // of the portrait cover. A second pass after the Steam art composes from the new heroes.
+    if settings.setup_done {
         let handle = app.clone();
         // with downloads allowed the store squares are fetched in parallel with the Steam pass (recent and installed games first)
-        let network = std::env::var("HEX_NO_ART").as_deref() != Ok("1") && state.store.lock().map(|st| st.settings().download_art).unwrap_or(false);
+        let network = !no_art && settings.download_art;
         let _ = hex_store::squareart::spawn_pass_with(state.store.clone(), network, false, move || {
             let _ = crate::commands::emit_library_changed(&handle);
         });
         if network {
-            // wide Xbox / PlayStation backgrounds of installed and played non-Steam games (Fortnite, VALORANT, ...), at once, beside the Steam pass
+            // wide Xbox / PlayStation backgrounds of installed and played non-Steam games (Fortnite, VALORANT, ...), beside the Steam pass
             let handle = app.clone();
             let _ = hex_store::squareart::spawn_hero_pass(state.store.clone(), move || {
                 let _ = crate::commands::emit_library_changed(&handle);
             });
         }
     }
-    if std::env::var("HEX_NO_ART").as_deref() == Ok("1") {
-        // no downloads, but squares composed from the art already on disk are local and free
-        if state.store.lock().map(|st| st.settings().setup_done).unwrap_or(false) {
+    if no_art || !settings.download_art || !settings.setup_done {
+        // No downloads, but squares composed from the art already on disk are local and free, so tiles stay square.
+        if settings.setup_done {
             start_square_pass(app, false);
         }
         return;
-    }
-    {
-        let s = state.store.lock().map(|st| st.settings()).unwrap_or_default();
-        if !s.download_art || !s.setup_done {
-            // art download switched off: squares composed from the art already on disk are local and free, so the tiles are still square
-            if s.setup_done {
-                start_square_pass(app, false);
-            }
-            return;
-        }
     }
     if state.prepare_running.load(std::sync::atomic::Ordering::SeqCst) || ART_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;

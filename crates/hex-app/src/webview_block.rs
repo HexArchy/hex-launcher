@@ -50,14 +50,9 @@ pub fn offer_fix(found: &[(String, String)]) -> bool {
     }
     let cmds: Vec<String> = found.iter().map(|(f, _)| format!("reg delete \"HKLM\\{IFEO}\\{f}\" /v Debugger /f /reg:64")).collect();
     let line = format!("/c {}", cmds.join(" & "));
-    let ok = run_elevated_wait("cmd.exe", &line);
+    let ok = crate::platform::get().elevation().run_elevated(std::path::Path::new("cmd.exe"), &[line]).is_ok();
     crate::diag::set_busy(false);
     let left = find();
     crate::diag::step(&format!("IFEO block removal: elevated run {ok}, blocks left {}", left.len()));
     left.is_empty()
-}
-
-/// One elevated run (UAC prompt, hidden window) through the platform; false when it was declined or failed.
-fn run_elevated_wait(exe: &str, params: &str) -> bool {
-    crate::platform::get().elevation().run_elevated(std::path::Path::new(exe), &[params.to_string()]).is_ok()
 }
