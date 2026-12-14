@@ -82,6 +82,8 @@ pub fn decide_n(store: Source, url: &str, nonce: Option<&str>) -> NavDecision {
         return NavDecision::Block;
     }
     match u.scheme() {
+        // only the default port: the allowed sites serve their sign-in pages nowhere else
+        "https" if u.port().is_some() => NavDecision::Block,
         "https" if login_host_allowed(store, &host) => NavDecision::Allow,
         "https" => NavDecision::External,
         _ => NavDecision::Block,
@@ -120,7 +122,9 @@ fn helper_script(store: Source) -> Option<&'static str> {
 
 /// Whether the page helper may run on this page: top frame, https, host exactly one of the store's helper hosts.
 pub fn helper_runs_on(store: Source, url: &str) -> bool {
-    Url::parse(url).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| helper_hosts(store).contains(&h.to_ascii_lowercase().as_str())))
+    Url::parse(url).is_ok_and(|u| {
+        u.scheme() == "https" && u.port().is_none() && u.host_str().is_some_and(|h| helper_hosts(store).contains(&h.to_ascii_lowercase().as_str()))
+    })
 }
 
 /// The init script of a store's sign-in window (None: the store needs none). WebView2 runs init scripts in every document of
@@ -131,7 +135,7 @@ pub fn page_script(store: Source, nonce: &str) -> Option<String> {
     let script = helper_script(store)?;
     let hosts = serde_json::to_string(helper_hosts(store)).ok()?;
     Some(format!(
-        "(function(){{try{{if(window.top!==window.self||location.protocol!=='https:'||{hosts}.indexOf(location.hostname)<0)return;}}catch(e){{return;}}{}}})();",
+        "(function(){{try{{if(window.top!==window.self||location.protocol!=='https:'||location.port!==''||{hosts}.indexOf(location.hostname)<0)return;}}catch(e){{return;}}{}}})();",
         with_nonce(script, nonce)
     ))
 }
@@ -206,6 +210,8 @@ mod tests {
     #[test]
     fn foreign_hosts_are_cancelled_with_a_hint() {
         assert_eq!(decide(Source::Steam, "https://example.com/"), NavDecision::External);
+        assert_eq!(decide(Source::Epic, "https://accounts.google.com:8443/o/oauth2/auth"), NavDecision::Block, "another port");
+        assert_eq!(decide(Source::Epic, "https://accounts.google.com:443/o/oauth2/auth"), NavDecision::Allow, "the default port written out");
         assert_eq!(decide(Source::Steam, "https://store.steampowered.com.evil.io/login"), NavDecision::External);
         assert_eq!(decide(Source::Epic, "https://accounts.google.com/o/oauth2/auth"), NavDecision::Allow, "sign-in with Google");
         assert_eq!(decide(Source::Epic, "http://accounts.google.com/o/oauth2/auth"), NavDecision::Block);
@@ -317,7 +323,7 @@ mod tests {
             let gate = js.find("return;").unwrap();
             let nonce = js.find("N0NCE").unwrap();
             assert!(gate < nonce, "{s:?}: nonce before the host gate");
-            assert!(js.starts_with("(function(){try{if(window.top!==window.self||location.protocol!=='https:'||"), "{s:?}");
+            assert!(js.starts_with("(function(){try{if(window.top!==window.self||location.protocol!=='https:'||location.port!==''||"), "{s:?}");
             assert!(!js.contains("__HEXN__"));
             assert!(!js.contains("window.__") && !js.contains("window.hex"), "{s:?}: nothing is left on window");
             assert!(js.contains(&serde_json::to_string(helper_hosts(s)).unwrap()), "{s:?}: the gate lists exactly the helper hosts");
@@ -340,6 +346,7 @@ mod tests {
         }
         assert!(helper_runs_on(Source::Epic, "https://www.epicgames.com/id/api/redirect?x"));
         assert!(helper_runs_on(Source::Ea, "https://www.ea.com/sales/deals"));
+        assert!(!helper_runs_on(Source::Epic, "https://www.epicgames.com:444/id/api/redirect?x"), "another port");
         assert!(!helper_runs_on(Source::Ea, "https://www.epicgames.com/"));
         // the provider hosts of every store are disjoint from its helper hosts
         for s in [Source::Epic, Source::Ea, Source::Gog] {

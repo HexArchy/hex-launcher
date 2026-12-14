@@ -89,8 +89,8 @@ fn app_is_ru(app: &AppHandle) -> bool {
     lang == "ru" || (lang != "en" && crate::setup::system_language() == "ru")
 }
 
-/// A foreign page was refused inside the sign-in window (social sign-in goes to Google, Apple...): the code could never come
-/// back from the user's own browser, so nothing is opened there. The window says so instead of waiting 15 minutes silently.
+/// A foreign page (not the store's, not one of the accounts it offers) was refused inside the sign-in window: the code could
+/// never come back from the user's own browser, so nothing is opened there. The window says so instead of waiting silently.
 fn show_external_hint(app: &AppHandle, label: &str, url: &str) {
     let host = nav::host_line(url).map(|(h, _)| h).unwrap_or_default();
     let ru = app_is_ru(app);
@@ -206,7 +206,9 @@ impl Gate {
             eprintln!("[signin] {} popup-request {} {}{}", self.s.as_str(), matches!(d, NavDecision::Allow), u.host_str().unwrap_or(""), u.path());
         }
         match d {
-            NavDecision::Allow if self.visible => {
+            // a real https page only: an empty pop-up (`about:blank`) could be filled by any frame of the page with a form of
+            // its own under the Hex title
+            NavDecision::Allow if self.visible && u.scheme() == "https" => {
                 // one pop-up at a time: an open one is reused (the page then loads there through the gate)
                 if let Some(p) = self.open_popup_window() {
                     let _ = p.navigate(u);
