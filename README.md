@@ -19,7 +19,7 @@ one library, one big screen, one Play button.
 
 [![Release](https://img.shields.io/github/v/release/HexArchy/hex-launcher?style=flat-square&label=release&color=5b8cff&labelColor=111418&cacheSeconds=600)](https://github.com/HexArchy/hex-launcher/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/HexArchy/hex-launcher/total?style=flat-square&color=5b8cff&labelColor=111418&cacheSeconds=3600)](https://github.com/HexArchy/hex-launcher/releases)
-[![License](https://img.shields.io/badge/license-PolyForm%20Strict-ff6b9d?style=flat-square&labelColor=111418)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0-ff6b9d?style=flat-square&labelColor=111418)](LICENSE)
 [![Rust + Tauri 2](https://img.shields.io/badge/Rust%20%2B%20Tauri%202-7b5bff?style=flat-square&logo=rust&logoColor=white&labelColor=111418)](docs/ARCHITECTURE.md)
 
 <br>
@@ -259,8 +259,9 @@ Issues and ideas are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first (t
 
 ## 📜 License
 
-Source-available under [PolyForm Strict 1.0.0](LICENSE): free to use for personal and non-commercial purposes; copying, changing and redistributing the code or your own builds is not allowed.
-**Addons are the exception**: build and distribute them under any license, commercially too ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
+Free and open source under the [GNU GPL v3](LICENSE): use, study, change and share it; versions you distribute stay under the GPL with their source.
+**Addons** may use any license, commercial too ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
+The name "Hex Launcher" and the logo are trademarks and not part of the GPL: forks are welcome under their own name ([TRADEMARKS.md](TRADEMARKS.md)).
 Third-party licenses and Real-ESRGAN: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Store logos are from [Simple Icons](https://simpleicons.org) (CC0).
 Game and store names, covers and backgrounds in screenshots belong to their owners; the program ships none of them, they come from your computer or the stores.
 CrossOver is a trademark of CodeWeavers; Hex Launcher is not affiliated with it, Whisky, Valve or any store.

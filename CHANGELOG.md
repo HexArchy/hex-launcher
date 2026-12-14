@@ -5,6 +5,9 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Changed
+- **Hex Launcher is now open source under the GNU GPL v3.** Addons may still use any license, commercial too. The name and logo stay trademarks: forks are welcome under their own name ([TRADEMARKS.md](TRADEMARKS.md)).
+
 ## [0.4.8] - 2026-12-14
 
 Games with an anti-cheat launcher (Marathon and other BattlEye or EasyAntiCheat games) now start as smoothly as the rest.

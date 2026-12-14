@@ -1,11 +1,12 @@
 # Contributing
 
-Hex Launcher is open to read, not open source. The license is [PolyForm Strict 1.0.0](LICENSE): you may use the launcher and read the code,
-but copying, changing and redistributing the code or your own builds needs written permission. The one exception is **addons**: you may
-write and distribute addons under any license, even commercially ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)). Addons can change almost
-everything (rows, screens, themes, even store integrations), so you rarely need a fork: see [docs/addons.md](docs/addons.md).
+Hex Launcher is free software under the [GNU GPL v3](LICENSE). **Addons** may use any license, even commercially
+([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)). Addons can change almost everything (rows, screens, themes, even store integrations), so you
+rarely need a fork: see [docs/addons.md](docs/addons.md). Forks are welcome under their own name and icon ([TRADEMARKS.md](TRADEMARKS.md)).
 
-Pull requests are welcome for bug fixes and small improvements. By sending one you agree that the owner may use your change under the project's license.
+Pull requests are welcome for bug fixes and small improvements. By sending one you confirm that you wrote the change (or may contribute it),
+and you grant HexArchy a perpetual, worldwide, royalty-free license to use, change and relicense it as part of Hex Launcher under the GPL
+and under other terms, including commercial ones. Your change also stays available to everyone under the GPL.
 For anything bigger, open an issue first.
 
 ## How to work
