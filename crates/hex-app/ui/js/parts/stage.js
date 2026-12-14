@@ -299,7 +299,11 @@ async function back(id, reason) {
   // the logo flies home (from where it is now: the original's place may have moved) and hands over to the original
   const hx = home && s.logoHome ? home : null;
   let logoTo = { transform: 'translate(0, 0) scale(1)', opacity: hx ? 1 : 0 };
-  if (hx) {
+  if (calm) {
+    // no flight: the copy fades where it is, the original comes back with its screen
+    logoTo = { transform: logoNow.now.transform, opacity: 0 };
+    if (s.logoHome) s.logoHome.style.opacity = '';
+  } else if (hx) {
     const L = parseFloat(s.logo.style.left), Tp = parseFloat(s.logo.style.top);
     const sw = parseFloat(s.logo.style.width) || hx.width, sh = parseFloat(s.logo.style.height) || hx.height;
     logoTo = { transform: `translate(${hx.left - L + (hx.width - sw) / 2}px, ${hx.top - Tp + (hx.height - sh) / 2}px) scale(${hx.width / sw})`, opacity: 1 };
