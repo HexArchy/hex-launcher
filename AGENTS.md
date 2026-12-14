@@ -2,7 +2,7 @@
 
 Guide for any coding agent working in this repository (Claude Code, Codex, Cursor, ...). `CLAUDE.md` only points here. Keep this file short and current: when a command, path or rule below stops being true, fix it in the same change.
 
-**Hex Launcher**: a game launcher for Windows 10/11, installed by friends on their own PCs. Rust workspace + Tauri 2, plain HTML/CSS/ES-module UI (no node, no npm), console-style, Russian and English. Windows only.
+**Hex Launcher**: a game launcher for Windows 10/11, installed by friends on their own PCs. Rust workspace + Tauri 2, plain HTML/CSS/ES-module UI (no node, no npm), console-style, Russian and English. Windows first; macOS and Linux builds come from the same release workflow.
 
 ## Map
 
@@ -16,6 +16,7 @@ Guide for any coding agent working in this repository (Claude Code, Codex, Curso
 | `crates/hex-app` | Tauri shell: thin commands in `src/`, UI in `ui/` (`js/views`, `js/parts`, `i18n.js`, `mock*.js`) |
 | `crates/hex-mcp` | the app's MCP server for AI assistants (tools, token handshake, rate limit, audit) |
 | `crates/hex-mcp-dev` | the development MCP server for this repo (`.mcp.json`) |
+| `site/` | the public site (GitHub Pages, branch `gh-pages`): `src/` the page, `demo/` laid over a staged copy of `crates/hex-app/ui` (the demo backend; its Store tab is `demo/demo/shop.js` over `ui/mockshop.js`: Steam, GOG and Epic prices outside the CIS, plati.ru only for Russian/CIS visitors), `games/` our files per demo game; built by `tools/build-site.ps1` |
 | `docs/` | `ARCHITECTURE.md` (contracts, read first), `roadmap-0.3.md` (UI rules), `store-spec.md`, `mcp.md` |
 
 Signatures in `hex-core` and the IPC contract in `docs/ARCHITECTURE.md` are final: fill in, do not change; if a change is unavoidable, update the document in the same commit.
@@ -29,6 +30,8 @@ cargo build --workspace
 cargo test --workspace                          # also: cargo test -p hex-mcp -p hex-mcp-dev
 cargo clippy --workspace --all-targets          # keep it free of new warnings
 ```
+
+Public site: `powershell -File tools/build-site.ps1 -Out <dir>` builds it (fetches the demo games at pinned commits and checksums; never stages `mock-real.json` / `mock-local.js`), then the contents of `<dir>` are committed to the `gh-pages` branch. The helpers in `tools/site/*.mjs` (game art, social image, hero video over a headless Chrome) are the one place with node (22+); the launcher and its UI still use no node. The demo games run on the site's own origin (hexarchy.github.io, shared by every Pages site of the account) next to the demo: give a game's storage its own key when it clashes (see A Dark Room in the build script).
 
 Release binary: `target/release/hex-launcher.exe`. Installer and release scripts live in `tools/` (the owner runs them; do not run `release.ps1`).
 
