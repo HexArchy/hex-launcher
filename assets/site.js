@@ -147,6 +147,8 @@
     document.querySelectorAll('[data-asset]').forEach(function (a) { a.href = urls[a.getAttribute('data-asset')] || LATEST; });
     var mine = os === 'mac' ? 'mac' : os;
     document.querySelectorAll('.plat').forEach(function (el) { el.classList.toggle('mine', el.getAttribute('data-os') === mine); });
+    // rebuilt when the release answers: a menu item in focus keeps it
+    var had = [].slice.call(menu.querySelectorAll('a')).indexOf(document.activeElement);
     menu.textContent = '';
     ['win', 'mac-arm', 'mac-intel', 'appimage', 'deb', 'rpm'].forEach(function (k) {
       var a = document.createElement('a');
@@ -160,6 +162,7 @@
     var all = document.createElement('a'); all.href = LATEST; all.setAttribute('role', 'menuitem');
     var s2 = document.createElement('span'); s2.textContent = tr('get.all', 'All files and checksums'); all.append(s2);
     menu.append(all);
+    if (had >= 0) { var back = menu.querySelectorAll('a')[had]; if (back) back.focus(); }
   }
   (os === 'mac' ? macArch() : Promise.resolve(null)).then(function (arch) {
     primary = os === 'windows' ? 'win' : os === 'mac' ? 'mac-' + arch : os === 'linux' ? 'appimage' : null;

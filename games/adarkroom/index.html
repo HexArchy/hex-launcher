@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html itemscope itemtype="https://schema.org/CreativeWork">
 <head>
+<meta name="robots" content="noindex">
 	<meta charset="UTF-8"/>
 	<!--  
 		A Dark Room (v1.4)
@@ -35,6 +36,7 @@
 			} catch(e) {}
 		}
 		// if a language different than english requested, load all translations
+		if(lang && !/^[a-z]{2,3}(_[a-z]{2,4})?$/i.test(lang)) lang = null;
 		if(lang && lang != 'en'){
 			document.write('<script src="lang/'+lang+'/strings.js"><\/script>');
 			document.write('<link rel="stylesheet" type="text/css" href="lang/'+lang+'/main.css" \/>');
