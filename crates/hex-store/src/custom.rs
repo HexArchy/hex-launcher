@@ -1,8 +1,6 @@
-//! Custom ("сторонние") games: a game the user adds by hand from an `.exe`, a Windows shortcut (`.lnk`) or an Internet
-//! shortcut (`.url`). Pure helpers here (shortcut parsing, title guess); the store keeps the result (`Store::add_custom`).
-//!
-//! Nothing is executed or modified here. A `.lnk` is only read (target, arguments, working folder); a `.url` file only gives its
-//! `URL=` line, which must be a protocol link (`steam://rungameid/..`), never a web page or a file path.
+//! Custom games: a game the user adds by hand from an `.exe`, a `.lnk` shortcut or a `.url` Internet shortcut.
+//! Nothing is executed here: a `.lnk` is only parsed, and a `.url` must hold a known game protocol link, never a web page
+//! or a file path. The store keeps the result (`Store::add_custom`).
 
 use hex_core::LaunchCmd;
 use serde::{Deserialize, Serialize};
@@ -18,9 +16,9 @@ pub struct CustomDef {
     pub target: String,
     /// Working folder; None = the exe's folder.
     pub cwd: Option<String>,
-    /// Arguments that came with a `.lnk` (the user's own arguments live in the launch options, see `launchopts`).
+    /// Arguments that came with a `.lnk` (the user's own live in the launch options).
     pub args: Vec<String>,
-    /// The file the user picked (an `.exe`, `.lnk` or `.url`), for the edit screen.
+    /// The file the user picked, for the edit screen.
     pub source_file: String,
 }
 
@@ -41,18 +39,16 @@ impl CustomDef {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
     pub def: CustomDef,
-    /// Name for the title guess when the file has no version info (file or shortcut name).
+    /// Title fallback when the file has no version info: the file or shortcut name.
     pub name_hint: String,
 }
 
 fn stem(p: &Path) -> String {
-    p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    p.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned())
 }
 
-/// Programs that run other programs (command lines, script hosts, installers): a "game" never points at one (audit L5).
+/// Programs that run other programs (shells, script hosts, installers): a game never points at one.
 pub fn is_interpreter(path: &Path) -> bool {
-    // by string, so a Windows path read on another OS (a shortcut target) still gives its file name
-    let name = path.to_string_lossy().rsplit(['/', '\\']).next().unwrap_or("").to_ascii_lowercase();
     const BAD: &[&str] = &[
         "cmd.exe",
         "powershell.exe",
@@ -79,6 +75,8 @@ pub fn is_interpreter(path: &Path) -> bool {
         "node.exe",
         "java.exe",
     ];
+    // split by string, so a Windows path from a shortcut still works on other systems
+    let name = path.to_string_lossy().rsplit(['/', '\\']).next().unwrap_or("").to_ascii_lowercase();
     BAD.contains(&name.as_str())
 }
 
@@ -89,7 +87,8 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
     }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let source_file = path.to_string_lossy().into_owned();
-    match ext.as_str() {
+    let folder = || path.parent().map(|p| p.to_string_lossy().into_owned());
+    let def = match ext.as_str() {
         "exe" => {
             if !exe_exists(path) {
                 return Err("file not found".into());
@@ -97,13 +96,12 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
             if is_interpreter(path) {
                 return Err("this program is not a game".into());
             }
-            let cwd = path.parent().map(|p| p.to_string_lossy().into_owned());
-            Ok(Resolved { def: CustomDef { kind: "exe".into(), target: source_file.clone(), cwd, args: vec![], source_file }, name_hint: stem(path) })
+            CustomDef { kind: "exe".into(), target: source_file.clone(), cwd: folder(), args: vec![], source_file }
         }
         "lnk" => {
             let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
             let l = parse_lnk(&bytes).ok_or("cannot read the shortcut")?;
-            let base = path.parent().unwrap_or(Path::new(""));
+            let base = path.parent().unwrap_or_else(|| Path::new(""));
             let target = match (&l.target, &l.relative) {
                 (Some(t), _) if !t.is_empty() => PathBuf::from(expand_env(t)),
                 (_, Some(r)) if !r.is_empty() => base.join(expand_env(r)),
@@ -123,24 +121,24 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
             }
             let cwd = l.working_dir.as_deref().filter(|d| !d.is_empty()).map(expand_env).or_else(|| target.parent().map(|p| p.to_string_lossy().into_owned()));
             let args = split_args(&l.arguments.unwrap_or_default());
-            Ok(Resolved { def: CustomDef { kind: "exe".into(), target: target.to_string_lossy().into_owned(), cwd, args, source_file }, name_hint: stem(path) })
+            CustomDef { kind: "exe".into(), target: target.to_string_lossy().into_owned(), cwd, args, source_file }
         }
-        // macOS: a game is an application bundle (a folder); hex-platform starts it through Launch Services
+        // macOS: a game is an application bundle (a folder), started through Launch Services
         "app" if cfg!(target_os = "macos") => {
             if !path.is_dir() || !path.join("Contents").is_dir() {
                 return Err("not an application".into());
             }
-            let cwd = path.parent().map(|p| p.to_string_lossy().into_owned());
-            Ok(Resolved { def: CustomDef { kind: "exe".into(), target: source_file.clone(), cwd, args: vec![], source_file }, name_hint: stem(path) })
+            CustomDef { kind: "exe".into(), target: source_file.clone(), cwd: folder(), args: vec![], source_file }
         }
         "url" => {
             let text =
                 std::fs::read_to_string(path).or_else(|_| std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned())).map_err(|e| e.to_string())?;
             let uri = parse_url_file(&text).ok_or("the link is not a game link")?;
-            Ok(Resolved { def: CustomDef { kind: "uri".into(), target: uri, cwd: None, args: vec![], source_file }, name_hint: stem(path) })
+            CustomDef { kind: "uri".into(), target: uri, source_file, ..CustomDef::default() }
         }
-        _ => Err("pick an .exe, a shortcut (.lnk) or an Internet shortcut (.url)".into()),
-    }
+        _ => return Err("pick an .exe, a shortcut (.lnk) or an Internet shortcut (.url)".into()),
+    };
+    Ok(Resolved { def, name_hint: stem(path) })
 }
 
 fn split_args(s: &str) -> Vec<String> {
@@ -197,7 +195,6 @@ fn expand_env(s: &str) -> String {
     out
 }
 
-/// `URL=` of an Internet shortcut when it is a protocol link the launch service would accept (not `http(s)`, not `file`).
 /// Game-launcher protocols a `.url` may open (anything else, e.g. `search-ms://`, is refused).
 pub(crate) const GAME_SCHEMES: &[&str] = &[
     "steam",
@@ -223,12 +220,13 @@ pub(crate) const GAME_SCHEMES: &[&str] = &[
     "hydra",
 ];
 
+/// The `URL=` of an Internet shortcut, if it is a link with one of the `GAME_SCHEMES`.
 pub fn parse_url_file(text: &str) -> Option<String> {
     let uri = text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case("url")).map(|(_, v)| v.trim())?;
     let (scheme, rest) = uri.split_once("://")?;
     let ok = !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) && !rest.is_empty();
     let lower = scheme.to_ascii_lowercase();
-    (ok && GAME_SCHEMES.contains(&lower.as_str()) && !uri.chars().any(|c| c.is_control())).then(|| uri.to_string())
+    (ok && GAME_SCHEMES.contains(&lower.as_str()) && !uri.chars().any(char::is_control)).then(|| uri.to_string())
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -256,7 +254,7 @@ fn cstr(b: &[u8], i: usize, wide: bool) -> Option<String> {
     }
 }
 
-/// [MS-SHLLINK]: header, optional ID list, optional LinkInfo (local base path), then the string data.
+/// Reads the parts of an MS-SHLLINK file we need: header, optional ID list, LinkInfo (local base path), string data.
 pub fn parse_lnk(b: &[u8]) -> Option<Lnk> {
     if u32_at(b, 0)? != 0x4C || b.len() < 0x4C {
         return None;
@@ -283,8 +281,7 @@ pub fn parse_lnk(b: &[u8]) -> Option<Lnk> {
             };
             let base = base?;
             let suffix = suffix.unwrap_or_default();
-            out.target =
-                Some(if suffix.is_empty() { base } else { format!("{}{}", base.trim_end_matches('\\').to_string() + "\\", suffix.trim_start_matches('\\')) });
+            out.target = Some(if suffix.is_empty() { base } else { format!("{}\\{}", base.trim_end_matches('\\'), suffix.trim_start_matches('\\')) });
         }
         pos = info + size;
     }
@@ -358,10 +355,10 @@ fn usable(s: &str) -> bool {
         && !GENERIC_PRODUCTS.contains(&l.as_str())
         && !l.starts_with("unity ")
         && !l.starts_with("unreal ")
-        && t.chars().any(|c| c.is_alphabetic())
+        && t.chars().any(char::is_alphabetic)
 }
 
-/// "ShooterGame-Win64-Shipping" / "my_game" -> "Shooter Game Win64 Shipping" / "my game".
+/// "ShooterGame-Win64-Shipping" -> "Shooter Game Win64 Shipping", "my_game" -> "my game".
 fn clean_stem(s: &str) -> String {
     let mut out = String::new();
     let mut prev: Option<char> = None;
@@ -369,7 +366,7 @@ fn clean_stem(s: &str) -> String {
         if c == '_' || c == '-' || c == '.' {
             out.push(' ');
         } else {
-            if prev.is_some_and(|p| p.is_lowercase()) && c.is_uppercase() {
+            if prev.is_some_and(char::is_lowercase) && c.is_uppercase() {
                 out.push(' ');
             }
             out.push(c);
@@ -379,8 +376,8 @@ fn clean_stem(s: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Best title for a game started by `exe`: the file's product name, else its description, else the folder it lives in
-/// (skipping folders like `bin` / `Win64`), else the file name (or the shortcut name when `name_hint` is given).
+/// Best title for a game started by `exe`: product name, description, a non-generic parent folder (not `bin`, `Win64`...),
+/// then `name_hint`, then the file name.
 pub fn guess_title(product: Option<&str>, description: Option<&str>, exe: &Path, name_hint: &str) -> String {
     for c in [product, description].into_iter().flatten() {
         if usable(c) {
@@ -390,7 +387,7 @@ pub fn guess_title(product: Option<&str>, description: Option<&str>, exe: &Path,
     let mut dir = exe.parent();
     for _ in 0..3 {
         let Some(d) = dir else { break };
-        let name = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = d.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         if !name.is_empty() && !GENERIC_DIRS.contains(&name.to_lowercase().as_str()) && usable(&name) {
             return name;
         }
@@ -406,6 +403,8 @@ pub fn guess_title(product: Option<&str>, description: Option<&str>, exe: &Path,
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     /// A Windows-style fixture path as this OS writes it: `D:\Games\Hades` stays on Windows and becomes `/Games/Hades` elsewhere.
     fn p(s: &'static str) -> &'static str {
         if cfg!(windows) {
@@ -430,15 +429,12 @@ mod tests {
         assert!(resolve_file(Path::new(p("D:\\Games\\Hades2.exe")), |_| true).is_ok());
     }
 
-    use super::*;
-
-    /// A shortcut built by hand: ID list absent, LinkInfo with a local base path, unicode string data.
+    /// A shortcut built by hand: no ID list, LinkInfo with a local base path, unicode string data.
     fn lnk(target: &str, work: &str, args: &str, unicode_info: bool) -> Vec<u8> {
         let mut b = vec![0u8; 0x4C];
         b[0] = 0x4C;
         let flags: u32 = 0x2 | 0x10 | 0x20 | 0x80;
         b[0x14..0x18].copy_from_slice(&flags.to_le_bytes());
-        // LinkInfo
         let (dir, file) = target.rsplit_once('\\').unwrap();
         let base = format!("{dir}\0");
         let suffix = format!("{file}\0");
@@ -519,21 +515,20 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("game.exe");
         std::fs::write(&exe, b"MZ").unwrap();
-        let r = resolve_file(&exe, |p| p.is_file()).unwrap();
+        let r = resolve_file(&exe, Path::is_file).unwrap();
         assert!(r.def.is_exe() && r.def.cwd.as_deref() == Some(dir.to_string_lossy().as_ref()));
         assert!(matches!(r.def.launch_cmd(), LaunchCmd::Exe { .. }));
-        assert!(resolve_file(&dir.join("missing.exe"), |p| p.is_file()).is_err());
+        assert!(resolve_file(&dir.join("missing.exe"), Path::is_file).is_err());
         assert!(resolve_file(&dir.join("notes.txt"), |_| true).is_err());
         let url = dir.join("Hades.url");
         std::fs::write(&url, "[InternetShortcut]\r\nURL=steam://rungameid/1145360\r\n").unwrap();
         let u = resolve_file(&url, |_| false).unwrap();
         assert_eq!((u.def.kind.as_str(), u.name_hint.as_str()), ("uri", "Hades"));
         assert_eq!(u.def.launch_cmd(), LaunchCmd::Uri { uri: "steam://rungameid/1145360".into() });
-        // a shortcut's target is a Windows path by definition
         if cfg!(windows) {
             let l = dir.join("Game.lnk");
             std::fs::write(&l, lnk(&exe.to_string_lossy(), &dir.to_string_lossy(), "-a -b", false)).unwrap();
-            let r = resolve_file(&l, |p| p.is_file()).unwrap();
+            let r = resolve_file(&l, Path::is_file).unwrap();
             assert_eq!((r.def.target.as_str(), r.def.args.clone()), (exe.to_string_lossy().as_ref(), vec!["-a".to_string(), "-b".to_string()]));
         }
         let _ = std::fs::remove_dir_all(&dir);

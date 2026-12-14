@@ -4,9 +4,21 @@ use crate::StoreError;
 use hex_core::SCHEMA_VERSION;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
-use std::{fs, io::Write, path::Path};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{fs, io::Write, path::Path, path::PathBuf};
 
-/// Write `{ "schemaVersion": N, ...fields of value }` atomically (temp file, flush, rename over).
+/// A file saved often is backed up at most this often (the first save in a run always is).
+const BACKUP_EVERY: Duration = Duration::from_secs(30);
+
+/// Makes the temp file name unique per writer, so two threads saving the same file never share one.
+static SEQ: AtomicU64 = AtomicU64::new(0);
+
+static LAST_BACKUP: Mutex<Option<HashMap<PathBuf, Instant>>> = Mutex::new(None);
+
+/// Writes `{ "schemaVersion": N, ...fields of value }` atomically: temp file, fsync, rename over the target.
 pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
     let mut v = serde_json::to_value(value)?;
     if let Value::Object(m) = &mut v {
@@ -16,23 +28,21 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
         fs::create_dir_all(dir)?;
     }
     keep_backup(path);
-    // one temp file per writer (two threads saving the same file never share it)
-    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_extension(format!("json.{}.{n}.tmp", std::process::id()));
     {
         let mut f = fs::File::create(&tmp)?;
         f.write_all(&serde_json::to_vec_pretty(&v)?)?;
         f.sync_all()?;
     }
-    // antivirus, the indexer or a backup tool often hold the target for a moment on Windows: a few short retries
+    // on Windows antivirus or the indexer may hold the target for a moment
     let mut tries = 0;
     loop {
         match fs::rename(&tmp, path) {
             Ok(()) => return Ok(()),
             Err(_) if tries < 4 => {
                 tries += 1;
-                std::thread::sleep(std::time::Duration::from_millis(25 * tries));
+                std::thread::sleep(Duration::from_millis(25 * tries));
             }
             Err(e) => {
                 let _ = fs::remove_file(&tmp);
@@ -43,36 +53,31 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
 }
 
 /// Path of the previous-good copy: `library.json` -> `library.json.bak`.
-pub fn backup_path(path: &Path) -> std::path::PathBuf {
+pub fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".bak");
     path.with_file_name(name)
 }
 
-/// Before a file is replaced, keep the version being replaced as `<name>.bak` - but only when that version is itself readable JSON,
-/// so a truncated file can never overwrite the last good backup. Best effort: a failed backup never blocks the save.
+/// Keeps the file about to be replaced as `<name>.bak`, but only if it is readable JSON, so a truncated file never
+/// overwrites the last good backup. Best effort: a failed backup never blocks the save. Rate limited per file (see
+/// `BACKUP_EVERY`) because copying on every save kept the store lock busy; a missing `.bak` is always made.
 fn keep_backup(path: &Path) {
-    // A file that is saved often (settings, library while art arrives) is read, parsed and copied at most once per
-    // `BACKUP_EVERY`: the copy is a safety net against a damaged file, not a history, and doing it on every save kept the
-    // store lock busy. The first save of a file in a run always makes one (as does a missing `.bak`).
-    static LAST: std::sync::Mutex<Option<std::collections::HashMap<std::path::PathBuf, std::time::Instant>>> = std::sync::Mutex::new(None);
     let bak = backup_path(path);
-    let due = |last: Option<&std::time::Instant>| last.is_none_or(|t| t.elapsed() >= BACKUP_EVERY) || !bak.exists();
+    let due = |last: Option<&Instant>| last.is_none_or(|t| t.elapsed() >= BACKUP_EVERY) || !bak.exists();
     {
-        let g = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        let g = LAST_BACKUP.lock().unwrap_or_else(PoisonError::into_inner);
         if !due(g.as_ref().and_then(|m| m.get(path))) {
             return;
         }
     }
     let Ok(bytes) = fs::read(path) else { return };
     if serde_json::from_slice::<serde::de::IgnoredAny>(&bytes).is_ok() && fs::write(&bak, &bytes).is_ok() {
-        LAST.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(path.to_path_buf(), std::time::Instant::now());
+        LAST_BACKUP.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(Default::default).insert(path.to_path_buf(), Instant::now());
     }
 }
 
-const BACKUP_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Read a versioned file. Missing file -> `Ok(None)`. Newer schema -> error (never overwrite it).
+/// Reads a versioned file. Missing file -> `Ok(None)`. Newer schema -> error (never overwrite it).
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
     let bytes = match fs::read(path) {
         Ok(b) => b,
@@ -87,23 +92,22 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreErr
     Ok(Some(serde_json::from_value(v)?))
 }
 
-/// Like `read_json`, but a file that is not valid JSON / not the expected shape is moved aside to
-/// `<name>.corrupt-<unix>` and treated as missing, so a damaged file never bricks the launcher.
-/// A newer schema is still an error (the file is kept untouched). Returns the data and an optional warning.
+/// Like `read_json`, but a file that is not valid JSON or the wrong shape is moved aside to `<name>.corrupt-<unix>`
+/// and treated as missing, so a damaged file never bricks the launcher. A newer schema is still an error.
+/// Returns the data and an optional warning.
 pub fn read_json_lenient<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>, Option<String>), StoreError> {
     match read_json::<T>(path) {
         Ok(v) => Ok((v, None)),
         Err(StoreError::Json(e)) => {
-            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
             let mut name = path.file_name().unwrap_or_default().to_os_string();
             name.push(format!(".corrupt-{stamp}"));
             let aside = path.with_file_name(name);
-            // keep the damaged file for manual recovery; if it cannot be moved, copy it and drop the original so it is not read again
+            // keep the damaged file for manual recovery; if it cannot be moved, copy it and drop the original
             if fs::rename(path, &aside).is_err() {
                 fs::copy(path, &aside)?;
                 fs::remove_file(path)?;
             }
-            // the previous good version, if there is one
             let bak = backup_path(path);
             if let Ok(Some(v)) = read_json::<T>(&bak) {
                 fs::copy(&bak, path)?;
@@ -132,7 +136,7 @@ mod tests {
         a: u32,
     }
 
-    fn tmp(name: &str) -> std::path::PathBuf {
+    fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-test-{}-{}", name, std::process::id()));
         let _ = fs::remove_dir_all(&d);
         d
@@ -159,10 +163,9 @@ mod tests {
         for a in 1..=4 {
             write_json_atomic(&p, &T { a }).unwrap();
         }
-        // the first replacement made the copy (a=1); the saves right after it left it alone
+        // the first replacement made the copy (a=1); the saves right after left it alone
         assert_eq!(read_json::<T>(&backup_path(&p)).unwrap(), Some(T { a: 1 }));
         assert_eq!(read_json::<T>(&p).unwrap(), Some(T { a: 4 }));
-        // a missing copy is made again at the next save
         fs::remove_file(backup_path(&p)).unwrap();
         write_json_atomic(&p, &T { a: 5 }).unwrap();
         assert_eq!(read_json::<T>(&backup_path(&p)).unwrap(), Some(T { a: 4 }));
@@ -183,7 +186,6 @@ mod tests {
         assert!(w.unwrap().starts_with("restored-from-backup"));
         assert_eq!(read_json::<T>(&p).unwrap(), Some(T { a: 1 }), "the file on disk is good again");
         assert!(fs::read_dir(&d).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains(".corrupt-")));
-        // no backup at all: reset with a warning
         let q = d.join("y.json");
         fs::write(&q, b"nope").unwrap();
         let (v, w) = read_json_lenient::<T>(&q).unwrap();

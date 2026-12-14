@@ -1,9 +1,9 @@
-//! Windows' own programs by absolute path (audit L2). The implementation lives in `hex_platform::windows::sysdir`; off Windows
-//! these return the same-shaped fallbacks so call sites stay compilable (they are only reached behind `cfg(windows)` features).
+//! Windows' own programs by absolute path, never found through `PATH`. The lookup lives in `hex_platform::windows::sysdir`;
+//! off Windows these return fallback paths so call sites still compile.
 
 use std::path::PathBuf;
 
-/// `<System32>\<name>`. The folder comes from `GetSystemDirectoryW`; the fallback is `C:\Windows\System32`.
+/// `<System32>\<name>`.
 pub fn sys32(name: &str) -> PathBuf {
     system_dir().join(name)
 }
@@ -13,10 +13,9 @@ pub fn powershell() -> PathBuf {
     system_dir().join("WindowsPowerShell").join("v1.0").join("powershell.exe")
 }
 
-/// `<Windows>\explorer.exe` (Explorer lives in the Windows folder, not in System32).
+/// `<Windows>\explorer.exe` (not in System32).
 pub fn explorer() -> PathBuf {
-    let sys = system_dir();
-    sys.parent().map(|w| w.join("explorer.exe")).unwrap_or_else(|| PathBuf::from("C:\\Windows\\explorer.exe"))
+    system_dir().parent().map_or_else(|| PathBuf::from("C:\\Windows\\explorer.exe"), |w| w.join("explorer.exe"))
 }
 
 #[cfg(windows)]

@@ -1,13 +1,12 @@
-//! Playnite import. Reads an export produced by `tools/export-playnite.ps1` (which works on COPIES of
-//! Playnite's LiteDB files); never writes to or starts Playnite.
+//! Playnite import. Reads an export made by `tools/export-playnite.ps1` (which works on copies of Playnite's LiteDB
+//! files); never writes to or starts Playnite.
 //!
 //! What lands in the store:
-//! * the import layer (`Store::set_imported`): every Playnite game as a `ScannedGame`, never "installed"
-//!   (install state belongs to the launcher adapters), with its art copied into `covers/<id>/`
-//!   (backgrounds and covers larger than screen size are re-encoded as JPEG);
-//! * user state: playtime and last played (max with what Hex Launcher already has), favourite / hidden (only ever set).
+//! * the import layer (`Store::set_imported`): every Playnite game as a `ScannedGame`, never "installed" (that belongs to
+//!   the launcher adapters), with its art copied into `covers/<id>/` (oversized images are re-encoded as JPEG);
+//! * user state: playtime and last played (max with what Hex Launcher already has), favourite and hidden (only ever set).
 //!
-//! Re-running is idempotent: the layer is replaced, state is merged with `max`, unchanged images are skipped.
+//! Re-running is idempotent.
 
 use crate::images::{self, Outcome};
 use crate::{Store, StoreError};
@@ -16,15 +15,15 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub const PLUGIN_STEAM: &str = "cb91dfc9-b977-43bf-8e70-55f46e410fab";
-pub const PLUGIN_EPIC: &str = "00000002-dbd1-46c6-b5d0-b1ba559d10e4";
-pub const PLUGIN_GOG: &str = "aebe8b7c-6dc3-4a66-af31-e7375c6b5e9e";
+const PLUGIN_STEAM: &str = "cb91dfc9-b977-43bf-8e70-55f46e410fab";
+const PLUGIN_EPIC: &str = "00000002-dbd1-46c6-b5d0-b1ba559d10e4";
+const PLUGIN_GOG: &str = "aebe8b7c-6dc3-4a66-af31-e7375c6b5e9e";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImportReport {
     /// Playnite games that a live launcher scan already knows (by id or title).
     pub matched: u32,
-    /// Playnite games with no counterpart in the current live library (kept as not-installed entries).
+    /// Playnite games with no counterpart in the live library (kept as not-installed entries).
     pub unmatched: u32,
     /// Games written to the import layer.
     pub imported: u32,
@@ -43,16 +42,16 @@ pub struct ImportReport {
 
 #[derive(Debug, Clone)]
 pub struct ImportOptions {
-    /// Optional folder with hand-made art named `<slug>-cover.jpg` / `<slug>-background.png` (slug of the game title) for games Playnite has no art for. Default: none.
+    /// Folder with hand-made art (`<slug>-cover.jpg`, `<slug>-background.png`, slug of the title) for games Playnite has none for.
     pub art_dir: Option<PathBuf>,
-    /// Longest side limits (w, h) for backgrounds and covers.
+    /// Size limits (w, h) for backgrounds and covers.
     pub hero_max: (u32, u32),
     pub cover_max: (u32, u32),
 }
 
 impl Default for ImportOptions {
     fn default() -> Self {
-        ImportOptions { art_dir: None, hero_max: (2560, 1440), cover_max: (1200, 1800) }
+        Self { art_dir: None, hero_max: (2560, 1440), cover_max: (1200, 1800) }
     }
 }
 
@@ -80,27 +79,27 @@ struct PGame {
     icon: Option<String>,
 }
 
-fn nz(s: &Option<String>) -> Option<&str> {
-    s.as_deref().map(str::trim).filter(|s| !s.is_empty())
+fn nz(s: Option<&str>) -> Option<&str> {
+    s.map(str::trim).filter(|s| !s.is_empty())
 }
 
-/// Playnite plugin id (+ heuristics for hand-added games) -> launcher and native id.
+/// Playnite plugin id (plus a heuristic for Riot and hand-added games) -> launcher and native id.
 fn map_source(g: &PGame) -> (Source, String) {
-    let plugin = nz(&g.plugin_id).unwrap_or("").to_ascii_lowercase();
-    let gid = nz(&g.game_id).map(str::to_string);
-    let title = nz(&g.title).unwrap_or("").to_lowercase();
-    let dir = nz(&g.install_dir).unwrap_or("").to_lowercase();
+    let plugin = nz(g.plugin_id.as_deref()).unwrap_or("").to_ascii_lowercase();
+    let gid = nz(g.game_id.as_deref()).map(str::to_string);
+    let title = nz(g.title.as_deref()).unwrap_or("").to_lowercase();
+    let dir = nz(g.install_dir.as_deref()).unwrap_or("").to_lowercase();
     match (plugin.as_str(), gid) {
         (PLUGIN_STEAM, Some(id)) => (Source::Steam, id),
         (PLUGIN_EPIC, Some(id)) => (Source::Epic, id),
         (PLUGIN_GOG, Some(id)) => (Source::Gog, id),
-        // Riot titles live under a "Riot Games" folder and have no Playnite plugin: native id = slug of the title ("valorant")
+        // Riot titles have no Playnite plugin; they live under a "Riot Games" folder and their native id is the title slug
         _ if dir.contains("riot games") && !title.is_empty() => (Source::Riot, hex_sources::util::slugify(&title)),
-        _ => (Source::Custom, nz(&g.id).unwrap_or(nz(&g.title).unwrap_or("unknown")).to_string()),
+        _ => (Source::Custom, nz(g.id.as_deref()).or_else(|| nz(g.title.as_deref())).unwrap_or("unknown").to_string()),
     }
 }
 
-/// Import an export file produced by `tools/export-playnite.ps1`.
+/// Imports an export file made by `tools/export-playnite.ps1`.
 pub fn import_export_file(store: &mut Store, export_json: &Path, opts: &ImportOptions) -> Result<ImportReport, StoreError> {
     let bytes = std::fs::read(export_json)?;
     let text = String::from_utf8_lossy(&bytes);
@@ -112,36 +111,33 @@ fn import_games(store: &mut Store, games: Vec<PGame>, opts: &ImportOptions) -> R
     let mut rep = ImportReport::default();
     let covers = store.paths().covers();
 
-    // one entry per launcher id (most played wins)
+    // one entry per game id; the copy with more playtime wins
     let mut chosen: BTreeMap<String, (Source, String, PGame)> = BTreeMap::new();
     for g in games {
-        if nz(&g.title).is_none() {
+        if nz(g.title.as_deref()).is_none() {
             continue;
         }
         let (src, native) = map_source(&g);
         let id = src.make_id(&native);
-        match chosen.get(&id) {
-            Some((_, _, old)) if old.playtime_secs >= g.playtime_secs => rep.duplicates += 1,
-            Some(_) => {
-                rep.duplicates += 1;
-                chosen.insert(id, (src, native, g));
-            }
-            None => {
-                chosen.insert(id, (src, native, g));
+        if let Some((_, _, old)) = chosen.get(&id) {
+            rep.duplicates += 1;
+            if old.playtime_secs >= g.playtime_secs {
+                continue;
             }
         }
+        chosen.insert(id, (src, native, g));
     }
 
     let mut layer = Vec::new();
     let mut states = Vec::new();
     for (id, (src, native, g)) in chosen {
-        let mut s = ScannedGame::new(src, native, nz(&g.title).unwrap_or_default(), false);
+        let mut s = ScannedGame::new(src, native, nz(g.title.as_deref()).unwrap_or_default(), false);
         let dir = covers.join(images::dir_name(&id));
 
-        let (mut cover, mut hero) = (nz(&g.cover).map(PathBuf::from), nz(&g.background).map(PathBuf::from));
-        let icon = nz(&g.icon).map(PathBuf::from);
+        let (mut cover, mut hero) = (nz(g.cover.as_deref()).map(PathBuf::from), nz(g.background.as_deref()).map(PathBuf::from));
+        let icon = nz(g.icon.as_deref()).map(PathBuf::from);
         if let Some(art) = &opts.art_dir {
-            let slug = hex_sources::util::slugify(nz(&g.title).unwrap_or_default());
+            let slug = hex_sources::util::slugify(nz(g.title.as_deref()).unwrap_or_default());
             let pick = |cur: Option<PathBuf>, name: String| match cur {
                 Some(p) if p.is_file() => Some(p),
                 other => Some(art.join(name)).filter(|p| p.is_file()).or(other),
@@ -167,7 +163,7 @@ fn import_games(store: &mut Store, games: Vec<PGame>, opts: &ImportOptions) -> R
             }
         };
         s.cover = put(cover, "cover", opts.cover_max, &mut rep);
-        // a logo as "background" (Epic via Playnite hands over the title lettering) is worse than none: the UI falls back to the cover
+        // a logo as "background" (Epic via Playnite hands over the title lettering) is worse than none; the UI falls back to the cover
         let hero = hero.filter(|p| {
             let logo = crate::logo::check_file(p) == Some(true);
             rep.logos_skipped += logo as u32;
@@ -202,20 +198,6 @@ fn import_games(store: &mut Store, games: Vec<PGame>, opts: &ImportOptions) -> R
     Ok(rep)
 }
 
-/// Import from `path`: either an export JSON file, or the Playnite install found on this PC, for which
-/// `tools/export-playnite.ps1` is run first (it reads copies of the `.db` files). The script is only looked up next to the
-/// executable (the installed layout) or, for a development build under a `target` folder, in the repository's `tools`.
-pub fn import_playnite(store: &mut Store, playnite_dir: &Path) -> Result<ImportReport, StoreError> {
-    if playnite_dir.is_file() {
-        return import_export_file(store, playnite_dir, &ImportOptions::default());
-    }
-    let loc = locate_at(playnite_dir).ok_or_else(|| StoreError::Other("no Playnite library at that path".into()))?;
-    let out = run_export(&loc, &store.paths().root.join("tmp"))?;
-    let r = import_export_file(store, &out, &ImportOptions::default());
-    let _ = std::fs::remove_file(&out);
-    r
-}
-
 /// A Playnite install: its data folder (has `library\games.db`) and the folder with `LiteDB.dll`.
 /// They are the same folder in a portable install.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,24 +210,23 @@ fn has_library(dir: &Path) -> bool {
     dir.join("library").join("games.db").is_file()
 }
 
-/// Pure part of [`locate`]: `extra_app_dirs` are install folders found elsewhere (override, running Playnite), then the usual ones.
+/// Pure part of [`locate`]: `extra_app_dirs` (override, running Playnite) are tried before the usual folders.
 fn locate_in(extra_app_dirs: &[PathBuf], appdata: Option<&Path>, local: Option<&Path>, program_files: &[PathBuf]) -> Option<Location> {
     let mut apps: Vec<PathBuf> = extra_app_dirs.to_vec();
     apps.extend(local.map(|l| l.join("Playnite")));
     apps.extend(program_files.iter().map(|p| p.join("Playnite")));
     let roaming = appdata.map(|a| a.join("Playnite")).filter(|d| has_library(d));
     apps.into_iter().filter(|a| a.join("LiteDB.dll").is_file()).find_map(|app| {
-        // portable installs keep `library` next to the executable; normal ones in %APPDATA%
+        // portable installs keep `library` next to the executable, normal ones in %APPDATA%
         let data = if has_library(&app) { Some(app.clone()) } else { roaming.clone() };
         data.map(|data| Location { data, app })
     })
 }
 
-/// Find Playnite on this PC: `HEX_PLAYNITE_DIR` (install folder), the folder of a running Playnite (covers portable and
-/// custom locations), `%LOCALAPPDATA%\Playnite`, `%ProgramFiles%\Playnite`. File checks and one process-name listing only.
+/// Finds Playnite on this PC: `HEX_PLAYNITE_DIR`, the folder of a running Playnite (portable and custom installs),
+/// `%LOCALAPPDATA%\Playnite`, `%ProgramFiles%\Playnite`. Only file checks and one process listing.
 pub fn locate() -> Option<Location> {
-    let mut extra: Vec<PathBuf> = Vec::new();
-    extra.extend(std::env::var_os("HEX_PLAYNITE_DIR").map(PathBuf::from));
+    let mut extra: Vec<PathBuf> = std::env::var_os("HEX_PLAYNITE_DIR").map(PathBuf::from).into_iter().collect();
     for p in crate::procs::ProcessSource::snapshot(&crate::procs::SystemProcesses) {
         if p.name.to_ascii_lowercase().starts_with("playnite.") {
             if let Some(dir) = p.image.as_deref().and_then(Path::parent) {
@@ -258,42 +239,52 @@ pub fn locate() -> Option<Location> {
     locate_in(&extra, var("APPDATA").as_deref(), var("LOCALAPPDATA").as_deref(), &pf)
 }
 
-/// A folder the user (or a previous detection) gave: either a data folder or an install folder.
+/// Imports from `path`: an export JSON file, or a Playnite folder on this PC, for which `tools/export-playnite.ps1` runs first.
+pub fn import_playnite(store: &mut Store, playnite_dir: &Path) -> Result<ImportReport, StoreError> {
+    if playnite_dir.is_file() {
+        return import_export_file(store, playnite_dir, &ImportOptions::default());
+    }
+    let loc = locate_at(playnite_dir).ok_or_else(|| StoreError::Other("no Playnite library at that path".into()))?;
+    let out = run_export(&loc, &store.paths().root.join("tmp"))?;
+    let r = import_export_file(store, &out, &ImportOptions::default());
+    let _ = std::fs::remove_file(&out);
+    r
+}
+
+/// A folder the user gave: either a data folder or an install folder.
 fn locate_at(dir: &Path) -> Option<Location> {
-    let found = locate();
-    match found {
+    match locate() {
         Some(l) if l.data == dir || l.app == dir => Some(l),
         _ if has_library(dir) && dir.join("LiteDB.dll").is_file() => Some(Location { data: dir.to_path_buf(), app: dir.to_path_buf() }),
         other => other.filter(|_| has_library(dir)).map(|l| Location { data: dir.to_path_buf(), ..l }),
     }
 }
 
-/// Can a Playnite library be imported here? `(found, data dir, reason)`; reason is `ok`, `no-playnite`, `no-exporter` or `no-powershell`.
+/// Can a Playnite library be imported here? `(found, data dir, reason)`; reason is `ok`, `no-playnite`, `no-exporter`
+/// or `no-powershell`.
 pub fn detect() -> (bool, Option<PathBuf>, &'static str) {
     let (loc, reason) = detect_location();
     (reason == "ok", loc.map(|l| l.data), reason)
 }
 
-/// Like [`detect`] but returns the whole [`Location`]. File existence checks only: nothing is started or read.
+/// Like [`detect`] but returns the whole [`Location`]. Only checks that files exist.
 pub fn detect_location() -> (Option<Location>, &'static str) {
     let Some(loc) = locate() else { return (None, "no-playnite") };
     if find_script().is_none() {
         return (Some(loc), "no-exporter");
     }
-    let ps =
-        std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_default().join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe");
-    if !ps.is_file() {
+    if !crate::sysdir::powershell().is_file() {
         return (Some(loc), "no-powershell");
     }
     (Some(loc), "ok")
 }
 
-/// Run `tools/export-playnite.ps1` on a Playnite install (it works on copies of the databases) and return the JSON file it wrote
-/// inside `scratch` (the app's own folder, never the shared temp directory; the caller removes the file). Takes no store lock.
+/// Runs `tools/export-playnite.ps1` on a Playnite install and returns the JSON file it wrote inside `scratch` (the app's
+/// own folder, not the shared temp directory). The caller removes the file. Takes no store lock.
 pub fn run_export(loc: &Location, scratch: &Path) -> Result<PathBuf, StoreError> {
     let script = find_script().ok_or_else(|| StoreError::Other("tools/export-playnite.ps1 not found".into()))?;
     std::fs::create_dir_all(scratch)?;
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     let out = scratch.join(format!("playnite-export-{}-{nanos}.json", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let mut cmd = std::process::Command::new(crate::sysdir::powershell());
@@ -311,8 +302,8 @@ pub fn run_export(loc: &Location, scratch: &Path) -> Result<PathBuf, StoreError>
     Ok(out)
 }
 
-/// Where the bundled script may be, for an executable at `exe`: `<exe dir>\tools` (installed layout) and, when the exe sits in a
-/// cargo `target` folder (development), `<repo>\tools`. Never the current directory, never an arbitrary parent.
+/// Where the bundled script may be for an executable at `exe`: `<exe dir>/tools` (installed) and, under a cargo `target`
+/// folder (development), `<repo>/tools`. Never the current directory or an arbitrary parent.
 fn script_candidates(exe: &Path) -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(dir) = exe.parent() {
@@ -381,7 +372,7 @@ mod tests {
         live.install_dir = Some(PathBuf::from("D:\\x"));
         st.apply_scan(vec![ScanReport { source: Source::Steam, info: LauncherInfo::default(), result: Ok(vec![live]) }]).unwrap();
 
-        let opts = ImportOptions { art_dir: Some(art.clone()), ..Default::default() };
+        let opts = ImportOptions { art_dir: Some(art), ..Default::default() };
         let r = import_export_file(&mut st, &export, &opts).unwrap();
         assert_eq!((r.imported, r.duplicates, r.matched, r.unmatched), (5, 1, 1, 4));
         assert_eq!(r.per_source["steam"], 1);
@@ -472,12 +463,12 @@ mod locate_tests {
     #[test]
     fn finds_portable_and_normal_installs() {
         let d = tmp("a");
-        // portable: everything in one folder, found through a running process / override
+        // portable: everything in one folder, found through an override or a running process
         let port = d.join("Tools").join("PlayniteLite");
         lib(&port);
         std::fs::write(port.join("LiteDB.dll"), b"x").unwrap();
         let l = locate_in(std::slice::from_ref(&port), None, None, &[]).unwrap();
-        assert_eq!((l.data, l.app), (port.clone(), port.clone()));
+        assert_eq!((l.data, l.app), (port.clone(), port));
         // normal: app in LocalAppData, data in Roaming
         let local = d.join("Local");
         let roaming = d.join("Roaming");
@@ -486,7 +477,6 @@ mod locate_tests {
         lib(&roaming.join("Playnite"));
         let l = locate_in(&[], Some(&roaming), Some(&local), &[]).unwrap();
         assert_eq!((l.data, l.app), (roaming.join("Playnite"), local.join("Playnite")));
-        // nothing there
         assert!(locate_in(&[], Some(&d.join("none")), Some(&d.join("none")), &[]).is_none());
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -1,8 +1,8 @@
-//! Title normalisation used to fold the same game owned on several launchers into one tile.
-//! One shared implementation (`hex_sources::normalize_title`) so adapters and store agree.
+//! Title normalisation that folds the same game owned on several launchers into one tile.
 
 /// Merge key of a title: lowercase, no trademark signs, punctuation collapsed, leading "the" and trailing
-/// "... edition" dropped. An empty key (no letters or digits) is never merged with anything.
+/// "... edition" dropped. An empty key (no letters or digits) is never merged with anything. Wraps the shared
+/// `hex_sources::normalize_title` so adapters and store agree.
 pub fn normalize_title(title: &str) -> String {
     // apostrophes vanish instead of splitting words ("Clancy's" == "Clancys")
     hex_sources::normalize_title(&title.replace(['\'', '\u{2019}', '`'], ""))

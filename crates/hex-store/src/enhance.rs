@@ -1,17 +1,16 @@
 //! Background-art enhancer: enlarges low-resolution key art so it holds up on a 4K screen.
 //!
-//! For every game whose best original key art is under 2560 px wide AND under 1240 px tall (typically Steam's 1920x620
-//! library hero, or a 1438x810 Playnite background) it writes
-//! * with the optional Real-ESRGAN component (opt-in, `Settings::ai_upscale`): `art-hero-ai.jpg` = x4 `realesrgan-x4plus`,
-//!   resized down to at most 5120 px wide, JPEG q90;
-//! * without it: `art-hero-lz.jpg` = Lanczos3 x2 (at most 3840 px wide) plus a mild unsharp mask.
+//! For every game whose best original key art is under 2560 px wide and under 1240 px tall (Steam's 1920x620 library
+//! hero, a 1438x810 Playnite background) it writes one derived file:
+//! * with the optional Real-ESRGAN component (`Settings::ai_upscale`): `art-hero-ai.jpg`, x4, at most 5120 px wide;
+//! * without it: `art-hero-lz.jpg`, Lanczos3 x2, at most 3840 px wide, with a mild unsharp mask.
 //!
-//! Originals are never touched. One job at a time on one background thread, the external engine runs at below-normal priority
-//! and is stopped (and the job retried later) while any game is running. Installed games go first. A failed job is remembered
-//! for 30 days (`art_failed`). The result is registered in the game's `heroes` list (`heroes::apply`) and `on_change` fires.
+//! Originals are never touched. One job runs at a time on one background thread; the engine runs at below-normal priority
+//! and is stopped (the job retried later) while any game is running. Installed games go first. A failed job is remembered
+//! for 30 days (`art_failed`).
 
 use crate::components::Components;
-use crate::heroes::{self, KIND_AI};
+use crate::heroes;
 use crate::images::{dir_name, Limited};
 use crate::steamart::{appid_for, art_dir, steam_titles};
 use crate::store::{now_unix, ArtSet, SharedStore};
@@ -24,11 +23,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub const MAX_AI_WIDTH: u32 = 5120;
-pub const MAX_LANCZOS_WIDTH: u32 = 3840;
+const MAX_AI_WIDTH: u32 = 5120;
+const MAX_LANCZOS_WIDTH: u32 = 3840;
+const SHARPEN_AMOUNT: f32 = 0.6;
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
-pub const AI_FILE: &str = "art-hero-ai.jpg";
-pub const LZ_FILE: &str = "art-hero-lz.jpg";
+const AI_FILE: &str = "art-hero-ai.jpg";
+const LZ_FILE: &str = "art-hero-lz.jpg";
 
 #[derive(Debug)]
 pub enum EngineError {
@@ -131,7 +131,7 @@ fn plan(store: &SharedStore) -> Vec<Group> {
             Some(a) => art_dir(&covers, a),
             None => covers.join(dir_name(&id)),
         };
-        let key = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let key = dir.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let g = by.entry(key.clone()).or_insert_with(|| Group { dir, key, ids: Vec::new(), installed: false, extra: None });
         g.installed |= st.is_installed(&id);
         if g.extra.is_none() {
@@ -144,7 +144,7 @@ fn plan(store: &SharedStore) -> Vec<Group> {
     v
 }
 
-/// Recompute the heroes list of every copy in the group and store it.
+/// Recomputes the heroes list of every copy in the group.
 fn refresh(store: &SharedStore, g: &Group) {
     let Ok(mut st) = store.lock() else { return };
     for id in &g.ids {
@@ -170,8 +170,8 @@ fn save_jpeg(img: &RgbImage, dest: &Path, quality: u8) -> std::io::Result<()> {
     std::fs::rename(&tmp, dest)
 }
 
-/// Smooth fallback: Lanczos3 x2 (never wider than 3840 px) with a mild unsharp mask. `None` when no enlargement is useful.
-pub fn lanczos_enlarge(img: &DynamicImage) -> Option<RgbImage> {
+/// Smooth fallback: Lanczos3 x2 (never wider than 3840 px) with a mild unsharp mask. `None` when enlarging would not help.
+fn lanczos_enlarge(img: &DynamicImage) -> Option<RgbImage> {
     let (w, h) = (img.width(), img.height());
     let scale = (MAX_LANCZOS_WIDTH as f32 / w as f32).min(2.0);
     if scale < 1.05 {
@@ -181,25 +181,22 @@ pub fn lanczos_enlarge(img: &DynamicImage) -> Option<RgbImage> {
     let big = img.resize_exact(nw, nh, FilterType::Lanczos3).to_rgb8();
     let blur = image::imageops::blur(&big, 1.2);
     let mut out = big.clone();
-    const AMOUNT: f32 = 0.6;
     for (o, (b, s)) in out.pixels_mut().zip(big.pixels().zip(blur.pixels())) {
         for c in 0..3 {
-            let v = b[c] as f32 + AMOUNT * (b[c] as f32 - s[c] as f32);
+            let v = b[c] as f32 + SHARPEN_AMOUNT * (b[c] as f32 - s[c] as f32);
             o[c] = v.clamp(0.0, 255.0) as u8;
         }
     }
     Some(out)
 }
 
+fn decode(path: &Path) -> Result<DynamicImage, String> {
+    let img = image::ImageReader::open(path).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?;
+    img.lim().decode().map_err(|e| e.to_string())
+}
+
 fn do_lanczos(src: &Path, dest: &Path) -> Result<(), String> {
-    let img = image::ImageReader::open(src)
-        .map_err(|e| e.to_string())?
-        .with_guessed_format()
-        .map_err(|e| e.to_string())?
-        .lim()
-        .decode()
-        .map_err(|e| e.to_string())?;
-    let out = lanczos_enlarge(&img).ok_or("nothing to enlarge")?;
+    let out = lanczos_enlarge(&decode(src)?).ok_or("nothing to enlarge")?;
     save_jpeg(&out, dest, 90).map_err(|e| e.to_string())
 }
 
@@ -209,15 +206,8 @@ fn do_ai(engine: &dyn Engine, src: &Path, dest: &Path, interrupt: &dyn Fn() -> b
     }
     let png = dest.with_extension("x4.png");
     let _ = std::fs::remove_file(&png);
-    let r = engine.upscale_x4(src, &png, interrupt);
-    let result = r.and_then(|()| {
-        let img = image::ImageReader::open(&png)
-            .map_err(|e| EngineError::Failed(e.to_string()))?
-            .with_guessed_format()
-            .map_err(|e| EngineError::Failed(e.to_string()))?
-            .lim()
-            .decode()
-            .map_err(|e| EngineError::Failed(e.to_string()))?;
+    let result = engine.upscale_x4(src, &png, interrupt).and_then(|()| {
+        let img = decode(&png).map_err(EngineError::Failed)?;
         let mut rgb = img.to_rgb8();
         drop(img);
         if rgb.width() > MAX_AI_WIDTH {
@@ -258,14 +248,12 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
         let src = key.path.clone();
         let ai_dest = g.dir.join(AI_FILE);
         let lz_dest = g.dir.join(LZ_FILE);
-        if ai_dest.is_file() || (engine_absent_done(&lz_dest, engine)) {
+        // with no engine available a present smooth version is final
+        if ai_dest.is_file() || (lz_dest.is_file() && engine().is_none()) {
             rep.already += 1;
             continue;
         }
-        // wait while a game runs
-        while (cx.paused)() && !cx.stop.load(Ordering::Relaxed) {
-            std::thread::sleep(cx.pause_poll);
-        }
+        wait_while_paused(cx);
         if cx.stop.load(Ordering::Relaxed) {
             rep.interrupted = true;
             break;
@@ -279,33 +267,28 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
             if !failed_recently(&ai_key) {
                 let interrupt = || cx.stop.load(Ordering::Relaxed) || (cx.paused)();
                 match do_ai(eng.as_ref(), &src, &ai_dest, &interrupt) {
-                    Ok(()) => {
-                        rep.ai += 1;
-                        let _ = std::fs::remove_file(&lz_dest);
-                        produced = true;
-                    }
+                    Ok(()) => produced = true,
                     Err(EngineError::Interrupted) => {
-                        // retry this one later in the same pass: simply go around again after the pause
+                        // a game started or we are stopping: wait it out and try once more
                         if cx.stop.load(Ordering::Relaxed) {
                             rep.interrupted = true;
                             break;
                         }
-                        while (cx.paused)() && !cx.stop.load(Ordering::Relaxed) {
-                            std::thread::sleep(cx.pause_poll);
-                        }
-                        if let Ok(()) = do_ai(eng.as_ref(), &src, &ai_dest, &|| cx.stop.load(Ordering::Relaxed)) {
-                            rep.ai += 1;
-                            let _ = std::fs::remove_file(&lz_dest);
-                            produced = true;
-                        }
+                        wait_while_paused(cx);
+                        produced = do_ai(eng.as_ref(), &src, &ai_dest, &|| cx.stop.load(Ordering::Relaxed)).is_ok();
                     }
-                    Err(EngineError::Unavailable(_)) => {} // fall back to the smooth version below
+                    // fall back to the smooth version below
+                    Err(EngineError::Unavailable(_)) => {}
                     Err(EngineError::Failed(_)) => {
                         rep.failed += 1;
                         if let Ok(mut st) = cx.store.lock() {
                             st.mark_art_failed(&ai_key);
                         }
                     }
+                }
+                if produced {
+                    rep.ai += 1;
+                    let _ = std::fs::remove_file(&lz_dest);
                 }
             }
         }
@@ -342,16 +325,17 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
     rep
 }
 
-/// With no engine available a present smooth version is final.
-fn engine_absent_done(lz: &Path, engine: &dyn Fn() -> Option<Box<dyn Engine>>) -> bool {
-    lz.is_file() && engine().is_none()
+fn wait_while_paused(cx: &Ctx) {
+    while (cx.paused)() && !cx.stop.load(Ordering::Relaxed) {
+        std::thread::sleep(cx.pause_poll);
+    }
 }
 
 /// Owns the background thread: `kick()` starts a pass (or asks the running one to go around again).
 pub struct ArtService {
     cx: Ctx,
     state: Mutex<(bool, bool)>, // (running, rerun)
-    /// Set by `stop_and_wait`, cleared by `resume`: while held, `kick()` is a no-op so nothing clears the stop flag or starts an engine.
+    /// Set by `stop_and_wait`, cleared by `resume`. While set, `kick()` does nothing.
     held: AtomicBool,
     on_change: Arc<dyn Fn() + Send + Sync>,
 }
@@ -381,7 +365,7 @@ impl ArtService {
     }
 
     pub fn is_running(&self) -> bool {
-        self.state.lock().map(|s| s.0).unwrap_or(false)
+        self.state.lock().is_ok_and(|s| s.0)
     }
 
     /// Start a pass in the background, or make the running one repeat once it ends.
@@ -401,8 +385,7 @@ impl ArtService {
         }
         let me = self.clone();
         std::thread::spawn(move || loop {
-            let oc = me.on_change.clone();
-            run(&me.cx, &|| me.make_engine(), &move || oc());
+            run(&me.cx, &|| me.make_engine(), &*me.on_change);
             let Ok(mut s) = me.state.lock() else { return };
             if s.1 && !me.cx.stop.load(Ordering::Relaxed) {
                 s.1 = false;
@@ -430,9 +413,6 @@ impl ArtService {
         self.kick();
     }
 }
-
-/// Kind string of AI results (for callers that filter the list).
-pub const AI_KIND: &str = KIND_AI;
 
 #[cfg(test)]
 mod tests {
@@ -487,7 +467,6 @@ mod tests {
         let mut a = ScannedGame::new(Source::Steam, "10", "Ten", true);
         a.install_dir = Some(d.join("inst"));
         let mut b = ScannedGame::new(Source::Epic, "e", "Epic One", false);
-        // Playnite-style hero outside the cache
         let pn = d.join("pn");
         std::fs::create_dir_all(&pn).unwrap();
         jpg(&pn.join("e.jpg"), 640, 360);
@@ -582,9 +561,7 @@ mod tests {
         let flag = Arc::new(AtomicBool::new(true));
         let f2 = flag.clone();
         cx.paused = Arc::new(move || f2.load(Ordering::Relaxed));
-        let cx = Arc::new(cx);
-        let cx2 = cx.clone();
-        let t = std::thread::spawn(move || run(&cx2, &|| None, &|| {}));
+        let t = std::thread::spawn(move || run(&cx, &|| None, &|| {}));
         std::thread::sleep(Duration::from_millis(150));
         assert!(!d.join("data/covers/steam_10/art-hero-lz.jpg").exists(), "waits while a game runs");
         flag.store(false, Ordering::Relaxed);
