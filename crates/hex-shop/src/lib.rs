@@ -1,4 +1,4 @@
-//! hex-shop: the store behind the launcher's "Магазин" tab. Prices (Steam, GOG, plati.ru), Epic free games, CBR rates,
+//! hex-shop: the store behind the launcher's "Магазин" tab. Prices (Steam, GOG, Epic, plati.ru: each switchable, defaults by region), Epic free games, CBR rates,
 //! a local wishlist with price history. Blocking code with a disk cache; every failure degrades to "no data".
 
 pub mod backup;

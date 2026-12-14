@@ -351,3 +351,105 @@ mod catalog_tests {
         assert!(parse_catalog(b"<html>cloudflare</html>").is_empty());
     }
 }
+
+// ---- price of one game (same unofficial graphql, searched by title; fails quietly to "no data") ----------------------------
+
+const FIND_QUERY: &str = "query($k:String,$c:String,$l:String){Catalog{searchStore(keywords:$k,count:8,country:$c,locale:$l,category:\"games/edition/base\"){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
+
+/// Search accepts only a product whose normalised title equals the wanted one (like GOG): editions, DLC and sequels never match.
+pub fn pick<'a>(products: &'a [EpicProduct], title: &str) -> Option<&'a EpicProduct> {
+    let want = hex_store::normalize_title(title);
+    if want.is_empty() {
+        return None;
+    }
+    products.iter().find(|p| hex_store::normalize_title(&p.title) == want)
+}
+
+/// Epic store search for a title in a country. Cached 6 h per country and title (an empty answer too); a failure keeps the cache.
+pub fn find(ctx: &Ctx, title: &str, country: &str, lang: &str, network: bool) -> Cached<Vec<EpicProduct>> {
+    let cc = country.to_ascii_uppercase();
+    let term = title.trim();
+    let key = format!("epic-find/{cc}/{}", crate::cache::hash_key(&term.to_lowercase()));
+    let c: Cached<Vec<EpicProduct>> = ctx.cache.get(&key, crate::cache::TTL_PRICE, ctx.now);
+    if !network || (c.value.is_some() && !c.stale) {
+        return c;
+    }
+    let vars = serde_json::json!({ "k": term, "c": cc, "l": lang }).to_string();
+    let url = format!("https://store.epicgames.com/graphql?query={}&variables={}", crate::net::enc(FIND_QUERY), crate::net::enc(&vars));
+    match ctx.http.get(&url) {
+        Ok(b) if serde_json::from_slice::<Value>(&b).ok().is_some_and(|v| v.pointer("/data/Catalog/searchStore/elements").is_some()) => {
+            let p = parse_catalog(&b);
+            ctx.cache.put(&key, &p, ctx.now);
+            Cached { value: Some(p), fetched_at: ctx.now, stale: false }
+        }
+        _ => c,
+    }
+}
+
+/// The Epic offer for the game page: the store's price in the country Epic is asked for (`country`). It is buyable only when that
+/// is the user's own country (Russia and Belarus are asked as Kazakhstan: shown, never "best").
+pub fn quote(ctx: &Ctx, title: &str, region: &str, country: &str, lang: &str) -> Option<crate::types::Offer> {
+    use crate::money::Money;
+    use crate::types::{Offer, OfferKind, Provider};
+    if title.trim().chars().count() < 2 {
+        return None;
+    }
+    let c = find(ctx, title, country, lang, true);
+    let p = c.value.as_ref().and_then(|v| pick(v, title))?;
+    let initial = (p.base_minor > p.final_minor).then(|| Money::new(p.base_minor, &p.currency));
+    let discount = if p.base_minor > p.final_minor { (100.0 - p.final_minor as f64 * 100.0 / p.base_minor as f64).round() as u32 } else { 0 };
+    let own = crate::offers::country(region).eq_ignore_ascii_case(country);
+    Some(Offer {
+        provider: Provider::Epic,
+        kind: OfferKind::Official,
+        title: p.title.clone(),
+        url: format!("https://store.epicgames.com/{lang}/p/{}", p.slug),
+        price: crate::offers::make_price(Money::new(p.final_minor, &p.currency), initial, discount, ctx.rates, c.fetched_at, c.stale),
+        buyable: own,
+        regions: if own { vec![region.to_ascii_uppercase()] } else { vec![country.to_ascii_uppercase()] },
+        seller: None,
+    })
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::*;
+    use crate::cache::temp_cache;
+    use crate::net::FakeHttp;
+    use crate::types::ShopSettings;
+
+    const BODY: &[u8] = br#"{"data":{"Catalog":{"searchStore":{"elements":[
+      {"title":"Hades II","offerMappings":[{"pageSlug":"hades-ii","pageType":"productHome"}],"price":{"totalPrice":{"discountPrice":2999,"originalPrice":2999,"currencyCode":"USD","currencyInfo":{"decimals":2}}}},
+      {"title":"Hades","offerMappings":[{"pageSlug":"hades","pageType":"productHome"}],"price":{"totalPrice":{"discountPrice":1249,"originalPrice":2499,"currencyCode":"USD","currencyInfo":{"decimals":2}}}}
+    ]}}}}"#;
+
+    #[test]
+    fn title_match_is_exact_and_the_offer_is_parsed() {
+        let p = parse_catalog(BODY);
+        assert_eq!(pick(&p, "HADES").unwrap().slug, "hades", "the sequel listed first is not the game");
+        assert_eq!(pick(&p, "Hades™ II").unwrap().slug, "hades-ii");
+        assert!(pick(&p, "Hades Deluxe").is_none() && pick(&p, "™").is_none());
+
+        let http = FakeHttp::new().with_contains("store.epicgames.com/graphql", BODY.to_vec());
+        let cache = temp_cache("epic-find");
+        let s = ShopSettings { region: "US".into(), ..Default::default() };
+        let ctx = Ctx { http: &http, cache: &cache, now: 5, rates: None, settings: &s };
+        let o = quote(&ctx, "Hades", "US", "US", "en").unwrap();
+        assert_eq!((o.provider, o.kind), (crate::types::Provider::Epic, crate::types::OfferKind::Official));
+        assert_eq!((o.price.money.minor, o.price.money.currency.as_str(), o.price.discount_percent), (1249, "USD", 50));
+        assert!(o.buyable && o.url == "https://store.epicgames.com/en/p/hades");
+        // cached: a second look does not ask again; a game Epic does not sell is no offer
+        assert!(quote(&ctx, "Hades", "US", "US", "en").is_some());
+        assert_eq!(http.count(), 1);
+        assert!(quote(&ctx, "Hollow Knight", "US", "US", "en").is_none());
+        // asked as another country (Russia -> Kazakhstan): shown, never buyable
+        assert!(!quote(&ctx, "Hades", "RU", "KZ", "ru").unwrap().buyable);
+        // a bot check page instead of JSON: no offer, no panic
+        let dead = FakeHttp::new().with_contains("store.epicgames.com/graphql", b"<html>Just a moment</html>".to_vec());
+        let c2 = temp_cache("epic-find-dead");
+        let ctx2 = Ctx { http: &dead, cache: &c2, ..ctx };
+        assert!(quote(&ctx2, "Hades", "US", "US", "en").is_none());
+        let _ = std::fs::remove_dir_all(&cache.root);
+        let _ = std::fs::remove_dir_all(&c2.root);
+    }
+}

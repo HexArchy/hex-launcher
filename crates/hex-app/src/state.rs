@@ -164,8 +164,8 @@ impl AppState {
             signin: Mutex::new(None),
             shop: {
                 let s = Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone())));
-                if let Some(c) = system_country() {
-                    s.adopt_region(&c);
+                if s.is_fresh() {
+                    s.adopt_region(system_country().as_deref());
                 }
                 s
             },
@@ -288,14 +288,51 @@ fn seed_ea_offers(store: &Arc<Mutex<Store>>, cache: &std::path::Path) {
     }
 }
 
-/// The computer's country (two letters): Windows' location setting, else the country part of the locale (`uz_UZ.UTF-8`).
+/// The computer's country (two letters): Windows' location setting (what `GetUserDefaultGeoName` reads), else the country part of
+/// the locale: Windows' locale name, macOS' `AppleLocale`, then `LC_ALL` / `LC_CTYPE` / `LANG` (`uz_UZ.UTF-8`).
 fn system_country() -> Option<String> {
     use hex_sources::reg::{string, Hive};
     let geo = string(Hive::Cu, r"Control Panel\International\Geo", "Name");
-    let loc = || string(Hive::Cu, r"Control Panel\International", "LocaleName").or_else(|| std::env::var("LANG").ok());
-    let pick = |s: &str| {
-        let c = s.split(['.', '@']).next().unwrap_or("").rsplit(['-', '_']).next().unwrap_or("").to_ascii_uppercase();
-        (c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase())).then_some(c)
-    };
-    geo.as_deref().and_then(pick).or_else(|| loc().as_deref().and_then(pick))
+    // the first locale that names a country (`LC_CTYPE=UTF-8` does not hide `LANG=en_GB`)
+    let env = || ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().and_then(|v| country_of(&v, true)));
+    let win = || string(Hive::Cu, r"Control Panel\International", "LocaleName").and_then(|l| country_of(&l, true));
+    geo.as_deref().and_then(|g| country_of(g, false)).or_else(win).or_else(|| apple_locale().and_then(|l| country_of(&l, true))).or_else(env)
+}
+
+/// `en-US`, `uz_UZ.UTF-8`, `ru_RU@rg=kzzzzz` -> the two-letter country. `locale`: a bare language tag (`ru`, `ar`) has no
+/// country part and gives none (Windows' Geo name is a bare `US`, so it is taken as it is).
+fn country_of(s: &str, locale: bool) -> Option<String> {
+    let s = s.split(['.', '@']).next().unwrap_or("");
+    if locale && !s.contains(['-', '_']) {
+        return None;
+    }
+    let c = s.rsplit(['-', '_']).next().unwrap_or("").to_ascii_uppercase();
+    (c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase())).then_some(c)
+}
+
+#[cfg(target_os = "macos")]
+fn apple_locale() -> Option<String> {
+    let out = std::process::Command::new("/usr/bin/defaults").args(["read", "-g", "AppleLocale"]).output().ok()?;
+    let s = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (out.status.success() && !s.is_empty()).then_some(s)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn apple_locale() -> Option<String> {
+    None
+}
+
+#[cfg(test)]
+mod country_tests {
+    use super::country_of;
+
+    #[test]
+    fn locale_names_give_the_country_and_bare_languages_none() {
+        assert_eq!(country_of("US", false).as_deref(), Some("US"));
+        assert_eq!(country_of("en-GB", true).as_deref(), Some("GB"));
+        assert_eq!(country_of("uz_UZ.UTF-8", true).as_deref(), Some("UZ"));
+        assert_eq!(country_of("ru_RU@rg=kzzzzz", true).as_deref(), Some("RU"));
+        assert_eq!(country_of("ar", true), None, "a language is not a country (Arabic is not Argentina)");
+        assert_eq!(country_of("C.UTF-8", true), None);
+    }
 }

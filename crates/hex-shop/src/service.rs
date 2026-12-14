@@ -77,17 +77,23 @@ impl ShopService {
     }
 
     /// First start (nothing saved yet): the store region is the computer's own country when Steam prices it in a known currency
-    /// (Uzbekistan -> UZ, priced in USD), instead of the built-in Russia. Later starts keep what was saved or picked.
-    pub fn adopt_region(&self, place: &str) {
+    /// (Uzbekistan -> UZ, priced in USD); an unknown country (or none found) is the United States. Later starts keep what was
+    /// saved or picked. The price sources follow the region on their own (`PriceSources::auto`).
+    pub fn adopt_region(&self, place: Option<&str>) {
         if !self.fresh.swap(false, Ordering::SeqCst) {
             return;
         }
-        let Some(r) = normalize_region(place).filter(|r| expected_currency(r).is_some()) else { return };
+        let r = place.and_then(normalize_region).filter(|r| expected_currency(r).is_some()).unwrap_or_else(|| "US".to_string());
         let mut w = self.lock();
         if w.settings.region != r {
             w.settings.region = r;
             self.save(&w);
         }
+    }
+
+    /// Nothing was saved before this start and no region was adopted yet.
+    pub fn is_fresh(&self) -> bool {
+        self.fresh.load(Ordering::SeqCst)
     }
 
     pub fn set_fixed_now(&self, now: i64) {
@@ -121,7 +127,7 @@ impl ShopService {
     // ---- settings ------------------------------------------------------------------------------------------------------
 
     pub fn settings(&self) -> ShopSettings {
-        self.lock().settings.clone()
+        self.lock().settings.clone().with_active()
     }
 
     /// CBR rates (RUB per unit) for showing prices in the currency the owner picked; `None` offline with nothing cached.
@@ -139,7 +145,7 @@ impl ShopService {
         let mut w = self.lock();
         w.settings = ShopSettings { region, currency, ..s };
         self.save(&w);
-        Ok(w.settings.clone())
+        Ok(w.settings.clone().with_active())
     }
 
     pub fn badge(&self) -> bool {
@@ -155,9 +161,7 @@ impl ShopService {
     }
 
     fn free_keys_cached(&self) -> Vec<String> {
-        self.with_ctx(false, |ctx| {
-            epic_free(ctx, false).into_iter().filter(|g| g.state == FreeState::Now).map(|g| g.key).collect()
-        })
+        self.with_ctx(false, |ctx| epic_free(ctx, false).into_iter().filter(|g| g.state == FreeState::Now).map(|g| g.key).collect())
     }
 
     // ---- items ---------------------------------------------------------------------------------------------------------
@@ -528,9 +532,12 @@ impl ShopService {
         Ok(self.with_ctx(true, |ctx| {
             std::thread::scope(|sc| {
                 let region = ctx.settings.region.clone();
+                // a source switched off in the settings sends nothing at all
+                let on = |s: Source| ctx.settings.source_on(s);
+                let steam_ids = appid.filter(|_| on(Source::Steam));
                 // independent sources run side by side (Steam starts stay spaced by its rate gate, other hosts are not gated):
-                // the reference-region prices and the facts of the page start at once, GOG and plati as soon as the title is known
-                let region_jobs: Vec<_> = appid
+                // the reference-region prices and the facts of the page start at once, GOG, Epic and plati as soon as the title is known
+                let region_jobs: Vec<_> = steam_ids
                     .map(|id| {
                         REFERENCE_REGIONS
                             .iter()
@@ -554,24 +561,38 @@ impl ShopService {
                 }
 
                 let q = Query { steam_app_id: appid, title: title.clone(), gog_slug: (store == "gog").then(|| rest.to_string()) };
-                let gog_job = {
+                let gog_job = on(Source::Gog).then(|| {
                     let region = region.clone();
                     sc.spawn(move || gog::GogProvider.quote(ctx, &q, &region).into_iter().next())
-                };
-                // owned game: nothing to buy, so no plati request at all
-                let plati_job = (!ownership.owned).then(|| {
+                });
+                // owned game: nothing to buy, so no Epic / plati request at all
+                let epic_job = (on(Source::Epic) && !ownership.owned).then(|| {
+                    let (t, region) = (title.clone(), region.clone());
+                    sc.spawn(move || {
+                        let (country, lang) = free_args(ctx);
+                        epic::quote(ctx, &t, &region, &country, lang)
+                    })
+                });
+                let plati_job = (on(Source::Plati) && !ownership.owned).then(|| {
                     let (t, region) = (title.clone(), region.clone());
                     sc.spawn(move || plati::block(ctx, &t, &region, true))
                 });
-                let steam_c = appid.map(|id| steam::price_of(ctx, id, &region, true));
-                let steam_offer = appid.zip(steam_c.as_ref()).and_then(|(id, c)| steam::offer(ctx, id, &title, &region, c));
-                let gog_offer = gog_job.join().unwrap_or(None);
-                let plati = plati_job.and_then(|j| j.join().ok()).unwrap_or(PlatiBlock { offers: vec![], hidden_count: 0, note: PlatiNote::NoData });
+                let steam_c = steam_ids.map(|id| steam::price_of(ctx, id, &region, true));
+                let steam_offer = steam_ids.zip(steam_c.as_ref()).and_then(|(id, c)| steam::offer(ctx, id, &title, &region, c));
+                let gog_offer = gog_job.and_then(|j| j.join().ok().flatten());
+                let epic_offer = epic_job.and_then(|j| j.join().ok().flatten());
+                let plati_empty = |note| PlatiBlock { offers: vec![], hidden_count: 0, note };
+                let plati = match plati_job {
+                    Some(j) => j.join().unwrap_or_else(|_| plati_empty(PlatiNote::NoData)),
+                    None if !on(Source::Plati) => plati_empty(PlatiNote::Off),
+                    None => plati_empty(PlatiNote::NoData),
+                };
 
                 // "best" only from trusted sellers (risky ones may stay in the list when the user shows them)
                 let mut all: Vec<Offer> = Vec::new();
                 all.extend(steam_offer.clone());
                 all.extend(gog_offer.clone());
+                all.extend(epic_offer.clone());
                 all.extend(plati.offers.iter().filter(|o| o.seller.as_ref().is_none_or(seller_trusted)).cloned());
                 let best = if ownership.owned { None } else { best_offer(&all).cloned() };
 
@@ -595,9 +616,17 @@ impl ShopService {
                     }
                 };
 
-                let mut official = vec![OfficialRow { store: "gog".into(), note: gog_offer.is_none().then(|| "noData".to_string()), offer: gog_offer }];
-                for s in ["epic", "ea", "ubisoft", "xbox"] {
-                    official.push(OfficialRow { store: s.into(), offer: None, note: Some("noData".into()) });
+                // a store switched off has no row at all
+                let row = |store: &str, offer: Option<Offer>| OfficialRow { store: store.into(), note: offer.is_none().then(|| "noData".to_string()), offer };
+                let mut official = Vec::new();
+                if on(Source::Gog) {
+                    official.push(row("gog", gog_offer));
+                }
+                if on(Source::Epic) {
+                    official.push(row("epic", epic_offer));
+                }
+                for s in ["ea", "ubisoft", "xbox"] {
+                    official.push(row(s, None));
                 }
 
                 let mut regions = Vec::new();

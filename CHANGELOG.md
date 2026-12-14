@@ -5,7 +5,12 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Added
+- **Price sources in Settings → Store.** Steam, GOG, Epic Games Store and plati.ru can each be switched on or off. By default they follow your region: outside the CIS prices come from Steam, GOG and Epic, and plati.ru (a CIS key marketplace) is off; in the CIS Steam, GOG and plati.ru are on, plus Epic where it sells. A source that is off is not asked for prices: GOG, Epic and plati.ru send no price requests, and switched off by hand no catalogue row either (Epic's weekly free games stay), and the Steam toggle only drops the Steam price block of the game page (the catalogue, wishlist and deals are built on Steam and keep its prices). The block of a source that is off disappears from the game page.
+- **Epic prices on the game page.** The game is looked up in the Epic store for your country by its exact title; when found, its price is a real offer next to GOG and can be the best price.
+
 ### Changed
+- On a first start the store region is your system's country (United States when it cannot be told), not always Russia. Saved settings stay as they are.
 - **Hex Launcher is now open source under the GNU GPL v3.** Addons may still use any license, commercial too. The name and logo stay trademarks: forks are welcome under their own name ([TRADEMARKS.md](TRADEMARKS.md)).
 
 ## [0.4.8] - 2026-12-14

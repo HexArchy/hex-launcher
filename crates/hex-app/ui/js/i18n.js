@@ -228,6 +228,10 @@ const ru = {
   'store.hwTitle': 'Мой компьютер', 'store.hwOk': 'Компьютер подходит под требования', 'store.hwLow': 'Оперативной памяти меньше, чем в требованиях', 'store.hwLowGpu': 'Видеопамяти меньше, чем в требованиях', 'store.hwLowDisk': 'Не хватает места на диске (нужно {n} ГБ)', 'store.hwNoVerdict': 'Сравнить автоматически нельзя: сверьте строки ниже',
   'store.hwRam': 'Память', 'store.hwCpu': 'Процессор', 'store.hwGpu': 'Видеокарта', 'store.hwDisk': 'Диск', 'store.hwYou': 'у вас: {v}', 'store.hwNeed': 'нужно: {v}', 'store.hwUnknown': 'у вас: не определено', 'store.hwGb': '{n} ГБ',
   'set.shop.gog': 'Каталог GOG', 'set.shop.gogHint': 'Строка с популярными играми GOG в каталоге (публичные данные, без входа)', 'set.shop.epic': 'Каталог Epic (неофициальный)', 'set.shop.epicHint': 'Скидки Epic Games Store в каталоге. Источник неофициальный и может не отвечать: тогда строки просто не будет',
+  'set.shop.hSources': 'Где смотреть цены', 'set.shop.src.steam': 'Steam', 'set.shop.src.steamHint': 'Цена Steam на странице игры и цены других регионов для справки. Каталог и желаемое всегда берутся из Steam',
+  'set.shop.src.gog': 'GOG', 'set.shop.src.gogHint': 'Цена в GOG (публичные данные, без входа)',
+  'set.shop.src.epic': 'Epic Games Store', 'set.shop.src.epicHint': 'Цена в Epic по названию игры. Источник неофициальный: если не ответит, строки просто не будет',
+  'set.shop.src.plati': 'plati.ru', 'set.shop.src.platiHint': 'Площадка ключей и гифтов для СНГ, продавцы — частные. По умолчанию включена только в странах СНГ',
   // shell and input (0.3): hint bar, exit dialog, on-screen keyboard, interface size
   'exit.title': 'Что сделать?', 'exit.minimize': 'Свернуть', 'exit.close': 'Закрыть', 'exit.stay': 'Остаться',
   'hint.select': 'Выбрать', 'hint.open': 'Открыть', 'hint.menu': 'Меню', 'hint.search': 'Поиск', 'hint.tabs': 'Разделы', 'hint.exit': 'Выход', 'hint.back': 'Назад',
@@ -657,6 +661,10 @@ const en = {
   'store.hwTitle': 'My PC', 'store.hwOk': 'This PC meets the requirements', 'store.hwLow': 'Less RAM than the requirements ask for', 'store.hwLowGpu': 'Less video memory than the requirements ask for', 'store.hwLowDisk': 'Not enough disk space (needs {n} GB)', 'store.hwNoVerdict': 'Cannot be compared automatically: check the lines below',
   'store.hwRam': 'Memory', 'store.hwCpu': 'Processor', 'store.hwGpu': 'Graphics', 'store.hwDisk': 'Disk', 'store.hwYou': 'you: {v}', 'store.hwNeed': 'needs: {v}', 'store.hwUnknown': 'you: unknown', 'store.hwGb': '{n} GB',
   'set.shop.gog': 'GOG catalog', 'set.shop.gogHint': 'A row of popular GOG games in the catalog (public data, no sign-in)', 'set.shop.epic': 'Epic catalog (unofficial)', 'set.shop.epicHint': 'Epic Games Store discounts in the catalog. The source is unofficial and may not answer: then the row is simply absent',
+  'set.shop.hSources': 'Price sources', 'set.shop.src.steam': 'Steam', 'set.shop.src.steamHint': 'The Steam price on the game page, and other regions for reference. The catalogue and wishlist always come from Steam',
+  'set.shop.src.gog': 'GOG', 'set.shop.src.gogHint': 'The GOG price (public data, no sign-in)',
+  'set.shop.src.epic': 'Epic Games Store', 'set.shop.src.epicHint': 'The Epic price, found by the game\'s title. The source is unofficial: if it does not answer, the row is simply absent',
+  'set.shop.src.plati': 'plati.ru', 'set.shop.src.platiHint': 'A key and gift marketplace for CIS countries; sellers are private. On by default only in the CIS',
   // shell and input (0.3): hint bar, exit dialog, on-screen keyboard, interface size
   'exit.title': 'What now?', 'exit.minimize': 'Minimise', 'exit.close': 'Close', 'exit.stay': 'Stay',
   'hint.select': 'Select', 'hint.open': 'Open', 'hint.menu': 'Menu', 'hint.search': 'Search', 'hint.tabs': 'Tabs', 'hint.exit': 'Exit', 'hint.back': 'Back',
