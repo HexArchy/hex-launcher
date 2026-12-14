@@ -14,7 +14,7 @@ thiserror.workspace = true
 base64 = "0.22"
 # Seals blobs on Linux/macOS with a random master key kept in the OS keyring (pure Rust, no C).
 chacha20poly1305 = "0.10"
-getrandom = "0.2"
+getrandom = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
