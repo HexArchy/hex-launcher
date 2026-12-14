@@ -300,6 +300,10 @@ fn classify_entry(key: &str, json: &[u8], download: Option<&Path>, exe_exists: &
     let mut g = ScannedGame::new(Source::Hydra, native, title, true);
     let exe = text(o, "executablePath").map(PathBuf::from);
     let exe_ok = exe.as_ref().filter(|e| e.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && exe_exists(e));
+    // a chosen program that is gone means the game was removed, whatever its download folder still holds
+    if let (Some(e), None) = (&exe, exe_ok) {
+        return Err(format!("executable missing: {}", e.display()));
+    }
     match (exe_ok, download.filter(|d| d.is_dir())) {
         (Some(exe), _) => {
             g.install_dir = Some(exe.parent().filter(|p| !p.as_os_str().is_empty()).ok_or("executable without a folder")?.to_path_buf());
@@ -602,6 +606,10 @@ mod tests {
                 ("steam:504230", serde_json::json!({"title":"Celeste","shop":"steam","objectId":"504230"})),
                 ("steam:9", serde_json::json!({"title":"Still downloading","shop":"steam","objectId":"9"})),
                 ("steam:10", serde_json::json!({"title":"Nothing","shop":"steam","objectId":"10"})),
+                (
+                    "steam:11",
+                    serde_json::json!({"title":"Uninstalled","shop":"steam","objectId":"11","executablePath":root.join("gone").join("g.exe").to_string_lossy()}),
+                ),
             ],
         );
         {
@@ -621,6 +629,7 @@ mod tests {
                 serde_json::json!({"folderName":"Celeste","downloadPath":downloads.to_string_lossy(),"status":"active","progress":0.4}).to_string().as_bytes(),
             )
             .unwrap();
+            db.put(b"!downloads!steam:11", dl("Hollow Knight", Some(&downloads), "complete").as_bytes()).unwrap();
             db.put(b"userPreferences", serde_json::json!({"downloadsPath": downloads.to_string_lossy()}).to_string().as_bytes()).unwrap();
             db.flush().unwrap();
         }
