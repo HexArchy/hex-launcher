@@ -106,7 +106,7 @@ export function makeDemoShop({ games, emit, NOW }) {
     return o;
   }
 
-  function page(p, lang) {
+  function page(p, lang, on) {
     const en = lang !== 'ru';
     p.description = en
       ? 'A store page of the Hex Launcher demo. The prices and offers here are examples; in the launcher they come from the stores themselves.'
@@ -119,13 +119,14 @@ export function makeDemoShop({ games, emit, NOW }) {
       if (p.info) { p.info.comingSoon = true; p.info.releaseAt = null; }
     }
     if (who.cis) return p;
-    // outside the CIS: Steam, GOG and the Epic Games Store; no plati.ru, no prices of other Steam regions
-    p.plati = null;
+    // outside the CIS: Steam, GOG and the Epic Games Store (the region's default sources; plati.ru only when switched on by hand),
+    // no prices of other Steam regions
+    if (!on.plati) p.plati = null;
     p.regions = [];
     const id = idOf(p.key);
     // an unreleased game has no price anywhere yet
     const official = (p.official || []).filter((x) => x.offer && x.offer.price && x.offer.price.money.minor > 0);
-    if (p.steam && ON_EPIC.has(id) && p.steam.price.money.minor > 0) {
+    if (on.epic !== false && !official.some((x) => x.store === 'epic') && p.steam && ON_EPIC.has(id) && p.steam.price.money.minor > 0) {
       const sm = p.steam.price.money.minor;   // the same as on Steam, or about a tenth less
       const minor = id % 2 ? sm : nice(sm * 0.9);
       official.push({ store: 'epic', note: null, offer: { provider: 'Epic Games Store', type: 'official', title: p.title, url: `https://store.epicgames.com/browse?q=${search(p.title)}`,
@@ -159,7 +160,7 @@ export function makeDemoShop({ games, emit, NOW }) {
       const lang = args.lang === 'ru' || (args.lang == null && who.cis) ? 'ru' : 'en';
       // prices are in the visitor's currency first: the page's own offers are made from them
       let out = fix(await fn(args), lang);
-      if (name === 'shop_page' && out) out = page(out, lang);
+      if (name === 'shop_page' && out) out = page(out, lang, (await base.shop_get_settings()).active || {});
       if (name === 'shop_related' && out) out = related(out, lang);
       return out;
     };
@@ -200,11 +201,6 @@ export function makeDemoShop({ games, emit, NOW }) {
     return withTyped(await target({ ...a, minor: a.minor == null ? a.minor : Math.round(a.minor * per()) }));
   };
   for (const name of ['shop_home', 'shop_wishlist', 'shop_page']) { const fn = cmds[name]; cmds[name] = async (a) => (who.cis ? fn(a) : withTyped(await fn(a))); }
-  // outside the CIS the plati.ru setting (doubtful sellers) has nothing to act on: the settings say plati.ru is off
-  const getSettings = cmds.shop_get_settings;
-  cmds.shop_get_settings = async (a) => ({ ...(await getSettings(a)), platiEnabled: who.cis });
-  const setSettings = cmds.shop_set_settings;
-  cmds.shop_set_settings = async (a) => ({ ...(await setSettings(a)), platiEnabled: who.cis });
   // a browser cannot see the visitor's PC: no "meets the requirements" line
   cmds.shop_hardware = async () => null;
   // a store link opens in a new tab

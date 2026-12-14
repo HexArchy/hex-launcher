@@ -418,3 +418,12 @@ export async function openThirdParty(group, launcher, name) {
   try { await api.thirdPartyOpen(group, launcher); }
   catch (e) { console.error(e); toast(t('toast.launcherFail', { app: name })); }
 }
+
+/** Copy the game detection report (where every launcher's games were looked for) for the developer. */
+export async function copyDetectionReport() {
+  try {
+    const text = await api.detectionReport();
+    await navigator.clipboard.writeText(text);
+    toast(t('set.l.reportDone'), 6000);
+  } catch (e) { console.error(e); toast(t('set.l.reportFail')); }
+}

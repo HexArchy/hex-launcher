@@ -10,7 +10,7 @@ import { makeDemoShop } from './demo/shop.js';
 import { toast } from './js/parts/toast.js';
 import { makeExtraCommands } from './mockextras.js';
 
-const VERSION = '0.4.8';   // stamped by tools/build-site.ps1 from Cargo.toml
+const VERSION = '0.4.9';   // stamped by tools/build-site.ps1 from Cargo.toml
 const NOW = Math.floor(Date.now() / 1000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const abs = (p) => new URL(p, import.meta.url).href;

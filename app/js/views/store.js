@@ -321,8 +321,8 @@ export function mountStore(root) {
       const s = state.shopSettings || {};
       await Promise.all([
         api.shopRecent().then((r) => { recent = r || []; }).catch(() => {}),
-        s.gogCatalog !== false ? api.shopCatalogExtra('gog').then((r) => { extras.gog = r || []; }).catch(() => {}) : (extras.gog = []),
-        s.epicCatalog ? api.shopCatalogExtra('epic').then((r) => { extras.epic = r || []; }).catch(() => {}) : (extras.epic = []),
+        s.gogCatalog !== false && (s.sources || {}).gog !== false ? api.shopCatalogExtra('gog').then((r) => { extras.gog = r || []; }).catch(() => {}) : (extras.gog = []),
+        s.epicCatalog && (s.sources || {}).epic !== false ? api.shopCatalogExtra('epic').then((r) => { extras.epic = r || []; }).catch(() => {}) : (extras.epic = []),
       ]);
       changed = true;
     } else if (tab === 'free' && due('free', 120)) {

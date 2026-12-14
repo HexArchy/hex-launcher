@@ -38,12 +38,22 @@ export async function loadRates() {
 }
 const applyShownCurrency = () => setShownCurrency(shownCurrency(state.shopSettings), state.shopRates);
 
+const CIS = ['RU', 'KZ', 'BY', 'AM', 'AZ', 'KG', 'MD', 'TJ', 'TM', 'UZ'];
+
+/** Price sources in effect: the backend fills `active`; before the settings arrive, the region's defaults (plati.ru only in the CIS). */
+export function shopSources(s) {
+  if (s && s.active) return s.active;
+  const r = (s && s.region) || 'RU';
+  return { steam: true, gog: true, epic: r !== 'RU' && r !== 'BY', plati: CIS.includes(r) };
+}
+
 export async function saveShopSettings(patch) {
   const next = { ...(state.shopSettings || { region: 'RU', hideRiskySellers: true, notifyToast: false }), ...patch };
   try { set({ shopSettings: await api.shopSetSettings(next) }); } catch (e) { console.error(e); toast(t('toast.saveFail')); return; }
   applyShownCurrency();
-  // other prices on screen: the store reads its answer again and redraws (a new region also means other prices from Steam)
-  if (patch.region || 'currency' in patch) loadStore();
+  // other prices on screen: the store reads its answer again and redraws (a new region also means other prices from Steam, and
+  // other default price sources)
+  if (patch.region || 'currency' in patch || 'sources' in patch) loadStore();
 }
 
 /** Called when the Store tab opens: the badge is "seen". */
