@@ -497,6 +497,8 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
         let mut behind_since: Option<Instant> = None;
         let (mut behind_at, mut behind_last) = (Instant::now() - Duration::from_secs(1), None);
         let mut last_kind = None;
+        let mut last_real: Vec<u32> = Vec::new();
+        let mut activate_after = false;
         loop {
             if !live() {
                 return;
@@ -505,19 +507,26 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
             let (fg, owner) = win::foreground(&app);
             let running_hint = !pids.is_empty() || steam.is_some_and(|a| win::steam_running_appid() == Some(a));
             let kind = classify(fg, owner, ours, me, &pids, tracked, running_hint, &mut name_of);
-            if kind != Fg::Ours && last_kind != Some((kind, owner)) {
-                // which window kept the screen up (an anti-cheat launcher, a splash): for the log only
-                if kind != Fg::Game {
-                    let what = name_of(owner).unwrap_or_default();
+            if last_kind != Some((kind, owner)) {
+                // which window kept the screen up (an anti-cheat launcher, a splash, ours): for the log only
+                if kind != Fg::Game && last_kind.is_some() || kind != Fg::Ours && kind != Fg::Game {
+                    let what = if kind == Fg::Ours { "launcher".to_string() } else { name_of(owner).unwrap_or_default() };
                     let size = win::geometry(fg).map(|(w, h, c)| format!("{w}x{h} {:.0}%", c * 100.0)).unwrap_or_default();
-                    crate::diag::note(&format!("stage {id}: {kind:?} window in front: {what} {size}"));
+                    crate::diag::note(&format!("stage {id}: {kind:?} window in front: {what} {size} at {} ms", t0.elapsed().as_millis()));
                 }
                 last_kind = Some((kind, owner));
             }
-            let behind = if kind != Fg::Ours && kind != Fg::Game && behind_at.elapsed() >= Duration::from_millis(250) {
+            if real != last_real {
+                let list: Vec<String> = pids.iter().map(|&p| name_of(p).unwrap_or_else(|| p.to_string())).collect();
+                crate::diag::note(&format!("stage {id}: game processes: [{}] at {} ms", list.join(", "), t0.elapsed().as_millis()));
+                last_real = real.clone();
+            }
+            // the game's big window may be up under the launch screen while no one else has the foreground (it was started
+            // by a bootstrap that never had it): it is looked for whatever is in front, except the game itself
+            let behind = if kind != Fg::Game && behind_at.elapsed() >= Duration::from_millis(250) {
                 behind_at = Instant::now();
                 win::game_window(&real)
-            } else if kind != Fg::Ours && kind != Fg::Game {
+            } else if kind != Fg::Game {
                 behind_last
             } else {
                 None
@@ -530,8 +539,10 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
             // store's window stays where the store put it; ours must not end up hiding the game)
             if let Some((w, pid)) = behind {
                 if behind_since.get_or_insert_with(Instant::now).elapsed() >= BEHIND_STORE {
-                    crate::diag::note(&format!("stage {id}: game window behind another program's window after {} ms", t0.elapsed().as_millis()));
+                    let whose = if kind == Fg::Ours { "the launch screen" } else { "another program's window" };
+                    crate::diag::note(&format!("stage {id}: game window behind {whose} after {} ms", t0.elapsed().as_millis()));
                     (game_hwnd, game_owner) = (w, pid);
+                    activate_after = kind == Fg::Ours;
                     break;
                 }
             }
@@ -571,6 +582,11 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
         }
         if hand_off(&app) {
             crate::diag::note(&format!("stage {id}: stepped down without the page"));
+        }
+        // the game's window was under the launch screen, which still has the foreground: give it to the game (once)
+        if activate_after && !win::is_foreground(game_hwnd) {
+            let ok = activate_on_main(&app, game_hwnd);
+            crate::diag::note(&format!("stage {id}: game window brought to the front: {ok}"));
         }
 
         // ---- playing: wait for the game to close (or the user to switch back to the launcher)
