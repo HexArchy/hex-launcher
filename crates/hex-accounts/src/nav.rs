@@ -66,9 +66,9 @@ pub fn decide_n(store: Source, url: &str, nonce: Option<&str>) -> NavDecision {
             return pair("code").map_or(NavDecision::Block, |c| NavDecision::Capture(Capture::Code(c)));
         }
         Source::Gog if host == "embed.gog.com" && u.scheme() == "https" && u.path() == "/on_login_success" => {
-            // GOG carries `state` through login.gog.com and back: a different or missing value is somebody else's code (another
-            // page of the window navigating here with a code of its own account)
-            if nonce.is_some() && pair("state").as_deref() != nonce {
+            // GOG echoes `state` back: a different value is somebody else's code. A missing value is let through: GOG is not
+            // proven to echo it, and refusing it would break every GOG sign-in.
+            if nonce.is_some() && pair("state").is_some_and(|s| Some(s.as_str()) != nonce) {
                 return NavDecision::Block;
             }
             return match pair("code") {
@@ -266,9 +266,8 @@ mod tests {
         assert_eq!(decide_n(Source::Ea, "https://hex.invalid/capture?kind=ea&token=T&n=N0NCE", n), NavDecision::Capture(Capture::Token("T".into())));
         // with a nonce the Epic localhost redirect is not a capture
         assert_eq!(decide_n(Source::Epic, "https://localhost/launcher/authorized?code=abc", n), NavDecision::Block);
-        // GOG: another sign-in's state, or none, is refused; ours passes
-        assert_eq!(decide_n(Source::Gog, "https://embed.gog.com/on_login_success?code=C", n), NavDecision::Block);
-        assert_eq!(decide_n(Source::Gog, "https://embed.gog.com/on_login_success?code=C&state=", n), NavDecision::Block);
+        // GOG: another sign-in's state is refused; none (not proven echoed) and ours pass
+        assert_eq!(decide_n(Source::Gog, "https://embed.gog.com/on_login_success?code=C", n), NavDecision::Capture(Capture::Code("C".into())));
         assert_eq!(decide_n(Source::Gog, "https://embed.gog.com/on_login_success?code=C&state=other", n), NavDecision::Block);
         assert_eq!(decide_n(Source::Gog, "https://embed.gog.com/on_login_success?code=C&state=N0NCE", n), NavDecision::Capture(Capture::Code("C".into())));
         // helper scripts get the nonce, the GOG url carries it as state

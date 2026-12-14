@@ -3,6 +3,7 @@ name = "hex-mcp"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Hex Launcher MCP server for AI assistants: read-mostly tools, per-install token, confirmation, rate limit, audit"
 
 [dependencies]
