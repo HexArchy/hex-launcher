@@ -1,0 +1,78 @@
+// The PS5 tile row. The focused tile is parked at the left margin and grows to FOCUS px; the row slides under it (transform only).
+import { h, ico } from '../dom.js';
+import { SPECIAL_LIB } from '../state.js';
+import { fillFace } from '../parts/art.js';
+import { t } from '../i18n.js';
+import { dragSteps } from '../parts/dragscroll.js';
+import { unitPx } from '../scale.js';
+
+export const MARGIN = 230, FOCUS = 240, SMALL_PX = 152, PITCH = 170;
+const FIRST_AFTER = MARGIN + FOCUS + 30;           // left edge of the first neighbour
+const BEFORE_X = MARGIN - 30 - SMALL_PX;           // left edge of the tile just before the focused one
+const SMALL = SMALL_PX / FOCUS;
+const BEFORE = 9, AFTER = 28;
+
+export function createRow({ onPick, onActivate, onMenu }) {
+  const el = h('div', { class: 'row', role: 'listbox', 'aria-label': t('home.games') });
+  el.style.setProperty('--small', SMALL);
+  // The row slides as ONE layer: every tile sits at its own index (i * PITCH) plus a small offset for its role (before / focused / after),
+  // and the track moves by -focus * PITCH. A focus move animates the track and the two tiles that change role, not all 38 tiles
+  // (38 transform transitions meant a style recalculation of about 80 elements on every frame of the slide).
+  let track = null;
+  const newTrack = () => { if (track) track.remove(); track = h('div', { class: 'track' }); el.append(track); };
+  newTrack();
+  const nodes = new Map();   // index -> tile element
+  let entries = [], _focus = 0;
+
+  const OFF_BEFORE = BEFORE_X + PITCH, OFF_AFTER = FIRST_AFTER - PITCH;   // role offsets in track space (see above)
+  const tr = (i, f) => `translate3d(calc(var(--u) * ${i * PITCH + (i === f ? MARGIN : i < f ? OFF_BEFORE : OFF_AFTER)}), 0, 0)`;
+
+  function make(i) {
+    const e = entries[i];
+    const glass = e.id === SPECIAL_LIB;
+    const label = glass ? t('tile.library') : e.game.title;
+    const face = h('span', { class: 'face' });
+    if (glass) face.append(ico('grid'));
+    else fillFace(face, e.game, { square: true });
+    return h('button', { class: 'tile' + (glass ? ' glass' : ''), type: 'button', role: 'option', 'aria-label': label, tabindex: '-1', dataset: { i , sq: glass ? '' : (e.game.square || '') } },
+      h('span', { class: 'in' }, face, h('span', { class: 'ring' }, h('span', { class: 'ring-in' }, h('i')))));
+  }
+
+  /** Replace the entries (after a tab change or a library update). */
+  function setEntries(list, f, { keep = false } = {}) {
+    entries = list;
+    if (!keep) { nodes.clear(); newTrack(); }   // a new track: no slide from the old position
+    else { for (const [i, n] of [...nodes]) { if (!entries[i] || n.dataset.id !== entries[i].id || (n.dataset.sq || '') !== ((entries[i].game && entries[i].game.square) || '')) { n.remove(); nodes.delete(i); } } }
+    layout(f);
+  }
+
+  function layout(f) {
+    _focus = f;
+    const lo = Math.max(0, f - BEFORE), hi = Math.min(entries.length - 1, f + AFTER);
+    track.style.transform = `translate3d(calc(var(--u) * ${-f * PITCH}), 0, 0)`;
+    for (const [i, n] of [...nodes]) if (i < lo || i > hi) { n.remove(); nodes.delete(i); }
+    for (let i = lo; i <= hi; i++) {
+      let n = nodes.get(i);
+      if (!n) {
+        n = make(i);
+        n.dataset.id = entries[i].id;
+        n._tr = n._tr = n.style.transform = tr(i, f);
+        nodes.set(i, n);
+        track.append(n);
+      } else { const x = tr(i, f); if (n._tr !== x) { n._tr = x; n.style.transform = x; } }
+      n.classList.toggle('focus', i === f);
+      n.setAttribute('aria-selected', i === f ? 'true' : 'false');
+      n.style.zIndex = i === f ? 2 : 1;
+    }
+  }
+
+  // mouse drag along the row moves the focus tile by tile (the row is moved by script, there is nothing to scroll natively)
+  dragSteps(el, { pitch: () => PITCH * unitPx(), step: (d) => { const n = Math.max(0, Math.min(entries.length - 1, _focus + d)); if (n !== _focus) onPick(n, false); } });
+
+  const idxOf = (tg) => { const b = tg.closest('.tile'); return b ? +b.dataset.i : -1; };
+  el.addEventListener('click', (e) => { const i = idxOf(e.target); if (i >= 0) onPick(i, true); });
+  el.addEventListener('dblclick', (e) => { const i = idxOf(e.target); if (i >= 0) onActivate(i); });
+  el.addEventListener('contextmenu', (e) => { const i = idxOf(e.target); if (i >= 0) { e.preventDefault(); onMenu(i, e); } });
+
+  return { el, setEntries, layout, count: () => entries.length };
+}

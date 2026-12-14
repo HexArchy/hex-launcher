@@ -1,0 +1,44 @@
+/* Console-style launch screen (js/parts/stage.js). The game's backdrop (#bg) is the stage: the screens around it recede, the
+   backdrop pushes in and comes alive, the logo rises to the centre. This layer only adds light (bloom, a sweep), the logo, the
+   loading light, the hint and the black veil. The script drives transform / opacity with Web Animations.
+   .calm = reduced motion: plain crossfades. */
+.stage { position: fixed; inset: 0; z-index: 120; overflow: hidden; pointer-events: auto; cursor: default; contain: strict; }
+.stage-art, .stage-shade, .stage-bloom, .stage-veil { position: absolute; inset: 0; pointer-events: none; }
+/* the game's art when the backdrop on screen is not this game (launched from a list): crossfaded in first */
+.stage-art { opacity: 0; background: #05070a; will-change: transform, opacity; transform-origin: 46% 42%; }
+.stage-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; display: block; }
+/* a soft vignette so the centred logo reads on any art */
+.stage-shade { opacity: 0; will-change: opacity;
+  background: radial-gradient(ellipse 70% 62% at 50% 46%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .28) 62%, rgba(0, 0, 0, .62) 100%),
+              linear-gradient(to top, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, 0) 38%); }
+/* the art blooms when the screen opens: a white haze that brightens the middle, then settles */
+.stage-bloom { opacity: 0; mix-blend-mode: screen; will-change: opacity;
+  background: radial-gradient(ellipse 58% 52% at 50% 46%, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .16) 45%, rgba(255, 255, 255, 0) 75%); }
+/* a band of light that sweeps over the art (transform only) */
+.stage-sweep { position: absolute; top: -30%; left: 0; width: 46%; height: 160%; pointer-events: none; opacity: 0; mix-blend-mode: screen; will-change: transform, opacity;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .05) 30%, rgba(255, 255, 255, .2) 50%, rgba(255, 255, 255, .05) 70%, rgba(255, 255, 255, 0) 100%); }
+/* the logo, lifted from its place on the screen to the centre (positioned by the script at its original rect) */
+.stage-logo { position: fixed; margin: 0; transform-origin: 50% 50%; will-change: transform, opacity; filter: drop-shadow(0 calc(8 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, .5)); }
+.stage-title { position: fixed; left: 10%; right: 10%; margin: 0; text-align: center; font-size: calc(110 * var(--u)); font-weight: 600; line-height: 1.12; letter-spacing: -.012em;
+  text-shadow: var(--shadow-text); will-change: transform, opacity; }
+/* the light behind the logo: a white haze that breathes (opacity only) */
+.stage-glow { position: absolute; border-radius: 50%; pointer-events: none; opacity: 0; will-change: transform, opacity;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .3), rgba(255, 255, 255, .09) 55%, rgba(255, 255, 255, 0)); }
+/* the loading light under the logo */
+.stage-load { position: absolute; left: 50%; display: flex; flex-direction: column; align-items: center; gap: calc(30 * var(--u)); opacity: 0; transform: translateX(-50%); will-change: opacity; }
+.stage-bar { position: relative; width: calc(460 * var(--u)); height: calc(3 * var(--u)); border-radius: calc(2 * var(--u)); background: rgba(255, 255, 255, .14); overflow: hidden; }
+.stage-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: inherit; animation: stage-run 2.1s cubic-bezier(.45, 0, .55, 1) infinite;
+  background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, .95) 50%, rgba(255, 255, 255, 0)); }
+@keyframes stage-run { from { transform: translateX(-100%); } to { transform: translateX(270%); } }
+.stage-status { font-size: calc(32 * var(--u)); font-weight: 300; line-height: 1.3; color: var(--text-dim); text-shadow: var(--shadow-text); }
+.stage-hint { position: absolute; right: calc(110 * var(--u)); bottom: calc(90 * var(--u)); opacity: 0; transition: opacity 500ms ease; pointer-events: none; text-shadow: var(--shadow-text);
+  padding: calc(12 * var(--u)) calc(26 * var(--u)); border-radius: calc(40 * var(--u)); }
+.stage-hint.on { opacity: 1; pointer-events: auto; }
+.stage-hint:hover { background: rgba(255, 255, 255, .1); }
+/* the last frame before the game, and the first one after it */
+.stage-veil { background: #000; opacity: 0; will-change: opacity; }
+.stage.calm .stage-bar i { animation: none; width: 100%; opacity: .45; background: #fff; }
+/* the screens under it take no clicks while it covers them */
+html.staging #app { pointer-events: none; }
+/* no cursor over the launch screen and the return until the mouse really moves (parts/stage.js `hideCursor`) */
+html.nocursor, html.nocursor * { cursor: none !important; }

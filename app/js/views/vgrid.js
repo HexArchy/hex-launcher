@@ -1,0 +1,88 @@
+// Virtualised tile grid for the Library: only the rows in (and just around) the viewport exist in the DOM, however long the list is.
+// Tiles are keyed by game id and reused while they stay in range, so scrolling and focus moves create at most a row of nodes.
+import { cellFor, COLS, trimEditionCut } from './grid.js';
+import { unitPx } from '../scale.js';
+
+const ROW_U = 476;     // pitch of one tile row in design units: 500 (cell) - 2 * 12 (negative margins), see css/library.css
+const PAD_U = 34;      // .lib-scroll top padding
+const BUFFER = 2;      // extra rows above and below the viewport
+
+// Everything a tile shows must be in the signature: add status / favourite here if tiles ever show them, or reused tiles go stale.
+const sig = (g) => [g.title, g.installed, g.cover, g.source].join('|');
+
+export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null }) {
+  let list = [];
+  let nodes = new Map();       // id -> { el, sig }
+  let lo = -1, hi = -1, raf = 0;
+  const rowPx = () => ROW_U * unitPx();
+
+  function render(force = false) {
+    raf = 0;
+    const rp = rowPx(), pad = PAD_U * unitPx();
+    const total = Math.ceil(list.length / cols);
+    const first = Math.max(0, Math.floor((scroll.scrollTop - pad) / rp) - BUFFER);
+    const last = Math.min(total - 1, Math.ceil((scroll.scrollTop + scroll.clientHeight - pad) / rp) + BUFFER);
+    const a = first * cols, b = Math.min(list.length, (last + 1) * cols);
+    if (!force && a === lo && b === hi) return;
+    lo = a; hi = b;
+    grid.style.paddingTop = first > 0 ? first * rp + 'px' : '';
+    grid.style.paddingBottom = last < total - 1 ? (total - 1 - last) * rp + 'px' : '';
+    const old = nodes;
+    const keep = new Map();
+    const fresh = [];
+    const fid = focusId();
+    for (let i = a; i < b; i++) {
+      const g = list[i];
+      let n = nodes.get(g.id);
+      const s = sig(g);
+      if (!n || n.sig !== s) {
+        n = { el: cellFor(g, { showSource }), sig: s };
+        fresh.push(n);
+      }
+      n.el.classList.toggle('focus', g.id === fid);
+      keep.set(g.id, n);
+    }
+    nodes = keep;
+    // reconcile in place: only tiles that left are removed and only new ones are inserted (replaceChildren re-inserted every tile on every row step,
+    // which invalidated style and layout of the whole grid)
+    for (const [id, n] of old) if (keep.get(id) !== n) n.el.remove();
+    let cur = grid.firstChild;
+    for (const n of keep.values()) {
+      if (n.el === cur) cur = cur.nextSibling;
+      else grid.insertBefore(n.el, cur);
+    }
+    trimEditionCut(grid);
+  }
+
+  const onScroll = () => { if (!raf) raf = requestAnimationFrame(() => render()); };
+  scroll.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', () => render(true));
+
+  return {
+    /** Replace the list (filters, sort, library update). Keeps the scroll position unless `top` is set. */
+    setList(next, { top = false } = {}) {
+      list = next;
+      if (top) scroll.scrollTop = 0;
+      const rows = Math.ceil(list.length / cols);
+      const max = Math.max(0, rows * rowPx() + 2 * PAD_U * unitPx() - scroll.clientHeight);
+      if (scroll.scrollTop > max) scroll.scrollTop = max;
+      render(true);
+    },
+    /** Scroll so the tile at `index` is fully visible (with room for its focus ring), then draw. */
+    reveal(index) {
+      if (index < 0 || index >= list.length) return;
+      const rp = rowPx(), pad = PAD_U * unitPx(), room = 24 * unitPx();
+      const row = Math.floor(index / cols);
+      const top = pad + row * rp - room, bottom = pad + (row + 1) * rp + room;
+      if (top < scroll.scrollTop) scroll.scrollTop = Math.max(0, top);
+      else if (bottom > scroll.scrollTop + scroll.clientHeight) scroll.scrollTop = bottom - scroll.clientHeight;
+      render();
+    },
+    /** Move the focus ring to `id` (a tile that is not drawn simply gets it when it scrolls in). */
+    paintFocus(id) {
+      for (const [gid, n] of nodes) n.el.classList.toggle('focus', gid === id);
+    },
+    rendered: () => nodes.size,
+    count: () => list.length,
+  };
+}

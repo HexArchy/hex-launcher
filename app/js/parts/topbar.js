@@ -1,0 +1,73 @@
+// Top line: PS5-style text tabs (Games, Store) on Home / Store with a gliding underline, heading on Library,
+// search / fullscreen / settings buttons, clock.
+import { h, ico } from '../dom.js';
+import { api } from '../ipc.js';
+import { unitPx } from '../scale.js';
+import { state, set } from '../state.js';
+import { clockText } from '../util.js';
+import { t } from '../i18n.js';
+import { openFriends } from '../friends.js';
+
+export function toggleFullscreen(force) {
+  const f = typeof force === 'boolean' ? force : !state.fullscreen;
+  set({ fullscreen: f, settings: { ...state.settings, startFullscreen: f } });   // the backend remembers it too
+  api.windowSetFullscreen(f).catch(() => {});
+}
+
+export function mountTopbar(root) {
+  const line = h('i', { class: 'tab-line' });
+  const tabs = h('nav', { class: 'tabs', 'aria-label': t('top.sections') }, line);
+  const heading = h('h1', { class: 'heading' }, t('lib.title'));
+  const clock = h('div', { class: 'clock' }, clockText());
+  const fsBtn = h('button', { class: 'round-btn', type: 'button', onclick: () => toggleFullscreen() }, ico('fullscreen'));
+  const fr = h('button', { class: 'round-btn friends-btn', type: 'button', hidden: true, onclick: () => openFriends() }, ico('friends'), h('b', { class: 'cnt', hidden: true }));
+  const bell = h('button', { class: 'round-btn bell', type: 'button', hidden: true, onclick: () => set({ settingsPage: 'notifications', overlay: 'settings' }) }, ico('bell'), h('i', { class: 'dot', 'aria-hidden': 'true' }));
+  const right = h('div', { class: 'top-right' },
+    fr,
+    bell,
+    h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
+    fsBtn,
+    h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.settings'), onclick: () => set({ overlay: 'settings' }) }, ico('settings')),
+    clock);
+  root.append(tabs, heading, right);
+
+  function moveLine() {
+    const a = tabs.querySelector('.tab.active');
+    if (!a || !tabs.offsetWidth) { line.style.opacity = 0; return; }
+    const u = unitPx();
+    const w = 56 * u;
+    line.style.opacity = 1;
+    line.style.transform = `translate3d(${a.offsetLeft + a.offsetWidth / 2 - w / 2}px, 0, 0)`;
+  }
+  const TABS = [{ id: 'home', label: t('tab.games') }, { id: 'store', label: t('tab.store') }];
+  for (const x of TABS) {
+    tabs.append(h('button', { class: 'tab', type: 'button', dataset: { screen: x.id }, onclick: () => set({ screen: x.id }) },
+      x.label, x.id === 'store' ? h('i', { class: 'dot', hidden: true, 'aria-hidden': 'true' }) : null));
+  }
+  function render() {
+    for (const b of tabs.querySelectorAll('.tab')) {
+      const on = b.dataset.screen === state.screen;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-current', on ? 'true' : 'false');
+      const dot = b.querySelector('.dot');
+      if (dot) { dot.hidden = !state.storeBadge; b.setAttribute('aria-label', state.storeBadge ? t('tab.store') + ' ' + t('tab.storeNew') : t('tab.store')); }
+    }
+    fr.hidden = !state.friends.enabled;
+    fr.querySelector('.cnt').hidden = !state.friends.inGame;
+    fr.querySelector('.cnt').textContent = state.friends.inGame || '';
+    fr.setAttribute('aria-label', state.friends.inGame ? t('top.friendsIn', { n: state.friends.inGame }) : t('top.friends'));
+    bell.hidden = !state.notes.unread;
+    bell.setAttribute('aria-label', t('top.notes', { n: state.notes.unread }));
+    fsBtn.setAttribute('aria-label', state.fullscreen ? t('top.window') : t('top.fullscreen'));
+    fsBtn.firstChild.innerHTML = ico(state.fullscreen ? 'windowed' : 'fullscreen').innerHTML;
+    tabs.inert = state.screen !== 'home' && state.screen !== 'store';
+    heading.inert = true;
+    right.inert = state.screen === 'page' || state.screen === 'storepage';
+    requestAnimationFrame(moveLine);
+  }
+  setInterval(() => { clock.textContent = clockText(); }, 15000);
+  window.addEventListener('resize', () => requestAnimationFrame(moveLine));
+  document.fonts && document.fonts.ready.then(moveLine);
+  render();
+  return render;
+}

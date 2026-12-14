@@ -1,0 +1,106 @@
+import { t, plural, locale } from './i18n.js';
+
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// Brand names are not translated. Only "custom" has a translated name.
+const BRAND = {
+  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', xbox: 'Xbox',
+};
+const BRAND_SHORT = { epic: 'Epic' };
+const APP = {
+  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic Games Launcher', lutris: 'Lutris', crossover: 'CrossOver',
+};
+export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s === 'thirdparty' ? t('src.thirdparty') : s);
+export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s === 'thirdparty' ? t('src.thirdpartyShort') : s);
+/** Name of the launcher program for "open launcher" commands. */
+export const sourceApp = (s) => APP[s] || t('app.custom');
+
+// Only Steam and Hydra know how long a game was played in all; a game added by hand only ever starts from here. For the other
+// launchers (Riot, Epic, EA, ...) the time is only what Hex Launcher itself saw, so it is labelled that way, and a game that was
+// played (a last launch is known) with no time counted shows no time at all instead of "Not played".
+const FULL_TIME = new Set(['steam', 'hydra', 'custom']);
+export function playtimeInfo(g) {
+  const s = g.playtimeSecs || 0;
+  if (FULL_TIME.has(g.source) || (s < 60 && !g.lastPlayed)) return { label: t('info.time'), text: fmtPlaytime(s), own: false };
+  if (s < 60) return { label: t('info.time'), text: '', own: true };
+  return { label: t('info.timeHex'), text: fmtPlaytime(s), own: true };
+}
+
+export function fmtPlaytime(secs) {
+  if (!secs || secs < 60) return t('fmt.never');
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
+  if (h === 0) return t('fmt.min', { n: m });
+  if (h < 10 && m) return t('fmt.hm', { h, m });
+  return t('fmt.h', { h: h.toLocaleString(locale()) });
+}
+
+export function fmtLastPlayed(ts, now = Date.now() / 1000) {
+  if (!ts) return t('fmt.neverLaunched');
+  const d = now - ts;
+  if (d < 90) return t('fmt.justNow');
+  if (d < 3600) return t('fmt.minAgo', { n: Math.round(d / 60) });
+  const days = Math.floor(d / 86400);
+  if (days < 1) { const n = Math.floor(d / 3600); return t('fmt.hoursAgo', { n, w: plural('u.hour', n) }); }
+  if (days === 1) return t('fmt.yesterday');
+  if (days < 30) return t('fmt.daysAgo', { n: days, w: plural('u.day', days) });
+  if (days < 365) { const n = Math.floor(days / 30); return t('fmt.monthsAgo', { n, w: plural('u.month', n) }); }
+  const n = Math.floor(days / 365);
+  return t('fmt.yearsAgo', { n, w: plural('u.year', n) });
+}
+
+export function fmtSize(bytes) {
+  if (bytes == null) return null;
+  const gb = bytes / 1024 ** 3;
+  const dec = (v) => String(v).replace('.', locale() === 'ru-RU' ? ',' : '.');
+  if (gb >= 100) return `${Math.round(gb)} ${t('size.gb')}`;
+  if (gb >= 1) return `${dec(gb.toFixed(gb < 10 ? 1 : 0))} ${t('size.gb')}`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t('size.mb')}`;
+}
+
+export const normalize = (s) => (s || '').toLowerCase().replace(/ё/g, 'е');
+
+export function debounce(fn, ms) {
+  let tm;
+  return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); };
+}
+
+export const pad2 = (n) => String(n).padStart(2, '0');
+export const clockText = (d = new Date()) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+/** Backend errors are English diagnostics; the user gets one plain sentence in the UI language. */
+export function plainError(e) {
+  const s = String(e && e.message || e || '').toLowerCase();
+  if (/checksum|sha-?256|hash|mismatch|corrupt/.test(s)) return t('err.checksum');
+  if (/dns|offline|network|connect|resolve|timed? ?out|unreachable|os error 1100|no route|internet/.test(s)) return t('err.offline');
+  if (/403|404|50\d|refused|blocked|tls|ssl|certificate|proxy|status/.test(s)) return t('err.blocked');
+  if (/space|disk|permission|denied|access is denied|read-only|os error (3|5|112)\b/.test(s)) return t('err.disk');
+  return t('err.other');
+}
+
+/** "Last played" of a game: time played without any recorded launch (imported / played elsewhere) is "unknown", not "never". */
+export const fmtLast = (g) => (!g.lastPlayed && g.playtimeSecs >= 60 ? t('fmt.unknown') : fmtLastPlayed(g.lastPlayed));
+
+/** Size line for a game page / card: the real size, else the store's figure marked as approximate, else null. */
+export const fmtSizeOrApprox = (g, approxBytes) => fmtSize(g.sizeBytes) || (approxBytes ? t('size.approx', { s: fmtSize(approxBytes) }) : null);
+
+/** A duration for the statistics: "0 мин" for nothing, "12 мин", "3 ч 20 мин", "142 ч". */
+export function fmtDur(secs) {
+  const s = Math.max(0, secs || 0);
+  if (s < 60) return t('fmt.min', { n: s === 0 ? 0 : '<1' });
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h === 0) return t('fmt.min', { n: m });
+  if (h < 10 && m) return t('fmt.hm', { h, m });
+  return t('fmt.h', { h: h.toLocaleString(locale()) });
+}
+
+/** The one launcher order for every list (launcher bar, Settings > Launchers, Accounts, the wizard). */
+export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra'];
+/** Launchers that are only mentioned when they are on this PC (never in a "not found" list). */
+export const OPTIONAL_LAUNCHERS = ['hydra'];
+/** Sources that are not a store of their own (custom, third-party tile, Heroic, Lutris and CrossOver / Whisky libraries): no toggle in Settings > Launchers, no "open launcher" row. */
+export const NOT_A_STORE = ['custom', 'thirdparty', 'heroic', 'lutris', 'crossover'];
+const orderOf = (s) => { const i = LAUNCHER_ORDER.indexOf(s); return i < 0 ? LAUNCHER_ORDER.length : i; };
+/** Sorts a list by launcher order (unknown sources last, then as they came). `src` picks the source id of an item. */
+export const byLauncherOrder = (list, src = (x) => x.source) => [...list].sort((a, b) => orderOf(src(a)) - orderOf(src(b)));
+/** "211 games" / "No games": the one string for a launcher's game count (Settings and the wizard). */
+export const gamesCountText = (n) => (n > 0 ? t('set.l.games', { n, w: plural('u.game', n) }) : t('set.l.noGames'));

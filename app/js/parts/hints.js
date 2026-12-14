@@ -1,0 +1,52 @@
+// The quiet hint bar at the bottom: what the buttons do right now. Glyphs follow the last input device (pad / keyboard); with the mouse it hides.
+import { state, subscribe } from '../state.js';
+import { isMenuOpen } from './menu.js';
+import { isSheetOpen, isSheetTags } from './filtersheet.js';
+import { isAskOpen } from './ask.js';
+import { isOskOpen } from './osk.js';
+import { hintNodes } from './glyphs.js';
+import { cat } from '../catalog.js';
+
+/** Hints for the current context: [[button, label key], ...]. */
+export function currentHints() {
+  if (isOskOpen()) return [];                       // the keyboard carries its own line
+  if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
+  if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
+  if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
+  if (state.overlay === 'wizard') return [['accept', 'hint.select'], ['back', 'hint.back']];
+  if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
+  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick') return [['accept', 'hint.select'], ['back', 'hint.back']];
+  if (state.overlay === 'stats') return [['move', 'hint.section'], ['accept', 'hint.open'], ['back', 'hint.back']];
+  if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];
+  if (state.overlay === 'gametro') return [['accept', 'hint.open'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+  if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['back', 'hint.close']];
+  switch (state.screen) {
+    case 'home': return [['accept', 'hint.select'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['back', state.homeRows ? 'hint.back' : 'hint.exit']];
+    case 'library': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    case 'store': return [['accept', 'hint.open'], ['menu', 'hint.menu'], state.storeTab === 'catalog' && cat.mode === 'grid' ? ['filters', 'hint.filters'] : ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
+    case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];
+    default: return [];
+  }
+}
+
+export function mountHints(root) {
+  let sig = '';
+  const paint = () => {
+    const mode = state.input === 'pad' ? 'pad' : 'kbd', kind = state.padKind;
+    const list = currentHints();
+    const next = mode + (mode === 'pad' ? ':' + kind : '') + '|' + list.map((x) => x.join(':')).join(',');
+    root.hidden = !list.length;
+    if (next === sig) return;
+    sig = next;
+    root.replaceChildren(...hintNodes(list, mode, kind));
+  };
+  subscribe(paint);
+  // menus / sheets / dialogs live outside the state store: repaint when the DOM they change moves (at most once per frame, nothing while idle)
+  // instead of polling four times a second; a slow poll stays as a safety net
+  let queued = 0;
+  const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; paint(); }); };
+  new MutationObserver(later).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-overlay', 'data-screen'] });
+  setInterval(() => { if (!document.hidden) paint(); }, 2000);
+  paint();
+}

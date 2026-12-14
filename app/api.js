@@ -1,0 +1,369 @@
+// Single entry point to the backend. Uses Tauri when window.__TAURI__ exists, otherwise mock.js.
+// The shapes are the contract from docs/ARCHITECTURE.md. Do not call invoke() directly elsewhere.
+
+export const isTauri = typeof window !== 'undefined' && !!window.__TAURI__;
+
+let backend;
+async function getBackend() {
+  if (backend) return backend;
+  if (isTauri) {
+    backend = {
+      invoke: (cmd, args) => window.__TAURI__.core.invoke(cmd, args),
+      listen: (ev, fn) => window.__TAURI__.event.listen(ev, fn),
+    };
+  } else {
+    const m = await import('./mock.js');
+    backend = { invoke: m.mockInvoke, listen: m.mockListen };
+  }
+  return backend;
+}
+
+// Store titles come with trademark marks ("REMNANT II®"); they are dropped once, here, for every store answer.
+const MARKS = /[™®©]/g;
+const stripMarks = (v) => {
+  if (Array.isArray(v)) { for (const x of v) stripMarks(x); return v; }
+  if (v && typeof v === 'object') {
+    for (const k of Object.keys(v)) {
+      if (k === 'title' && typeof v[k] === 'string') v[k] = v[k].replace(MARKS, '').replace(/\s{2,}/g, ' ').trim();
+      else if (v[k] && typeof v[k] === 'object') stripMarks(v[k]);
+    }
+  }
+  return v;
+};
+// design-time: #...&fmock shows the friends panel from mockfriends.js inside the real app (the real backend has no friends in a clean data folder)
+const FMOCK = typeof location !== 'undefined' && /[&#]fmock(?=&|$)/.test(location.hash);
+// design-time: #...&tmock shows the trophies from mockextras.js inside the real app (a clean data folder has no signed-in Steam account)
+const TMOCK = typeof location !== 'undefined' && /[&#]tmock(?=&|$)/.test(location.hash);
+// design-time: #...&smock shows the Steam account switcher from mocksteam.js inside the real app (a switch is never run for real that way)
+const SMOCK_RE = /[&#]smock(?=&|$)/;   // read live: a design-time route sets the hash after the page loaded
+const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.hash);
+// design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock inside the real app
+// (a clean data folder has no store data, no signed-in accounts, no friends): the real library and settings stay real.
+const MOCK_GROUPS = {
+  shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
+  friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
+  mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
+};
+const mockGroups = () => {
+  if (typeof location === 'undefined') return [];
+  const m = /[&#]mock=([a-z.]+)/.exec(location.hash);
+  if (!m) return [];
+  return m[1] === 'all' ? Object.keys(MOCK_GROUPS) : m[1].split('.').filter((g) => MOCK_GROUPS[g]);
+};
+const call = async (cmd, args) => {
+  if (isTauri && mockGroups().some((g) => MOCK_GROUPS[g](cmd))) return (await import('./mock.js')).mockInvoke(cmd, args);
+  if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
+  if (isTauri && TMOCK && (cmd === 'get_trophies' || cmd === 'trophies_overview')) return (await import('./mock.js')).mockInvoke(cmd, args);
+  if (isTauri && FMOCK && cmd.startsWith('friends_')) return (await import('./mock.js')).mockInvoke(cmd, args);
+  const r = await (await getBackend()).invoke(cmd, args);
+  return cmd.startsWith('shop_') ? stripMarks(r) : r;
+};
+
+// The backend names the switched-off launchers `disabledLaunchers`; the UI calls the same list `disabledSources`.
+// Send exactly one of the two keys (serde rejects the pair as a duplicate field) and fold the answer back.
+const fromBackend = (s) => { if (!s) return s; const { disabledLaunchers, ...rest } = s; return { ...rest, disabledSources: disabledLaunchers || rest.disabledSources || [] }; };
+// Settings go to the backend as a patch: the list is only sent when the patch has it.
+const toBackend = (s) => { const { disabledSources, disabledLaunchers, ...rest } = s; const d = disabledSources ?? disabledLaunchers; return d === undefined ? rest : { ...rest, disabledLaunchers: d }; };
+
+export const api = {
+  getLibrary: () => call('get_library'),
+  refresh: () => call('refresh'),
+  play: (id) => call('play', { id }),
+  // console-style launch screen (src/stage.rs): cover the screen while the game starts, step down when it is in front
+  stageBegin: (id) => call('stage_begin', { id }),
+  stageHandoff: () => call('stage_handoff'),
+  stageEnd: () => call('stage_end'),
+  install: (id) => call('install', { id }),
+  openLauncher: (source) => call('open_launcher', { source }),
+  thirdPartyGroups: () => call('third_party_groups'),
+  thirdPartyOpen: (group, launcher) => call('third_party_open', { group, launcher }),
+  thirdPartyPlay: (group, launcher) => call('third_party_play', { group, launcher }),
+  openFolder: (id) => call('open_folder', { id }),
+  setFavorite: (id, favorite) => call('set_favorite', { id, favorite }),
+  setHidden: (id, hidden) => call('set_hidden', { id, hidden }),
+  setStatus: (id, status) => call('set_status', { id, status: status || null }),
+  createCollection: (name) => call('create_collection', { name }),
+  deleteCollection: (name) => call('delete_collection', { name }),
+  setInCollection: (id, name, on) => call('set_in_collection', { id, name, on }),
+  libraryGenres: (lang) => call('library_genres', { lang }),
+  libraryPlatforms: (lang) => call('library_platforms', { lang }),
+  macCompat: (id, lang) => call('mac_compat', { id, lang }),
+  warmGenres: (lang) => call('warm_genres', { lang }),
+  getSettings: async () => fromBackend(await call('get_settings')),
+  setSettings: async (settings) => fromBackend(await call('set_settings', { settings: toBackend(settings) })),
+  windowMinimize: () => call('window_minimize'),
+  windowToggleMaximize: () => call('window_toggle_maximize'),
+  windowClose: () => call('window_close'),
+  windowIsMaximized: () => call('window_is_maximized'),
+  windowSetFullscreen: (fullscreen) => call('window_set_fullscreen', { fullscreen }),
+  getComponents: () => call('get_components'),
+  installComponent: (id) => call('install_component', { id }),
+  removeComponent: (id) => call('remove_component', { id }),
+  cancelComponent: (id) => call('cancel_component', { id }),
+  getEnvironment: () => call('get_environment'),
+  getDataNotices: () => call('get_data_notices').catch(() => []),
+  detectLaunchers: () => call('detect_launchers'),
+  startPreparation: () => call('start_preparation'),
+  getPrepareState: () => call('get_prepare_state'),
+  detectPlaynite: () => call('detect_playnite'),
+  importPlaynite: () => call('import_playnite'),
+  getAccounts: () => call('get_accounts'),
+  signIn: (source) => call('sign_in', { source }),
+  cancelSignIn: () => call('cancel_sign_in'),
+  signOut: (source) => call('sign_out', { source }),
+  syncAccount: (source) => call('sync_account', { source }),
+  openStoreDownload: (source) => call('open_store_download', { source }),
+  // Steam store data for the game page's details screen (lazy; cached by the backend)
+  getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
+  getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
+  getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
+  openExternal: (url) => call('open_external', { url }),
+  quitGame: (id, force) => call('quit_game', { id, force: !!force }),
+  gameProcessCount: (id) => call('game_process_count', { id }),
+  // store (Магазин): the backend answers from its cache / with empty data when the network is down
+  shopHome: () => call('shop_home'),
+  shopFree: () => call('shop_free'),
+  shopDeals: () => call('shop_deals'),
+  shopSearch: (term) => call('shop_search', { term }),
+  shopTitleArt: (title) => call('shop_title_art', { title }),
+  shopArtSearch: (term) => call('shop_art_search', { term }),
+  shopPage: (key, title, lang) => call('shop_page', { key, title, lang }),
+  // catalogue: the backend validates the query (bad values are an error), answers from its cache when offline
+  shopCatalog: (query) => call('shop_catalog', { query }),
+  shopCatalogMeta: (lang) => call('shop_catalog_meta', { lang }),
+  shopFront: (lang) => call('shop_front', { lang }),
+  shopRelated: (key, lang) => call('shop_related', { key, lang }),
+  shopRates: () => call('shop_rates'),
+  shopIgnore: (key, on) => call('shop_ignore', { key, on }),
+  shopWishlist: () => call('shop_wishlist'),
+  shopWishlistAdd: (key, title) => call('shop_wishlist_add', { key, title }),
+  shopWishlistRemove: (key) => call('shop_wishlist_remove', { key }),
+  shopWishlistImportSteam: () => call('shop_wishlist_import_steam'),
+  shopGetSettings: () => call('shop_get_settings'),
+  shopSetSettings: (settings) => call('shop_set_settings', { settings }),
+  shopOpenExternal: (url) => call('shop_open_external', { url }),
+  shopBadge: () => call('shop_badge'),
+  shopMarkSeen: () => call('shop_mark_seen'),
+  shopWishlistTarget: (key, minor) => call('shop_wishlist_target', { key, minor }),
+  shopRecent: () => call('shop_recent'),
+  shopWishlistImportProfile: (input) => call('shop_wishlist_import_profile', { input }),
+  shopCatalogExtra: (source) => call('shop_catalog_extra', { source }),
+  shopSales: () => call('shop_sales'),
+  shopRefresh: (force) => call('shop_refresh', { force: !!force }),
+  shopHardware: (key) => call('shop_hardware', { key }),
+  // system: caches, diagnostics, backup, wallpapers, notification centre, profiles, display per game
+  cacheInfo: () => call('cache_info'),
+  clearCache: (kind) => call('clear_cache', { kind }),
+  exportDiagnostics: () => call('export_diagnostics'),
+  sendBugReport: (text, withDiagnostics = true) => call('send_bug_report', { text, withDiagnostics }),
+  exportSettings: () => call('export_settings'),
+  importSettings: (name) => call('import_settings', { name }),
+  listBackups: () => call('list_backups'),
+  openBackupsFolder: () => call('open_backups_folder'),
+  listWallpapers: () => call('list_wallpapers'),
+  openWallpapersFolder: () => call('open_wallpapers_folder'),
+  notesList: () => call('notes_list'),
+  notesRead: (id) => call('notes_read', { id: id == null ? null : id }),
+  notesClear: () => call('notes_clear'),
+  profilesList: () => call('profiles_list'),
+  profileCreate: (name) => call('profile_create', { name }),
+  profileDelete: (id) => call('profile_delete', { id }),
+  profileSwitch: (id) => call('profile_switch', { id }),
+  displayInfo: () => call('display_info'),
+  displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
+  quitApp: () => call('quit_app'),
+  // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
+  platformCapabilities: () => call('platform_capabilities'),
+  // Vibepollo and big-screen start
+  getLaunchMode: () => call('get_launch_mode'),
+  enterBigScreen: () => call('enter_big_screen_cmd'),
+  // gamepad haptics: one call per event (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
+  haptic: (name) => call('haptic', { name }),
+  hapticStatus: () => call('haptic_status'),
+  macPads: () => call('mac_pads'),
+  vibepolloStatus: () => call('vibepollo_status'),
+  vibepolloAdd: () => call('vibepollo_add'),
+  vibepolloRemove: () => call('vibepollo_remove'),
+  // game page: launch options, verify / uninstall through the launcher, play statistics, optional extras of the details screen
+  getLaunchOptions: (id) => call('get_launch_options', { id }),
+  setLaunchOptions: (id, args, exe) => call('set_launch_options', { id, args, exe: exe || null }),
+  gameVerify: (id) => call('game_verify', { id }),
+  gameUninstall: (id) => call('game_uninstall', { id }),
+  getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
+  getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
+  getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
+  getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
+  getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
+  // Steam account switcher (accounts Steam remembers on this PC; never a password)
+  steamAccounts: () => call('steam_accounts'),
+  steamGameOwner: (id) => call('steam_game_owner', { id }).catch(() => null),
+  steamSwitch: (steamId, playId) => call('steam_switch', { steamId, playId: playId || null }),
+  steamForget: (steamId) => call('steam_forget', { steamId }),
+  // trophies: Steam achievements the PS5 way (one game / the whole library)
+  getTrophies: (id, lang) => call('get_trophies', { id, lang }).catch(() => null),
+  trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
+  getFriends: (id) => call('get_friends', { id }).catch(() => null),
+  // friends panel (merged list of the accounts the user signed in with; no chat)
+  friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
+  friendsCount: () => call('friends_count'),
+  friendsGetConfig: () => call('friends_get_config'),
+  friendsSetConfig: (patch) => call('friends_set_config', { enabled: null, platform: null, on: null, ...patch }),
+  friendsLink: (key, other) => call('friends_link', { key, other }),
+  friendsUnlink: (key) => call('friends_unlink', { key }),
+  friendsOpen: (platform, id, action) => call('friends_open', { platform, id, action }),
+  friendsXboxSignIn: () => call('friends_xbox_sign_in'),
+  friendsXboxCancel: () => call('friends_xbox_cancel'),
+  friendsXboxSignOut: () => call('friends_xbox_sign_out'),
+  // custom ("сторонние") games and the picture lookup by title
+  pickGameFile: (title, filter) => call('pick_game_file', { title, filter }),
+  addCustomGame: (path) => call('add_custom_game', { path }),
+  previewCustomGame: (path) => call('preview_custom_game', { path }),
+  updateCustomGame: (id, title, path) => call('update_custom_game', { id, title: title ?? null, path: path || null }),
+  removeCustomGame: (id) => call('remove_custom_game', { id }),
+  getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
+  artCandidates: (id, query, auto) => call('art_candidates', { id, query: query || null, auto: !!auto }),
+  setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
+  // MCP for AI assistants (Settings): switch, config snippets, revoke, audit log, the answer to "start this game?"
+  mcpGet: () => call('mcp_get'),
+  mcpSetEnabled: (enabled) => call('mcp_set_enabled', { enabled: !!enabled }),
+  mcpRevoke: () => call('mcp_revoke'),
+  mcpForgetClients: () => call('mcp_forget_clients'),
+  mcpAudit: (limit) => call('mcp_audit', { limit: limit || 50 }),
+  mcpAuditClear: () => call('mcp_audit_clear'),
+  mcpAnswer: (id, decision) => call('mcp_answer', { id, decision }),
+  getExtrasSettings: () => call('get_extras_settings'),
+  setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
+  // addons (docs/addons.md): packages, permissions, the call gate, themes
+  addonsList: () => call('addons_list'),
+  addonsInstall: (path) => call('addons_install', { path }),
+  addonsRemove: (id) => call('addons_remove', { id }),
+  addonsSetEnabled: (id, enabled) => call('addons_set_enabled', { id, enabled }),
+  addonsSetPermission: (id, perm, on) => call('addons_set_permission', { id, perm, on }),
+  addonsGrantAll: (id) => call('addons_grant_all', { id }),
+  addonsEntry: (id) => call('addons_entry', { id }),
+  addonsCall: (id, method, params) => call('addons_call', { id, method, params }),
+  addonsSanitize: (id, kind, value) => call('addons_sanitize', { id, kind, value }),
+  addonsLaunch: (id, launch, confirm) => call('addons_launch', { id, launch, confirm: confirm === true }),
+  addonsAddExeRoot: (id, path) => call('addons_add_exe_root', { id, path }),
+  addonsRemoveExeRoot: (id, path) => call('addons_remove_exe_root', { id, path }),
+  addonsSetSetting: (id, key, value) => call('addons_set_setting', { id, key, value }),
+  addonsThemes: () => call('addons_themes'),
+  addonsActiveTheme: () => call('addons_active_theme').catch(() => null),
+  addonsSetTheme: (addon, theme) => call('addons_set_theme', { addon: addon || null, theme: theme || null }),
+  addonsStrike: (id, reason) => call('addons_strike', { id, reason }),
+  addonsOpenFolder: () => call('addons_open_folder'),
+  // integration providers: who answers for Steam / EA / ... (built-in code, or an addon the user switched on)
+  addonsProviders: () => call('addons_providers'),
+  addonsSetOverride: (builtin, addon, acknowledged) => call('addons_set_override', { builtin, addon, acknowledged }),
+  addonsClearOverride: (builtin) => call('addons_clear_override', { builtin }),
+  addonsRoute: (builtin, cap) => call('addons_route', { builtin, cap }),
+  addonsProviderFailed: (builtin, reason) => call('addons_provider_failed', { builtin, reason }),
+  addonsProviderOk: (builtin) => call('addons_provider_ok', { builtin }),
+  addonsProviderSanitize: (addon, builtin, cap, value) => call('addons_provider_sanitize', { addon, builtin, cap, value }),
+  addonsSanitizeRich: (id, kind, value) => call('addons_sanitize_rich', { id, kind, value }),
+  addonsTasksDue: () => call('addons_tasks_due'),
+  addonsWarnings: () => call('addons_warnings'),
+  addonsWallpaperApply: (addon, id) => call('addons_wallpaper_apply', { addon, id }),
+  addonsCheckUpdates: () => call('addons_check_updates'),   // hidden: only with HEX_ADDONS_REGISTRY set
+};
+
+/** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
+export async function onLibraryChanged(fn) {
+  return (await getBackend()).listen('library-changed', (e) => fn(e.payload));
+}
+/** Subscribe to `genres-updated` (the background fetch of Steam genres stored something new). */
+export async function onGenresUpdated(fn) {
+  return (await getBackend()).listen('genres-updated', (e) => fn(e.payload));
+}
+/** Subscribe to `game-state` (payload: {id, state}). Returns Promise<unlisten>. */
+/** Subscribe to `stage` (payload: {id, phase: 'game'|'back', reason}). Returns Promise<unlisten>. */
+export async function onStage(fn) {
+  return (await getBackend()).listen('stage', (e) => fn(e.payload));
+}
+
+export async function onGameState(fn) {
+  return (await getBackend()).listen('game-state', (e) => fn(e.payload));
+}
+
+/**
+ * Turn a Game image field into a usable <img src>. Real values are absolute file paths served by the
+ * `heximg` protocol (Windows: http://heximg.localhost/<encoded path>, Linux / macOS: heximg://localhost/<encoded path>); data:/http(s): pass through.
+ */
+export function imgUrl(path, width) {
+  if (!path) return null;
+  if (/^(data:|blob:|https?:|file:)/i.test(path)) return path;
+  // `?w=` asks the backend for a copy no wider than needed (device pixels); it serves the original when that is not clearly bigger
+  const base = location.protocol === 'tauri:' ? 'heximg://localhost/' : 'http://heximg.localhost/';
+  return base + encodeURIComponent(path) + (width > 0 ? '?w=' + Math.round(width) : '');
+}
+
+/** Subscribe to `component-progress` (payload: ComponentInfo). Returns Promise<unlisten>. */
+export async function onComponentProgress(fn) {
+  return (await getBackend()).listen('component-progress', (e) => fn(e.payload));
+}
+
+/** Subscribe to `prepare-progress` (payload: PrepareState) while the first scan and the art pass run. */
+export async function onPrepareProgress(fn) {
+  return (await getBackend()).listen('prepare-progress', (e) => fn(e.payload));
+}
+
+/** Subscribe to `account-changed` (payload: AccountInfo) on every sign-in / sync state change. */
+/** Subscribe to `shop-changed` (payload: { what: home|wishlist|free|badge }). */
+export async function onShopChanged(fn) {
+  return (await getBackend()).listen('shop-changed', (e) => fn(e.payload));
+}
+/** Subscribe to `shop-target-hit` (payload: [{ key, title, to }]): wishlist games that reached their target price. */
+export async function onShopTargetHit(fn) {
+  return (await getBackend()).listen('shop-target-hit', (e) => fn(e.payload));
+}
+/** Subscribe to `shop-badge` (payload: boolean). */
+export async function onShopBadge(fn) {
+  return (await getBackend()).listen('shop-badge', (e) => fn(e.payload));
+}
+
+/** Subscribe to `notes-changed` (payload: unread count). */
+export async function onNotesChanged(fn) {
+  return (await getBackend()).listen('notes-changed', (e) => fn(e.payload));
+}
+
+export async function onAccountChanged(fn) {
+  return (await getBackend()).listen('account-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `friends-changed` (payload: { enabled, inGame, online }): after every refresh of the friends list. */
+export async function onFriendsChanged(fn) {
+  if (isTauri && FMOCK) return (await import('./mock.js')).mockListen('friends-changed', fn);
+  return (await getBackend()).listen('friends-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `trophies-changed` (payload: { scan } while the library is read, or { gameId, title, gained: [names], count } after a game). */
+export async function onTrophiesChanged(fn) {
+  if (isTauri && TMOCK) return (await import('./mock.js')).mockListen('trophies-changed', fn);
+  return (await getBackend()).listen('trophies-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `big-screen` (payload: { launch }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
+export async function onBigScreen(fn) {
+  return (await getBackend()).listen('big-screen', (e) => fn(e.payload));
+}
+
+/** Subscribe to `steam-accounts-changed` (payload: the same object as `steam_accounts`): after a switch and when Steam has signed the account in. */
+export async function onSteamAccountsChanged(fn) {
+  if (isTauri && smock()) return (await import('./mock.js')).mockListen('steam-accounts-changed', fn);
+  return (await getBackend()).listen('steam-accounts-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
+export async function onCustomDrop(fn) {
+  return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+}
+
+/** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
+export async function onMcpConfirm(fn) {
+  return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */
+export async function onMcpChanged(fn) {
+  return (await getBackend()).listen('mcp-changed', (e) => fn(e.payload));
+}

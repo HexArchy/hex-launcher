@@ -1,0 +1,88 @@
+// Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
+// Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en.
+import { set, setLibrary, homeGames, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
+import { cat, openGrid, loadFront } from './catalog.js';
+import { unitPx } from './scale.js';
+import { openFilters } from './parts/filtersheet.js';
+import { openLibraryFilters, loadGenres } from './libfilter.js';
+import { openStats } from './views/stats.js';
+
+export function applyHash() {
+  // &pad / &kbd: pretend the last input was the gamepad / keyboard (hint bar glyphs, on-screen keyboard)
+  const h0 = location.hash;
+  if (h0.includes('&pad') || h0.includes('&kbd')) { set({ input: h0.includes('&pad') ? 'pad' : 'kbd' }); document.documentElement.classList.add('kbd'); }
+  const flag = (k) => { const m = new RegExp('[&#]' + k + '(?:=([^&]*))?(?=&|$)').exec(decodeURIComponent(location.hash)); return m ? m[1] || '' : null; };   // bare flags (&sheet) give ''
+  if (flag('rows') != null) set({ homeJump: flag('rows') || 'first' });   // #home/0&rows[=favorites]: the list of rows under the hero (the row id; col:<name> for a collection)
+  const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
+  if (!view) return;
+  if (view === 'home' || view === 'page') {
+    const list = homeGames();
+    const n = b !== undefined ? b : a;   // #home/<n> or #home/<tab>/<n> (the tab is ignored)
+    const i = n === 'lib' ? -1 : +n || 0;
+    const g = i < 0 ? null : list[Math.min(i, list.length - 1)];
+    set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB, lastGameId: list[0] ? list[0].id : null });
+    if (!list.length && i > 0) {   // the library is still loading: keep the index and apply it once the games arrive
+      const off = subscribe((keys) => {
+        if (!keys.has('libVer')) return;
+        const l = homeGames();
+        if (!l.length) return;
+        off();
+        const x = l[Math.min(i, l.length - 1)];
+        set({ focusId: x.id, lastGameId: x.id });
+      });
+    }
+    if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
+    if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // the "Управление игрой" screen (add &keys=... to walk it)
+  } else if (view === 'store') {
+    set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
+    if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid({ tags: [19] }); else loadFront(); }
+    if (a === 'catalog' && b === 'sheet') setTimeout(() => openFilters(JSON.parse(JSON.stringify(cat.query)), cat.meta, () => {}), 900);
+    if (a === 'wishlist' && b === 'ask') setTimeout(() => import('./shop.js').then((m) => m.importProfileLink()), 900);
+  } else if (view === 'storepage') {
+    set({ storePageKey: a || 'steam:1245620', storePageTitle: null, storeFrom: 'store', screen: 'storepage' });
+  } else if (view === 'library') {
+    if (a) set({ segment: a });
+    const list = libraryGames();
+    const g = list[+b || 0];
+    set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index given: the library picks the first tile itself once the list is complete
+    const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
+    if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: lf, libFocusId: null }));
+    if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // #library/all&sheet
+    if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // #library/all/0&manage
+    if (flag('artpick') != null && g) setTimeout(() => import('./views/artpick.js').then((m) => m.openArtPick(g.id)), 1100);   // #library/all/0&artpick: the "Картинки игры" screen
+    if (flag('addgame') != null) setTimeout(() => import('./custom.js').then((m) => m.addGameFlow()), 900);   // #library&addgame: the picker, then the picture lookup (mock: add &apmulti for the pick screen)
+    if (flag('scrollrow') != null) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 476 * unitPx(); }, 900);
+  } else if (view === 'search') set({ overlay: 'search' });
+  else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<notifications|pictures|window|profiles|data|...>; or add &keys=ArrowDown.Enter
+  else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings]; add &month=2026-11 for another month, &keys=ArrowRight for the months page
+  else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (mock: add &tmock inside the real app; flags: notroacct, troempty, tscan, notrophy)
+  else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/friends opens that step
+  else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock[&keys=...]: the panel from the mock (also: #friends/sheet shows the same with the offline group open)
+  return view === 'search' ? a || '' : null;
+}
+
+/** #...&keys=ArrowRight.ArrowRight.Enter : replay real keydown events (design-time check of the input path). */
+export function replayKeys() {
+  const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
+  if (!m) return;
+  const seq = m[1].split('.');
+  let t = location.hash.includes('&manage') ? 1500 : 400;   // the "Управление игрой" screen opens at 1.1 s
+  for (const k of seq) {
+    setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
+    setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);
+    t += 220;
+  }
+}
+
+/** #...&near : force the window buttons visible (they normally fade in when the pointer is within 60 px of the top). */
+export const forceNear = () => { if (location.hash.includes('&near')) document.documentElement.classList.add('near-top'); };
+
+/** #friends&fmock: a few library games for "Открыть игру", then the friends panel. #friends/off opens the collapsed group too. */
+async function friendsDesign(a) {
+  if (location.hash.includes('fmock')) {
+    const m = await import('../mock.js');
+    setLibrary(await m.mockInvoke('get_library'));
+  }
+  set({ overlay: 'friends' });
+  if (a === 'off') setTimeout(() => { const b = document.querySelector('.fr-toggle'); b && b.click(); }, 1400);
+}

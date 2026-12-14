@@ -1,0 +1,42 @@
+/* Settings: plain full-screen list (PS5 style): categories, then a page of rows */
+.settings { background: #090c12; overflow: hidden; }
+.settings::before { content: ""; position: absolute; inset: 0; background: radial-gradient(closest-side at 30% 20%, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0)); pointer-events: none; }
+.st-back { position: absolute; left: calc(110 * var(--u)); top: calc(48 * var(--u)); width: calc(96 * var(--u)); height: calc(96 * var(--u)); border-radius: 50%; display: grid; place-items: center;
+  transition: background-color 160ms ease; }
+.st-back:hover { background: rgba(255, 255, 255, .14); }
+.st-back .ico { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+.st-title { position: absolute; left: calc(230 * var(--u)); top: calc(56 * var(--u)); font-size: calc(60 * var(--u)); font-weight: 400; line-height: calc(80 * var(--u)); }
+.st-list { position: absolute; left: calc(230 * var(--u)); top: calc(190 * var(--u)); width: calc(1560 * var(--u)); bottom: calc(110 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; scroll-padding: calc(60 * var(--u)) 0; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 60 * var(--u)), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 60 * var(--u)), transparent); display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
+.st-row { position: relative; display: flex; align-items: center; gap: calc(28 * var(--u)); min-height: calc(104 * var(--u)); padding: calc(14 * var(--u)) calc(40 * var(--u)); border-radius: calc(26 * var(--u));
+  font-size: calc(38 * var(--u)); font-weight: 300; transition: background-color 140ms ease, transform var(--dur-fast) var(--ease-spring); flex: none; }
+.st-row.on { background: rgba(255, 255, 255, .13); }
+.st-row::after { display: none; }
+.st-row:active { transform: scale(.992); }
+.st-lead .lmark { width: calc(68 * var(--u)); height: calc(68 * var(--u)); font-size: calc(32 * var(--u)); }
+.st-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
+.st-l { font-size: calc(38 * var(--u)); font-weight: 500; letter-spacing: -.005em; }
+.st-d { font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, .6); }
+.st-v { font-size: calc(32 * var(--u)); font-weight: 400; color: var(--text-dim); white-space: nowrap; }
+.st-ck .ico, .st-go .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); display: block; }
+.st-go .ico { transform: rotate(-90deg); opacity: .7; }
+.st-bar { position: absolute; left: calc(40 * var(--u)); right: calc(40 * var(--u)); bottom: calc(10 * var(--u)); height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, .16); overflow: hidden; }
+.st-bar i { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 0; transition: transform 300ms linear; }
+.st-info { margin: calc(6 * var(--u)) calc(40 * var(--u)) calc(14 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 300; line-height: 1.45; color: rgba(255, 255, 255, .72); max-width: calc(1300 * var(--u)); }
+.st-info.quiet { margin-top: calc(18 * var(--u)); font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .5); }
+.settings .sw { flex: none; width: calc(100 * var(--u)); height: calc(56 * var(--u)); border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .22); position: relative; transition: background-color 200ms ease; }
+.st-row[data-kind="status"] { pointer-events: none; }
+
+/* Home rows page: a row being dragged / the place it will drop */
+.st-row.dragging { opacity: .55; }
+.st-row.drop-before { box-shadow: inset 0 calc(4 * var(--u)) 0 rgba(255, 255, 255, .92); }
+.st-row.drop-after { box-shadow: inset 0 calc(-4 * var(--u)) 0 rgba(255, 255, 255, .92); }
+/* addons: the "..." at the end of a row (the row's own menu), and the invisible sandbox frames */
+.st-more { flex: none; width: calc(68 * var(--u)); height: calc(68 * var(--u)); margin-right: calc(-14 * var(--u)); border-radius: 50%; display: grid; place-items: center; color: var(--text-dim); transition: background-color 140ms ease; cursor: pointer; }
+.st-more .ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+.st-more:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+.addon-frame { position: fixed; left: 0; top: 0; width: 0; height: 0; border: 0; visibility: hidden; pointer-events: none; }
+
+/* section heads inside a settings page: short small capitals, the quietest text, with air above, so a page reads in groups
+   (they never compete with the rows' own names) */
+.settings .st-head { margin: calc(40 * var(--u)) calc(40 * var(--u)) calc(8 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .5); }
+.settings .st-head:first-child { margin-top: calc(6 * var(--u)); }
