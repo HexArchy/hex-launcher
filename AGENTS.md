@@ -31,7 +31,7 @@ cargo test --workspace                          # also: cargo test -p hex-mcp -p
 cargo clippy --workspace --all-targets          # keep it free of new warnings
 ```
 
-Public site: `powershell -File tools/build-site.ps1 -Out <dir>` builds it (fetches the demo games at pinned commits and checksums; never stages `mock-real.json` / `mock-local.js`), then the contents of `<dir>` are committed to the `gh-pages` branch. The helpers in `tools/site/*.mjs` (game art, social image, hero video over a headless Chrome) are the one place with node (22+); the launcher and its UI still use no node.
+Public site: `powershell -File tools/build-site.ps1 -Out <dir>` builds it (fetches the demo games at pinned commits and checksums; never stages `mock-real.json` / `mock-local.js`), then the contents of `<dir>` are committed to the `gh-pages` branch. The helpers in `tools/site/*.mjs` (game art, social image, hero video over a headless Chrome) are the one place with node (22+); the launcher and its UI still use no node. The demo games run on the site's own origin (hexarchy.github.io, shared by every Pages site of the account) next to the demo: give a game's storage its own key when it clashes (see A Dark Room in the build script).
 
 Release binary: `target/release/hex-launcher.exe`. Installer and release scripts live in `tools/` (the owner runs them; do not run `release.ps1`).
 

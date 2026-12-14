@@ -19,11 +19,12 @@ const MIME = {
 export function serve(root, { port = 8790, base = '/hex-launcher/' } = {}) {
   const top = path.resolve(root);
   const srv = http.createServer((q, r) => {
-    let p = decodeURIComponent(q.url.split('?')[0]);
+    let p;
+    try { p = decodeURIComponent(q.url.split('?')[0]); } catch { r.statusCode = 400; r.end(); return; }
     if (!p.startsWith(base)) { r.statusCode = 302; r.setHeader('location', base); r.end(); return; }
     p = p.slice(base.length - 1);
     let f = path.join(top, p);
-    if (!f.startsWith(top)) { r.statusCode = 403; r.end(); return; }
+    if (f !== top && !f.startsWith(top + path.sep)) { r.statusCode = 403; r.end(); return; }
     if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
     if (!fs.existsSync(f)) { r.statusCode = 404; const nf = path.join(top, '404.html'); if (fs.existsSync(nf)) { r.setHeader('content-type', MIME['.html']); fs.createReadStream(nf).pipe(r); } else r.end(); return; }
     const st = fs.statSync(f);
@@ -46,7 +47,7 @@ export async function launch({ port = 9340, width = 1920, height = 1080, scale =
   const ch = spawn(BROWSERS[browser] || browser, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check',
     // a clean throw-away browser: no sign-in, no sync, no extensions (Edge otherwise signs in with the Windows account and syncs them)
     '--disable-sync', '--disable-extensions', '--disable-component-extensions-with-background-pages', '--disable-background-networking', '--disable-features=msImplicitSignin,msEdgeSync,EdgeFirstRunExperience',
-    '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', `--window-size=${width},${height}`, ...args, 'about:blank'], { stdio: 'ignore' });
+    '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', `--window-size=${width},${height}`, ...args, 'about:blank'], { stdio: 'ignore', windowsHide: true });   // never a window on the desktop
   let list;
   for (let i = 0; i < 80; i++) {
     try { list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); if (list.length) break; } catch { /* not up yet */ }

@@ -1,4 +1,4 @@
-// Pictures and the hero video of the public site, made from the built site (tools/build-site.ps1) in headless Edge:
+// Pictures and the hero video of the public site, made from the built site (tools/build-site.ps1) in headless Chrome:
 //   site/src/assets: favicon-32.png, apple-touch-icon.png, og.png (1280x640), hero-poster.jpg, hero.mp4, hero.webm (the
 //   small-screen intro), and docs/media: social-preview.png, hero.mp4, hero.webm, hero.gif (the README).
 // The video is the demo itself: Home, a few covers, Play, the launch, Freedoom running, hold Esc, the return.
