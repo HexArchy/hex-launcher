@@ -129,16 +129,29 @@ impl Cover {
 pub struct Play {
     limits: Limits,
     gone_since: Option<Instant>,
+    unseen_since: Option<Instant>,
 }
 
 impl Play {
     pub fn new(limits: Limits) -> Play {
-        Play { limits, gone_since: None }
+        Play { limits, gone_since: None, unseen_since: None }
     }
 
-    pub fn step(&mut self, now: Instant, fg: Fg, alive: bool) -> Option<&'static str> {
+    /// `alive`: the game runs (its processes, or Steam's word). `shown`: the game still has a window (`None`: unknown). A
+    /// game whose windows are all gone has closed even while its processes still shut down (VALORANT takes ~5 s) and while
+    /// another program keeps the foreground (Windows then does not activate the launcher); the wait is twice the
+    /// process gap, for games that swap a splash window for the game window.
+    pub fn step(&mut self, now: Instant, fg: Fg, alive: bool, shown: Option<bool>) -> Option<&'static str> {
         if fg == Fg::Ours {
-            return Some(if alive { "focus" } else { "exit" });
+            return Some(if alive && shown != Some(false) { "focus" } else { "exit" });
+        }
+        if shown == Some(false) {
+            let since = *self.unseen_since.get_or_insert(now);
+            if now.duration_since(since) >= self.limits.gone * 2 {
+                return Some("exit");
+            }
+        } else {
+            self.unseen_since = None;
         }
         if alive {
             self.gone_since = None;
@@ -172,6 +185,21 @@ const NOT_GAMES: &[&str] = &[
     "applicationframehost.exe",
     "textinputhost.exe",
     "discord.exe",
+    // macOS and Linux process names
+    "steam",
+    "steam_osx",
+    "steamwebhelper",
+    "epic games launcher",
+    "heroic",
+    "lutris",
+    "finder",
+    "dock",
+    "loginwindow",
+    "systemuiserver",
+    "windowserver",
+    "discord",
+    "gnome-shell",
+    "plasmashell",
 ];
 
 pub fn is_store_or_shell(name: &str) -> bool {
@@ -294,8 +322,9 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
             return;
         }
         refresh(Duration::from_millis(250), &mut pids);
-        let (fg, owner) = win::foreground();
-        let kind = classify(fg, owner, ours, me, &pids, launch.game_tracked(&id));
+        let (fg, owner) = win::foreground(&app);
+        let running_hint = !pids.is_empty() || steam.is_some_and(|a| win::steam_running_appid() == Some(a));
+        let kind = classify(fg, owner, ours, me, &pids, launch.game_tracked(&id), running_hint);
         let behind = if kind == Fg::Foreign && behind_at.elapsed() >= Duration::from_millis(250) {
             behind_at = Instant::now();
             win::game_window(&pids)
@@ -384,9 +413,19 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
             _ if tracked => !pids.is_empty(),
             _ => game_exe.is_some() && exe_alive || game_exe.is_none() && launch.is_active(&id),
         };
-        let (fg, owner) = win::foreground();
+        let (fg, owner) = win::foreground(&app);
         let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
-        if let Some(reason) = play.step(Instant::now(), kind, alive) {
+        // the window handed to, or any other window of the game's processes (a minimised one too); only for a game followed
+        // by its folder (an untracked one may swap its window for one of another process)
+        let shown = match win::window_alive(game_hwnd) {
+            Some(true) => Some(true),
+            Some(false) if tracked => win::any_window(&pids),
+            // the launcher came back while the store still lists the game (Steam keeps RunningAppID for a few seconds):
+            // the window it handed to is gone, so the game has closed
+            Some(false) if kind == Fg::Ours => Some(false),
+            _ => None,
+        };
+        if let Some(reason) = play.step(Instant::now(), kind, alive, shown) {
             SHOWING.store(true, Ordering::SeqCst);
             crate::background::leave_now(&app);
             if kind != Fg::Ours && window_ops_allowed() {
@@ -403,9 +442,15 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
     }
 }
 
-fn classify(fg: isize, owner: u32, ours: isize, me: u32, pids: &[u32], tracked: bool) -> Fg {
+/// `fg` / `owner` as `win::foreground` gives them (`fg == -1` with owner 0: another program, which one cannot be told).
+/// `running_hint`: the game's processes are up or Steam reports it running.
+fn classify(fg: isize, owner: u32, ours: isize, me: u32, pids: &[u32], tracked: bool, running_hint: bool) -> Fg {
     if fg == 0 || fg == ours || owner == me {
         return Fg::Ours;
+    }
+    if owner == 0 {
+        // Linux: the window system does not say which program is in front; the game took it if it runs
+        return if running_hint { Fg::Game } else { Fg::Foreign };
     }
     if pids.contains(&owner) {
         return Fg::Game;
@@ -427,7 +472,7 @@ mod win {
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowPos, HWND_NOTOPMOST,
+        EnumWindows, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetWindowPos, HWND_NOTOPMOST,
         HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
         SWP_NOOWNERZORDER, SWP_NOSIZE,
     };
@@ -461,7 +506,7 @@ mod win {
     }
 
     /// The foreground window and the pid that owns it (0, 0 when there is none). Read-only.
-    pub fn foreground() -> (isize, u32) {
+    pub fn foreground(_: &tauri::AppHandle) -> (isize, u32) {
         // SAFETY: plain queries; the out value is a local.
         unsafe {
             let w = GetForegroundWindow();
@@ -523,6 +568,42 @@ mod win {
         }
         ctx.found
     }
+    /// Any visible top-level window (minimised too) of these processes; `None` without processes. Read-only.
+    pub fn any_window(pids: &[u32]) -> Option<bool> {
+        unsafe extern "system" fn each(w: HWND, l: LPARAM) -> i32 {
+            // SAFETY: `l` is the `(pids, found)` pointer handed to EnumWindows below, alive for the whole synchronous call.
+            let ctx = unsafe { &mut *(l as *mut (&[u32], bool)) };
+            let mut pid = 0u32;
+            // SAFETY: plain queries on a window handle the enumeration just gave us.
+            unsafe {
+                GetWindowThreadProcessId(w, &mut pid);
+                if ctx.0.contains(&pid) && IsWindowVisible(w) != 0 {
+                    ctx.1 = true;
+                    return 0;
+                }
+            }
+            1
+        }
+        if pids.is_empty() {
+            return None;
+        }
+        let mut ctx: (&[u32], bool) = (pids, false);
+        // SAFETY: `ctx` outlives the synchronous EnumWindows call that uses the pointer.
+        unsafe {
+            EnumWindows(Some(each), &mut ctx as *mut (&[u32], bool) as LPARAM);
+        }
+        Some(ctx.1)
+    }
+
+    /// The window still exists and is visible (the game closed when it is gone). Read-only.
+    pub fn window_alive(w: isize) -> Option<bool> {
+        if w == 0 {
+            return None;
+        }
+        // SAFETY: plain queries; a stale handle just answers false.
+        Some(unsafe { IsWindow(w as HWND) != 0 && IsWindowVisible(w as HWND) != 0 })
+    }
+
     /// `HKCU\Software\Valve\Steam\RunningAppID` (0 = nothing running). None without Steam.
     pub fn steam_running_appid() -> Option<u32> {
         let key: Vec<u16> = "Software\\Valve\\Steam\0".encode_utf16().collect();
@@ -537,25 +618,90 @@ mod win {
     }
 }
 
+/// Linux and macOS: the window is put on top through Tauri (always on top, full screen); which program is in front comes
+/// from NSWorkspace on macOS (frontmost application's pid) and, on Linux, only from our own window's focus (X11 and Wayland
+/// do not tell a sandboxed app reliably); Steam's running game from its `registry.vdf`.
 #[cfg(not(windows))]
 mod win {
+    use tauri::Manager;
+
     pub fn hwnd(_: &tauri::WebviewWindow) -> isize {
         0
     }
-    pub fn topmost(_: &tauri::WebviewWindow, _: bool) {}
-    pub fn place_below(_: &tauri::WebviewWindow, _: isize) {}
-    pub fn foreground() -> (isize, u32) {
-        (0, 0)
+
+    pub fn topmost(w: &tauri::WebviewWindow, on: bool) {
+        let _ = w.set_always_on_top(on);
     }
+
+    /// Other windows cannot be ordered against here: we just stop being on top (the game is in front already).
+    pub fn place_below(w: &tauri::WebviewWindow, _: isize) {
+        let _ = w.set_always_on_top(false);
+    }
+
+    /// `(0, 0)`: our window is in front. macOS: `(pid, pid)` of the frontmost application. Linux: `(-1, 0)`, another program
+    /// (unknown which) has the focus.
+    pub fn foreground(app: &tauri::AppHandle) -> (isize, u32) {
+        let ours = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+        if ours {
+            return (0, 0);
+        }
+        #[cfg(target_os = "macos")]
+        let front = mac::frontmost_pid();
+        #[cfg(not(target_os = "macos"))]
+        let front: Option<u32> = None;
+        match front {
+            Some(pid) => (pid as isize, pid),
+            None => (-1, 0),
+        }
+    }
+
+    /// No way to measure another app's window here: a frontmost app that is not a store or the shell counts as full screen.
     pub fn covers_monitor(_: isize) -> bool {
-        false
+        true
     }
+
     pub fn game_window(_: &[u32]) -> Option<(isize, u32)> {
         None
     }
-    pub fn steam_running_appid() -> Option<u32> {
+
+    pub fn window_alive(_: isize) -> Option<bool> {
         None
     }
+
+    pub fn any_window(_: &[u32]) -> Option<bool> {
+        None
+    }
+
+    pub fn steam_running_appid() -> Option<u32> {
+        let home = std::env::var_os("HOME")?;
+        let home = std::path::Path::new(&home);
+        let files = if cfg!(target_os = "macos") {
+            vec![home.join("Library/Application Support/Steam/registry.vdf")]
+        } else {
+            vec![home.join(".steam/registry.vdf"), home.join(".var/app/com.valvesoftware.Steam/.steam/registry.vdf")]
+        };
+        files.iter().find_map(|p| std::fs::read_to_string(p).ok()).and_then(|t| super::running_appid_in_vdf(&t))
+    }
+
+    #[cfg(target_os = "macos")]
+    mod mac {
+        /// pid of the frontmost application (NSWorkspace; read-only).
+        pub fn frontmost_pid() -> Option<u32> {
+            let ws = objc2_app_kit::NSWorkspace::sharedWorkspace();
+            let app = ws.frontmostApplication()?;
+            u32::try_from(app.processIdentifier()).ok()
+        }
+    }
+}
+
+/// `"RunningAppID"  "1282100"` in Steam's `registry.vdf` (Linux, macOS). 0 = nothing runs.
+#[cfg_attr(windows, allow(dead_code))]
+fn running_appid_in_vdf(text: &str) -> Option<u32> {
+    let i = text.find("\"RunningAppID\"")? + "\"RunningAppID\"".len();
+    let rest = &text[i..];
+    let a = rest.find('"')? + 1;
+    let b = rest[a..].find('"')? + a;
+    rest[a..b].trim().parse().ok()
 }
 
 #[cfg(test)]
@@ -607,15 +753,23 @@ mod tests {
     fn play_ends_on_exit_or_when_the_user_comes_back() {
         let t0 = Instant::now();
         let mut p = Play::new(L);
-        assert_eq!(p.step(at(t0, 0), Fg::Foreign, true), None);
+        assert_eq!(p.step(at(t0, 0), Fg::Foreign, true, Some(true)), None);
         // a short gap (bootstrap exe -> game exe) is not an exit
-        assert_eq!(p.step(at(t0, 100), Fg::Foreign, false), None);
-        assert_eq!(p.step(at(t0, 600), Fg::Foreign, true), None);
-        assert_eq!(p.step(at(t0, 700), Fg::Foreign, false), None);
-        assert_eq!(p.step(at(t0, 1700), Fg::Foreign, false), Some("exit"));
+        assert_eq!(p.step(at(t0, 100), Fg::Foreign, false, None), None);
+        assert_eq!(p.step(at(t0, 600), Fg::Foreign, true, None), None);
+        assert_eq!(p.step(at(t0, 700), Fg::Foreign, false, None), None);
+        assert_eq!(p.step(at(t0, 1700), Fg::Foreign, false, None), Some("exit"));
         // the launcher came to the front: the game closed (Windows activated us) or the user switched over
-        assert_eq!(Play::new(L).step(at(t0, 0), Fg::Ours, false), Some("exit"));
-        assert_eq!(Play::new(L).step(at(t0, 0), Fg::Ours, true), Some("focus"));
+        assert_eq!(Play::new(L).step(at(t0, 0), Fg::Ours, false, None), Some("exit"));
+        assert_eq!(Play::new(L).step(at(t0, 0), Fg::Ours, true, Some(true)), Some("focus"));
+        assert_eq!(Play::new(L).step(at(t0, 0), Fg::Ours, true, Some(false)), Some("exit"), "the store still lists it, its window is gone");
+        // all windows gone while the processes shut down and another program (the Riot Client) keeps the foreground
+        let mut p = Play::new(L);
+        assert_eq!(p.step(at(t0, 0), Fg::Foreign, true, Some(false)), None);
+        assert_eq!(p.step(at(t0, 500), Fg::Foreign, true, Some(true)), None, "a splash window swapped for the game window");
+        assert_eq!(p.step(at(t0, 1000), Fg::Foreign, true, Some(false)), None);
+        assert_eq!(p.step(at(t0, 2900), Fg::Foreign, true, Some(false)), None);
+        assert_eq!(p.step(at(t0, 3000), Fg::Foreign, true, Some(false)), Some("exit"));
     }
 
     #[test]
@@ -626,5 +780,16 @@ mod tests {
         assert!(!is_store_or_shell("Remnant2-Win64-Shipping.exe"));
         assert_eq!(steam_appid("steam:1282100"), Some(1_282_100));
         assert_eq!(steam_appid("epic:Fortnite"), None);
+        // macOS / Linux names
+        assert!(is_store_or_shell("steam_osx"));
+        assert!(is_store_or_shell("Finder"));
+    }
+
+    #[test]
+    fn steam_running_game_from_registry_vdf() {
+        let vdf = "\"Registry\"\n{\n\t\"HKCU\"\n\t{\n\t\t\"Software\"\n\t\t{\n\t\t\t\"Valve\"\n\t\t\t{\n\t\t\t\t\"Steam\"\n\t\t\t\t{\n\t\t\t\t\t\"RunningAppID\"\t\t\"1282100\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
+        assert_eq!(running_appid_in_vdf(vdf), Some(1_282_100));
+        assert_eq!(running_appid_in_vdf(&vdf.replace("1282100", "0")), Some(0));
+        assert_eq!(running_appid_in_vdf("\"Registry\" { }"), None);
     }
 }

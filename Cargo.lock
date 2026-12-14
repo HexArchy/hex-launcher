@@ -1710,6 +1710,7 @@ dependencies = [
  "hex-shop",
  "hex-sources",
  "hex-store",
+ "objc2-app-kit",
  "objc2-foundation",
  "objc2-game-controller",
  "png",
