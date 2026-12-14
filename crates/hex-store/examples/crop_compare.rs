@@ -1,4 +1,5 @@
-//! Before/after crop: left = the original stretched with a plain smooth filter (what the screen would do), right = the enhanced file.
+//! Before/after crop: left is the original stretched with a plain smooth filter (what the screen would do), right is the
+//! enhanced file.
 //!
 //!   cargo run --release -p hex-store --example crop_compare -- <original> <enhanced> <out.png> [cx cy] (centre of the crop, 0..1)
 use image::{imageops, GenericImageView, RgbImage};
@@ -12,7 +13,7 @@ fn main() {
     let (cx, cy): (f32, f32) = (a.get(3).and_then(|v| v.parse().ok()).unwrap_or(0.5), a.get(4).and_then(|v| v.parse().ok()).unwrap_or(0.5));
     let o = image::open(&a[0]).expect("original").to_rgb8();
     let e = image::open(&a[1]).expect("enhanced").to_rgb8();
-    // show the enhanced picture at its own pixel size: a window of 800x600 device px, the same area of the original
+    // an 800x600 window of the enhanced picture at its own pixel size, and the same area of the original
     let (cw, ch) = (800u32.min(e.width()), 600u32.min(e.height()));
     let x = ((e.width() as f32 * cx) as i64 - cw as i64 / 2).clamp(0, (e.width() - cw) as i64) as u32;
     let y = ((e.height() as f32 * cy) as i64 - ch as i64 / 2).clamp(0, (e.height() - ch) as i64) as u32;

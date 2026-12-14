@@ -49,7 +49,7 @@ pub fn prepare(root: &Path, real: Option<&Path>, work: &Path, games: usize, tray
             .ok()
             .and_then(|d| std::fs::read_dir(d).ok())
             .map(|rd| {
-                rd.filter_map(|e| e.ok())
+                rd.filter_map(Result::ok)
                     .map(|e| e.path())
                     .filter(|p| p.extension().is_some_and(|x| x == "png" || x == "jpg"))
                     .map(|p| p.to_string_lossy().to_string())

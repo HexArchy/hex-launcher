@@ -1,9 +1,9 @@
-//! Foreground run of the whole art pipeline (what the app does in the background): Steam art + extra candidates, then the enhancer.
+//! Foreground run of the whole art pipeline (what the app does in the background): Steam art, then the enhancer.
 //!
 //!   cargo run --release -p hex-store --example enhance_art -- [data-root] [--enable] [--no-fetch] [--no-enhance]
 //!
-//! `--enable` switches `aiUpscale` on in the settings of that data root (the Real-ESRGAN component must already be there:
-//! `<data-root>\tools\realesrgan`). Without the component, or without `--enable`, the Lanczos fallback is used.
+//! `--enable` turns `aiUpscale` on in that data root's settings (the Real-ESRGAN component must already be in
+//! `<data-root>/tools/realesrgan`). Without the component or without `--enable` the Lanczos fallback is used.
 use hex_store::components::Components;
 use hex_store::enhance::{self, Ctx, Engine, RealEsrgan};
 use hex_store::{steamart, Paths, Store};
@@ -13,7 +13,7 @@ use std::time::Duration;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let root = args.iter().find(|a| !a.starts_with("--")).map(std::path::PathBuf::from).unwrap_or_else(Paths::default_root);
+    let root = args.iter().find(|a| !a.starts_with("--")).map_or_else(Paths::default_root, std::path::PathBuf::from);
     let flag = |f: &str| args.iter().any(|a| a == f);
     let store = Arc::new(Mutex::new(Store::open(Paths::new(&root)).expect("open store")));
     println!("data root: {}", root.display());
@@ -44,8 +44,7 @@ fn main() {
         stop: Arc::new(AtomicBool::new(false)),
         pause_poll: Duration::from_secs(3),
     };
-    let st2 = store.clone();
-    let c2 = components.clone();
+    let (st2, c2) = (store, components);
     let t0 = std::time::Instant::now();
     let rep = enhance::run(
         &cx,

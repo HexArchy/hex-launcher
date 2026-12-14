@@ -242,7 +242,7 @@ impl Runner<'_> {
     }
 
     fn checks(&mut self, skip: &[String], screen: &str, lang: &str, focus_only: bool, only: Option<&[&str]>) -> Res<(Vec<Finding>, usize)> {
-        let list: Vec<&str> = only.map(|o| o.to_vec()).unwrap_or_else(|| ALL_CHECKS.to_vec()).into_iter().filter(|c| !skip.iter().any(|s| s == c)).collect();
+        let list: Vec<&str> = only.map_or_else(|| ALL_CHECKS.to_vec(), <[&str]>::to_vec).into_iter().filter(|c| !skip.iter().any(|s| s == c)).collect();
         let opts = json!({ "checks": list, "allow": self.allow_for(screen), "lang": lang, "focusOnly": focus_only });
         let v = self.cdp.eval(&format!("window.__e2e.run({opts})"))?;
         let findings: Vec<Finding> = serde_json::from_value(v["findings"].clone()).unwrap_or_default();
@@ -275,9 +275,8 @@ impl Runner<'_> {
         self.cdp.eval("window.__e2e.ctx()")
     }
 
-    /// Reachability of the top layer: graph search with the arrows (keyboard or the fake gamepad), then the mouse wheel over every
-    /// scroll container, the right stick, and (overlays) Back. See `reach*` in js/checks.js. `closes`: Back is allowed to close the layer
-    /// (the last probe: it leaves the layer).
+    /// Checks that everything on the top layer is reachable: arrow-key graph search (keyboard or fake gamepad), then the wheel over
+    /// each scroll container, the right stick and, with `closes`, Back (last, since it leaves the layer). See `reach*` in js/checks.js.
     fn reach_probe(
         &mut self,
         screen: &str,
@@ -291,7 +290,6 @@ impl Runner<'_> {
         let mut avoid: Vec<String> = vec![];
         let allow = self.allow_for(screen);
         let total = Instant::now();
-        let _t0 = Instant::now();
         let v = loop {
             let t0 = Instant::now();
             self.cdp.eval(&format!("window.__e2e.reachStart({{ via: {}, avoid: {} }})", js_str(via), json!(avoid)))?;
@@ -414,14 +412,11 @@ impl Runner<'_> {
         if let Ok(old) = std::fs::read_to_string(&blay) {
             let (n, notes) = layout_diff(&old, &layout, defaults_threshold.1);
             sh.layout_changed = n;
-            sh.layout_notes = notes.clone();
             if n > defaults_threshold.2 {
-                out.push(Finding::new(
-                    "layout",
-                    sev,
-                    format!("'{name}': {n} elements moved, resized, appeared or vanished (e.g. {})", notes.first().cloned().unwrap_or_default()),
-                ));
+                let first = notes.first().map_or("", String::as_str);
+                out.push(Finding::new("layout", sev, format!("'{name}': {n} elements moved, resized, appeared or vanished (e.g. {first})")));
             }
+            sh.layout_notes = notes;
         }
         Ok((sh, out))
     }
@@ -452,9 +447,9 @@ impl Runner<'_> {
                 let fs = self.cdp.eval("window.__e2e.focusState()")?;
                 sigs.insert(fs["sig"].as_str().unwrap_or("").to_string());
                 focusables = fs["focusables"].as_u64().unwrap_or(0);
-                let (mut f, sup) = self.checks(&s.skip, &s.name, &j.lang, true, Some(&["clip", "focus"]))?;
+                let (f, sup) = self.checks(&s.skip, &s.name, &j.lang, true, Some(&["clip", "focus"]))?;
                 c.suppressed += sup;
-                for x in f.drain(..) {
+                for x in f {
                     if seen.insert(format!("{}|{}|{}", x.check, x.sel, x.msg)) {
                         c.findings.push(Finding { msg: format!("after {k}: {}", x.msg), ..x });
                     }
@@ -475,7 +470,7 @@ impl Runner<'_> {
             c.suppressed += sup;
             if s.back.is_some() {
                 // the exploration left the screen somewhere else: the Back check starts from the entry state
-                let _ = self.navigate(&s.route, &j.variant, &j.lang, s.wait_for.as_deref(), settle)?;
+                self.navigate(&s.route, &j.variant, &j.lang, s.wait_for.as_deref(), settle)?;
             }
         }
 
@@ -537,13 +532,10 @@ impl Runner<'_> {
         c.findings.extend(self.navigate(&fl.route, &j.variant, &j.lang, None, d.settle_ms)?);
         for (i, st) in fl.steps.iter().enumerate() {
             let what = format!("step {} ({})", i + 1, step_desc(st));
-            match self.step(st, &fl.name, &j.name, &j.lang, pad, &fl.skip, &mut c) {
-                Ok(()) => {}
-                Err(e) => {
-                    let state = self.ctx().map(|v| v.to_string()).unwrap_or_default();
-                    c.findings.push(Finding::new("flow", "error", format!("{what}: {e} (state {state})")));
-                    break;
-                }
+            if let Err(e) = self.step(st, &fl.name, &j.name, &j.lang, pad, &fl.skip, &mut c) {
+                let state = self.ctx().map(|v| v.to_string()).unwrap_or_default();
+                c.findings.push(Finding::new("flow", "error", format!("{what}: {e} (state {state})")));
+                break;
             }
         }
         c.findings.extend(self.console_findings(&fl.skip));
@@ -743,7 +735,7 @@ fn real_main() -> Res<i32> {
     if o.update_baseline {
         println!("baseline written to {}", o.baseline.display());
     }
-    Ok(if errs > 0 || (o.strict && warns > 0) { 1 } else { 0 })
+    Ok(i32::from(errs > 0 || (o.strict && warns > 0)))
 }
 
 fn cases_json(cases: &[Case]) -> Value {

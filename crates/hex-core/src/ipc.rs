@@ -46,8 +46,8 @@ pub struct GameStateEvent {
     pub state: GameRunState,
 }
 
-/// Build the launcher bar data. One entry per source that either was detected as installed or has
-/// games (Custom and Thirdparty only when they have games, Hydra only when installed or imported), in `Source::ALL` order. Hidden games are not counted.
+/// Launcher bar entries in `Source::ALL` order for every source that is installed or has games. Custom, Thirdparty, Heroic,
+/// Lutris and CrossOver show only with games, Hydra with games or an install. Hidden games are not counted.
 pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) -> Vec<LauncherSummary> {
     Source::ALL
         .iter()
@@ -64,48 +64,6 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
             Some(LauncherSummary { source: src, name: src.display_name().to_string(), installed: launcher_installed, game_count, installed_count })
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{ScannedGame, UserState};
-
-    fn g(src: Source, id: &str, inst: bool, hidden: bool) -> Game {
-        Game::merge(ScannedGame::new(src, id, id, inst), &UserState { hidden, ..Default::default() })
-    }
-
-    #[test]
-    fn counts() {
-        let games =
-            vec![g(Source::Steam, "1", true, false), g(Source::Steam, "2", false, false), g(Source::Steam, "3", true, true), g(Source::Epic, "a", true, false)];
-        let det = vec![(Source::Steam, LauncherInfo { installed: true, exe: None })];
-        let s = summarize_launchers(&games, &det);
-        assert_eq!(s.len(), 7);
-        assert_eq!(s[0].source, Source::Steam);
-        assert_eq!((s[0].game_count, s[0].installed_count, s[0].installed), (2, 1, true));
-        assert_eq!((s[1].game_count, s[1].installed), (1, false));
-        assert!(s.iter().all(|x| x.source != Source::Custom));
-        assert!(s.iter().all(|x| x.source != Source::Thirdparty), "the third-party tile appears only once a group is found");
-        let mc = vec![g(Source::Thirdparty, "minecraft", true, false)];
-        assert!(summarize_launchers(&mc, &[]).iter().any(|x| x.source == Source::Thirdparty && x.game_count == 1));
-        assert!(s.iter().all(|x| x.source != Source::Hydra), "Hydra stays out of the bar when it is not installed and has no games");
-        let det_h = vec![(Source::Hydra, LauncherInfo { installed: true, exe: None })];
-        assert!(summarize_launchers(&[], &det_h).iter().any(|x| x.source == Source::Hydra));
-        let imported = vec![g(Source::Hydra, "steam:1", true, false)];
-        assert!(summarize_launchers(&imported, &[]).iter().any(|x| x.source == Source::Hydra));
-    }
-
-    #[test]
-    fn event_wire() {
-        let e = GameStateEvent { id: "steam:1".into(), state: GameRunState::Launching };
-        assert_eq!(serde_json::to_value(&e).unwrap(), serde_json::json!({"id":"steam:1","state":"launching"}));
-        let l = LauncherSummary { source: Source::BattleNet, name: "Battle.net".into(), installed: true, game_count: 1, installed_count: 1 };
-        let v = serde_json::to_value(&l).unwrap();
-        assert_eq!(v["gameCount"], 1);
-        assert_eq!(v["installedCount"], 1);
-        assert_eq!(v["source"], "battlenet");
-    }
 }
 
 /// Event with the progress of the "preparing" step (scan, art), payload [`PrepareState`].
@@ -187,5 +145,47 @@ pub struct PrepareState {
 impl PrepareState {
     pub fn idle() -> Self {
         PrepareState { phase: PreparePhase::Idle, done: 0, total: 0, label: None, offline: false, error: None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ScannedGame, UserState};
+
+    fn g(src: Source, id: &str, inst: bool, hidden: bool) -> Game {
+        Game::merge(ScannedGame::new(src, id, id, inst), &UserState { hidden, ..Default::default() })
+    }
+
+    #[test]
+    fn counts() {
+        let games =
+            vec![g(Source::Steam, "1", true, false), g(Source::Steam, "2", false, false), g(Source::Steam, "3", true, true), g(Source::Epic, "a", true, false)];
+        let det = vec![(Source::Steam, LauncherInfo { installed: true, exe: None })];
+        let s = summarize_launchers(&games, &det);
+        assert_eq!(s.len(), 7);
+        assert_eq!(s[0].source, Source::Steam);
+        assert_eq!((s[0].game_count, s[0].installed_count, s[0].installed), (2, 1, true));
+        assert_eq!((s[1].game_count, s[1].installed), (1, false));
+        assert!(s.iter().all(|x| x.source != Source::Custom));
+        assert!(s.iter().all(|x| x.source != Source::Thirdparty), "the third-party tile appears only once a group is found");
+        let mc = vec![g(Source::Thirdparty, "minecraft", true, false)];
+        assert!(summarize_launchers(&mc, &[]).iter().any(|x| x.source == Source::Thirdparty && x.game_count == 1));
+        assert!(s.iter().all(|x| x.source != Source::Hydra), "Hydra stays out of the bar when it is not installed and has no games");
+        let det_h = vec![(Source::Hydra, LauncherInfo { installed: true, exe: None })];
+        assert!(summarize_launchers(&[], &det_h).iter().any(|x| x.source == Source::Hydra));
+        let imported = vec![g(Source::Hydra, "steam:1", true, false)];
+        assert!(summarize_launchers(&imported, &[]).iter().any(|x| x.source == Source::Hydra));
+    }
+
+    #[test]
+    fn event_wire() {
+        let e = GameStateEvent { id: "steam:1".into(), state: GameRunState::Launching };
+        assert_eq!(serde_json::to_value(&e).unwrap(), serde_json::json!({"id":"steam:1","state":"launching"}));
+        let l = LauncherSummary { source: Source::BattleNet, name: "Battle.net".into(), installed: true, game_count: 1, installed_count: 1 };
+        let v = serde_json::to_value(&l).unwrap();
+        assert_eq!(v["gameCount"], 1);
+        assert_eq!(v["installedCount"], 1);
+        assert_eq!(v["source"], "battlenet");
     }
 }

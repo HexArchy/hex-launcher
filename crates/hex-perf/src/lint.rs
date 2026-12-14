@@ -40,10 +40,7 @@ fn strip_comments(s: &str) -> String {
     let mut rest = s;
     while let Some(i) = rest.find("/*") {
         out.push_str(&rest[..i]);
-        rest = match rest[i..].find("*/") {
-            Some(j) => &rest[i + j + 2..],
-            None => "",
-        };
+        rest = rest[i..].find("*/").map_or("", |j| &rest[i + j + 2..]);
     }
     out.push_str(rest);
     out
@@ -89,7 +86,7 @@ pub fn lint(css_dir: &Path) -> Findings {
         // walk rules: selector { decls } (keyframes nest one level)
         let b = text.as_bytes();
         let (mut i, mut depth, mut start) = (0usize, 0, 0usize);
-        let mut kf_name: Option<String> = None;
+        let mut in_keyframes = false;
         let mut kf_depth = 0;
         let mut sel_stack: Vec<String> = vec![];
         while i < b.len() {
@@ -97,7 +94,7 @@ pub fn lint(css_dir: &Path) -> Findings {
                 b'{' => {
                     let head = text[start..i].trim().to_string();
                     if head.starts_with("@keyframes") {
-                        kf_name = Some(head.trim_start_matches("@keyframes").trim().to_string());
+                        in_keyframes = true;
                         kf_depth = depth + 1;
                     }
                     sel_stack.push(head);
@@ -124,11 +121,8 @@ pub fn lint(css_dir: &Path) -> Findings {
                             props = transition_props(v);
                         } else if k == "transition-property" {
                             props = v.split(',').map(|s| s.trim().to_string()).collect();
-                        } else if let (Some(kf), true) = (&kf_name, depth >= kf_depth) {
-                            if !matches!(k, "animation-timing-function") {
-                                props.push(k.to_string());
-                            }
-                            let _ = kf;
+                        } else if in_keyframes && depth >= kf_depth && k != "animation-timing-function" {
+                            props.push(k.to_string());
                         }
                         for p in props {
                             let p = p.as_str();
@@ -144,8 +138,8 @@ pub fn lint(css_dir: &Path) -> Findings {
                             }
                         }
                     }
-                    if kf_name.is_some() && depth < kf_depth {
-                        kf_name = None;
+                    if in_keyframes && depth < kf_depth {
+                        in_keyframes = false;
                     }
                     start = i + 1;
                 }

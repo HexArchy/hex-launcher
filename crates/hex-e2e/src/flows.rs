@@ -51,7 +51,7 @@ fn d_langs() -> Vec<String> {
     vec!["ru".into()]
 }
 fn d_variants() -> Vec<String> {
-    vec!["".into()]
+    vec![String::new()]
 }
 fn d_settle() -> u64 {
     700
@@ -65,7 +65,7 @@ fn d_tol() -> f64 {
 fn d_walk() -> Vec<String> {
     ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp", "ArrowLeft"]
         .iter()
-        .map(|s| s.to_string())
+        .map(ToString::to_string)
         .collect()
 }
 

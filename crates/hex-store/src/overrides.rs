@@ -1,17 +1,17 @@
-//! Small hand-kept list of games whose automatic art choice is known to be wrong. Keyed by Steam app id and / or normalised title.
+//! Hand-kept list of games whose automatic art choice is known to be wrong, keyed by Steam app id or normalised title.
 //!
-//! - `composed_square`: the home tile uses the composed square (`art-sq-c3`, key art + logo) and never the Xbox box art
-//!   (the Xbox picture is an event banner, e.g. The Outlast Trials shows its 'PROJECT CERBERUS' banner).
-//! - `base_cover`: the library cover is composed from hero + logo instead of Steam's `library_600x900`, which follows the
-//!   latest update art (Valheim shows 'Bog Witch'). The base cover uses the store page background (`page_bg_raw`) and the logo without its subtitle.
+//! - `composed_square`: the home tile uses the composed square (`art-sq-c3`, key art + logo), never the Xbox box art
+//!   (for The Outlast Trials that is an event banner).
+//! - `base_cover`: the library cover is composed from the store page background and the logo (without its subtitle)
+//!   instead of Steam's `library_600x900`, which follows the latest update art (Valheim shows 'Bog Witch').
 
 struct Entry {
     appid: u32,
-    /// Normalised title (see `normalize_title`), for copies from other launchers.
+    /// Normalised title, for copies from other launchers.
     title: &'static str,
     composed_square: bool,
     base_cover: bool,
-    /// Share of the trimmed Steam logo kept from the top: the current logo can carry the update subtitle ("The Bog Witch").
+    /// Share of the trimmed Steam logo kept from the top, to cut off an update subtitle ("The Bog Witch").
     logo_keep: f32,
 }
 

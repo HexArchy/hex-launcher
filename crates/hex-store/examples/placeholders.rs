@@ -1,4 +1,5 @@
-//! Lists Steam library covers that are Steam's generated stand-ins, with the header match score.
+//! Lists the Steam library covers that are Steam's generated stand-ins, with the header match score.
+//!   cargo run -p hex-store --example placeholders
 fn main() {
     let root = std::path::Path::new(r"C:\Program Files (x86)\Steam\appcache\librarycache");
     let (mut n, mut hit) = (0, 0);

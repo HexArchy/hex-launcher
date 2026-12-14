@@ -13,7 +13,7 @@ pub struct Run {
     pub base: String,
     pub trace: bool,
     pub pid: u32,
-    /// experiment: CSS added to every page after it loaded (`--inject-css`), to test what a rule costs
+    /// Experiment: CSS from `HEX_PERF_CSS`, added to every page after it loads, to test what a rule costs.
     pub inject: Option<String>,
 }
 

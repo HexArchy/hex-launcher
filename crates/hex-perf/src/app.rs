@@ -18,7 +18,6 @@ pub struct Launch<'a> {
     pub window: (u32, u32),
     /// keep the "never throttle hidden / occluded windows" switches (frame pacing runs); off for the hidden-window idle test
     pub no_throttle: bool,
-    pub extra_args: &'a str,
     /// start with the tray behaviour (HEX_TRAY): closing the window hides it
     pub tray: bool,
 }
@@ -34,10 +33,6 @@ impl App {
         if l.no_throttle {
             args.push_str(" --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding");
         }
-        if !l.extra_args.is_empty() {
-            args.push(' ');
-            args.push_str(l.extra_args);
-        }
         let started = Instant::now();
         let child = Command::new(l.exe)
             .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args)
@@ -50,7 +45,7 @@ impl App {
             .env("HEX_WINDOW", format!("{}x{}", l.window.0, l.window.1))
             .env("HEX_OFFSCREEN", "1")
             .env_remove("HEX_ROUTE")
-            .envs(if l.tray { Some(("HEX_TRAY", "1")) } else { None })
+            .envs(l.tray.then_some(("HEX_TRAY", "1")))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -77,7 +72,7 @@ impl Drop for App {
     }
 }
 
-const PS: &str = r#"
+const PS: &str = r"
 $ErrorActionPreference='SilentlyContinue'
 $root=[int]$args[0]
 $all=@(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,WorkingSetSize,KernelModeTime,UserModeTime)
@@ -93,7 +88,7 @@ try { foreach($s in (Get-Counter '\GPU Process Memory(*)\Dedicated Usage','\GPU 
   if($s.InstanceName -match 'pid_(\d+)_'){ if($set.ContainsKey([int]$Matches[1])){
     if($s.Path -like '*dedicated usage'){ $ded+=$s.CookedValue } elseif($s.Path -like '*shared usage'){ $sh+=$s.CookedValue } else { $util+=$s.CookedValue } } } } } catch {}
 [pscustomobject]@{procs=$procs;gpuDedicated=$ded;gpuShared=$sh;gpuUtil=$util} | ConvertTo-Json -Depth 4 -Compress
-"#;
+";
 
 #[derive(Clone, Debug, Default)]
 pub struct Sample {

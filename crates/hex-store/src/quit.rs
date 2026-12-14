@@ -1,14 +1,14 @@
 //! "Quit game": which processes belong to a running game, and how to close them.
 //!
-//! Selection is pure (and unit-tested): only processes whose image lies inside the game's install folder, never this
-//! process, never a store launcher and never an anti-cheat component (they would be visible to the anti-cheat as tampering).
-//! Closing is two-step: [`close_windows`] posts WM_CLOSE to the top-level windows of those pids (no process handle is
-//! opened); only when the user confirms "close forcibly" does [`terminate`] open the selected pids (PROCESS_TERMINATE only).
+//! Only processes whose image lies inside the game's install folder are selected, never this process, a store launcher or
+//! an anti-cheat component (touching those looks like tampering). Closing is two-step: [`close_windows`] asks politely
+//! (WM_CLOSE to the windows, no process handle), and only after the user confirms does [`terminate`] open the selected pids,
+//! with PROCESS_TERMINATE access only.
 
 use crate::launch::Matcher;
 use crate::procs::ProcInfo;
 
-/// File names (lowercase) that are never closed even when they sit in the game folder.
+/// Lowercase file names that are never closed, even inside the game folder.
 const NEVER_EXACT: &[&str] = &[
     "steam.exe",
     "steamwebhelper.exe",
@@ -33,7 +33,7 @@ const NEVER_EXACT: &[&str] = &[
     "gameguard.des",
     "xigncode.exe",
 ];
-/// Prefixes (lowercase) of anti-cheat component names.
+/// Lowercase prefixes of anti-cheat component names.
 const NEVER_PREFIX: &[&str] = &["easyanticheat", "eac_", "eaanticheat", "battleye", "vanguard", "xigncode", "gameguard", "pnkbstr", "uncheater"];
 
 fn protected_name(name: &str) -> bool {
@@ -49,12 +49,12 @@ pub fn select_pids(matcher: &Matcher, procs: &[ProcInfo], me: u32) -> Vec<u32> {
     v
 }
 
-/// Ask the processes to close: Windows posts WM_CLOSE to their visible top-level windows, Unix sends SIGTERM. Returns how many windows were asked.
+/// Asks the processes to close (WM_CLOSE to their windows on Windows, SIGTERM on Unix). Returns how many were asked.
 pub fn close_windows(pids: &[u32]) -> usize {
     hex_platform::Platform::shared().launcher().close_gracefully(pids).unwrap_or(0)
 }
 
-/// End the given processes. Returns how many were terminated.
+/// Ends the given processes. Returns how many were terminated.
 pub fn terminate(pids: &[u32]) -> usize {
     hex_platform::Platform::shared().launcher().terminate(pids).unwrap_or(0)
 }
@@ -64,7 +64,7 @@ mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
 
-    /// A Windows-style fixture path as this OS writes it (`C:\Games\Foo` stays on Windows, becomes `/Games/Foo` elsewhere).
+    /// A Windows-style fixture path as this OS writes it (`C:\Games\Foo` becomes `/Games/Foo` off Windows).
     fn p(s: &str) -> String {
         if cfg!(windows) {
             return s.to_string();

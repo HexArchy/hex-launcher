@@ -3,10 +3,9 @@ use crate::{persist, StoreError};
 use hex_core::{summarize_launchers, Game, HeroArt, LauncherInfo, LibraryPayload, ScannedGame, Session, Settings, Source, UserState};
 use hex_sources::ScanReport;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
@@ -67,16 +66,15 @@ fn run_pending_hero_checks(store: &SharedStore) -> bool {
     let mut changed = false;
     for _ in 0..64 {
         let Some(jobs) = store.lock().ok().map(|s| s.pending_hero_jobs()).filter(|j| !j.is_empty()) else { break };
+        // a picture that cannot be decoded would come back for ever without a verdict: count it as art
         let done: Vec<_> = jobs
             .into_iter()
             .take(16)
             .map(|p| {
-                let v = crate::logo::check_file(&p);
-                (p, v)
+                let v = crate::logo::check_file(&p).unwrap_or(false);
+                (p, Some(v))
             })
             .collect();
-        // a picture that cannot be decoded gets no verdict and would come back for ever: count it as art
-        let done: Vec<_> = done.into_iter().map(|(p, v)| (p, Some(v.unwrap_or(false)))).collect();
         match store.lock() {
             Ok(mut s) => changed |= s.apply_hero_checks(done),
             Err(_) => break,
@@ -100,7 +98,7 @@ pub fn run_pending_cover_checks(store: &SharedStore) -> bool {
 }
 
 pub fn now_unix() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
 /// Art files of one game (absolute paths), see [`Store::set_art`].
@@ -126,26 +124,12 @@ impl Paths {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Paths { root: root.into() }
     }
-    /// Data root, from hex-platform's per-OS rules: env `HEX_DATA`, else `<exe dir>/data` when that folder exists (portable
-    /// install), else the OS default. Windows: `%USERPROFILE%\.hex-launcher` (never AppData: programs started from Explorer would
-    /// not see virtualised writes); Linux: `$XDG_DATA_HOME/hex-launcher`; macOS: `~/Library/Application Support/Hex Launcher`.
+    /// Data root by hex-platform's per-OS rules: `HEX_DATA`, else `<exe dir>/data` if it exists (portable), else the OS
+    /// default. On Windows that is `%USERPROFILE%\.hex-launcher`, never AppData, because programs started from Explorer
+    /// would not see virtualised writes there.
     pub fn default_root() -> PathBuf {
         use hex_platform::paths::{resolve, PathEnv};
         resolve(hex_platform::Os::current(), &PathEnv::from_process(), Path::is_dir).data
-    }
-
-    /// The Windows rule of [`Paths::default_root`] with explicit inputs (tools and tests).
-    pub fn resolve_root(env: Option<std::ffi::OsString>, exe_dir: Option<PathBuf>, home: Option<std::ffi::OsString>) -> PathBuf {
-        if let Some(p) = env.filter(|p| !p.is_empty()) {
-            return PathBuf::from(p);
-        }
-        if let Some(d) = exe_dir.map(|d| d.join("data")).filter(|d| d.is_dir()) {
-            return d;
-        }
-        match home.filter(|p| !p.is_empty()) {
-            Some(h) => PathBuf::from(h).join(".hex-launcher"),
-            None => PathBuf::from(".hex-launcher"),
-        }
     }
     pub fn library(&self) -> PathBuf {
         self.root.join("library.json")
@@ -266,7 +250,6 @@ impl Store {
         &self.warnings
     }
 
-    // ---- settings ----
     pub fn settings(&self) -> Settings {
         self.settings.clone()
     }
@@ -275,8 +258,6 @@ impl Store {
         persist::write_json_atomic(&self.paths.settings(), &SettingsFile { settings: self.settings.clone() })?;
         Ok(self.settings.clone())
     }
-
-    // ---- library ----
 
     /// Live scan data overlaid on the import: live wins, missing art/size is filled from the import.
     fn effective(&self, id: &str) -> Option<ScannedGame> {
@@ -289,9 +270,19 @@ impl Store {
         Some(g)
     }
 
+    /// The layers of one game, strongest first: live scan, account (owned), Playnite import.
+    fn layers(&self, id: &str) -> Vec<&ScannedGame> {
+        [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten().collect()
+    }
+
+    /// Every id known to any layer.
+    fn all_ids(&self) -> BTreeSet<&String> {
+        self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).collect()
+    }
+
     fn effective_base(&self, id: &str) -> Option<ScannedGame> {
-        // layers, strongest first: live scan, account (owned), Playnite import; each fills what the stronger one lacks
-        let all: Vec<&ScannedGame> = [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten().collect();
+        // each layer fills what the stronger one lacks
+        let all = self.layers(id);
         let mut layers = all.iter().copied();
         let mut g = layers.next()?.clone();
         // Steam's generated stand-in cover (its header pasted on a smeared canvas, also copied as is into other
@@ -373,10 +364,8 @@ impl Store {
     /// Steam games whose stand-in verdict is not known yet (cheap: memory only).
     pub fn pending_cover_jobs(&self) -> Vec<CoverJob> {
         let mut jobs: Vec<CoverJob> = Vec::new();
-        let ids: BTreeSet<&String> = self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).collect();
-        for id in ids {
-            let layers: Vec<&ScannedGame> = [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten().collect();
-            let covers: Vec<PathBuf> = layers.iter().filter_map(|l| l.cover.clone()).collect();
+        for id in self.all_ids() {
+            let covers: Vec<PathBuf> = self.layers(id).iter().filter_map(|l| l.cover.clone()).collect();
             let Some(key) = covers.iter().find(|c| is_librarycache(c)).cloned() else { continue };
             let done = self.cover_checks.get(&key).is_some_and(|c| match &c.header {
                 // no header found: look again after the next library change, not before
@@ -509,8 +498,8 @@ impl Store {
 
     /// Every individual copy (one per launcher id), unfolded.
     fn all_copies_raw(&self) -> Vec<Game> {
-        let ids: BTreeSet<&String> = self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).collect();
-        ids.into_iter()
+        self.all_ids()
+            .into_iter()
             .filter(|id| {
                 self.lib.scanned.contains_key(*id)
                     || self.lib.owned.contains_key(*id)
@@ -616,7 +605,7 @@ impl Store {
     fn note_seen(&mut self, fresh: &[String]) {
         let baseline = self.lib.first_seen.is_empty();
         let now = now_unix();
-        let ids: Vec<String> = self.lib.scanned.keys().chain(self.lib.owned.keys()).chain(self.lib.imported.keys()).cloned().collect();
+        let ids: Vec<String> = self.all_ids().into_iter().cloned().collect();
         for id in ids {
             let old = baseline || fresh.iter().any(|p| id.starts_with(p.as_str()));
             self.lib.first_seen.entry(id).or_insert(if old { 0 } else { now });
@@ -694,7 +683,6 @@ impl Store {
 
     /// Forget the owned games of one launcher (sign-out).
     pub fn clear_owned(&mut self, source: Source) -> Result<(), StoreError> {
-        self.rev += 1;
         self.set_owned(source, Vec::new())
     }
 
@@ -718,14 +706,9 @@ impl Store {
         self.images.rebuild(&self.lib);
     }
 
-    // ---- custom games (added by hand) and art links ----
-
     /// Add (or find) a custom game for a resolved file. Returns `(id, already_there)`. The game counts as installed.
     pub fn add_custom(&mut self, r: &crate::custom::Resolved, title: &str) -> Result<(String, bool), StoreError> {
-        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-        if title.is_empty() || title.chars().count() > 120 {
-            return Err(StoreError::Other("bad title".into()));
-        }
+        let title = custom_title(title)?;
         let key = r.def.target.to_lowercase();
         if let Some((id, _)) = self.lib.custom.iter().find(|(_, d)| d.target.to_lowercase() == key) {
             return Ok((id.clone(), true));
@@ -736,7 +719,7 @@ impl Store {
         }
         let native = format!("{:08x}", h & 0xffff_ffff);
         let mut g = ScannedGame::new(Source::Custom, native, title, true);
-        self.fill_custom_paths(&mut g, &r.def);
+        fill_custom_paths(&mut g, &r.def);
         let id = g.id();
         self.rev += 1;
         self.lib.scanned.insert(id.clone(), g);
@@ -746,32 +729,12 @@ impl Store {
         Ok((id, false))
     }
 
-    fn fill_custom_paths(&self, g: &mut ScannedGame, d: &crate::custom::CustomDef) {
-        if d.is_exe() {
-            let p = Path::new(&d.target);
-            g.install_dir = p.parent().map(Path::to_path_buf);
-            g.exe_hint = p.file_name().map(|n| n.to_string_lossy().into_owned());
-        } else {
-            g.install_dir = None;
-            g.exe_hint = None;
-        }
-    }
-
     /// Change a custom game's title and/or file. Playtime, status, art links and the rest stay.
     pub fn update_custom(&mut self, id: &str, title: Option<&str>, file: Option<&crate::custom::Resolved>) -> Result<(), StoreError> {
         if !self.lib.custom.contains_key(id) {
             return Err(StoreError::UnknownGame(id.to_string()));
         }
-        let new_title = match title {
-            Some(t) => {
-                let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
-                if t.is_empty() || t.chars().count() > 120 {
-                    return Err(StoreError::Other("bad title".into()));
-                }
-                Some(t)
-            }
-            None => None,
-        };
+        let new_title = title.map(custom_title).transpose()?;
         if let Some(r) = file {
             let key = r.def.target.to_lowercase();
             if self.lib.custom.iter().any(|(i, d)| i != id && d.target.to_lowercase() == key) {
@@ -784,7 +747,7 @@ impl Store {
             g.title = t;
         }
         if let Some(r) = file {
-            self.fill_custom_paths(&mut g, &r.def);
+            fill_custom_paths(&mut g, &r.def);
             self.lib.custom.insert(id.to_string(), r.def.clone());
         }
         self.lib.scanned.insert(id.to_string(), g);
@@ -822,13 +785,10 @@ impl Store {
             return Err(StoreError::UnknownGame(id.to_string()));
         }
         self.rev += 1;
-        match appid {
-            Some(a) => {
-                self.lib.art_links.insert(id.to_string(), a);
-            }
-            None => {
-                self.lib.art_links.remove(id);
-            }
+        if let Some(a) = appid {
+            self.lib.art_links.insert(id.to_string(), a);
+        } else {
+            self.lib.art_links.remove(id);
         }
         self.lib.art.remove(id);
         self.lib.link_tried.insert(id.to_string(), now_unix());
@@ -998,9 +958,7 @@ impl Store {
         persist::write_json_atomic(&self.paths.library(), &self.lib)
     }
 
-    // ---- images ----
-    /// Whether the UI may be served this file through the image protocol: it must be an image file
-    /// that is referenced by a known game (live or imported), or lie inside the covers cache.
+    /// Whether the image protocol may serve this file: an image referenced by a known game, or one inside the covers cache.
     pub fn is_image_allowed(&self, path: &Path) -> bool {
         self.images.allowed(path)
     }
@@ -1011,9 +969,9 @@ impl Store {
     }
 }
 
-/// Which files the image protocol may serve: image files referenced by a known game (live, account or imported layer, art set)
-/// plus anything inside the covers cache and the wallpapers folder. Lives behind its own `RwLock`, refreshed whenever the library
-/// changes, so an image request never waits for (or blocks) the store mutex and the check is a hash lookup, not a scan.
+/// Which files the image protocol may serve: images referenced by a game's layers or art set, plus anything in the covers
+/// and wallpapers folders. It has its own `RwLock` and is rebuilt on every library change, so an image request never
+/// waits on the store mutex.
 pub struct ImageIndex {
     files: RwLock<HashSet<PathBuf>>,
     covers: PathBuf,
@@ -1033,7 +991,7 @@ impl ImageIndex {
         for a in lib.art.values() {
             Self::art_paths(a, &mut set);
         }
-        *self.files.write().unwrap_or_else(|e| e.into_inner()) = set;
+        *self.files.write().unwrap_or_else(PoisonError::into_inner) = set;
     }
 
     fn art_paths(a: &ArtSet, set: &mut HashSet<PathBuf>) {
@@ -1042,7 +1000,7 @@ impl ImageIndex {
     }
 
     fn add_art(&self, a: &ArtSet) {
-        let mut set = self.files.write().unwrap_or_else(|e| e.into_inner());
+        let mut set = self.files.write().unwrap_or_else(PoisonError::into_inner);
         Self::art_paths(a, &mut set);
     }
 
@@ -1055,12 +1013,31 @@ impl ImageIndex {
         let ok_ext = path
             .extension()
             .and_then(|e| e.to_str())
-            .map(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp" | "ico" | "bmp" | "gif"))
-            .unwrap_or(false);
+            .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp" | "ico" | "bmp" | "gif"));
         if !ok_ext || path.components().any(|c| c.as_os_str() == "..") || crate::is_unc(path) {
             return false;
         }
-        path.starts_with(&self.covers) || path.starts_with(&self.wallpapers) || self.files.read().unwrap_or_else(|e| e.into_inner()).contains(path)
+        path.starts_with(&self.covers) || path.starts_with(&self.wallpapers) || self.files.read().unwrap_or_else(PoisonError::into_inner).contains(path)
+    }
+}
+
+/// A custom game's title with runs of whitespace squeezed; 1 to 120 characters.
+fn custom_title(title: &str) -> Result<String, StoreError> {
+    let t = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.is_empty() || t.chars().count() > 120 {
+        return Err(StoreError::Other("bad title".into()));
+    }
+    Ok(t)
+}
+
+fn fill_custom_paths(g: &mut ScannedGame, d: &crate::custom::CustomDef) {
+    if d.is_exe() {
+        let p = Path::new(&d.target);
+        g.install_dir = p.parent().map(Path::to_path_buf);
+        g.exe_hint = p.file_name().map(|n| n.to_string_lossy().into_owned());
+    } else {
+        g.install_dir = None;
+        g.exe_hint = None;
     }
 }
 
@@ -1346,17 +1323,6 @@ mod tests {
     }
 
     #[test]
-    fn data_root_resolution() {
-        let d = tmp("root");
-        std::fs::create_dir_all(d.join("data")).unwrap();
-        let os = std::ffi::OsString::from;
-        assert_eq!(Paths::resolve_root(Some(os("X:\\h")), Some(d.clone()), Some(os("C:\\u"))), PathBuf::from("X:\\h"));
-        assert_eq!(Paths::resolve_root(Some(os("")), Some(d.clone()), Some(os("C:\\u"))), d.join("data"));
-        assert_eq!(Paths::resolve_root(None, Some(d.join("nope")), Some(os("C:\\u"))), PathBuf::from("C:\\u").join(".hex-launcher"));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
     fn settings_persist_clamped() {
         let d = tmp("settings");
         let mut st = Store::open(Paths::new(&d)).unwrap();
@@ -1606,20 +1572,6 @@ mod tests {
         assert!(st2.games().iter().all(|g| g.id != "steam:730"));
         let _ = std::fs::remove_dir_all(&d);
     }
-}
-
-#[cfg(test)]
-mod setup_tests {
-    use super::*;
-    use hex_core::LauncherInfo;
-    use hex_sources::ScanReport;
-
-    fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("hex-test-setup-{}-{}", name, std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
 
     fn scan(src: Source, id: &str) -> ScanReport {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: Ok(vec![ScannedGame::new(src, id, id, true)]) }
@@ -1627,7 +1579,8 @@ mod setup_tests {
 
     #[test]
     fn existing_data_skips_the_wizard_but_new_data_gets_it() {
-        let d = tmp("migrate");
+        let d = tmp("setup-migrate");
+        std::fs::create_dir_all(&d).unwrap();
         let mut st = Store::open(Paths::new(&d)).unwrap();
         assert!(!st.settings().setup_done, "fresh install: wizard");
         st.apply_scan(vec![scan(Source::Steam, "1")]).unwrap();
@@ -1644,7 +1597,8 @@ mod setup_tests {
 
     #[test]
     fn switched_off_launcher_is_hidden_but_counted_for_the_wizard() {
-        let d = tmp("disabled");
+        let d = tmp("setup-disabled");
+        std::fs::create_dir_all(&d).unwrap();
         let mut st = Store::open(Paths::new(&d)).unwrap();
         st.apply_scan(vec![scan(Source::Steam, "1"), scan(Source::Epic, "2")]).unwrap();
         assert_eq!(st.games().len(), 2);
@@ -1657,16 +1611,10 @@ mod setup_tests {
         assert_eq!(st.library().launchers.iter().find(|l| l.source == Source::Epic).map(|l| l.game_count), Some(0));
         let _ = std::fs::remove_dir_all(&d);
     }
-}
-
-#[cfg(test)]
-mod art_cache_tests {
-    use super::*;
 
     #[test]
     fn art_cache_lists_only_covers_files_and_clears() {
-        let d = std::env::temp_dir().join(format!("hex-test-artcache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let d = tmp("artcache");
         std::fs::create_dir_all(&d).unwrap();
         let mut st = Store::open(Paths::new(&d)).unwrap();
         let inside = d.join("covers").join("a.jpg");

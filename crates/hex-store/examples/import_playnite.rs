@@ -2,14 +2,15 @@
 //!
 //!   cargo run -p hex-store --example import_playnite -- <export.json> [data-root]
 //!
-//! `data-root` defaults to `Paths::default_root()` (HEX_DATA, else %USERPROFILE%\.hex-launcher). Produce the export with `tools\export-playnite.ps1`.
+//! `data-root` defaults to `Paths::default_root()` (`HEX_DATA`, else `~/.hex-launcher`). Make the export with
+//! `tools/export-playnite.ps1`.
 use hex_store::{playnite, Paths, Store};
 use std::path::PathBuf;
 
 fn main() {
     let mut args = std::env::args().skip(1);
     let export = PathBuf::from(args.next().expect("usage: import_playnite <export.json> [data-root]"));
-    let root = args.next().map(PathBuf::from).unwrap_or_else(Paths::default_root);
+    let root = args.next().map_or_else(Paths::default_root, PathBuf::from);
     let mut store = Store::open(Paths::new(&root)).expect("open store");
     for w in store.open_warnings() {
         eprintln!("warning: {w}");

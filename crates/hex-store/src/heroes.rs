@@ -1,20 +1,19 @@
-//! Background-art candidates of a game: which files exist next to its cache folder, how big they are, and which is best.
+//! Background (hero) candidates of a game: which files exist in its cache folder, how big they are, and which is best.
 //!
-//! Files in `covers/<game>/` (the Steam art pass and the enhancer write them, the Playnite import copies `hero.*`):
-//! `art-hero.*` Steam library hero (key art), `art-hero-ai.jpg` AI-enlarged key art, `art-hero-lz.jpg` smoothly enlarged key art,
-//! `art-hero-x.*` / `art-hero-p.*` wide Xbox / PlayStation store art (only for games without a hero of their own),
-//! `art-bg.*` Steam store background, `art-shot-N.*` Steam screenshots, `hero.*` Playnite import.
-//! Order: wide-enough key art first (widest first), then the other key art, screenshots last. The UI receives the whole list and
-//! picks what needs the least enlargement for its window; `hero` is simply the first entry.
+//! Files in `covers/<game>/`: `art-hero.*` Steam hero, `art-hero-ai.jpg` AI-enlarged hero, `art-hero-lz.jpg` smoothly enlarged
+//! hero, `art-hero-x.*` / `art-hero-p.*` Xbox / PlayStation store art (only for games without a hero), `art-bg.*` Steam store
+//! background, `art-shot-N.*` screenshots, `hero.*` Playnite import.
+//! Order: wide-enough key art first (widest first), then other key art, screenshots last. The UI picks from the list what needs
+//! the least enlargement; `hero` is the first entry.
 
 use crate::store::ArtSet;
 use hex_core::HeroArt;
 use std::path::{Path, PathBuf};
 
-/// A background is "good" when it is at least this wide, or at least `GOOD_H` tall.
+/// A background is "good" when at least `GOOD_W` wide or `GOOD_H` tall.
 pub const GOOD_W: u32 = 2560;
 pub const GOOD_H: u32 = 1080;
-/// Key art under this width AND this height is enlarged by the enhancer.
+/// Key art under `GOOD_W` wide and this tall is enlarged by the enhancer.
 pub const ENHANCE_H: u32 = 1240;
 pub const KIND_HERO: &str = "hero";
 pub const KIND_AI: &str = "upscaled";
@@ -22,7 +21,7 @@ pub const KIND_LANCZOS: &str = "lanczos";
 pub const KIND_BG: &str = "background";
 pub const KIND_PLAYNITE: &str = "playnite";
 pub const KIND_SHOT: &str = "screenshot";
-/// Wide art of the Xbox / PlayStation store, fetched for games whose own launcher has none (`art-hero-x.jpg`, `art-hero-p.jpg`).
+/// Wide Xbox / PlayStation store art, fetched for games whose launcher has none.
 pub const KIND_STORE: &str = "storehero";
 pub const STORE_HERO_FILES: [&str; 2] = ["art-hero-x", "art-hero-p"];
 
@@ -34,7 +33,7 @@ pub fn needs_enhance(w: u32, h: u32) -> bool {
     w < GOOD_W && h < ENHANCE_H
 }
 
-/// Key art (as opposed to gameplay screenshots) that is an original, not derived by us.
+/// Key art that is an original, not a screenshot or something we derived.
 pub fn is_original_key_art(kind: &str) -> bool {
     matches!(kind, KIND_HERO | KIND_BG | KIND_PLAYNITE | KIND_STORE)
 }
@@ -45,14 +44,14 @@ fn find_file(dir: &Path, stem: &str) -> Option<PathBuf> {
 
 fn entry(path: PathBuf, kind: &str) -> Option<HeroArt> {
     let (w, h) = image::image_dimensions(&path).ok()?;
-    // a wordmark / cut-out logo is no background, whichever launcher it came from (see `logo`); Steam's own key art is trusted
+    // Only Playnite imports are checked: Steam's own key art is trusted.
     if kind == KIND_PLAYNITE && crate::logo::is_logo_file(&path) {
         return None;
     }
     (w >= 16 && h >= 16).then(|| HeroArt { path, width: w, height: h, kind: kind.to_string() })
 }
 
-/// Sort best first (see module doc).
+/// Sorts best first (see the module doc).
 pub fn rank(list: &mut [HeroArt]) {
     let tier = |h: &HeroArt| -> u8 {
         if h.kind == KIND_SHOT {
@@ -66,7 +65,7 @@ pub fn rank(list: &mut [HeroArt]) {
     list.sort_by(|a, b| tier(a).cmp(&tier(b)).then(b.width.cmp(&a.width)).then(b.height.cmp(&a.height)).then(a.path.cmp(&b.path)));
 }
 
-/// Everything usable in `dir`, plus `extra` (a picture outside the cache, e.g. the one a launcher scan supplied). Best first.
+/// Everything usable in `dir`, plus `extra` (a picture outside the cache, e.g. from a launcher scan). Best first.
 pub fn inventory(dir: &Path, extra: Option<&Path>) -> Vec<HeroArt> {
     let mut v: Vec<HeroArt> = Vec::new();
     let mut push = |h: Option<HeroArt>| {
@@ -90,7 +89,7 @@ pub fn inventory(dir: &Path, extra: Option<&Path>) -> Vec<HeroArt> {
     if let Some(p) = extra {
         push(entry(p.to_path_buf(), KIND_PLAYNITE));
     }
-    // An AI result supersedes the smooth one.
+    // the AI result supersedes the smooth one
     if v.iter().any(|h| h.kind == KIND_AI) {
         v.retain(|h| h.kind != KIND_LANCZOS);
     }
@@ -98,7 +97,7 @@ pub fn inventory(dir: &Path, extra: Option<&Path>) -> Vec<HeroArt> {
     v
 }
 
-/// Fill `art.heroes` and `art.hero` from the inventory (an empty inventory leaves `hero` untouched).
+/// Fills `art.heroes` and `art.hero` from the inventory (an empty inventory leaves `hero` as it is).
 pub fn apply(art: &mut ArtSet, dir: &Path, extra: Option<&Path>) {
     let list = inventory(dir, extra);
     if let Some(first) = list.first() {
@@ -107,7 +106,7 @@ pub fn apply(art: &mut ArtSet, dir: &Path, extra: Option<&Path>) {
     art.heroes = list;
 }
 
-/// Widest original key art in the list (the enhancer's input).
+/// Widest original key art, the enhancer's input.
 pub fn best_key_art(list: &[HeroArt]) -> Option<&HeroArt> {
     list.iter().filter(|h| is_original_key_art(&h.kind)).max_by_key(|h| (h.width, h.height))
 }

@@ -1,9 +1,9 @@
 //! Read-only process listing for game tracking.
 //!
-//! ANTI-CHEAT SAFETY: nothing opens a process handle (no OpenProcess, no module snapshots, no memory or token access); the
-//! implementations live in hex-platform (`windows::procs`, `/proc` on Linux, `ps` on macOS) and are documented there.
+//! Anti-cheat safety: nothing here opens a process handle (no OpenProcess, module snapshots, memory or token access).
+//! The implementations live in hex-platform.
 
-/// One process: pid, executable file name, full image path when the OS tells it without a handle (shared with hex-platform).
+/// One process: pid, executable name and, when the OS gives it without a handle, the full image path.
 pub use hex_platform::ProcInfo;
 
 /// Source of process snapshots; faked in tests.
@@ -11,7 +11,7 @@ pub trait ProcessSource: Send + Sync + 'static {
     fn snapshot(&self) -> Vec<ProcInfo>;
 }
 
-/// The real thing: the platform's process list (Windows: Toolhelp + kernel pid query; Linux: /proc; macOS: ps).
+/// The platform's process list.
 pub struct SystemProcesses;
 
 impl ProcessSource for SystemProcesses {
@@ -35,7 +35,7 @@ mod tests {
         let norm =
             |p: &std::path::Path| if cfg!(windows) { p.to_string_lossy().to_lowercase().replace("\\\\?\\", "") } else { p.to_string_lossy().into_owned() };
         assert_eq!(norm(img), norm(&exe));
-        // On Linux/macOS other users' (root) processes hide their exe path, so only Windows can resolve most of them.
+        // elsewhere other users' processes hide their exe path
         if cfg!(windows) {
             let resolved = snap.iter().filter(|p| p.image.is_some()).count();
             assert!(resolved * 2 > snap.len(), "only {resolved}/{} resolved", snap.len());

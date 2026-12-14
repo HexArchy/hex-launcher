@@ -1,14 +1,15 @@
-//! Optional downloadable components (today: the Real-ESRGAN ncnn Vulkan upscaler), managed in `<data>\tools\<id>`.
+//! Optional downloadable components (today: the Real-ESRGAN ncnn Vulkan upscaler), kept in `<data>/tools/<id>`.
 //!
-//! Opt-in only: nothing is downloaded until [`Components::start_install`] is called. The archive comes from one pinned URL,
-//! its SHA-256 is verified BEFORE anything is unpacked, unpacking is path-checked (no `..`, no absolute paths, no links, size
-//! limits) into a scratch folder that replaces the component folder only when complete. State is derived from the disk
-//! (`Ready` = executable and model files present), `Downloading` / `Failed` live in memory. [`Components::remove`] deletes the folder.
+//! Opt-in: nothing is downloaded until [`Components::start_install`] is called. The archive comes from one pinned URL and its
+//! SHA-256 is verified before anything is unpacked. Unpacking is path-checked (no `..`, absolute paths or links, bounded
+//! size) into a scratch folder that replaces the component folder only when complete. `Ready` is derived from the files on
+//! disk; `Downloading` and `Failed` live in memory.
 
 use hex_core::{ComponentInfo, ComponentState};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -127,11 +128,11 @@ pub struct Components {
     spec: Spec,
     downloader: Arc<dyn Downloader>,
     rt: Mutex<Runtime>,
-    cancel: std::sync::atomic::AtomicBool,
+    cancel: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 pub fn sha256_hex(path: &Path) -> std::io::Result<String> {
@@ -149,13 +150,13 @@ pub fn sha256_hex(path: &Path) -> std::io::Result<String> {
 }
 
 impl Components {
-    /// `tools` is `Paths::tools()`; the real downloader is used.
+    /// `tools` is `Paths::tools()`; downloads over HTTPS.
     pub fn new(tools: PathBuf) -> Arc<Components> {
         Self::with(tools, REALESRGAN, Arc::new(HttpDownloader))
     }
 
     pub fn with(tools: PathBuf, spec: Spec, downloader: Arc<dyn Downloader>) -> Arc<Components> {
-        Arc::new(Components { tools, spec, downloader, rt: Mutex::new(Runtime::default()), cancel: std::sync::atomic::AtomicBool::new(false) })
+        Arc::new(Components { tools, spec, downloader, rt: Mutex::new(Runtime::default()), cancel: AtomicBool::new(false) })
     }
 
     pub fn dir(&self) -> PathBuf {
@@ -178,29 +179,28 @@ impl Components {
 
     pub fn info(&self) -> ComponentInfo {
         let rt = lock(&self.rt);
-        let (state, progress, error) = if rt.busy {
-            (ComponentState::Downloading, rt.progress, None)
+        if rt.busy {
+            self.make_info(ComponentState::Downloading, rt.progress, None)
         } else if self.files_present() {
-            (ComponentState::Ready, 1.0, None)
+            self.make_info(ComponentState::Ready, 1.0, None)
         } else if let Some(e) = &rt.failed {
-            (ComponentState::Failed, 0.0, Some(e.clone()))
+            self.make_info(ComponentState::Failed, 0.0, Some(e.clone()))
         } else {
-            (ComponentState::Absent, 0.0, None)
-        };
+            self.make_info(ComponentState::Absent, 0.0, None)
+        }
+    }
+
+    fn make_info(&self, state: ComponentState, progress: f32, error: Option<String>) -> ComponentInfo {
         ComponentInfo { id: self.spec.id.to_string(), version: self.spec.version.to_string(), state, progress, error, size_bytes: None }
     }
 
-    /// Ask a running install to stop (checked on every downloaded chunk and before the files are moved into place). The state
-    /// becomes `absent`, partial files are removed. A no-op when nothing is installing.
+    /// Asks a running install to stop; checked on every downloaded chunk and before the move into place. Partial files are
+    /// removed and the state goes back to `Absent`.
     pub fn cancel(&self) {
-        self.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.cancel.store(true, Ordering::Relaxed);
     }
 
-    pub fn id(&self) -> &str {
-        self.spec.id
-    }
-
-    /// Install on a background thread; returns at once with the state (`Downloading`). `on_progress` receives every change.
+    /// Installs on a background thread and returns at once with the state (`Downloading`). `on_progress` gets every change.
     pub fn start_install(self: &Arc<Self>, on_progress: impl Fn(ComponentInfo) + Send + Sync + 'static) -> Result<ComponentInfo, String> {
         {
             let mut rt = lock(&self.rt);
@@ -208,11 +208,11 @@ impl Components {
                 return Err("already installing".into());
             }
             if self.files_present() {
-                return Ok(self.info_locked_ready());
+                return Ok(self.make_info(ComponentState::Ready, 1.0, None));
             }
             rt.busy = true;
             rt.failed = None;
-            self.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+            self.cancel.store(false, Ordering::Relaxed);
             rt.progress = 0.0;
         }
         let me = self.clone();
@@ -223,26 +223,11 @@ impl Components {
             {
                 let mut rt = lock(&me.rt);
                 rt.busy = false;
-                match res {
-                    Ok(()) => rt.failed = None,
-                    Err(e) if e == CANCELLED => rt.failed = None,
-                    Err(e) => rt.failed = Some(e),
-                }
+                rt.failed = res.err().filter(|e| e != CANCELLED);
             }
             on_progress(me.info());
         });
         Ok(first)
-    }
-
-    fn info_locked_ready(&self) -> ComponentInfo {
-        ComponentInfo {
-            id: self.spec.id.to_string(),
-            version: self.spec.version.to_string(),
-            state: ComponentState::Ready,
-            progress: 1.0,
-            error: None,
-            size_bytes: None,
-        }
     }
 
     fn set_progress(&self, p: f32, notify: &dyn Fn()) {
@@ -259,7 +244,7 @@ impl Components {
         }
     }
 
-    /// Download, verify, unpack, replace. The caller has set `busy`.
+    /// Downloads, verifies, unpacks and replaces. The caller has set `busy`.
     fn install_blocking(&self, notify: &dyn Fn()) -> Result<(), String> {
         let scratch = self.tools.join(".download");
         let _ = std::fs::remove_dir_all(&scratch);
@@ -270,9 +255,9 @@ impl Components {
                 if let Some(t) = total.filter(|t| *t > 0) {
                     self.set_progress(0.85 * got as f32 / t as f32, notify);
                 }
-                !self.cancel.load(std::sync::atomic::Ordering::Relaxed)
+                !self.cancel.load(Ordering::Relaxed)
             })?;
-            if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            if self.cancel.load(Ordering::Relaxed) {
                 return Err(CANCELLED.into());
             }
             let digest = sha256_hex(&zip_path).map_err(|e| e.to_string())?;
@@ -286,25 +271,24 @@ impl Components {
             if !self.spec.required.iter().all(|f| root.join(f).is_file()) {
                 return Err("archive is missing required files".into());
             }
-            // zip entries from other systems carry no execute bit
+            // zip entries made on other systems carry no execute bit
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 let exe = root.join(self.spec.exe);
                 std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).map_err(|e| format!("cannot make {} executable: {e}", exe.display()))?;
             }
-            if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            if self.cancel.load(Ordering::Relaxed) {
                 return Err(CANCELLED.into());
             }
             let dest = self.dir();
-            move_into_place(&root, &dest, std::time::Duration::from_millis(500))?;
-            Ok(())
+            move_into_place(&root, &dest, Duration::from_millis(500))
         })();
         let _ = std::fs::remove_dir_all(&scratch);
         result
     }
 
-    /// Delete the component folder. Refuses while installing.
+    /// Deletes the component folder. Refuses while installing.
     pub fn remove(&self) -> Result<ComponentInfo, String> {
         {
             let mut rt = lock(&self.rt);
@@ -314,7 +298,7 @@ impl Components {
             rt.failed = None;
         }
         let d = self.dir();
-        // the folder is always <tools>/<id>, never anything a caller supplied
+        // never delete anything but <tools>/<id>
         if d.parent() != Some(self.tools.as_path()) {
             return Err("bad component path".into());
         }
@@ -325,9 +309,9 @@ impl Components {
     }
 }
 
-/// Antivirus scanners often hold freshly unpacked executables for a moment: retry the swap a few times (pause `pause` between tries),
-/// and as the last resort copy the tree instead of renaming it, so a finished download is never thrown away for a locked file.
-fn move_into_place(root: &Path, dest: &Path, pause: std::time::Duration) -> Result<(), String> {
+/// Antivirus scanners often hold a freshly unpacked executable for a moment, so the swap is retried (with `pause` between
+/// tries) and finally falls back to copying, so a finished download is not lost to a locked file.
+fn move_into_place(root: &Path, dest: &Path, pause: Duration) -> Result<(), String> {
     let mut last = String::new();
     for attempt in 0..5 {
         if attempt > 0 {
@@ -377,7 +361,7 @@ fn find_root(out: &Path, exe: &str) -> Option<PathBuf> {
     (subs.len() == 1 && subs[0].join(exe).is_file()).then(|| subs[0].clone())
 }
 
-/// Unpack a zip into `out` with every name checked: only plain relative components, no links, bounded size and count.
+/// Unpacks a zip into `out` with every name checked: only plain relative components, no links, bounded size and count.
 pub fn safe_unzip(zip_path: &Path, out: &Path, max_total: u64, progress: &mut dyn FnMut(f32)) -> Result<(), String> {
     let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
     let mut ar = zip::ZipArchive::new(std::io::BufReader::new(f)).map_err(|e| e.to_string())?;
@@ -413,7 +397,7 @@ pub fn safe_unzip(zip_path: &Path, out: &Path, max_total: u64, progress: &mut dy
             std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
         let mut w = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
-        // count what is really written, whatever the header claims
+        // count what is really written, not what the header claims
         let mut limited = (&mut e).take(max_total.saturating_sub(written) + 1);
         let c = std::io::copy(&mut limited, &mut w).map_err(|e| e.to_string())?;
         written += c;
@@ -494,7 +478,7 @@ mod tests {
     fn install_remove_and_failure_states() {
         let d = tmp("flow");
         let z = d.join("src.zip");
-        // archive with a top-level folder, which must be stripped
+        // a top-level folder in the archive must be stripped
         make_zip(&z, &[("pkg/t.exe", b"MZ"), ("pkg/models/m.bin", b"1234")]);
         let sha: &'static str = Box::leak(sha256_hex(&z).unwrap().into_boxed_str());
         let tools = d.join("tools");
@@ -510,7 +494,7 @@ mod tests {
         assert!(!tools.join(".download").exists(), "scratch removed");
         assert!(c.engine().is_some());
         {
-            // wait for the final event
+            // the final event arrives from the install thread
             for _ in 0..100 {
                 if seen.lock().unwrap().last().is_some_and(|i| i.state == ComponentState::Ready) {
                     break;
@@ -527,7 +511,7 @@ mod tests {
         assert!(!tools.join("tool").exists());
 
         // wrong checksum: nothing is unpacked, state Failed with a message, retry possible
-        let bad = Components::with(d.join("tools2"), spec("00"), Arc::new(Copy(z.clone())));
+        let bad = Components::with(d.join("tools2"), spec("00"), Arc::new(Copy(z)));
         bad.start_install(|_| {}).unwrap();
         let i = wait_idle(&bad);
         assert_eq!(i.state, ComponentState::Failed);
@@ -552,11 +536,6 @@ mod tests {
         assert!(safe_unzip(&z3, &d.join("o3"), 1000, &mut |_| {}).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
-}
-
-#[cfg(test)]
-mod cancel_tests {
-    use super::*;
 
     struct Slow;
     impl Downloader for Slow {
@@ -592,16 +571,10 @@ mod cancel_tests {
         assert_eq!(i.state, ComponentState::Absent);
         assert!(i.error.is_none());
         assert!(!d.join(".download").exists());
-        // retry is allowed
         assert!(c.start_install(|_| {}).is_ok());
         c.cancel();
         let _ = std::fs::remove_dir_all(&d);
     }
-}
-
-#[cfg(test)]
-mod move_tests {
-    use super::*;
 
     #[test]
     fn move_into_place_replaces_an_old_folder_and_the_copy_fallback_works() {
@@ -613,10 +586,9 @@ mod move_tests {
         std::fs::write(src.join("sub").join("b.bin"), b"b").unwrap();
         std::fs::create_dir_all(&dest).unwrap();
         std::fs::write(dest.join("old.txt"), b"old").unwrap();
-        move_into_place(&src, &dest, std::time::Duration::from_millis(1)).unwrap();
+        move_into_place(&src, &dest, Duration::from_millis(1)).unwrap();
         assert_eq!(std::fs::read(dest.join("a.exe")).unwrap(), b"new");
         assert!(!dest.join("old.txt").exists());
-        // the copy fallback on its own
         let copy = d.join("copy");
         copy_tree(&dest, &copy).unwrap();
         assert_eq!(std::fs::read(copy.join("sub").join("b.bin")).unwrap(), b"b");

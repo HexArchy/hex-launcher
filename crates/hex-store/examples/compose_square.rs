@@ -1,5 +1,6 @@
-//! Design-time: composes a square tile like the app does, from files: cargo run -p hex-store --example compose_square -- <hero> <logo|-> <cover|-> <out.jpg>
-//! Hero + logo: composed square; otherwise the cover (or hero) fitted inside the square over a blurred copy of itself.
+//! Composes a square tile from files, like the app does.
+//!   cargo run -p hex-store --example compose_square -- <hero> <logo|-> <cover|-> <out.jpg>
+//! Hero + logo give the composed square; otherwise the cover (or hero) is fitted over a blurred copy of itself.
 use hex_store::squareart::{compose_fit, compose_square, SIZE};
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();

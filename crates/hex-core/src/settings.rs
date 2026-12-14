@@ -48,7 +48,7 @@ pub struct Settings {
     pub reduce_motion: bool,
     /// Opt-in: enlarge low-resolution background art with the optional AI upscaler component (needs it installed).
     pub ai_upscale: bool,
-    /// The first-run setup wizard has been completed (or skipped). The brief calls it "onboarded": that key is accepted on read.
+    /// The first-run setup wizard was completed or skipped. Older files call it "onboarded".
     #[serde(alias = "onboarded")]
     pub setup_done: bool,
     /// UI language: "auto" (system), "ru" or "en".
@@ -83,8 +83,7 @@ pub struct Settings {
     /// Home rows under the hero (Продолжить, Избранное, ...): the order the user chose and which ones are on.
     /// Empty = the built-in defaults; ids the UI does not know (a deleted collection) are ignored there.
     pub home_rows: Vec<HomeRowPref>,
-    /// Fields written by a NEWER build that this one does not know: kept as they are and written back, so going back and
-    /// forth between versions never drops a setting. Not part of the UI contract.
+    /// Fields from a newer build, kept and written back so switching versions never drops a setting. Not part of the UI contract.
     #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -234,11 +233,6 @@ mod tests {
             assert!(v.get(k).is_some(), "missing {k}");
         }
     }
-}
-
-#[cfg(test)]
-mod more_tests {
-    use super::*;
 
     #[test]
     fn onboarded_alias_and_disabled_sources() {
@@ -250,11 +244,6 @@ mod more_tests {
         assert_eq!(v["setupDone"], true);
         assert!(v.get("onboarded").is_none());
     }
-}
-
-#[cfg(test)]
-mod ui_scale_tests {
-    use super::*;
 
     #[test]
     fn ui_scale_default_and_clamp() {
@@ -265,11 +254,6 @@ mod ui_scale_tests {
         assert_eq!(Settings { ui_scale: 900, ..Default::default() }.clamped().ui_scale, Settings::UI_SCALE_MAX);
         assert_eq!(Settings { ui_scale: 120, ..Default::default() }.clamped().ui_scale, 120);
     }
-}
-
-#[cfg(test)]
-mod system_tests {
-    use super::*;
 
     #[test]
     fn system_defaults_old_files_and_clamp() {
@@ -281,11 +265,6 @@ mod system_tests {
         let s = Settings { theme: "black".into(), accent: "grey".into(), ..Default::default() }.clamped();
         assert_eq!((s.theme.as_str(), s.accent.as_str()), ("black", "grey"));
     }
-}
-
-#[cfg(test)]
-mod home_rows_tests {
-    use super::*;
 
     #[test]
     fn home_rows_default_clamp_and_wire() {
@@ -300,11 +279,6 @@ mod home_rows_tests {
         assert_eq!(s.home_rows, vec![HomeRowPref { id: "favorites".into(), on: false }, HomeRowPref { id: "col:Coop".into(), on: true }]);
         assert!(serde_json::to_value(&s).unwrap().get("homeRows").is_some());
     }
-}
-
-#[cfg(test)]
-mod haptics_tests {
-    use super::*;
 
     #[test]
     fn vibration_defaults_and_clamp() {

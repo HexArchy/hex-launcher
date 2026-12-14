@@ -1,4 +1,4 @@
-//! Live check of the Xbox / PSN wide-hero lookup for one title, printing every step.
+//! Live check of the Xbox and PSN wide-hero lookup for one title, printing every step.
 //!   cargo run -p hex-store --example probe_hero -- "VALORANT"
 use hex_store::squareart::*;
 fn main() {
