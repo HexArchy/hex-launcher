@@ -1,7 +1,5 @@
-//! hex-core: pure data types and contracts shared by every Hex Launcher crate.
-//!
-//! No IO lives here. Sources, store and app all depend on this crate; it depends on nothing but serde (and serde_json for the `Value` of kept unknown fields).
-//! All wire types serialize to camelCase JSON (see `docs/ARCHITECTURE.md`).
+//! Data types and contracts shared by every Hex Launcher crate. No IO here.
+//! Wire types serialize to camelCase JSON (see `docs/ARCHITECTURE.md`).
 
 mod accounts;
 mod art;
@@ -27,8 +25,8 @@ pub use thirdparty::{GroupLauncher, LauncherGroup};
 /// A stored timestamp may lie a little in the future (clock skew between runs); more than this and the clock was set back.
 pub const CLOCK_SKEW_SECS: i64 = 300;
 
-/// Seconds since `then`. A timestamp from the future (clock set back, wrong date at the time of writing) has no usable age: it
-/// counts as infinitely old, so caches built on it are refreshed and failure back-offs end, instead of lasting until the clock catches up.
+/// Seconds since `then`. A timestamp from the future counts as infinitely old, so after the clock was set back caches
+/// refresh and back-offs end instead of waiting for the clock to catch up.
 pub fn age_secs(now: i64, then: i64) -> i64 {
     if then > now.saturating_add(CLOCK_SKEW_SECS) {
         i64::MAX
