@@ -240,8 +240,10 @@ function mockDetails(g) {
       mp4: n === 0 ? 'https://video.akamai.steamstatic.com/mock.mp4' : null, webm: null, hls: n === 2 ? 'https://video.akamai.steamstatic.com/mock.m3u8' : null, dash: n === 1 ? 'https://video.akamai.steamstatic.com/mock/dash_h264.mpd' : null })),
     screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n, 1920, 1080) })),   // Steam path_full is 1920x1080
     sizeBytes: g.installed ? null : Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3),
-    // like the backend: Riot's games from the Riot site, other non-Steam games from Wikipedia
-    source: g.source === 'steam' ? 'steam' : g.source === 'riot' ? 'riot' : 'wikipedia',
+    // like the backend: Riot's games from the Riot site; Epic, EA, Ubisoft and GOG games found in the Steam store by title
+    // (#...&srcstore: in their own store's catalogue instead), the rest (Battle.net, Minecraft) from Wikipedia
+    source: g.source === 'riot' ? 'riot' : location.hash.includes('srcstore') && (g.source === 'epic' || g.source === 'gog') ? g.source
+      : ['steam', 'epic', 'ea', 'ubisoft', 'gog'].includes(g.source) ? 'steam' : 'wikipedia',
   };
 }
 function mockReviews(g) {
@@ -280,6 +282,11 @@ const commands = {
     if (location.hash.includes('playfail')) { await sleep(600); throw 'launcher not installed'; }
     emit('game-state', { id, state: 'launching' });
     if (location.hash.includes('nostart')) return;
+    // design-time: &prelaunch = the game's own launcher (Play button) is above the launch screen for 4 s first
+    if (location.hash.includes('prelaunch') && staged === id) {
+      await sleep(1000); emit('stage', { id, phase: 'launcher', reason: 'game' });
+      await sleep(4000); emit('stage', { id, phase: 'launcher', reason: 'gone' });
+    }
     await sleep(1500);
     emit('game-state', { id, state: 'running' });
     // the game window takes the foreground a moment later: the launch screen steps down behind it (src/stage.rs)
@@ -367,6 +374,19 @@ const commands = {
     return ORDER.filter((s) => s !== 'custom').map((s) => { const x = l.launchers.find((q) => q.source === s) || { gameCount: 0, installedCount: 0 };
       return { source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s], gameCount: x.gameCount, installedCount: x.installedCount, enabled: !settings.disabledSources.includes(s), error: null }; });
   },
+  detection_report: async () => [
+    'Hex Launcher 0.4.8 detection report (build 26100)',
+    '== Steam: launcher found (exe C:\\Program Files (x86)\\Steam\\steam.exe); result: 106 games, 41 installed',
+    '== Epic: launcher found (exe C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win64\\EpicGamesLauncher.exe); result: 2 games, 2 installed; entries read 3, dropped 1',
+    '  manifests: C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests [exists]',
+    '  dropped: Some Pack (DLC / add-on)',
+    '  game: Alan Wake 2 [Dodo] D:\\Epic Games\\AlanWake2',
+    '== EA: launcher found (exe C:\\Program Files\\Electronic Arts\\EA Desktop\\EA Desktop\\EADesktop.exe); result: 0 games, 0 installed; entries read 1, dropped 1',
+    '  install folder: C:\\Program Files\\EA Games [missing]',
+    '  dropped: Battlefield 2042 (install folder missing)',
+    '== Hydra: launcher found (exe %USERPROFILE%\\AppData\\Local\\Programs\\Hydra\\Hydra.exe); result: 1 games, 1 installed; entries read 2, dropped 1',
+    '  dropped: Celeste (no executable set and no finished download)',
+  ].join('\n') + '\n',
   start_preparation: async () => {
     // design-time: &prep=slow keeps it in the art phase, &prep=offline reports no network
     const slow = location.hash.includes('prep=slow'), offline = location.hash.includes('prep=offline');

@@ -3,6 +3,7 @@ name = "hex-platform"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "OS adapter layer of Hex Launcher: capability traits, a Platform facade and Windows / Linux / macOS adapters"
 
 [dependencies]

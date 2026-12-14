@@ -113,6 +113,8 @@ async function heroArt(game) {
 }
 
 function statusText(game, phase) {
+  // a pre-launcher (or Steam's question about the launch arguments) is above the screen and waits for the user
+  if (st && st.id === game.id && st.pre) return t(st.pre === 'steam' ? 'stage.preSteam' : 'stage.preGame');
   if (phase === 'stuck') return t('play.stuck');
   if (phase === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
   return t('play.launching');
@@ -188,12 +190,13 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   const paintHint = () => hint.replaceChildren(hintNode('back', 'stage.back', state.input === 'pad' ? 'pad' : 'kbd', state.padKind));
   paintHint();
   let lastText = '';
-  s.unsub = subscribe(() => {
+  s.paint = () => {
     if (st !== s) return;
     const txt = statusText(game, phase());
     if (txt !== lastText) { lastText = txt; status.textContent = txt; }
     paintHint();
-  });
+  };
+  s.unsub = subscribe(s.paint);
   s.hintTimer = setTimeout(() => hint.classList.add('on'), T.hintAfter);
 
   const ui = chrome();
@@ -276,6 +279,17 @@ function recover(id) {
   s.anims.forEach((a) => { try { a.play(); } catch { /* finished */ } });
   clearTimeout(s.hintTimer);
   if (s.hint) s.hintTimer = setTimeout(() => s.hint.classList.add('on'), T.hintAfter);
+}
+
+/** A pre-launcher (the game's own window with a Play button, or Steam's question about the launch arguments) is above the
+ *  launch screen (`kind` 'game' / 'steam'), or it has closed (`kind` 'gone'): the screen stays a calm backdrop below it and
+ *  says what to do; the loading light rests meanwhile. */
+function prelaunch(id, kind) {
+  const s = st;
+  if (!s || s.id !== id || s.phase !== 'cover') return;
+  s.pre = kind === 'gone' ? null : kind;
+  s.root.classList.toggle('pre', !!s.pre);
+  if (s.paint) s.paint();
 }
 
 /** Back from the game (or the launch was left / given up): the mirror of the opening; the game keeps the focus. */
@@ -376,7 +390,10 @@ export function stageCommand(cmd) {
 export function bindStage() {
   let focusTimer = 0;
   onStage(({ id, phase, reason }) => {
-    if (phase === 'game') toPlay(id);
+    if (phase === 'game') { prelaunch(id, 'gone'); toPlay(id); }
+    else if (phase === 'launcher') prelaunch(id, reason);
+    // the game's minimised window is being restored: no return over it
+    else if (phase === 'front') clearTimeout(focusTimer);
     else if (phase === 'cover') { clearTimeout(focusTimer); recover(id); }
     else if (phase === 'back') { clearTimeout(focusTimer); back(id, reason || 'exit'); }
   });

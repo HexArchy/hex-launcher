@@ -437,3 +437,71 @@ fn page_description_is_asked_and_cached_per_ui_language() {
     assert_eq!((meta_calls(&http, "english"), meta_calls(&http, "russian")), (en, ru), "both languages come from the cache the second time");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn price_sources_follow_the_region_until_switched_by_hand() {
+    let auto = PriceSources::auto;
+    assert_eq!(auto("RU"), SourceFlags { steam: true, gog: true, epic: false, plati: true });
+    assert_eq!(auto("kz"), SourceFlags { steam: true, gog: true, epic: true, plati: true });
+    assert_eq!(auto("US"), SourceFlags { steam: true, gog: true, epic: true, plati: false });
+    assert_eq!(auto("DE"), SourceFlags { steam: true, gog: true, epic: true, plati: false });
+    let (s, d) = svc("sources", net());
+    // first start: the system's country, an unknown one is the US
+    s.adopt_region(Some("xx"));
+    assert_eq!(s.settings().region, "US");
+    assert!(!s.settings().active.plati && s.settings().active.epic);
+    s.adopt_region(Some("RU"));
+    assert_eq!(s.settings().region, "US", "only the first start adopts a region");
+    // a hand choice sticks across regions; untouched sources follow the new region
+    let mut set = s.settings();
+    set.sources.plati = Some(true);
+    let set = s.set_settings(set).unwrap();
+    assert!(set.active.plati);
+    let ru = s.set_settings(ShopSettings { region: "RU".into(), ..set }).unwrap();
+    assert!(ru.active.plati && !ru.active.epic);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_source_switched_off_sends_no_request() {
+    let http = net();
+    let (s, d) = svc("off", http.clone());
+    // outside the CIS plati.ru is off by default; GOG switched off by hand
+    let mut set = ShopSettings { region: "US".into(), ..Default::default() };
+    set.sources.gog = Some(false);
+    s.set_settings(set).unwrap();
+    let p = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert_eq!(p.plati.note, PlatiNote::Off);
+    assert!(p.plati.offers.is_empty() && p.official.iter().all(|r| r.store != "gog"));
+    let calls = http.calls.lock().unwrap().clone();
+    assert!(!calls.iter().any(|u| u.contains("plati.") || u.contains("catalog.gog.com")), "{calls:?}");
+    assert!(calls.iter().any(|u| u.contains("store.epicgames.com/graphql")), "Epic is on in the US");
+    assert!(s.extra_catalog("gog", &nothing()).is_empty());
+    // Steam prices off: no Steam price block, no reference regions, no price calls for the page
+    let http2 = net();
+    let (s2, d2) = svc("off-steam", http2.clone());
+    let mut set = s2.settings();
+    set.sources.steam = Some(false);
+    s2.set_settings(set).unwrap();
+    let p = s2.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert!(p.steam.is_none() && p.regions.is_empty() && p.low.is_none());
+    let calls = http2.calls.lock().unwrap().clone();
+    assert!(!calls.iter().any(|u| u.contains("filters=price_overview")), "{calls:?}");
+    let _ = std::fs::remove_dir_all(d2);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn epic_price_is_a_real_offer_and_can_be_best() {
+    let body = br#"{"data":{"Catalog":{"searchStore":{"elements":[{"title":"ELDEN RING","offerMappings":[{"pageSlug":"elden-ring","pageType":"productHome"}],"price":{"totalPrice":{"discountPrice":100,"originalPrice":5999,"currencyCode":"KZT","currencyInfo":{"decimals":2}}}}]}}}}"#;
+    let http = net();
+    http.set_contains("store.epicgames.com/graphql", body.to_vec());
+    let (s, d) = svc("epicbest", http);
+    s.set_settings(ShopSettings { region: "KZ".into(), ..Default::default() }).unwrap();
+    let p = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    let row = p.official.iter().find(|r| r.store == "epic").unwrap();
+    let o = row.offer.as_ref().unwrap();
+    assert!(o.buyable && o.url == "https://store.epicgames.com/ru/p/elden-ring" && row.note.is_none());
+    assert_eq!(p.best.as_ref().map(|b| b.provider), Some(Provider::Epic));
+    let _ = std::fs::remove_dir_all(d);
+}

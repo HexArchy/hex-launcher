@@ -70,4 +70,8 @@ fn main() {
     for (k, v) in by_key.iter().filter(|(_, v)| v.len() > 1) {
         println!("   '{k}': {}", v.iter().map(|g| format!("{}{}", g.id(), if g.installed { "*" } else { "" })).collect::<Vec<_>>().join("  "));
     }
+    // the detection report the app writes to its log (`-r`)
+    if std::env::args().any(|a| a == "-r" || a == "--report") {
+        println!("== detection report\n{}", hex_sources::report::render());
+    }
 }

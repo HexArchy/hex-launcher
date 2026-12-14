@@ -15,6 +15,7 @@ pub mod gog;
 pub mod heroic;
 pub mod hydra;
 pub mod reg;
+pub mod report;
 pub mod riot;
 pub mod steam;
 pub mod thirdparty;
@@ -99,8 +100,10 @@ pub struct ScanReport {
 /// Probe and scan one source, isolating failures: an `Err` or even a panic becomes the report's `result`.
 pub fn scan_one(s: &dyn LibrarySource) -> ScanReport {
     let source = s.id();
+    report::begin();
     let info = catch_unwind(AssertUnwindSafe(|| s.detect())).unwrap_or_default();
     let result = catch_unwind(AssertUnwindSafe(|| s.scan())).unwrap_or_else(|_| Err(SourceError::Other("adapter panicked".into())));
+    report::finish(source, &info, &result);
     ScanReport { source, info, result }
 }
 

@@ -30,6 +30,7 @@ pub enum Verdict {
 pub enum Provider {
     Steam,
     Gog,
+    Epic,
     Plati,
 }
 
@@ -188,6 +189,8 @@ pub enum PlatiNote {
     NoData,
     Ok,
     Unavailable,
+    /// plati.ru is off in the price sources (outside the CIS by default): no request, no block on the page.
+    Off,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -319,11 +322,87 @@ pub struct ShopSettings {
     pub epic_catalog: bool,
     /// Currency prices are shown in (ISO code with a CBR rate, or `RUB`); empty = as before: rubles where a rate exists.
     pub currency: String,
+    /// Price sources the user switched by hand; an untouched one (`None`) follows the region (see [`PriceSources::auto`]).
+    pub sources: PriceSources,
+    /// The sources in effect now (hand choice, else the region's default). Filled for the UI; ignored when read back.
+    #[serde(skip_deserializing)]
+    pub active: SourceFlags,
 }
 
 impl Default for ShopSettings {
     fn default() -> Self {
-        ShopSettings { region: "RU".into(), hide_risky_sellers: true, notify_toast: false, gog_catalog: true, epic_catalog: false, currency: String::new() }
+        ShopSettings {
+            region: "RU".into(),
+            hide_risky_sellers: true,
+            notify_toast: false,
+            gog_catalog: true,
+            epic_catalog: false,
+            currency: String::new(),
+            sources: PriceSources::default(),
+            active: PriceSources::auto("RU"),
+        }
+    }
+}
+
+/// Where game-page prices come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Steam,
+    Gog,
+    Epic,
+    Plati,
+}
+
+/// A hand choice per source; `None` = automatic for the region.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PriceSources {
+    pub steam: Option<bool>,
+    pub gog: Option<bool>,
+    pub epic: Option<bool>,
+    pub plati: Option<bool>,
+}
+
+/// On / off of every source.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SourceFlags {
+    pub steam: bool,
+    pub gog: bool,
+    pub epic: bool,
+    pub plati: bool,
+}
+
+impl PriceSources {
+    /// Defaults of a region: Steam and GOG everywhere; plati.ru (a CIS key marketplace) only in the CIS; Epic everywhere except
+    /// Russia and Belarus, where the Epic store does not sell.
+    pub fn auto(region: &str) -> SourceFlags {
+        let r = region.trim().to_ascii_uppercase();
+        SourceFlags { steam: true, gog: true, epic: !matches!(r.as_str(), "RU" | "BY"), plati: crate::offers::is_cis(&r) }
+    }
+}
+
+impl ShopSettings {
+    /// Is a price source on (the hand choice, else the region's default)?
+    pub fn source_on(&self, s: Source) -> bool {
+        let auto = PriceSources::auto(&self.region);
+        match s {
+            Source::Steam => self.sources.steam.unwrap_or(auto.steam),
+            Source::Gog => self.sources.gog.unwrap_or(auto.gog),
+            Source::Epic => self.sources.epic.unwrap_or(auto.epic),
+            Source::Plati => self.sources.plati.unwrap_or(auto.plati),
+        }
+    }
+
+    /// Fills `active` from the region and the hand choices.
+    pub fn with_active(mut self) -> ShopSettings {
+        self.active = SourceFlags {
+            steam: self.source_on(Source::Steam),
+            gog: self.source_on(Source::Gog),
+            epic: self.source_on(Source::Epic),
+            plati: self.source_on(Source::Plati),
+        };
+        self
     }
 }
 

@@ -3,6 +3,7 @@ name = "hex-mcp-dev"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Development MCP server for this repository (stdio): build the selftest, drive it off-screen, screenshots, basic UI checks"
 
 [[bin]]

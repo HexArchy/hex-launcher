@@ -64,7 +64,7 @@ type Price = { money: Money; rub: number|null; approx: boolean; fetchedAt: numbe
                initial: Money|null; discountPercent: number };  // initial = price before discount, null if none
 type Verdict = 'goodPrice' | 'atLow' | 'normal' | 'unknown';
 type Offer = {                       // one row in the page's price list
-  provider: 'steam'|'gog'|'plati';
+  provider: 'steam'|'gog'|'epic'|'plati';
   type: 'key'|'gift'|'official';     // explicit item type shown to the user
   title: string; url: string;        // opens in the browser (open_external), plati: "Открыть на plati.ru ↗"
   price: Price; buyable: boolean; regions: string[];
@@ -86,12 +86,20 @@ type StorePage = { key: string; title: string; image: string|null; hero: string|
                    ownership: Ownership; inWishlist: boolean;
                    best: Offer|null;                    // block 2: best buyable offer for the region (never regional/reference)
                    steam: Offer|null; low: Money|null; verdict: Verdict;   // block 3
-                   plati: { offers: Offer[]; hiddenCount: number; note: 'noData'|'ok'|'unavailable' };  // block 4
-                   official: Array<{ store: 'gog'|'epic'|'ea'|'ubisoft'|'xbox'; offer: Offer|null; note: 'noData'|null }>;
+                   plati: { offers: Offer[]; hiddenCount: number; note: 'noData'|'ok'|'unavailable'|'off' };  // block 4 ('off': plati.ru switched off, no block)
+                   official: Array<{ store: 'gog'|'epic'|'ea'|'ubisoft'|'xbox'; offer: Offer|null; note: 'noData'|null }>;  // a switched-off source has no row
                    regions: Array<{ region: string; price: Price }>;    // block 5, buyable=false, reference only
                    ratesDate: string|null; settings: ShopSettings };
 type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: boolean; gogCatalog: boolean; epicCatalog: boolean;
-                      currency: string /* '' = Steam's own currency of the region; else an ISO code converted at the CBR rate (≈) */ };
+                      currency: string /* '' = Steam's own currency of the region; else an ISO code converted at the CBR rate (≈) */;
+                      sources: { steam?: boolean|null; gog?: boolean|null; epic?: boolean|null; plati?: boolean|null } /* hand choices; null = by region */;
+                      active: { steam: boolean; gog: boolean; epic: boolean; plati: boolean } /* in effect now; filled by the backend, ignored on save */ };
+// Price sources by region (hand choices win): Steam and GOG on everywhere; plati.ru on only in the CIS (RU KZ BY AM AZ KG MD TJ TM UZ);
+// Epic on everywhere except RU and BY. A source that is off sends no price request: GOG / Epic / plati.ru: no price or cover look-up, and switched off by hand no catalogue row either (the rows are their own opt-in, so an Epic row picked in RU stays; Epic free games
+// are a separate feature and stay); Steam: only the game page's Steam price and reference regions are skipped (catalogue, search,
+// wishlist prices, deals and game facts are built on Steam and stay). Epic's price is found by
+// title through the unofficial store graphql (exact normalised title, cached 6 h, quietly "noData" on failure).
+// First start: the region is the system's country (Windows location / locale, macOS AppleLocale, LC_ALL / LANG), else US.
 type DropReport = { drops: Array<{ key: string; title: string; from: Money; to: Money }>; newFree: string[] /*keys*/; badge: boolean };
 ```
 Block 2 (`best`) = lowest `price.rub` among `buyable` offers (Steam in region, GOG in region, plati key/gift whose regions cover the user's). The UI labels it with `offer.type` ("ключ" / "гифт" / "официально").

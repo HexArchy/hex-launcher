@@ -12,6 +12,7 @@ mod diag;
 mod display;
 mod extras;
 mod friends;
+mod gamelookup;
 mod haptics;
 mod hardware;
 mod images;
@@ -436,6 +437,7 @@ fn main() {
             commands::remove_component,
             commands::get_environment,
             commands::detect_launchers,
+            commands::detection_report,
             commands::third_party_groups,
             commands::third_party_open,
             commands::third_party_play,

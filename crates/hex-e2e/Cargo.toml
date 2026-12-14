@@ -3,6 +3,7 @@ name = "hex-e2e"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "End-to-end UI test harness: drives the selftest build of Hex Launcher over the DevTools protocol"
 
 [[bin]]
