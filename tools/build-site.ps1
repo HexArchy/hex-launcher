@@ -213,6 +213,8 @@ $g = Join-Path $games '2048'
 Copy-Tree $src $g -Only @('index.html', 'LICENSE.txt', 'README.md', 'favicon.ico', 'js', 'style', 'meta')
 # Clear Sans (style/fonts) is under the Apache License 2.0, which wants its text next to the font
 Copy-Item -LiteralPath (Get-File 'apache-LICENSE-2.0.txt' 'https://www.apache.org/licenses/LICENSE-2.0.txt' 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30') -Destination (Join-Path $g 'style\fonts\CLEAR-SANS-LICENSE.txt')
+# the "official version" note is not true of a copy: it says where the original is
+Edit-Text (Join-Path $g 'index.html') 'This site is the official version of 2048. You can play it on your phone via <a href="http://git.io/2048">http://git.io/2048.</a> All other apps or sites are derivatives or fakes, and should be used with caution.' 'This is a copy of 2048 by Gabriele Cirulli, served by the Hex Launcher demo; the original is at <a href="https://play2048.co/">play2048.co</a>.'
 # its storage keys under its own name (the origin is shared, see Hextris)
 Edit-Text (Join-Path $g 'js\local_storage_manager.js') '"bestScore";' '"2048.bestScore";'
 Edit-Text (Join-Path $g 'js\local_storage_manager.js') '"gameState";' '"2048.gameState";'

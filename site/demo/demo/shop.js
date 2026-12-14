@@ -181,7 +181,7 @@ export function makeDemoShop({ games, emit, NOW }) {
   const SKEY = 'hexdemo.shop.v1';
   let saved = {};
   try { const v = JSON.parse(localStorage.getItem(SKEY) || '{}'); if (v && typeof v === 'object') saved = { ...(typeof v.region === 'string' ? { region: v.region } : {}), ...(typeof v.currency === 'string' ? { currency: v.currency } : {}) }; } catch { /* none */ }
-  const keep = (s) => { if (!('region' in s) && !('currency' in s)) return; try { localStorage.setItem(SKEY, JSON.stringify({ region: who.region, currency: who.picked })); } catch { /* private mode */ } };
+  const keep = (s) => { if (!('region' in s) && !('currency' in s)) return; try { localStorage.setItem(SKEY, JSON.stringify({ ...saved, ...('region' in s ? { region: who.region } : {}), ...('currency' in s ? { currency: who.picked } : {}) })); saved = JSON.parse(localStorage.getItem(SKEY)); } catch { /* private mode */ } };
   base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false, ...saved }) });
   const set = cmds.shop_set_settings;
   cmds.shop_set_settings = (a = {}) => { const s = a.settings || {}; const r = set({ ...a, settings: fixed(s) }); keep(s); return r; };
