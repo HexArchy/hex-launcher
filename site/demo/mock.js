@@ -7,6 +7,7 @@ import { mockInvoke as coreInvoke, mockListen as coreListen } from './mock-core.
 import { GAMES, HOUR, DAY } from './demo/games.js';
 import { createHost } from './demo/host.js';
 import { makeDemoShop } from './demo/shop.js';
+import { toast } from './js/parts/toast.js';
 
 const VERSION = '__HEX_VERSION__';   // stamped by tools/build-site.ps1 from Cargo.toml
 const NOW = Math.floor(Date.now() / 1000);
@@ -85,9 +86,10 @@ const host = createHost({
     emit('game-state', { id, state: 'stopped' });
     changed();
   },
-  onFail: (id) => {
+  onFail: (id, text) => {
     if (staged === id) { staged = null; emit('stage', { id, phase: 'back', reason: 'fail' }); }
     emit('game-state', { id, state: 'stopped' });
+    if (text) setTimeout(() => toast(text, 4200), 400);   // after the launch screen has gone
   },
 });
 
@@ -115,7 +117,8 @@ const own = {
   install: async () => 'installer',
   open_folder: async () => { throw 'a browser game has no folder'; },
   get_store_size: async () => null,
-  get_game_details: async ({ id, lang }) => { await sleep(200); const g = find(id); if (!g) throw 'unknown game'; return details(g, lang); },
+  // a store game's details (the store page's peek) come from mock-core, without its made-up trailer addresses
+  get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
   get_trophies: async () => null,
   get_friends: async () => [],

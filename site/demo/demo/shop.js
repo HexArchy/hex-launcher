@@ -6,7 +6,7 @@ import { makeShopCommands } from '../mockshop.js';
 
 const CIS = ['RU', 'BY', 'KZ', 'UZ', 'KG', 'TJ', 'AM', 'AZ', 'MD', 'GE', 'TM'];
 const CIS_LANG = ['ru', 'be', 'kk', 'uz', 'ky', 'tg', 'hy', 'az'];
-const EURO = ['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK'];
+const EURO = ['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK', 'BG'];
 
 function visitor() {
   const tags = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).map((s) => String(s));
@@ -71,7 +71,13 @@ export function makeDemoShop({ games, emit, NOW }) {
     const o = {};
     for (const [k, x] of Object.entries(v)) o[k] = fix(x, lang);
     if (!who.cis && o.currency === 'RUB' && typeof o.minor === 'number') return { minor: convert(o.minor, who.currency), currency: who.currency };
-    if (!who.cis && o.money && 'approx' in o) o.approx = false;
+    if (!who.cis && o.money && 'approx' in o) {
+      o.approx = false;
+      // rounded on their own, a cheap sale price can meet its old price: the discount follows the numbers shown
+      if (o.initial && o.initial.minor > o.money.minor) o.discountPercent = Math.round((1 - o.money.minor / o.initial.minor) * 100);
+      else if (o.initial) { o.initial = null; o.discountPercent = 0; }
+    }
+    if (!who.cis && o.store === 'epic' && typeof o.url === 'string') o.url = o.url.replace('store.epicgames.com/ru/', 'store.epicgames.com/en-US/');
     if (lang !== 'ru' && typeof o.title === 'string') for (const [a, b] of EN_TITLE) o.title = o.title.replace(a, b);
     const id = o.steamAppId ?? idOf(o.key);
     if (id && typeof o.title === 'string') {

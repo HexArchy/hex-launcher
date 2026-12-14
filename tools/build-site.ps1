@@ -220,6 +220,8 @@ Copy-Tree $src $g -Only @('index.html', 'launch.js', 'LICENSE', 'README.md', 'fa
 $p = Join-Path $g 'index.html'
 Edit-Text $p '(?s)<script type="text/javascript">\s*//analytics\s*var _gaq.*?</script>' '' -Regex
 Edit-Text $p 'href="http://hexgl.bkcore.com/favicon.png"' 'href="favicon.png"'   # both icon links
+# with no WebGL its start button would take the game's frame to get.webgl.org: a new tab instead
+Edit-Text (Join-Path $g 'launch.js') "return window.location.href = 'http://get.webgl.org/';" "return window.open('https://get.webgl.org/', '_blank', 'noopener');"
 # the 2012 Font Squirrel kit of Bebas Neue gives no licence; the same font is now under the SIL OFL 1.1 (google/fonts)
 Get-ChildItem -LiteralPath (Join-Path $g 'css') -Filter 'BebasNeue-webfont.*' | Remove-Item
 $bb = 'https://raw.githubusercontent.com/google/fonts/1e42f687f08eac15a39bde41db3d32198d269067/ofl/bebasneue'
