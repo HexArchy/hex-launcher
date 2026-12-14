@@ -99,6 +99,71 @@ pub fn with_nonce(script: &str, nonce: &str) -> String {
     script.replace("__HEXN__", nonce)
 }
 
+/// The store pages a page helper is meant for (exact host names): the Epic page that shows the authorization code, the EA page
+/// whose requests carry the bearer token.
+fn helper_hosts(store: Source) -> &'static [&'static str] {
+    match store {
+        Source::Epic => &["www.epicgames.com"],
+        Source::Ea => &["www.ea.com", "ea.com"],
+        _ => &[],
+    }
+}
+
+fn helper_script(store: Source) -> Option<&'static str> {
+    match store {
+        Source::Epic => Some(crate::epic::CODE_PAGE_SCRIPT),
+        Source::Ea => Some(crate::ea::TOKEN_SNIFFER_SCRIPT),
+        _ => None,
+    }
+}
+
+/// Whether the page helper may run on this page: top frame, https, host exactly one of the store's helper hosts.
+pub fn helper_runs_on(store: Source, url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| helper_hosts(store).contains(&h.to_ascii_lowercase().as_str())))
+}
+
+/// The init script of a store's sign-in window (None: the store needs none). WebView2 runs init scripts in every document of
+/// the window, every frame and every host, including the sign-in pages of Google, Steam, Discord and the rest. So the helper
+/// is wrapped: unless the document is the top frame of an https page on one of the store's helper hosts, the wrapper returns
+/// before the helper (and the nonce inside it) is evaluated. Nothing is stored on `window`: a provider page cannot reach it.
+pub fn page_script(store: Source, nonce: &str) -> Option<String> {
+    let script = helper_script(store)?;
+    let hosts = serde_json::to_string(helper_hosts(store)).ok()?;
+    Some(format!(
+        "(function(){{try{{if(window.top!==window.self||location.protocol!=='https:'||{hosts}.indexOf(location.hostname)<0)return;}}catch(e){{return;}}{}}})();",
+        with_nonce(script, nonce)
+    ))
+}
+
+/// Google's own refusal of the embedded window: "This browser or app may not be secure" (`/v3/signin/rejected`,
+/// `/signin/v2/deniedsigninrejected`) or "Error 403: disallowed_useragent" (`/signin/oauth/error` with that `authError`).
+pub fn google_refused(url: &str) -> bool {
+    let Ok(u) = Url::parse(url) else { return false };
+    let host = u.host_str().unwrap_or("").to_ascii_lowercase();
+    if u.scheme() != "https" || !crate::hosts::Provider::Google.owns(&host) {
+        return false;
+    }
+    let path = u.path().to_ascii_lowercase();
+    if path.contains("rejected") {
+        return true;
+    }
+    if !path.starts_with("/signin/oauth/error") {
+        return false;
+    }
+    let ua = |s: &str| s.to_ascii_lowercase().contains("disallowed_useragent");
+    u.query_pairs().any(|(k, v)| {
+        ua(&v)
+            || (k == "authError" && {
+                use base64::Engine as _;
+                let t = v.trim_end_matches('=');
+                base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .decode(t)
+                    .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(t))
+                    .is_ok_and(|b| ua(&String::from_utf8_lossy(&b)))
+            })
+    })
+}
+
 /// The page the sign-in window opens first.
 pub fn login_url(store: Source) -> Option<String> {
     login_url_n(store, "")
@@ -213,5 +278,92 @@ mod tests {
             assert_eq!(decide(s, &u), NavDecision::Allow, "{s:?} login url must load in its own window");
         }
         assert!(login_url(Source::Riot).is_none());
+    }
+
+    #[test]
+    fn social_sign_in_pages_load_per_store() {
+        // GOG's buttons: its own hop, then the provider (the real first hosts of each flow)
+        for u in [
+            "https://external-accounts.gog.com/login/providers/google/init",
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=x",
+            "https://steamcommunity.com/openid/login?openid.mode=checkid_setup",
+            "https://discord.com/oauth2/authorize?client_id=x",
+            "https://discord.com/login?redirect_to=%2Foauth2%2Fauthorize",
+            "https://login.live.com/oauth20_authorize.srf?client_id=x",
+        ] {
+            assert_eq!(decide(Source::Gog, u), NavDecision::Allow, "{u}");
+        }
+        assert_eq!(decide(Source::Gog, "http://discord.com/login"), NavDecision::Block, "https only");
+        assert_eq!(decide(Source::Gog, "https://discord.com.evil.io/login"), NavDecision::External);
+        assert_eq!(decide(Source::Gog, "https://appleid.apple.com/auth/authorize"), NavDecision::External, "GOG offers no Apple sign-in");
+        assert_eq!(decide(Source::Steam, "https://accounts.google.com/o/oauth2/v2/auth"), NavDecision::External, "Steam offers none");
+        assert_eq!(decide(Source::Ea, "https://discord.com/oauth2/authorize"), NavDecision::External, "only the store's own providers");
+        // a provider page can never fake a capture: the bridge needs the nonce, the code pages are the stores' own
+        let n = Some("N0NCE");
+        assert_eq!(decide_n(Source::Gog, "https://hex.invalid/capture?kind=epic&code=X&n=N0NCE", n), NavDecision::Block);
+        assert_eq!(decide_n(Source::Gog, "https://discord.com/on_login_success?code=C&state=N0NCE", n), NavDecision::Allow);
+    }
+
+    #[test]
+    fn helpers_run_only_on_the_stores_own_pages() {
+        let epic = page_script(Source::Epic, "N0NCE").unwrap();
+        let ea = page_script(Source::Ea, "N0NCE").unwrap();
+        assert!(page_script(Source::Gog, "N0NCE").is_none() && page_script(Source::Steam, "N0NCE").is_none());
+        for (s, js) in [(Source::Epic, &epic), (Source::Ea, &ea)] {
+            // the gate comes first, the nonce only after it
+            let gate = js.find("return;").unwrap();
+            let nonce = js.find("N0NCE").unwrap();
+            assert!(gate < nonce, "{s:?}: nonce before the host gate");
+            assert!(js.starts_with("(function(){try{if(window.top!==window.self||location.protocol!=='https:'||"), "{s:?}");
+            assert!(!js.contains("__HEXN__"));
+            assert!(!js.contains("window.__") && !js.contains("window.hex"), "{s:?}: nothing is left on window");
+            assert!(js.contains(&serde_json::to_string(helper_hosts(s)).unwrap()), "{s:?}: the gate lists exactly the helper hosts");
+            // never on a provider page, another store page or http
+            for u in [
+                "https://accounts.google.com/",
+                "https://steamcommunity.com/openid/login",
+                "https://discord.com/login",
+                "https://login.live.com/",
+                "https://appleid.apple.com/",
+                "https://my.account.sony.com/",
+                "https://www.facebook.com/",
+                "https://signin.ea.com/p/juno/login",
+                "https://www.epicgames.com.evil.io/id/api/redirect",
+                "http://www.epicgames.com/id/api/redirect",
+                "http://www.ea.com/",
+            ] {
+                assert!(!helper_runs_on(s, u), "{s:?} {u}");
+            }
+        }
+        assert!(helper_runs_on(Source::Epic, "https://www.epicgames.com/id/api/redirect?x"));
+        assert!(helper_runs_on(Source::Ea, "https://www.ea.com/sales/deals"));
+        assert!(!helper_runs_on(Source::Ea, "https://www.epicgames.com/"));
+        // the provider hosts of every store are disjoint from its helper hosts
+        for s in [Source::Epic, Source::Ea, Source::Gog] {
+            for h in helper_hosts(s) {
+                assert!(crate::hosts::provider_of(s, h).is_none(), "{s:?} {h}");
+            }
+        }
+    }
+
+    #[test]
+    fn google_refusals_are_recognised() {
+        assert!(google_refused("https://accounts.google.com/v3/signin/rejected?continue=x"));
+        assert!(google_refused("https://accounts.google.com/signin/v2/deniedsigninrejected?x=1"));
+        assert!(google_refused("https://accounts.google.co.uz/v3/signin/rejected"));
+        // "Error 403: disallowed_useragent": the reason is base64 in authError
+        let reason = {
+            use base64::Engine as _;
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("\n\x13disallowed_useragent\x12...")
+        };
+        assert!(google_refused(&format!("https://accounts.google.com/signin/oauth/error?authError={reason}&client_id=x")));
+        assert!(google_refused("https://accounts.google.com/signin/oauth/error/v2?error=disallowed_useragent"));
+        // other pages and other errors are not this refusal
+        assert!(!google_refused("https://accounts.google.com/o/oauth2/v2/auth?client_id=x"));
+        assert!(!google_refused("https://accounts.google.com/v3/signin/identifier?flowName=GlifWebSignIn"));
+        assert!(!google_refused("https://accounts.google.com/signin/oauth/error?authError=aW52YWxpZF9jbGllbnQ"));
+        assert!(!google_refused("https://evil.example/v3/signin/rejected"));
+        assert!(!google_refused("http://accounts.google.com/v3/signin/rejected"));
+        assert!(!google_refused("not a url"));
     }
 }

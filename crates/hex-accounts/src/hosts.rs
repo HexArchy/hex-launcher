@@ -7,22 +7,120 @@ fn matches(host: &str, exact: &[&str], suffixes: &[&str]) -> bool {
     exact.contains(&host.as_str()) || suffixes.iter().any(|s| host == s[1..] || host.ends_with(s))
 }
 
-/// Hosts the sign-in window may navigate to (the store's own pages only).
-pub fn login_host_allowed(store: Source, host: &str) -> bool {
+/// Accounts a store's own sign-in page lets you sign in with ("Continue with Google" ...). Their sign-in pages open inside that
+/// store's sign-in window (or its pop-up) and send the user back to the store, which hands out its code as usual.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    Google,
+    Apple,
+    Facebook,
+    /// Microsoft account (the "Xbox" button)
+    Xbox,
+    PlayStation,
+    Nintendo,
+    Steam,
+    Discord,
+    Lego,
+    /// VK ID (Epic shows it to visitors from Russia and nearby countries)
+    Vk,
+}
+
+impl Provider {
+    pub fn name(self) -> &'static str {
+        match self {
+            Provider::Google => "Google",
+            Provider::Apple => "Apple",
+            Provider::Facebook => "Facebook",
+            Provider::Xbox => "Xbox",
+            Provider::PlayStation => "PlayStation",
+            Provider::Nintendo => "Nintendo",
+            Provider::Steam => "Steam",
+            Provider::Discord => "Discord",
+            Provider::Lego => "LEGO",
+            Provider::Vk => "VK",
+        }
+    }
+
+    /// The provider's sign-in pages, with the hops each one makes on the way (consent and two-step pages, account recovery).
+    /// Exact host names only.
+    fn hosts(self) -> &'static [&'static str] {
+        match self {
+            Provider::Google => &["accounts.google.com", "accounts.youtube.com", "consent.google.com", "gds.google.com", "myaccount.google.com"],
+            // account.apple.com is the newer name of appleid.apple.com
+            Provider::Apple => &["appleid.apple.com", "account.apple.com", "idmsa.apple.com", "iforgot.apple.com"],
+            Provider::Facebook => &["www.facebook.com", "m.facebook.com", "web.facebook.com", "mbasic.facebook.com"],
+            Provider::Xbox => &[
+                "login.live.com",
+                "account.live.com",
+                "signup.live.com",
+                "login.microsoftonline.com",
+                "login.microsoft.com",
+                "account.microsoft.com",
+                "sisu.xboxlive.com",
+            ],
+            Provider::PlayStation => &[
+                "my.account.sony.com",
+                "ca.account.sony.com",
+                "id.sonyentertainmentnetwork.com",
+                "auth.api.sonyentertainmentnetwork.com",
+                "account.sonyentertainmentnetwork.com",
+            ],
+            Provider::Nintendo => &["accounts.nintendo.com", "api.accounts.nintendo.com"],
+            Provider::Steam => &["steamcommunity.com", "store.steampowered.com", "login.steampowered.com", "help.steampowered.com"],
+            Provider::Discord => &["discord.com"],
+            Provider::Lego => &["identity.lego.com"],
+            Provider::Vk => &["id.vk.com", "oauth.vk.com", "login.vk.com"],
+        }
+    }
+
+    /// Sign-ins of these providers hop through the visitor's country domain (accounts.google.co.uz, www.facebook.co.uk,
+    /// appleid.apple.com.cn, my.account.sony.de); the others never do, so a look-alike country domain of theirs is refused.
+    fn country_domains(self) -> bool {
+        matches!(self, Provider::Google | Provider::Apple | Provider::Facebook | Provider::PlayStation)
+    }
+
+    pub fn owns(self, host: &str) -> bool {
+        let host = host.to_ascii_lowercase();
+        let list = self.hosts();
+        list.contains(&host.as_str()) || (self.country_domains() && list.contains(&as_dot_com(&host).as_str()))
+    }
+}
+
+/// The providers each store's sign-in page offers, as seen on the pages themselves (December 2026). Steam has none (QR code
+/// and password only). Ubisoft, Battle.net and Riot have no sign-in window in Hex.
+pub fn social_providers(store: Source) -> &'static [Provider] {
+    use Provider::*;
+    match store {
+        Source::Epic => &[Google, Apple, Facebook, Xbox, PlayStation, Nintendo, Steam, Lego, Vk],
+        Source::Gog => &[Google, Steam, Discord, Xbox],
+        Source::Ea => &[Google, Facebook, Apple, Steam, Xbox, PlayStation],
+        _ => &[],
+    }
+}
+
+/// Which of the store's providers a host belongs to (None: the store's own page or a foreign one).
+pub fn provider_of(store: Source, host: &str) -> Option<Provider> {
+    social_providers(store).iter().copied().find(|p| p.owns(host))
+}
+
+/// The store's own sign-in pages.
+fn store_host(store: Source, host: &str) -> bool {
     match store {
         Source::Steam => matches(host, &[], &[".steampowered.com", ".steamcommunity.com", ".steamstatic.com"]),
-        // Epic also offers sign-in through other accounts (Google, Apple, Xbox, PlayStation...): those providers' own sign-in pages
-        // are shown in the same window and send the user back to epicgames.com, where the code is taken as usual
-        Source::Epic => matches(host, &[], &[".epicgames.com", ".unrealengine.com"]) || epic_social_host(host),
+        Source::Epic => matches(host, &[], &[".epicgames.com", ".unrealengine.com"]),
         Source::Gog => matches(host, &[], &[".gog.com", ".gog-statics.com"]),
         Source::Ea => matches(host, &[], &[".ea.com"]),
         _ => false,
     }
 }
 
-/// The same provider host on a country domain, written as its `.com` name: sign-ins hop through the visitor's country domain
-/// (accounts.google.co.uz, accounts.google.ru, www.facebook.co.uk, appleid.apple.com.cn, accounts.google.com.tr ...).
-/// `<name>.<cc>`, `<name>.co.<cc>` and `<name>.com.<cc>` become `<name>.com`; any other host is returned as is.
+/// Hosts the sign-in window may navigate to: the store's own pages and the sign-in pages of the accounts it offers.
+pub fn login_host_allowed(store: Source, host: &str) -> bool {
+    store_host(store, host) || provider_of(store, host).is_some()
+}
+
+/// The same host on a country domain, written as its `.com` name: `<name>.<cc>`, `<name>.co.<cc>` and `<name>.com.<cc>` become
+/// `<name>.com`; any other host is returned as is.
 fn as_dot_com(host: &str) -> String {
     let cc = |s: &str| s.len() == 2 && s.bytes().all(|b| b.is_ascii_lowercase());
     let parts: Vec<&str> = host.split('.').collect();
@@ -33,53 +131,6 @@ fn as_dot_com(host: &str) -> String {
         _ => return host.to_string(),
     };
     format!("{}.com", parts[..cut].join("."))
-}
-
-/// Sign-in pages of the accounts Epic lets you sign in with (Google, Apple, Facebook, Xbox / Microsoft, PlayStation, Nintendo,
-/// Steam, LEGO), with the hops each one makes on the way: consent and two-step pages, country domains, account-recovery pages.
-/// Only the window may show them; no token is ever sent there.
-fn epic_social_host(host: &str) -> bool {
-    let host = as_dot_com(&host.to_ascii_lowercase());
-    matches(
-        &host,
-        &[
-            // Google
-            "accounts.google.com",
-            "accounts.youtube.com",
-            "consent.google.com",
-            "gds.google.com",
-            "myaccount.google.com",
-            // Apple (account.apple.com is the newer name of appleid.apple.com)
-            "appleid.apple.com",
-            "account.apple.com",
-            "idmsa.apple.com",
-            "iforgot.apple.com",
-            // Facebook
-            "www.facebook.com",
-            "m.facebook.com",
-            "web.facebook.com",
-            "mbasic.facebook.com",
-            // Xbox / Microsoft account
-            "login.live.com",
-            "account.live.com",
-            "signup.live.com",
-            "login.microsoftonline.com",
-            "login.microsoft.com",
-            "account.microsoft.com",
-            "sisu.xboxlive.com",
-            // Nintendo
-            "accounts.nintendo.com",
-            // Steam
-            "steamcommunity.com",
-            "store.steampowered.com",
-            "login.steampowered.com",
-            "help.steampowered.com",
-            // LEGO
-            "identity.lego.com",
-        ],
-        // PlayStation: my.account.sony.com, ca.account.sony.com, id/auth.api.sonyentertainmentnetwork.com; Nintendo's api host
-        &[".account.sony.com", ".sonyentertainmentnetwork.com", ".accounts.nintendo.com"],
-    )
 }
 
 /// Hosts Hex may call with that store's token (HTTPS only, checked again in `http`).
@@ -113,12 +164,12 @@ mod tests {
         assert!(login_host_allowed(Source::Steam, "steamcommunity.com"));
         assert!(!login_host_allowed(Source::Steam, "evilsteampowered.com"));
         assert!(!login_host_allowed(Source::Steam, "steampowered.com.evil.io"));
+        assert!(!login_host_allowed(Source::Steam, "accounts.google.com"), "Steam offers no other accounts");
         assert!(login_host_allowed(Source::Epic, "www.epicgames.com"));
         assert!(login_host_allowed(Source::Epic, "accounts.google.com"), "sign-in with Google");
         assert!(login_host_allowed(Source::Epic, "appleid.apple.com"));
         assert!(!login_host_allowed(Source::Epic, "evil.google.com.example"));
         assert!(!login_host_allowed(Source::Epic, "mail.google.com"));
-        assert!(!login_host_allowed(Source::Gog, "accounts.google.com"), "only Epic shows other providers");
         for h in [
             "accounts.google.co.uz",
             "accounts.google.ru",
@@ -154,6 +205,7 @@ mod tests {
             "my.account.sony.com",
             "ca.account.sony.com",
             "id.sonyentertainmentnetwork.com",
+            "auth.api.sonyentertainmentnetwork.com",
             "accounts.nintendo.com",
             "api.accounts.nintendo.com",
             "steamcommunity.com",
@@ -161,9 +213,19 @@ mod tests {
             "identity.lego.com",
         ] {
             assert!(login_host_allowed(Source::Epic, h), "{h}: Epic's sign-in with other accounts");
-            assert!(!login_host_allowed(Source::Gog, h) || h.contains("steam"), "{h}: only Epic");
         }
-        for h in ["apple.com", "www.apple.com", "facebook.com.evil.io", "sony.com", "evilaccount.sony.com", "live.com.evil", "nintendo.com"] {
+        for h in [
+            "apple.com",
+            "www.apple.com",
+            "facebook.com.evil.io",
+            "sony.com",
+            "evilaccount.sony.com",
+            "x.my.account.sony.com",
+            "live.com.evil",
+            "nintendo.com",
+            "evil.accounts.nintendo.com",
+            "x.sonyentertainmentnetwork.com",
+        ] {
             assert!(!login_host_allowed(Source::Epic, h), "{h}");
         }
         assert!(!api_host_allowed(Source::Epic, "accounts.google.com"), "a token never goes there");
@@ -172,6 +234,63 @@ mod tests {
         assert!(login_host_allowed(Source::Ea, "myaccount.ea.com"));
         assert!(!login_host_allowed(Source::Ea, "ea.com.phish.net"));
         assert!(!login_host_allowed(Source::Riot, "auth.riotgames.com"));
+    }
+
+    #[test]
+    fn gog_offers_google_steam_discord_and_xbox() {
+        for h in [
+            "external-accounts.gog.com",
+            "accounts.google.com",
+            "accounts.google.co.uz",
+            "consent.google.com",
+            "steamcommunity.com",
+            "login.steampowered.com",
+            "discord.com",
+            "login.live.com",
+            "account.live.com",
+            "login.microsoftonline.com",
+        ] {
+            assert!(login_host_allowed(Source::Gog, h), "{h}");
+        }
+        assert_eq!(provider_of(Source::Gog, "discord.com"), Some(Provider::Discord));
+        assert_eq!(provider_of(Source::Gog, "steamcommunity.com"), Some(Provider::Steam));
+        assert_eq!(provider_of(Source::Gog, "login.gog.com"), None, "the store's own page is no provider");
+        // providers GOG does not offer stay outside its window
+        for h in ["appleid.apple.com", "www.facebook.com", "my.account.sony.com", "accounts.nintendo.com", "identity.lego.com"] {
+            assert!(!login_host_allowed(Source::Gog, h), "{h}");
+        }
+        // exact names only: look-alikes, sub-domains and country domains of hosts that never use them
+        for h in [
+            "discord.com.evil.io",
+            "evildiscord.com",
+            "cdn.discord.com",
+            "discord.gg",
+            "discord.co.uk",
+            "discord.ru",
+            "steamcommunity.ru",
+            "steamcommunity.co.uk",
+            "login.live.ru",
+            "login.live.com.evil",
+            "x.login.live.com",
+            "accounts.google.com.evil.io",
+            "gog.com.evil.io",
+        ] {
+            assert!(!login_host_allowed(Source::Gog, h), "{h}");
+        }
+        assert!(!api_host_allowed(Source::Gog, "discord.com") && !api_host_allowed(Source::Gog, "accounts.google.com"), "a token never goes there");
+    }
+
+    #[test]
+    fn ea_offers_its_providers_and_steam_none() {
+        for h in ["accounts.google.com", "www.facebook.com", "appleid.apple.com", "steamcommunity.com", "login.live.com", "my.account.sony.com"] {
+            assert!(login_host_allowed(Source::Ea, h), "{h}");
+        }
+        assert!(!login_host_allowed(Source::Ea, "discord.com"));
+        assert!(!login_host_allowed(Source::Ea, "identity.lego.com"));
+        assert!(social_providers(Source::Steam).is_empty());
+        for s in [Source::Ubisoft, Source::BattleNet, Source::Riot] {
+            assert!(social_providers(s).is_empty() && !login_host_allowed(s, "accounts.google.com"), "{s:?}");
+        }
     }
 
     #[test]

@@ -240,8 +240,10 @@ function mockDetails(g) {
       mp4: n === 0 ? 'https://video.akamai.steamstatic.com/mock.mp4' : null, webm: null, hls: n === 2 ? 'https://video.akamai.steamstatic.com/mock.m3u8' : null, dash: n === 1 ? 'https://video.akamai.steamstatic.com/mock/dash_h264.mpd' : null })),
     screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n, 1920, 1080) })),   // Steam path_full is 1920x1080
     sizeBytes: g.installed ? null : Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3),
-    // like the backend: Riot's games from the Riot site, other non-Steam games from Wikipedia
-    source: g.source === 'steam' ? 'steam' : g.source === 'riot' ? 'riot' : 'wikipedia',
+    // like the backend: Riot's games from the Riot site; Epic, EA, Ubisoft and GOG games found in the Steam store by title
+    // (#...&srcstore: in their own store's catalogue instead), the rest (Battle.net, Minecraft) from Wikipedia
+    source: g.source === 'riot' ? 'riot' : location.hash.includes('srcstore') && (g.source === 'epic' || g.source === 'gog') ? g.source
+      : ['steam', 'epic', 'ea', 'ubisoft', 'gog'].includes(g.source) ? 'steam' : 'wikipedia',
   };
 }
 function mockReviews(g) {

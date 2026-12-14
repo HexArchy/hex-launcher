@@ -355,7 +355,7 @@ Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<ap
 
 * `<data>\accounts.dat`: JSON of tokens encrypted with Windows DPAPI (CurrentUser). Metadata for the cards and the owned lists are kept in `<data>\accounts-cache.json`
   (no secrets: display name, count, last sync, owned game ids/titles). Tokens never go to logs, `library.json` or any host except that store's own API hosts.
-* Login window: only the store's hosts may be loaded in it; any other navigation is cancelled and the window shows a hint (it never opens the default browser: a code could not come back from there; social sign-in on Epic/GOG is therefore not offered, e-mail/password and QR work). The host line and lock of the
+* Login window: only the store's hosts and the sign-in pages of the accounts that store's page offers (`hosts::social_providers`: Epic Google/Apple/Facebook/Xbox/PlayStation/Nintendo/Steam/LEGO/VK, GOG Google/Steam/Discord/Xbox, EA Google/Facebook/Apple/Steam/Xbox/PlayStation; exact host names, https only, only in that store's window) may be loaded in it; any other navigation is cancelled and the window shows a hint (it never opens the default browser: a code could not come back from there). Google's own refusal of an embedded window gets its own hint; the user agent is never changed. The host line and lock of the
   window title come from the real current URL. Captures (page-helper bridge, GOG redirect) are https-only and carry a per-window nonce (`n=`; GOG: `state`), so a script of another page on an allowed host cannot hand Hex a foreign code.
 * Sign-out generation (`Accounts::epoch`): `sign_out_keys` bumps it under the vault lock; a running sync or sign-in window stores nothing afterwards (`Cancelled`). One sync per store (`sync_lock`); sign-out waits for it, then clears the owned layer and removes the profile. If the profile folder cannot be removed the card says so and the next sign-in refuses to start on it (`purge_stale_profile`, also run at start). Epic's access token is also ended on the server (best effort).
 * Degraded fetches (`Owned.complete == false`: Steam userdata fallback, failed Epic catalog chunks, GOG lookups, EA paging cut, empty list) are merged with `Store::merge_owned` (add/update only), never `set_owned`. Layer merge takes the larger playtime / last_played.
@@ -375,10 +375,15 @@ boundary (`toBackend` / `fromBackend`): exactly one key goes out, and the reply 
   (`effective_base`: scan > owned > import, each fills the art the stronger one lacks), survives `apply_scan`, is persisted in `library.json` (`owned`), entries are forced to
   `installed:false`. `Game.owned = installed || id in the owned layer`; a tile is owned when any copy is.
 * **Sign-in window** (`label signin`, 520x760, own WebView2 profile `<data>\webview\accounts\<store>`): `on_navigation` asks `nav::decide(store, url)`: `Allow` (https on the store's
-  hosts, `hosts::login_host_allowed`), `Capture` (Epic `https://localhost/launcher/authorized?code=`, GOG `https://embed.gog.com/on_login_success?...code=`: navigation cancelled, code kept),
-  `External` (any other https host: cancelled, opened in the default browser), `Block` (http, file, javascript, data, custom schemes, localhost). Pop-ups never open a window.
-  Third-party identity providers (Google/Facebook/Xbox/PSN buttons on Epic) therefore open in the browser and cannot finish inside Hex: use the store's own e-mail login or Steam QR.
+  hosts or its providers' sign-in hosts, `hosts::login_host_allowed`), `Capture` (Epic `https://localhost/launcher/authorized?code=`, GOG `https://embed.gog.com/on_login_success?...code=`: navigation cancelled, code kept),
+  `External` (any other https host: cancelled, a hint in the window), `Block` (http, file, javascript, data, custom schemes, localhost). A pop-up the page opens ("Continue with Google":
+  GOG and EA post the result back to their opener, Epic too) gets one real pop-up window (`signin-popup-N`) in the same WebView2 environment, with the same gate, capture slot and page
+  helper; a second request reuses it, a background refresh gets none, and it closes with the sign-in window or when its page calls `window.close()` (WebView2 then destroys only the
+  webview: the empty window is noticed and destroyed).
   The window title shows the real host and "HTTPS, защищённое соединение" (updated about once a second); closing the window or `cancel_sign_in` = cancel.
+* **Page helpers and the nonce**: WebView2 runs init scripts in every document, every frame and every host of the window. `nav::page_script` wraps the helper so that it returns before
+  the helper (with the nonce inside) is evaluated unless the document is the top frame of an https page on one of the store's helper hosts (Epic `www.epicgames.com`, EA `www.ea.com`).
+  Provider pages never run it and cannot read the nonce, so they cannot make a capture.
 * **Page -> Rust channel without IPC** (remote pages get no Tauri IPC, the window is not in any capability): a page helper script navigates to `https://hex.invalid/capture?kind=...`,
   `on_navigation` cancels it and keeps the value (Epic: authorization code from the JSON redirect page; EA: the Bearer sniffed on `drop-api.ea.com` requests).
 * **Per store**: Steam = cookie `steamLoginSecure` read with `cookies_for_url` (`<steamid>||<JWT>`), `IPlayerService/GetOwnedGames` with the JWT (5 tries on 429), fallback

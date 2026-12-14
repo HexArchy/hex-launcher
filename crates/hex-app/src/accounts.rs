@@ -4,6 +4,7 @@
 //! session cookie / authorization code the store itself produces.
 
 use crate::state::AppState;
+use hex_accounts::hosts;
 use hex_accounts::nav::{self, Capture, NavDecision};
 use hex_accounts::{AccError, Accounts, Credential, SyncHints, UreqHttp};
 use hex_core::{AccountInfo, AccountState, LaunchCmd, Source, EVENT_ACCOUNT_CHANGED};
@@ -69,10 +70,12 @@ struct WebRun {
     win: WebviewWindow,
     capture: Arc<Mutex<Option<Capture>>>,
     closed: Arc<AtomicBool>,
+    popup: Arc<Mutex<Option<WebviewWindow>>>,
 }
 
 /// A fresh secret for one sign-in window: 32 hex digits from the OS random generator (audit L3). It is an integrity check only:
-/// every script on an allowed page can read it from the init script.
+/// scripts on the store's own helper pages could read it from the init script; on any other page (a provider's sign-in page,
+/// a frame) the init script returns before the nonce is evaluated (`nav::page_script`).
 pub(crate) fn new_nonce() -> String {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("OS random generator");
@@ -94,9 +97,29 @@ fn show_external_hint(app: &AppHandle, label: &str, url: &str) {
     } else {
         format!("Signing in through another site ({host}) is not possible here. Use e-mail and password or the QR code on the store's page.")
     };
+    eval_hint(app, label, &text);
+}
+
+/// Google refused the embedded window ("This browser or app may not be secure", "disallowed_useragent"): say so once, with the
+/// other ways in that this store offers. Hex never changes the browser's user agent to get past it.
+fn show_google_hint(app: &AppHandle, label: &str, s: Source) {
+    let others: Vec<&str> = hosts::social_providers(s).iter().filter(|p| **p != hosts::Provider::Google).map(|p| p.name()).collect();
+    let text = match (app_is_ru(app), others.is_empty()) {
+        (true, false) => format!("Google не пускает вход во встроенном окне. Войдите по e-mail и паролю или через {}.", others.join(", ")),
+        (true, true) => "Google не пускает вход во встроенном окне. Войдите по e-mail и паролю.".to_string(),
+        (false, false) => {
+            format!("Google does not allow signing in inside an embedded window. Sign in with e-mail and password or through {}.", others.join(", "))
+        }
+        (false, true) => "Google does not allow signing in inside an embedded window. Sign in with e-mail and password.".to_string(),
+    };
+    eval_hint(app, label, &text);
+}
+
+/// The hint bar at the top of a sign-in page (our own text only, no nonce, nothing from the page).
+fn eval_hint(app: &AppHandle, label: &str, text: &str) {
     let js = format!(
         "(function(){{var d=document.getElementById('hex-hint');if(!d){{d=document.createElement('div');d.id='hex-hint';d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#1a1a22;color:#fff;font:14px/1.4 Segoe UI,sans-serif;padding:10px 14px;border-bottom:2px solid #f5a623';(document.body||document.documentElement).appendChild(d);}}d.textContent={};}})();",
-        serde_json::to_string(&text).unwrap_or_default()
+        serde_json::to_string(text).unwrap_or_default()
     );
     let (app2, label2) = (app.clone(), label.to_string());
     // not on the navigation callback's own stack
@@ -107,55 +130,194 @@ fn show_external_hint(app: &AppHandle, label: &str, url: &str) {
     });
 }
 
+/// The pop-up of a sign-in window (one at a time): "Continue with Google / Steam / Discord / Xbox" opens the provider in a
+/// pop-up that reports back to its opener (GOG posts a login token to it, EA reloads it). It shares the window's profile,
+/// navigation gate, capture slot and page helper; it closes with the window.
+const POPUP_LABEL: &str = "signin-popup";
+
+/// What both the sign-in window and its pop-up decide with. Cloned into the callbacks.
+#[derive(Clone)]
+struct Gate {
+    app: AppHandle,
+    s: Source,
+    nonce: String,
+    visible: bool,
+    offscreen: bool,
+    trace: bool,
+    capture: Arc<Mutex<Option<Capture>>>,
+    popup: Arc<Mutex<Option<WebviewWindow>>>,
+}
+
+impl Gate {
+    /// `on_navigation` of either window.
+    fn navigation(&self, label: &str, u: &tauri::Url) -> bool {
+        let d = nav::decide_n(self.s, u.as_str(), Some(&self.nonce));
+        if self.trace {
+            // host and path only: codes and tokens travel in the query, which is never printed
+            let tag = match &d {
+                NavDecision::Allow => "allow",
+                NavDecision::Capture(_) => "capture",
+                NavDecision::External => "refused",
+                NavDecision::Block => "block",
+            };
+            eprintln!("[signin] {} {label} {tag} {}{}", self.s.as_str(), u.host_str().unwrap_or(""), u.path());
+        }
+        match d {
+            NavDecision::Allow => true,
+            NavDecision::Capture(c) => {
+                *lock(&self.capture) = Some(c);
+                false
+            }
+            NavDecision::External => {
+                if self.visible {
+                    show_external_hint(&self.app, label, u.as_str());
+                }
+                false
+            }
+            NavDecision::Block => false,
+        }
+    }
+
+    /// `on_page_load` of either window: Google's refusal page gets its hint, the pop-up's title follows its page.
+    fn page_loaded(&self, w: &WebviewWindow, url: &tauri::Url, finished: bool) {
+        if !finished || !self.visible {
+            return;
+        }
+        if w.label().starts_with(POPUP_LABEL) {
+            let _ = w.set_title(&window_title(&self.app, self.s, url.as_str()));
+        }
+        if nav::google_refused(url.as_str()) {
+            if self.trace {
+                eprintln!("[signin] {} google refused the embedded window", self.s.as_str());
+            }
+            show_google_hint(&self.app, w.label(), self.s);
+        }
+    }
+
+    /// `on_new_window` of the sign-in window. Never the user's browser: a store or provider page opens in the pop-up (a
+    /// background refresh gets none), a capture is taken, anything else is refused.
+    fn new_window(&self, u: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
+        use tauri::webview::NewWindowResponse;
+        let d = nav::decide_n(self.s, u.as_str(), Some(&self.nonce));
+        if self.trace {
+            eprintln!("[signin] {} popup-request {} {}{}", self.s.as_str(), matches!(d, NavDecision::Allow), u.host_str().unwrap_or(""), u.path());
+        }
+        match d {
+            NavDecision::Allow if self.visible => {
+                // one pop-up at a time: an open one is reused (the page then loads there through the gate)
+                if let Some(p) = self.open_popup_window() {
+                    let _ = p.navigate(u);
+                    if !self.offscreen {
+                        let _ = p.set_focus();
+                    }
+                    return NewWindowResponse::Deny;
+                }
+                match self.open_popup(&u, features) {
+                    Some(window) => NewWindowResponse::Create { window },
+                    None => NewWindowResponse::Deny,
+                }
+            }
+            NavDecision::Capture(c) => {
+                *lock(&self.capture) = Some(c);
+                NewWindowResponse::Deny
+            }
+            NavDecision::External if self.visible => {
+                show_external_hint(&self.app, SIGNIN_LABEL, u.as_str());
+                NewWindowResponse::Deny
+            }
+            _ => NewWindowResponse::Deny,
+        }
+    }
+
+    /// The pop-up that is open right now (a closed one, also one the page closed itself, is forgotten).
+    fn open_popup_window(&self) -> Option<WebviewWindow> {
+        let mut slot = lock(&self.popup);
+        let alive = slot.as_ref().and_then(|p| self.app.get_webview_window(p.label()));
+        if alive.is_none() {
+            *slot = None;
+        }
+        alive
+    }
+
+    fn open_popup(&self, u: &tauri::Url, features: tauri::webview::NewWindowFeatures) -> Option<WebviewWindow> {
+        static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let label = format!("{POPUP_LABEL}-{}", SEQ.fetch_add(1, Ordering::SeqCst));
+        let blank: tauri::Url = "about:blank".parse().ok()?;
+        // `window_features` puts the pop-up into the opener's WebView2 environment (same profile), which Windows requires
+        let mut b = WebviewWindowBuilder::new(&self.app, &label, WebviewUrl::External(blank))
+            .window_features(features)
+            .title(window_title(&self.app, self.s, u.as_str()))
+            .inner_size(520.0, 720.0)
+            .min_inner_size(420.0, 520.0)
+            .focused(!self.offscreen);
+        b = if self.offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { b.center() };
+        let (g, l) = (self.clone(), label.clone());
+        b = b.on_navigation(move |u| g.navigation(&l, u));
+        let g = self.clone();
+        b = b.on_page_load(move |w, p| g.page_loaded(&w, p.url(), matches!(p.event(), tauri::webview::PageLoadEvent::Finished)));
+        let g = self.clone();
+        b = b.on_new_window(move |u, _| {
+            // a pop-up of the pop-up loads in the pop-up itself, through the same gate
+            if let Some(p) = g.open_popup_window() {
+                if g.navigation(p.label(), &u) {
+                    let _ = p.navigate(u);
+                }
+            }
+            tauri::webview::NewWindowResponse::Deny
+        });
+        if let Some(js) = nav::page_script(self.s, &self.nonce) {
+            b = b.initialization_script(js);
+        }
+        let w = match b.build() {
+            Ok(w) => w,
+            Err(e) => {
+                if self.trace {
+                    eprintln!("[signin] {} popup failed: {e}", self.s.as_str());
+                }
+                return None;
+            }
+        };
+        *lock(&self.popup) = Some(w.clone());
+        Some(w)
+    }
+}
+
 /// Window on the store's own page with its own WebView2 profile. `visible=false` is the background session refresh.
 /// `nonce`: this window's secret (page helpers append it; GOG gets it as `state`).
 fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, nonce: &str) -> Result<WebRun, String> {
     let profile = accounts(app).profile_dir(s);
     std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
-    let capture: Arc<Mutex<Option<Capture>>> = Arc::new(Mutex::new(None));
     let closed = Arc::new(AtomicBool::new(false));
-    let (cap2, app2, label2, nonce2) = (capture.clone(), app.clone(), label.to_string(), nonce.to_string());
     let parsed: tauri::Url = url.parse().map_err(|_| "bad login url".to_string())?;
+    let gate = Gate {
+        app: app.clone(),
+        s,
+        nonce: nonce.to_string(),
+        visible,
+        // HEX_OFFSCREEN (debug / selftest builds only): test sign-in windows open far off every monitor, without focus or taskbar button
+        offscreen: crate::devenv::is_set("HEX_OFFSCREEN"),
+        // HEX_SIGNIN_TRACE (debug / selftest builds only): every navigation's decision, host and path on stderr
+        trace: crate::devenv::is_set("HEX_SIGNIN_TRACE"),
+        capture: Arc::new(Mutex::new(None)),
+        popup: Arc::new(Mutex::new(None)),
+    };
     let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
         .title(window_title(app, s, url))
         .inner_size(520.0, 760.0)
         .min_inner_size(420.0, 560.0)
-        .center()
         .visible(visible)
-        .focused(visible)
-        .data_directory(profile.clone())
-        .on_navigation(move |u| match nav::decide_n(s, u.as_str(), Some(&nonce2)) {
-            NavDecision::Allow => true,
-            NavDecision::Capture(c) => {
-                *lock(&cap2) = Some(c);
-                false
-            }
-            NavDecision::External => {
-                if visible {
-                    show_external_hint(&app2, &label2, u.as_str());
-                }
-                false
-            }
-            NavDecision::Block => false,
-        });
-    let (app3, my_label, nonce3) = (app.clone(), label.to_string(), nonce.to_string());
-    b = b.on_new_window(move |u, _| {
-        // pop-ups never get their own window: store pages load in place; anything else is refused (never the user's browser)
-        match nav::decide_n(s, u.as_str(), Some(&nonce3)) {
-            NavDecision::Allow => {
-                if let Some(w) = app3.get_webview_window(&my_label) {
-                    let _ = w.navigate(u);
-                }
-            }
-            NavDecision::External if visible => show_external_hint(&app3, &my_label, u.as_str()),
-            _ => {}
-        }
-        tauri::webview::NewWindowResponse::Deny
-    });
-    match s {
-        Source::Epic => b = b.initialization_script(nav::with_nonce(hex_accounts::epic::CODE_PAGE_SCRIPT, nonce)),
-        Source::Ea => b = b.initialization_script(nav::with_nonce(hex_accounts::ea::TOKEN_SNIFFER_SCRIPT, nonce)),
-        _ => {}
+        .focused(visible && !gate.offscreen)
+        .data_directory(profile.clone());
+    b = if gate.offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { b.center() };
+    let (g, my_label) = (gate.clone(), label.to_string());
+    b = b.on_navigation(move |u| g.navigation(&my_label, u));
+    let g = gate.clone();
+    b = b.on_page_load(move |w, p| g.page_loaded(&w, p.url(), matches!(p.event(), tauri::webview::PageLoadEvent::Finished)));
+    let g = gate.clone();
+    b = b.on_new_window(move |u, f| g.new_window(u, f));
+    // the page helper runs only on the store's own helper pages (`nav::page_script`), never on a provider's page or in a frame
+    if let Some(js) = nav::page_script(s, nonce) {
+        b = b.initialization_script(js);
     }
     // WebKit on macOS ignores `data_directory`: a named profile (macOS 14+) keeps each store's cookies apart
     #[cfg(target_os = "macos")]
@@ -169,7 +331,7 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
             flag.store(true, Ordering::SeqCst);
         }
     });
-    Ok(WebRun { win, capture, closed })
+    Ok(WebRun { win, capture: gate.capture, closed, popup: gate.popup })
 }
 
 /// "Вход на сайте: host" + connection kind, from the real current URL.
@@ -234,6 +396,12 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
                 "session-timeout"
             });
         }
+        // the pop-up's page closed itself (GOG and EA do after handing the sign-in to the opener): the empty window goes too
+        let popup = lock(&run.popup).clone();
+        if let Some(p) = popup.filter(webview_gone) {
+            *lock(&run.popup) = None;
+            let _ = p.destroy();
+        }
         tick += 1;
         if tick.is_multiple_of(4) {
             // about once a second
@@ -269,7 +437,26 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
     }
 }
 
+/// `window.close()` of a page: WebView2 destroys only the webview inside its window, the Tauri window itself stays open and empty.
+#[cfg(windows)]
+fn webview_gone(w: &WebviewWindow) -> bool {
+    let Ok(h) = w.hwnd() else { return false };
+    #[allow(unsafe_code, reason = "Win32 GetWindow on our own pop-up window")]
+    // SAFETY: `h` is the live top-level handle Tauri gives for our own pop-up; GetWindow only reads the window tree.
+    let child = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindow(h.0 as _, windows_sys::Win32::UI::WindowsAndMessaging::GW_CHILD) };
+    child.is_null()
+}
+
+#[cfg(not(windows))]
+fn webview_gone(_: &WebviewWindow) -> bool {
+    false
+}
+
 fn close_web(run: &WebRun) {
+    // the pop-up first: it shares the window's profile and must not outlive it
+    if let Some(p) = lock(&run.popup).take() {
+        let _ = p.destroy();
+    }
     let _ = run.win.destroy();
 }
 
