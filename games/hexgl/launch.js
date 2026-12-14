@@ -103,7 +103,7 @@
     getWebGL = $('start');
     getWebGL.innerHTML = 'WebGL is not supported!';
     getWebGL.onclick = function() {
-      return window.location.href = 'http://get.webgl.org/';
+      return window.open('https://get.webgl.org/', '_blank', 'noopener');
     };
   } else {
     $('start').onclick = function() {

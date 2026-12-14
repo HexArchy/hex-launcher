@@ -143,7 +143,8 @@ export function createHost({ find, onRunning, onExit, onFail }) {
   }
 
   function launch(game) {
-    if (cur) teardown(cur);
+    if (cur && cur.done) cur.done();   // a game still fading out is finished first: its time counts and it reports stopped
+    else if (cur) teardown(cur);
     const t0 = performance.now();
     const m = game.meta;
     const url = new URL(`../../games/${m.url}`, import.meta.url);
@@ -231,6 +232,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
       document.getElementById('app')?.focus?.();
       onExit(c.id, secs);
     };
+    c.done = done;
     a.onfinish = done;
     setTimeout(done, FADE_OUT + 200);
   }
