@@ -62,12 +62,16 @@ fn cdn_url(v: Option<&Value>) -> Option<String> {
     (u.starts_with(CDN) && !u.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'' || c == '\\')).then(|| u.to_string())
 }
 
+/// Width or height of a media object (0 when the site does not give it).
+fn dim(m: &Value, key: &str) -> u64 {
+    m.get("dimensions").and_then(|d| d.get(key)).and_then(Value::as_u64).unwrap_or(0)
+}
+
 /// Media object `{type: image, url}` or `{type: video, sources: [{src, type}]}`.
 fn collect_media(m: &Value, name: &str, shots: &mut Vec<Shot>, movies: &mut Vec<Movie>) {
     match m.get("type").and_then(Value::as_str) {
         Some("image") => {
-            let dim = |k: &str| m.get("dimensions").and_then(|d| d.get(k)).and_then(Value::as_u64).unwrap_or(0);
-            let (w, h) = (dim("width"), dim("height"));
+            let (w, h) = (dim(m, "width"), dim(m, "height"));
             // the very wide PNG strips behind the site's sections are pale decoration panels, not pictures of the game
             let strip = h > 0 && w > h * 29 / 10 && m.get("url").and_then(Value::as_str).is_some_and(|u| u.contains(".png"));
             if let Some(full) = cdn_url(m.get("url")).filter(|_| (w == 0 || w >= 600) && !strip) {
@@ -102,8 +106,7 @@ pub(crate) fn parse(id: &str, page: &Value, ru: bool) -> GameDetails {
         if kind == "articleCardCarousel" {
             for it in b.get("items").and_then(Value::as_array).into_iter().flatten() {
                 let Some(m) = it.get("media").filter(|m| m.get("type").and_then(Value::as_str) == Some("image")) else { continue };
-                let dim = |k: &str| m.get("dimensions").and_then(|d| d.get(k)).and_then(Value::as_u64).unwrap_or(0);
-                let (w, h) = (dim("width"), dim("height"));
+                let (w, h) = (dim(m, "width"), dim(m, "height"));
                 if w >= 1600 && h > 0 && (16..=19).contains(&(w * 10 / h)) {
                     news.push(m.clone());
                 }
@@ -139,7 +142,6 @@ pub(crate) fn parse(id: &str, page: &Value, ru: bool) -> GameDetails {
     let short = text(page.get("description"));
     let has_data = !short.is_empty() || !about.is_empty();
     GameDetails {
-        appid: None,
         has_data,
         short_description: short,
         about: about.into_iter().take(40).collect(),
@@ -149,8 +151,8 @@ pub(crate) fn parse(id: &str, page: &Value, ru: bool) -> GameDetails {
         genres: if ru { p.genres.0 } else { p.genres.1 }.iter().map(|s| s.to_string()).collect(),
         movies: movies.into_iter().take(8).collect(),
         screenshots: shots.into_iter().take(12).collect(),
-        size_bytes: None,
         source: "riot".into(),
+        ..Default::default()
     }
 }
 
