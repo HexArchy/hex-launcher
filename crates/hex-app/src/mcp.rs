@@ -1,10 +1,8 @@
-//! MCP for AI assistants (Claude Desktop, Claude Code, ...): the app side. Off by default; one switch in Settings.
+//! MCP for AI assistants (Claude Desktop, Claude Code, ...): the app side. Off by default, one switch in Settings.
 //!
-//! The server itself lives in the `hex-mcp` crate (tools, token handshake, rate limit, audit). This file connects it to the app:
-//! the named pipe listener (started / stopped by the switch), the library / stats / store data the tools may read, the in-app
-//! confirmation for `launch_game`, and the Settings commands. Security model: docs/mcp.md.
-//!
-//! `hex-launcher.exe --mcp` is the other end: a tiny stdio bridge to the pipe, started by the assistant (see `run_companion`).
+//! The server itself (tools, token handshake, rate limit, audit) lives in the `hex-mcp` crate. This file connects it to the app:
+//! the named pipe listener, the data the tools may read, the in-app confirmation for `launch_game` and the Settings commands.
+//! Security model: docs/mcp.md. `hex-launcher.exe --mcp` is the other end, a stdio bridge to the pipe (see `run_companion`).
 
 use crate::state::AppState;
 #[cfg(windows)]
@@ -22,8 +20,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 type CmdResult<T> = Result<T, String>;
 
-/// The MCP transport is a Windows named pipe (docs/mcp.md). Elsewhere the switch cannot open anything: the UI hides the section
-/// (`platform_capabilities.features.mcp`) and these stand-ins keep the rest of this file compiling.
+/// The MCP transport is a Windows named pipe. Elsewhere the UI hides the section (`platform_capabilities.features.mcp`)
+/// and these stand-ins just keep the file compiling.
 #[cfg(not(windows))]
 mod pipe_stub {
     use std::sync::{Arc, RwLock};
@@ -48,14 +46,14 @@ pub const EVENT_CHANGED: &str = "mcp-changed";
 #[serde(default)]
 struct Cfg {
     enabled: bool,
-    /// Assistants (by the name they report) that may start games without asking, for 24 hours after the user chose "always".
+    /// Assistants (by the name they report) that may start games without asking, for 24 hours after "always".
     always: Vec<Trust>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Trust {
     name: String,
-    /// unix seconds: "always allow" lapses after a day
+    /// Unix seconds.
     until: i64,
 }
 
@@ -78,7 +76,7 @@ pub struct Mcp {
 }
 
 impl Mcp {
-    /// `root` is the base data root (shared by profiles): the token, the switch and the log belong to the install, not to a profile.
+    /// `root` is the base data root shared by profiles: the token, the switch and the log belong to the install.
     pub fn open(root: &std::path::Path) -> Mcp {
         let cfg = std::fs::read_to_string(root.join(CFG_FILE)).ok().and_then(|s| serde_json::from_str::<Cfg>(&s).ok()).unwrap_or_default();
         Mcp {
@@ -109,7 +107,7 @@ impl Mcp {
         self.listener.lock().unwrap_or_else(|p| p.into_inner()).is_some()
     }
 
-    /// Opens the pipe (token created on first use). Safe to call when it already runs.
+    /// Opens the pipe, creating the token on first use. Does nothing when it already runs.
     fn start(&self, app: &AppHandle) -> Result<(), String> {
         if self.running() {
             return Ok(());
@@ -119,7 +117,7 @@ impl Mcp {
         let backend: Arc<dyn Backend> = Arc::new(AppBackend { app: app.clone() });
         let server = UserServer::new(backend, self.audit.clone(), Limits::default());
         let name = hex_mcp::pipe_name(&self.root);
-        // a pipe that was closed a moment ago may take a few ms to disappear
+        // A pipe closed a moment ago may take a few ms to disappear.
         let mut last = String::new();
         for _ in 0..20 {
             let (n, t, s) = (name.clone(), self.token.clone(), server.clone());
@@ -142,7 +140,8 @@ impl Mcp {
         let l = self.listener.lock().unwrap_or_else(|p| p.into_inner()).take();
         #[allow(clippy::drop_non_drop, reason = "the Windows listener closes the pipe on drop; the stub elsewhere has no Drop")]
         drop(l); // closes the pipe and every session
-                 // a question that is still open is answered "no"
+
+        // A question that is still open counts as "no".
         if let Some(p) = self.pending.lock().unwrap_or_else(|p| p.into_inner()).take() {
             let _ = p.tx.send(Decision::Deny);
         }
@@ -154,7 +153,7 @@ impl Mcp {
     }
 }
 
-/// Called once the window exists: opens the pipe when the switch was left on.
+/// Opens the pipe when the switch was left on. Called once the window exists.
 pub fn start_if_enabled(app: &AppHandle) {
     if std::env::var("HEX_NO_MCP").as_deref() == Ok("1") {
         return;
@@ -167,7 +166,7 @@ pub fn start_if_enabled(app: &AppHandle) {
     }
 }
 
-// ---- what the tools may read
+// ---- data the tools may read
 
 struct AppBackend {
     app: AppHandle,
@@ -262,7 +261,7 @@ impl Backend for AppBackend {
             .filter(|g| if installed_only { g.installed } else { g.owned })
             .filter(|g| g.last_played.is_none_or(|t| t < cutoff))
             .collect();
-        // never played first, then the longest idle
+        // Never played first, then the longest idle.
         v.sort_by(|a, b| a.last_played.cmp(&b.last_played).then(a.title.cmp(&b.title)));
         let total = v.len();
         Ok(json!({ "total": total, "games": v.iter().take(limit).map(game_json).collect::<Vec<_>>() }))
@@ -281,7 +280,7 @@ impl Backend for AppBackend {
         let now = hex_store::now_unix();
         let tz = tz_offset_min.clamp(-840, 840);
         let s = crate::stats::build(&rows, now, tz, None);
-        // the per-month breakdown of one year (default: the current one) comes from the monthly views
+        // The per-month breakdown of one year (default: the current one) comes from the monthly views.
         let y = year.unwrap_or_else(|| s.monthly.month.get(..4).and_then(|v| v.parse().ok()).unwrap_or(1970));
         let months: Vec<crate::stats::MonthView> = (1..=12).map(|m| crate::stats::build(&rows, now, tz, Some(&format!("{y:04}-{m:02}"))).monthly).collect();
         let p = |x: &crate::stats::Period| json!({ "minutes": x.secs / 60, "sessions": x.sessions, "games": x.games });
@@ -379,8 +378,8 @@ impl Backend for AppBackend {
         let (tx, rx) = mpsc::channel();
         let qid = mcp.next_id.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         *mcp.pending.lock().unwrap_or_else(|p| p.into_inner()) = Some(Pending { id: qid, tx });
-        // the question must be seen without stealing the keyboard from a running game: a hidden window is shown without activation,
-        // and the taskbar button flashes when the launcher is not the foreground window
+        // The question must be seen without stealing the keyboard from a running game: a hidden window is shown without
+        // activation and the taskbar button flashes while the launcher is in the background.
         if let Some(w) = self.app.get_webview_window("main") {
             #[cfg(windows)]
             if let Ok(h) = w.hwnd() {
@@ -483,7 +482,7 @@ pub fn mcp_get(state: State<'_, AppState>) -> View {
 #[tauri::command]
 pub async fn mcp_set_enabled(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> CmdResult<View> {
     let mcp = state.mcp.clone();
-    // opening the pipe can wait a few ms for the old name to disappear: not on the UI thread
+    // Opening the pipe can wait a few ms for the old name to disappear, so not on the UI thread.
     tauri::async_runtime::spawn_blocking(move || {
         mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).enabled = enabled;
         mcp.save();
@@ -503,7 +502,7 @@ pub async fn mcp_set_enabled(app: AppHandle, state: State<'_, AppState>, enabled
     .map_err(|e| e.to_string())
 }
 
-/// "Отозвать доступ": a new token (every old copy and every open session stops working), and "always allow" is forgotten.
+/// "Revoke access": a new token (old copies and open sessions stop working) and "always allow" is forgotten.
 #[tauri::command]
 pub async fn mcp_revoke(app: AppHandle, state: State<'_, AppState>) -> CmdResult<View> {
     let mcp = state.mcp.clone();
@@ -516,7 +515,7 @@ pub async fn mcp_revoke(app: AppHandle, state: State<'_, AppState>) -> CmdResult
             mcp.save();
             mcp.audit.record("settings", "revoke", "ok", "");
         }
-        // restarted either way: when the new token could not be written the old one still stays valid, and the pipe must not be left closed
+        // Restart either way: if the new token could not be written the old one stays valid and the pipe must not stay closed.
         if was || mcp.enabled() {
             if let Err(e) = mcp.start(&app) {
                 *mcp.last_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
@@ -529,7 +528,7 @@ pub async fn mcp_revoke(app: AppHandle, state: State<'_, AppState>) -> CmdResult
     .map_err(|e| e.to_string())?
 }
 
-/// Forget "always allow" only (the token stays).
+/// Forgets "always allow" only, the token stays.
 #[tauri::command]
 pub fn mcp_forget_clients(app: AppHandle, state: State<'_, AppState>) -> View {
     let mcp = state.mcp.clone();
@@ -550,7 +549,7 @@ pub fn mcp_audit_clear(app: AppHandle, state: State<'_, AppState>) {
     changed(&app);
 }
 
-/// The answer to the confirmation question: `once`, `always` or `deny`. A stale or unknown question id is ignored.
+/// The answer to the confirmation question: `once`, `always` or `deny`. A stale question id is ignored.
 #[tauri::command]
 pub fn mcp_answer(state: State<'_, AppState>, id: u64, decision: String) {
     let d = match decision.as_str() {
@@ -566,10 +565,10 @@ pub fn mcp_answer(state: State<'_, AppState>, id: u64, decision: String) {
     }
 }
 
-/// `hex-launcher.exe --mcp`: the stdio end of the pipe, for MCP clients. Never starts the app; exits with a message when it is not running.
+/// `hex-launcher.exe --mcp`: the stdio end of the pipe. Never starts the app, exits with a message when it is not running.
 pub fn run_companion() -> i32 {
     let root = hex_store::Paths::default_root();
     let code = tauri::async_runtime::block_on(pipe::bridge(&root));
-    // stdin is a blocking read: leave without waiting for it
+    // stdin is a blocking read, so exit without waiting for it.
     std::process::exit(code)
 }

@@ -1,8 +1,8 @@
 //! Fallback for PCs where the system WebView2 Runtime does not start (seen: 0x80080005 on every profile folder).
-//! Microsoft's "Fixed Version" WebView2 Runtime is downloaded on request from Microsoft's own server (pinned URL,
-//! checked against a fixed SHA-256 and Microsoft's Authenticode signature is on the files inside), unpacked into
-//! `<data>\tools\webview2` and used through `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER`. Licence: Microsoft Software
-//! License Terms for the WebView2 Runtime (Fixed Version), which allow distribution with an application.
+//! Microsoft's "Fixed Version" WebView2 Runtime is downloaded on request from Microsoft's own server (pinned URL, fixed SHA-256;
+//! Microsoft's Authenticode signature is on the files inside the cab), unpacked into `<data>\tools\webview2` and used through
+//! `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER`. The Microsoft Software License Terms for the WebView2 Runtime (Fixed Version) allow
+//! distribution with an application.
 
 use hex_store::components::{sha256_hex, Downloader, HttpDownloader};
 use std::path::PathBuf;
@@ -10,7 +10,7 @@ use std::path::PathBuf;
 pub const VERSION: &str = "159.0.4402.55";
 const URL: &str = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/23187849-6448-4ddb-a795-f73e2e5381e5/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.55.x64.cab";
 const SHA256: &str = "959cd7b6a485455e48c4434c8a91d41d35d2f46412ab4c9a75def82320be3fe4";
-// download: 437 491 712 bytes (418 MB)
+// The real download is 437,491,712 bytes (418 MB).
 const MAX_BYTES: u64 = 600 * 1024 * 1024;
 
 fn base() -> PathBuf {

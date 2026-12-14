@@ -2,12 +2,12 @@
 //!
 //! * `--big-screen` starts the window fullscreen in controller mode on Home; `--close` asks the running instance to quit
 //!   (used as the "undo" command of the Vibepollo app entry, so the stream end closes Hex Launcher gracefully).
-//! * The settings page can add one "Hex Launcher" entry to `<Vibepollo>\config\apps.json` (version 2 format) and remove it again.
-//!   Only this one entry is ever touched; a `.bak` copy is kept; the entry is updated in place, never duplicated.
+//! * The settings page can add one "Hex Launcher" entry to `<Vibepollo>\config\apps.json` (version 2 format) and remove it
+//!   again. Only this entry is ever touched, a `.bak` copy is kept, and the entry is updated in place, never duplicated.
 //!   If the file is not writable, only that step is re-run elevated (UAC) through `hex-launcher.exe --vibepollo add|remove`.
 //! * With the option on, a pad that is plugged in (XInput) brings the window up fullscreen even from the tray.
 //!
-//! The file logic works on a given config folder, so the tests use a temp copy and never the real file.
+//! The file logic takes a config folder, so the tests use a temp copy and never the real file.
 
 use crate::state::AppState;
 use serde::Serialize;
@@ -104,11 +104,12 @@ fn quote(p: &Path) -> String {
     format!("\"{}\"", p.display())
 }
 
-/// The one entry we own. `cmd` starts the exe in big-screen mode; a second start only wakes the running window and exits
-/// (Vibepollo's auto-detach treats that as "already running"); the undo command closes Hex Launcher when the stream ends.
-/// Security: the entry points at our exe, which sits in a user-writable folder, while apps.json belongs to an admin-installed host.
-/// So nothing here asks for elevation (`elevated: false` on the app and on its prep command): whatever replaces the exe can then
-/// only run with the rights of the streaming user. See docs/ARCHITECTURE.md ("Vibepollo entry and elevation").
+/// The one entry we own. `cmd` starts the exe in big-screen mode, a second start only wakes the running window and exits
+/// (Vibepollo's auto-detach treats that as "already running"), and the undo command closes Hex Launcher when the stream ends.
+///
+/// Security: the entry points at our exe, which sits in a user-writable folder, while apps.json belongs to an admin-installed
+/// host. So nothing here asks for elevation (`elevated: false` on the app and on its prep command), and whatever replaces the
+/// exe can only run with the rights of the streaming user. See docs/ARCHITECTURE.md ("Vibepollo entry and elevation").
 pub fn build_entry(exe: &Path, cover: &Path) -> Value {
     json!({
         "name": APP_NAME,
@@ -130,7 +131,7 @@ fn is_ours(e: &Value) -> bool {
         return true;
     }
     e.get("name").and_then(|v| v.as_str()) == Some(APP_NAME)
-        && e.get("cmd").and_then(|v| v.as_str()).map(|c| c.contains(FLAG_BIG) && c.to_lowercase().contains("hex-launcher")).unwrap_or(false)
+        && e.get("cmd").and_then(|v| v.as_str()).is_some_and(|c| c.contains(FLAG_BIG) && c.to_lowercase().contains("hex-launcher"))
 }
 
 fn read_apps(file: &Path) -> Result<Value, String> {
@@ -138,7 +139,7 @@ fn read_apps(file: &Path) -> Result<Value, String> {
         Ok(b) => {
             let b = b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b);
             let v: Value = serde_json::from_slice(b).map_err(|e| format!("apps.json is not valid JSON: {e}"))?;
-            if !v.is_object() || v.get("apps").map(|a| !a.is_array()).unwrap_or(false) {
+            if !v.is_object() || v.get("apps").is_some_and(|a| !a.is_array()) {
                 return Err("apps.json has an unexpected shape".into());
             }
             Ok(v)
@@ -149,7 +150,6 @@ fn read_apps(file: &Path) -> Result<Value, String> {
 }
 
 fn to_text(v: &Value) -> String {
-    use serde::Serialize;
     let mut buf = Vec::new();
     let fmt = serde_json::ser::PrettyFormatter::with_indent(b"    ");
     let mut ser = serde_json::Serializer::with_formatter(&mut buf, fmt);
@@ -169,8 +169,8 @@ fn clear_readonly(file: &Path) {
     }
 }
 
-/// `.bak` of the user's original file (kept once, never overwritten by our own later edits), then temp file + rename:
-/// a crash never leaves a half-written apps.json.
+/// Keeps a `.bak` of the user's original file (once, never overwritten by our own later edits), then writes a temp file
+/// and renames it, so a crash never leaves a half-written apps.json.
 fn write_apps(file: &Path, v: &Value) -> Result<(), String> {
     if file.is_file() {
         let bak = file.with_file_name("apps.json.bak");
@@ -201,13 +201,13 @@ pub fn can_write(config_dir: &Path) -> bool {
 }
 
 pub fn is_installed(config_dir: &Path) -> bool {
-    read_apps(&config_dir.join("apps.json")).ok().and_then(|v| v.get("apps").and_then(|a| a.as_array()).map(|a| a.iter().any(is_ours))).unwrap_or(false)
+    read_apps(&config_dir.join("apps.json")).ok().is_some_and(|v| v.get("apps").and_then(|a| a.as_array()).is_some_and(|a| a.iter().any(is_ours)))
 }
 
 /// Adds or updates our entry (and writes the cover). Everything else in the file is kept as it is.
 pub fn install_into(config_dir: &Path, exe: &Path, cover_png: &[u8]) -> Result<(), String> {
     let file = config_dir.join("apps.json");
-    let mut v = read_apps(&file)?; // an unreadable / foreign file is never overwritten
+    let mut v = read_apps(&file)?; // an unreadable or foreign file is never overwritten
     std::fs::create_dir_all(config_dir).map_err(|e| e.to_string())?;
     let cover = config_dir.join(COVER_FILE);
     let cover_existed = cover.exists();
@@ -226,7 +226,7 @@ fn merge_entry(v: &mut Value, file: &Path, entry: Value) -> Result<(), String> {
     let apps = obj.entry("apps").or_insert(json!([])).as_array_mut().ok_or("apps.json has an unexpected shape")?;
     match apps.iter().position(is_ours) {
         Some(i) => {
-            // merge: our keys win, keys the user added in the Vibepollo UI stay
+            // Our keys win, keys the user added in the Vibepollo UI stay.
             if let (true, Value::Object(new)) = (apps[i].is_object(), &entry) {
                 if let Some(old) = apps[i].as_object_mut() {
                     old.extend(new.clone());
@@ -234,7 +234,7 @@ fn merge_entry(v: &mut Value, file: &Path, entry: Value) -> Result<(), String> {
             } else {
                 apps[i] = entry;
             }
-            // a duplicate of ours from an older run is dropped, nothing else
+            // A duplicate of ours from an older run is dropped, nothing else.
             let mut seen = false;
             apps.retain(|e| if is_ours(e) { !std::mem::replace(&mut seen, true) } else { true });
         }
@@ -303,7 +303,8 @@ fn blend(px: &mut [u8], rgb: [u8; 3], a: f32) {
     }
 }
 
-/// 600x800 portrait cover (what Vibepollo/Moonlight show for an app): the app's own icon on the dark launcher background, with the name.
+/// 600x800 portrait cover (what Vibepollo and Moonlight show for an app): the app icon on the dark launcher background,
+/// with the name.
 pub fn make_cover() -> Result<Vec<u8>, String> {
     let (iw, ih, icon) = decode_icon()?;
     let mut img = vec![255u8; COVER_W * COVER_H * 4];
@@ -375,9 +376,9 @@ pub fn make_cover() -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Is Hex Launcher already running (in the tray or hidden too)? `--close` must not start a new instance.
-/// Asks for the named mutex of the single-instance plugin (`<identifier>-sim`): a window title such as "Hex Launcher" is
-/// also carried by an Explorer window of a folder with that name, the mutex only exists while the real instance runs.
+/// Whether Hex Launcher is already running, also in the tray or hidden, so `--close` never starts a new instance.
+/// Probes the named mutex of the single-instance plugin (`<identifier>-sim`). A window title match would be fooled by an
+/// Explorer window of a folder with that name, while the mutex only exists while the real instance runs.
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Win32 named mutex probe")]
 pub fn instance_running(identifier: &str) -> bool {
@@ -420,9 +421,9 @@ fn lock_dll_search() {
 #[cfg(not(windows))]
 fn lock_dll_search() {}
 
-/// The elevated helper runs only from an install folder: `Program Files` (admin-only) or the per-user install `%LOCALAPPDATA%\Hex Launcher`.
-/// A copy in Downloads, Temp, the Desktop or a game folder is refused. (The per-user install is still writable by the user: the
-/// residual risk and the advice to install to Program Files are in docs/ARCHITECTURE.md.)
+/// The elevated helper runs only from an install folder: `Program Files` (admin-only) or the per-user install
+/// `%LOCALAPPDATA%\Hex Launcher`. A copy in Downloads, Temp, the Desktop or a game folder is refused. The per-user install
+/// is still writable by the user; the residual risk and the advice to use Program Files are in docs/ARCHITECTURE.md.
 pub(crate) fn helper_location_ok(exe: &Path, env: &dyn Fn(&str) -> Option<String>) -> bool {
     let under = |root: Option<String>, sub: Option<&str>| -> bool {
         let Some(r) = root.filter(|r| !r.is_empty()) else { return false };
@@ -441,7 +442,8 @@ pub(crate) fn helper_location_ok(exe: &Path, env: &dyn Fn(&str) -> Option<String
 
 /// `hex-launcher.exe --vibepollo add|remove` (the elevated re-run). Works on the real host, no window.
 pub fn run_helper(action: &str) -> i32 {
-    // elevated: nothing may be loaded from the exe's own folder (a planted DLL), and the exe must sit where only the installer puts it (audit H2)
+    // Elevated: nothing may be loaded from the exe's own folder (a planted DLL), and the exe must sit where only the
+    // installer puts it (audit H2).
     lock_dll_search();
     if !cfg!(debug_assertions) && !crate::devenv::on() {
         let ok = std::env::current_exe().is_ok_and(|e| helper_location_ok(&e, &|k| std::env::var(k).ok()));
@@ -490,7 +492,7 @@ pub struct VpResult {
     pub elevated: bool,
 }
 
-fn status_of(host: &Option<Host>) -> VpStatus {
+fn status_of(host: Option<&Host>) -> VpStatus {
     match host {
         Some(h) => VpStatus { found: true, name: h.name.clone(), installed: is_installed(&h.config_dir()) },
         None => VpStatus { found: false, name: String::new(), installed: false },
@@ -499,7 +501,7 @@ fn status_of(host: &Option<Host>) -> VpStatus {
 
 #[tauri::command]
 pub async fn vibepollo_status() -> VpStatus {
-    tauri::async_runtime::spawn_blocking(|| status_of(&find_host_cached())).await.unwrap_or_else(|_| status_of(&None))
+    tauri::async_runtime::spawn_blocking(|| status_of(find_host_cached().as_ref())).await.unwrap_or_else(|_| status_of(None))
 }
 
 fn apply(action: &str) -> CmdResult<VpResult> {
@@ -517,15 +519,13 @@ fn apply(action: &str) -> CmdResult<VpResult> {
             }
         }
     } else {
-        // only this step runs as administrator
+        // Only this step runs as administrator.
         elevated = true;
-        match run_elevated(&format!("{FLAG_HELPER} {action}")) {
-            Ok(EXIT_OK) => {}
-            Ok(_) => return Err("failed".into()),
-            Err(e) => return Err(e),
+        if run_elevated(&format!("{FLAG_HELPER} {action}"))? != EXIT_OK {
+            return Err("failed".into());
         }
     }
-    Ok(VpResult { status: status_of(&Some(host)), elevated })
+    Ok(VpResult { status: status_of(Some(&host)), elevated })
 }
 
 #[tauri::command]
@@ -549,7 +549,7 @@ pub fn get_launch_mode() -> LaunchMode {
     LaunchMode { big_screen: LAUNCH_BIG.load(Ordering::SeqCst) }
 }
 
-/// Window up, fullscreen, focused; the UI goes to Home. Not remembered as the "start fullscreen" choice.
+/// Brings the window up fullscreen and focused, and the UI goes to Home. Not remembered as the "start fullscreen" choice.
 pub fn enter_big_screen(app: &AppHandle, launch: bool) {
     if launch {
         LAUNCH_BIG.store(true, Ordering::SeqCst);
@@ -566,7 +566,7 @@ pub fn enter_big_screen(app: &AppHandle, launch: bool) {
 
 #[tauri::command(async)]
 pub fn enter_big_screen_cmd(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
-    // the UI asks when a pad shows up in the page; only with the option on
+    // The UI asks when a pad shows up in the page. Only acts with the option on.
     let on = state.store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
     if on {
         enter_big_screen(&app, false);
@@ -597,7 +597,7 @@ fn connected_pads() -> u32 {
     0
 }
 
-/// Another app (a running game, a stream) is fullscreen in the foreground: a new pad must not pull Hex Launcher over it.
+/// Whether another app (a game, a stream) is fullscreen in the foreground, so a new pad must not pull Hex Launcher over it.
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Win32 foreground window query")]
 pub(crate) fn foreign_fullscreen() -> bool {
@@ -642,18 +642,19 @@ const PAD_POLL: std::time::Duration = std::time::Duration::from_millis(1500);
 /// After a resume from sleep new pads are ignored for this long.
 const PAD_QUIET_AFTER_RESUME: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// A poll that took more than 10 s instead of 1.5 s: the machine slept.
+/// A poll that took over 10 s longer than `PAD_POLL` means the machine slept.
 fn slept_through_suspend(elapsed: std::time::Duration) -> bool {
     elapsed > PAD_POLL + std::time::Duration::from_secs(10)
 }
 
-/// A new pad opens big-screen mode only with the option on, while no game started from here is running (a pad that wakes up or
-/// reconnects mid-game must not pull the launcher over a windowed game) and not right after a resume.
+/// A new pad opens big-screen mode only with the option on, while no game started from here is running (a pad that wakes
+/// up or reconnects mid-game must not pull the launcher over a windowed game) and not right after a resume.
 fn pad_opens_big_screen(option_on: bool, game_active: bool, just_resumed: bool) -> bool {
     option_on && !game_active && !just_resumed
 }
 
-/// A pad that appears after start (XInput, so it works while the window is in the tray) opens big-screen mode, if the option is on. Not over a fullscreen app.
+/// A pad that appears after start (XInput, so it works while the window is in the tray) opens big-screen mode if the
+/// option is on, but not over a fullscreen app.
 pub fn start_pad_watch(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -663,7 +664,7 @@ pub fn start_pad_watch(app: &AppHandle) {
         loop {
             std::thread::sleep(PAD_POLL);
             let now_t = std::time::SystemTime::now();
-            // the loop slept far longer than asked: the PC was suspended. Pads re-appear on wake-up; that is not a new pad.
+            // The loop slept far longer than asked, so the PC was suspended. Pads re-appear on wake-up, which is not a new pad.
             if slept_through_suspend(now_t.duration_since(last).unwrap_or_default()) {
                 quiet_until = now_t + PAD_QUIET_AFTER_RESUME;
             }
@@ -686,6 +687,8 @@ pub fn start_pad_watch(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn the_elevated_helper_runs_only_from_an_install_folder() {
         let env = |k: &str| match k {
@@ -701,8 +704,6 @@ mod tests {
         assert!(!ok("C:\\Program Files Evil\\hex-launcher.exe"));
         assert!(!ok("D:\\Games\\hex-launcher.exe"));
     }
-
-    use super::*;
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-test-vp-{name}-{}", std::process::id()));

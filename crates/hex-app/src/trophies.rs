@@ -1,10 +1,10 @@
 //! Trophies: Steam achievements shown the PS5 way. The game page asks for one game (`get_trophies`), the overview screen for the
-//! whole library (`trophies_overview`), a finished play session refreshes that game and tells the UI what was earned.
+//! whole library (`trophies_overview`), and a finished play session refreshes that game and tells the UI what was earned.
 //!
-//! Where the data comes from (token of the signed-in account, optional key, public profile XML, public rarity) is in
-//! `hex-accounts::trophies`. This file keeps the identity, the disk cache (`store-cache/trophy-*.json`, per game and language),
-//! one courtesy rate gate for all of it, the background scan of the library and the Tauri commands. A failure hides the block;
-//! nothing here ever shows an error and no token leaves the Steam API hosts.
+//! The data sources (account token, optional key, public profile XML, public rarity) are in `hex-accounts::trophies`.
+//! This file keeps the identity, the disk cache (`store-cache/trophy-*.json`, per game and language), one courtesy rate gate,
+//! the background scan of the library and the Tauri commands. A failure hides the block, nothing here ever shows an error
+//! and no token leaves the Steam API hosts.
 
 use crate::details::{cache_dir, read_cache, resolve_appid, safe_lang, write_cache};
 use crate::extras::{http as shop_http, mark_failed, recently_failed, steam_account, Gated};
@@ -32,13 +32,14 @@ const SCAN_TTL: i64 = 24 * 3600;
 const META_TTL: i64 = 7 * 86_400;
 const SCAN_CAP: usize = 150;
 const FAIL_KEY: &str = "trophies";
-/// The token was refused (private profile): the scan waits, and a dead token is not re-read from the web profile at every page open.
+/// The token was refused (private profile): the scan waits.
 const REFUSED_KEY: &str = "trophies-refused";
+/// A dead token is not re-read from the web profile at every page open.
 const REREAD_KEY: &str = "trophies-reread";
-/// The scan reads one game per this long (about 3 calls each), far under the 120 per 5 minutes of the gate: a game page is never starved.
+/// The scan reads one game (about 3 calls) per this long, far under the rate gate so a game page is never starved.
 const SCAN_PACE: Duration = Duration::from_secs(12);
 
-// ------------------------------------------------------------------ plumbing
+// ---- plumbing
 
 fn steam_http() -> Option<&'static UreqHttp> {
     static H: OnceLock<Option<UreqHttp>> = OnceLock::new();
@@ -103,21 +104,21 @@ fn id64(s: &str) -> bool {
     s.len() == 17 && s.starts_with("7656") && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// The signed-in Steam account first (its token reads private profiles too); else the profile / key the user typed in the extras.
-/// `interactive`: a dead token may be re-read from the store's own web profile (only when the user is looking at the screen).
+/// The signed-in Steam account first (its token reads private profiles too), else the profile / key from the extras settings.
+/// `interactive`: a dead token may be re-read from the store's own web profile, only while the user is looking at the screen.
 fn who(app: &AppHandle, interactive: bool) -> Option<Who> {
     let state = app.state::<AppState>();
     let cfg = state.extras.data();
     let key = Some(cfg.key.clone()).filter(|k| !k.is_empty());
     let reread = interactive && !recently_failed(REREAD_KEY);
     if let Some(cred) = crate::accounts::steam_key_for_friends(app, reread) {
-        if let Some(steamid) = cred.user_id.clone().filter(|i| id64(i)) {
+        if let Some(steamid) = cred.user_id.filter(|i| id64(i)) {
             let alive = cred.expires_at.is_none_or(|e| e > hex_accounts::util::now_unix() + 30);
             if reread && !alive {
-                // the web profile could not give a fresh token: do not try again at every page open
+                // The web profile could not give a fresh token: do not try again at every page open.
                 mark_failed(REREAD_KEY);
             }
-            let token = cred.access_token.clone().filter(|_| alive);
+            let token = cred.access_token.filter(|_| alive);
             let final_answer = token.is_some() || key.is_some();
             return Some(Who { steamid, token, key, final_answer, net: true });
         }
@@ -126,13 +127,12 @@ fn who(app: &AppHandle, interactive: bool) -> Option<Who> {
     if let Some(steamid) = net_id {
         return Some(Who { steamid, token: None, key, final_answer: true, net: true });
     }
-    // No account to ask the network about (not signed in, network features off, profile unresolved): the Steam client on this PC
-    // still keeps every earned achievement of the account it signed in with.
+    // No account to ask the network about: the Steam client on this PC still keeps every earned achievement of its account.
     let l = local_ctx(app, None)?;
     Some(Who { steamid: hex_accounts::steamstats::id64_of(l.account), token: None, key, final_answer: false, net: false })
 }
 
-// ------------------------------------------------------------------ the Steam client's own files
+// ---- the Steam client's own files
 
 /// The Steam folder and the account whose stats files are read.
 struct Local {
@@ -147,14 +147,14 @@ fn local_ctx(app: &AppHandle, preferred: Option<&str>) -> Option<Local> {
     Some(Local { root, account })
 }
 
-/// What the Steam client wrote for one game, as the achievements list. `None`: no such files, or the game has none.
+/// What the Steam client wrote for one game, as the achievements list. `None` when there are no such files.
 fn local_raw(l: &Option<Local>, appid: u32, lang: &str) -> Option<Vec<Raw>> {
     let l = l.as_ref()?;
     hex_accounts::steamstats::read_game(&l.root, l.account, appid, lang)
 }
 
-/// The local list as trophies. The rarity comes from the cached public percentages; with `ask` a missing one is fetched (one public
-/// call per game and a week, no key) and kept, so a game without any account / token still gets its tiers.
+/// The local list as trophies. The rarity comes from the cached public percentages. With `ask` a missing one is fetched
+/// (one public call per game and week, no key), so a game without any account still gets its tiers.
 fn local_trophies(app: &AppHandle, appid: u32, lang: &str, raws: Vec<Raw>, ask: bool) -> GameTrophies {
     let mp = meta_path(app, appid, lang);
     let mut meta = mp.as_ref().and_then(|p| read_cache(p, META_TTL, false)).and_then(|v| serde_json::from_value::<Meta>(v).ok()).unwrap_or_default();
@@ -173,8 +173,8 @@ fn local_trophies(app: &AppHandle, appid: u32, lang: &str, raws: Vec<Raw>, ask: 
     tr::assemble(appid, "local", raws, &HashMap::new(), &meta.global)
 }
 
-/// Two answers about one game: the signed-in one is the truth for the account, but the public profile page may be partial and an
-/// old copy may miss what the client has seen since (unlocks only grow), so the one with more earned wins, a tie keeps the network's.
+/// Picks between the network answer and the local one for a game. The public profile page may be partial and an old copy
+/// may miss recent unlocks, which only ever grow, so the one with more earned wins and a tie keeps the network's.
 fn best(net: Option<GameTrophies>, local: Option<GameTrophies>) -> Option<GameTrophies> {
     match (net, local) {
         (Some(n), Some(l)) => Some(if n.source == "public" || l.unlocked > n.unlocked || n.total == 0 { l } else { n }),
@@ -238,13 +238,13 @@ fn fetch_net(app: &AppHandle, w: &Who, appid: u32, lang: &str, has_local: bool) 
     }
 }
 
-/// One game, all sources: the signed-in / key / public answer when the network gives one, the Steam client's own files otherwise
-/// (and next to it: the one with more earned wins, see `best`). Only when neither knows the game is the result `Err` / `None`.
+/// One game from all sources, merged with `best`. The result is `Err` or `None` only when neither the network nor the
+/// Steam client's own files know the game.
 fn fetch_store(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Result<Option<GameTrophies>, Fail> {
     let local = local_ctx(app, Some(&w.steamid));
     let raws = local_raw(&local, appid, lang);
     let has_local = raws.is_some();
-    // a refused token is not asked again for every game while the client's files can answer
+    // A refused token is not asked again for every game while the client's files can answer.
     let ask = w.net && !(has_local && recently_failed(REFUSED_KEY));
     let net = if ask {
         match fetch_net(app, w, appid, lang, has_local) {
@@ -259,8 +259,8 @@ fn fetch_store(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Result<Optio
     Ok(best(net, local_g))
 }
 
-/// Cache first; else the network (unless Steam failed lately); else an old copy. The client's own files are always asked: they cost
-/// nothing and a cached "no trophies" / public-profile answer must not hide what they know.
+/// Cache first, else the network (unless Steam failed lately), else an old copy. The client's own files are always asked
+/// because they are free and a cached "no trophies" must not hide what they know.
 fn load_game(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Option<GameTrophies> {
     let path = game_path(app, appid, &w.steamid, lang)?;
     let local = || {
@@ -284,7 +284,7 @@ fn load_game(app: &AppHandle, w: &Who, appid: u32, lang: &str) -> Option<GameTro
     }
 }
 
-// ------------------------------------------------------------------ the overview
+// ---- the overview
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -378,8 +378,8 @@ fn aggregate(items: &[(Cand, GameTrophies)]) -> Overview {
     o
 }
 
-/// Library games that have a Steam appid, best played first, one per appid. A game never played (playtime 0 in the library) is left
-/// out unless the Steam client has stats for it (`with_stats`: it was played elsewhere or before the launcher knew).
+/// Library games that have a Steam appid, most played first, one per appid. A game never played is left out unless the
+/// Steam client has stats for it (`with_stats`), which happens when it was played elsewhere.
 fn candidates(app: &AppHandle, with_stats: &HashSet<u32>) -> Vec<Cand> {
     let games = {
         let state = app.state::<AppState>();
@@ -394,7 +394,7 @@ fn candidates(app: &AppHandle, with_stats: &HashSet<u32>) -> Vec<Cand> {
             continue;
         }
         if seen.insert(appid) {
-            out.push(Cand { id: g.id.clone(), title: g.title.clone(), appid, playtime: g.playtime_secs });
+            out.push(Cand { id: g.id, title: g.title, appid, playtime: g.playtime_secs });
         }
     }
     out.sort_by_key(|g| std::cmp::Reverse(g.playtime));
@@ -429,7 +429,7 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
     SCAN_TOTAL.store(todo.len() as u32, Ordering::SeqCst);
     let app = app.clone();
     std::thread::spawn(move || {
-        // cleared even if a fetch panics: a stuck flag would stop every later scan
+        // Clears the flag even if a fetch panics, a stuck flag would stop every later scan.
         struct Done;
         impl Drop for Done {
             fn drop(&mut self) {
@@ -443,7 +443,7 @@ fn start_scan(app: &AppHandle, lang: &'static str, todo: Vec<Cand>) {
                 break;
             }
             let Some(w) = who(&app, false) else { break };
-            // a refused token cannot read a game the Steam client has no files for: leave it, go on with the others
+            // A refused token cannot read a game the Steam client has no files for: skip it.
             let has_local = local_raw(&local_ctx(&app, Some(&w.steamid)), c.appid, lang).is_some();
             if recently_failed(REFUSED_KEY) && !has_local {
                 continue;
@@ -473,7 +473,7 @@ fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
     let lang = safe_lang(lang);
     remember_lang(lang);
     let Some(w) = who(app, mode != "view") else { return Overview::default() };
-    // the Steam client's own files: instant, no network, so the screen has its numbers before the (slow) network scan has read anything
+    // The Steam client's own files are instant, so the screen has numbers before the slow network scan has read anything.
     let local = local_ctx(app, Some(&w.steamid));
     let with_stats: HashSet<u32> = local.as_ref().map(|l| hex_accounts::steamstats::local_appids(&l.root, l.account).into_iter().collect()).unwrap_or_default();
     let cands = candidates(app, &with_stats);
@@ -506,7 +506,7 @@ fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
     o
 }
 
-// ------------------------------------------------------------------ after a game
+// ---- after a game
 
 /// Names of the trophies that are unlocked in `new` and were not in `old`. Nothing when there was no earlier copy (first read).
 fn gained(old: Option<&GameTrophies>, new: &GameTrophies) -> Vec<String> {
@@ -537,7 +537,7 @@ pub fn on_session_end(app: &AppHandle, game_id: &str) {
     });
 }
 
-// ------------------------------------------------------------------ commands
+// ---- commands
 
 #[tauri::command]
 pub async fn get_trophies(app: AppHandle, id: String, lang: String) -> CmdResult<Option<GameTrophies>> {

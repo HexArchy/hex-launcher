@@ -26,9 +26,9 @@ mod profiles;
 mod riotinfo;
 mod setup;
 mod shop;
+mod stage;
 mod state;
 mod stats;
-mod stage;
 mod steamswitch;
 mod sysmod;
 mod trophies;
@@ -52,15 +52,205 @@ fn nav_allowed(url: &tauri::Url) -> bool {
     }
 }
 
+/// Builds the main window, trying the known WebView2 workarounds in turn. Exits the process with an explanation when none works.
+fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig, root: &std::path::Path, dev: bool) -> tauri::WebviewWindow {
+    diag::step("creating window (WebView2)");
+    // a registry block on msedgewebview2.exe (debloat tools) breaks every way below: offer to lift it first
+    let blocks = webview_block::find();
+    if !blocks.is_empty() {
+        diag::step(&format!("IFEO blocks found: {blocks:?}"));
+        webview_block::offer_fix(&blocks);
+    }
+    // Windows only, the other systems use their own WebKit. With no WebView2 at all, install it now
+    // through Microsoft's signed bootstrapper, with a progress window.
+    let mut repaired = false;
+    if cfg!(windows)
+        && tauri::webview_version().is_err()
+        && webview_rt::system_version().is_none()
+        && !webview_rt::preferred()
+        && !crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL")
+    {
+        diag::step("WebView2 missing: installing");
+        diag::set_busy(true);
+        let r = webview_rt::repair_with_progress();
+        diag::set_busy(false);
+        diag::step(&format!("WebView2 install: {r:?}"));
+        repaired = true;
+    }
+    diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
+    let profile = root.join(if dev { "webview-dev" } else { "webview" });
+    // The system runtime already failed on this PC once: go straight to the downloaded one.
+    let mut using_fixed = false;
+    if webview_rt::preferred() {
+        if let Some(d) = webview_rt::fixed_dir() {
+            webview_rt::activate(&d);
+            using_fixed = true;
+            diag::step(&format!("using downloaded WebView2 {}", webview_rt::VERSION));
+        }
+    }
+    // WebView2 can refuse to start (0x80080005 on a friend's PC, with both the system and the downloaded
+    // runtime). Ways around it, in order: the data-root profile; the same after a pause (runtime update);
+    // a profile on a path with only Latin letters (Cyrillic user names); WebView2's default; the Latin path
+    // without the Chromium sandbox (it cannot start under the built-in Administrator or with UAC switched off).
+    // The way that worked is remembered in <data>\webview-mode.txt and tried first next time.
+    type Way = (Option<std::path::PathBuf>, bool);
+    let attempt = |ways: &[Way]| -> (Option<(tauri::WebviewWindow, Way)>, String) {
+        let mut last_err = String::new();
+        for (i, (dir, no_sandbox)) in ways.iter().enumerate() {
+            if let Some(old) = app.get_webview_window("main") {
+                let _ = old.destroy();
+            }
+            if i == 1 {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+            }
+            if crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL") && std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_none() {
+                last_err = "forced failure (test)".into();
+                diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
+                continue;
+            }
+            let mut b = match WebviewWindowBuilder::from_config(app.handle(), cfg) {
+                Ok(b) => b,
+                Err(e) => return (None, e.to_string()),
+            };
+            if let Some(d) = dir {
+                let _ = std::fs::create_dir_all(d);
+                b = b.data_directory(d.clone());
+            }
+            // the main window never leaves the app's own pages (audit M3): a stray link or redirect opens nothing here
+            b = b.on_navigation(nav_allowed);
+            if *no_sandbox {
+                b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox");
+            }
+            match b.build() {
+                Ok(w) => {
+                    diag::step(&format!("window created, profile {dir:?}, no-sandbox {no_sandbox}"));
+                    return (Some((w, (dir.clone(), *no_sandbox))), String::new());
+                }
+                Err(e) => {
+                    last_err = e.to_string();
+                    diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
+                }
+            }
+        }
+        (None, last_err)
+    };
+    let latin = webview_rt::latin_profile_dir(dev);
+    let mode_file = root.join("webview-mode.txt");
+    let mut ways: Vec<Way> = Vec::new();
+    if let Ok(m) = std::fs::read_to_string(&mode_file) {
+        // A "no sandbox" remembered by older builds is ignored: the sandbox is tried first on every start (audit M2).
+        let d = m.trim().split_once('|').map_or(m.trim(), |(d, _)| d);
+        ways.push(((!d.is_empty()).then(|| std::path::PathBuf::from(d)), false));
+    }
+    // Twice: the second try comes after a pause.
+    ways.push((Some(profile.clone()), false));
+    ways.push((Some(profile.clone()), false));
+    if let Some(l) = &latin {
+        ways.push((Some(l.clone()), false));
+    }
+    ways.push((None, false));
+    let (mut built, mut last_err) = attempt(&ways);
+    if built.is_none() {
+        let report = diag::environment_report();
+        last_err = format!("{last_err}\n\n{report}");
+        let ns: Vec<Way> = vec![(latin.clone().or(Some(profile.join("nosandbox"))), true)];
+        let (b, e) = attempt(&ns);
+        if b.is_some() {
+            built = b;
+        } else {
+            last_err = format!("{e}\n\n{report}");
+        }
+    }
+    if cfg!(windows) && built.is_none() && !using_fixed && !repaired {
+        // Repair the system runtime (re-run Microsoft's installer), then the usual ways once more.
+        diag::step("all ways failed: repairing the system WebView2");
+        diag::set_busy(true);
+        let r = webview_rt::repair_with_progress();
+        diag::set_busy(false);
+        diag::step(&format!("WebView2 repair: {r:?}"));
+        let (b, _) = attempt(&[(Some(profile.clone()), false), (latin.clone().or(Some(profile.join("nosandbox"))), true)]);
+        built = b;
+    }
+    if cfg!(windows) && built.is_none() && !using_fixed {
+        // Last resort: Microsoft's Fixed Version runtime (downloaded once, automatically, with a progress window).
+        let dir = match webview_rt::fixed_dir() {
+            Some(d) => Some(d),
+            // No question is asked, a progress window shows what happens and can be cancelled.
+            None => {
+                diag::set_busy(true);
+                let r = webview_rt::install_with_progress();
+                diag::set_busy(false);
+                match r {
+                    Ok(d) => Some(d),
+                    Err(e) => {
+                        diag::step(&format!("WebView2 download failed: {e}"));
+                        last_err = format!("{last_err}\n\nWebView2: {e}");
+                        None
+                    }
+                }
+            }
+        };
+        if let Some(d) = dir {
+            webview_rt::activate(&d);
+            diag::step(&format!("retrying with downloaded WebView2 {}", webview_rt::VERSION));
+            let fixed_dir = latin.map(|l| l.join("fixed")).unwrap_or_else(|| profile.join("fixed"));
+            let (b2, e2) = attempt(&[(Some(fixed_dir.clone()), false), (Some(fixed_dir), true)]);
+            if b2.is_some() {
+                webview_rt::remember_preferred();
+            } else {
+                last_err = format!("{e2}\n\n{}", last_err.split_once("\n\n").map(|x| x.1).unwrap_or(""));
+            }
+            built = b2;
+        }
+    }
+    let Some((win, way)) = built else {
+        diag::set_busy(true); // the explanation may stay open: no "start hangs" box on top of it
+        setup::webview_error(&last_err);
+        std::process::exit(1);
+    };
+    if way.1 {
+        // never remembered: the next start tries the sandboxed way again; Settings shows a notice while this run is unsandboxed
+        webview_rt::SANDBOX_OFF.store(true, std::sync::atomic::Ordering::SeqCst);
+        diag::step("WARNING: running without the WebView2 sandbox (this run only)");
+    } else if !dev {
+        let _ = std::fs::write(&mode_file, format!("{}|0", way.0.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
+    }
+    win
+}
+
+/// With the tray on, the close button hides the window and only the tray menu (or Quit in settings) really exits.
+/// Dropped files are added as custom games.
+fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
+    let w2 = win.clone();
+    let app = app.clone();
+    win.on_window_event(move |ev| match ev {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
+                api.prevent_close();
+                let _ = w2.hide();
+                sysmod::set_webview_visible(&w2, false);
+            } else {
+                // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
+                // without the main window nothing could reach the process any more
+                let a = app.clone();
+                std::thread::spawn(move || sysmod::quit(&a));
+            }
+        }
+        // An .exe, a shortcut or an Internet shortcut.
+        tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app, paths),
+        _ => {}
+    });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.get(1).map(|s| s.as_str()) == Some("--mcp") {
-        // the stdio end of the MCP pipe for AI assistants: no window, no single-instance hand-over, nothing written
+    if args.get(1).map(String::as_str) == Some("--mcp") {
+        // The stdio end of the MCP pipe: no window, no single-instance hand-over, nothing written.
         std::process::exit(mcp::run_companion());
     }
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
-        // the elevated step of "Add to Vibepollo": no window, only the file work
-        std::process::exit(vibepollo::run_helper(args.get(2).map(|s| s.as_str()).unwrap_or("")));
+        // The elevated step of "Add to Vibepollo": no window, only the file work.
+        std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or("")));
     }
     let context = tauri::generate_context!();
     devenv::init(&context.config().identifier);
@@ -70,7 +260,7 @@ fn main() {
     if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
         vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    // diag::init() runs in `setup`: a second start is stopped by the single-instance plugin before that and must not rotate the log
+    // diag::init() runs in `setup` because a second start is stopped by the single-instance plugin before that and must not rotate the log.
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if vibepollo::has_flag(&args, vibepollo::FLAG_CLOSE) {
@@ -107,8 +297,8 @@ fn main() {
             diag::step("data open");
             setup::heal_autostart();
             app.manage(state);
-            // The window is created here (config has `create: false`) so the WebView2 profile lives in the data root.
-            // WebView2 profile, logs and window position are shared by all profiles: they live in the base data root
+            // The window is created here (config has `create: false`) so the WebView2 profile lives in the base data root,
+            // shared by all profiles together with the logs and the window position.
             let root = hex_store::Paths::default_root();
             let mut cfg = app.config().app.windows.first().cloned().ok_or("no window in tauri.conf.json")?;
             // macOS: the system traffic lights over the page (the UI draws its own buttons only on Windows and Linux)
@@ -122,167 +312,8 @@ fn main() {
             if let Some(route) = crate::devenv::var("HEX_ROUTE") {
                 cfg.url = tauri::WebviewUrl::App(format!("index.html#{route}").into());
             }
-            diag::step("creating window (WebView2)");
-            // a registry block on msedgewebview2.exe (debloat tools) breaks every way below: offer to lift it first
-            let blocks = webview_block::find();
-            if !blocks.is_empty() {
-                diag::step(&format!("IFEO blocks found: {blocks:?}"));
-                webview_block::offer_fix(&blocks);
-            }
-            // Windows only (Linux / macOS use the system WebKit). No system WebView2 at all: install it now (Microsoft's bootstrapper, signed, with a progress window).
-            let mut repaired = false;
-            if cfg!(windows)
-                && tauri::webview_version().is_err()
-                && webview_rt::system_version().is_none()
-                && !webview_rt::preferred()
-                && !crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL")
-            {
-                diag::step("WebView2 missing: installing");
-                diag::set_busy(true);
-                let r = webview_rt::repair_with_progress();
-                diag::set_busy(false);
-                diag::step(&format!("WebView2 install: {r:?}"));
-                repaired = true;
-            }
-            diag::step(&format!("WebView2 runtime: {}", tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"))));
             let dev = crate::devenv::is_set("HEX_ROUTE") || crate::devenv::is_set("HEX_WINDOW");
-            let profile = root.join(if dev { "webview-dev" } else { "webview" });
-            // The system runtime already failed on this PC once: go straight to the downloaded one.
-            let mut using_fixed = false;
-            if webview_rt::preferred() {
-                if let Some(d) = webview_rt::fixed_dir() {
-                    webview_rt::activate(&d);
-                    using_fixed = true;
-                    diag::step(&format!("using downloaded WebView2 {}", webview_rt::VERSION));
-                }
-            }
-            // WebView2 can refuse to start (0x80080005 on a friend's PC, with both the system and the downloaded
-            // runtime). Ways around it, in order: the data-root profile; the same after a pause (runtime update);
-            // a profile on a path with only Latin letters (Cyrillic user names); WebView2's default; the Latin path
-            // without the Chromium sandbox (it cannot start under the built-in Administrator or with UAC switched off).
-            // The way that worked is remembered in <data>\webview-mode.txt and tried first next time.
-            type Way = (Option<std::path::PathBuf>, bool);
-            let attempt = |ways: &[Way]| -> (Option<(tauri::WebviewWindow, Way)>, String) {
-                let mut last_err = String::new();
-                for (i, (dir, no_sandbox)) in ways.iter().enumerate() {
-                    if let Some(old) = app.get_webview_window("main") {
-                        let _ = old.destroy();
-                    }
-                    if i == 1 {
-                        std::thread::sleep(std::time::Duration::from_millis(1500));
-                    }
-                    if crate::devenv::is_set("HEX_WEBVIEW_FORCE_FAIL") && std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_none() {
-                        last_err = "forced failure (test)".into();
-                        diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
-                        continue;
-                    }
-                    let mut b = match WebviewWindowBuilder::from_config(app.handle(), &cfg) {
-                        Ok(b) => b,
-                        Err(e) => return (None, e.to_string()),
-                    };
-                    if let Some(d) = dir {
-                        let _ = std::fs::create_dir_all(d);
-                        b = b.data_directory(d.clone());
-                    }
-                    // the main window never leaves the app's own pages (audit M3): a stray link or redirect opens nothing here
-                    b = b.on_navigation(nav_allowed);
-                    if *no_sandbox {
-                        b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox");
-                    }
-                    match b.build() {
-                        Ok(w) => {
-                            diag::step(&format!("window created, profile {dir:?}, no-sandbox {no_sandbox}"));
-                            return (Some((w, (dir.clone(), *no_sandbox))), String::new());
-                        }
-                        Err(e) => {
-                            last_err = e.to_string();
-                            diag::step(&format!("window failed with profile {dir:?}, no-sandbox {no_sandbox}: {last_err}"));
-                        }
-                    }
-                }
-                (None, last_err)
-            };
-            let latin = webview_rt::latin_profile_dir(dev);
-            let mode_file = root.join("webview-mode.txt");
-            let mut ways: Vec<Way> = Vec::new();
-            if let Ok(m) = std::fs::read_to_string(&mode_file) {
-                let (d, ns) = m.trim().split_once('|').unwrap_or((m.trim(), "0"));
-                // a remembered "no sandbox" (older builds wrote it) is ignored: the sandbox is tried first on every start (audit M2)
-                let _ = ns;
-                ways.push(((!d.is_empty()).then(|| std::path::PathBuf::from(d)), false));
-            }
-            ways.push((Some(profile.clone()), false));
-            ways.push((Some(profile.clone()), false));
-            if let Some(l) = &latin {
-                ways.push((Some(l.clone()), false));
-            }
-            ways.push((None, false));
-            let (mut built, mut last_err) = attempt(&ways);
-            if built.is_none() {
-                let report = diag::environment_report();
-                last_err = format!("{last_err}\n\n{report}");
-                let ns: Vec<Way> = vec![(latin.clone().or(Some(profile.join("nosandbox"))), true)];
-                let (b, e) = attempt(&ns);
-                if b.is_some() {
-                    built = b;
-                } else {
-                    last_err = format!("{e}\n\n{report}");
-                }
-            }
-            if cfg!(windows) && built.is_none() && !using_fixed && !repaired {
-                // Repair the system runtime (re-run Microsoft's installer), then the usual ways once more.
-                diag::step("all ways failed: repairing the system WebView2");
-                diag::set_busy(true);
-                let r = webview_rt::repair_with_progress();
-                diag::set_busy(false);
-                diag::step(&format!("WebView2 repair: {r:?}"));
-                let (b, _) = attempt(&[(Some(profile.clone()), false), (latin.clone().or(Some(profile.join("nosandbox"))), true)]);
-                built = b;
-            }
-            if cfg!(windows) && built.is_none() && !using_fixed {
-                // Last resort: Microsoft's Fixed Version runtime (downloaded once, automatically, with a progress window).
-                let dir = match webview_rt::fixed_dir() {
-                    Some(d) => Some(d),
-                    // always: no question, a progress window shows what happens (the user can cancel there)
-                    None => {
-                        diag::set_busy(true);
-                        let r = webview_rt::install_with_progress();
-                        diag::set_busy(false);
-                        match r {
-                            Ok(d) => Some(d),
-                            Err(e) => {
-                                diag::step(&format!("WebView2 download failed: {e}"));
-                                last_err = format!("{last_err}\n\nWebView2: {e}");
-                                None
-                            }
-                        }
-                    }
-                };
-                if let Some(d) = dir {
-                    webview_rt::activate(&d);
-                    diag::step(&format!("retrying with downloaded WebView2 {}", webview_rt::VERSION));
-                    let fixed_dir = latin.clone().map(|l| l.join("fixed")).unwrap_or_else(|| profile.join("fixed"));
-                    let (b2, e2) = attempt(&[(Some(fixed_dir.clone()), false), (Some(fixed_dir), true)]);
-                    if b2.is_some() {
-                        webview_rt::remember_preferred();
-                    } else {
-                        last_err = format!("{e2}\n\n{}", last_err.split_once("\n\n").map(|x| x.1).unwrap_or(""));
-                    }
-                    built = b2;
-                }
-            }
-            let Some((win, way)) = built else {
-                diag::set_busy(true); // the explanation may stay open: no "start hangs" box on top of it
-                setup::webview_error(&last_err);
-                std::process::exit(1);
-            };
-            if way.1 {
-                // never remembered: the next start tries the sandboxed way again; Settings shows a notice while this run is unsandboxed
-                webview_rt::SANDBOX_OFF.store(true, std::sync::atomic::Ordering::SeqCst);
-                diag::step("WARNING: running without the WebView2 sandbox (this run only)");
-            } else if !dev {
-                let _ = std::fs::write(&mode_file, format!("{}|0", way.0.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
-            }
+            let win = create_main_window(app, &cfg, &root, dev);
             let fixed = crate::devenv::var("HEX_WINDOW").and_then(|v| {
                 let (w, h) = v.split_once('x')?;
                 Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))
@@ -314,28 +345,7 @@ fn main() {
                 sysmod::sync_tray(app.handle(), boot_settings.tray);
                 start_hidden = boot_settings.start_minimized && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst);
             }
-            {
-                // with the tray on, the close button hides the window; the tray menu (or Quit in settings) really exits
-                let w2 = win.clone();
-                let app_dd = app.handle().clone();
-                win.on_window_event(move |ev| match ev {
-                    tauri::WindowEvent::CloseRequested { api, .. } => {
-                        if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
-                            api.prevent_close();
-                            let _ = w2.hide();
-                            sysmod::set_webview_visible(&w2, false);
-                        } else {
-                            // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
-                            // without the main window nothing could reach the process any more
-                            let a = app_dd.clone();
-                            std::thread::spawn(move || sysmod::quit(&a));
-                        }
-                    }
-                    // files dropped on the window (an .exe, a shortcut, an Internet shortcut) are added as custom games
-                    tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app_dd, paths),
-                    _ => {}
-                });
-            }
+            watch_window_events(&win, app.handle());
             if start_hidden && sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
                 // stays in the tray until the icon is used (and draws nothing meanwhile)
                 if let Some(w) = app.get_webview_window("main") {

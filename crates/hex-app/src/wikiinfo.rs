@@ -44,9 +44,27 @@ pub(crate) fn format_date(time: &str, precision: u64, ru: bool) -> String {
     let m: usize = m.and_then(|m| m.parse().ok()).filter(|m| (1..=12).contains(m)).unwrap_or(0);
     let d: u32 = d.and_then(|d| d.parse().ok()).unwrap_or(0);
     match (precision, m, d) {
-        (11.., m, d) if m > 0 && d > 0 => if ru { format!("{d} {} {y} г.", MONTHS_RU[m - 1]) } else { format!("{} {d}, {y}", MONTHS_EN[m - 1]) },
-        (10.., m, _) if m > 0 => if ru { format!("{} {y} г.", MONTHS_RU[m - 1]) } else { format!("{} {y}", MONTHS_EN[m - 1]) },
-        _ => if ru { format!("{y} г.") } else { y.to_string() },
+        (11.., m, d) if m > 0 && d > 0 => {
+            if ru {
+                format!("{d} {} {y} г.", MONTHS_RU[m - 1])
+            } else {
+                format!("{} {d}, {y}", MONTHS_EN[m - 1])
+            }
+        }
+        (10.., m, _) if m > 0 => {
+            if ru {
+                format!("{} {y} г.", MONTHS_RU[m - 1])
+            } else {
+                format!("{} {y}", MONTHS_EN[m - 1])
+            }
+        }
+        _ => {
+            if ru {
+                format!("{y} г.")
+            } else {
+                y.to_string()
+            }
+        }
     }
 }
 
@@ -66,18 +84,27 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetai
     if q.is_empty() {
         return Some(GameDetails::default());
     }
-    let search = get_json(http, &format!("https://www.wikidata.org/w/api.php?action=wbsearchentities&search={}&language={lang}&uselang={lang}&type=item&limit=7&format=json", enc(&q)))?;
-    let ids: Vec<String> = search.get("search").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("id").and_then(Value::as_str)).map(str::to_string).collect();
+    let search = get_json(
+        http,
+        &format!("https://www.wikidata.org/w/api.php?action=wbsearchentities&search={}&language={lang}&uselang={lang}&type=item&limit=7&format=json", enc(&q)),
+    )?;
+    let ids: Vec<String> =
+        search.get("search").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("id").and_then(Value::as_str)).map(str::to_string).collect();
     if ids.is_empty() {
         return Some(GameDetails::default());
     }
     let ents = get_json(
         http,
-        &format!("https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=claims|sitelinks&sitefilter={lang}wiki|enwiki&format=json", ids.join("|")),
+        &format!(
+            "https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=claims|sitelinks&sitefilter={lang}wiki|enwiki&format=json",
+            ids.join("|")
+        ),
     )?;
     let ents = ents.get("entities")?;
     // the first search hit that is a video game (not the franchise, the film or a DLC)
-    let Some(e) = ids.iter().filter_map(|id| ents.get(id)).find(|e| claim_ids(e, "P31").iter().any(|c| c == VIDEO_GAME)) else { return Some(GameDetails::default()) };
+    let Some(e) = ids.iter().filter_map(|id| ents.get(id)).find(|e| claim_ids(e, "P31").iter().any(|c| c == VIDEO_GAME)) else {
+        return Some(GameDetails::default());
+    };
 
     let (dev, publ, genre) = (claim_ids(e, "P178"), claim_ids(e, "P123"), claim_ids(e, "P136"));
     let mut want: Vec<String> = dev.iter().chain(&publ).chain(genre.iter().take(4)).cloned().collect();
@@ -86,7 +113,10 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetai
         Value::Null
     } else {
         // a failed call (rate limit) fails the whole lookup: half the facts are never cached for two weeks
-        get_json(http, &format!("https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=labels&languages={lang}|mul|en&format=json", want.join("|")))?
+        get_json(
+            http,
+            &format!("https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=labels&languages={lang}|mul|en&format=json", want.join("|")),
+        )?
     };
     let label = |id: &String| {
         let l = labels.get("entities")?.get(id)?.get("labels")?;
@@ -107,19 +137,26 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetai
         .min_by(|a, b| a.0.cmp(&b.0))
         .map(|(t, p)| format_date(&t, p, ru))
         .unwrap_or_default();
-    let shots: Vec<Shot> = claim_values(e, "P18")
-        .filter_map(Value::as_str)
-        .filter_map(|f| Some(Shot { thumb: commons(f, 640)?, full: commons(f, 1920)? }))
-        .take(4)
-        .collect();
+    let shots: Vec<Shot> =
+        claim_values(e, "P18").filter_map(Value::as_str).filter_map(|f| Some(Shot { thumb: commons(f, 640)?, full: commons(f, 1920)? })).take(4).collect();
 
     // the article in the interface language, else the English one
     let links = e.get("sitelinks");
     let article = [lang, "en"].iter().find_map(|l| Some((*l, links?.get(format!("{l}wiki"))?.get("title")?.as_str()?.to_string())));
     let about: Vec<String> = match article {
         Some((l, t)) => {
-            let v = get_json(http, &format!("https://{l}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&redirects=1&format=json&titles={}", enc(&t)))?;
-            let text = v.get("query").and_then(|q| q.get("pages")).and_then(Value::as_object).and_then(|p| p.values().next()).and_then(|p| p.get("extract")).and_then(Value::as_str).unwrap_or("");
+            let v = get_json(
+                http,
+                &format!("https://{l}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&redirects=1&format=json&titles={}", enc(&t)),
+            )?;
+            let text = v
+                .get("query")
+                .and_then(|q| q.get("pages"))
+                .and_then(Value::as_object)
+                .and_then(|p| p.values().next())
+                .and_then(|p| p.get("extract"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             text.split('\n').map(str::trim).filter(|p| p.chars().count() > 30).map(str::to_string).take(12).collect()
         }
         None => Vec::new(),
@@ -127,7 +164,6 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetai
 
     let has_data = !about.is_empty() || !dev.is_empty() || !release.is_empty();
     Some(GameDetails {
-        appid: None,
         has_data,
         short_description: about.first().cloned().unwrap_or_default(),
         about,
@@ -135,10 +171,9 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ru: bool) -> Option<GameDetai
         publishers: names(&publ, 4),
         release_date: release,
         genres: names(&genre, 4),
-        movies: Vec::new(),
         screenshots: shots,
-        size_bytes: None,
         source: if has_data { "wikipedia".into() } else { String::new() },
+        ..Default::default()
     })
 }
 
@@ -187,7 +222,10 @@ mod tests {
         assert_eq!(format_date("garbage", 11, true), "");
         assert_eq!(cache_name("Minecraft (TLauncher)", "ru"), cache_name("minecraft", "ru"));
         assert!(commons("a/b.png", 640).is_none());
-        assert_eq!(commons("Minecraft - Block.png", 640).as_deref(), Some("https://commons.wikimedia.org/wiki/Special:FilePath/Minecraft_-_Block.png?width=640"));
+        assert_eq!(
+            commons("Minecraft - Block.png", 640).as_deref(),
+            Some("https://commons.wikimedia.org/wiki/Special:FilePath/Minecraft_-_Block.png?width=640")
+        );
     }
 
     #[test]

@@ -37,7 +37,7 @@ pub fn start(app: &AppHandle) -> PrepareState {
     publish(app, first.clone(), true);
     let handle = app.clone();
     std::thread::spawn(move || {
-        // cleared even if `run` panics: a stuck flag would hold back the store, friends and the art pass for the whole session
+        // Clears the flag even if `run` panics. A stuck flag would hold back the store, friends and the art pass for the session.
         struct Done(AppHandle);
         impl Drop for Done {
             fn drop(&mut self) {
@@ -54,7 +54,7 @@ fn run(app: &AppHandle) {
     let state = app.state::<AppState>();
     let settings = state.store.lock().map(|s| s.settings()).unwrap_or_default();
 
-    // 1. scan every enabled launcher, one at a time so the UI can name it
+    // 1. Scan every enabled launcher, one at a time so the UI can name it.
     let enabled: Vec<&dyn hex_core::LibrarySource> =
         state.sources.iter().map(|b| b.as_ref()).filter(|s| !settings.disabled_sources.contains(&s.id())).collect();
     let total = enabled.len() as u32;
@@ -78,7 +78,7 @@ fn run(app: &AppHandle) {
         return;
     }
 
-    // 2. art from the Steam image CDN (opt-out), then the enhancer
+    // 2. Art from the Steam image CDN (opt-out), then the enhancer.
     let mut offline = false;
     if settings.download_art && std::env::var("HEX_NO_ART").as_deref() != Ok("1") && !crate::state::ART_STARTED.swap(true, Ordering::SeqCst) {
         publish(app, PrepareState { phase: PreparePhase::Art, done: 0, total: 0, label: None, offline: false, error: None }, true);

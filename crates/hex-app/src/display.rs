@@ -1,10 +1,10 @@
 //! Per-game display settings (opt-in): turn Windows HDR on and / or switch the desktop mode (resolution and refresh rate) of the
 //! primary display while one game runs.
 //!
-//! Safety rules: nothing is touched unless the user chose it for that game; the settings found before the change are written to
-//! `<data>\display-restore.json` BEFORE anything changes and are put back when the game stops, when the launcher quits, and at the
+//! Safety rules. Nothing is touched unless the user chose it for that game. The settings found before the change are written to
+//! `<data>\display-restore.json` BEFORE anything changes, and put back when the game stops, when the launcher quits, and at the
 //! next start if the launcher or the PC died in between. The file only ever holds what we changed. The desktop mode is set with
-//! CDS_FULLSCREEN (temporary: not written to the registry, so a reboot also returns to the normal mode).
+//! CDS_FULLSCREEN, which is temporary: it is not written to the registry, so a reboot also returns to the normal mode.
 
 use hex_store::persist;
 use serde::{Deserialize, Serialize};
@@ -85,13 +85,13 @@ impl Controller {
         persist::write_json_atomic(&self.restore_file, s).is_ok()
     }
 
-    /// Apply the game's preference. Returns false when nothing was changed.
+    /// Applies the game's preference. Returns false when nothing was changed.
     pub fn apply(&mut self, game: &str, pref: &Pref) -> bool {
         if pref.is_empty() {
             return false;
         }
-        // an earlier change that was never given back is given back first, so "the original" is always the user's own
-        // if that fails the old record stays untouched (it holds the user's real state) and nothing new is changed
+        // An earlier change that was never given back is given back first, so "the original" is always the user's own.
+        // If that fails, the old record stays untouched (it holds the user's real state) and nothing new is changed.
         if self.pending().is_some() && !self.restore() && self.pending().is_some() {
             return false;
         }
@@ -112,7 +112,7 @@ impl Controller {
         if plan_hdr.is_none() && plan_mode.is_none() {
             return false;
         }
-        // the way back is on disk before anything changes; if it cannot be written, nothing changes
+        // The way back is on disk before anything changes. If it cannot be written, nothing changes.
         if !self.write(&saved) {
             return false;
         }
@@ -139,13 +139,13 @@ impl Controller {
         changed
     }
 
-    /// Give back what we changed. Returns true when something was restored. The record is removed only when it is done.
+    /// Gives back what we changed. Returns true when something was restored. The record is removed only when that is done.
     pub fn restore(&mut self) -> bool {
         let Some(saved) = self.pending() else { return false };
         let mut ok = true;
         let mut restored = false;
-        // A part that fails because its target is gone (monitor unplugged, no HDR any more) can never succeed: it is dropped,
-        // otherwise the record would stay for ever and `apply` would refuse every later change.
+        // A part that fails because its target is gone (monitor unplugged, no HDR any more) can never succeed, so it is
+        // dropped. Otherwise the record would stay for ever and `apply` would refuse every later change.
         if let Some(on) = saved.hdr {
             if self.backend.set_hdr(on) {
                 restored = true;
@@ -182,8 +182,8 @@ impl Controller {
     }
 }
 
-/// A short, sensible list for a menu: the current resolution and the ones below it, each at its highest refresh rate plus the current
-/// resolution at the other refresh rates. At most 8 entries, best first.
+/// A short list for a menu: the current resolution at every refresh rate and the lower ones at their highest rate.
+/// At most 8 entries, best first.
 pub fn pick_modes(mut all: Vec<Mode>, current: Option<Mode>) -> Vec<Mode> {
     all.retain(|m| m.w >= 800 && m.h >= 600 && m.hz >= 24);
     all.sort_by_key(|m| std::cmp::Reverse((m.w * m.h, m.hz)));
@@ -206,7 +206,7 @@ pub fn pick_modes(mut all: Vec<Mode>, current: Option<Mode>) -> Vec<Mode> {
     out
 }
 
-// ---- preferences file (per profile) -------------------------------------------------------------------------------------------
+// ---- preferences file (per profile)
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -262,9 +262,9 @@ impl Prefs {
     }
 }
 
-// ---- the OS display (hex_platform: DisplayControl) ----------------------------------------------------------------------------
+// ---- the OS display (hex_platform: DisplayControl)
 
-/// The platform's display control as the controller's backend: an unsupported OS or a failing call answers "nothing" (false / None), as before.
+/// The platform's display control as the controller's backend. An unsupported OS or a failing call answers false / None.
 pub struct PlatformBackend;
 
 impl Backend for PlatformBackend {
@@ -292,7 +292,7 @@ impl Backend for PlatformBackend {
     }
 }
 
-/// The controller for this PC, behind one lock (a change and its restore never run at the same time).
+/// The controller for this PC, behind one lock so a change and its restore never run at the same time.
 pub fn global(base_root: &Path) -> &'static Mutex<Controller> {
     static C: std::sync::OnceLock<Mutex<Controller>> = std::sync::OnceLock::new();
     C.get_or_init(|| {

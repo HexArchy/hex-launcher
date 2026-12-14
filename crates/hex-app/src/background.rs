@@ -2,10 +2,11 @@
 //! One light supervisor thread (a wake-up every 2 s) decides; entering background mode lowers the process priority class, turns on
 //! EcoQoS (power throttling), asks WebView2 for its low memory target and trims the working set; leaving restores everything.
 //! The UI side pauses its own timers and animations from `document.hidden` and the running-game state.
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 
-/// true while the launcher is in background mode (read by workers that should wait: art, shop, friends).
+/// True while the launcher is in background mode (read by workers that should wait: art, shop, friends).
 pub static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
 pub fn is_background() -> bool {
@@ -31,7 +32,7 @@ pub fn start(app: &AppHandle) {
             let game = !looked_at && app.try_state::<crate::state::AppState>().map(|s| s.launch.any_active()).unwrap_or(false);
             let want = wants_background(visible, minimized, game);
             if want != is_background() {
-                apply(&app, &w, want, !visible || minimized);
+                apply(&w, want, !visible || minimized);
             }
         }
     });
@@ -43,11 +44,11 @@ pub fn leave_now(app: &AppHandle) {
         return;
     }
     if let Some(w) = app.get_webview_window("main") {
-        apply(app, &w, false, false);
+        apply(&w, false, false);
     }
 }
 
-fn apply(_app: &AppHandle, w: &tauri::WebviewWindow, on: bool, window_gone: bool) {
+fn apply(w: &tauri::WebviewWindow, on: bool, window_gone: bool) {
     BACKGROUND.store(on, Ordering::Relaxed);
     crate::diag::step(if on { "background mode on: low priority, EcoQoS, trimmed memory" } else { "background mode off" });
     #[cfg(windows)]

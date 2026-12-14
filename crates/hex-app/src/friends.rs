@@ -1,7 +1,9 @@
-//! Friends panel backend: one merged list from the accounts the user already signed in with (Steam, Epic) and the optional Xbox sign-in.
-//! No chat. Everything stays on this PC (`friends.json`: switches and manual links, `friends-cache.json`: the last answer).
-//! Pure logic (merging, parsing, the fetch of each platform) lives in `hex-accounts::friends` / `hex-accounts::xbox`; this file keeps the
-//! state, the rate gate, the schedule and the Tauri commands. Contract: docs/ARCHITECTURE.md ("Friends").
+//! Friends panel backend: one merged list from the accounts the user already signed in with (Steam, Epic) and the optional
+//! Xbox sign-in. No chat. Everything stays on this PC (`friends.json` holds switches and manual links, `friends-cache.json`
+//! the last answer).
+//!
+//! Merging, parsing and the fetch of each platform live in `hex-accounts::friends` and `hex-accounts::xbox`. This file keeps
+//! the state, the rate gate, the schedule and the Tauri commands. Contract: docs/ARCHITECTURE.md ("Friends").
 
 use crate::state::AppState;
 use hex_accounts::friends::{self as fr, Friend, Person, PLATFORMS};
@@ -348,10 +350,10 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
             match fr::fetch_steam(&http, &cred) {
                 Ok(list) => Ok(Some((list, None))),
                 Err(e) => {
-                    crate::diag::note(&format!("friends steam: {e}"));   // AccError text never holds a token or a query string
-                    // Steam answered, but not with a list (an odd 4xx, a body that did not parse): the optional Web API key is a
-                    // second way to the same list. Not after a dropped line (already retried; the same line would fail again) or a
-                    // 429 (a second call to a rate-limited API), and not for a sign-in problem.
+                    // AccError text never holds a token or a query string.
+                    crate::diag::note(&format!("friends steam: {e}"));
+                    // Steam answered but not with a list (an odd 4xx, an unparsable body): the optional Web API key is a second
+                    // way to the same list. Not tried after a network error (already retried), a 429, or a sign-in problem.
                     if matches!(e, AccError::Parse(_)) {
                         if let Ok(Some(got)) = fetch_steam_by_key(app) {
                             return Ok(Some(got));
@@ -418,6 +420,14 @@ fn steam_key_and_id(app: &AppHandle) -> Option<(String, String)> {
     Some((key, crate::extras::steam_account(app, &g)?))
 }
 
+/// Clears a busy flag when dropped, so every exit path (a panic included) frees it.
+struct ClearOnDrop<'a>(&'a AtomicBool);
+impl Drop for ClearOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 fn hash_of(s: &str) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -439,7 +449,8 @@ fn fetch_steam_by_key(app: &AppHandle) -> Result<Option<(Vec<Friend>, Option<&'s
     }
 }
 
-/// Does the key see the friend list? Asked at most every 10 minutes (and when the key changes), in the background; the UI is told when it knows.
+/// Does the key see the friend list? Asked in the background at most every 10 minutes (and when the key changes); the UI is
+/// told when the answer arrives.
 fn key_covers(app: &AppHandle, has_cred: bool) -> bool {
     let st = app.state::<AppState>();
     let f = &st.friends;
@@ -458,13 +469,7 @@ fn key_covers(app: &AppHandle, has_cred: bool) -> bool {
         let app2 = app.clone();
         std::thread::spawn(move || {
             let st = app2.state::<AppState>();
-            struct Reset<'a>(&'a AtomicBool);
-            impl Drop for Reset<'_> {
-                fn drop(&mut self) {
-                    self.0.store(false, Ordering::SeqCst);
-                }
-            }
-            let _reset = Reset(&st.friends.key_probing); // reset on every path, a panic included
+            let _reset = ClearOnDrop(&st.friends.key_probing);
             let ok = steam_key_and_id(&app2)
                 .and_then(|(key, id)| {
                     let http = UreqHttp::new(Source::Steam).ok()?;
@@ -494,10 +499,7 @@ pub fn refresh(app: &AppHandle, interactive: bool) {
     }
     let Ok(_run) = f.run.try_lock() else { return };
     for p in PLATFORMS {
-        if !f.platform_on(p) {
-            continue;
-        }
-        if !f.gate(p) {
+        if !f.platform_on(p) || !f.gate(p) {
             continue;
         }
         let epoch = f.epoch();
@@ -516,9 +518,9 @@ pub fn refresh(app: &AppHandle, interactive: bool) {
     let _ = app.emit(EVENT, f.count());
 }
 
-/// Games of other platforms have no Steam appid: find it by title with the public store search (cached on disk, at most a few lookups per run),
-/// so the friends panel can show real art. Title and nothing else is sent. Runs in its own thread, never inside a refresh.
-/// Only hits are stored on disk; a title the search did not match is asked again after a few hours.
+/// Games of other platforms have no Steam appid, so the title is looked up in the public store search to get real art.
+/// Only the title is sent. Runs in its own thread, at most a few lookups per run. Hits are cached on disk; a title the
+/// search did not match is asked again after a few hours.
 fn resolve_art(app: &AppHandle) {
     let st = app.state::<AppState>();
     let f = &st.friends;
@@ -547,15 +549,9 @@ fn resolve_art(app: &AppHandle) {
     }
     let app2 = app.clone();
     std::thread::spawn(move || {
-        struct Reset<'a>(&'a AtomicBool);
-        impl Drop for Reset<'_> {
-            fn drop(&mut self) {
-                self.0.store(false, Ordering::SeqCst);
-            }
-        }
         let st = app2.state::<AppState>();
         let f = &st.friends;
-        let _reset = Reset(&f.art_busy);
+        let _reset = ClearOnDrop(&f.art_busy);
         let Some(h) = crate::extras::http() else { return };
         let g = crate::extras::Gated { http: h, gate: crate::extras::gate("steam") };
         let mut found = false;
@@ -644,14 +640,14 @@ fn xbox_window(app: &AppHandle) -> Result<(), String> {
     }
     let capture: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let closed = Arc::new(AtomicBool::new(false));
-    let (cap2, nonce2) = (capture.clone(), nonce.clone());
+    let cap2 = capture.clone();
     let win = WebviewWindowBuilder::new(app, XBOX_LABEL, WebviewUrl::External(url))
         .title("Hex Launcher - Xbox")
         .inner_size(520.0, 760.0)
         .min_inner_size(420.0, 560.0)
         .center()
         .data_directory(profile)
-        .on_navigation(move |u| match xb::nav_decide(u.as_str(), &nonce2) {
+        .on_navigation(move |u| match xb::nav_decide(u.as_str(), &nonce) {
             xb::Nav::Allow => true,
             xb::Nav::Code(c) => {
                 *lock(&cap2) = Some(c);

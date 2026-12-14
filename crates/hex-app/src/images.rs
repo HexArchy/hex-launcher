@@ -42,8 +42,9 @@ pub(crate) fn label_allowed(label: &str) -> bool {
     label == "main"
 }
 
-/// The launcher page's own origins (WebView2 serves it as http://tauri.localhost, other platforms as tauri://localhost). Images are fetched with
-/// `crossorigin` (colour sampling, canvas), so the answer names exactly that origin; any other origin gets no CORS header.
+/// The launcher page's own origins (WebView2 serves it as http://tauri.localhost, other platforms as tauri://localhost).
+/// Images are fetched with `crossorigin` (colour sampling, canvas), so the answer names exactly that origin. Any other
+/// origin gets no CORS header.
 pub(crate) fn cors_origin(origin: &str) -> Option<&str> {
     matches!(origin, "http://tauri.localhost" | "https://tauri.localhost" | "tauri://localhost").then_some(origin)
 }
@@ -52,8 +53,8 @@ fn status(code: u16) -> Response<Vec<u8>> {
     Response::builder().status(code).body(Vec::new()).unwrap()
 }
 
-/// Asynchronous: the request is answered from a worker thread (file read, allow-list check), never on the UI thread, and the
-/// allow-list is read from its own snapshot, so serving images never waits for the store mutex.
+/// Answered from a worker thread (file read, allow-list check), never on the UI thread. The allow-list is read from its own
+/// snapshot, so serving images never waits for the store mutex.
 pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<u8>>, responder: UriSchemeResponder) {
     // only the launcher's own window reads local files: the sign-in and Xbox windows load third-party pages and scripts (audit M1)
     if !label_allowed(ctx.webview_label()) {
@@ -72,10 +73,10 @@ fn wanted_width(query: Option<&str>) -> Option<u32> {
     query?.split('&').find_map(|kv| kv.strip_prefix("w=")).and_then(|v| v.parse::<u32>().ok()).filter(|w| (16..=16_384).contains(w))
 }
 
-/// At most this many pictures are decoded and shrunk at once: a library with hundreds of big covers must not run every core, or hold
-/// hundreds of megabytes of decoded pixels, while the user scrolls.
+/// At most this many pictures are decoded and shrunk at once: a library with hundreds of big covers must not run every
+/// core, or hold hundreds of megabytes of decoded pixels, while the user scrolls.
 fn max_resizes() -> usize {
-    // spread over the cores, leaving two for the UI and the system; one while the launcher is in the background (a game may be running)
+    // leave two cores for the UI and the system; one while the launcher is in the background (a game may be running)
     if crate::background::is_background() {
         return 1;
     }

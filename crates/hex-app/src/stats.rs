@@ -1,7 +1,7 @@
 //! Play statistics from the session log (every finished session is stored with the game: start time and seconds).
 //!
-//! Pure: `build` takes the sessions, "now" and the UI's time zone offset, so day / week / month borders and the
-//! month view is tested without a clock. A session counts for the local day it started on.
+//! `build` is pure: it takes the sessions, "now" and the UI's time zone offset, so the day, week and month borders are
+//! tested without a clock. A session counts for the local day it started on.
 
 use crate::state::AppState;
 use serde::Serialize;

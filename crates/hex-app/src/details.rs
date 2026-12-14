@@ -1,8 +1,7 @@
 //! Steam store details for the game page's second screen: description, trailers, screenshots, reviews, download size.
 //!
-//! Fetched lazily (only when the user opens the details or the page needs a size), through the allow-listed
-//! `HttpFetcher`, cached as JSON under `<data>/store-cache/` (24 h; reviews 6 h) and parsed here into small structs.
-//! HTML from Steam never reaches the UI: descriptions are reduced to plain-text paragraphs.
+//! Fetched lazily through the allow-listed `HttpFetcher` and cached as JSON under `<data>/store-cache/`
+//! (24 h, reviews 6 h). HTML from Steam never reaches the UI: descriptions are reduced to plain-text paragraphs.
 
 use crate::state::AppState;
 use hex_store::steamart::{appid_for, steam_titles, Fetcher, HttpFetcher};
@@ -25,7 +24,7 @@ pub struct Movie {
     pub mp4: Option<String>,
     pub webm: Option<String>,
     pub hls: Option<String>,
-    /// DASH (H.264) manifest: Steam serves this instead of mp4/webm now; the built-in MSE player plays it
+    /// DASH (H.264) manifest. Steam serves this instead of mp4/webm now.
     pub dash: Option<String>,
 }
 
@@ -50,8 +49,7 @@ pub struct GameDetails {
     pub movies: Vec<Movie>,
     pub screenshots: Vec<Shot>,
     pub size_bytes: Option<u64>,
-    /// where the facts come from: "steam", "riot" (the official site), "wikipedia" (Wikipedia + Wikidata), "epic" or "gog" (the
-    /// store's own catalogue); all but "steam" are shown with a credit line
+    /// Where the facts come from: "steam", "riot", "wikipedia", "epic" or "gog". All but "steam" are shown with a credit line.
     pub source: String,
 }
 
@@ -117,8 +115,8 @@ fn decode_entities(s: &str) -> String {
     out
 }
 
-/// Steam HTML (store descriptions) -> plain paragraphs. Tags are dropped; block tags and `<br>` become paragraph breaks;
-/// `<script>` / `<style>` content is removed; entities are decoded; nothing of the markup survives.
+/// Steam HTML to plain paragraphs. Block tags and `<br>` become paragraph breaks, `<script>` and `<style>` content is
+/// removed, entities are decoded and no other markup survives.
 pub fn html_to_paragraphs(html: &str) -> Vec<String> {
     let mut text = String::with_capacity(html.len());
     let mut i = 0;
@@ -134,10 +132,7 @@ pub fn html_to_paragraphs(html: &str) -> Vec<String> {
             if (name == "script" || name == "style") && !html[..i].ends_with("/>") && !closing {
                 let close = format!("</{name}");
                 let low = html[i..].to_ascii_lowercase();
-                i = match low.find(&close) {
-                    Some(p) => i + p,
-                    None => b.len(),
-                };
+                i = low.find(&close).map_or(b.len(), |p| i + p);
                 continue;
             }
             match name.as_str() {
@@ -155,7 +150,7 @@ pub fn html_to_paragraphs(html: &str) -> Vec<String> {
     text.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| !l.is_empty() && l != "\u{2022}").collect()
 }
 
-/// Review text: collapse whitespace, drop BBCode-ish tags like `[h1]`, `[/b]`, `[url=...]`, clip to `max` characters.
+/// Review text with whitespace collapsed and BBCode tags (`[h1]`, `[/b]`, `[url=...]`) dropped, clipped to `max` characters.
 pub fn clean_review(s: &str, max: usize) -> String {
     const TAGS: [&str; 14] = ["h1", "h2", "h3", "b", "i", "u", "s", "url", "list", "quote", "spoiler", "code", "olist", "hr"];
     let mut out = String::with_capacity(s.len());
@@ -278,15 +273,13 @@ fn movie_url(m: &Value, key: &str) -> Option<String> {
     steam_url(o.get("max")).or_else(|| steam_url(o.get("480"))).or_else(|| steam_url(Some(o)))
 }
 
-/// `appdetails` answer (the whole `{"<appid>": {"success", "data"}}` object) -> details.
+/// Parses an `appdetails` answer (the whole `{"<appid>": {"success", "data"}}` object).
 pub fn parse_details(appid: u32, body: &Value) -> GameDetails {
     let data = body.get(appid.to_string()).filter(|e| e.get("success").and_then(Value::as_bool) == Some(true)).and_then(|e| e.get("data"));
     let Some(d) = data else { return GameDetails { appid: Some(appid), ..Default::default() } };
     let text = |k: &str| d.get(k).and_then(Value::as_str).unwrap_or("");
-    let about = {
-        let a = html_to_paragraphs(if text("about_the_game").is_empty() { text("detailed_description") } else { text("about_the_game") });
-        a.into_iter().take(40).collect()
-    };
+    let about_html = if text("about_the_game").is_empty() { text("detailed_description") } else { text("about_the_game") };
+    let about: Vec<String> = html_to_paragraphs(about_html).into_iter().take(40).collect();
     let movies = d
         .get("movies")
         .and_then(Value::as_array)
@@ -379,7 +372,7 @@ pub(crate) fn now() -> i64 {
 pub(crate) fn read_cache(path: &Path, ttl: i64, allow_stale: bool) -> Option<Value> {
     let w: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let at = w.get("fetchedAt")?.as_i64()?;
-    // a time in the future (the clock was set ahead, then corrected) is not fresh: it would freeze the entry for months
+    // A timestamp in the future (clock set ahead, then corrected) is not fresh, or it would freeze the entry for months.
     (allow_stale || (0..ttl).contains(&(now() - at))).then(|| w.get("body").cloned()).flatten()
 }
 
@@ -389,7 +382,7 @@ pub(crate) fn write_cache(path: &Path, body: &Value) {
         let _ = std::fs::create_dir_all(dir);
     }
     let wrapped = serde_json::json!({ "fetchedAt": now(), "body": body });
-    // a name of its own: two writers of the same entry never share (and corrupt) one temp file
+    // Unique temp name, so two writers of the same entry never share (and corrupt) one file.
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = path.with_extension(format!("{}-{seq}.tmp", std::process::id()));
     if std::fs::write(&tmp, wrapped.to_string()).is_ok() && std::fs::rename(&tmp, path).is_err() {
@@ -405,7 +398,7 @@ pub(crate) fn safe_lang(l: &str) -> &'static str {
     }
 }
 
-/// Fetches in flight, by cache file: a second caller for the same file waits for the first and then reads its result.
+/// One lock per cache file, so a second caller for the same file waits for the first and then reads its result.
 fn in_flight(path: &Path) -> std::sync::Arc<std::sync::Mutex<()>> {
     type Map = std::collections::HashMap<PathBuf, std::sync::Arc<std::sync::Mutex<()>>>;
     static MAP: std::sync::Mutex<Option<Map>> = std::sync::Mutex::new(None);
@@ -421,7 +414,7 @@ pub(crate) fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, S
     }
     let slot = in_flight(&path);
     let _turn = slot.lock().unwrap_or_else(|e| e.into_inner());
-    // the caller that held the slot before us may have filled the cache
+    // The caller that held the slot before us may have filled the cache.
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
     }
@@ -442,7 +435,7 @@ pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
         return n.parse::<u32>().ok().filter(|n| *n > 0);
     }
     let title = st.game(id)?.title;
-    // the title map is O(library): rebuilt only after the library changed
+    // The title map costs O(library), so it is rebuilt only after the library changed.
     static TITLES: std::sync::Mutex<Option<(u64, std::sync::Arc<std::collections::BTreeMap<String, u32>>)>> = std::sync::Mutex::new(None);
     let rev = st.revision();
     let cached = TITLES.lock().ok().and_then(|c| c.as_ref().filter(|(r, _)| *r == rev).map(|(_, m)| m.clone()));
@@ -466,13 +459,13 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
     Some(st.paths().root.join("store-cache"))
 }
 
-/// The Steam app id for the game page: the library's own (Steam copy, link, same title on Steam here), else the Steam store
-/// search by the title for games owned only in Epic, EA, Ubisoft or GOG, cached in `gamelookup`.
+/// The Steam app id for the game page: the library's own, else a Steam store search by title for Epic, EA, Ubisoft and GOG
+/// games (cached in `gamelookup`).
 pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     if let Some(a) = resolve_appid(app, id) {
         return Some(a);
     }
-    // the stores whose games are mostly on Steam too (Battle.net, Xbox, Riot and own launchers keep their own pages)
+    // Only these stores mostly overlap with Steam. Battle.net, Xbox, Riot and own launchers keep their own pages.
     if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog")) {
         return None;
     }
@@ -489,7 +482,7 @@ fn game_title(app: &AppHandle, id: &str) -> Option<String> {
 }
 
 fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails, String> {
-    // Riot's own games are not on Steam: their official site describes them (also when another store lists one: Epic's VALORANT)
+    // Riot games are not on Steam, so the official site describes them, also when another store lists one (Epic's VALORANT).
     if crate::riotinfo::handles(id) {
         return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, id, lang);
     }
@@ -508,15 +501,15 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
         }
     }
     let Some(title) = title else { return Ok(GameDetails::default()) };
-    // not on Steam (Minecraft, Battle.net, EA, Ubisoft, Xbox games) or no longer there: Wikipedia / Wikidata by the title,
-    // also without the edition name ("... Celebration Edition" has no article of its own)
+    // Not on Steam (or no longer): try Wikipedia and Wikidata by title, also without the edition name
+    // ("... Celebration Edition" has no article of its own).
     for t in crate::gamelookup::title_variants(&title) {
         let d = crate::wikiinfo::details(&dir, &t, lang);
         if d.has_data {
             return Ok(d);
         }
     }
-    // last: the game's own store catalogue (Epic, GOG)
+    // Last resort: the game's own store catalogue (Epic, GOG).
     let http = crate::extras::http().map(|h| h as &dyn hex_shop::net::Http);
     Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, lang != "en").filter(|d| d.has_data).unwrap_or_default())
 }
@@ -532,7 +525,7 @@ fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, St
 
 // ------------------------------------------------------------------ library genres (cached appdetails only)
 
-/// (game id, Steam appid) for every library tile that has a Steam app behind it.
+/// (game id, Steam appid, installed) for every library tile that has a Steam app behind it.
 fn library_appids(app: &AppHandle) -> Vec<(String, u32, bool)> {
     let state = app.state::<AppState>();
     let Ok(st) = state.store.lock() else { return Vec::new() };
@@ -550,8 +543,8 @@ pub struct Genre {
 type GenreMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Vec<Genre>>)>;
 static GENRE_MEMO: std::sync::Mutex<Option<GenreMemo>> = std::sync::Mutex::new(None);
 
-/// Genres from an already cached `appdetails` answer (any age). Never touches the network. A file is parsed again only when
-/// its modification time or size changed, so repeated library filter reads do not re-parse every cached answer.
+/// Genres from an already cached `appdetails` answer (any age), never from the network. A file is parsed again only when
+/// its modification time or size changed.
 pub(crate) fn cached_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Genre>> {
     let path = dir.join(format!("{appid}-{lang}.json"));
     let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
@@ -602,8 +595,8 @@ pub async fn library_genres(app: AppHandle, lang: String) -> Result<std::collect
     .map_err(|e| e.to_string())?
 }
 
-/// Which systems a Steam app runs on, from its store page (`appdetails.platforms`), plus how well its Windows build runs
-/// under Wine (ProtonDB's community tier: `platinum`, `gold`, `silver`, `bronze`, `borked`), the best hint for CrossOver.
+/// Which systems a Steam app runs on (`appdetails.platforms`), plus how well its Windows build runs under Wine
+/// (ProtonDB tier: `platinum`, `gold`, `silver`, `bronze`, `borked`), the best hint for CrossOver.
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 pub struct Platforms {
     pub windows: bool,
@@ -622,8 +615,8 @@ fn parse_tier(v: &Value) -> Option<String> {
     WINE_TIERS.contains(&t.as_str()).then_some(t)
 }
 
-/// The cached ProtonDB tier of a Steam app (`<appid>-proton.json`; "no reports" is cached too). With `network`, a missing or
-/// week-old entry is fetched once (public summary, no key).
+/// The cached ProtonDB tier of a Steam app (`<appid>-proton.json`, "no reports" is cached too). With `network`, a missing or
+/// week-old entry is fetched from the public summary.
 pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<String> {
     let path = dir.join(format!("{appid}-proton.json"));
     if let Some(v) = read_cache(&path, PROTON_TTL, !network) {
@@ -647,8 +640,8 @@ pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<Strin
     }
 }
 
-/// Whether a library game runs on this Mac and how: native (Steam lists macOS) or its Wine tier. Fetches the ProtonDB
-/// summary when it is not cached (the game page asks for one game at a time).
+/// Whether a library game runs on this Mac: natively (Steam lists macOS) or by its Wine tier. Fetches the ProtonDB
+/// summary when it is not cached.
 #[tauri::command]
 pub async fn mac_compat(app: AppHandle, id: String, lang: String) -> Result<Option<Platforms>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -672,8 +665,8 @@ fn parse_platforms(body: &Value, appid: u32) -> Option<Platforms> {
 type PlatMemo = std::collections::HashMap<std::path::PathBuf, ((std::time::SystemTime, u64), Option<Platforms>)>;
 static PLAT_MEMO: std::sync::Mutex<Option<PlatMemo>> = std::sync::Mutex::new(None);
 
-/// Platforms from an already cached `appdetails` answer (any age, any language). Never touches the network; a file is
-/// parsed again only when it changed (same memo rule as the genres).
+/// Platforms from an already cached `appdetails` answer (any age, any language), never from the network. Memoized like
+/// the genres.
 pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Platforms> {
     let path = [lang, "english", "russian"].iter().map(|l| dir.join(format!("{appid}-{l}.json"))).find(|p| p.is_file())?;
     let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())))?;
@@ -691,8 +684,7 @@ pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Pla
     v
 }
 
-/// Platforms per game id, from the disk cache only (Home on macOS shows the games that run there). Games without a cache
-/// entry (no Steam app behind them, or not fetched yet) are absent.
+/// Platforms per game id, from the disk cache only. Games without a cache entry are absent.
 #[tauri::command]
 pub async fn library_platforms(app: AppHandle, lang: String) -> Result<std::collections::BTreeMap<String, Platforms>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -717,11 +709,11 @@ static WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// Pause between two Steam requests while warming, and the most games one run fetches.
 const WARM_GAP: std::time::Duration = std::time::Duration::from_millis(1500);
 const WARM_MAX: usize = 200;
-/// Store pages, reviews and trophies not touched for this long are deleted (games that left the library, old store visits).
+/// Cache files not touched for this long are deleted.
 const CACHE_KEEP_SECS: i64 = 60 * 24 * 3600;
 
-/// Keeps `store-cache` small: removes files older than `CACHE_KEEP_SECS`, except the store data of games in the library
-/// (genres and platforms are read from it even when stale, so it is refreshed, never dropped).
+/// Removes `store-cache` files older than `CACHE_KEEP_SECS`, except the store data of library games (genres and
+/// platforms are read from it even when stale, so it is refreshed, never dropped).
 fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
@@ -742,9 +734,9 @@ fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
     }
 }
 
-/// Fetch the store data (genres, platforms, screenshots) of library games that have none cached yet, slowly (one request per
-/// 1.5 s, at most 200 per call, Steam allows about 200 per 5 minutes), in the
-/// background. Stops at the first failure (offline). Emits `genres-updated` when new data is on disk. Returns at once.
+/// Fetches store data for library games that have none cached yet, in the background and slowly (Steam allows about
+/// 200 requests per 5 minutes). Stops at the first failure (offline) and emits `genres-updated` when new data is on disk.
+/// Returns at once.
 #[tauri::command]
 pub fn warm_genres(app: AppHandle, lang: String) -> bool {
     use std::sync::atomic::Ordering;
@@ -762,9 +754,9 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
         let Some(dir) = cache_dir(&app) else { return };
         let lang = safe_lang(&lang);
         let lib = library_appids(&app);
-        prune_cache(&dir, &lib.iter().map(|t| t.1).collect(), now());
-        let mut todo: Vec<(u32, bool)> = Vec::new();
         let all: Vec<u32> = lib.iter().map(|t| t.1).collect();
+        prune_cache(&dir, &all.iter().copied().collect(), now());
+        let mut todo: Vec<(u32, bool)> = Vec::new();
         for (_, appid, installed) in lib {
             if !dir.join(format!("{appid}-{lang}.json")).exists() && !todo.iter().any(|t| t.0 == appid) {
                 todo.push((appid, installed));
@@ -783,7 +775,7 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
             }
             std::thread::sleep(WARM_GAP);
         }
-        // macOS: how well the Windows-only games run under Wine (CrossOver), from ProtonDB (another host, its own pace)
+        // macOS: Wine tiers for Windows-only games, from ProtonDB (another host, so its own pace).
         if cfg!(target_os = "macos") {
             let mut n = 0;
             for appid in all {
@@ -827,7 +819,7 @@ pub async fn get_store_size(app: AppHandle, id: String, lang: String) -> Result<
 /// Open an https link on a Steam host in the default browser (trailers that the webview cannot play).
 #[tauri::command]
 pub fn open_external(url: String) -> Result<(), String> {
-    // Steam's pages and CDNs, or the Riot CDN of a Riot game's trailer (the viewer's "open in the browser")
+    // Steam's pages and CDNs, or the Riot CDN for a Riot game's trailer.
     let riot = url.starts_with("https://cmsassets.rgpub.io/");
     if !(hex_store::steamart::url_allowed(&url) || riot) || url.chars().any(|c| c.is_control() || c == ' ' || c == '\\') {
         return Err("link not allowed".into());

@@ -34,15 +34,15 @@ impl Opts {
     }
 }
 
-/// The game is started through `steam://run/<id>//<args>` (arguments, no chosen exe): Steam asks the user to confirm that
-/// launch every time (a security question that cannot be turned off).
+/// True when the game starts through `steam://run/<id>//<args>`. Steam asks the user to confirm that launch every time,
+/// and that question cannot be turned off.
 pub fn asks_steam(game: &Game, o: &Opts) -> bool {
     o.exe.is_none() && !args_text(game, o).is_empty()
 }
 
-/// The argument a game's own pre-launcher takes to start the game at once, when the game folder has such a pre-launcher:
-/// CD Projekt RED's REDprelauncher (Cyberpunk 2077, The Witcher 3 4.0+) `--launcher-skip`, Larian's launcher (Baldur's Gate
-/// 3) `--skip-launcher`. Bethesda's launchers have none (only starting the game's exe directly skips them).
+/// The argument that makes a game's own pre-launcher start the game at once, when the folder has one. That is
+/// `--launcher-skip` for CD Projekt RED's REDprelauncher (Cyberpunk 2077, Witcher 3 4.0+) and `--skip-launcher` for Larian's
+/// launcher (Baldur's Gate 3). Bethesda's launchers have none, only starting the exe directly skips them.
 pub fn skip_arg(dir: &Path) -> Option<&'static str> {
     if dir.join("REDprelauncher.exe").is_file() {
         Some("--launcher-skip")
@@ -220,11 +220,10 @@ fn pct(s: &str) -> String {
 /// The command to run for this game once the user's options are applied. Without a chosen exe, arguments reach Steam
 /// (`steam://run/<id>//<args>/`) and direct launches; launchers that start games through a URI cannot take them.
 pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
-    let args = split_args(&o.args);
     if let (Some(rel), Some(dir)) = (o.exe.as_deref(), game.install_dir.as_deref()) {
         if let Some(exe) = resolve_exe(dir, rel) {
             let cwd = exe.parent().map(|p| p.to_string_lossy().into_owned());
-            return LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args, cwd };
+            return LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: split_args(&o.args), cwd };
         }
     }
     let text = args_text(game, o);
@@ -298,7 +297,8 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         let state = app.state::<AppState>();
         let g = game_of(&state, &id)?;
         let o = state.launch_opts.get(&id).unwrap_or_default();
-        let own_file = matches!(g.source, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover); // started by its own file: no other exe to pick, no folder scan
+        // These start from their own file: no other exe to pick, no folder scan.
+        let own_file = matches!(g.source, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover);
         let exes = g.install_dir.as_deref().filter(|d| d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = g.source == Source::Steam
             || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))
@@ -323,7 +323,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
 
 #[tauri::command(async)]
 pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, exe: Option<String>, skip: Option<bool>) -> CmdResult<()> {
-    // without `skip` (an older page) the stored choice stays
+    // Without `skip` (an older page) the stored choice stays.
     let skip_launcher = skip.unwrap_or_else(|| state.launch_opts.get(&id).is_some_and(|o| o.skip_launcher));
     let g = game_of(&state, &id)?;
     let args = clean_args(&args)?;
@@ -347,13 +347,13 @@ fn manage(state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
     state.launch.run_untracked(&LaunchCmd::uri(uri)).map_err(|e| e.to_string())
 }
 
-/// Ask the game's launcher to verify the game files.
+/// Asks the game's launcher to verify the game files.
 #[tauri::command(async)]
 pub fn game_verify(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     manage(&state, &id, Manage::Verify)
 }
 
-/// Ask the game's launcher to uninstall the game (the launcher confirms with the user).
+/// Asks the game's launcher to uninstall the game. The launcher confirms with the user.
 #[tauri::command(async)]
 pub fn game_uninstall(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     manage(&state, &id, Manage::Uninstall)

@@ -133,11 +133,12 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
         }
     };
     let described = describe_launch(game.source, &cmd);
-    let with_opts = state.launch_opts.get(&game.id).is_some();
-    if let Some(o) = state.launch_opts.get(&game.id) {
+    let opts = state.launch_opts.get(&game.id);
+    let with_opts = opts.is_some();
+    if let Some(o) = opts {
         cmd = crate::launchopts::apply(cmd, &game, &o);
     }
-    // a Riot game: Riot's own copy, or one another store lists (Epic's VALORANT), which is now started by the Riot Client too
+    // A Riot game: Riot's own copy, or one another store lists (Epic's VALORANT), which is now started by the Riot Client too.
     let riot_native = match game.source {
         Source::Riot => Some(game.native_id().to_string()),
         Source::Epic => {
@@ -157,25 +158,23 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     ));
     // a dry run starts nothing: not through the Riot Client's local API either (that call bypasses the launch service)
     if let (true, Some(native), false) = (out.is_ok(), riot_native, crate::devenv::is_set("HEX_DRY_RUN")) {
-        riot_nudge(state.launch.clone(), game.id.clone(), native, cmd, riot_was_running);
+        riot_nudge(state.launch.clone(), game.id, native, cmd, riot_was_running);
     }
     out
 }
 
-/// Getting a Riot game to really start. The command line starts the game only when it also starts the client; a client
-/// that is already running just shows the game's page. So the running client is asked through its local API right away
-/// (what its Play button does), and again a few times while the game is not up (the client drops the request while it
-/// is still starting, updating or waiting for sign-in). Without the API (client not up yet) the command is repeated.
-/// Stops as soon as a process of the game folder runs or the user stopped waiting.
+/// Gets a Riot game to really start. The command line starts the game only when it also starts the client, a client that
+/// is already running just shows the game's page. So the running client is asked through its local API, like its Play
+/// button does, and again a few times because it drops the request while starting, updating or waiting for sign-in.
+/// Without the API the command is repeated. Stops once a process of the game folder runs or the user stopped waiting.
 fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, native: String, cmd: hex_core::LaunchCmd, was_running: bool) {
     let _ = std::thread::Builder::new().name("hex-riot-nudge".into()).spawn(move || {
         for (n, wait) in [2u64, 15, 20, 25, 35].into_iter().enumerate() {
             std::thread::sleep(std::time::Duration::from_secs(wait));
-            // no longer launching (stopped, given up) or a process of the game folder is up: nothing to do
             if !launch.is_active(&id) || !launch.game_pids(&id).is_empty() {
                 return;
             }
-            // a client started by the command launches the game itself: the quick first ask is only for one already running
+            // A client started by the command launches the game itself, so the quick first ask is only for one already running.
             if n == 0 && !was_running {
                 continue;
             }
@@ -228,7 +227,7 @@ pub fn open_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     if !dir.is_dir() {
         return Err("install folder does not exist".into());
     }
-    // the dir comes from the store, not the UI; the platform opens it in the file manager (Explorer, xdg-open, Finder)
+    // The dir comes from the store, not the UI.
     crate::platform::get().launcher().open_path(&dir).map_err(err)
 }
 
@@ -277,12 +276,12 @@ pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
     Ok(s)
 }
 
-/// Apply a patch (only the fields that changed, camelCase JSON as in `Settings`) on top of the current settings.
-/// Fields not mentioned keep their stored value, so a window with an old copy of the settings can never undo another change.
-/// A full settings object is a valid patch too. `null` clears an optional field (`wallpaper`, `launcher`).
+/// Applies a patch (camelCase JSON with only the changed fields of `Settings`) on top of the current settings.
+/// Fields not mentioned keep their stored value, so a stale window can never undo another change.
+/// A full settings object is a valid patch too, and `null` clears an optional field.
 pub fn merge_settings(cur: &Settings, patch: serde_json::Value) -> Result<Settings, String> {
     let serde_json::Value::Object(mut patch) = patch else { return Err("settings patch must be an object".into()) };
-    // spellings the struct reads through aliases: fold them into the canonical key so the two never collide
+    // Fold alias spellings into the canonical key so the two never collide.
     if let Some(v) = patch.remove("disabledSources") {
         patch.entry("disabledLaunchers").or_insert(v);
     }
@@ -292,7 +291,7 @@ pub fn merge_settings(cur: &Settings, patch: serde_json::Value) -> Result<Settin
     let mut merged = serde_json::to_value(cur).map_err(|e| e.to_string())?;
     let obj = merged.as_object_mut().ok_or("settings are not an object")?;
     for (k, v) in patch {
-        // only fields that exist: a typo in the UI must not become a stored setting
+        // Unknown fields are dropped so a typo in the UI never becomes a stored setting.
         if obj.contains_key(&k) {
             obj.insert(k, v);
         }
@@ -309,12 +308,12 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
         let touches_wallpaper = settings.get("wallpaper").is_some();
         let touches_autostart = settings.get("autostart").is_some();
         let mut settings = merge_settings(&before, settings)?;
-        // a wallpaper is only ever a file inside this profile's wallpapers folder
+        // A wallpaper is only ever a file inside this profile's wallpapers folder.
         if touches_wallpaper {
             settings.wallpaper = crate::sysmod::sanitize_wallpaper(&st.paths().wallpapers(), settings.wallpaper.take());
         }
         let mut after = st.set_settings(settings).map_err(err)?;
-        // the registry is the truth for autostart: apply the request, report what really happened
+        // The registry is the truth for autostart: apply the request, report what really happened.
         let real = if touches_autostart { crate::setup::set_autostart(after.autostart) } else { after.autostart };
         if real != after.autostart {
             after.autostart = real;
@@ -367,7 +366,7 @@ pub fn window_is_maximized(window: WebviewWindow) -> CmdResult<bool> {
 #[tauri::command(async)]
 pub fn window_set_fullscreen(window: WebviewWindow, state: State<'_, AppState>, fullscreen: bool) -> CmdResult<()> {
     window.set_fullscreen(fullscreen).map_err(err)?;
-    // remembered: the window starts the way it was left
+    // Remembered so the window starts the way it was left.
     let mut st = state.store.lock().map_err(err)?;
     let mut s = st.settings();
     if s.start_fullscreen != fullscreen {
@@ -395,10 +394,9 @@ pub fn get_components(state: State<'_, AppState>) -> CmdResult<Vec<ComponentInfo
 pub fn install_component(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<ComponentInfo> {
     check_component(&id)?;
     let art = state.art.clone();
-    let handle = app.clone();
     state.components.start_install(move |info| {
         let done = info.state == hex_core::ComponentState::Ready;
-        let _ = handle.emit(EVENT_COMPONENT_PROGRESS, info);
+        let _ = app.emit(EVENT_COMPONENT_PROGRESS, info);
         if done {
             art.kick();
         }
@@ -593,6 +591,34 @@ pub async fn game_process_count(state: State<'_, AppState>, id: String) -> CmdRe
     tauri::async_runtime::spawn_blocking(move || launch.game_pids(&id).len()).await.map_err(err)
 }
 
+// ---- third-party launchers (Minecraft and other families): one library tile, many launchers
+
+/// The groups of third-party launchers found on this PC (empty: the entry is hidden), with the remembered choice of each.
+#[tauri::command(async)]
+pub fn third_party_groups(state: State<'_, AppState>) -> CmdResult<Vec<hex_core::LauncherGroup>> {
+    Ok(hex_sources::thirdparty::groups(&state.thirdparty))
+}
+
+fn third_party_pick(state: &AppState, group: &str, launcher: &str) -> CmdResult<hex_core::LaunchCmd> {
+    let found = hex_sources::thirdparty::detect();
+    hex_sources::thirdparty::launch_cmd_for(&found, group, Some(launcher), &state.thirdparty).map_err(err)
+}
+
+/// Starts one launcher of a group (the list in Settings): no game session, nothing remembered.
+#[tauri::command(async)]
+pub fn third_party_open(state: State<'_, AppState>, group: String, launcher: String) -> CmdResult<()> {
+    let cmd = third_party_pick(&state, &group, &launcher)?;
+    state.launch.run_untracked(&cmd).map_err(err)
+}
+
+/// Remembers the launcher of a group and starts the group's library game with it.
+#[tauri::command(async)]
+pub fn third_party_play(state: State<'_, AppState>, group: String, launcher: String) -> CmdResult<()> {
+    third_party_pick(&state, &group, &launcher)?;
+    state.thirdparty.set(&group, &launcher).map_err(err)?;
+    play_impl(&state, &Source::Thirdparty.make_id(&group))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -626,33 +652,4 @@ mod tests {
         assert!(merge_settings(&cur, json!({ "sort": "sideways" })).is_err());
         assert!(merge_settings(&cur, json!([1])).is_err());
     }
-}
-
-// ---- third-party launchers (Minecraft and other families): one library tile, many launchers ------------------------------------------
-
-/// The groups of third-party launchers found on this PC (empty: the entry is hidden), with the remembered choice of each.
-#[tauri::command(async)]
-pub fn third_party_groups(state: State<'_, AppState>) -> CmdResult<Vec<hex_core::LauncherGroup>> {
-    Ok(hex_sources::thirdparty::groups(&state.thirdparty))
-}
-
-fn third_party_pick(state: &AppState, group: &str, launcher: &str) -> CmdResult<hex_core::LaunchCmd> {
-    let found = hex_sources::thirdparty::detect();
-    let cmd = hex_sources::thirdparty::launch_cmd_for(&found, group, Some(launcher), &state.thirdparty).map_err(err)?;
-    Ok(cmd)
-}
-
-/// Starts one launcher of a group (the list in Settings): no game session, nothing remembered.
-#[tauri::command(async)]
-pub fn third_party_open(state: State<'_, AppState>, group: String, launcher: String) -> CmdResult<()> {
-    let cmd = third_party_pick(&state, &group, &launcher)?;
-    state.launch.run_untracked(&cmd).map_err(err)
-}
-
-/// Remembers the launcher of a group and starts the group's library game with it.
-#[tauri::command(async)]
-pub fn third_party_play(state: State<'_, AppState>, group: String, launcher: String) -> CmdResult<()> {
-    third_party_pick(&state, &group, &launcher)?;
-    state.thirdparty.set(&group, &launcher).map_err(err)?;
-    play_impl(&state, &Source::Thirdparty.make_id(&group))
 }
