@@ -189,6 +189,43 @@ pub fn note(s: &str) {
     append(s);
 }
 
+/// The detection report of the last library scan (what each launcher adapter looked at, read and dropped), with a header.
+/// Paths only: the profile folder is written as `%USERPROFILE%`, no account names, ids or tokens.
+pub fn detection_report() -> String {
+    let windows = {
+        #[cfg(windows)]
+        {
+            winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+                .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+                .ok()
+                .map(|k| format!("build {}", k.get_value::<String, _>("CurrentBuild").unwrap_or_default()))
+                .unwrap_or_default()
+        }
+        #[cfg(not(windows))]
+        {
+            std::env::consts::OS.to_string()
+        }
+    };
+    format!("Hex Launcher {} detection report ({windows})\n{}", env!("CARGO_PKG_VERSION"), hex_sources::report::render())
+}
+
+/// Write the detection report of the scan that just ran into the log (one log line per report line).
+/// A scan that found exactly what the previous one did writes one short line instead.
+pub fn log_detection() {
+    static LOGGED: Mutex<String> = Mutex::new(String::new());
+    let body = hex_sources::report::render();
+    if let Ok(mut last) = LOGGED.lock() {
+        if *last == body {
+            append("detect: same as the last scan");
+            return;
+        }
+        *last = body;
+    }
+    for l in detection_report().lines() {
+        append(&format!("detect {l}"));
+    }
+}
+
 pub fn window_shown() {
     SHOWN.store(true, Ordering::SeqCst);
     step("window shown");

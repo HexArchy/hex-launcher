@@ -198,11 +198,37 @@ pub fn read_head_lossy(path: &Path, max: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
-/// Read a whole text file tolerating a UTF-8 BOM and invalid bytes.
+/// Read a whole text file tolerating a UTF-8 BOM, UTF-16 (with or without a BOM) and invalid bytes.
 pub fn read_text(path: &Path) -> std::io::Result<String> {
-    let bytes = std::fs::read(path)?;
-    let s = String::from_utf8_lossy(&bytes);
-    Ok(s.trim_start_matches('\u{feff}').to_string())
+    Ok(decode_text(&std::fs::read(path)?))
+}
+
+/// Bytes of a text file -> text: UTF-8 (BOM optional, invalid bytes replaced) or UTF-16 LE/BE (BOM, or the zero bytes of
+/// mostly-ASCII UTF-16 text without one).
+pub fn decode_text(bytes: &[u8]) -> String {
+    let utf16 = |b: &[u8], le: bool| -> String {
+        let units: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| if le { u16::from_le_bytes(*c) } else { u16::from_be_bytes(*c) }).collect();
+        String::from_utf16_lossy(&units)
+    };
+    let s = match bytes {
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, true),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, false),
+        _ if bytes.len() >= 4 && bytes.len().is_multiple_of(2) => {
+            let sample = &bytes[..bytes.len().min(512)];
+            let odd_zero = sample.iter().skip(1).step_by(2).filter(|b| **b == 0).count();
+            let even_zero = sample.iter().step_by(2).filter(|b| **b == 0).count();
+            let half = sample.len() / 2;
+            if odd_zero * 10 >= half * 7 && even_zero * 10 < half {
+                utf16(bytes, true)
+            } else if even_zero * 10 >= half * 7 && odd_zero * 10 < half {
+                utf16(bytes, false)
+            } else {
+                String::from_utf8_lossy(bytes).into_owned()
+            }
+        }
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    };
+    s.trim_start_matches('\u{feff}').to_string()
 }
 
 /// Lowercase ASCII slug: non-alphanumerics become `-`, runs collapse, ends trimmed.
@@ -265,5 +291,19 @@ mod tests {
             assert_eq!(win_path("/"), PathBuf::from("/"));
         }
         assert_eq!(slugify("Apex  Legends!"), "apex-legends");
+    }
+
+    #[test]
+    fn text_encodings() {
+        let s = "{\"title\":\"Apex Legends\",\"x\":\"Ведьмак\"}";
+        let le: Vec<u8> = s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let be: Vec<u8> = s.encode_utf16().flat_map(|u| u.to_be_bytes()).collect();
+        assert_eq!(decode_text(&[&[0xFF, 0xFE][..], &le].concat()), s);
+        assert_eq!(decode_text(&[&[0xFE, 0xFF][..], &be].concat()), s);
+        assert_eq!(decode_text(&le), s);
+        assert_eq!(decode_text(&be), s);
+        assert_eq!(decode_text(&[&[0xEF, 0xBB, 0xBF][..], s.as_bytes()].concat()), s);
+        assert_eq!(decode_text(s.as_bytes()), s);
+        assert_eq!(decode_text(b"ab"), "ab");
     }
 }

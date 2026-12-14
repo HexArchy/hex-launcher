@@ -9,8 +9,9 @@
 //!
 //! Rules: the original folder is never opened by LevelDB (that would take its lock and may write a new table).
 //! The folder is copied (without `LOCK`) into a scratch folder, the copy is read, and the scratch folder is removed.
-//! Only games with an executable path that exists are imported; Hydra's downloads, repack sources and store pages are
-//! never touched. The scan is skipped when the folder's file list, sizes and times did not change.
+//! A game is imported when its executable path exists, or (no executable chosen yet) when its download in the `downloads`
+//! sublevel is finished and the folder `<downloadPath>\<folderName>` exists. Hydra's repack sources and store pages are never
+//! touched. The scan is skipped when the folder's file list, sizes and times did not change.
 
 use crate::reg;
 use crate::util::win_path;
@@ -23,6 +24,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 const GAMES_PREFIX: &[u8] = b"!games!";
+const DOWNLOADS_PREFIX: &[u8] = b"!downloads!";
 const DB_NAME: &str = "hydra-db";
 const USER_DATA_DIRS: [&str; 2] = ["hydralauncher-native", "hydralauncher"];
 
@@ -42,7 +44,8 @@ pub struct HydraSource {
     /// Candidate launcher executables (default install places), checked after the registry.
     exes: Vec<PathBuf>,
     use_registry: bool,
-    cache: Mutex<Option<(Stamp, Vec<ScannedGame>)>>,
+    /// The last read: folder stamp, games, and the `(entry, why)` of the rows that were not taken (replayed into the report).
+    cache: Mutex<Option<(Stamp, Vec<ScannedGame>, Vec<(String, String)>)>>,
     /// How many times the database was really read (a cache hit does not count).
     reads: AtomicUsize,
 }
@@ -139,28 +142,44 @@ impl Drop for Scratch {
 }
 
 /// Raw `(key, value)` pairs of the `games` sublevel, read from a private copy of the database.
-fn read_games(db_dir: &Path) -> Result<Vec<(String, Vec<u8>)>, SourceError> {
+/// What is read from Hydra's database: the `games` and `downloads` sublevels (`(key without prefix, JSON)`) and the
+/// `userPreferences` value.
+#[derive(Debug, Default)]
+struct Rows {
+    games: Vec<(String, Vec<u8>)>,
+    downloads: Vec<(String, Vec<u8>)>,
+    prefs: Option<Vec<u8>>,
+}
+
+fn read_prefix(db: &mut DB, prefix: &[u8]) -> Result<Vec<(String, Vec<u8>)>, SourceError> {
+    let mut it = db.new_iter().map_err(|e| SourceError::Parse(e.to_string()))?;
+    let mut out = Vec::new();
+    it.seek(prefix);
+    while it.valid() {
+        let Some((k, v)) = it.current() else { break };
+        if !k.starts_with(prefix) {
+            break;
+        }
+        out.push((String::from_utf8_lossy(&k[prefix.len()..]).into_owned(), v.to_vec()));
+        if !it.advance() {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// The rows, read from a private copy of the database.
+fn read_games(db_dir: &Path) -> Result<Rows, SourceError> {
     let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
     let scratch = Scratch(std::env::temp_dir().join(format!("hex-hydra-{}-{nanos}", std::process::id())));
     copy_db(db_dir, &scratch.0).map_err(|e| SourceError::Io(format!("copy of Hydra's database: {e}")))?;
     let opts = Options { create_if_missing: false, ..Options::default() };
     let mut db = DB::open(&scratch.0, opts).map_err(|e| SourceError::Parse(format!("Hydra's database: {e}")))?;
-    let mut it = db.new_iter().map_err(|e| SourceError::Parse(e.to_string()))?;
-    let mut out = Vec::new();
-    it.seek(GAMES_PREFIX);
-    while it.valid() {
-        let Some((k, v)) = it.current() else { break };
-        if !k.starts_with(GAMES_PREFIX) {
-            break;
-        }
-        out.push((String::from_utf8_lossy(&k[GAMES_PREFIX.len()..]).into_owned(), v.to_vec()));
-        if !it.advance() {
-            break;
-        }
-    }
-    drop(it);
+    let games = read_prefix(&mut db, GAMES_PREFIX)?;
+    let downloads = read_prefix(&mut db, DOWNLOADS_PREFIX)?;
+    let prefs = db.get(b"userPreferences").map(|v| v.to_vec());
     drop(db);
-    Ok(out)
+    Ok(Rows { games, downloads, prefs })
 }
 
 fn truthy(v: Option<&Value>) -> bool {
@@ -230,31 +249,106 @@ pub fn parse_time(v: &Value) -> Option<i64> {
 
 /// One `games` entry -> a library game, or `None` (deleted, no title, no executable, executable gone).
 pub fn game_from_entry(key: &str, json: &[u8], exe_exists: impl Fn(&Path) -> bool) -> Option<ScannedGame> {
+    classify_entry(key, json, None, &exe_exists).ok()
+}
+
+/// The finished download of a game (`downloads` sublevel): its folder `<downloadPath>\<folderName>` (Hydra's default download
+/// folder when the record has none). `None` while it is still downloading or extracting.
+pub fn download_folder(json: &[u8], default_dir: Option<&Path>) -> Option<PathBuf> {
     let v: Value = serde_json::from_slice(json).ok()?;
     let o = v.as_object()?;
+    let status = text(o, "status").unwrap_or_default().to_ascii_lowercase();
+    let progress = o.get("progress").and_then(Value::as_f64).unwrap_or(0.0);
+    let done = matches!(status.as_str(), "complete" | "seeding") || (progress >= 1.0 && !matches!(status.as_str(), "active" | "paused" | "error"));
+    if !done || truthy(o.get("extracting")) {
+        return None;
+    }
+    let folder = text(o, "folderName")?;
+    let base = text(o, "downloadPath").map(PathBuf::from).or_else(|| default_dir.map(Path::to_path_buf))?;
+    Some(base.join(folder))
+}
+
+/// The one plausible game program at the top of a folder (installers, redistributables and crash reporters do not count);
+/// `None` when there is none or more than one.
+pub fn guess_exe(dir: &Path) -> Option<String> {
+    const NOT: [&str; 12] = ["unins", "setup", "redist", "vc_", "dxsetup", "crash", "prereq", "dotnet", "install", "helper", "updater", "config"];
+    let mut found: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| {
+            let l = n.to_lowercase();
+            l.ends_with(".exe") && !NOT.iter().any(|x| l.contains(x))
+        })
+        .collect();
+    (found.len() == 1).then(|| found.remove(0))
+}
+
+/// One `games` entry -> a library game, or why not. A game with an existing executable is installed; without one (Hydra only
+/// sets it once the user picks the program or its search finds it) the finished download's folder makes it installed.
+fn classify_entry(key: &str, json: &[u8], download: Option<&Path>, exe_exists: &dyn Fn(&Path) -> bool) -> Result<ScannedGame, String> {
+    let v: Value = serde_json::from_slice(json).map_err(|_| "not JSON".to_string())?;
+    let o = v.as_object().ok_or("not an object")?;
     if truthy(o.get("isDeleted")) {
-        return None;
+        return Err("removed from Hydra's library".into());
     }
-    let title = text(o, "title")?;
-    let exe = PathBuf::from(text(o, "executablePath")?);
-    if !exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) || !exe_exists(&exe) {
-        return None;
-    }
-    let dir = exe.parent().filter(|p| !p.as_os_str().is_empty())?.to_path_buf();
+    let title = text(o, "title").ok_or("no title")?;
     let native = match (text(o, "shop"), text(o, "objectId")) {
         (Some(shop), Some(obj)) => format!("{shop}:{obj}"),
         _ => key.to_string(),
     };
     let mut g = ScannedGame::new(Source::Hydra, native, title, true);
-    g.install_dir = Some(dir);
-    g.exe_hint = exe.file_name().map(|n| n.to_string_lossy().into_owned());
+    let exe = text(o, "executablePath").map(PathBuf::from);
+    let exe_ok = exe.as_ref().filter(|e| e.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && exe_exists(e));
+    match (exe_ok, download.filter(|d| d.is_dir())) {
+        (Some(exe), _) => {
+            g.install_dir = Some(exe.parent().filter(|p| !p.as_os_str().is_empty()).ok_or("executable without a folder")?.to_path_buf());
+            g.exe_hint = exe.file_name().map(|n| n.to_string_lossy().into_owned());
+        }
+        (None, Some(dir)) => {
+            g.exe_hint = guess_exe(dir);
+            g.install_dir = Some(dir.to_path_buf());
+        }
+        (None, None) => {
+            return Err(match &exe {
+                Some(e) => format!("executable missing: {}", e.display()),
+                None if download.is_some() => "no executable set, download folder missing".into(),
+                None => "no executable set and no finished download".into(),
+            })
+        }
+    }
     g.playtime_secs = o.get("playTimeInMilliseconds").and_then(Value::as_f64).filter(|x| *x > 0.0).map(|ms| (ms / 1000.0) as u64).unwrap_or(0);
     g.last_played = o.get("lastTimePlayed").and_then(parse_time);
     g.cover = local_picture(o, "Cover");
     g.hero = local_picture(o, "Hero");
     g.logo = local_picture(o, "Logo");
     g.icon = local_picture(o, "Icon");
-    Some(g)
+    Ok(g)
+}
+
+/// Every game of the rows (sorted, one per id) and the `(title or key, why)` of the rows not taken.
+fn games_from_rows(rows: &Rows) -> (Vec<ScannedGame>, Vec<(String, String)>) {
+    // Hydra's download folder: `userPreferences.downloadsPath`, else the user's Downloads folder (Hydra's default)
+    let prefs: Option<Value> = rows.prefs.as_ref().and_then(|p| serde_json::from_slice(p).ok());
+    let default_dir = prefs
+        .as_ref()
+        .and_then(|p| p.get("downloadsPath")?.as_str().map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from))
+        .or_else(|| std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(|h| PathBuf::from(h).join("Downloads")));
+    let mut out = Vec::new();
+    let mut dropped = Vec::new();
+    for (k, v) in &rows.games {
+        let dl = rows.downloads.iter().find(|(dk, _)| dk == k).and_then(|(_, d)| download_folder(d, default_dir.as_deref()));
+        match classify_entry(k, v, dl.as_deref(), &|p: &Path| p.is_file()) {
+            Ok(g) => out.push(g),
+            Err(why) => {
+                let title = serde_json::from_slice::<Value>(v).ok().and_then(|x| x.get("title")?.as_str().map(str::to_string)).unwrap_or_else(|| k.clone());
+                dropped.push((title, why));
+            }
+        }
+    }
+    out.sort_by_key(|g| g.title.to_lowercase());
+    out.dedup_by(|a, b| a.native_id == b.native_id);
+    (out, dropped)
 }
 
 /// Steam app id of a Hydra game bought/added through Hydra's Steam shop (`hydra:steam:<appid>`).
@@ -273,29 +367,44 @@ impl LibrarySource for HydraSource {
     }
 
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
+        use crate::report;
+        for d in &self.dbs {
+            report::path("database", &d.join("CURRENT"));
+        }
         let Some(dir) = self.db_dir() else { return Err(SourceError::NotInstalled) };
+        report::note(format!("reading: {}", dir.display()));
         let now = stamp(&dir).ok_or_else(|| SourceError::Io("Hydra's database folder is unreadable".into()))?;
         if let Ok(c) = self.cache.lock() {
-            if let Some((s, games)) = c.as_ref() {
+            if let Some((s, games, dropped)) = c.as_ref() {
                 if *s == now {
-                    return Ok(games.clone());
+                    report::note("database unchanged since the last read");
+                    report::read(games.len() + dropped.len());
+                    for (t, why) in dropped {
+                        report::dropped(t, why);
+                    }
+                    // the folders live outside the database: one deleted since is no longer a game
+                    return Ok(games.iter().filter(|g| g.install_dir.as_ref().is_none_or(|d| d.is_dir())).cloned().collect());
                 }
             }
         }
         self.reads.fetch_add(1, Ordering::SeqCst);
         let rows = read_games(&dir)?;
-        let mut out: Vec<ScannedGame> = rows.iter().filter_map(|(k, v)| game_from_entry(k, v, |p| p.is_file())).collect();
-        out.sort_by_key(|g| g.title.to_lowercase());
-        out.dedup_by(|a, b| a.native_id == b.native_id);
+        report::read(rows.games.len());
+        report::note(format!("downloads recorded: {}", rows.downloads.len()));
+        let (out, dropped) = games_from_rows(&rows);
+        for (t, why) in &dropped {
+            report::dropped(t, why);
+        }
         if let Ok(mut c) = self.cache.lock() {
-            *c = Some((now, out.clone()));
+            *c = Some((now, out.clone(), dropped));
         }
         Ok(out)
     }
 
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         let dir = game.install_dir.as_ref().ok_or_else(|| SourceError::Other("no folder".into()))?;
-        let name = game.exe_hint.as_deref().ok_or_else(|| SourceError::Other("no executable".into()))?;
+        // a finished download whose program Hydra does not know yet: Hydra itself asks the user which file to start
+        let Some(name) = game.exe_hint.as_deref() else { return self.open_launcher_cmd() };
         let exe = dir.join(name);
         Ok(LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: vec![], cwd: Some(dir.to_string_lossy().into_owned()) })
     }
@@ -476,6 +585,58 @@ mod tests {
         assert_eq!(parse_time(&serde_json::json!(null)), None);
         assert_eq!(steam_appid("steam:1145360"), Some(1145360));
         assert_eq!(steam_appid("epic:abc"), None);
+    }
+
+    #[test]
+    fn a_finished_download_without_an_executable_is_installed() {
+        let root = tmp("dl");
+        let downloads = root.join("Загрузки");
+        std::fs::create_dir_all(downloads.join("Hollow Knight")).unwrap();
+        std::fs::write(downloads.join("Hollow Knight").join("hollow_knight.exe"), b"MZ").unwrap();
+        std::fs::write(downloads.join("Hollow Knight").join("unins000.exe"), b"MZ").unwrap();
+        std::fs::create_dir_all(downloads.join("Celeste")).unwrap();
+        let dir = fixture(
+            &root,
+            &[
+                ("steam:367520", serde_json::json!({"title":"Hollow Knight","shop":"steam","objectId":"367520","executablePath":null})),
+                ("steam:504230", serde_json::json!({"title":"Celeste","shop":"steam","objectId":"504230"})),
+                ("steam:9", serde_json::json!({"title":"Still downloading","shop":"steam","objectId":"9"})),
+                ("steam:10", serde_json::json!({"title":"Nothing","shop":"steam","objectId":"10"})),
+            ],
+        );
+        {
+            let mut db = DB::open(&dir, Options::default()).unwrap();
+            let dl = |folder: &str, path: Option<&Path>, status: &str| {
+                let mut v = serde_json::json!({"folderName": folder, "status": status, "progress": 1});
+                if let Some(p) = path {
+                    v["downloadPath"] = serde_json::json!(p.to_string_lossy());
+                }
+                v.to_string()
+            };
+            db.put(b"!downloads!steam:367520", dl("Hollow Knight", Some(&downloads), "complete").as_bytes()).unwrap();
+            // no downloadPath on the record: Hydra's download folder from its preferences
+            db.put(b"!downloads!steam:504230", dl("Celeste", None, "seeding").as_bytes()).unwrap();
+            db.put(
+                b"!downloads!steam:9",
+                serde_json::json!({"folderName":"Celeste","downloadPath":downloads.to_string_lossy(),"status":"active","progress":0.4}).to_string().as_bytes(),
+            )
+            .unwrap();
+            db.put(b"userPreferences", serde_json::json!({"downloadsPath": downloads.to_string_lossy()}).to_string().as_bytes()).unwrap();
+            db.flush().unwrap();
+        }
+        let src = HydraSource::with_dirs(vec![dir]);
+        crate::report::begin();
+        let games = src.scan().unwrap();
+        let names: Vec<&str> = games.iter().map(|g| g.title.as_str()).collect();
+        assert_eq!(names, ["Celeste", "Hollow Knight"], "{games:?}");
+        let hk = &games[1];
+        assert_eq!(hk.exe_hint.as_deref(), Some("hollow_knight.exe"), "the one game program, not the uninstaller");
+        assert_eq!(hk.install_dir.as_deref(), Some(downloads.join("Hollow Knight").as_path()));
+        // no program known: starting it opens Hydra (not installed in this test: an error, never a guess)
+        let celeste = Game::merge(games[0].clone(), &UserState::default());
+        assert!(games[0].exe_hint.is_none() && src.launch_cmd(&celeste).is_err());
+        crate::report::finish(Source::Hydra, &LauncherInfo::default(), &Ok(games));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
