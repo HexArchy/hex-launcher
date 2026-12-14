@@ -50,7 +50,8 @@ pub struct GameDetails {
     pub movies: Vec<Movie>,
     pub screenshots: Vec<Shot>,
     pub size_bytes: Option<u64>,
-    /// where the facts come from: "steam", "riot" (the official site) or "wikipedia" (Wikipedia + Wikidata, shown with credit)
+    /// where the facts come from: "steam", "riot" (the official site), "wikipedia" (Wikipedia + Wikidata), "epic" or "gog" (the
+    /// store's own catalogue); all but "steam" are shown with a credit line
     pub source: String,
 }
 
@@ -465,17 +466,39 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
     Some(st.paths().root.join("store-cache"))
 }
 
+/// The Steam app id for the game page: the library's own (Steam copy, link, same title on Steam here), else the Steam store
+/// search by the title for games owned only in Epic, EA, Ubisoft or GOG, cached in `gamelookup`.
+pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
+    if let Some(a) = resolve_appid(app, id) {
+        return Some(a);
+    }
+    // the stores whose games are mostly on Steam too (Battle.net, Xbox, Riot and own launchers keep their own pages)
+    if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog")) {
+        return None;
+    }
+    let title = game_title(app, id)?;
+    let dir = cache_dir(app)?;
+    let gated = crate::extras::http().map(|h| crate::extras::Gated { http: h, gate: crate::extras::gate("steam") });
+    crate::gamelookup::steam_appid(&dir, gated.as_ref().map(|g| g as &dyn hex_shop::net::Http), &title)
+}
+
+fn game_title(app: &AppHandle, id: &str) -> Option<String> {
+    let state = app.try_state::<AppState>()?;
+    let st = state.store.lock().ok()?;
+    st.game(id).map(|g| g.title)
+}
+
 fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails, String> {
     // Riot's own games are not on Steam: their official site describes them (also when another store lists one: Epic's VALORANT)
     if crate::riotinfo::handles(id) {
         return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, id, lang);
     }
-    let title = app.try_state::<crate::state::AppState>().and_then(|s| s.store.lock().ok().and_then(|st| st.game(id)).map(|g| g.title));
+    let title = game_title(app, id);
     if let Some(p) = title.as_deref().and_then(hex_sources::riot::product_for_title) {
         return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, &format!("riot:{p}.live"), lang);
     }
     let dir = cache_dir(app).ok_or("store unavailable")?;
-    if let Some(appid) = resolve_appid(app, id) {
+    if let Some(appid) = details_appid(app, id) {
         let sl = safe_lang(lang);
         let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={sl}");
         let body = cached_json(dir.join(format!("{appid}-{sl}.json")), DETAILS_TTL, &url)?;
@@ -484,17 +507,22 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
             return Ok(d);
         }
     }
-    // not on Steam (Minecraft, Battle.net, EA, Ubisoft, Xbox games) or no longer there: Wikipedia / Wikidata by the title
-    let title = {
-        let state = app.state::<AppState>();
-        let st = state.store.lock().map_err(|e| e.to_string())?;
-        st.game(id).map(|g| g.title)
-    };
-    Ok(title.map(|t| crate::wikiinfo::details(&dir, &t, lang)).unwrap_or_default())
+    let Some(title) = title else { return Ok(GameDetails::default()) };
+    // not on Steam (Minecraft, Battle.net, EA, Ubisoft, Xbox games) or no longer there: Wikipedia / Wikidata by the title,
+    // also without the edition name ("... Celebration Edition" has no article of its own)
+    for t in crate::gamelookup::title_variants(&title) {
+        let d = crate::wikiinfo::details(&dir, &t, lang);
+        if d.has_data {
+            return Ok(d);
+        }
+    }
+    // last: the game's own store catalogue (Epic, GOG)
+    let http = crate::extras::http().map(|h| h as &dyn hex_shop::net::Http);
+    Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, lang != "en").filter(|d| d.has_data).unwrap_or_default())
 }
 
 fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, String> {
-    let Some(appid) = resolve_appid(app, id) else { return Ok(Reviews::default()) };
+    let Some(appid) = details_appid(app, id) else { return Ok(Reviews::default()) };
     let dir = cache_dir(app).ok_or("store unavailable")?;
     let lang = safe_lang(lang);
     let url = format!("https://store.steampowered.com/appreviews/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary");

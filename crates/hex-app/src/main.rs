@@ -12,6 +12,7 @@ mod diag;
 mod display;
 mod extras;
 mod friends;
+mod gamelookup;
 mod haptics;
 mod hardware;
 mod images;
