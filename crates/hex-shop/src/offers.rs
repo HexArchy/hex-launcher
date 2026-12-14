@@ -54,6 +54,11 @@ pub fn normalize_region(s: &str) -> Option<String> {
 
 const CIS: [&str; 10] = ["RU", "KZ", "BY", "AM", "AZ", "KG", "MD", "TJ", "TM", "UZ"];
 
+/// A CIS country: where plati.ru keys are bought and activated.
+pub fn is_cis(region: &str) -> bool {
+    CIS.contains(&region.trim().to_ascii_uppercase().as_str())
+}
+
 /// Does an activation-region list (tokens from [`activation_regions`]) cover the user's region?
 pub fn regions_cover(tokens: &[String], region: &str) -> bool {
     let region = region.to_ascii_uppercase();

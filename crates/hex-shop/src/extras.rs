@@ -188,8 +188,9 @@ impl ShopService {
     pub fn extra_catalog(&self, source: &str, owned: &Owned) -> Vec<CatalogItem> {
         let s = self.settings();
         let enabled = match source {
-            "gog" => s.gog_catalog,
-            "epic" => s.epic_catalog,
+            // a price source switched off sends nothing, its catalogue row included
+            "gog" => s.gog_catalog && s.source_on(Source::Gog),
+            "epic" => s.epic_catalog && s.source_on(Source::Epic),
             _ => false,
         };
         if !enabled {

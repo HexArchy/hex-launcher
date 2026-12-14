@@ -8,7 +8,7 @@ import { accountRows, accountDetailRows, platformAccounts } from '../parts/accpl
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { createRows } from '../parts/rows.js';
-import { saveShopSettings, loadRates } from '../shop.js';
+import { saveShopSettings, loadRates, shopSources } from '../shop.js';
 import { REGION_CURRENCY } from '../regions.js';
 import { sourceName, plainError, fmtSize, LAUNCHER_ORDER, OPTIONAL_LAUNCHERS, NOT_A_STORE, byLauncherOrder, gamesCountText } from '../util.js';
 import { askText } from '../parts/ask.js';
@@ -233,6 +233,7 @@ export function mountSettings(root) {
 
     shop: () => {
       const s = state.shopSettings || { region: 'RU', hideRiskySellers: true };
+      const act = shopSources(s);
       return [
         { key: 'intro', kind: 'info', label: t('set.shop.regionHint') },
         { key: 'h-prices', kind: 'head', label: t('set.shop.hPrices') },
@@ -246,10 +247,15 @@ export function mountSettings(root) {
             pickSearch(rl.el('currency'), { title: t('set.shop.currency'), first: ['', ...CURRENCIES.filter((c) => all.includes(c))], all, name: (c) => (c ? currencyName(c) : t('set.shop.curAuto', { cur: REGION_CURRENCY[s.region] || '—' })),
               current: s.currency || '', pick: (c) => saveShopSettings({ currency: c }) });
           } },
-        { key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) },
-        { key: 'h-cat', kind: 'head', label: t('set.shop.hCatalog') },
-        { key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) },
-        { key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) },
+        ...(act.plati ? [{ key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) }] : []),
+        // where prices come from: each source on / off (untouched ones follow the region: plati.ru only in the CIS)
+        { key: 'h-src', kind: 'head', label: t('set.shop.hSources') },
+        ...['steam', 'gog', 'epic', 'plati'].map((k) => ({ key: 'src-' + k, kind: 'toggle', label: t('set.shop.src.' + k), desc: t('set.shop.src.' + k + 'Hint'), on: !!act[k],
+          run: () => saveShopSettings({ sources: { ...(s.sources || {}), [k]: !act[k] } }) })),
+        // catalogue rows of a store whose prices are off are not offered (they would not load)
+        ...(act.gog || act.epic ? [{ key: 'h-cat', kind: 'head', label: t('set.shop.hCatalog') }] : []),
+        ...(act.gog ? [{ key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) }] : []),
+        ...(act.epic ? [{ key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) }] : []),
         { key: 'note', kind: 'info', quiet: true, label: t('set.shop.note') },
       ];
     },

@@ -164,8 +164,8 @@ impl AppState {
             signin: Mutex::new(None),
             shop: {
                 let s = Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone())));
-                if let Some(c) = system_country() {
-                    s.adopt_region(&c);
+                if s.is_fresh() {
+                    s.adopt_region(system_country().as_deref());
                 }
                 s
             },
@@ -288,14 +288,30 @@ fn seed_ea_offers(store: &Arc<Mutex<Store>>, cache: &std::path::Path) {
     }
 }
 
-/// The computer's country (two letters): Windows' location setting, else the country part of the locale (`uz_UZ.UTF-8`).
+/// The computer's country (two letters): Windows' location setting (what `GetUserDefaultGeoName` reads), else the country part of
+/// the locale: Windows' locale name, macOS' `AppleLocale`, then `LC_ALL` / `LC_CTYPE` / `LANG` (`uz_UZ.UTF-8`).
 fn system_country() -> Option<String> {
     use hex_sources::reg::{string, Hive};
     let geo = string(Hive::Cu, r"Control Panel\International\Geo", "Name");
-    let loc = || string(Hive::Cu, r"Control Panel\International", "LocaleName").or_else(|| std::env::var("LANG").ok());
-    let pick = |s: &str| {
-        let c = s.split(['.', '@']).next().unwrap_or("").rsplit(['-', '_']).next().unwrap_or("").to_ascii_uppercase();
-        (c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase())).then_some(c)
-    };
-    geo.as_deref().and_then(pick).or_else(|| loc().as_deref().and_then(pick))
+    let env = || ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty() && v != "C" && v != "POSIX"));
+    let loc = || string(Hive::Cu, r"Control Panel\International", "LocaleName").or_else(apple_locale).or_else(env);
+    geo.as_deref().and_then(country_of).or_else(|| loc().as_deref().and_then(country_of))
+}
+
+/// `en-US`, `uz_UZ.UTF-8`, `ru_RU@rg=kzzzzz`, `US` -> the two-letter country.
+fn country_of(s: &str) -> Option<String> {
+    let c = s.split(['.', '@']).next().unwrap_or("").rsplit(['-', '_']).next().unwrap_or("").to_ascii_uppercase();
+    (c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase())).then_some(c)
+}
+
+#[cfg(target_os = "macos")]
+fn apple_locale() -> Option<String> {
+    let out = std::process::Command::new("/usr/bin/defaults").args(["read", "-g", "AppleLocale"]).output().ok()?;
+    let s = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (out.status.success() && !s.is_empty()).then_some(s)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn apple_locale() -> Option<String> {
+    None
 }

@@ -23,7 +23,14 @@ const byKey = (key) => POOL.find((p) => p.key === key);
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9а-я]+/g, ' ').trim();
 
 export function makeShopCommands({ games, art, emit, NOW }) {
-  const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: flag('epiccat'), currency: '' };
+  const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: flag('epiccat'), currency: '', sources: {} };
+  // price sources: a hand choice per source, else the region's default (plati.ru only in the CIS, Epic not in RU / BY)
+  const CIS = ['RU', 'KZ', 'BY', 'AM', 'AZ', 'KG', 'MD', 'TJ', 'TM', 'UZ'];
+  const active = () => {
+    const r = settings.region, hand = settings.sources || {}, pick = (k, d) => (typeof hand[k] === 'boolean' ? hand[k] : d);
+    return { steam: pick('steam', true), gog: pick('gog', true), epic: pick('epic', r !== 'RU' && r !== 'BY'), plati: pick('plati', CIS.includes(r)) };
+  };
+  const shown = () => ({ ...settings, active: active() });
   const targets = new Map([['steam:1145350', 129900]]);   // key -> minor
   const recent = ['steam:1086940', 'steam:892970', 'steam:1332010'];
   const steamIn = !flag('nosteam');
@@ -107,12 +114,13 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const soon = COMING.find((c) => 'steam:' + c[0] === key);
     const p = byKey(key) || (soon ? { key, title: soon[1], appid: soon[0], now: 2999, was: null, i: 5, generic: true } : { key, title: titleHint || key, appid: null, now: 2999, was: null, i: 9, generic: true });
     const own = ownership(key, p.title);
+    const on = active();
     const stale = flag('shopstale');
     const mk = (r, extra = {}) => ({ ...price(r, null), ...extra });
-    const steam = p.generic ? null : { provider: 'steam', type: 'official', title: p.title, url: `https://store.steampowered.com/app/${p.appid}`, price: price(p.now, p.was), buyable: true, regions: [] };
+    const steam = p.generic || !on.steam ? null : { provider: 'steam', type: 'official', title: p.title, url: `https://store.steampowered.com/app/${p.appid}`, price: price(p.now, p.was), buyable: true, regions: [] };
     const base = p.now;
     const seller = (name, share, sold) => ({ name, goodShare: share, sold });
-    const offers = flag('plati-none') ? [] : [
+    const offers = flag('plati-none') || !on.plati ? [] : [
       { provider: 'plati', type: 'key', title: `${p.title} (Steam) РФ+СНГ`, url: 'https://plati.market/itm/1000001', price: mk(Math.round(base * 0.88 / 10) * 10), buyable: true, regions: ['RU', 'BY', 'KZ', 'UA', 'AM', 'AZ', 'GE', 'KG', 'MD', 'UZ'], seller: seller('GameKeys24', 0.99, 5210) },
       { provider: 'plati', type: 'key', title: `${p.title} Steam Key (Россия)`, url: 'https://plati.market/itm/1000002', price: mk(Math.round(base * 0.91 / 10) * 10), buyable: true, regions: ['RU'], seller: seller('Digital Store', 0.97, 1830) },
       { provider: 'plati', type: 'gift', title: `${p.title} - Steam Gift (RU)`, url: 'https://plati.market/itm/1000003', price: mk(Math.round(base * 0.95 / 10) * 10), buyable: true, regions: ['RU', 'BY', 'KZ'], seller: seller('SteamGifts', 0.95, 612) },
@@ -126,18 +134,20 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const lowR = steam ? Math.round(p.now * 0.88) : null;
     const verdict = w ? w.verdict : 'unknown';
     const hasGog = p.appid != null && p.appid % 2 === 0;
+    const epic = on.epic && p.appid != null && p.appid % 3 === 0 ? { provider: 'epic', type: 'official', title: p.title, url: 'https://store.epicgames.com/en/p/' + norm(p.title).replace(/ /g, '-'), price: price(Math.round(p.now * 0.9), p.now), buyable: true, regions: [] } : null;
+    if (epic && !own.owned && (!best || epic.price.rub < best.price.rub)) best = epic;
     const official = [
+      ...(on.epic ? [{ store: 'epic', offer: epic, note: epic ? null : 'noData' }] : []),
       { store: 'gog', offer: hasGog ? { provider: 'gog', type: 'official', title: p.title, url: 'https://www.gog.com/game/' + norm(p.title).replace(/ /g, '_'), price: price(Math.round(p.now * 1.05), null), buyable: true, regions: [] } : null, note: hasGog ? null : 'noData' },
-      { store: 'ea', offer: null, note: 'noData' }, { store: 'ubisoft', offer: null, note: 'noData' }, { store: 'xbox', offer: null, note: 'noData' },
-    ];
+    ].filter((x) => x.store !== 'gog' || on.gog).concat([{ store: 'ea', offer: null, note: 'noData' }, { store: 'ubisoft', offer: null, note: 'noData' }, { store: 'xbox', offer: null, note: 'noData' }]);
     const regions = steam ? REG.map(([region, cur, k]) => ({ region, price: { money: { minor: Math.round(p.now * k * 100 * (cur === 'USD' ? 1 : 1)), currency: cur }, rub: Math.round(p.now * 0.74 * 100), approx: true, fetchedAt: NOW - age, stale, initial: null, discountPercent: 0 } })) : [];
     return {
       key, title: p.title, image: art(920, 430, p.i + 2, p.title), hero: art(1920, 1080, p.i + 2, p.title),
       description: 'Описание игры из магазина: краткий текст в две-три строки, чтобы проверить перенос и обрезку на странице игры в магазине.',
       ownership: own, inWishlist: wish.has(key), ignored: ignored.has(key),
       best: own.owned ? null : best, steam, low: lowR && w && verdict !== 'unknown' ? rubM(lowR) : null, verdict,
-      plati: { offers: offers.filter((o) => o.buyable || !settings.hideRiskySellers), hiddenCount: 3, note: flag('plati-none') ? 'noData' : 'ok' },
-      official, regions, ratesDate: '12.12.2026', settings: { ...settings }, info: flag('noinfo') ? null : info(p, lang),
+      plati: { offers: offers.filter((o) => o.buyable || !settings.hideRiskySellers), hiddenCount: on.plati ? 3 : 0, note: !on.plati ? 'off' : flag('plati-none') ? 'noData' : 'ok' },
+      official, regions, ratesDate: '12.12.2026', settings: shown(), info: flag('noinfo') ? null : info(p, lang),
       history: w && steam ? history(p) : [], historyCurrency: w && steam ? 'RUB' : null, target: targets.has(key) ? { minor: targets.get(key), currency: 'RUB' } : null,
     };
   }
@@ -301,7 +311,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     },
     shop_catalog_extra: async ({ source }) => {
       await sleep(300);
-      if (flag('offline') || (source === 'gog' && !settings.gogCatalog) || (source === 'epic' && !settings.epicCatalog)) return [];
+      if (flag('offline') || (source === 'gog' && !settings.gogCatalog) || (source === 'epic' && !settings.epicCatalog) || !active()[source]) return [];
       const mk = (slug, title, now, was, n) => ({ key: source + ':' + slug, title, image: art(920, 430, n + 6, title), hero: art(1920, 1080, n + 6, title), steamAppId: null, free: false,
         price: price(now, was), ownership: { owned: false, gameId: null, installed: false }, inWishlist: false, score: null, releaseAt: null, comingSoon: false, ignored: false });
       return source === 'gog'
@@ -322,8 +332,8 @@ export function makeShopCommands({ games, art, emit, NOW }) {
         min: { ramGb: 12, storageGb: 60, cpu: 'INTEL CORE I5-8400 or AMD RYZEN 3 3300X', gpu: 'NVIDIA GEFORCE GTX 1060 3 GB' }, rec: { ramGb: 16, storageGb: 60, cpu: 'Intel Core i7-8700K', gpu: 'NVIDIA GeForce GTX 1070' },
         verdict: low ? 'lowRam' : flag('lowdisk') ? 'lowDisk' : 'ok' };
     },
-    shop_get_settings: async () => ({ ...settings }),
-    shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase() }); changed('home'); return { ...settings }; },
+    shop_get_settings: async () => shown(),
+    shop_set_settings: async ({ settings: s }) => { Object.assign(settings, { ...s, region: String(s.region || 'RU').slice(0, 2).toUpperCase(), currency: String(s.currency || '').toUpperCase(), sources: { ...(s.sources || settings.sources) } }); delete settings.active; changed('home'); return shown(); },
     shop_open_external: async ({ url }) => { console.info('[mock] open external', url); },
     shop_badge: async () => badge,
     shop_mark_seen: async () => { badge = false; },

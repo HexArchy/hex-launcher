@@ -18,7 +18,7 @@ import { dateText } from '../parts/priceline.js';
 import { reveal } from '../nav.js';
 
 const TYPE_KEY = { key: 'store.typeKey', gift: 'store.typeGift', official: 'store.typeOfficial' };
-const PROVIDER = { steam: 'Steam', gog: 'GOG', plati: 'plati.ru' };
+const PROVIDER = { steam: 'Steam', gog: 'GOG', epic: 'Epic Games Store', plati: 'plati.ru' };
 
 export function mountStorePage(root) {
   const art = h('span', { class: 'spart' });
@@ -178,6 +178,8 @@ export function mountStorePage(root) {
 
   function platiBlock() {
     const pl = page.plati || { offers: [], hiddenCount: 0, note: 'noData' };
+    // plati.ru switched off (outside the CIS by default): no block, no placeholder
+    if (pl.note === 'off') return null;
     const kids = [];
     // the best offer is already shown above: it is not repeated here
     const best = page.best;
@@ -210,7 +212,7 @@ export function mountStorePage(root) {
 
   const regionName = (code) => { try { return new Intl.DisplayNames([document.documentElement.lang || 'ru'], { type: 'region' }).of(code) + ' (' + code + ')'; } catch { return code; } };
 
-  const anyApprox = () => [page.best, page.steam, ...((page.plati && page.plati.offers) || [])].some((o) => o && o.price && o.price.approx);
+  const anyApprox = () => [page.best, page.steam, ...((page.plati && page.plati.offers) || []), ...(page.official || []).map((x) => x.offer)].some((o) => o && o.price && o.price.approx);
 
   function build(keepRow = 0) {
     rows = [];
@@ -221,12 +223,15 @@ export function mountStorePage(root) {
       return;
     }
     const owned = page.ownership && page.ownership.owned;
+    // Steam prices switched off in the settings: no Steam block (nor its "no price" line)
+    const steamOn = !(page.settings && page.settings.active && page.settings.active.steam === false);
     if (owned) {
       kids.push(ownedBlock());
-      kids.push(refBlock());
+      if (steamOn) kids.push(refBlock());
     }
     if (!owned) {
-      kids.push(bestBlock(), steamBlock());
+      kids.push(bestBlock());
+      if (steamOn) kids.push(steamBlock());
       const pb = platiBlock();
       if (pb) kids.push(pb);
       const off = officialBlock();
