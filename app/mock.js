@@ -21,7 +21,7 @@ function emit(event, payload) { (listeners.get(event) || []).forEach((fn) => fn(
 // ---- the library
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(games.map((g) => [g.id, { p: g.playtimeSecs, l: g.lastPlayed, f: g.favorite, h: g.hidden, s: g.status, c: g.collections }])))); } catch { /* private mode */ } };
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...Object.fromEntries(games.map((g) => [g.id, { p: g.playtimeSecs, l: g.lastPlayed, f: g.favorite, h: g.hidden, s: g.status, c: g.collections }])), __collections: collections })); } catch { /* private mode */ } };
 let collections = Array.isArray(saved.__collections) ? saved.__collections : [];
 const games = GAMES.map((m, i) => {
   const s = saved['custom:' + m.key] || {};

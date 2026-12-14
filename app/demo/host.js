@@ -159,7 +159,10 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     c.onMsg = (e) => { if (e.source === frame.contentWindow && e.data && e.data.hex === 'ready') ready(); if (e.source === frame.contentWindow && e.data && e.data.hex === 'failed') fail(c); };
     window.addEventListener('message', c.onMsg);
     frame.addEventListener('load', () => {
-      if (c.dead || frame.src === 'about:blank') return;
+      // the initial about:blank of a new frame fires a load too (and so does the blank page of teardown): only the game's counts
+      let path = '';
+      try { path = frame.contentWindow.location.pathname; } catch { /* never cross-origin here */ }
+      if (c.dead || path !== url.pathname) return;
       hookFrame(c);
       if (m.ready === 'load') ready();
     });
