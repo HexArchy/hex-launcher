@@ -15,7 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 toml = "1"
 # Plain ws:// client for the DevTools protocol (no TLS, no async runtime).
-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 png = "0.18"
 base64 = "0.22"
 
