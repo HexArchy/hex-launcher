@@ -45,15 +45,6 @@ No ads, no telemetry, nothing between you and the Play button.
   </tr>
 </table>
 
-## ✨ What's new in 0.4.2
-
-- **macOS and Linux are here.** Notarized `.dmg` for Apple Silicon and Intel, `AppImage` / `deb` / `rpm` for Linux, updating themselves like the Windows build (AppImage on Linux).
-- **Windows games on a Mac.** CrossOver and Whisky bottles are found by themselves; their games land in the library and start with one click.
-- **"On Mac" label** on every game: native, via CrossOver, with issues or won't run, from Steam and ProtonDB data.
-- **Store about twice as fast**, calmer rotating backgrounds, quality art for every store.
-
-Full list: [CHANGELOG.md](CHANGELOG.md).
-
 ## 📸 Screenshots
 
 <table>
