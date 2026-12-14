@@ -19,7 +19,7 @@ Hex Launcher is a console-style game launcher. Rust workspace + Tauri 2, the UI 
 | `crates/hex-mcp` | the app's MCP server for AI assistants |
 | `crates/hex-mcp-dev` | MCP server for developing this repo (`.mcp.json`) |
 | `crates/hex-e2e`, `crates/hex-perf` | UI end-to-end tests and the performance harness (both drive the selftest build) |
-| `site/` | the public site and browser demo, built by `tools/build-site.ps1` into the `gh-pages` branch |
+| `site/` | the public site and browser demo: `tools/build-site.ps1 -Out <dir>` builds it, the result is committed to `gh-pages`; the helpers in `tools/site/*.mjs` need node 22+. Demo games share the `hexarchy.github.io` origin, so give a game's storage its own key when it clashes |
 | `docs/` | `ARCHITECTURE.md` (contracts), `ui-rules.md`, `platform.md`, `mcp.md`, `addons.md`, `testing.md` |
 
 The `hex-core` types and the IPC contract in `docs/ARCHITECTURE.md` are shared by the backend, the UI and the mocks. Change them only together with that document.
