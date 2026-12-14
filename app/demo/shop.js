@@ -12,7 +12,7 @@ function visitor() {
   const tags = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).map((s) => String(s));
   const first = tags[0].split('-');
   const lang = first[0].toLowerCase();
-  const region = (tags.map((s) => s.split('-')[1]).find((r) => r && /^[A-Za-z]{2}$/.test(r)) || '').toUpperCase();
+  const region = (/^[A-Za-z]{2}$/.test(first[1] || '') ? first[1] : '').toUpperCase();   // the first language decides, as on the page
   const cis = CIS_LANG.includes(lang) || CIS.includes(region);
   if (cis) return { cis, region: CIS.includes(region) ? region : 'RU', currency: '' };
   const cur = region === 'GB' ? 'GBP' : EURO.includes(region) ? 'EUR' : 'USD';
@@ -52,6 +52,15 @@ const LINK = {
 
 export function makeDemoShop({ games, emit, NOW }) {
   const who = visitor();
+  // price targets as the visitor typed them (kept in rubles underneath, they would come back rounded)
+  const typed = new Map();
+  const withTyped = (v) => {
+    if (Array.isArray(v)) return v.map(withTyped);
+    if (!v || typeof v !== 'object') return v;
+    for (const [k, x] of Object.entries(v)) if (x && typeof x === 'object' && k !== 'target') v[k] = withTyped(x);
+    if (v.key && v.target && typed.has(v.key)) v.target = { minor: typed.get(v.key), currency: who.currency };
+    return v;
+  };
   const base = makeShopCommands({ games, art: drawn, emit, NOW });
   const idOf = (key) => { const m = /^steam:(\d+)$/.exec(String(key || '')); return m ? Number(m[1]) : null; };
 
@@ -94,6 +103,9 @@ export function makeDemoShop({ games, emit, NOW }) {
         price: { ...p.steam.price, money: { minor, currency: who.currency }, initial: null, discountPercent: 0 }, buyable: true, regions: [] } });
     }
     p.official = official;
+    // the price history in the same currency as the prices around it
+    if (Array.isArray(p.history)) p.history = p.history.map((x) => ({ ...x, minor: convert(x.minor, who.currency) }));
+    if (p.historyCurrency) p.historyCurrency = who.currency;
     if (!p.ownership || !p.ownership.owned) {
       const all = [p.steam, ...official.map((x) => x.offer)].filter((o) => o && o.buyable);
       p.best = all.sort((a, b) => a.price.money.minor - b.price.money.minor)[0] || null;
@@ -129,7 +141,11 @@ export function makeDemoShop({ games, emit, NOW }) {
     const set = cmds.shop_set_settings;
     cmds.shop_set_settings = (a = {}) => set({ ...a, settings: fixed(a.settings || {}) });
     const target = cmds.shop_wishlist_target;
-    cmds.shop_wishlist_target = (a = {}) => target({ ...a, minor: a.minor == null ? a.minor : Math.round(a.minor * (who.currency === 'GBP' ? 75 : 60)) });
+    cmds.shop_wishlist_target = async (a = {}) => {
+      if (a.minor == null) typed.delete(a.key); else typed.set(a.key, a.minor);
+      return withTyped(await target({ ...a, minor: a.minor == null ? a.minor : Math.round(a.minor * (who.currency === 'GBP' ? 75 : 60)) }));
+    };
+    for (const name of ['shop_home', 'shop_wishlist', 'shop_page']) { const fn = cmds[name]; cmds[name] = async (a) => withTyped(await fn(a)); }
   }
   // a browser cannot see the visitor's PC: no "meets the requirements" line
   cmds.shop_hardware = async () => null;

@@ -100,7 +100,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     const tick = () => {
       if (c.dead) return;
       c.raf = requestAnimationFrame(tick);
-      const pads = (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(Boolean);
+      const pads = (window.__hexPads ? [...window.__hexPads()] : []).filter(Boolean);
       const now = new Set();
       for (const p of pads) {
         p.buttons.forEach((b, i) => { if (b.pressed) now.add(i); });
@@ -129,6 +129,16 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     win.addEventListener('blur', () => hold(c, false, 'kbd'));
     win.addEventListener('pointermove', () => poke(c), { passive: true, capture: true });
     win.addEventListener('pointerdown', () => poke(c), { passive: true, capture: true });
+    // a link out of the game (its author's site, its source) opens in a new tab: the game stays, and so does the way back
+    win.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      let to;
+      try { to = new URL(a.getAttribute('href'), win.location.href); } catch { return; }
+      if (to.origin === win.location.origin || !/^https?:$/.test(to.protocol)) return;
+      e.preventDefault();
+      window.open(to.href, '_blank', 'noopener');
+    }, true);
   }
 
   function launch(game) {
@@ -147,7 +157,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     const hint = h('div', { class: 'demo-hint', role: 'status' }, h('span', { class: 'demo-key' }, ringSvg, glyph), h('span', null, tx('hold')));
     const close = h('button', { class: 'demo-close', type: 'button', 'aria-label': tx('close'), title: tx('close') }, ico('close'));
     const wrap = h('div', { class: 'demo-game', 'aria-hidden': 'true' }, frame, hint, close);
-    const c = cur = { id: game.id, game, wrap, frame, ring, glyph, t0, revealed: false, ready: false, leaving: false, holding: null, dead: false };
+    const c = cur = { id: game.id, game, wrap, frame, close, ring, glyph, t0, revealed: false, ready: false, leaving: false, holding: null, dead: false };
     close.addEventListener('click', () => quit());
     wrap.addEventListener('pointermove', () => poke(c), { passive: true });
     c.onLock = () => { if (document.pointerLockElement) c.wrap.classList.remove('pointer'); };
@@ -186,7 +196,11 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     if (!c || c.revealed || c.dead) return;
     c.revealed = true;
     c.playFrom = performance.now();
-    window.__hexDemoPlaying = { key: (e) => { if (e.key === 'Escape') escKey(c, e); try { c.frame.focus(); } catch { /* gone */ } } };
+    window.__hexDemoPlaying = {
+      key: (e) => { if (e.key === 'Escape') escKey(c, e); try { c.frame.focus(); } catch { /* gone */ } },
+      // Tab moves between the game and the close button (the launcher under it takes no focus)
+      tab: (fromClose) => { poke(c); (fromClose ? c.frame : c.close).focus(); },
+    };
     c.wrap.classList.add('on');
     c.wrap.removeAttribute('aria-hidden');
     c.wrap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 200 : FADE_IN, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'both' });
