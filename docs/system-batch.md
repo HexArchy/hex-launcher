@@ -1,14 +1,14 @@
-# System batch (0.3): how it works
+# System features: notifications, window, data, look, profiles, display
 
-Backend: `crates/hex-app/src/{sysmod,notify,display,profiles}.rs`, wishlist backup in `crates/hex-shop/src/backup.rs`.
-UI: `ui/js/system.js`, `ui/js/theme.js`, `ui/css/theme.css`, new settings pages in `ui/js/views/settings.js`, mocks in `ui/mocksys.js`.
+Backend: `crates/hex-app/src/{sysmod,notify,display,profiles}.rs` (the OS calls are in `hex-platform`), wishlist backup in `crates/hex-shop/src/backup.rs`.
+UI: `ui/js/system.js`, `ui/js/theme.js`, `ui/css/theme.css`, settings pages in `ui/js/views/settings.js`, mocks in `ui/mocksys.js`.
 
 ## Notification centre
 - Kinds: `price` (wishlist target reached), `free` (new free game), `found` (a scan found new games; never for the first scan or a launcher that was just added), `update`.
 - `<profile>\notifications.json`, last 100. Facts are stored (game title, price text, count), the sentence is built by the UI (`noteText`), so it follows the UI language.
 - A price note may repeat after a day (the shop re-arms targets); everything else is told once.
 - In-app: a quiet toast on arrival, a bell in the top bar only while something is unread, the list is the settings page "Уведомления" (Enter opens the thing it is about, marks it read).
-- Windows toast: off by default (store setting `notifyToast`, switch on that page), shown only when the window is not in front. Done with PowerShell's own app id, text passed in environment variables.
+- System notification: off by default (store setting `notifyToast`, switch on that page), shown only when the window is not in front. On Windows it is a toast under PowerShell's own app id with the text passed in environment variables; macOS and Linux: see `docs/platform.md`.
 
 ## Window behaviour
 - `tray`: close hides the window to a tray icon (Open / Quit). If the icon cannot be created the window does not hide.

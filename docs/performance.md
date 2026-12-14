@@ -138,8 +138,6 @@ trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is o
 
 ## Left
 
-* `input.js` polls the gamepad on a permanent `requestAnimationFrame` loop while a pad is connected: 5.8 % of one core idle at 240 Hz (and it should stop on `html.quiet`). Poll slowly
-  (e.g. every 33 ms) while no button or stick moved for a few seconds. Focus / input code, left to the navigation agent.
 * Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.
 * The 75-92 ms GPU task at the first video frame of a session is not removable from the page (see "Trailer"); `game-page` shows a similar single 60-70 ms frame in some full-core runs (first page open after the library scroll), not on 2 cores.
 * What only the owner can confirm: real display pacing on 144 / 165 Hz or VRR monitors, VRAM in Task Manager with the real library, rumble / haptics

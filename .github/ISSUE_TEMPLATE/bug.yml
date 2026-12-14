@@ -24,14 +24,14 @@ body:
     attributes:
       label: Hex Launcher version
       description: Settings > About
-      placeholder: "0.3.0"
+      placeholder: "0.4.9"
     validations:
       required: true
   - type: input
     id: os
     attributes:
-      label: Windows version
-      placeholder: "Windows 11 24H2"
+      label: System
+      placeholder: "Windows 11 24H2 / macOS 15 / Ubuntu 24.04"
   - type: dropdown
     id: input
     attributes:
@@ -41,5 +41,5 @@ body:
     id: log
     attributes:
       label: Log
-      description: "Contents of `%USERPROFILE%\\.hex-launcher\\logs\\startup.log` if the window does not open (check it for personal paths first)."
+      description: "If the window does not open: `startup.log` from the logs folder (Windows `%USERPROFILE%\\.hex-launcher\\logs`, macOS `~/Library/Logs/Hex Launcher`, Linux `~/.local/state/hex-launcher/logs`). Check it for personal paths first. Games missing? Paste the report from Settings > Launchers > Copy the game detection report."
       render: text

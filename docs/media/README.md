@@ -19,5 +19,3 @@ no personal names, no real account data, no real paths. White/grey UI as shipped
 | `hero.png` | (optional) wide 2560x1440 banner: Home, no text overlay |
 | `hero.gif`, `hero.mp4` | the README hero: the live demo of the site, Play, the launch, a game, the return. Made by `tools/site/media.mjs`; the GIF stays under 8 MB |
 | `social-preview.png` | 1280x640 social preview (the build copies it to the site as og.png); upload it in the repository settings |
-
-Old JPG screenshots in `docs/screenshots` stay until these are captured.

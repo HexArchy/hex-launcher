@@ -12,9 +12,9 @@ Supported: the latest release (the in-app updater moves everyone there).
 
 ## What the launcher promises
 
-Keys and tokens are stored only with Windows DPAPI, nothing touches game processes, the network is limited to the public endpoints
-listed in the README, the MCP server is off by default and cannot start a game without the user's yes in the app. The audit notes are in
-`docs/audits/`.
+Keys and tokens are kept only in the system's secret store (DPAPI, Keychain, Secret Service), nothing touches game processes, the network is
+limited to the endpoints listed in the README, and the MCP server is off by default and cannot start a game without the user's yes in the app.
+Past audits are in `docs/archive/`; the rules that came out of them are in `docs/ARCHITECTURE.md`.
 
 ## Release integrity
 
@@ -24,7 +24,7 @@ The Windows installer has no Authenticode signature, so SmartScreen shows "Unkno
 
 ## Updater key rotation
 
-Rotate when the key or its password may have leaked, or the owner's machine is lost. Every installed copy trusts one public key, so rotate in two steps:
+Rotate when the key or its password may have leaked, or the owner's machine is lost. Every installed copy trusts one public key, so the new key has to ride in on a release signed with the old one:
 
 1. Generate a new pair: `cargo tauri signer generate -w <new.key>` (strong password).
 2. Release a bridge version signed with the **old** key whose `tauri.conf.json` already contains the **new** public key. Installed copies accept it and from then on trust the new key.

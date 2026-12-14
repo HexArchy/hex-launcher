@@ -27,7 +27,7 @@ Tools (every input schema is strict: unknown fields are refused, every string an
 | `list_routes` | routes and flags parsed from `ui/js/hashstate.js` |
 | `status`, `stop` | state of the build and the app; stop what this server started |
 
-Resources: `hex://docs/agents`, `hex://docs/roadmap`, `hex://docs/architecture` (a fixed list, no path argument).
+Resources: `hex://docs/agents`, `hex://docs/ui-rules`, `hex://docs/architecture` (a fixed list, no path argument).
 
 Safety:
 

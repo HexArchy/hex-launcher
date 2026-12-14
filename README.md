@@ -34,7 +34,6 @@ one library, one big screen, one Play button.
 
 A big background for the selected game, one row of covers, your play time and a single Play button. Mouse, keyboard or gamepad.
 Hex Launcher finds the games of every launcher on your computer, and once you sign in to the stores it also shows what you own but have not installed.
-No ads, no telemetry, nothing between you and the Play button.
 
 <table>
   <tr>
@@ -78,7 +77,7 @@ No ads, no telemetry, nothing between you and the Play button.
 | **Owned but not installed** | Sign in on each store's own website; the launcher never sees your password. |
 | **Trophies, friends, stats** | Trophies with rarity, Steam friends and what they play, play time per day and month. |
 | **Store tab** | Prices across regions and key shops, deals, free games and a wishlist with target prices. |
-| **Beautiful by default** | Quality art for every store, a slow dissolve between a game's best backgrounds, optional Real-ESRGAN upscaling of low-res covers. |
+| **Good art without setup** | Covers and backgrounds for games from every store, a slow dissolve between a game's best backgrounds, optional Real-ESRGAN upscaling of low-res covers. |
 | **Console feel** | Gamepad first, with haptics and DualSense light bar on supported pads; PlayStation, Xbox and Switch button hints; keyboard and mouse too; full screen on `F11`. |
 | **Windows games on a Mac** | CrossOver / Whisky bottles become a library row with one-click start; every game shows whether it runs on your Mac. |
 | **Account switcher** | Several store accounts, one click to switch. |
@@ -94,8 +93,8 @@ No ads, no telemetry, nothing between you and the Play button.
 |---|:---:|:---:|:---:|
 | Steam | ✅ | ✅ | ✅ native, Flatpak, Snap |
 | Epic Games | ✅ | ✅ | ✅ through Heroic |
-| GOG Galaxy | ✅ | ✅ | ✅ through Heroic |
-| Battle.net | ✅ | ✅ | |
+| GOG Galaxy | ✅ | ✅ through Heroic | ✅ through Heroic |
+| Battle.net | ✅ | | |
 | EA app · Riot · Ubisoft Connect | ✅ | | |
 | Hydra, Minecraft launchers (Prism, TLauncher, CurseForge, Modrinth …) | ✅ | | |
 | Heroic | | ✅ | ✅ |
@@ -120,7 +119,7 @@ A short wizard opens on the first run on every system. Every step can be skipped
 
 ### 🪟 Windows
 
-1. Run **`HexLauncher-Setup-x.y.z.exe`**. No administrator rights needed: it installs for your account only.
+1. Run **`HexLauncher-Setup-x.y.z.exe`**. It installs into Program Files for all users, so Windows asks for administrator rights (updates ask too).
 2. Microsoft Edge WebView2 is installed automatically if missing.
 
 > **"Windows protected your PC" / "Unknown publisher"?**
@@ -183,7 +182,7 @@ If it still fails, open an issue and attach `%USERPROFILE%\.hex-launcher\logs\st
 
 | | data | program |
 |---|---|---|
-| Windows | `%USERPROFILE%\.hex-launcher` | `%LOCALAPPDATA%\Hex Launcher` |
+| Windows | `%USERPROFILE%\.hex-launcher` | `C:\Program Files\Hex Launcher` |
 | macOS | `~/Library/Application Support/Hex Launcher` (caches and logs in `~/Library/Caches`, `~/Library/Logs`) | `/Applications/Hex Launcher.app` |
 | Linux | `~/.local/share/hex-launcher` (caches in `~/.cache`, logs in `~/.local/state`) | where the package put it |
 
@@ -229,7 +228,7 @@ Typing anywhere starts a search. Button hints in the bottom bar follow the pad i
 ## 🛠️ Build from source
 
 Needs Rust (stable; MSVC on Windows, Xcode command line tools on macOS, WebKitGTK 4.1 dev packages on Linux) and `tauri-cli` 2.
-See [`AGENTS.md`](AGENTS.md) for commands and rules, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design and [`docs/platform.md`](docs/platform.md) for the macOS / Linux layer.
+Tests and lints: [`CONTRIBUTING.md`](CONTRIBUTING.md). The design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), the macOS / Linux layer: [`docs/platform.md`](docs/platform.md).
 
 ```powershell
 # Windows: installer in dist\
@@ -244,11 +243,10 @@ tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"c
 cd crates/hex-app && cargo tauri build --config ../../target/ci-config.json   # --bundles app,dmg  or  appimage,deb,rpm
 ```
 
-Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Security: [`SECURITY.md`](SECURITY.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## 💬 Contributing
 
-Issues and ideas are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first (the UI stays calm, every screen works with mouse, keyboard and gamepad, every string exists in Russian and English). Security reports: [`SECURITY.md`](SECURITY.md).
+Bug reports, ideas and pull requests are welcome; [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to build, test and what a change should look like. Security problems go privately through [`SECURITY.md`](SECURITY.md). What changed in each version: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## 📜 License
 
