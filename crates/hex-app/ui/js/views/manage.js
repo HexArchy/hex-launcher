@@ -57,7 +57,7 @@ export function mountManage(root) {
   }
 
   async function saveLaunch(g, next) {
-    try { await api.setLaunchOptions(g.id, next.args, next.exe); info = next; toast(t('lo.saved')); }
+    try { await api.setLaunchOptions(g.id, next.args, next.exe, next.skipLauncher); info = next; toast(t('lo.saved')); }
     catch (e) { console.error(e); toast(t('lo.fail')); }
     render();
   }
@@ -108,7 +108,12 @@ export function mountManage(root) {
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
         if (!own(g)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
-        if (info.args || info.exe) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null }) });
+        // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
+        if (info.skipArg && !info.exe) {
+          rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
+            on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
+        }
+        if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
       } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('fr.loading') });
     }
     if (g.installed && state.display) {

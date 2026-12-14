@@ -22,6 +22,7 @@ const ru = {
   // play
   'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.diag': 'Сохранить диагностику', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась', 'play.more': 'Ещё',
   'stage.back': 'В лаунчер', 'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
+  'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam',
   // info
   'info.time': 'Время в игре', 'info.timeHex': 'Через Hex Launcher', 'info.last': 'Последний запуск', 'info.size': 'Размер', 'info.mac': 'На Mac', 'mac.native': 'Нативно', 'mac.crossover': 'Через CrossOver', 'mac.maybe': 'С оговорками', 'mac.no': 'Не пойдёт', 'info.folder': 'Папка', 'info.launcher': 'Лаунчер', 'info.hltb': 'Пройти', 'page.friendsIn': 'Сейчас играют: {names}',
   'info.notInstalled': 'Не установлена', 'info.details': 'Сведения',
@@ -383,7 +384,9 @@ const ru = {
   // game menu (short) and "Управление игрой"
   'menu.statusColl': 'Статус и коллекции', 'menu.manage': 'Управление игрой…',
   'mg.title': 'Управление игрой', 'mg.launch': 'Запуск', 'mg.args': 'Аргументы запуска', 'mg.argsHint': 'Например -windowed. Передаются игре при каждом запуске из Hex',
-  'mg.exe': 'Файл запуска', 'mg.exeHint': 'Какой файл из папки игры запускать', 'mg.screen': 'Экран', 'mg.screenHint': 'HDR и режим экрана только на время игры',
+  'mg.exe': 'Файл запуска', 'mg.exeHint': 'Какой файл из папки игры запускать',
+  'mg.skip': 'Пропускать лаунчер игры', 'mg.skipHint': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg})',
+  'mg.skipSteam': 'Игра стартует сразу, без своего окна с кнопкой «Играть» ({arg}). Steam будет спрашивать подтверждение при каждом запуске', 'mg.screen': 'Экран', 'mg.screenHint': 'HDR и режим экрана только на время игры',
   'mg.account': 'Аккаунт', 'mg.files': 'Файлы', 'mg.verifyHint': 'Проверку выполнит {app}', 'mg.remove': 'Удаление', 'mg.uninstallHint': 'Игру удалит {app}',
   'info.account': 'Аккаунт', 'sw.ownerAway': 'не активен — переключим при запуске',
   'sw.forgot': 'Аккаунт {name} убран из списка Steam на этом ПК', 'sw.forget.running': 'Сначала закройте Steam: пока он запущен, список аккаунтов менять нельзя',
@@ -463,6 +466,7 @@ const en = {
   'det.hint': 'Down: details',
   'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.diag': 'Save diagnostics', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start', 'play.more': 'More',
   'stage.back': 'Back to launcher', 'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
+  'stage.preGame': 'Press Play in the game’s launcher', 'stage.preSteam': 'Confirm the launch in Steam’s window',
   'info.time': 'Time played', 'info.timeHex': 'Via Hex Launcher', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.folder': 'Folder', 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
   'info.notInstalled': 'Not installed', 'info.details': 'Details',
   'fmt.never': 'Never played', 'fmt.neverLaunched': 'Not launched yet', 'fmt.justNow': 'Just now', 'fmt.minAgo': '{n} min ago',
@@ -816,7 +820,9 @@ const en = {
   // game menu (short) and "Manage game"
   'menu.statusColl': 'Status and collections', 'menu.manage': 'Manage game…',
   'mg.title': 'Manage game', 'mg.launch': 'Launch', 'mg.args': 'Launch arguments', 'mg.argsHint': 'For example -windowed. Passed to the game on every start from Hex',
-  'mg.exe': 'Executable', 'mg.exeHint': 'Which file in the game folder to start', 'mg.screen': 'Screen', 'mg.screenHint': 'HDR and display mode only while this game runs',
+  'mg.exe': 'Executable', 'mg.exeHint': 'Which file in the game folder to start',
+  'mg.skip': 'Skip the game’s launcher', 'mg.skipHint': 'The game starts at once, without its own window with a Play button ({arg})',
+  'mg.skipSteam': 'The game starts at once, without its own window with a Play button ({arg}). Steam asks to confirm every launch', 'mg.screen': 'Screen', 'mg.screenHint': 'HDR and display mode only while this game runs',
   'mg.account': 'Account', 'mg.files': 'Files', 'mg.verifyHint': '{app} does the check', 'mg.remove': 'Removal', 'mg.uninstallHint': '{app} removes the game',
   'info.account': 'Account', 'sw.ownerAway': 'not active: we will switch on launch',
   'sw.forgot': 'Account {name} removed from the Steam list on this PC', 'sw.forget.running': 'Close Steam first: the account list cannot change while it runs',
