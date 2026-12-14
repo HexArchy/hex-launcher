@@ -246,7 +246,8 @@ export function mountSettings(root) {
             pickSearch(rl.el('currency'), { title: t('set.shop.currency'), first: ['', ...CURRENCIES.filter((c) => all.includes(c))], all, name: (c) => (c ? currencyName(c) : t('set.shop.curAuto', { cur: REGION_CURRENCY[s.region] || '—' })),
               current: s.currency || '', pick: (c) => saveShopSettings({ currency: c }) });
           } },
-        { key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) },
+        // plati.ru sellers only: gone when the backend says plati.ru is off (platiEnabled: false; the desktop backend does not send it)
+        ...(s.platiEnabled === false ? [] : [{ key: 'risky', kind: 'toggle', label: t('set.shop.risky'), desc: t('set.shop.riskyHint'), on: s.hideRiskySellers !== false, run: () => saveShopSettings({ hideRiskySellers: s.hideRiskySellers === false }) }]),
         { key: 'h-cat', kind: 'head', label: t('set.shop.hCatalog') },
         { key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) },
         { key: 'epic', kind: 'toggle', label: t('set.shop.epic'), desc: t('set.shop.epicHint'), on: !!s.epicCatalog, run: () => saveShopSettings({ epicCatalog: !s.epicCatalog }) },

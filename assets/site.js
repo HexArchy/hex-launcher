@@ -163,7 +163,7 @@
       a.append(s, m);
       menu.append(a);
     });
-    menu.append(document.createElement('hr'));
+    var sep = document.createElement('hr'); sep.setAttribute('role', 'separator'); menu.append(sep);
     var all = document.createElement('a'); all.href = LATEST; all.setAttribute('role', 'menuitem');
     var s2 = document.createElement('span'); s2.textContent = tr('get.all', 'All files and checksums'); all.append(s2);
     menu.append(all);
