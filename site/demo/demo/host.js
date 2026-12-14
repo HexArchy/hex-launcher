@@ -85,11 +85,12 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     c.idle = setTimeout(() => c.wrap.classList.remove('pointer'), 2200);
   }
 
-  function keyInto(c, key, type) {
+  function keyInto(c, key, type, from) {
     const win = c.frame.contentWindow, doc = win && win.document;
     if (!doc) return;
-    const ev = new win.KeyboardEvent(type, { key, code: CODE_NAMES[key] || key, bubbles: true, cancelable: true, view: win });
-    for (const p of ['keyCode', 'which']) Object.defineProperty(ev, p, { get: () => CODES[key] || 0 });
+    const ev = new win.KeyboardEvent(type, { key, code: from ? from.code : CODE_NAMES[key] || key, shiftKey: !!(from && from.shiftKey), repeat: !!(from && from.repeat), bubbles: true, cancelable: true, view: win });
+    const code = from ? from.keyCode : CODES[key] || 0;
+    for (const p of ['keyCode', 'which']) Object.defineProperty(ev, p, { get: () => code });
     c.synth = true;
     try { (doc.activeElement || doc.body || doc).dispatchEvent(ev); } finally { c.synth = false; }
   }
@@ -199,7 +200,8 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     c.revealed = true;
     c.playFrom = performance.now();
     window.__hexDemoPlaying = {
-      key: (e) => { if (e.key === 'Escape') escKey(c, e); try { c.frame.focus(); } catch { /* gone */ } },
+      // a key that landed on the launcher goes on to the game (and the focus back into it)
+      key: (e) => { if (e.key === 'Escape') escKey(c, e); else keyInto(c, e.key, e.type, e); try { c.frame.focus(); } catch { /* gone */ } },
       // Tab moves between the game and the close button (the launcher under it takes no focus)
       tab: (fromClose) => { poke(c); (fromClose ? c.frame : c.close).focus(); },
     };

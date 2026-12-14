@@ -206,6 +206,8 @@ Copy-Tree $src $g -Only @('index.html', 'LICENSE.md', 'README.md', 'favicon.ico'
 $p = Join-Path $g 'index.html'
 Edit-Text $p '(?s)<script src="https://ajax.googleapis.com/ajax/libs/jquery/1.10.1/jquery.min.js"></script>\s*<script>.*?</script>' '<script src="lib/jquery.min.js"></script>' -Regex
 Edit-Text $p '(?s)<!-- Google tag \(gtag.js\) -->.*?</script>\s*<script>.*?</script>' '' -Regex
+# the language comes from the address into a document.write: only a language folder's name gets through
+Edit-Text $p "if(lang && lang != 'en'){" "if(lang && !/^[a-z]{2,3}(_[a-z]{2,4})?$/i.test(lang)) lang = null;`n`t`tif(lang && lang != 'en'){"
 # its save under its own name (2048 saves under "gameState" too: the games share this site's storage), and "restart" clears
 # only that, not the storage of the whole site (the other games' saves, the demo's library)
 $e = Join-Path $g 'script\engine.js'
@@ -230,6 +232,11 @@ Copy-Item -LiteralPath (Get-File 'bebas-OFL.txt' "$bb/OFL.txt" '72082f6cb4d04be2
 Write-Text (Join-Path $g 'css\fonts.css') "/* Bebas Neue, (c) 2010 Dharma Type, SIL Open Font License 1.1 (BebasNeue-OFL.txt) */`n@font-face { font-family: 'BebasNeueRegular'; src: url('BebasNeue-Regular.ttf') format('truetype'); font-weight: normal; font-style: normal; }`n"
 
 # our own files per game: the launch page / bridge, the art (cover, square tile, hero, logo, screenshots)
+# the games' own pages are copies of their authors' sites: kept out of search results
+foreach ($k in 'hextris', '2048', 'adarkroom', 'hexgl') {
+  Edit-Text (Join-Path $games "$k\index.html") '(?i)<head(\s[^>]*)?>' ('$0' + "`n<meta name=`"robots`" content=`"noindex`">") -Regex
+}
+
 Write-Step 'game art and launch pages'
 Copy-Tree $site $games
 
