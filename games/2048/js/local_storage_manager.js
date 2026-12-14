@@ -51,7 +51,7 @@ LocalStorageManager.prototype.setBestScore = function (score) {
 // Game state getters/setters and clearing
 LocalStorageManager.prototype.getGameState = function () {
   var stateJSON = this.storage.getItem(this.gameStateKey);
-  return stateJSON ? JSON.parse(stateJSON) : null;
+  try { var st = stateJSON ? JSON.parse(stateJSON) : null; return st && st.grid && st.grid.size ? st : null; } catch (e) { return null; }
 };
 
 LocalStorageManager.prototype.setGameState = function (gameState) {
