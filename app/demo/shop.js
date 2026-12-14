@@ -41,11 +41,20 @@ function drawn(w, h, i, title) {
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
-// a ruble price as a plausible price in another currency: whole units minus a cent
+// rubles per unit: the dollar, euro and pound at the level of their own store prices, the rest at mockshop's rates (the same 0.77)
+const PER = { USD: 60, EUR: 60, GBP: 75 };
+const RATES = { KZT: 0.152, UZS: 0.0061, TRY: 2.21, UAH: 1.88, BYN: 26.1, CNY: 10.8, JPY: 0.52, PLN: 21.4, AMD: 0.2, GEL: 28.9 };
+const perOf = (cur) => PER[cur] || (RATES[cur] ? RATES[cur] * 0.77 : null);
+const sig2 = (x) => { const step = 10 ** Math.max(0, Math.floor(Math.log10(x)) - 1); return Math.round(x / step) * step; };   // two significant digits
+// a price as a store would set it: whole units minus a cent, or minus one unit from 100 up
+function nice(minor) {
+  const major = minor / 100;
+  if (major < 100) return Math.max(1, Math.round(major)) * 100 - 1;
+  return (sig2(major) - 1) * 100;
+}
 function convert(minor, cur) {
-  const per = cur === 'GBP' ? 75 : 60;
   if (minor <= 0) return 0;
-  return Math.max(1, Math.round(minor / 100 / per)) * 100 - 1;
+  return nice(minor / (perOf(cur) || 60));
 }
 
 const search = (title) => encodeURIComponent(title);
@@ -115,7 +124,7 @@ export function makeDemoShop({ games, emit, NOW }) {
     const official = (p.official || []).filter((x) => x.offer && x.offer.price && x.offer.price.money.minor > 0);
     if (p.steam && id && id % 3 !== 0 && p.steam.price.money.minor > 0) {
       const sm = p.steam.price.money.minor;   // the same as on Steam, or about a tenth less
-      const minor = id % 2 ? sm : Math.max(99, Math.round(sm * 0.9 / 100) * 100 - 1);
+      const minor = id % 2 ? sm : nice(sm * 0.9);
       official.push({ store: 'epic', note: null, offer: { provider: 'Epic Games Store', type: 'official', title: p.title, url: `https://store.epicgames.com/browse?q=${search(p.title)}`,
         price: { ...p.steam.price, money: { minor, currency: who.currency }, initial: null, discountPercent: 0 }, buyable: true, regions: [] } });
     }
@@ -152,7 +161,7 @@ export function makeDemoShop({ games, emit, NOW }) {
     };
   }
   // the region and currency picked in the launcher's Settings: a region in the CIS gives the store as it is there (rubles,
-  // plati.ru), any other one Steam, GOG and Epic in dollars, euros or pounds (a currency the demo has no prices in keeps the last one)
+  // plati.ru), any other one Steam, GOG and Epic in the picked currency (one mockshop has a rate for; another keeps the last one)
   const fixed = (s) => {
     if (s.region) {
       who.region = String(s.region).slice(0, 2).toUpperCase();
@@ -161,16 +170,16 @@ export function makeDemoShop({ games, emit, NOW }) {
       else if (!who.currency) who.currency = currencyOf(who.region);
     }
     const cur = String(s.currency || '').toUpperCase();
-    if (!who.cis && ['USD', 'EUR', 'GBP'].includes(cur)) who.currency = cur;
+    if (!who.cis && perOf(cur)) who.currency = cur;
     return { ...s, region: who.region, currency: who.currency };
   };
   base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false }) });
   const set = cmds.shop_set_settings;
   cmds.shop_set_settings = (a = {}) => set({ ...a, settings: fixed(a.settings || {}) });
   // outside the CIS the catalogue's price filter and a typed price target are in the visitor's currency (rubles underneath)
-  const per = () => (who.currency === 'GBP' ? 75 : 60);
+  const per = () => perOf(who.currency) || 60;
   const meta = cmds.shop_catalog_meta;
-  cmds.shop_catalog_meta = async (a) => (who.cis ? meta(a) : { ...(await meta(a)), currency: who.currency, priceSteps: [5, 10, 20, 40, 60] });
+  cmds.shop_catalog_meta = async (a) => (who.cis ? meta(a) : { ...(await meta(a)), currency: who.currency, priceSteps: [5, 10, 20, 40, 60].map((n) => sig2(n * 60 / per())) });
   const catalog = cmds.shop_catalog;
   cmds.shop_catalog = (a = {}) => catalog(who.cis || !a.query || a.query.maxPrice == null ? a : { ...a, query: { ...a.query, maxPrice: a.query.maxPrice * per() } });
   const target = cmds.shop_wishlist_target;

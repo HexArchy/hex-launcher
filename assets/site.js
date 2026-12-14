@@ -13,6 +13,8 @@
   var RU = /^ru\b/i.test(langs[0] || '');   // as the demo's launcher (its system language is Russian only for ru)
   var T = {
     'skip': 'Пропустить демо',
+    'doc.title': 'Hex Launcher: все ваши игры на одном спокойном экране',
+    'doc.desc': 'Бесплатный лаунчер с открытым кодом в стиле консоли для игр из всех ваших лаунчеров: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft и других в одной библиотеке. Мышь, клавиатура или геймпад. Windows, macOS и Linux. Живое демо прямо в браузере.',
     'h1': 'Hex Launcher: живое демо', 'app.title': 'Живое демо Hex Launcher', 'gh': 'Исходный код на GitHub', 'stores': 'Какие лаунчеры он читает', 'features': 'Возможности', 'links': 'Ссылки',
     'intro.title': 'Все ваши игры на одном спокойном экране',
     'intro.text': 'Hex Launcher — приложение для Windows, macOS и Linux. Для живого демо нужен экран побольше и клавиатура, мышь или геймпад.',
@@ -37,6 +39,8 @@
   function tr(key, en) { return RU && T[key] ? T[key] : (EN[key] || en); }
   if (RU) {
     doc.lang = 'ru';
+    document.title = T['doc.title'];
+    var md = document.querySelector('meta[name=description]'); if (md) md.setAttribute('content', T['doc.desc']);
     document.querySelectorAll('[data-i18n]').forEach(function (el) { var k = el.getAttribute('data-i18n'); EN[k] = el.textContent; if (T[k]) el.textContent = T[k]; });
     document.querySelectorAll('[data-i18n-label]').forEach(function (el) { var k = el.getAttribute('data-i18n-label'); if (T[k]) el.setAttribute('aria-label', T[k]); });
     document.querySelectorAll('[data-i18n-title]').forEach(function (el) { var k = el.getAttribute('data-i18n-title'); if (T[k]) el.setAttribute('title', T[k]); });
