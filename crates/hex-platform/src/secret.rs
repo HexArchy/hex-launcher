@@ -43,7 +43,7 @@ impl<S: SecretStore> KeySealer<S> {
     }
 
     fn key(&self, create: bool) -> Result<[u8; 32]> {
-        let mut cache = self.cache.lock().unwrap_or_else(|p| p.into_inner());
+        let mut cache = self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(k) = *cache {
             return Ok(k);
         }
@@ -98,14 +98,14 @@ pub struct MemoryStore {
 
 impl SecretStore for MemoryStore {
     fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        Ok(self.map.lock().unwrap_or_else(|p| p.into_inner()).get(key).cloned())
+        Ok(self.map.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(key).cloned())
     }
     fn set(&self, key: &str, value: &[u8]) -> Result<()> {
-        self.map.lock().unwrap_or_else(|p| p.into_inner()).insert(key.to_string(), value.to_vec());
+        self.map.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key.to_string(), value.to_vec());
         Ok(())
     }
     fn delete(&self, key: &str) -> Result<()> {
-        self.map.lock().unwrap_or_else(|p| p.into_inner()).remove(key);
+        self.map.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(key);
         Ok(())
     }
 }

@@ -120,13 +120,10 @@ pub fn wine_image(argv0: &str) -> Option<PathBuf> {
     if !a.to_ascii_lowercase().ends_with(".exe") {
         return None;
     }
-    let unixy = if let Some(rest) = a.strip_prefix("Z:").or_else(|| a.strip_prefix("z:")) {
-        rest.replace('\\', "/")
-    } else if a.starts_with('/') {
-        a.to_string()
-    } else {
-        // a drive inside the prefix (C:\...): keep the Windows form; matching by file name still works
-        a.to_string()
+    let unixy = match a.strip_prefix("Z:").or_else(|| a.strip_prefix("z:")) {
+        Some(rest) => rest.replace('\\', "/"),
+        // `/...` is already a Unix path; another drive (`C:\...`) keeps its Windows form, matching by file name still works
+        None => a.to_string(),
     };
     Some(PathBuf::from(unixy))
 }
@@ -147,7 +144,7 @@ pub fn proc_snapshot(root: &Path) -> Vec<ProcInfo> {
             let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default().trim().to_string();
             let argv0 = std::fs::read(dir.join("cmdline")).ok().and_then(|b| b.split(|&c| c == 0).next().map(|a| String::from_utf8_lossy(a).into_owned()));
             let exe_name = exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
-            let wine = exe_name.as_deref().map(is_wine_loader).unwrap_or(false) || comm.to_ascii_lowercase().ends_with(".exe");
+            let wine = exe_name.as_deref().is_some_and(is_wine_loader) || comm.to_ascii_lowercase().ends_with(".exe");
             let image = if wine { argv0.as_deref().and_then(wine_image).or(exe) } else { exe };
             let name =
                 image.as_ref().and_then(|p| p.to_string_lossy().rsplit(['/', '\\']).next().map(str::to_string)).filter(|n| !n.is_empty()).unwrap_or(comm);

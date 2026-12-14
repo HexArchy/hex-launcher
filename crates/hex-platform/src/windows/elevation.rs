@@ -1,4 +1,4 @@
-//! One UAC prompt for one program (moved from hex-app: Vibepollo's helper and the WebView2 block removal used a copy each).
+//! One UAC prompt for one program.
 
 #![allow(unsafe_code, reason = "Win32 elevated ShellExecute")]
 use crate::caps::{Elevation, Support};

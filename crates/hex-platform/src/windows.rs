@@ -1,12 +1,11 @@
-//! Windows adapter: the OS-specific code of Hex Launcher lives here (phase 2 of docs/platform.md).
+//! Windows adapter.
 //!
-//! - processes, quitting, URI launch: [`procs`], [`quit`], [`sysdir`] (moved from hex-store; no process handle is ever opened)
-//! - data root: `HEX_DATA`, then `<exe>\data`, then `%USERPROFILE%\.hex-launcher` (unchanged since 0.1)
+//! - processes, quitting, URI launch: [`procs`], [`quit`], [`sysdir`] (no process handle is ever opened)
+//! - data root: `HEX_DATA`, then `<exe>\data`, then `%USERPROFILE%\.hex-launcher`
 //! - sealing: DPAPI with the entropy of hex-accounts' vault, so an existing `accounts.dat` opens unchanged (the test in
 //!   hex-accounts proves both directions)
 //! - autostart: the `HKCU\...\Run` value "Hex Launcher"
-//! - display (`display`), HID / XInput pads (`gamepad`), toasts (`toast`), UAC (`elevation`) and the Vibepollo / Apollo / Sunshine lookup
-//!   (`streaming`) moved here from hex-app in step 9; the app calls them through the facade.
+//! - display, HID / XInput pads, toasts, UAC and the Vibepollo / Apollo / Sunshine lookup: the submodules below
 
 #![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
 pub mod display;
@@ -25,6 +24,7 @@ use crate::platform::{Os, Parts};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -36,7 +36,7 @@ pub fn parts() -> Parts {
         secrets,
         sealer: Arc::new(Dpapi::accounts()),
         paths: Arc::new(paths),
-        launcher: Arc::new(WinLauncher::new()),
+        launcher: Arc::new(WinLauncher),
         display: Arc::new(display::WinDisplay),
         gamepad: Arc::new(gamepad::WinGamepad::new()),
         notifier: Arc::new(toast::WinToast),
@@ -66,30 +66,39 @@ impl Dpapi {
     }
 }
 
+/// A borrowed view of `data` for the DPAPI calls, which only read through it.
+fn blob(data: &[u8]) -> CRYPT_INTEGER_BLOB {
+    CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 }
+}
+
+/// Copies a DPAPI output blob and frees it with `LocalFree`.
+///
+/// # Safety
+/// `out` must hold a non-null buffer that a successful `CryptProtectData` / `CryptUnprotectData` call returned.
+unsafe fn take_blob(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+    let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+    windows_sys::Win32::Foundation::LocalFree(out.pbData as *mut core::ffi::c_void);
+    v
+}
+
 impl Sealer for Dpapi {
     fn seal(&self, plain: &[u8]) -> Result<Vec<u8>> {
-        use windows_sys::Win32::Foundation::LocalFree;
-        use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
-        let input = CRYPT_INTEGER_BLOB { cbData: plain.len() as u32, pbData: plain.as_ptr() as *mut u8 };
-        let entropy = CRYPT_INTEGER_BLOB { cbData: self.entropy.len() as u32, pbData: self.entropy.as_ptr() as *mut u8 };
+        use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN};
+        let (input, entropy) = (blob(plain), blob(self.entropy));
         let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
-        // SAFETY: every pointer is valid for the call; the output is copied, then freed with LocalFree.
+        // SAFETY: every pointer is valid for the call; the output is copied, then freed.
         unsafe {
             let ok = CryptProtectData(&input, std::ptr::null(), &entropy, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out);
             if ok == 0 || out.pbData.is_null() {
                 return Err(PlatformError::Secret("CryptProtectData failed".into()));
             }
-            let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-            LocalFree(out.pbData as *mut core::ffi::c_void);
-            Ok(v)
+            Ok(take_blob(out))
         }
     }
 
     fn open(&self, sealed: &[u8]) -> Result<Vec<u8>> {
-        use windows_sys::Win32::Foundation::LocalFree;
-        use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
-        let input = CRYPT_INTEGER_BLOB { cbData: sealed.len() as u32, pbData: sealed.as_ptr() as *mut u8 };
-        let entropy = CRYPT_INTEGER_BLOB { cbData: self.entropy.len() as u32, pbData: self.entropy.as_ptr() as *mut u8 };
+        use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN};
+        let (input, entropy) = (blob(sealed), blob(self.entropy));
         let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
         // SAFETY: as above.
         unsafe {
@@ -97,9 +106,7 @@ impl Sealer for Dpapi {
             if ok == 0 || out.pbData.is_null() {
                 return Err(PlatformError::Secret("CryptUnprotectData failed (other Windows user or damaged data)".into()));
             }
-            let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-            LocalFree(out.pbData as *mut core::ffi::c_void);
-            Ok(v)
+            Ok(take_blob(out))
         }
     }
 }
@@ -181,20 +188,7 @@ impl Paths for WinPaths {
 
 pub struct WinLauncher;
 
-impl WinLauncher {
-    pub fn new() -> WinLauncher {
-        WinLauncher
-    }
-}
-
-impl Default for WinLauncher {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// `rundll32 url.dll,FileProtocolHandler <uri>`: hands the URI to the registered protocol handler without any cmd.exe parsing of
-/// `&`, `^`, `%`.
+/// `rundll32 url.dll,FileProtocolHandler <uri>`: hands the URI to the registered handler without cmd.exe parsing `&`, `^`, `%`.
 fn rundll32(uri: &str) -> Result<()> {
     let mut c = std::process::Command::new(sysdir::sys32("rundll32.exe"));
     c.arg("url.dll,FileProtocolHandler").arg(uri).creation_flags(CREATE_NO_WINDOW);
@@ -281,8 +275,7 @@ impl Autostart for RunKey {
         Ok(RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey_with_flags(RUN_KEY, KEY_READ)
             .and_then(|k| k.get_value::<String, _>(RUN_VALUE))
-            .map(|v| !v.trim().is_empty())
-            .unwrap_or(false))
+            .is_ok_and(|v| !v.trim().is_empty()))
     }
     fn stored_exe(&self) -> Result<Option<PathBuf>> {
         use winreg::{enums::*, RegKey};
@@ -395,7 +388,7 @@ mod tests {
 
     #[test]
     fn launcher_validates_uris_and_lists_processes() {
-        let l = WinLauncher::new();
+        let l = WinLauncher;
         assert!(l.open_uri("file:///C:/Windows/System32/calc.exe").is_err());
         assert!(l.open_uri("C:\\Windows\\System32\\calc.exe").is_err());
         let me = std::process::id();

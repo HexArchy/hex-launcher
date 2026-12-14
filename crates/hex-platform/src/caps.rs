@@ -55,7 +55,7 @@ pub trait Paths: Send + Sync {
         Support::Full
     }
     fn home_dir(&self) -> Option<PathBuf>;
-    /// Library, settings, profiles (today's `Paths::default_root`).
+    /// Library, settings, profiles.
     fn data_dir(&self) -> PathBuf;
     /// Throw-away caches (store pages, art downloads).
     fn cache_dir(&self) -> PathBuf;

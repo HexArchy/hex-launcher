@@ -1,5 +1,5 @@
-//! A Windows toast through PowerShell (moved from hex-app's `notify::windows_toast`; no extra dependency, no registration needed:
-//! it uses PowerShell's own app id). Text goes through environment variables, never into the script, so it cannot inject anything.
+//! A Windows toast through PowerShell: no extra dependency or registration, it uses PowerShell's own app id. Text goes
+//! through environment variables, never into the script, so it cannot inject anything.
 
 use crate::caps::{Notifier, Support};
 use crate::error::Result;

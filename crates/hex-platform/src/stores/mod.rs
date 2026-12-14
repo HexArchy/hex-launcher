@@ -235,8 +235,7 @@ impl StoreLocator for FsLocator {
         match self.store {
             StoreId::Heroic => Ok(root.map(|r| heroic::read_library(&r)).unwrap_or_default()),
             StoreId::Lutris => Ok(lutris::installed_games(root.as_deref())),
-            // Steam / Epic libraries are parsed by hex-sources once its Windows-only path handling is fixed (phase 2).
-            StoreId::Steam | StoreId::Epic => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented)),
+            // Steam and Epic libraries are read by hex-sources.
             _ => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented)),
         }
     }
