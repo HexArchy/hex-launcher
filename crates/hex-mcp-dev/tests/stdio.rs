@@ -100,7 +100,7 @@ fn refuses_bad_input_before_touching_anything() {
 fn docs_are_resources_and_only_those() {
     let a = talk(vec![
         req(1, "resources/list", json!({})),
-        req(2, "resources/read", json!({ "uri": "hex://docs/roadmap" })),
+        req(2, "resources/read", json!({ "uri": "hex://docs/ui-rules" })),
         req(3, "resources/read", json!({ "uri": "file:///C:/Windows/win.ini" })),
         req(4, "resources/read", json!({ "uri": "hex://docs/../../Cargo.toml" })),
     ]);

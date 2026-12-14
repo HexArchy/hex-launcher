@@ -12,7 +12,7 @@ pub struct Repo {
 /// The only documents served as resources: (uri, relative path, title).
 pub const DOCS: [(&str, &str, &str); 3] = [
     ("hex://docs/agents", "AGENTS.md", "AGENTS.md: guide for coding agents"),
-    ("hex://docs/roadmap", "docs/roadmap-0.3.md", "Roadmap 0.3 and the UI rules"),
+    ("hex://docs/ui-rules", "docs/ui-rules.md", "UI rules"),
     ("hex://docs/architecture", "docs/ARCHITECTURE.md", "Architecture"),
 ];
 
