@@ -2,6 +2,7 @@
 //! (`InstallDir`), titles from the matching `Uplay Install <id>` Uninstall entry. Launch/install by `uplay://`.
 
 use crate::reg::{self, Hive, Uninstall};
+use crate::report;
 use crate::util::{exe_from_command, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::PathBuf;
@@ -42,7 +43,6 @@ pub fn make_game(id: &str, install_dir: &str, uninstall: &[Uninstall], dir_exist
 /// Games from the `Installs` entries `(id, InstallDir)`, then from the `Uplay Install <id>` uninstall entries the first list
 /// lacks (their `InstallLocation`); each id once, folders that do not exist are dropped.
 pub fn collect(installs: Vec<(String, String)>, uninstall: &[Uninstall], dir_exists: impl Fn(&PathBuf) -> bool) -> Vec<ScannedGame> {
-    use crate::report;
     let mut out: Vec<ScannedGame> = Vec::new();
     let from_uninstall = uninstall.iter().filter_map(|u| {
         let id = u.key.strip_prefix("Uplay Install ")?.trim();
@@ -101,7 +101,6 @@ impl LibrarySource for UbisoftSource {
         LauncherInfo { installed: exe.is_some(), exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        use crate::report;
         let un = reg::uninstall_entries();
         let mut installs: Vec<(String, String)> = Vec::new();
         for hive in [Hive::Lm, Hive::Cu] {

@@ -88,13 +88,9 @@ fn s(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-fn lower(x: &str) -> String {
-    x.to_lowercase()
-}
-
 /// One `*` in the pattern; case-insensitive. Installers never match.
 fn glob_match(name: &str, pat: &str) -> bool {
-    let (n, pt) = (lower(name), lower(pat));
+    let (n, pt) = (name.to_lowercase(), pat.to_lowercase());
     if n.contains("install") || n.contains("setup") {
         return false;
     }
@@ -233,8 +229,7 @@ fn desktop_cmd(p: &dyn Probe, id: &str) -> Option<LaunchCmd> {
 /// Path out of a `DisplayIcon` value (`"C:\x\a.exe",0`).
 fn icon_file(v: &str) -> &str {
     let v = v.trim();
-    let v = v.split(',').next().unwrap_or(v).trim().trim_matches('"');
-    v
+    v.split(',').next().unwrap_or(v).trim().trim_matches('"')
 }
 
 fn run_rule(p: &dyn Probe, r: &Rule) -> Option<Hit> {
@@ -254,10 +249,10 @@ fn run_rule(p: &dyn Probe, r: &Rule) -> Option<Hit> {
             if p.os() != Os::Windows {
                 return None;
             }
-            let want = lower(name);
-            for u in p.uninstalls().iter().filter(|u| lower(&u.name).contains(&want)) {
+            let want = name.to_lowercase();
+            for u in p.uninstalls().iter().filter(|u| u.name.to_lowercase().contains(&want)) {
                 let inside = u.location.as_deref().map(|l| native(Os::Windows, l.trim().trim_matches('"')).j(Os::Windows, exe)).filter(|f| p.is_file(f));
-                let by_icon = u.icon.as_deref().map(|i| native(Os::Windows, icon_file(i))).filter(|f| lower(&s(f)).ends_with(".exe") && p.is_file(f));
+                let by_icon = u.icon.as_deref().map(|i| native(Os::Windows, icon_file(i))).filter(|f| s(f).to_lowercase().ends_with(".exe") && p.is_file(f));
                 if let Some(f) = inside.or(by_icon) {
                     return Some(file_cmd(p, &f));
                 }
@@ -399,12 +394,11 @@ pub fn groups(choices: &Choices) -> Vec<LauncherGroup> {
 /// How to start `launcher` of `group` (`None`: the remembered / first one).
 pub fn launch_cmd_for(found: &[Detected], group: &str, launcher: Option<&str>, choices: &Choices) -> Result<LaunchCmd, SourceError> {
     let d = found.iter().find(|d| d.id == group).ok_or(SourceError::NotInstalled)?;
-    let want = launcher.map(String::from).or_else(|| choices.get(group));
     if let Some(w) = launcher {
         let l = d.launchers.iter().find(|l| l.id == w).ok_or_else(|| SourceError::Other("that launcher is not installed".into()))?;
         return l.cmd.clone().ok_or_else(|| SourceError::Other("that launcher needs Java, which is not installed".into()));
     }
-    let (l, _) = pick(d, want.as_deref());
+    let (l, _) = pick(d, choices.get(group).as_deref());
     l.cmd.clone().ok_or_else(|| SourceError::Other("the launchers found need Java, which is not installed".into()))
 }
 

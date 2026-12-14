@@ -276,15 +276,13 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
             continue;
         }
         let meta = d.meta.get(&m.appid);
-        let name = if !m.name.is_empty() { m.name.clone() } else { meta.and_then(|x| x.name.clone()).unwrap_or_default() };
+        let name = if m.name.is_empty() { meta.and_then(|x| x.name.clone()).unwrap_or_default() } else { m.name.clone() };
         if name.is_empty() || is_non_game_name(&name) {
             continue;
         }
         // appinfo is authoritative when it knows the app: only real games.
-        if let Some(kind) = meta.and_then(|x| x.kind.as_deref()) {
-            if !kind.eq_ignore_ascii_case("game") {
-                continue;
-            }
+        if meta.and_then(|x| x.kind.as_deref()).is_some_and(|k| !is_game(Some(k))) {
+            continue;
         }
         let dir = lib.join("steamapps").join("common").join(&m.install_dir);
         let installed = m.state_flags & 4 != 0 && !m.install_dir.is_empty() && dir.is_dir();
@@ -321,7 +319,7 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
     }
 
     let art_root = d.root.join("appcache").join("librarycache");
-    for (id, g) in out.iter_mut() {
+    for (id, g) in &mut out {
         if let Some(&(pt, lp)) = d.local.get(id) {
             g.playtime_secs = pt * 60;
             if lp > 0 {
@@ -423,7 +421,7 @@ mod tests {
         d.manifests.push((lib.clone(), mk(228980, "Steamworks Common Redistributables", 4)));
         d.manifests.push((lib.clone(), mk(1493710, "Proton Experimental", 4)));
         d.manifests.push((lib.clone(), mk(431960, "Wallpaper Engine", 4)));
-        d.manifests.push((lib.clone(), mk(10, "Counter-Strike", 4)));
+        d.manifests.push((lib, mk(10, "Counter-Strike", 4)));
         d.meta.insert(431960, AppMeta { name: Some("Wallpaper Engine".into()), kind: Some("Application".into()) });
         d.meta.insert(1172470, AppMeta { name: Some("Apex Legends".into()), kind: Some("Game".into()) });
         d.meta.insert(1234, AppMeta { name: Some("Some Tool".into()), kind: Some("Tool".into()) });

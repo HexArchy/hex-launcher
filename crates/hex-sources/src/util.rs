@@ -83,7 +83,7 @@ pub fn win_path(s: &str) -> PathBuf {
     {
         let t = s.trim().trim_matches('"').replace('/', "\\");
         let t = t.trim_end_matches('\\');
-        // keep "C:\" root intact
+        // Keep the "C:\" root.
         if t.len() == 2 && t.ends_with(':') {
             PathBuf::from(format!("{t}\\"))
         } else {
@@ -98,11 +98,11 @@ pub fn win_path(s: &str) -> PathBuf {
     }
 }
 
-/// `%ProgramData%` with a sane fallback. `None` off Windows.
+/// `%ProgramData%` (falls back to `<system drive>\ProgramData`). `None` off Windows.
 pub fn program_data() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        Some(std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| env_dir("ProgramData", "ProgramData")))
+        Some(env_dir("ProgramData", "ProgramData"))
     }
     #[cfg(not(windows))]
     {
@@ -169,12 +169,6 @@ pub fn unix_store_root(store: hex_platform::StoreId) -> Option<PathBuf> {
         .into_iter()
         .map(|(p, _)| p)
         .find(|p| marks.is_empty() || marks.iter().any(|m| p.join(m).exists()))
-}
-
-/// `<system drive>\` (where launchers like Riot default to). Windows only.
-#[cfg(windows)]
-pub fn system_drive_root() -> PathBuf {
-    PathBuf::from(format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())))
 }
 
 /// Read at most the last `max` bytes of a file as lossy UTF-8.
