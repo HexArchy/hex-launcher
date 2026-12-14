@@ -1,11 +1,13 @@
-//! Extra data of the details screen: PCGamingWiki facts, local Steam screenshots, HowLongToBeat (opt-in, unofficial) and,
-//! only when the user set it up, achievements and friends activity.
+//! Extra data for the details screen: PCGamingWiki facts, local Steam screenshots, HowLongToBeat (opt-in, unofficial) and,
+//! once the user sets it up, achievements and friends activity.
 //!
-//! Everything is public data and nothing is needed by default. The optional Steam Web API key is typed by the user in settings,
-//! lives in the encrypted account vault (Windows DPAPI, same as the sign-in keys; `extras.json` keeps only the switches, an older plain-text key is moved
-//! into the vault at the first start and wiped from the file and its `.bak`; never in settings / backups / diagnostics) and is sent to api.steampowered.com only.
-//! Every fetch goes through the host allow-list of `hex_shop::net`, a courtesy rate gate per service and a disk cache;
-//! a failure hides the block (the commands answer `null`), it never shows an error.
+//! Everything is public data and nothing is needed by default. The optional Steam Web API key is typed in settings and kept
+//! in the encrypted account vault (Windows DPAPI, like the sign-in keys). `extras.json` holds only the switches. An older
+//! plain-text key is moved into the vault at first start and wiped from the file and its `.bak`. The key never appears in
+//! settings, backups or diagnostics, and is sent to api.steampowered.com only.
+//!
+//! Every fetch goes through the host allow-list of `hex_shop::net`, a courtesy rate gate per service and a disk cache.
+//! A failure hides the block (the commands answer `null`) and never shows an error.
 
 use crate::details::{cache_dir, now, read_cache, resolve_appid, safe_lang, write_cache};
 use crate::state::AppState;
@@ -35,8 +37,8 @@ const FAIL_PAUSE: Duration = Duration::from_secs(10 * 60);
 pub(crate) struct CfgData {
     /// Achievements and friends activity (needs a profile link / id, or the key).
     pub(crate) enabled: bool,
-    /// Optional Steam Web API key. Never sent to the UI, never logged. Lives in the vault; this field is only READ from an old
-    /// `extras.json` (migration) and never written back.
+    /// Optional Steam Web API key. Never sent to the UI, never logged. It lives in the vault; this field is only read from an
+    /// old `extras.json` (migration) and never written back.
     #[serde(skip_serializing)]
     pub(crate) key: String,
     /// Steam profile: a link, an id64 or a custom name. Empty = the account Steam is signed in with on this PC.
@@ -69,7 +71,7 @@ impl Cfg {
         let path = root.join("extras.json");
         let mut d = persist::read_json_lenient::<CfgData>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
         if !d.key.is_empty() {
-            // migration: the key was kept in plain text here. Only wiped from the files once the vault has it.
+            // migration: the key used to be kept in plain text here; wipe it from the files only once the vault has it
             let stored = vault.put_named(VAULT_KEY, key_credential(&d.key)).is_ok();
             if stored {
                 let _ = persist::write_json_atomic(&path, &d);
@@ -137,18 +139,22 @@ pub(crate) struct Gated<'a> {
 
 impl Http for Gated<'_> {
     fn get(&self, url: &str) -> Result<Vec<u8>, NetError> {
-        if !self.gate.acquire() {
-            CAPPED.with(|c| c.set(true));
-            return Err(NetError::Capped);
-        }
+        self.admit()?;
         self.http.get(url)
     }
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Vec<u8>, NetError> {
-        if !self.gate.acquire() {
-            CAPPED.with(|c| c.set(true));
-            return Err(NetError::Capped);
-        }
+        self.admit()?;
         self.http.post_json(url, headers, body)
+    }
+}
+
+impl Gated<'_> {
+    fn admit(&self) -> Result<(), NetError> {
+        if self.gate.acquire() {
+            return Ok(());
+        }
+        CAPPED.with(|c| c.set(true));
+        Err(NetError::Capped)
     }
 }
 
@@ -168,6 +174,8 @@ pub(crate) fn gate(which: &str) -> &'static RateGate {
     }
 }
 
+static FAILED: Mutex<std::collections::BTreeMap<String, Instant>> = Mutex::new(std::collections::BTreeMap::new());
+
 /// Services that failed lately are left alone for a while (offline: no timeout on every opening of a screen).
 pub(crate) fn recently_failed(key: &str) -> bool {
     FAILED.lock().unwrap_or_else(|e| e.into_inner()).get(key).is_some_and(|t| t.elapsed() < FAIL_PAUSE)
@@ -175,7 +183,6 @@ pub(crate) fn recently_failed(key: &str) -> bool {
 pub(crate) fn mark_failed(key: &str) {
     FAILED.lock().unwrap_or_else(|e| e.into_inner()).insert(key.to_string(), Instant::now());
 }
-static FAILED: Mutex<std::collections::BTreeMap<String, Instant>> = Mutex::new(std::collections::BTreeMap::new());
 pub(crate) fn forget_failed(key: &str) {
     FAILED.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
 }
@@ -189,7 +196,7 @@ pub(crate) fn cached<T: Serialize + for<'d> Deserialize<'d>>(
 ) -> Option<T> {
     let from = |v: Value| serde_json::from_value::<Option<T>>(v).ok().flatten();
     if let Some(v) = read_cache(path, ttl, false) {
-        // an entry written by an older build that no longer reads (a new field) is a miss, not "nothing" for the whole TTL
+        // an entry from an older build that no longer parses (a new field) is a miss, not "nothing" for the whole TTL
         if serde_json::from_value::<Option<T>>(v.clone()).is_ok() {
             return from(v);
         }
@@ -427,7 +434,7 @@ fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
         Err(NetError::NotFound) => return Ok(None),
         Err(_) => return Err(()),
     };
-    // the answer is the game's own page; anything else (an unknown id lands on a list) has no article marker
+    // an unknown id lands on a list page, which has no article marker
     if !html.contains("\"wgIsArticle\":true") || !html.contains("\"wgNamespaceNumber\":0,") {
         return Ok(None);
     }
@@ -1112,7 +1119,7 @@ mod tests {
         c.patch(Some(true), Some("0123456789abcdef0123456789ABCDEF".into()), Some("some_name".into()), Some(true)).unwrap();
         let v = serde_json::to_string(&c.view()).unwrap();
         assert!(v.contains("\"hasKey\":true") && !v.contains("0123456789abcdef"));
-        assert!(Cfg::open(&d, vault.clone()).view().has_key);
+        assert!(Cfg::open(&d, vault).view().has_key);
         let disk = std::fs::read_to_string(d.join("extras.json")).unwrap();
         assert!(!disk.contains("0123456789abcdef"), "the key is not in the file");
         c.patch(None, Some(String::new()), None, None).unwrap();

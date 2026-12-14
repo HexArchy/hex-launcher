@@ -1,7 +1,8 @@
 //! Accounts: the sign-in window, background session refresh, sync into the library, install/download actions.
-//! Contract: docs/ARCHITECTURE.md ("Accounts"). Pure logic and tests live in the `hex-accounts` crate; this file only wires it to Tauri.
-//! Hex never reads or types a password: the user signs in on the store's own page, we only watch navigation and read the
-//! session cookie / authorization code the store itself produces.
+//! Contract: docs/ARCHITECTURE.md ("Accounts"). Pure logic and tests live in the `hex-accounts` crate; this file wires it to Tauri.
+//!
+//! Hex never reads or types a password. The user signs in on the store's own page, and we only watch navigation and read
+//! the session cookie or authorization code the store itself produces.
 
 use crate::state::AppState;
 use hex_accounts::hosts;
@@ -41,7 +42,7 @@ fn steam_root(app: &AppHandle) -> Option<std::path::PathBuf> {
 }
 
 fn launcher_installed(app: &AppHandle, s: Source) -> bool {
-    app.state::<AppState>().sources.iter().find(|x| x.id() == s).map(|x| x.detect().installed).unwrap_or(false)
+    app.state::<AppState>().sources.iter().find(|x| x.id() == s).is_some_and(|x| x.detect().installed)
 }
 
 /// The card of one store, from stored metadata and cheap local facts.
@@ -71,13 +72,13 @@ struct WebRun {
     capture: Arc<Mutex<Option<Capture>>>,
     closed: Arc<AtomicBool>,
     popup: Arc<Mutex<Option<WebviewWindow>>>,
-    /// set by `close_web`: a pop-up finished after that destroys itself
+    /// Set by `close_web`. A pop-up that finishes building after that destroys itself.
     ended: Arc<AtomicBool>,
 }
 
-/// A fresh secret for one sign-in window: 32 hex digits from the OS random generator (audit L3). It is an integrity check only:
-/// scripts on the store's own helper pages could read it from the init script; on any other page (a provider's sign-in page,
-/// a frame) the init script returns before the nonce is evaluated (`nav::page_script`).
+/// A fresh secret for one sign-in window: 32 hex digits from the OS random generator (audit L3). It is an integrity check
+/// only. Scripts on the store's own helper pages could read it, but on any other page (a provider's sign-in page, a frame)
+/// the init script returns before the nonce is evaluated (`nav::page_script`).
 pub(crate) fn new_nonce() -> String {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("OS random generator");
@@ -89,8 +90,8 @@ fn app_is_ru(app: &AppHandle) -> bool {
     lang == "ru" || (lang != "en" && crate::setup::system_language() == "ru")
 }
 
-/// A foreign page (not the store's, not one of the accounts it offers) was refused inside the sign-in window: the code could
-/// never come back from the user's own browser, so nothing is opened there. The window says so instead of waiting silently.
+/// A foreign page (not the store's, not one of the accounts it offers) was refused inside the sign-in window. The code could
+/// never come back from the user's own browser, so nothing is opened there and the window says so instead.
 fn show_external_hint(app: &AppHandle, label: &str, url: &str) {
     let host = nav::host_line(url).map(|(h, _)| h).unwrap_or_default();
     let ru = app_is_ru(app);
@@ -102,8 +103,8 @@ fn show_external_hint(app: &AppHandle, label: &str, url: &str) {
     eval_hint(app, label, &text);
 }
 
-/// Google refused the embedded window ("This browser or app may not be secure", "disallowed_useragent"): say so once, with the
-/// other ways in that this store offers. Hex never changes the browser's user agent to get past it.
+/// Google refused the embedded window ("disallowed_useragent"): say so, with the other ways in that this store offers.
+/// Hex never changes the browser's user agent to get past it.
 fn show_google_hint(app: &AppHandle, label: &str, s: Source) {
     let others: Vec<&str> = hosts::social_providers(s).iter().filter(|p| **p != hosts::Provider::Google).map(|p| p.name()).collect();
     let text = match (app_is_ru(app), others.is_empty()) {
@@ -124,7 +125,7 @@ fn eval_hint(app: &AppHandle, label: &str, text: &str) {
         serde_json::to_string(text).unwrap_or_default()
     );
     let (app2, label2) = (app.clone(), label.to_string());
-    // not on the navigation callback's own stack
+    // Off the navigation callback's own stack.
     std::thread::spawn(move || {
         if let Some(w) = app2.get_webview_window(&label2) {
             let _ = w.eval(js);
@@ -132,12 +133,12 @@ fn eval_hint(app: &AppHandle, label: &str, text: &str) {
     });
 }
 
-/// The pop-up of a sign-in window (one at a time): "Continue with Google / Steam / Discord / Xbox" opens the provider in a
-/// pop-up that reports back to its opener (GOG posts a login token to it, EA reloads it). It shares the window's profile,
-/// navigation gate, capture slot and page helper; it closes with the window.
+/// Label prefix of the sign-in window's pop-up (one at a time). "Continue with Google / Steam / Discord / Xbox" opens the
+/// provider there, and it reports back to its opener (GOG posts a login token, EA reloads it). The pop-up shares the
+/// window's profile, navigation gate, capture slot and page helper, and closes with the window.
 const POPUP_LABEL: &str = "signin-popup";
 
-/// What both the sign-in window and its pop-up decide with. Cloned into the callbacks.
+/// What both the sign-in window and its pop-up decide with. Cloned into their callbacks.
 #[derive(Clone)]
 struct Gate {
     app: AppHandle,
@@ -156,7 +157,7 @@ impl Gate {
     fn navigation(&self, label: &str, u: &tauri::Url) -> bool {
         let d = nav::decide_n(self.s, u.as_str(), Some(&self.nonce));
         if self.trace {
-            // host and path only: codes and tokens travel in the query, which is never printed
+            // Host and path only. Codes and tokens travel in the query, which is never printed.
             let tag = match &d {
                 NavDecision::Allow => "allow",
                 NavDecision::Capture(_) => "capture",
@@ -198,7 +199,7 @@ impl Gate {
     }
 
     /// `on_new_window` of the sign-in window. Never the user's browser: a store or provider page opens in the pop-up (a
-    /// background refresh gets none), a capture is taken, anything else is refused.
+    /// background refresh gets none), a capture is taken and anything else is refused.
     fn new_window(&self, u: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
         use tauri::webview::NewWindowResponse;
         let d = nav::decide_n(self.s, u.as_str(), Some(&self.nonce));
@@ -206,10 +207,10 @@ impl Gate {
             eprintln!("[signin] {} popup-request {} {}{}", self.s.as_str(), matches!(d, NavDecision::Allow), u.host_str().unwrap_or(""), u.path());
         }
         match d {
-            // a real https page only: an empty pop-up (`about:blank`) could be filled by any frame of the page with a form of
-            // its own under the Hex title
+            // A real https page only. An empty pop-up (`about:blank`) could be filled by any frame of the page with a form of
+            // its own under the Hex title.
             NavDecision::Allow if self.visible && u.scheme() == "https" => {
-                // one pop-up at a time: an open one is reused (the page then loads there through the gate)
+                // One pop-up at a time. An open one is reused, and the page loads there through the gate.
                 if let Some(p) = self.open_popup_window() {
                     let _ = p.navigate(u);
                     if !self.offscreen {
@@ -234,7 +235,7 @@ impl Gate {
         }
     }
 
-    /// The pop-up that is open right now (a closed one, also one the page closed itself, is forgotten).
+    /// The pop-up that is open right now. A closed one, including one the page closed itself, is forgotten.
     fn open_popup_window(&self) -> Option<WebviewWindow> {
         let mut slot = lock(&self.popup);
         let alive = slot.as_ref().and_then(|p| self.app.get_webview_window(p.label()));
@@ -248,7 +249,7 @@ impl Gate {
         static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let label = format!("{POPUP_LABEL}-{}", SEQ.fetch_add(1, Ordering::SeqCst));
         let blank: tauri::Url = "about:blank".parse().ok()?;
-        // `window_features` puts the pop-up into the opener's WebView2 environment (same profile), which Windows requires
+        // `window_features` puts the pop-up into the opener's WebView2 environment (same profile), which Windows requires.
         let mut b = WebviewWindowBuilder::new(&self.app, &label, WebviewUrl::External(blank))
             .window_features(features)
             .title(window_title(&self.app, self.s, u.as_str()))
@@ -262,7 +263,7 @@ impl Gate {
         b = b.on_page_load(move |w, p| g.page_loaded(&w, p.url(), matches!(p.event(), tauri::webview::PageLoadEvent::Finished)));
         let g = self.clone();
         b = b.on_new_window(move |u, _| {
-            // a pop-up of the pop-up loads in the pop-up itself, through the same gate
+            // A pop-up of the pop-up loads in the pop-up itself, through the same gate.
             if let Some(p) = g.open_popup_window() {
                 if g.navigation(p.label(), &u) {
                     let _ = p.navigate(u);
@@ -283,7 +284,7 @@ impl Gate {
             }
         };
         *lock(&self.popup) = Some(w.clone());
-        // the sign-in window closed while this one was being built: it must not outlive it
+        // The sign-in window closed while this one was being built, and the pop-up must not outlive it.
         if self.ended.load(Ordering::SeqCst) {
             let late = lock(&self.popup).take();
             if let Some(p) = late {
@@ -295,8 +296,8 @@ impl Gate {
     }
 }
 
-/// Window on the store's own page with its own WebView2 profile. `visible=false` is the background session refresh.
-/// `nonce`: this window's secret (page helpers append it; GOG gets it as `state`).
+/// Opens a window on the store's own page with its own WebView2 profile. `visible = false` is the background session
+/// refresh. `nonce` is this window's secret (page helpers append it, GOG gets it as `state`).
 fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, nonce: &str) -> Result<WebRun, String> {
     let profile = accounts(app).profile_dir(s);
     std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
@@ -307,9 +308,9 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
         s,
         nonce: nonce.to_string(),
         visible,
-        // HEX_OFFSCREEN (debug / selftest builds only): test sign-in windows open far off every monitor, without focus or taskbar button
+        // HEX_OFFSCREEN (debug and selftest builds only): sign-in windows open far off every monitor, without focus or taskbar button.
         offscreen: crate::devenv::is_set("HEX_OFFSCREEN"),
-        // HEX_SIGNIN_TRACE (debug / selftest builds only): every navigation's decision, host and path on stderr
+        // HEX_SIGNIN_TRACE (debug and selftest builds only): every navigation's decision, host and path on stderr.
         trace: crate::devenv::is_set("HEX_SIGNIN_TRACE"),
         capture: Arc::new(Mutex::new(None)),
         popup: Arc::new(Mutex::new(None)),
@@ -329,11 +330,11 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
     b = b.on_page_load(move |w, p| g.page_loaded(&w, p.url(), matches!(p.event(), tauri::webview::PageLoadEvent::Finished)));
     let g = gate.clone();
     b = b.on_new_window(move |u, f| g.new_window(u, f));
-    // the page helper runs only on the store's own helper pages (`nav::page_script`), never on a provider's page or in a frame
+    // The page helper runs only on the store's own helper pages (`nav::page_script`), never on a provider's page or in a frame.
     if let Some(js) = nav::page_script(s, nonce) {
         b = b.initialization_script(js);
     }
-    // WebKit on macOS ignores `data_directory`: a named profile (macOS 14+) keeps each store's cookies apart
+    // WebKit on macOS ignores `data_directory`, so a named profile (macOS 14+) keeps each store's cookies apart.
     #[cfg(target_os = "macos")]
     {
         b = b.profile_identifier(profile_store_id(&profile));
@@ -348,10 +349,9 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
     Ok(WebRun { win, capture: gate.capture, closed, popup: gate.popup, ended: gate.ended })
 }
 
-/// "Вход на сайте: host" + connection kind, from the real current URL.
+/// Title of a sign-in window: the real host of the current URL plus whether the connection is secure.
 fn window_title(app: &AppHandle, s: Source, url: &str) -> String {
-    let lang = app.state::<AppState>().store.lock().map(|st| st.settings().language).unwrap_or_default();
-    let ru = lang == "ru" || (lang != "en" && crate::setup::system_language() == "ru");
+    let ru = app_is_ru(app);
     let line = match nav::host_line(url) {
         Some((host, true)) => format!("{host}  (HTTPS, {})", if ru { "защищённое соединение" } else { "secure connection" }),
         Some((host, false)) => format!("{host}  ({})", if ru { "НЕ защищено" } else { "NOT secure" }),
@@ -365,7 +365,7 @@ fn steam_credential(win: &WebviewWindow) -> Option<Credential> {
     let cookies = win.cookies_for_url(url).ok()?;
     let c = cookies.iter().find(|c| c.name() == hex_accounts::steam::COOKIE_NAME)?;
     let cred = hex_accounts::steam::credential_from_cookie(c.value())?;
-    // a stale cookie of an earlier session is not a sign-in
+    // A stale cookie of an earlier session is not a sign-in.
     cred.expires_at.is_none_or(|e| e > hex_accounts::util::now_unix() + 60).then_some(cred)
 }
 
@@ -373,7 +373,7 @@ fn current_host(win: &WebviewWindow) -> Option<String> {
     win.url().ok().and_then(|u| u.host_str().map(str::to_string))
 }
 
-/// Waits until the window yields something. `interactive`: a user is signing in (long timeout, title follows the page).
+/// Waits until the window yields something. `interactive` means a user is signing in (long timeout, title follows the page).
 fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, interactive: bool, stale: &dyn Fn() -> bool) -> Outcome {
     let started = Instant::now();
     let limit = if interactive { SIGNIN_TIMEOUT } else { BG_TIMEOUT };
@@ -390,11 +390,8 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
                 Capture::Token(t) => Outcome::Credential(hex_accounts::ea::credential_from_token(&t)),
             };
         }
-        if cancel.load(Ordering::SeqCst) || stale() {
-            return Outcome::Cancelled;
-        }
-        if run.closed.load(Ordering::SeqCst) {
-            // the user closed the window: a capture that arrived in the same moment still counts (checked above)
+        // The capture check above runs first, so one that arrived as the user closed the window still counts.
+        if cancel.load(Ordering::SeqCst) || stale() || run.closed.load(Ordering::SeqCst) {
             return Outcome::Cancelled;
         }
         let waited = started.elapsed();
@@ -411,8 +408,8 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
                 "session-timeout"
             });
         }
-        // the pop-up's page closed itself (GOG and EA do after handing the sign-in to the opener): the empty window goes too
-        // (only a pop-up whose webview was seen alive before: a window still being built is not mistaken for a closed one)
+        // The pop-up's page closed itself (GOG and EA do after handing the sign-in to the opener), so the empty window goes too.
+        // Only a pop-up whose webview was seen alive before counts, so one still being built is not mistaken for a closed one.
         let popup = lock(&run.popup).clone();
         if let Some(p) = popup {
             if !webview_gone(&p) {
@@ -439,7 +436,7 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
             if let Some(url) = run.win.url().ok().map(|u| u.to_string()) {
                 if interactive && url != last_title_url {
                     let _ = run.win.set_title(&window_title(app, s, &url));
-                    last_title_url = url.clone();
+                    last_title_url = url;
                 }
                 if s == Source::Ea && ea_nav_at.is_none() {
                     let host = current_host(&run.win).unwrap_or_default();
@@ -448,7 +445,7 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
                         myaccount_since = None;
                     } else if host == "myaccount.ea.com" {
                         let since = *myaccount_since.get_or_insert_with(Instant::now);
-                        // signed in = we came from the sign-in page, or the profile already had a session (no redirect for 8 s)
+                        // Signed in means we came from the sign-in page, or the profile already had a session (no redirect for 8 s).
                         if seen_signin_host || since.elapsed() > Duration::from_secs(8) || !interactive {
                             if let Ok(u) = hex_accounts::ea::TOKEN_PAGE.parse::<tauri::Url>() {
                                 let _ = run.win.navigate(u);
@@ -463,7 +460,7 @@ fn wait_outcome(app: &AppHandle, s: Source, run: &WebRun, cancel: &AtomicBool, i
     }
 }
 
-/// `window.close()` of a page: WebView2 destroys only the webview inside its window, the Tauri window itself stays open and empty.
+/// After a page's `window.close()` WebView2 destroys only the webview inside its window, so the Tauri window stays open and empty.
 #[cfg(windows)]
 fn webview_gone(w: &WebviewWindow) -> bool {
     let Ok(h) = w.hwnd() else { return false };
@@ -479,7 +476,7 @@ fn webview_gone(_: &WebviewWindow) -> bool {
 }
 
 fn close_web(run: &WebRun) {
-    // the pop-up first: it shares the window's profile and must not outlive it
+    // The pop-up goes first. It shares the window's profile and must not outlive it.
     run.ended.store(true, Ordering::SeqCst);
     let popup = lock(&run.popup).take();
     if let Some(p) = popup {
@@ -491,7 +488,7 @@ fn close_web(run: &WebRun) {
 // ------------------------------------------------------------------------------------------------
 // sign in / sync / sign out
 
-/// Background window label of one store (two stores may refresh at once; one store never twice: `sync_lock`).
+/// Background window label of one store. Two stores may refresh at once, one store never twice (`sync_lock`).
 fn bg_label(s: Source) -> String {
     format!("signin-bg-{}", s.as_str())
 }
@@ -501,13 +498,13 @@ enum Refresh {
     Done,
     /// The store loaded and there is no session in the profile: the user really has to sign in again.
     NoSession,
-    /// The store could not be reached (offline, VPN, outage) or the window could not be built: says nothing about the account.
+    /// The store could not be reached (offline, VPN, outage) or the window could not be built. Says nothing about the account.
     Offline,
     /// Signed out while this ran.
     Stale,
 }
 
-/// A plain TCP connect to the store's web host: tells "offline" from "signed out" (nothing is sent).
+/// A plain TCP connect to the store's web host, to tell "offline" from "signed out". Nothing is sent.
 fn store_reachable(s: Source) -> bool {
     use std::net::{TcpStream, ToSocketAddrs};
     let host = match s {
@@ -530,7 +527,7 @@ fn refresh_session(app: &AppHandle, s: Source, epoch: u64) -> Refresh {
     };
     let label = bg_label(s);
     if let Some(w) = app.get_webview_window(&label) {
-        let _ = w.destroy(); // a leftover of an earlier run would hold the profile and the label
+        let _ = w.destroy(); // a leftover of an earlier run would hold the profile and label
     }
     let Ok(run) = open_web(app, s, &url, &label, false, &new_nonce()) else { return Refresh::Offline };
     let cancel = AtomicBool::new(false);
@@ -554,7 +551,8 @@ fn refresh_session(app: &AppHandle, s: Source, epoch: u64) -> Refresh {
     }
 }
 
-/// Steam key for a read-only call (friends). When the cached token is dead and `reread` is allowed, it is re-read from the store's own web profile.
+/// Steam key for a read-only call (friends). If the cached token is dead and `reread` is allowed, it is re-read from the
+/// store's own web profile.
 pub fn steam_key_for_friends(app: &AppHandle, reread: bool) -> Option<Credential> {
     let acc = accounts(app);
     let c = acc.credential(Source::Steam)?;
@@ -577,9 +575,9 @@ fn steam_known_names(app: &AppHandle) -> BTreeMap<u32, String> {
     store.copy_ids().into_iter().filter_map(|id| Some((id.strip_prefix("steam:")?.parse::<u32>().ok()?, store.title_of(&id)?))).collect()
 }
 
-/// Fetch the owned games with the stored key (refreshing it first) and merge them into the library. Blocking.
-/// One sync per store at a time (a second request while one runs just returns the card); sign-out waits for it and then
-/// clears what it may have stored.
+/// Fetches the owned games with the stored key (refreshing it first) and merges them into the library. Blocking.
+/// One sync per store at a time: a second request while one runs just returns the card, and sign-out waits for it and
+/// then clears what it may have stored.
 pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let acc = accounts(app);
     if acc.credential(s).is_none() {
@@ -620,7 +618,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
             }
             Refresh::NoSession => acc.note_failure(s, "session-expired", true),
             Refresh::Offline => {
-                // not the account's fault: stays signed in, the card says the store could not be reached
+                // Not the account's fault: it stays signed in and the card says the store could not be reached.
                 acc.note_soft_failure(s, "network");
                 res = Err(AccError::Network("store not reachable".into()));
             }
@@ -629,7 +627,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
     }
     acc.set_busy(s, None);
     match res {
-        // checked under the sync lock: a sign-out bumps the epoch first and only then waits for this lock
+        // Checked under the sync lock: a sign-out bumps the epoch first and only then waits for this lock.
         Ok(out) if acc.epoch(s) == epoch => {
             let state = app.state::<AppState>();
             if let Ok(mut st) = state.store.lock() {
@@ -643,7 +641,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
     Ok(emit_card(app, s))
 }
 
-/// Why a sign-in could not finish, as a card code. A rejected code or key is "sign-in-failed", not "session expired".
+/// Why a sign-in could not finish, as a card code. A rejected code or key is "sign-in-failed", not "session-expired".
 fn signin_code(e: &AccError) -> String {
     match e {
         AccError::Auth(_) => "sign-in-failed".into(),
@@ -661,7 +659,7 @@ impl Drop for SlotGuard {
 
 fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let acc = accounts(app);
-    // a profile left behind by an earlier sign-out would sign the old account straight back in
+    // A profile left behind by an earlier sign-out would sign the old account straight back in.
     if !acc.purge_stale_profile(s) {
         acc.note_failure(s, "profile-locked", false);
         return Ok(emit_card(app, s));
@@ -678,7 +676,7 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
         }
         *slot = Some(SignInSlot { source: s, cancel: cancel.clone() });
     }
-    // the slot is freed on every way out (early return, panic), not only on the paths that remember to
+    // The slot is freed on every way out, including early returns and panics.
     let guard = SlotGuard(app.clone());
     acc.set_busy(s, Some(AccountState::SigningIn));
     emit_card(app, s);
@@ -717,7 +715,7 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
             acc.set_busy(s, None);
             sync_blocking(app, s)
         }
-        // signed out while the window was open: nothing was stored
+        // Signed out while the window was open, so nothing was stored.
         Err(AccError::Cancelled) => {
             acc.set_busy(s, None);
             Ok(emit_card(app, s))
@@ -773,20 +771,19 @@ pub async fn sync_account(app: AppHandle, source: Source) -> Result<AccountInfo,
 pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, String> {
     let s = parse_store(source)?;
     tauri::async_runtime::spawn_blocking(move || {
-        // a sign-in window of this store would hold its profile folder
+        // A sign-in window of this store would hold its profile folder, and so would the hidden refresh window.
         if let Some(slot) = lock(&app.state::<AppState>().signin).as_ref() {
             if slot.source == s {
                 slot.cancel.store(true, Ordering::SeqCst);
             }
         }
-        // so would the hidden refresh window
         if let Some(w) = app.get_webview_window(&bg_label(s)) {
             let _ = w.destroy();
         }
         let acc = accounts(&app);
-        // 1. the key and card go and the sign-out generation moves on: a running sync or sign-in stores nothing from now on
+        // 1. The key and card go and the sign-out generation moves on, so a running sync or sign-in stores nothing from now on.
         let old = acc.sign_out_keys(s);
-        // Epic: end the access token on the server too (best effort, in the background, never logged)
+        // Epic: end the access token on the server too (best effort, in the background, never logged).
         if let (Ok(Some(c)), Source::Epic) = (&old, s) {
             let c = c.clone();
             std::thread::spawn(move || {
@@ -795,7 +792,7 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
                 }
             });
         }
-        // 2. wait for a running sync of this store to notice and finish, then drop what it (or an earlier sync) put in the library
+        // 2. Wait for a running sync of this store to finish, then drop what it (or an earlier sync) put in the library.
         let gate = acc.sync_lock(s);
         let _guard = gate.lock().unwrap_or_else(|e| e.into_inner());
         if let Ok(mut st) = app.state::<AppState>().store.lock() {
@@ -803,10 +800,10 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
         }
         let _ = crate::commands::emit_library_changed(&app);
         crate::friends::on_sign_out(&app, s);
-        // 3. the session itself (WebView profile)
+        // 3. The session itself (WebView profile).
         let removed = acc.remove_profile(s);
         if removed.is_err() || old.is_err() {
-            // still there: the next sign-in refuses to start on it and says why
+            // Still there: the next sign-in refuses to start on it and says why.
             acc.note_failure(s, "profile-locked", false);
         }
         Ok(emit_card(&app, s))
@@ -822,8 +819,8 @@ pub fn open_store_download(app: AppHandle, source: Source) -> Result<(), String>
 }
 
 /// Opens the store launcher's install dialog for a game (owned or not). `id` is the id of one exact copy.
-/// Answers "installer" (the install dialog was asked for) or "launcher" (this store has no install link: only its launcher
-/// was opened, the user installs from there), so the UI never claims more than happened.
+/// Answers "installer" (the install dialog was asked for) or "launcher" (the store has no install link, so only its
+/// launcher was opened), so the UI never claims more than happened.
 pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, String> {
     let state = app.state::<AppState>();
     let game = state.store.lock().map_err(|e| e.to_string())?.game(id).ok_or("unknown game")?;
@@ -846,14 +843,14 @@ pub fn install_game(app: AppHandle, id: String) -> Result<&'static str, String> 
     install_game_impl(&app, &id)
 }
 
-/// Once per start, a little after the window is up: refresh every signed-in account (keys, owned games). Never blocks the UI.
+/// Once per start, shortly after the window is up: refreshes every signed-in account (keys, owned games). Never blocks the UI.
 pub fn start_background_sync(app: &AppHandle) {
     if std::env::var("HEX_NO_ACCOUNTS").as_deref() == Ok("1") {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        // a failed sign-out may have left a session folder behind: clean it before it can sign anybody in
+        // A failed sign-out may have left a session folder behind. Clean it before it can sign anybody in.
         for s in hex_accounts::card_sources() {
             if hex_accounts::can_sign_in(s) {
                 let _ = accounts(&app).purge_stale_profile(s);
@@ -884,7 +881,7 @@ pub fn probe_from_env(app: &AppHandle) {
                     let now =
                         run.win.url().map(|u| nav::host_line(u.as_str()).map(|(h, https)| format!("{h} https={https} path={}", u.path())).unwrap_or_default());
                     eprintln!("[probe] {} -> {:?}; cookies-visible={}", s.as_str(), now, run.win.cookies().map(|c| c.len()).unwrap_or(0));
-                    // navigation gate: a foreign host must not load; the bridge URL must be captured (value never printed)
+                    // Navigation gate: a foreign host must not load, and the bridge URL must be captured (value never printed).
                     let _ = run.win.eval("location.href='https://example.com/'");
                     std::thread::sleep(Duration::from_secs(3));
                     eprintln!("[probe] {} after foreign navigation: host={:?}", s.as_str(), current_host(&run.win));
@@ -903,7 +900,8 @@ pub fn probe_from_env(app: &AppHandle) {
     });
 }
 
-/// A stable 16-byte WebKit profile id from the profile folder name (FNV-1a, two lanes), so each store keeps its own cookies on macOS.
+/// A stable 16-byte WebKit profile id from the profile folder name (FNV-1a, two lanes), so each store keeps its own
+/// cookies on macOS.
 #[cfg(target_os = "macos")]
 fn profile_store_id(profile: &std::path::Path) -> [u8; 16] {
     let name = profile.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
