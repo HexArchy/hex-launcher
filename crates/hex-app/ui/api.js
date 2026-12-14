@@ -186,7 +186,7 @@ export const api = {
   vibepolloRemove: () => call('vibepollo_remove'),
   // game page: launch options, verify / uninstall through the launcher, play statistics, optional extras of the details screen
   getLaunchOptions: (id) => call('get_launch_options', { id }),
-  setLaunchOptions: (id, args, exe) => call('set_launch_options', { id, args, exe: exe || null }),
+  setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
   gameUninstall: (id) => call('game_uninstall', { id }),
   getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),

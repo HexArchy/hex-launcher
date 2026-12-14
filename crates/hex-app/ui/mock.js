@@ -280,6 +280,11 @@ const commands = {
     if (location.hash.includes('playfail')) { await sleep(600); throw 'launcher not installed'; }
     emit('game-state', { id, state: 'launching' });
     if (location.hash.includes('nostart')) return;
+    // design-time: &prelaunch = the game's own launcher (Play button) is above the launch screen for 4 s first
+    if (location.hash.includes('prelaunch') && staged === id) {
+      await sleep(1000); emit('stage', { id, phase: 'launcher', reason: 'game' });
+      await sleep(4000); emit('stage', { id, phase: 'launcher', reason: 'gone' });
+    }
     await sleep(1500);
     emit('game-state', { id, state: 'running' });
     // the game window takes the foreground a moment later: the launch screen steps down behind it (src/stage.rs)

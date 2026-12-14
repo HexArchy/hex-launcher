@@ -8,10 +8,15 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ### Added
 - **Price sources in Settings → Store.** Steam, GOG, Epic Games Store and plati.ru can each be switched on or off. By default they follow your region: outside the CIS prices come from Steam, GOG and Epic, and plati.ru (a CIS key marketplace) is off; in the CIS Steam, GOG and plati.ru are on, plus Epic where it sells. A source that is off is not asked for prices: GOG, Epic and plati.ru send no price requests, and switched off by hand no catalogue row either (Epic's weekly free games stay), and the Steam toggle only drops the Steam price block of the game page (the catalogue, wishlist and deals are built on Steam and keep its prices). The block of a source that is off disappears from the game page.
 - **Epic prices on the game page.** The game is looked up in the Epic store for your country by its exact title; when found, its price is a real offer next to GOG and can be the best price.
+- **"Skip the game's launcher" in Manage game → Launch.** For games whose own launcher can be skipped with an argument (Cyberpunk 2077 and The Witcher 3 with `--launcher-skip`, Baldur's Gate 3 with `--skip-launcher`) the game can start at once. Off by default: for a Steam game Steam asks to confirm every launch with arguments.
 
 ### Changed
 - On a first start the store region is your system's country (United States when it cannot be told), not always Russia. Saved settings stay as they are.
 - **Hex Launcher is now open source under the GNU GPL v3.** Addons may still use any license, commercial too. The name and logo stay trademarks: forks are welcome under their own name ([TRADEMARKS.md](TRADEMARKS.md)).
+
+### Fixed
+- **Games with their own launcher were hidden under the launch screen.** Fallout, Skyrim, Oblivion, Morrowind, The Witcher 3, Cyberpunk 2077, Baldur's Gate 3, Paradox games and other games that open their own window with a Play button first: that window now comes above the launch screen, which waits behind it and says "Press Play in the game's launcher". Steam's question about launch arguments shows the same way. Anti-cheat boxes (BattlEye, EasyAntiCheat) still stay hidden.
+- **A game started from its own launcher could open minimised.** During the launch the game's window is restored and brought to the front (twice at most).
 
 ## [0.4.8] - 2026-12-14
 
