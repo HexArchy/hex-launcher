@@ -1,7 +1,8 @@
 //! Fallback for PCs where the system WebView2 Runtime does not start (seen: 0x80080005 on every profile folder).
-//! Microsoft's "Fixed Version" WebView2 Runtime is downloaded on request from Microsoft's own server (pinned URL, fixed SHA-256),
-//! unpacked into `<data>\tools\webview2` and used through `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER`.
-//! Its licence terms allow distribution with an application.
+//! Microsoft's "Fixed Version" WebView2 Runtime is downloaded on request from Microsoft's own server (pinned URL, fixed SHA-256;
+//! Microsoft's Authenticode signature is on the files inside the cab), unpacked into `<data>\tools\webview2` and used through
+//! `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER`. The Microsoft Software License Terms for the WebView2 Runtime (Fixed Version) allow
+//! distribution with an application.
 
 use hex_store::components::{sha256_hex, Downloader, HttpDownloader};
 use std::path::PathBuf;

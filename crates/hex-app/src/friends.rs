@@ -350,9 +350,10 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
             match fr::fetch_steam(&http, &cred) {
                 Ok(list) => Ok(Some((list, None))),
                 Err(e) => {
-                    crate::diag::note(&format!("friends steam: {e}")); // AccError text never holds a token or a query string
-                                                                       // Steam answered but not with a list (an odd 4xx, an unparsable body): the optional Web API key is a second
-                                                                       // way to the same list. Not tried after a network error (already retried), a 429, or a sign-in problem.
+                    // AccError text never holds a token or a query string.
+                    crate::diag::note(&format!("friends steam: {e}"));
+                    // Steam answered but not with a list (an odd 4xx, an unparsable body): the optional Web API key is a second
+                    // way to the same list. Not tried after a network error (already retried), a 429, or a sign-in problem.
                     if matches!(e, AccError::Parse(_)) {
                         if let Ok(Some(got)) = fetch_steam_by_key(app) {
                             return Ok(Some(got));

@@ -140,6 +140,7 @@ impl Mcp {
         let l = self.listener.lock().unwrap_or_else(|p| p.into_inner()).take();
         #[allow(clippy::drop_non_drop, reason = "the Windows listener closes the pipe on drop; the stub elsewhere has no Drop")]
         drop(l); // closes the pipe and every session
+
         // A question that is still open counts as "no".
         if let Some(p) = self.pending.lock().unwrap_or_else(|p| p.into_inner()).take() {
             let _ = p.tx.send(Decision::Deny);
