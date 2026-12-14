@@ -12,7 +12,7 @@ use crate::reg::{self, Hive, Uninstall};
 use crate::util::{exe_from_command, program_data, read_tail_lossy, read_text, slugify, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const LOG_TAIL: u64 = 24 * 1024 * 1024;
 
@@ -137,6 +137,153 @@ pub fn remember_offers(path: &std::path::Path, pairs: &[(String, String)]) {
     }
 }
 
+/// A folder that may hold an EA game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub dir: PathBuf,
+    /// Title known before reading the folder (the uninstall entry's name).
+    pub title: Option<String>,
+    /// Registered by EA's own installer (its uninstall entry runs `EAInstaller\...\Cleanup.exe`): a game even without an
+    /// `__Installer\installerdata.xml`.
+    pub strong: bool,
+}
+
+/// `machine.downloadinplacedir=` / `user.downloadinplacedir=` lines of the EA app's ini files.
+pub fn download_dirs(ini: &str) -> Vec<PathBuf> {
+    ini.lines()
+        .filter_map(|l| {
+            let (k, v) = l.trim().split_once('=')?;
+            let k = k.trim().to_ascii_lowercase();
+            (k.ends_with(".downloadinplacedir") && !v.trim().is_empty()).then(|| win_path(v))
+        })
+        .collect()
+}
+
+/// One legacy Origin `.mfst` (a URL query string): the install folder and whether it is a Steam copy (`id=...@steam`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mfst {
+    pub dir: String,
+    pub steam: bool,
+}
+
+pub fn parse_mfst(text: &str) -> Option<Mfst> {
+    let mut id: Option<String> = None;
+    let mut dir: Option<String> = None;
+    for pair in text.trim().trim_start_matches('?').split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        let v = percent_decode(v);
+        match k.to_ascii_lowercase().as_str() {
+            "id" if id.is_none() => id = Some(v),
+            // duplicates happen: the longest path is the full one (GameFinder does the same)
+            "dipinstallpath" if !v.trim().is_empty() && dir.as_ref().is_none_or(|d| v.len() > d.len()) => dir = Some(v),
+            _ => {}
+        }
+    }
+    Some(Mfst { dir: dir?, steam: id.is_some_and(|i| i.to_ascii_lowercase().ends_with("@steam")) })
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => match std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                Some(x) => {
+                    out.push(x);
+                    i += 3;
+                }
+                None => {
+                    out.push(b'%');
+                    i += 1;
+                }
+            },
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The EA games of the Windows uninstall list: published by Electronic Arts or removed by EA's installer. The EA app itself and
+/// Origin are not games. A missing `InstallLocation` is taken from the entry's icon (`...\Game\game.exe`).
+pub fn uninstall_candidates(uninstall: &[Uninstall]) -> Vec<Candidate> {
+    let mut out = Vec::new();
+    for u in uninstall {
+        let ea_pub = u.publisher.as_deref().is_some_and(|p| p.to_ascii_lowercase().contains("electronic arts"));
+        let ea_cmd = u.uninstall.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("eainstaller"));
+        let name = u.name.trim().to_ascii_lowercase();
+        if !(ea_pub || ea_cmd) || name == "ea app" || name.starts_with("origin") || name.contains("ea desktop") {
+            continue;
+        }
+        let from_icon = || {
+            let exe = u
+                .icon
+                .as_deref()
+                .map(|i| i.split(',').next().unwrap_or(i))
+                .and_then(|i| exe_from_command(i).or_else(|| Some(PathBuf::from(i.trim().trim_matches('"')))))?;
+            // the icon may sit in a sub folder of the game: the nearest parent with EA's installer data, else the exe's folder
+            let parent = exe.parent()?.to_path_buf();
+            parent.ancestors().take(3).find(|a| a.join("__Installer").is_dir()).map(Path::to_path_buf).or(Some(parent))
+        };
+        let dir = u.location.as_deref().filter(|l| !l.trim().is_empty()).map(win_path).or_else(from_icon);
+        if let Some(dir) = dir {
+            out.push(Candidate { dir, title: Some(u.name.trim().to_string()), strong: ea_cmd });
+        }
+    }
+    out
+}
+
+/// Keep the folders that are EA games: existing, not a Steam library's copy, with EA's installer data (or registered by EA's
+/// installer); each folder once, the first candidate (which may carry a title) wins.
+pub fn accept_candidates(cands: Vec<Candidate>) -> Vec<Candidate> {
+    use crate::report;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out: Vec<Candidate> = Vec::new();
+    for c in cands {
+        let key = c.dir.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+        let label = c.title.clone().unwrap_or_else(|| c.dir.display().to_string());
+        if let Some(prev) = out.iter_mut().find(|o| o.dir.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase() == key) {
+            prev.strong |= c.strong;
+            if prev.title.is_none() {
+                prev.title = c.title;
+            }
+            continue;
+        }
+        if !seen.insert(key.clone()) {
+            continue;
+        }
+        if !c.dir.is_dir() {
+            if c.title.is_some() {
+                report::dropped(&label, "install folder missing");
+            }
+            continue;
+        }
+        let k = key.replace('/', "\\");
+        if k.contains("\\steamapps\\") {
+            report::dropped(&label, "in a Steam library: the Steam copy");
+            continue;
+        }
+        out.push(c);
+    }
+    let before = out.len();
+    out.retain(|c| {
+        let ok = c.strong || c.dir.join("__Installer").join("installerdata.xml").is_file();
+        if !ok && c.title.is_some() {
+            report::dropped(c.title.as_deref().unwrap_or_default(), "no __Installer\\installerdata.xml");
+        }
+        ok
+    });
+    report::read(before);
+    out
+}
+
 #[derive(Debug, Clone)]
 struct Found {
     game: ScannedGame,
@@ -181,44 +328,88 @@ impl EaSource {
         sibling.into_iter().chain(handler).chain(defaults).find(|p| p.is_file())
     }
 
-    fn candidate_dirs(&self, uninstall: &[Uninstall]) -> Vec<PathBuf> {
-        let mut dirs: Vec<PathBuf> = Vec::new();
-        for u in uninstall {
-            let ea_pub = u.publisher.as_deref().is_some_and(|p| p.contains("Electronic Arts"));
-            let ea_cmd = u.uninstall.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("eainstaller"));
-            if ea_pub || ea_cmd {
-                if let Some(l) = u.location.as_deref().filter(|l| !l.trim().is_empty()) {
-                    dirs.push(win_path(l));
+    /// Folders EA games are installed into by default: the EA app's machine-wide and per-user download folders
+    /// (`machine.ini` / `user_<id>.ini` -> `*.downloadinplacedir`), `Program Files\EA Games` and Origin's `Origin Games`.
+    fn roots(&self) -> Vec<PathBuf> {
+        let mut roots: Vec<PathBuf> = Vec::new();
+        roots.extend(crate::util::program_files().map(|p| p.join("EA Games")));
+        roots.extend(crate::util::program_files_x86().map(|p| p.join("Origin Games")));
+        if let Some(ini) = self.ea_dir().map(|d| d.join("machine.ini")) {
+            if crate::report::path("EA app settings (machine.ini)", &ini) {
+                roots.extend(read_text(&ini).map(|t| download_dirs(&t)).unwrap_or_default());
+            }
+        }
+        // the per-user settings of every EA account used on this PC (the file name carries an account id: never written out)
+        let user_dir = match &self.program_data {
+            Some(pd) => Some(pd.join("LocalAppData").join("Electronic Arts").join("EA Desktop")),
+            None => std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Electronic Arts").join("EA Desktop")),
+        };
+        if let Some(Ok(rd)) = user_dir.as_ref().map(std::fs::read_dir) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_lowercase();
+                if n.starts_with("user_") && n.ends_with(".ini") {
+                    let found = read_text(&e.path()).map(|t| download_dirs(&t)).unwrap_or_default();
+                    crate::report::note(format!("EA app user settings (user_*.ini): {} download folder(s)", found.len()));
+                    roots.extend(found);
                 }
             }
         }
-        // machine.ini: machine.downloadinplacedir=C:\Program Files\EA Games\
-        let mut roots: Vec<PathBuf> = crate::util::program_files().map(|p| p.join("EA Games")).into_iter().collect();
-        if let Some(Ok(ini)) = self.ea_dir().map(|d| read_text(&d.join("machine.ini"))) {
-            for line in ini.lines() {
-                if let Some(v) = line.trim().strip_prefix("machine.downloadinplacedir=") {
-                    roots.push(win_path(v));
+        roots
+    }
+
+    fn candidate_dirs(&self, uninstall: &[Uninstall]) -> Vec<Candidate> {
+        use crate::report;
+        let mut cands: Vec<Candidate> = uninstall_candidates(uninstall);
+        report::note(format!("EA entries in the Windows uninstall list: {}", cands.len()));
+        for r in self.roots() {
+            if report::path("install folder", &r) {
+                if let Ok(rd) = std::fs::read_dir(&r) {
+                    cands.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).map(|dir| Candidate { dir, title: None, strong: false }));
                 }
             }
         }
-        for r in roots {
-            if let Ok(rd) = std::fs::read_dir(&r) {
-                dirs.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+        // vendor keys: HKLM\SOFTWARE\(WOW6432Node\)Electronic Arts\<game> and ...\EA Games\<game> with an install folder value
+        if self.program_data.is_none() {
+            for base in [r"SOFTWARE\WOW6432Node\Electronic Arts", r"SOFTWARE\Electronic Arts", r"SOFTWARE\WOW6432Node\EA Games", r"SOFTWARE\EA Games"] {
+                let subs = reg::subkeys(Hive::Lm, base);
+                report::key("registry", &format!(r"HKLM\{base} ({} subkeys)", subs.len()), !subs.is_empty());
+                for s in subs {
+                    let k = format!(r"{base}\{s}");
+                    if let Some(d) = ["Install Dir", "InstallDir", "Install Location", "InstallLocation"].iter().find_map(|v| reg::string(Hive::Lm, &k, v)) {
+                        cands.push(Candidate { dir: win_path(&d), title: None, strong: false });
+                    }
+                }
             }
         }
-        let mut seen = std::collections::BTreeSet::new();
-        dirs.retain(|d| d.join("__Installer").join("installerdata.xml").is_file() && seen.insert(d.to_string_lossy().to_ascii_lowercase()));
-        dirs
+        // legacy Origin: %ProgramData%\Origin\LocalContent\<game>\*.mfst (`dipinstallpath=` in a URL query string)
+        let local = self.program_data.clone().or_else(program_data).map(|p| p.join("Origin").join("LocalContent"));
+        if let Some(lc) = local.filter(|p| report::path("Origin manifests", p)) {
+            for game in std::fs::read_dir(&lc).into_iter().flatten().flatten() {
+                for f in std::fs::read_dir(game.path()).into_iter().flatten().flatten() {
+                    if !f.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("mfst")) {
+                        continue;
+                    }
+                    report::read(1);
+                    match read_text(&f.path()).ok().and_then(|t| parse_mfst(&t)) {
+                        Some(m) if m.steam => report::dropped(&m.dir, "Origin manifest of a Steam copy"),
+                        Some(m) => cands.push(Candidate { dir: win_path(&m.dir), title: None, strong: false }),
+                        None => report::dropped(&f.file_name().to_string_lossy(), "Origin manifest without an install folder"),
+                    }
+                }
+            }
+        }
+        accept_candidates(cands)
     }
 
     fn find_all(&self) -> Vec<Found> {
         let uninstall = reg::uninstall_entries();
         let offers = self.read_offers();
         let mut out = Vec::new();
-        for dir in self.candidate_dirs(&uninstall) {
-            let Ok(xml) = read_text(&dir.join("__Installer").join("installerdata.xml")) else { continue };
+        for c in self.candidate_dirs(&uninstall) {
+            let dir = c.dir;
+            let xml = read_text(&dir.join("__Installer").join("installerdata.xml")).unwrap_or_default();
             let data = parse_installerdata(&xml);
-            let Some(title) = data.title.clone() else { continue };
+            let Some(title) = data.title.clone().or(c.title).or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned())) else { continue };
             let size = uninstall
                 .iter()
                 .find(|u| u.location.as_deref().is_some_and(|l| win_path(l).to_string_lossy().eq_ignore_ascii_case(&dir.to_string_lossy())))
@@ -416,6 +607,90 @@ mod content_id_launch {
         let found = s.find_all().into_iter().find(|f| f.game.title == "Hex Test Game").expect("scanned");
         let g = Game::merge(found.game.clone(), &UserState::default());
         assert_eq!(s.launch_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/launch/?offerIds=194908&autoDownload=1"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn install_layouts() {
+        assert_eq!(download_dirs("machine.x=1\nuser.downloadinplacedir=D:\\Games\\Other\\\r\nuser.downloadinplacedir=\n"), vec![win_path(r"D:\Games\Other\")]);
+        let m = parse_mfst("?currentstate=kReadyToStart&dipinstallpath=D%3a%5cOrigin%20Games%5cTitanfall2%5c&id=Origin.OFR.50.0001452&dipInstallPath=D%3a%5c")
+            .unwrap();
+        assert_eq!((m.dir.as_str(), m.steam), (r"D:\Origin Games\Titanfall2\", false));
+        assert!(parse_mfst("id=OFB-EAST%3a1%40steam&dipinstallpath=C%3a%5cSteam%5cx").unwrap().steam);
+        assert!(parse_mfst("id=1&currentstate=x").is_none());
+
+        let root = std::env::temp_dir().join(format!("hex-test-ea-layouts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mk = |p: &Path, data: bool| {
+            std::fs::create_dir_all(p).unwrap();
+            if data {
+                std::fs::create_dir_all(p.join("__Installer")).unwrap();
+                std::fs::write(p.join("__Installer").join("installerdata.xml"), "<DiPManifest/>").unwrap();
+            }
+        };
+        let (with_data, cleanup_only, plain, steam) = (
+            root.join("Jeux EA").join("Апекс"),
+            root.join("Battlefield"),
+            root.join("Random"),
+            root.join("SteamLibrary").join("steamapps").join("common").join("Apex"),
+        );
+        mk(&with_data, true);
+        mk(&cleanup_only, false);
+        mk(&plain, false);
+        mk(&steam, true);
+        std::fs::write(cleanup_only.join("bf.exe"), b"MZ").unwrap();
+        let un = vec![
+            // no InstallLocation: the folder comes from the icon; EA's cleanup tool makes it a game even without installer data
+            Uninstall {
+                key: "{X}".into(),
+                name: "Battlefield".into(),
+                publisher: Some("Electronic Arts".into()),
+                uninstall: Some(r#""C:\Program Files\Common Files\EAInstaller\BF\Cleanup.exe" uninstall_game"#.into()),
+                icon: Some(format!("{},0", cleanup_only.join("bf.exe").display())),
+                ..Default::default()
+            },
+            Uninstall { key: "{E}".into(), name: "EA app".into(), publisher: Some("Electronic Arts".into()), ..Default::default() },
+            Uninstall {
+                key: "{S}".into(),
+                name: "Apex".into(),
+                publisher: Some("Electronic Arts, Inc.".into()),
+                location: Some(steam.to_string_lossy().into()),
+                ..Default::default()
+            },
+        ];
+        let mut cands = uninstall_candidates(&un);
+        assert_eq!(cands.len(), 2, "{cands:?}");
+        assert!(cands[0].strong && cands[0].dir == cleanup_only);
+        cands.extend([&with_data, &plain].iter().map(|d| Candidate { dir: (*d).clone(), title: None, strong: false }));
+        cands.push(Candidate { dir: with_data.clone(), title: Some("Apex Legends".into()), strong: false });
+        let ok = accept_candidates(cands);
+        let dirs: Vec<&Path> = ok.iter().map(|c| c.dir.as_path()).collect();
+        assert_eq!(dirs, [cleanup_only.as_path(), with_data.as_path()]);
+        assert_eq!(ok[1].title.as_deref(), Some("Apex Legends"), "a later candidate's title fills in");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn user_download_folder_from_the_user_ini() {
+        let root = std::env::temp_dir().join(format!("hex-test-ea-userini-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pd = root.join("pd");
+        let user = pd.join("LocalAppData").join("Electronic Arts").join("EA Desktop");
+        let games = root.join("D").join("EA");
+        let inst = games.join("Mass Effect").join("__Installer");
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::create_dir_all(&inst).unwrap();
+        std::fs::write(user.join("user_123.ini"), format!("user.downloadinplacedir={}\\\n", games.display())).unwrap();
+        // UTF-16 installer data without a title: the folder name is the title
+        let xml: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain("<DiPManifest><contentIDs><contentID>77</contentID></contentIDs></DiPManifest>".encode_utf16().flat_map(|u| u.to_le_bytes()))
+            .collect();
+        std::fs::write(inst.join("installerdata.xml"), xml).unwrap();
+        let s = EaSource::with_program_data(&pd);
+        let g = s.scan().unwrap().into_iter().find(|g| g.title == "Mass Effect").expect("found through user_*.ini");
+        assert_eq!(g.native_id, "content-77");
+        assert!(g.installed);
         let _ = std::fs::remove_dir_all(&root);
     }
 

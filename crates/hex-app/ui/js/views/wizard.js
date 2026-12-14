@@ -3,7 +3,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
-import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts } from '../actions.js';
+import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts, copyDetectionReport } from '../actions.js';
 import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey, openSteamKeyHelp } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts } from '../parts/accounts.js';
@@ -94,9 +94,12 @@ export function mountWizard(root) {
       const found = foundL.map((l) => l.source);
       const missing = list.filter((l) => !found.includes(l.source) && !OPTIONAL_LAUNCHERS.includes(l.source)).map((l) => sourceName(l.source));
       const scanning = detBusy && !found.length;
+      // games of a launcher: every copy the scan found (the library folds a game found in two launchers into one tile)
+      const count = (l) => Math.max(l.gameCount || 0, launcherGameCount(l.source, l.gameCount));
+      const empty = !detBusy && foundL.some((l) => !l.error && count(l) === 0);
       const rows = foundL.map((l, i) => {
         const s = l.source;
-        const sub = l.error ? plainError(l.error) : gamesCountText(launcherGameCount(l.source, l.gameCount));
+        const sub = l.error ? plainError(l.error) : gamesCountText(count(l));
         return switchRow({ k: 'l-' + s, r: 'g' + (i >> 1), label: sourceName(s), hintText: sub, on: !draft.disabled.has(s), lead: launcherMark(s),
           onToggle: (v) => { if (v) draft.disabled.delete(s); else draft.disabled.add(s); } });
       });
@@ -107,6 +110,8 @@ export function mountWizard(root) {
           !scanning && !found.length ? note(t('wz.l.none')) : null,
           rows.length ? h('div', { class: 'wz-rows' + (rows.length > 3 ? ' two' : '') }, rows) : null,
           !scanning && missing.length && found.length ? note(t('wz.l.missing', { list: missing.join(', ') }), 'quiet') : null,
+          // a launcher without games although the user has some: the report tells the developer where they were looked for
+          empty ? h('div', { class: 'wz-keyhow' }, btn(t('wz.l.report'), { on: copyDetectionReport, k: 'report', r: 'report', cls: 'quiet' })) : null,
         ],
         foot: [backBtn(), !found.length && !scanning ? btn(t('wz.l.rescan'), { on: detect, k: 'rescan' }) : null, nextBtn()],
       };

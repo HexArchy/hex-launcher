@@ -103,6 +103,7 @@ export const api = {
   getEnvironment: () => call('get_environment'),
   getDataNotices: () => call('get_data_notices').catch(() => []),
   detectLaunchers: () => call('detect_launchers'),
+  detectionReport: () => call('detection_report'),
   startPreparation: () => call('start_preparation'),
   getPrepareState: () => call('get_prepare_state'),
   detectPlaynite: () => call('detect_playnite'),

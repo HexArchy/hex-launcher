@@ -6,6 +6,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ## [Unreleased]
 
 ### Added
+- **Copy the game detection report.** Settings → Launchers → "Copy the game detection report" (and a small link in the setup wizard when a launcher shows no games) copies a short text that says, per launcher, which folders and registry keys were checked, how many entries were read and which were skipped and why. Send it to the developer when games are missing. It holds paths and game titles only: no account names or tokens, and your user folder is written as `%USERPROFILE%`. The same report goes into the startup log after every library scan.
 - **Price sources in Settings → Store.** Steam, GOG, Epic Games Store and plati.ru can each be switched on or off. By default they follow your region: outside the CIS prices come from Steam, GOG and Epic, and plati.ru (a CIS key marketplace) is off; in the CIS Steam, GOG and plati.ru are on, plus Epic where it sells. A source that is off is not asked for prices: GOG, Epic and plati.ru send no price requests, and switched off by hand no catalogue row either (Epic's weekly free games stay), and the Steam toggle only drops the Steam price block of the game page (the catalogue, wishlist and deals are built on Steam and keep its prices). The block of a source that is off disappears from the game page.
 - **Epic prices on the game page.** The game is looked up in the Epic store for your country by its exact title; when found, its price is a real offer next to GOG and can be the best price.
 - **"Skip the game's launcher" in Manage game → Launch.** For games whose own launcher can be skipped with an argument (Cyberpunk 2077 and The Witcher 3 with `--launcher-skip`, Baldur's Gate 3 with `--skip-launcher`) the game can start at once. Off by default: for a Steam game Steam asks to confirm every launch with arguments.
@@ -17,6 +18,13 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ### Fixed
 - **Games with their own launcher were hidden under the launch screen.** Fallout, Skyrim, Oblivion, Morrowind, The Witcher 3, Cyberpunk 2077, Baldur's Gate 3, Paradox games and other games that open their own window with a Play button first: that window now comes above the launch screen, which waits behind it and says "Press Play in the game's launcher". Steam's question about launch arguments shows the same way. Anti-cheat boxes (BattlEye, EasyAntiCheat) still stay hidden.
 - **A game started from its own launcher could open minimised.** During the launch the game's window is restored and brought to the front (twice at most).
+- **Installed Epic, EA, Ubisoft and Hydra games were not found on some PCs.** Detection now covers every known install layout:
+  - Epic: the launcher's data folder where the registry puts it (not only `ProgramData`), `LauncherInstalled.dat` for games whose manifest points at an old folder or is missing, games whose manifest lists no "games" category, and launchable add-ons.
+  - EA app: the per-user download folder (`user_*.ini`), `Origin Games`, the `Electronic Arts` / `EA Games` registry keys, Origin's manifests, and uninstall entries of EA's installer without an install folder or installer data. Copies inside a Steam library are left to Steam.
+  - Ubisoft Connect: `Uplay Install` uninstall entries when the launcher's own list lacks the game, and the per-user registry.
+  - Hydra: downloaded games whose program has not been picked in Hydra yet (the finished download's folder counts; Play opens Hydra when the program is not clear).
+  - Manifests written as UTF-16 are read.
+- **The setup wizard counted a game found in two launchers only once.** Each launcher's row now shows all the games found in it.
 
 ## [0.4.8] - 2026-12-14
 
