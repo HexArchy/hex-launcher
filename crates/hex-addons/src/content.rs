@@ -71,7 +71,8 @@ pub fn clean_text(v: &Value, max: usize) -> Option<String> {
     }
 }
 
-fn valid_art(s: &str) -> bool {
+/// A path inside the package, or a small `data:image/...;base64,` url.
+pub(crate) fn valid_art(s: &str) -> bool {
     if let Some(rest) = s.strip_prefix("data:image/") {
         let Some((kind, b64)) = rest.split_once(";base64,") else { return false };
         return ["png", "jpeg", "webp", "gif"].contains(&kind)
@@ -81,7 +82,7 @@ fn valid_art(s: &str) -> bool {
     is_image_path(s)
 }
 
-fn valid_item_key(s: &str) -> bool {
+pub(crate) fn valid_item_key(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
 }
 
@@ -157,13 +158,25 @@ pub fn within_root(exe: &str, root: &str) -> bool {
     !r.is_empty() && e.len() > r.len() + 1 && e.starts_with(&r) && e.as_bytes()[r.len()] == b'\\'
 }
 
+/// An absolute drive path (`C:\...`) with nothing clever in it, outside the system folders.
+fn plain_drive_path(p: &str) -> bool {
+    let b = p.as_bytes();
+    b.len() >= 3
+        && b[0].is_ascii_alphabetic()
+        && p[1..].starts_with(":\\")
+        && !p[2..].contains(':')
+        && !p.contains("..")
+        && !p.contains("\\\\")
+        && !p.chars().any(|c| c.is_control() || matches!(c, '"' | '<' | '>' | '|' | '*' | '?' | '%' | '/'))
+        && !forbidden_dir(p)
+}
+
 /// A folder the user may pick for an addon's programs: an absolute drive path, not a system place.
 pub fn valid_exe_root(p: &str) -> bool {
-    let b = p.as_bytes();
-    p.len() >= 4 && p.len() <= 240 && b[0].is_ascii_alphabetic() && p[1..].starts_with(":\\") && !p.contains("..") && !p.contains("\\\\") && !p[2..].contains(':')
-        && !p.chars().any(|c| c.is_control() || matches!(c, '"' | '<' | '>' | '|' | '*' | '?' | '%' | '/'))
-        && p[3..].trim_end_matches('\\').contains(|c: char| c != '\\')   // not a bare drive root
-        && !forbidden_dir(p)
+    p.len() >= 4
+        && p.len() <= 240
+        && plain_drive_path(p)
+        && p[3..].trim_end_matches('\\').contains(|c: char| c != '\\') // not a bare drive root
 }
 
 /// Store links only: `steam://store/<id>`, `steam://nav/...`; nothing that starts a game or passes arguments (`steam://run/..`,
@@ -188,30 +201,24 @@ fn scheme_target_ok(raw: &str, u: &url::Url) -> bool {
 
 /// `C:\Games\x\game.exe`: an absolute drive path to an .exe, nothing clever in it, not a system folder, not an interpreter.
 pub fn valid_exe_path(p: &str) -> bool {
-    let b = p.as_bytes();
-    !BLOCKED_PROGRAMS.contains(&program_name(p).as_str())
-        && !forbidden_dir(p)
-        && p.len() >= 8
-        && p.len() <= 260
-        && b[0].is_ascii_alphabetic()
-        && p[1..].starts_with(":\\")
-        && p.to_ascii_lowercase().ends_with(".exe")
-        && !p.contains("..")
-        && !p.contains("\\\\")
-        && !p.chars().any(|c| c.is_control() || matches!(c, '"' | '<' | '>' | '|' | '*' | '?' | '%' | '/'))
-        && !p[2..].contains(':')
+    p.len() >= 8 && p.len() <= 260 && plain_drive_path(p) && p.to_ascii_lowercase().ends_with(".exe") && !BLOCKED_PROGRAMS.contains(&program_name(p).as_str())
+}
+
+/// The list in an answer: a bare JSON array, or `{ "items": [...] }`. Anything else is an empty list.
+pub(crate) fn items_of(v: &Value) -> &[Value] {
+    match v {
+        Value::Array(a) => a,
+        Value::Object(o) => match o.get("items") {
+            Some(Value::Array(a)) => a,
+            _ => &[],
+        },
+        _ => &[],
+    }
 }
 
 /// Tiles / games from the addon's answer: a JSON array (or `{ "items": [...] }`). Bad entries are dropped, the rest stay.
 pub fn sanitize_items(v: &Value, rules: ItemRules) -> Vec<Item> {
-    let arr = match v {
-        Value::Array(a) => a,
-        Value::Object(o) => match o.get("items") {
-            Some(Value::Array(a)) => a,
-            _ => return Vec::new(),
-        },
-        _ => return Vec::new(),
-    };
+    let arr = items_of(v);
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for x in arr.iter().take(rules.max.min(MAX_ITEMS) * 2) {

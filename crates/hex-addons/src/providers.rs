@@ -5,8 +5,7 @@
 //! when the addon fails or times out. This file holds the static facts (ids, capabilities) and the sanitisers for what a provider returns;
 //! the routing state lives in `host.rs`.
 
-use crate::content::{clean_text, sanitize_launch, Launch};
-use crate::manifest::is_image_path;
+use crate::content::{clean_text, items_of, sanitize_launch, valid_art, valid_item_key, Launch};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -184,22 +183,8 @@ pub struct StoreItem {
     pub discount: Option<u8>,
 }
 
-fn key_ok(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
-}
-
-pub(crate) fn art_ok(s: &str) -> bool {
-    if let Some(rest) = s.strip_prefix("data:image/") {
-        let Some((kind, b64)) = rest.split_once(";base64,") else { return false };
-        return ["png", "jpeg", "webp", "gif"].contains(&kind)
-            && b64.len() <= crate::content::MAX_DATA_ART
-            && b64.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='));
-    }
-    is_image_path(s)
-}
-
 fn art_field(o: &serde_json::Map<String, Value>, k: &str) -> Option<String> {
-    o.get(k).and_then(Value::as_str).filter(|a| art_ok(a)).map(str::to_string)
+    o.get(k).and_then(Value::as_str).filter(|a| valid_art(a)).map(str::to_string)
 }
 
 pub fn sanitize_art(v: &Value) -> ArtSet {
@@ -209,26 +194,19 @@ pub fn sanitize_art(v: &Value) -> ArtSet {
 
 /// A provider's library: `{ items: [{ id, title, installed?, subtitle?, art?: {cover, ...}, launch? }] }` (or a bare array).
 pub fn sanitize_games(v: &Value, allow_exe: bool) -> Vec<ProviderGame> {
-    let arr = match v {
-        Value::Array(a) => a,
-        Value::Object(o) => match o.get("items") {
-            Some(Value::Array(a)) => a,
-            _ => return Vec::new(),
-        },
-        _ => return Vec::new(),
-    };
+    let arr = items_of(v);
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for x in arr.iter().take(MAX_PROVIDER_GAMES * 2) {
         let Some(o) = x.as_object() else { continue };
-        let Some(id) = o.get("id").and_then(Value::as_str).filter(|s| key_ok(s)) else { continue };
+        let Some(id) = o.get("id").and_then(Value::as_str).filter(|s| valid_item_key(s)) else { continue };
         let Some(title) = o.get("title").and_then(|t| clean_text(t, crate::content::MAX_TITLE)) else { continue };
         if !seen.insert(id.to_string()) {
             continue;
         }
         let art = match o.get("art") {
             Some(a @ Value::Object(_)) => sanitize_art(a),
-            Some(Value::String(s)) if art_ok(s) => ArtSet { cover: Some(s.clone()), ..Default::default() },
+            Some(Value::String(s)) if valid_art(s) => ArtSet { cover: Some(s.clone()), ..Default::default() },
             _ => ArtSet::default(),
         };
         out.push(ProviderGame {
@@ -237,7 +215,6 @@ pub fn sanitize_games(v: &Value, allow_exe: bool) -> Vec<ProviderGame> {
             installed: o.get("installed").and_then(Value::as_bool).unwrap_or(false),
             subtitle: o.get("subtitle").and_then(|s| clean_text(s, crate::content::MAX_SUBTITLE)),
             art,
-
             launch: o.get("launch").and_then(|l| sanitize_launch(l, allow_exe)),
         });
         if out.len() >= MAX_PROVIDER_GAMES {
@@ -259,19 +236,12 @@ fn money(v: Option<&Value>) -> Option<f64> {
 
 /// Store data: `{ items: [{ id, title, url?, art?, currency?, price?, regular? }] }`, up to 60. The discount is computed here.
 pub fn sanitize_store_items(v: &Value) -> Vec<StoreItem> {
-    let arr = match v {
-        Value::Array(a) => a,
-        Value::Object(o) => match o.get("items") {
-            Some(Value::Array(a)) => a,
-            _ => return Vec::new(),
-        },
-        _ => return Vec::new(),
-    };
+    let arr = items_of(v);
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for x in arr.iter().take(120) {
         let Some(o) = x.as_object() else { continue };
-        let Some(id) = o.get("id").and_then(Value::as_str).filter(|s| key_ok(s)) else { continue };
+        let Some(id) = o.get("id").and_then(Value::as_str).filter(|s| valid_item_key(s)) else { continue };
         let Some(title) = o.get("title").and_then(|t| clean_text(t, 80)) else { continue };
         if !seen.insert(id.to_string()) {
             continue;

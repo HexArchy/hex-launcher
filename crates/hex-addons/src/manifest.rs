@@ -232,6 +232,20 @@ pub fn is_image_path(p: &str) -> bool {
     safe_rel_path(p) && IMAGE_EXTS.contains(&ext_of(p).as_str())
 }
 
+/// At most `MAX_ITEMS` ids, each a valid item id and none twice.
+fn unique_ids<'a>(field: &str, ids: impl ExactSizeIterator<Item = &'a String>) -> Result<(), ManifestError> {
+    if ids.len() > MAX_ITEMS {
+        return bad(field, &format!("at most {MAX_ITEMS}"));
+    }
+    let mut seen = BTreeSet::new();
+    for id in ids {
+        if !valid_item_id(id) || !seen.insert(id) {
+            return bad(field, &format!("id {id:?}: unique, a-z 0-9 _ -, up to 32"));
+        }
+    }
+    Ok(())
+}
+
 impl Manifest {
     /// Parses and validates `hexaddon.json`.
     pub fn parse(json: &str) -> Result<Manifest, ManifestError> {
@@ -331,25 +345,13 @@ impl Manifest {
             ("contributes.metadata", &c.metadata),
             ("contributes.commands", &c.commands),
         ] {
-            if list.len() > MAX_ITEMS {
-                return bad(field, &format!("at most {MAX_ITEMS}"));
-            }
-            let mut seen = BTreeSet::new();
+            unique_ids(field, list.iter().map(|it| &it.id))?;
             for it in list {
-                if !valid_item_id(&it.id) || !seen.insert(&it.id) {
-                    return bad(field, &format!("id {:?}: unique, a-z 0-9 _ -, up to 32", it.id));
-                }
                 it.title.check(&format!("{field}.{}.title", it.id), 48, true)?;
             }
         }
-        if c.themes.len() > MAX_ITEMS {
-            return bad("contributes.themes", &format!("at most {MAX_ITEMS}"));
-        }
-        let mut seen = BTreeSet::new();
+        unique_ids("contributes.themes", c.themes.iter().map(|t| &t.id))?;
         for th in &c.themes {
-            if !valid_item_id(&th.id) || !seen.insert(&th.id) {
-                return bad("contributes.themes", &format!("id {:?}: unique, a-z 0-9 _ -, up to 32", th.id));
-            }
             th.name.check(&format!("contributes.themes.{}.name", th.id), 32, true)?;
             crate::theme::validate_vars(&th.vars).map_err(|e| ManifestError { field: format!("contributes.themes.{}.vars", th.id), message: e })?;
         }
@@ -402,22 +404,10 @@ impl Manifest {
 
     fn validate_rich(&self) -> Result<(), ManifestError> {
         let c = &self.contributes;
-        let uniq = |field: &str, ids: Vec<&String>| -> Result<(), ManifestError> {
-            if ids.len() > MAX_ITEMS {
-                return bad(field, &format!("at most {MAX_ITEMS}"));
-            }
-            let mut seen = BTreeSet::new();
-            for id in ids {
-                if !valid_item_id(id) || !seen.insert(id) {
-                    return bad(field, &format!("id {id:?}: unique, a-z 0-9 _ -, up to 32"));
-                }
-            }
-            Ok(())
-        };
-        uniq("contributes.storeSources", c.store_sources.iter().map(|s| &s.id).collect())?;
-        uniq("contributes.wallpapers", c.wallpapers.iter().map(|s| &s.id).collect())?;
-        uniq("contributes.launchHooks", c.launch_hooks.iter().map(|s| &s.id).collect())?;
-        uniq("contributes.tasks", c.tasks.iter().map(|s| &s.id).collect())?;
+        unique_ids("contributes.storeSources", c.store_sources.iter().map(|s| &s.id))?;
+        unique_ids("contributes.wallpapers", c.wallpapers.iter().map(|s| &s.id))?;
+        unique_ids("contributes.launchHooks", c.launch_hooks.iter().map(|s| &s.id))?;
+        unique_ids("contributes.tasks", c.tasks.iter().map(|s| &s.id))?;
         for s in &c.store_sources {
             s.title.check(&format!("contributes.storeSources.{}.title", s.id), 48, true)?;
             if s.kind != "deals" && s.kind != "prices" {
