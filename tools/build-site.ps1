@@ -195,6 +195,8 @@ $g = Join-Path $games '2048'
 Copy-Tree $src $g -Only @('index.html', 'LICENSE.txt', 'README.md', 'favicon.ico', 'js', 'style', 'meta')
 # Clear Sans (style/fonts) is under the Apache License 2.0, which wants its text next to the font
 Copy-Item -LiteralPath (Get-File 'apache-LICENSE-2.0.txt' 'https://www.apache.org/licenses/LICENSE-2.0.txt' 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30') -Destination (Join-Path $g 'style\fonts\CLEAR-SANS-LICENSE.txt')
+# a save that is not a 2048 board (an older build of this site let A Dark Room write the same key) is ignored, not a crash
+Edit-Text (Join-Path $g 'js\local_storage_manager.js') 'return stateJSON ? JSON.parse(stateJSON) : null;' 'try { var st = stateJSON ? JSON.parse(stateJSON) : null; return st && st.grid && st.grid.size ? st : null; } catch (e) { return null; }'
 
 # --- A Dark Room (MPL-2.0)
 Write-Step 'A Dark Room'
@@ -204,6 +206,11 @@ Copy-Tree $src $g -Only @('index.html', 'LICENSE.md', 'README.md', 'favicon.ico'
 $p = Join-Path $g 'index.html'
 Edit-Text $p '(?s)<script src="https://ajax.googleapis.com/ajax/libs/jquery/1.10.1/jquery.min.js"></script>\s*<script>.*?</script>' '<script src="lib/jquery.min.js"></script>' -Regex
 Edit-Text $p '(?s)<!-- Google tag \(gtag.js\) -->.*?</script>\s*<script>.*?</script>' '' -Regex
+# its save under its own name (2048 saves under "gameState" too: the games share this site's storage), and "restart" clears
+# only that, not the storage of the whole site (the other games' saves, the demo's library)
+$e = Join-Path $g 'script\engine.js'
+Edit-Text $e 'localStorage.gameState' "localStorage['adarkroom.gameState']"
+Edit-Text $e 'localStorage.clear();' "localStorage.removeItem('adarkroom.gameState');"
 
 # --- HexGL (MIT; three sounds CC BY 3.0, two public domain)
 Write-Step 'HexGL'
