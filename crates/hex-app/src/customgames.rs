@@ -1,7 +1,7 @@
 //! Custom ("сторонние") games: add from a file, edit, remove, and the picture lookup by title.
 //!
-//! The file picker is the standard Windows "Open" dialog (no plugin). Dropping an `.exe` / `.lnk` / `.url` on the window adds it too.
-//! Nothing is run here: a custom game starts through the normal launch service (see `commands::play_impl`).
+//! The file picker is the system "Open" dialog (no plugin); dropping an `.exe`, `.lnk` or `.url` on the window adds it too.
+//! Nothing is run here. A custom game starts through the normal launch service (`commands::play_impl`).
 
 use crate::state::AppState;
 use hex_store::artlink::{self, Candidate};
@@ -75,7 +75,7 @@ fn granted(path: &str, consume: bool) -> bool {
     }
 }
 
-/// What the game's own screen needs: where it starts from.
+/// Info for the game's edit screen.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomInfo {
@@ -107,7 +107,7 @@ fn version_strings(path: &Path) -> (Option<String>, Option<String>) {
             let (mut p, mut n) = (std::ptr::null_mut::<core::ffi::c_void>(), 0u32);
             (VerQueryValueW(buf.as_ptr().cast(), q.as_ptr(), &mut p, &mut n) != 0 && !p.is_null() && n > 0).then_some((p as *const u16, n))
         };
-        // first language / code page pair, else US English Unicode
+        // The file's own language and code page first, then US English Unicode.
         let lang = query("\\VarFileInfo\\Translation").filter(|(_, n)| *n >= 4).map(|(p, _)| {
             let (l, c) = (*p, *p.add(1));
             format!("{l:04x}{c:04x}")
@@ -288,10 +288,6 @@ fn open_dialog(_: isize, _: &str, _: &str) -> Option<String> {
     None
 }
 
-fn custom_resolved(path: &str) -> CmdResult<Resolved> {
-    custom::resolve_file(Path::new(path), |p| p.is_file())
-}
-
 /// Rename a custom game and/or point it at another file.
 #[tauri::command(async)]
 pub fn update_custom_game(app: AppHandle, id: String, title: Option<String>, path: Option<String>) -> CmdResult<()> {
@@ -301,7 +297,7 @@ pub fn update_custom_game(app: AppHandle, id: String, title: Option<String>, pat
             if hex_store::is_unc(Path::new(p)) || !granted(p, true) {
                 return Err("pick the file with the file picker".into());
             }
-            Some(custom_resolved(p)?)
+            Some(custom::resolve_file(Path::new(p), |p| p.is_file())?)
         }
         None => None,
     };

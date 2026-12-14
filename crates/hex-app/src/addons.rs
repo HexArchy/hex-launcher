@@ -1,12 +1,13 @@
-//! Addons: the Tauri side. The rules live in the `hex-addons` crate (manifest, permissions, the call gate, storage, signatures); this file
-//! connects them to the app: the `hexaddon://` protocol that serves the sandbox frame and package images, the commands the UI uses,
-//! and the few things only the app can do (HTTPS fetch, opening a launch target, the library list).
+//! Addons: the Tauri side. The rules (manifest, permissions, the call gate, storage, signatures) live in the `hex-addons`
+//! crate. This file connects them to the app: the `hexaddon://` protocol that serves the sandbox frame and package images,
+//! the commands the UI uses, and what only the app can do (HTTPS fetch, opening a launch target, the library list).
 //!
-//! The addon's JavaScript never runs in the launcher's page. The UI puts it in an `<iframe sandbox="allow-scripts">` served by the
-//! protocol below with a CSP that forbids the network; the code itself runs in a Worker inside. See docs/addons.md.
+//! The addon's JavaScript never runs in the launcher's page. The UI puts it in an `<iframe sandbox="allow-scripts">` served by
+//! the protocol below with a CSP that forbids the network, and the code itself runs in a Worker inside. See docs/addons.md.
 
 use crate::state::AppState;
 use hex_addons::content::Launch;
+use hex_addons::net::http_get;
 use hex_addons::registry::{self, Update};
 use hex_addons::{AddonInfo, ApiError, InstallOutcome, Outcome};
 use serde::Serialize;
@@ -17,7 +18,7 @@ use tauri::{http::Response, Manager, State, UriSchemeContext, Wry};
 
 const FRAME_JS: &str = include_str!("../ui/addon-runtime/frame.js");
 const FRAME_HTML: &str = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><script src=\"/__rt/frame.js\"></script></body></html>";
-/// The sandbox frame: scripts only from its own protocol and from blob: (the worker); no network, no images, no styles, no frames.
+/// The sandbox frame: scripts only from its own protocol and from blob: (the worker), and no network, images, styles or frames.
 const FRAME_CSP: &str = "default-src 'none'; script-src 'self' http://hexaddon.localhost hexaddon: blob:; worker-src blob:; connect-src 'none'; img-src 'none'; style-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
 
 fn clock_ms() -> u64 {
@@ -161,9 +162,8 @@ pub async fn addons_call(app: tauri::AppHandle, id: String, method: String, para
         Outcome::Toast(t) => CallReply { value: json!(true), effect: Some(json!({ "kind": "toast", "text": t })) },
         Outcome::Notify { title, body } => CallReply { value: json!(true), effect: Some(json!({ "kind": "notify", "title": title, "body": body })) },
         Outcome::Games => {
-            let app2 = app.clone();
             let list = tauri::async_runtime::spawn_blocking(move || {
-                let state = app2.state::<AppState>();
+                let state = app.state::<AppState>();
                 let lib = state.store.lock().map(|s| s.library()).ok();
                 lib.map(|l| {
                     l.games
@@ -203,7 +203,7 @@ pub fn addons_launch(state: State<'_, AppState>, id: String, launch: Value, conf
     match l {
         Launch::Url { url } => open_url(&url),
         Launch::Exe { exe, args } => {
-            // the first start of a program shows the exact command and waits for a yes; the UI asks and calls again with confirm = true
+            // The first start of a program shows the exact command and waits for a yes: the UI asks, then calls again with confirm = true.
             if !state.addons.exe_confirmed(&id, &exe) {
                 if confirm != Some(true) {
                     return Err(format!("needs_confirm:{}", Launch::Exe { exe, args }.command_line()));
@@ -242,8 +242,8 @@ fn open_url(url: &str) -> Result<(), String> {
     crate::platform::get().launcher().open_uri(url).map_err(to_str)
 }
 
-/// Starts a program of an addon. The path is resolved first (links, `..`): the real file must still sit inside a folder the user
-/// picked for the addon and must not be a system program or an interpreter. Arguments go to the program as they are, one by one.
+/// Starts a program of an addon. The path is resolved first (links, `..`), and the real file must sit inside a folder the user
+/// picked for the addon and must not be a system program or an interpreter. Arguments go to the program one by one, no shell.
 fn start_exe(exe: &str, args: &[String], roots: &[String]) -> Result<(), String> {
     let p = std::path::Path::new(exe);
     if !p.is_file() {
@@ -259,7 +259,6 @@ fn start_exe(exe: &str, args: &[String], roots: &[String]) -> Result<(), String>
     if let Some(d) = std::path::Path::new(&real).parent() {
         c.current_dir(d);
     }
-
     c.spawn().map(|_| ()).map_err(to_str)
 }
 
@@ -370,21 +369,23 @@ pub fn addons_open_folder(state: State<'_, AppState>) -> Result<(), String> {
     crate::platform::get().launcher().open_path(&dir).map_err(to_str)
 }
 
-// ---- registry (hidden: HEX_ADDONS_REGISTRY=<https url of an index.json>). A marketplace plugs in here later.
+// ---- registry (hidden: HEX_ADDONS_REGISTRY=<https url of an index.json>)
 
 fn registry_url() -> Option<String> {
     crate::devenv::var("HEX_ADDONS_REGISTRY").filter(|u| u.starts_with("https://"))
 }
 
-use hex_addons::net::http_get;
+fn fetch_index(url: &str) -> Result<registry::Index, String> {
+    let text = String::from_utf8(http_get(url, registry::MAX_INDEX as u64)?).map_err(to_str)?;
+    registry::parse_index(&text).map_err(to_str)
+}
 
 /// Newer versions of the installed addons in the registry index. Off (an error) unless the hidden flag is set.
 #[tauri::command]
 pub async fn addons_check_updates(app: tauri::AppHandle) -> Result<Vec<Update>, String> {
     let url = registry_url().ok_or("registry is not enabled")?;
     tauri::async_runtime::spawn_blocking(move || {
-        let text = String::from_utf8(http_get(&url, registry::MAX_INDEX as u64)?).map_err(to_str)?;
-        let index = registry::parse_index(&text).map_err(to_str)?;
+        let index = fetch_index(&url)?;
         let installed = app.state::<AppState>().addons.versions();
         Ok(registry::check_updates(&index, &installed))
     })
@@ -397,13 +398,12 @@ pub async fn addons_check_updates(app: tauri::AppHandle) -> Result<Vec<Update>, 
 pub async fn addons_update(app: tauri::AppHandle, id: String) -> Result<InstallOutcome, String> {
     let url = registry_url().ok_or("registry is not enabled")?;
     tauri::async_runtime::spawn_blocking(move || {
-        let text = String::from_utf8(http_get(&url, registry::MAX_INDEX as u64)?).map_err(to_str)?;
-        let index = registry::parse_index(&text).map_err(to_str)?;
+        let index = fetch_index(&url)?;
         let entry = index.addons.iter().find(|a| a.id == id).ok_or("not in the registry")?;
         let rel = registry::latest_compatible(entry).ok_or("no compatible version")?;
         let bytes = http_get(&rel.url, registry::MAX_ARCHIVE)?;
         let keys: Vec<String> = index.publishers.get(&entry.publisher).map(|p| p.keys.clone()).unwrap_or_default();
-        let trusted: Vec<String> = registry::BUILTIN_TRUSTED_KEYS.iter().map(|s| s.to_string()).collect();
+        let trusted: Vec<String> = registry::BUILTIN_TRUSTED_KEYS.iter().map(ToString::to_string).collect();
         registry::verify_archive(&bytes, &id, rel, &keys, &trusted, true).map_err(to_str)?;
         app.state::<AppState>().addons.install_registry(&bytes, &id, &rel.version)
     })
@@ -428,7 +428,7 @@ mod tests {
             assert!(FRAME_CSP.contains(needle), "{needle}");
         }
         assert!(!FRAME_CSP.contains("unsafe"));
-        // the relay must never mention the launcher's IPC
+        // The relay must never mention the launcher's IPC.
         assert!(!FRAME_JS.contains("__TAURI__") && !FRAME_JS.contains("invoke("));
     }
 

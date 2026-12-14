@@ -1,6 +1,5 @@
-//! The pads of this PC through the platform's `GamepadIo` (Windows: HID + XInput, see `hex_platform::windows::gamepad`; other OSes
-//! answer "unsupported" until their adapters exist). The report bytes stay here: a Sony pad gets the output report built by `report`,
-//! an Xbox pad gets `[strong, weak]`.
+//! The pads of this PC through the platform's `GamepadIo` (Windows: HID + XInput; other OSes answer "unsupported" for now).
+//! A Sony pad gets the output report built by `report`, an Xbox pad gets `[strong, weak]`.
 
 use super::report::{self, Conn, Lights};
 use super::{Bus, Pad, PadKind};

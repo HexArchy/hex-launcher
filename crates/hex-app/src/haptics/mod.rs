@@ -54,7 +54,7 @@ pub trait Pad: Send {
     }
 }
 
-/// Finds the pads that are plugged in now. `have` keeps the open ones (same id = same pad); returns nothing, edits `have`.
+/// Finds the pads that are plugged in now. `have` holds the open ones (same id = same pad) and is updated in place.
 pub trait Bus: Send {
     fn scan(&mut self, have: &mut Vec<Box<dyn Pad>>);
 }
@@ -253,12 +253,8 @@ fn level_code(l: Level) -> u8 {
     }
 }
 
-fn make_bus() -> impl Bus {
-    bus::PlatformBus
-}
-
 fn worker(rx: mpsc::Receiver<Msg>) {
-    let mut eng = Engine::new(make_bus());
+    let mut eng = Engine::new(bus::PlatformBus);
     loop {
         let msg = match eng.next_wake() {
             Some(t) => match rx.recv_timeout(t.saturating_duration_since(Instant::now())) {
@@ -314,7 +310,7 @@ pub fn configure(s: &hex_core::Settings) {
     send(Msg::Configure(level, lights));
 }
 
-/// A game starts / stops through Hex: no vibration for the interface while any game runs.
+/// No interface vibration while any game started through Hex runs.
 pub fn on_game_state(id: &str, state: hex_core::GameRunState) {
     use hex_core::GameRunState::*;
     let Ok(mut g) = GAMES.lock() else { return };
@@ -361,7 +357,7 @@ pub fn haptic(window: tauri::WebviewWindow, name: String) -> bool {
     HAS_PADS.load(Ordering::Relaxed)
 }
 
-/// Which pads Hex can drive itself (quiet line in Settings > Геймпад).
+/// Which pads Hex can drive itself (shown in Settings > Геймпад).
 #[tauri::command]
 pub async fn haptic_status() -> Vec<PadInfo> {
     tauri::async_runtime::spawn_blocking(|| {

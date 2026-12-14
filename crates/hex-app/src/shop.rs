@@ -359,6 +359,28 @@ pub fn start_background(app: &AppHandle) {
     });
 }
 
+/// Art for a title from the Xbox / PlayStation stores as a `data:` address (the last fallback of a store tile); `None` = nothing found.
+#[tauri::command]
+pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<String>> {
+    if title.len() > 200 {
+        return Err("title too long".into());
+    }
+    if std::env::var("HEX_NO_SHOP").as_deref() == Ok("1") {
+        return Ok(None);
+    }
+    blocking(move || shop(&app).title_art(&title)).await
+}
+
+/// The store search used by tiles looking for art of the same title: background work, on the smaller Steam budget, so it never
+/// eats the calls a search or a game page the user is waiting for needs.
+#[tauri::command]
+pub async fn shop_art_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreItem>> {
+    if term.len() > 200 {
+        return Err("search text too long".into());
+    }
+    blocking(move || hex_shop::net::as_background(|| shop(&app).search(&term, &owned_snapshot(&app)))).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::external_allowed as ok;
@@ -392,26 +414,4 @@ mod tests {
         assert_eq!(dl("https://store.epicgames.com/ru/p/../x"), None);
         assert_eq!(dl("https://www.gog.com/en/game/x"), None);
     }
-}
-
-/// Art for a title from the Xbox / PlayStation stores as a `data:` address (the last fallback of a store tile); `None` = nothing found.
-#[tauri::command]
-pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<String>> {
-    if title.len() > 200 {
-        return Err("title too long".into());
-    }
-    if std::env::var("HEX_NO_SHOP").as_deref() == Ok("1") {
-        return Ok(None);
-    }
-    blocking(move || shop(&app).title_art(&title)).await
-}
-
-/// The store search used by tiles looking for art of the same title: background work, on the smaller Steam budget, so it never
-/// eats the calls a search or a game page the user is waiting for needs.
-#[tauri::command]
-pub async fn shop_art_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreItem>> {
-    if term.len() > 200 {
-        return Err("search text too long".into());
-    }
-    blocking(move || hex_shop::net::as_background(|| shop(&app).search(&term, &owned_snapshot(&app)))).await
 }
