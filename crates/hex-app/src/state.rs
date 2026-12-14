@@ -295,12 +295,17 @@ fn system_country() -> Option<String> {
     let geo = string(Hive::Cu, r"Control Panel\International\Geo", "Name");
     let env = || ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty() && v != "C" && v != "POSIX"));
     let loc = || string(Hive::Cu, r"Control Panel\International", "LocaleName").or_else(apple_locale).or_else(env);
-    geo.as_deref().and_then(country_of).or_else(|| loc().as_deref().and_then(country_of))
+    geo.as_deref().and_then(|g| country_of(g, false)).or_else(|| loc().as_deref().and_then(|l| country_of(l, true)))
 }
 
-/// `en-US`, `uz_UZ.UTF-8`, `ru_RU@rg=kzzzzz`, `US` -> the two-letter country.
-fn country_of(s: &str) -> Option<String> {
-    let c = s.split(['.', '@']).next().unwrap_or("").rsplit(['-', '_']).next().unwrap_or("").to_ascii_uppercase();
+/// `en-US`, `uz_UZ.UTF-8`, `ru_RU@rg=kzzzzz` -> the two-letter country. `locale`: a bare language tag (`ru`, `ar`) has no
+/// country part and gives none (Windows' Geo name is a bare `US`, so it is taken as it is).
+fn country_of(s: &str, locale: bool) -> Option<String> {
+    let s = s.split(['.', '@']).next().unwrap_or("");
+    if locale && !s.contains(['-', '_']) {
+        return None;
+    }
+    let c = s.rsplit(['-', '_']).next().unwrap_or("").to_ascii_uppercase();
     (c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase())).then_some(c)
 }
 

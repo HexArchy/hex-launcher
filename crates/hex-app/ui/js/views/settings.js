@@ -238,7 +238,7 @@ export function mountSettings(root) {
         { key: 'intro', kind: 'info', label: t('set.shop.regionHint') },
         { key: 'h-prices', kind: 'head', label: t('set.shop.hPrices') },
         { key: 'region', kind: 'action', chev: true, label: t('set.shop.region'), value: regionName(s.region),
-          run: () => pickSearch(rl.el('region'), { title: t('set.shop.region'), first: REGIONS, all: ALL_REGIONS, name: regionName, current: s.region, pick: (r) => saveShopSettings({ region: r }) }) },
+          run: () => pickSearch(rl.el('region'), { title: t('set.shop.region'), first: REGIONS, all: ALL_REGIONS, name: regionName, current: s.region, pick: async (r) => { await saveShopSettings({ region: r }); rl.focusKey('region'); } }) },
         { key: 'currency', kind: 'action', chev: true, label: t('set.shop.currency'), desc: s.currency ? t('set.shop.currencyHint') : '', value: s.currency ? currencyName(s.currency) : t('set.shop.curAuto', { cur: REGION_CURRENCY[s.region] || '—' }),
           run: async () => {
             const rates = await loadRates();
@@ -251,7 +251,8 @@ export function mountSettings(root) {
         // where prices come from: each source on / off (untouched ones follow the region: plati.ru only in the CIS)
         { key: 'h-src', kind: 'head', label: t('set.shop.hSources') },
         ...['steam', 'gog', 'epic', 'plati'].map((k) => ({ key: 'src-' + k, kind: 'toggle', label: t('set.shop.src.' + k), desc: t('set.shop.src.' + k + 'Hint'), on: !!act[k],
-          run: () => saveShopSettings({ sources: { ...(s.sources || {}), [k]: !act[k] } }) })),
+          // plati.ru adds / removes the sellers row above: focus stays on the toggle that was pressed, not on its old index
+          run: async () => { await saveShopSettings({ sources: { ...(s.sources || {}), [k]: !act[k] } }); rl.focusKey('src-' + k); } })),
         // catalogue rows of a store whose prices are off are not offered (they would not load)
         ...(act.gog || act.epic ? [{ key: 'h-cat', kind: 'head', label: t('set.shop.hCatalog') }] : []),
         ...(act.gog ? [{ key: 'gog', kind: 'toggle', label: t('set.shop.gog'), desc: t('set.shop.gogHint'), on: s.gogCatalog !== false, run: () => saveShopSettings({ gogCatalog: s.gogCatalog === false }) }] : []),

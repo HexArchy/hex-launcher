@@ -6,7 +6,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ## [Unreleased]
 
 ### Added
-- **Price sources in Settings → Store.** Steam, GOG, Epic Games Store and plati.ru can each be switched on or off. By default they follow your region: outside the CIS prices come from Steam, GOG and Epic, and plati.ru (a CIS key marketplace) is off; in the CIS Steam, GOG and plati.ru are on, plus Epic where it sells. A source that is off is not asked at all, and its block disappears from the game page.
+- **Price sources in Settings → Store.** Steam, GOG, Epic Games Store and plati.ru can each be switched on or off. By default they follow your region: outside the CIS prices come from Steam, GOG and Epic, and plati.ru (a CIS key marketplace) is off; in the CIS Steam, GOG and plati.ru are on, plus Epic where it sells. A source that is off is not asked for prices at all (GOG, Epic and plati.ru send nothing; Steam still gives the catalogue, search and game facts, only its prices are skipped), and its block disappears from the game page.
 - **Epic prices on the game page.** The game is looked up in the Epic store for your country by its exact title; when found, its price is a real offer next to GOG and can be the best price.
 
 ### Changed

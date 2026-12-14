@@ -148,7 +148,8 @@ impl ShopService {
             // a GOG page has no Steam art: the cover from GOG's own catalogue (cached search by title / slug)
             for it in items.iter_mut().filter(|i| i.image.is_none()) {
                 let Some(slug) = it.key.strip_prefix("gog:") else { continue };
-                let found = crate::providers::gog::search(ctx, &it.title, &region, true).value.unwrap_or_default();
+                // GOG switched off in the price sources: only what is cached, no request
+                let found = crate::providers::gog::search(ctx, &it.title, &region, ctx.settings.source_on(Source::Gog)).value.unwrap_or_default();
                 if let Some(c) = crate::providers::gog::pick(&found, &it.title, Some(slug)).and_then(|p| p.cover.clone()) {
                     it.image = Some(c.clone());
                     it.hero = Some(c);

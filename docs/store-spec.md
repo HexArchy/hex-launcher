@@ -95,7 +95,8 @@ type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: bo
                       sources: { steam?: boolean|null; gog?: boolean|null; epic?: boolean|null; plati?: boolean|null } /* hand choices; null = by region */;
                       active: { steam: boolean; gog: boolean; epic: boolean; plati: boolean } /* in effect now; filled by the backend, ignored on save */ };
 // Price sources by region (hand choices win): Steam and GOG on everywhere; plati.ru on only in the CIS (RU KZ BY AM AZ KG MD TJ TM UZ);
-// Epic on everywhere except RU and BY. A source that is off sends no request (its catalogue row included). Epic's price is found by
+// Epic on everywhere except RU and BY. A source that is off sends no price request (GOG / Epic: none at all, catalogue rows and cover look-ups included;
+// Steam: its prices and reference regions are skipped, the catalogue, search and game facts still come from Steam). Epic's price is found by
 // title through the unofficial store graphql (exact normalised title, cached 6 h, quietly "noData" on failure).
 // First start: the region is the system's country (Windows location / locale, macOS AppleLocale, LC_ALL / LANG), else US.
 type DropReport = { drops: Array<{ key: string; title: string; from: Money; to: Money }>; newFree: string[] /*keys*/; badge: boolean };
