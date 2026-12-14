@@ -115,8 +115,9 @@
       var ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
       var r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : (gl ? gl.getParameter(gl.RENDERER) : '');
       if (/Intel|AMD|Radeon|NVIDIA/i.test(r)) return 'intel';
+      if (/Apple M\d/i.test(r)) return 'arm';
     } catch (e) { /* no WebGL */ }
-    return 'arm';
+    return null;   // Safari says only "Apple GPU" on any Mac: both .dmg buttons, none picked
   }
   var PICK = {
     win: function (n) { return /Setup.*\.exe$/i.test(n); },
@@ -180,8 +181,8 @@
     if (had >= 0) { var back = menu.querySelectorAll('a')[had]; if (back) back.focus(); }
   }
   (os === 'mac' ? macArch() : Promise.resolve(null)).then(function (arch) {
-    primary = os === 'windows' ? 'win' : os === 'mac' ? 'mac-' + arch : os === 'linux' ? 'appimage' : null;
-    if (os === 'mac') { var pa = document.querySelector('[data-asset="mac-arm"]'), pi = document.querySelector('[data-asset="mac-intel"]'); if (arch === 'intel' && pa && pi) { pa.className = 'btn btn-ghost'; pi.className = 'btn btn-primary'; pi.parentNode.insertBefore(pi, pa); } }
+    primary = os === 'windows' ? 'win' : os === 'mac' ? (arch ? 'mac-' + arch : null) : os === 'linux' ? 'appimage' : null;
+    if (os === 'mac') { var pa = document.querySelector('[data-asset="mac-arm"]'), pi = document.querySelector('[data-asset="mac-intel"]'); if (arch === 'intel' && pa && pi) { pa.className = 'btn btn-ghost'; pi.className = 'btn btn-primary'; pi.parentNode.insertBefore(pi, pa); } else if (!arch && pa && pi) pa.className = pi.className = 'btn btn-ghost'; }
     paint();
     return release();
   }).then(function (r) {

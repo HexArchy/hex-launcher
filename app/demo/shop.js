@@ -177,9 +177,14 @@ export function makeDemoShop({ games, emit, NOW }) {
     if (before !== who.currency) typed.clear();   // a typed target was in the old currency
     return { ...s, region: who.region, currency: who.cis ? '' : who.picked || (auto === own ? '' : auto) };
   };
-  base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false }) });
+  // a region or currency picked in Settings survives a reload (the language switch reloads the page)
+  const SKEY = 'hexdemo.shop.v1';
+  let saved = {};
+  try { const v = JSON.parse(localStorage.getItem(SKEY) || '{}'); if (v && typeof v === 'object') saved = { ...(typeof v.region === 'string' ? { region: v.region } : {}), ...(typeof v.currency === 'string' ? { currency: v.currency } : {}) }; } catch { /* none */ }
+  const keep = (s) => { if (!('region' in s) && !('currency' in s)) return; try { localStorage.setItem(SKEY, JSON.stringify({ region: who.region, currency: who.picked })); } catch { /* private mode */ } };
+  base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false, ...saved }) });
   const set = cmds.shop_set_settings;
-  cmds.shop_set_settings = (a = {}) => set({ ...a, settings: fixed(a.settings || {}) });
+  cmds.shop_set_settings = (a = {}) => { const s = a.settings || {}; const r = set({ ...a, settings: fixed(s) }); keep(s); return r; };
   // outside the CIS the catalogue's price filter and a typed price target are in the visitor's currency (rubles underneath)
   const per = () => perOf(who.currency) || 60;
   const meta = cmds.shop_catalog_meta;
