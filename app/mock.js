@@ -8,6 +8,7 @@ import { GAMES, HOUR, DAY } from './demo/games.js';
 import { createHost } from './demo/host.js';
 import { makeDemoShop } from './demo/shop.js';
 import { toast } from './js/parts/toast.js';
+import { makeExtraCommands } from './mockextras.js';
 
 const VERSION = '0.4.8';   // stamped by tools/build-site.ps1 from Cargo.toml
 const NOW = Math.floor(Date.now() / 1000);
@@ -71,6 +72,30 @@ const notes = [
   { id: 1, kind: 'update', key: VERSION, title: VERSION, body: '', at: NOW - 2 * DAY, read: true },
 ];
 
+// ---- statistics and the game page's extras: mock-core's, over the demo's library (a play log made from its play times), plus
+// what is played on this visit
+const played = [];
+const extras = makeExtraCommands({ games, find, NOW, mockShot: () => null, emit });
+async function stats(a) {
+  const s = await extras.get_stats(a);
+  for (const r of played) {
+    s.totalSecs += r.secs; s.totalSessions += 1;
+    for (const p of [s.today, s.week, s.month]) { p.secs += r.secs; p.sessions += 1; }
+    if (s.days.length) s.days[s.days.length - 1].secs += r.secs;
+    const t = s.top.find((x) => x.id === r.id);
+    if (t) { t.secs += r.secs; t.sessions += 1; } else s.top.push({ id: r.id, title: r.title, secs: r.secs, sessions: 1 });
+    s.top.sort((x, y) => y.secs - x.secs);
+    s.recent = [r, ...s.recent].slice(0, 8);
+    const d = new Date(r.start * 1000), p2 = (n) => String(n).padStart(2, '0');
+    if (s.monthly && s.monthly.month === d.getFullYear() + '-' + p2(d.getMonth() + 1)) {
+      s.monthly.secs += r.secs; s.monthly.sessions += 1;
+      const day = s.monthly.days.find((x) => x.date === s.monthly.month + '-' + p2(d.getDate()));
+      if (day) day.secs += r.secs;
+    }
+  }
+  return s;
+}
+
 // ---- launching: the host loads the game under the launch screen, then shows it
 let staged = null;
 const host = createHost({
@@ -81,6 +106,7 @@ const host = createHost({
   },
   onExit: (id, secs) => {
     const g = find(id);
+    if (g && secs >= 1) played.push({ id, title: g.title, start: Math.floor(Date.now() / 1000 - secs), secs: Math.round(secs) });
     if (g) { g.lastPlayed = Math.floor(Date.now() / 1000); g.playtimeSecs += Math.max(0, Math.round(secs)); }
     if (staged === id) { staged = null; emit('stage', { id, phase: 'back', reason: 'exit' }); }
     emit('game-state', { id, state: 'stopped' });
@@ -94,6 +120,7 @@ const host = createHost({
 });
 
 const own = {
+  ...extras,   // first: the commands below are the demo's own
   get_library: () => library(),
   refresh: async () => { await sleep(600); const l = library(); emit('library-changed', l); return l; },
   detect_launchers: async () => { await sleep(700); return []; },
@@ -119,6 +146,7 @@ const own = {
   get_store_size: async () => null,
   // a store game's details (the store page's peek) come from mock-core, without its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
+  get_stats: stats,
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
   get_trophies: async () => null,
   get_friends: async () => [],
