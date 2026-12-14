@@ -60,7 +60,7 @@ pub fn encode(img: &Img) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-/// Both images must have the same size (the caller checks).
+/// Errors when the two images differ in size.
 pub fn compare(base: &Img, actual: &Img) -> Res<Diff> {
     if base.w != actual.w || base.h != actual.h {
         return Err(format!("size differs: baseline {}x{}, actual {}x{}", base.w, base.h, actual.w, actual.h).into());
