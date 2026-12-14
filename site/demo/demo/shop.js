@@ -25,7 +25,7 @@ const REAL = new Set([1245620, 1091500, 1086940, 1145360, 1145350, 367520, 15935
   949230, 1030300, 1174180, 271590, 1938090, 892970, 1282100, 1888160, 632470, 504230, 1794680, 105600, 413150, 814380, 782330, 620, 546560,
   1659420, 268910, 264710, 526870, 427520, 646570, 753640, 870780, 1190460, 1172470, 730, 570, 230410, 227300, 1551360, 1237970, 1971870,
   1778820, 1364780, 1426210, 739630, 1966720, 2881650, 553850, 1326470, 252490, 108600, 550, 289070, 1142710]);
-const EN_TITLE = { 5660540: 'The Witcher IV' };
+const EN_TITLE = [['Ведьмак 4', 'The Witcher IV']];   // the pool's one Russian title, in every title made from it
 
 const PALETTES = [['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'], ['#9a5b4b', '#2a1511'], ['#5d6f8f', '#141a26']];
 function drawn(w, h, i, title) {
@@ -72,9 +72,9 @@ export function makeDemoShop({ games, emit, NOW }) {
     for (const [k, x] of Object.entries(v)) o[k] = fix(x, lang);
     if (!who.cis && o.currency === 'RUB' && typeof o.minor === 'number') return { minor: convert(o.minor, who.currency), currency: who.currency };
     if (!who.cis && o.money && 'approx' in o) o.approx = false;
+    if (lang !== 'ru' && typeof o.title === 'string') for (const [a, b] of EN_TITLE) o.title = o.title.replace(a, b);
     const id = o.steamAppId ?? idOf(o.key);
     if (id && typeof o.title === 'string') {
-      if (lang !== 'ru' && EN_TITLE[id]) o.title = EN_TITLE[id];
       if (REAL.has(id)) {
         if ('image' in o) o.image = CDN + id + '/header.jpg';
         if ('hero' in o) o.hero = CDN + id + '/library_hero.jpg';
@@ -90,13 +90,20 @@ export function makeDemoShop({ games, emit, NOW }) {
       ? 'A store page of the Hex Launcher demo. The prices and offers here are examples; in the launcher they come from the stores themselves.'
       : 'Страница магазина в демо Hex Launcher. Цены и предложения здесь для примера; в лаунчере они приходят из самих магазинов.';
     if (p.info) { p.info.developers = []; p.info.publishers = []; }
+    // the pool's unreleased game (no price yet): no Steam price of 0, no release date in the past
+    if (idOf(p.key) === 5660540) {
+      p.steam = null; p.best = null; p.history = []; p.regions = []; p.official = [];
+      if (p.plati) p.plati = { offers: [], hiddenCount: 0, note: 'ok' };
+      if (p.info) { p.info.comingSoon = true; p.info.releaseAt = null; }
+    }
     if (who.cis) return p;
     // outside the CIS: Steam, GOG and the Epic Games Store; no plati.ru, no prices of other Steam regions
     p.plati = null;
     p.regions = [];
     const id = idOf(p.key);
-    const official = (p.official || []).filter((x) => x.offer);
-    if (p.steam && id && id % 3 !== 0) {
+    // an unreleased game has no price anywhere yet
+    const official = (p.official || []).filter((x) => x.offer && x.offer.price && x.offer.price.money.minor > 0);
+    if (p.steam && id && id % 3 !== 0 && p.steam.price.money.minor > 0) {
       const sm = p.steam.price.money.minor;   // the same as on Steam, or about a tenth less
       const minor = id % 2 ? sm : Math.max(99, Math.round(sm * 0.9 / 100) * 100 - 1);
       official.push({ store: 'epic', note: null, offer: { provider: 'Epic Games Store', type: 'official', title: p.title, url: `https://store.epicgames.com/browse?q=${search(p.title)}`,
@@ -107,7 +114,7 @@ export function makeDemoShop({ games, emit, NOW }) {
     if (Array.isArray(p.history)) p.history = p.history.map((x) => ({ ...x, minor: convert(x.minor, who.currency) }));
     if (p.historyCurrency) p.historyCurrency = who.currency;
     if (!p.ownership || !p.ownership.owned) {
-      const all = [p.steam, ...official.map((x) => x.offer)].filter((o) => o && o.buyable);
+      const all = [p.steam, ...official.map((x) => x.offer)].filter((o) => o && o.buyable && o.price.money.minor > 0);
       p.best = all.sort((a, b) => a.price.money.minor - b.price.money.minor)[0] || null;
     }
     return p;
@@ -136,7 +143,13 @@ export function makeDemoShop({ games, emit, NOW }) {
   }
   if (!who.cis) {
     // the visitor's region and currency, as if picked in the launcher's settings; a price target typed in that currency is kept in rubles
-    const fixed = (s) => ({ ...s, region: who.region, currency: who.currency });
+    // the region and currency picked in Settings are kept (a currency the demo has no prices in stays the last one)
+    const fixed = (s) => {
+      if (s.region) who.region = String(s.region).slice(0, 2).toUpperCase();
+      const cur = String(s.currency || '').toUpperCase();
+      if (['USD', 'EUR', 'GBP'].includes(cur)) who.currency = cur;
+      return { ...s, region: who.region, currency: who.currency };
+    };
     base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false }) });
     const set = cmds.shop_set_settings;
     cmds.shop_set_settings = (a = {}) => set({ ...a, settings: fixed(a.settings || {}) });
