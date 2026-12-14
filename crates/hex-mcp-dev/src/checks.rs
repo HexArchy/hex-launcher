@@ -1,5 +1,5 @@
 //! Fixed page scripts for `run_checks` / `read_dom` (nothing from a tool call is ever evaluated as code: only JSON-encoded
-//! values are passed to them as arguments). Basic versions: the hex-e2e branch extends the checks.
+//! values are passed to them as arguments).
 
 const HELPERS: &str = r#"
 const vis = (e) => { const s = getComputedStyle(e); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };

@@ -1,7 +1,5 @@
 //! Windows Job Object with KILL_ON_JOB_CLOSE: every process this server starts (and their children, e.g. rustc) dies with the server,
 //! even if the MCP client hard-kills it. Only processes explicitly assigned here are affected.
-use std::process::Child;
-
 #[cfg(windows)]
 mod imp {
     #![allow(unsafe_code, reason = "Win32 job object")]
@@ -47,8 +45,6 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub fn assign(c: &Child) {
-    imp::assign(c);
-}
+pub use imp::assign;
 #[cfg(not(windows))]
-pub fn assign(_c: &Child) {}
+pub fn assign(_c: &std::process::Child) {}
