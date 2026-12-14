@@ -207,9 +207,9 @@ impl PreKind {
 }
 
 /// Is this window a game's pre-launcher (or another window of the game that wants the user)? `in_game`: its process is
-/// one of the game's. `captioned`: it has a title bar. Anti-cheat boxes, crash reporters, splashes without a title bar,
-/// tiny boxes and big windows (the game) never are. Unknown size (macOS, Linux): never.
-pub fn prelauncher_kind(in_game: bool, name: Option<&str>, geometry: Option<Geometry>, captioned: bool) -> Option<PreKind> {
+/// one of the game's. `dialog`: a fixed dialog (title bar, no minimise / maximise box, no sizing border). Anti-cheat
+/// boxes, crash reporters, splashes, small windowed games, tiny boxes and big windows (the game) never are. Unknown size (macOS, Linux): never.
+pub fn prelauncher_kind(in_game: bool, name: Option<&str>, geometry: Option<Geometry>, dialog: bool) -> Option<PreKind> {
     let name = name?;
     let (w, h, cover) = geometry?;
     if cover >= 0.5 || w < 300 || h < 200 {
@@ -222,7 +222,7 @@ pub fn prelauncher_kind(in_game: bool, name: Option<&str>, geometry: Option<Geom
         return None;
     }
     let launcher = name.to_ascii_lowercase().contains("launcher");
-    let dialog = captioned && game_window_class(false, geometry) == Fg::Helper;
+    let dialog = dialog && game_window_class(false, geometry) == Fg::Helper;
     (w >= 480 && h >= 300 && (launcher || dialog)).then_some(PreKind::Generic)
 }
 
@@ -256,6 +256,8 @@ pub struct Pre {
     seen: Option<(isize, Instant)>,
     up: Option<isize>,
     lifts: u8,
+    /// One was up since the last hand-off.
+    recent: bool,
     steam_done: bool,
 }
 
@@ -269,9 +271,9 @@ impl Pre {
         self.up.is_some()
     }
 
-    /// One had been above the launch screen during this launch.
+    /// One had been above the launch screen since the last hand-off (`forget`).
     pub fn was_up(&self) -> bool {
-        self.lifts > 0
+        self.recent
     }
 
     /// The window above the launch screen, if any.
@@ -283,6 +285,7 @@ impl Pre {
     pub fn forget(&mut self) {
         self.up = None;
         self.seen = None;
+        self.recent = false;
     }
 
     /// `cand`: a window that wants the user (in front, or a known pre-launcher anywhere). `up_shown`: the window put above
@@ -315,6 +318,7 @@ impl Pre {
         }
         self.up = Some(h);
         self.lifts += 1;
+        self.recent = true;
         self.steam_done |= kind == PreKind::SteamAsk;
         PreStep::Lift(h, kind)
     }
@@ -704,7 +708,11 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
     // the page starts the screen a moment before `play`: the launch service may not know the game yet (looked at again below)
     let mut tracked = launch.game_tracked(&id);
     // a Steam game started with arguments goes through `steam://run/<id>//<args>`, which Steam asks the user to confirm
-    let steam_args = steam.is_some() && app.state::<AppState>().launch_opts.get(&id).is_some_and(|o| crate::launchopts::asks_steam(&o));
+    let steam_args = steam.is_some() && {
+        let st = app.state::<AppState>();
+        let game = st.store.lock().ok().and_then(|s| s.game(&id));
+        game.zip(st.launch_opts.get(&id)).is_some_and(|(g, o)| crate::launchopts::asks_steam(&g, &o))
+    };
     let mut recovers: u8 = 0;
     let mut steam_seen = false;
     let mut pre = Pre::new();
@@ -786,7 +794,7 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
             if kind != Fg::Ours && kind != Fg::Game {
                 let name = name_of(owner);
                 let geo = win::geometry(fg);
-                cand = prelauncher_kind(pids.contains(&owner), name.as_deref(), geo, win::captioned(fg)).map(|k| (fg, k));
+                cand = prelauncher_kind(pids.contains(&owner), name.as_deref(), geo, win::dialog(fg)).map(|k| (fg, k));
                 if cand.is_none() && steam_asks(name.as_deref(), geo, steam_args, steam_on) {
                     cand = Some((fg, PreKind::SteamAsk));
                 }
@@ -1061,7 +1069,7 @@ mod win {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
         IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOOWNERZORDER, SWP_NOSIZE, SW_RESTORE, WINDOWPLACEMENT, WS_CAPTION,
+        SWP_NOOWNERZORDER, SWP_NOSIZE, SW_RESTORE, WINDOWPLACEMENT, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_THICKFRAME,
     };
 
     pub fn hwnd(w: &tauri::WebviewWindow) -> isize {
@@ -1165,11 +1173,12 @@ mod win {
         pid
     }
 
-    /// The window has a title bar (a dialog, a launcher with a frame; splash screens have none). Read-only.
-    pub fn captioned(w: isize) -> bool {
+    /// The window is a fixed dialog: a title bar, no minimise or maximise box, no sizing border (a settings dialog; splash
+    /// screens have no title bar, games a minimise box or a border). Read-only.
+    pub fn dialog(w: isize) -> bool {
         // SAFETY: a plain query; a stale handle answers 0.
         let style = unsafe { GetWindowLongPtrW(w as HWND, GWL_STYLE) } as u32;
-        style & WS_CAPTION == WS_CAPTION
+        style & WS_CAPTION == WS_CAPTION && style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME) == 0
     }
 
     /// Visible, not minimised top-level windows of these processes, front to back. Read-only enumeration.
@@ -1398,7 +1407,7 @@ mod win {
         0
     }
 
-    pub fn captioned(_: isize) -> bool {
+    pub fn dialog(_: isize) -> bool {
         false
     }
 
@@ -1656,6 +1665,8 @@ mod tests {
         assert_eq!(p.step(at(t0, 600), Some((w, PreKind::Known)), false, false), PreStep::Lift(w, PreKind::Known));
         assert_eq!(p.step(at(t0, 9000), Some((w, PreKind::Known)), true, true), PreStep::Drop, "Cyberpunk2077.exe's window is up");
         assert!(!p.is_up() && p.was_up());
+        p.forget();
+        assert!(!p.was_up(), "only until the hand-off");
         assert_eq!(p.step(at(t0, 9100), None, false, true), PreStep::Wait);
         // another launcher-like window of the game's folder (no known name) waits 2 s in front first
         let g = prelauncher_kind(true, Some("TaleWorlds.MountAndBlade.Launcher.exe"), Some((1100, 650, 0.1)), false);
@@ -1667,6 +1678,7 @@ mod tests {
         // a settings dialog of the game's own exe (title bar); a windowed game is no pre-launcher
         assert_eq!(prelauncher_kind(true, Some("Game.exe"), Some((640, 480, 0.05)), true), Some(PreKind::Generic));
         assert_eq!(prelauncher_kind(true, Some("Game.exe"), Some((1280, 720, 0.44)), true), None);
+        assert_eq!(prelauncher_kind(true, Some("Game.exe"), Some((800, 600, 0.06)), false), None, "a small windowed game (minimise box) is no dialog");
         assert_eq!(prelauncher_kind(true, Some("Game.exe"), Some((2560, 1440, 1.0)), true), None);
     }
 

@@ -36,8 +36,8 @@ impl Opts {
 
 /// The game is started through `steam://run/<id>//<args>` (arguments, no chosen exe): Steam asks the user to confirm that
 /// launch every time (a security question that cannot be turned off).
-pub fn asks_steam(o: &Opts) -> bool {
-    o.exe.is_none() && (!o.args.trim().is_empty() || o.skip_launcher)
+pub fn asks_steam(game: &Game, o: &Opts) -> bool {
+    o.exe.is_none() && !args_text(game, o).is_empty()
 }
 
 /// The argument a game's own pre-launcher takes to start the game at once, when the game folder has such a pre-launcher:
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(skip_arg(&d), Some("--launcher-skip"));
         let g = game(Source::Steam, "1091500", Some(&d));
         let o = Opts { args: "-skipStartScreen".into(), skip_launcher: true, ..Default::default() };
-        assert!(asks_steam(&o));
+        assert!(asks_steam(&g, &o));
         assert_eq!(apply(LaunchCmd::uri("steam://rungameid/1091500"), &g, &o), LaunchCmd::uri("steam://run/1091500//--launcher-skip%20-skipStartScreen/"));
         let o = Opts { skip_launcher: true, ..Default::default() };
         assert!(!o.is_empty());
@@ -460,6 +460,7 @@ mod tests {
         let n = tmp("skip-none");
         assert_eq!(skip_arg(&n), None);
         let g = game(Source::Steam, "377160", Some(&n));
+        assert!(!asks_steam(&g, &Opts { skip_launcher: true, ..Default::default() }), "no pre-launcher left: Steam asks nothing");
         assert_eq!(
             apply(LaunchCmd::uri("steam://rungameid/377160"), &g, &Opts { skip_launcher: true, ..Default::default() }),
             LaunchCmd::uri("steam://rungameid/377160")
