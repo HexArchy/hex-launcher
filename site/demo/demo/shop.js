@@ -3,6 +3,7 @@
 // launcher shows it there (rubles, plati.ru offers next to Steam and GOG); everyone else sees Steam, GOG and the Epic Games
 // Store in their own currency and no plati.ru. Prices are examples: the page says so.
 import { makeShopCommands } from '../mockshop.js';
+import { shownCurrency } from '../js/regions.js';
 
 const CIS = ['RU', 'BY', 'KZ', 'UZ', 'KG', 'TJ', 'AM', 'AZ', 'MD', 'GE', 'TM'];
 // a Russian browser (the demo's launcher and the page are Russian exactly then) or a region of the CIS gets the store as it is
@@ -16,10 +17,10 @@ function visitor() {
   const lang = first[0].toLowerCase();
   const region = (first.slice(1).find((t) => /^[A-Za-z]{2}$/.test(t)) || '').toUpperCase();   // the first language decides (zh-Hans-CN: the region after the script)
   const cis = CIS_LANG.includes(lang) || CIS.includes(region);
-  if (cis) return { cis, region: CIS.includes(region) ? region : 'RU', currency: '' };
+  if (cis) return { cis, region: CIS.includes(region) ? region : 'RU', currency: '', picked: '' };
   // a language with no region: the euro for the euro area's own languages, else the dollar
   const guess = ['de', 'fr', 'es', 'it', 'nl', 'pt', 'fi', 'el', 'sk', 'sl', 'et', 'lv', 'lt', 'ga', 'mt', 'hr', 'bg'].includes(lang) ? 'DE' : 'US';
-  return { cis, region: region || guess, currency: currencyOf(region || guess) };
+  return { cis, region: region || guess, currency: currencyOf(region || guess), picked: '' };
 }
 const currencyOf = (region) => (region === 'GB' ? 'GBP' : EURO.includes(region) ? 'EUR' : 'USD');
 
@@ -165,15 +166,16 @@ export function makeDemoShop({ games, emit, NOW }) {
   // the region and currency picked in the launcher's Settings: a region in the CIS gives the store as it is there (rubles,
   // plati.ru), any other one Steam, GOG and Epic in the picked currency (one mockshop has a rate for; another keeps the last one)
   const fixed = (s) => {
-    if (s.region) {
-      who.region = String(s.region).slice(0, 2).toUpperCase();
-      who.cis = CIS.includes(who.region);
-      if (who.cis) who.currency = '';
-      else if (!who.currency) who.currency = currencyOf(who.region);
-    }
-    const cur = String(s.currency || '').toUpperCase();
-    if (!who.cis && perOf(cur)) who.currency = cur;
-    return { ...s, region: who.region, currency: who.currency };
+    if (s.region) { who.region = String(s.region).slice(0, 2).toUpperCase(); who.cis = CIS.includes(who.region); }
+    if ('currency' in s) { const cur = String(s.currency || '').toUpperCase(); who.picked = perOf(cur) ? cur : ''; }   // '' = Auto
+    const before = who.currency;
+    // Auto: the region's own currency when the demo has prices in it, else the dollar, euro or pound (then said explicitly, so
+    // the interface does not fall back to rubles)
+    const own = shownCurrency({ region: who.region });
+    const auto = perOf(own) ? own : currencyOf(who.region);
+    who.currency = who.cis ? '' : who.picked || auto;
+    if (before !== who.currency) typed.clear();   // a typed target was in the old currency
+    return { ...s, region: who.region, currency: who.cis ? '' : who.picked || (auto === own ? '' : auto) };
   };
   base.shop_set_settings({ settings: fixed({ hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: false }) });
   const set = cmds.shop_set_settings;

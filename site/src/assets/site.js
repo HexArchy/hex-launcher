@@ -15,6 +15,7 @@
     'skip': 'Пропустить демо',
     'doc.title': 'Hex Launcher: все ваши игры на одном спокойном экране',
     'doc.desc': 'Бесплатный лаунчер с открытым кодом в стиле консоли для игр из всех ваших лаунчеров: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft и других в одной библиотеке. Мышь, клавиатура или геймпад. Windows, macOS и Linux. Живое демо прямо в браузере.',
+    'intro.pause': 'Остановить видео', 'intro.play': 'Запустить видео',
     'h1': 'Hex Launcher: живое демо', 'app.title': 'Живое демо Hex Launcher', 'gh': 'Исходный код на GitHub', 'stores': 'Какие лаунчеры он читает', 'features': 'Возможности', 'links': 'Ссылки',
     'intro.title': 'Все ваши игры на одном спокойном экране',
     'intro.text': 'Hex Launcher — приложение для Windows, macOS и Linux. Для живого демо нужен экран побольше и клавиатура, мышь или геймпад.',
@@ -77,7 +78,16 @@
     veil.classList.add('gone');
     // a short film of the demo behind the text (only the still picture when motion is turned down)
     var film = $('introVideo');
-    if (film && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { film.preload = 'auto'; var p = film.play(); if (p && p.catch) p.catch(function () { /* autoplay refused: the poster stays */ }); }
+    if (film && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      film.preload = 'auto';
+      var p = film.play(); if (p && p.catch) p.catch(function () { /* autoplay refused: the poster stays */ });
+      // it plays once; it can be stopped (and started again)
+      var pb = $('introPause');
+      var sync = function () { pb.textContent = film.paused ? tr('intro.play', 'Play the film') : tr('intro.pause', 'Pause the film'); };
+      pb.hidden = false; sync();
+      pb.addEventListener('click', function () { if (film.paused) { if (film.ended) film.currentTime = 0; film.play().catch(function () { /* refused */ }); } else film.pause(); });
+      film.addEventListener('play', sync); film.addEventListener('pause', sync); film.addEventListener('ended', sync);
+    }
   }
   $('openDemo').addEventListener('click', function () { veil.classList.remove('gone'); startDemo(); });
 

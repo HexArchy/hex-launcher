@@ -197,6 +197,10 @@ foreach ($f in Get-ChildItem -LiteralPath (Join-Path $g 'js') -Filter '*.js') {
   if ($m) { $n += $m; Write-Text $f.FullName ([Text.RegularExpressions.Regex]::Replace($s, '(["''])(saveState|highscores)\1', '$1hextris.$2$1')) }
 }
 if ($n -ne 15) { throw "patch: Hextris storage keys: $n found, 15 expected" }
+# the store badges in it (Google's and Apple's marks) are not shipped at all
+Edit-Text $p "<a href=`"https://play.google.com/store/apps/details?id=com.hextris.hextris`" ><img id='androidBadge' src='images/android.png'/></a>" ''
+Edit-Text $p "<a href =`"https://itunes.apple.com/us/app/hextris/id903769553?mt=8`"><img id='iOSBadge'  src='images/appstore.svg'/></a>" ''
+Remove-Item -LiteralPath (Join-Path $g 'images\android.png'), (Join-Path $g 'images\appstore.svg')
 # the share buttons and the app-store badges of the start screen lead out of the demo: hidden
 Edit-Text $p '</head>' "<style>#buttonCont { display: none !important; }</style>`n</head>"
 # fonts the game does not use (and whose licences the repo does not state): only Exo 2 (OFL) and Font Awesome stay
