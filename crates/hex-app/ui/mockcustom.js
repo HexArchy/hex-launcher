@@ -1,12 +1,12 @@
-// Mock of the custom-game commands (same names / shapes as crates/hex-app/src/customgames.rs).
-// Design-time: #...&apmulti shows a candidate list for every added game, #...&apnone finds nothing, #...&apoffline has no network.
+// Mock of the custom-game commands (see crates/hex-app/src/customgames.rs).
+// Design-time: #...&apmulti lists candidates for every added game, #...&apnone finds nothing, #...&apoffline has no network.
 const H = location.hash;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CANDS = ['Hades', 'Hades II', 'Hades II: Soundtrack', 'Hadean Tactics', 'Hades\' Star'];
 
 export function makeCustomCommands({ games, find, emit, art, library, NOW }) {
-  const files = {};   // id -> picked file
-  const links = {};   // id -> appid
+  const files = {};   // game id -> picked file
+  const links = {};   // game id -> Steam appid
   let n = 0;
 
   const candidates = (q) => (H.includes('apnone') ? [] : CANDS.filter((c, i) => i < 4 || q.length < 3)
