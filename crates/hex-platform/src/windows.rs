@@ -198,11 +198,7 @@ fn rundll32(uri: &str) -> Result<()> {
 /// The registered handler's open command of a URI scheme (`HKCR\<scheme>\shell\open\command`), read-only.
 fn uri_handler_template(scheme: &str) -> Option<String> {
     use winreg::{enums::*, RegKey};
-    RegKey::predef(HKEY_CLASSES_ROOT)
-        .open_subkey_with_flags(format!(r"{scheme}\shell\open\command"), KEY_READ)
-        .ok()?
-        .get_value::<String, _>("")
-        .ok()
+    RegKey::predef(HKEY_CLASSES_ROOT).open_subkey_with_flags(format!(r"{scheme}\shell\open\command"), KEY_READ).ok()?.get_value::<String, _>("").ok()
 }
 
 /// A URI to its handler without the "app starting" cursor; the shell (`rundll32`) when the handler is unusual.
@@ -233,7 +229,8 @@ impl ProcessLauncher for WinLauncher {
     fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
         // an absolute program starts without the "app starting" cursor (see quiet.rs); a bare name is looked up by std
         if exe.is_absolute() {
-            let line = std::iter::once(exe.to_string_lossy().into_owned()).chain(args.iter().cloned()).map(|a| quiet::quote_arg(&a)).collect::<Vec<_>>().join(" ");
+            let line =
+                std::iter::once(exe.to_string_lossy().into_owned()).chain(args.iter().cloned()).map(|a| quiet::quote_arg(&a)).collect::<Vec<_>>().join(" ");
             let dir = cwd.or_else(|| exe.parent().filter(|p| !p.as_os_str().is_empty()));
             return quiet::spawn(&line, dir).map_err(Into::into);
         }
