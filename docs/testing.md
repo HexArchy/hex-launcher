@@ -41,7 +41,7 @@ What it does:
 | `clip` | buttons, inputs, pills (`pill`, `chip`, `badge`, `capsule` classes) and focus rings cut by an `overflow` ancestor or the window. The ring is the `::after` box (position/size from the computed style) and every `[class*=ring]` child. Scroll containers are not treated as cuts, except for focus rings and the focused element. |
 | `text` | text whose glyph box is cut by a clipping ancestor or itself: sideways, and vertically more than 0.1 em (descenders cut by `line-height` / `overflow:hidden`). |
 | `ellipsis` | text truncated by `text-overflow: ellipsis` or `line-clamp` (warning: whether it is intended has to be decided by a human, see `[[allow]]`). |
-| `textsize` | text under 28u (warning, roadmap rule). |
+| `textsize` | text under 28u (warning, `docs/ui-rules.md`). |
 | `i18n` | raw keys on screen, unfilled `{placeholders}`, `undefined`/`NaN`, keys missing in ru or en (`i18nGaps`), English text in the Russian UI where a Russian string exists, Russian text in the English UI. |
 | `focus` | exactly one focused element (`document.activeElement`, `.focus`, `.is-focus`; a focused tile and its inner button count once); also after each arrow of the walk; the walk must move the focus (no trap) and every step is re-checked for a cut focus ring. |
 | `back` | `back = "home"`: up to four Back presses (Esc, or gamepad B) must return to Home with nothing open; `back = "menu"`: Back on Home opens the exit dialog and Back closes it. |
@@ -104,9 +104,9 @@ why = "long titles are cut by design"
 
 ### CI
 
-`.github/workflows/ui-tests.yml` (windows-latest, on pull requests): unit tests, selftest build, e2e with `--visual warn`
-(fonts and anti-aliasing of the runner differ from the developer PC the baseline was made on), report uploaded as the
-`ui-report` artifact.
+Job `ui-e2e` of `.github/workflows/ci.yml` (windows-latest): selftest build, then e2e with `--visual warn` (fonts and anti-aliasing of the runner
+differ from the developer PC the baseline was made on); on failure the report is uploaded as the `ui-report` artifact. The job is
+`continue-on-error` while the list below is not empty.
 
 ### Writing UI that passes
 
@@ -114,13 +114,12 @@ Keep focus rings inside their clipping ancestors (padding on the row, not on the
 a line-height of at least 1.25 em, put every string into `i18n.js` in both languages, and give new screens a route in
 `hashstate.js` plus an entry in `flows.toml`.
 
-### Open findings of the first run (2026-12-12)
+### Open findings
 
 These are real and are left failing on purpose (fix them in the UI, do not allow-list them):
 
 - `page.*`: on a game without art the title in the placeholder tile (`.ptile .ph`) is wider than the tile and cut (~5 px on the right).
 - `store.kbd`: in the empty wishlist the button "Импорт по ссылке" keeps `is-focus` while the focus moves to the tabs: two focus rings at once.
-- `ui/js/hashstate.js`: the bare flag `&manage` does nothing (`flag()` returns `''`, which is falsy); `&manage=1` works, flows.toml uses that.
 - Warnings only: very long titles end with an ellipsis in the search/stats lists.
 
 ## Performance harness (`hex-perf`)

@@ -1,23 +1,24 @@
 # Hex Launcher architecture and contracts
 
-Hex Launcher is a game launcher for Windows 10/11 (Rust, Tauri 2, static HTML/CSS/ES-module UI), installed by friends on their own PCs. UI text: Russian and English through one i18n module.
-`src/` and `dotnet/` in the repo root are leftovers of an abandoned Playnite fork: ignored by git, never build there.
+Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module.
+This document holds the contracts between the crates, the backend and the UI. Build and test commands are in `AGENTS.md`.
 
 ## Workspace
 
 | crate | owns | depends on |
 |---|---|---|
 | `hex-core` | pure types and traits, no IO, serde camelCase wire format | serde, thiserror |
-| `hex-sources` | one isolated adapter per launcher (`steam`, `epic`, `ea`, `riot`, `gog`, `ubisoft`, `battlenet`), `all_sources()`, `scan_all()` | core |
-| `hex-store` | persistence, merge of scans with user state, image whitelist, Playnite import, launch service | core, sources |
-| `hex-accounts` | store accounts: DPAPI key vault, login-window navigation policy, per-store clients (Steam, Epic, GOG, EA beta), owned-games parsers, install URIs, download pages. No Tauri, no UI | core, sources |
+| `hex-sources` | one isolated adapter per launcher, `all_sources()`, `scan_all()` | core, platform |
+| `hex-store` | persistence, merge of scans with user state, image allow-list, art pipeline, Playnite import, launch service | core, sources, platform |
+| `hex-accounts` | store accounts: key vault, login-window navigation policy, per-store clients (Steam, Epic, GOG, EA beta), owned games, friends, trophies, Steam account switch. No Tauri, no UI | core, sources, platform |
+| `hex-shop` | store tab: prices, free games, wishlist (`docs/store-spec.md`) | core, store |
+| `hex-addons` | addon manifest, permissions, `AddonHost::call` gate, registry (`docs/addons.md`) | none |
+| `hex-platform` | OS capability traits and adapters (`docs/platform.md`) | core |
+| `hex-mcp` | MCP server for AI assistants (`docs/mcp.md`); the app plugs its data in through a trait | none |
 | `hex-app` | Tauri shell: thin commands, events, `heximg` protocol, `ui/` | all |
+| `hex-mcp-dev`, `hex-e2e`, `hex-perf` | development tools: dev MCP server, UI tests, performance harness (`docs/testing.md`) | none |
 
-Ownership: a signature in `hex-core` or a `pub` item listed here is final. Fill in stubs, do not change signatures. If a change is
-unavoidable, update this document and tell the other owners.
-
-Build: `export PATH="$HOME/.cargo/bin:$PATH" RUSTUP_TOOLCHAIN=stable RUSTUP_AUTO_INSTALL=0; cargo build --workspace; cargo test --workspace`.
-Binary: `target/debug/hex-launcher.exe`.
+A signature in `hex-core` or a `pub` item listed here is a contract. If a change is unavoidable, update this document in the same commit.
 
 ## Core types (hex-core)
 
@@ -71,7 +72,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `remove_component` | `{id}` | `ComponentInfo` (stops the enhancer, deletes the folder) |
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"ubisoft"|"battlenet"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"ubisoft"|"battlenet"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
@@ -159,7 +160,7 @@ registry value (and what the installer does).
 `cargo tauri build --bundles nsis` (tauri-cli installed with `cargo install tauri-cli --root target/tools`), config `crates/hex-app/tauri.conf.json` + `crates/hex-app/installer/`:
 per-machine NSIS (`installMode: perMachine`: `C:\Program Files\Hex Launcher`, the installer and every update ask for administrator rights; an old per-user copy in `%LOCALAPPDATA%\Hex Launcher` is removed after install, its shortcuts re-pointed on update), languages Russian + English, start-menu shortcut always, desktop shortcut optional (MUI finish-page checkbox), WebView2 bootstrapper
 download when missing, upgrade in place over an older version, uninstaller asks whether to remove user data (default: keep; asks only about `%USERPROFILE%\.hex-launcher`, deletes nothing else).
-`tools\export-playnite.ps1` and `THIRD-PARTY-NOTICES.txt` are installed next to the exe. Output copied to `dist\HexLauncher-Setup-0.1.0.exe`. The installer is NOT signed (README says so).
+`tools\export-playnite.ps1` and `THIRD-PARTY-NOTICES.txt` are installed next to the exe. Output: `dist\HexLauncher-Setup-<version>.exe`. The installer has no Authenticode signature (README says so).
 
 ## Images
 
@@ -239,38 +240,48 @@ and reports a `Session{start, secs}` to the sink, which records it and emits `li
 
 ### Launch screen (`hex-app/src/stage.rs`, `ui/js/parts/stage.js`)
 
-Play opens a full-screen launch screen built from the page itself: the screens around the backdrop recede (scale, blur, fade), the backdrop (the game's hero art, crossfaded in first when another one shows) pushes in with a bloom and a light sweep, the logo (or title) lifts from its place to the centre with a glow, a loading light sits under it; the return is the mirror (black -> backdrop and logo -> the logo flies home -> the screens flow back in). `stage_begin` makes OUR window full screen and topmost, so store windows (Steam "Launching...", Riot Client, Epic, EAC splash) and other programs that grab the foreground stay hidden under it. A watcher (30 ms) classifies the foreground window as ours / the game / maybe the game / a helper / foreign. The game: a window of the game's processes covering half its monitor or more (full screen, borderless, a large window), of no helper exe (`is_helper_exe`: BattlEye `*_BE.exe` / BEService, EasyAntiCheat and `start_protected_game.exe`, `*launcher*` bootstraps, crash reporters, Vanguard UI, overlays, installers); for an untracked game a window that fills the monitor of a program that is no store, shell or helper. Maybe the game: a mid-sized window (960x540 or more) of the game, handed to only after 12 s in front (a windowed game; splashes go sooner). A helper's or a small window of the game keeps the screen up without the 25 s foreign give-up (a BattlEye / EAC launcher box stays hidden under it). Game in front -> `stage{game}` -> the page fades to black -> `stage_handoff` places our window right below the game (never hidden or minimised, so when the game closes Windows activates the launcher, not the desktop). Gives up (`back`) after 75 s without a game window, 25 s of a foreign window in front (our window then goes right below that window: a store asking for sign-in or an update stays visible), or a tracked launch that stopped. A game window that exists behind a store window holding the foreground for 3 s is handed over to as well. Playing: back when our window gets the focus (reason `exit` when the game's window is gone, else `focus`), or the game is gone: a Steam game when `RunningAppID` is back to 0 for 1.2 s, others when no game process (or, untracked, no process with the game window's exe name) is left for 6 s. A closed window alone is never an exit. Within 45 s of the hand-off (3 times at most), our window getting the focus because the window handed to closed while the game still runs is a bootstrap making way: the window goes topmost again and `stage{cover}` brings the launch screen back until the real game window is in front. The page answers Windows activating it only if the backend has not said why within 260 ms; on `exit` the game's running state becomes `closing` (the Play button already says Play; pressing it waits for `stopped`). Pre-launchers (`Pre`): a game's own launcher window with a Play button (known exes: Bethesda's `Fallout4Launcher` / `FalloutLauncher(Steam)` / `FalloutNVLauncher` / `SkyrimLauncher` / `SkyrimSELauncher` / `OblivionLauncher` / `Morrowind Launcher`, CD Projekt RED's `REDprelauncher` / `REDlauncher`, Larian's `LariLauncher`, Paradox's `dowser` / `Paradox Launcher`; visible anywhere in the z-order for 0.4 s), another launcher-like window of the game's processes for 2 s (a `*launcher*` exe of the game's folder anywhere in the z-order, or a fixed dialog (title bar, no minimise / maximise box, no sizing border) smaller than a windowed game in front; never an anti-cheat, crash-report, installer or overlay exe (`is_guard_exe`), never a splash without a title bar or a box under 480x300), or, for a Steam game started with arguments (`steam://run`, which Steam always asks the user to confirm), a Steam window in front for 2 s before the game runs (once per launch): our window goes right below it (`stage{launcher}`: the page keeps the backdrop and says "press Play in the game's launcher" / "confirm in Steam"), the pre-launcher gets the foreground once, and no timeout runs while it is up (the stop of the launch still ends it). It stays above us (re-placed every 0.5 s) until it closes or a big game window is up; then the launch screen covers again (`stage{launcher, gone}`) until the game's window is in front. At most 4 per launch. A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart. Right after the hand-off a store client's window (Riot Client, Epic, Steam, ...) holding the foreground over a game window that is already shown gets the game's window brought to the front the way Alt+Tab does it (`Front`: input shared with the foreground thread for the moment, `BringWindowToTop` + `SetForegroundWindow` on the game's window): at most twice, 2 s apart, only in the first 60 s of play. Only our own window is moved; other windows are only observed (`GetForegroundWindow`, `EnumWindows`, `GetWindowRect`) apart from that activation (and the pre-launcher's) and the restore of a minimised game window during the launch; never moved, resized, restyled, hidden or sent input, no process handles. The cursor is hidden over the launch screen and the return until the mouse really moves (`html.nocursor`), and processes start without the "app starting" cursor: a launcher URI goes straight to its registered handler's `shell\open\command` and absolute programs start through `CreateProcessW` with `STARTF_FORCEOFFFEEDBACK` (`hex-platform/src/windows/quiet.rs`; unusual handlers fall back to the shell). The background mode does not throttle while the screen shows. macOS / Linux: the same flow with Tauri's always-on-top instead of the z-order hand-off (`set_always_on_top(false)` steps down); the foreground is the frontmost app (`NSWorkspace`) on macOS and unknown on Linux (the screen then hands off once the game runs: Steam `RunningAppID` from `registry.vdf`, or the game's processes from `/proc`).
+Play opens a full-screen launch screen built from the page itself: the screens around the backdrop recede (scale, blur, fade), the backdrop (the game's hero art, crossfaded in first when another one shows) pushes in with a bloom and a light sweep, the logo (or title) lifts from its place to the centre with a glow, a loading light sits under it; the return is the mirror (black -> backdrop and logo -> the logo flies home -> the screens flow back in).
+
+`stage_begin` makes OUR window full screen and topmost, so store windows (Steam "Launching...", Riot Client, Epic, EAC splash) and other programs that grab the foreground stay hidden under it.
+
+A watcher (30 ms) classifies the foreground window as ours / the game / maybe the game / a helper / foreign. The game: a window of the game's processes covering half its monitor or more (full screen, borderless, a large window), of no helper exe (`is_helper_exe`: BattlEye `*_BE.exe` / BEService, EasyAntiCheat and `start_protected_game.exe`, `*launcher*` bootstraps, crash reporters, Vanguard UI, overlays, installers); for an untracked game a window that fills the monitor of a program that is no store, shell or helper. Maybe the game: a mid-sized window (960x540 or more) of the game, handed to only after 12 s in front (a windowed game; splashes go sooner). A helper's or a small window of the game keeps the screen up without the 25 s foreign give-up (a BattlEye / EAC launcher box stays hidden under it).
+
+Game in front -> `stage{game}` -> the page fades to black -> `stage_handoff` places our window right below the game (never hidden or minimised, so when the game closes Windows activates the launcher, not the desktop).
+
+Gives up (`back`) after 75 s without a game window, 25 s of a foreign window in front (our window then goes right below that window: a store asking for sign-in or an update stays visible), or a tracked launch that stopped. A game window that exists behind a store window holding the foreground for 3 s is handed over to as well.
+
+Playing: back when our window gets the focus (reason `exit` when the game's window is gone, else `focus`), or the game is gone: a Steam game when `RunningAppID` is back to 0 for 1.2 s, others when no game process (or, untracked, no process with the game window's exe name) is left for 6 s. A closed window alone is never an exit. Within 45 s of the hand-off (3 times at most), our window getting the focus because the window handed to closed while the game still runs is a bootstrap making way: the window goes topmost again and `stage{cover}` brings the launch screen back until the real game window is in front. The page answers Windows activating it only if the backend has not said why within 260 ms; on `exit` the game's running state becomes `closing` (the Play button already says Play; pressing it waits for `stopped`).
+
+Pre-launchers (`Pre`): a game's own launcher window with a Play button (known exes: Bethesda's `Fallout4Launcher` / `FalloutLauncher(Steam)` / `FalloutNVLauncher` / `SkyrimLauncher` / `SkyrimSELauncher` / `OblivionLauncher` / `Morrowind Launcher`, CD Projekt RED's `REDprelauncher` / `REDlauncher`, Larian's `LariLauncher`, Paradox's `dowser` / `Paradox Launcher`; visible anywhere in the z-order for 0.4 s), another launcher-like window of the game's processes for 2 s (a `*launcher*` exe of the game's folder anywhere in the z-order, or a fixed dialog (title bar, no minimise / maximise box, no sizing border) smaller than a windowed game in front; never an anti-cheat, crash-report, installer or overlay exe (`is_guard_exe`), never a splash without a title bar or a box under 480x300), or, for a Steam game started with arguments (`steam://run`, which Steam always asks the user to confirm), a Steam window in front for 2 s before the game runs (once per launch): our window goes right below it (`stage{launcher}`: the page keeps the backdrop and says "press Play in the game's launcher" / "confirm in Steam"), the pre-launcher gets the foreground once, and no timeout runs while it is up (the stop of the launch still ends it). It stays above us (re-placed every 0.5 s) until it closes or a big game window is up; then the launch screen covers again (`stage{launcher, gone}`) until the game's window is in front. At most 4 per launch.
+
+A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart.
+
+Right after the hand-off a store client's window (Riot Client, Epic, Steam, ...) holding the foreground over a game window that is already shown gets the game's window brought to the front the way Alt+Tab does it (`Front`: input shared with the foreground thread for the moment, `BringWindowToTop` + `SetForegroundWindow` on the game's window): at most twice, 2 s apart, only in the first 60 s of play.
+
+Only our own window is moved; other windows are only observed (`GetForegroundWindow`, `EnumWindows`, `GetWindowRect`) apart from that activation (and the pre-launcher's) and the restore of a minimised game window during the launch; never moved, resized, restyled, hidden or sent input, no process handles.
+
+The cursor is hidden over the launch screen and the return until the mouse really moves (`html.nocursor`), and processes start without the "app starting" cursor: a launcher URI goes straight to its registered handler's `shell\open\command` and absolute programs start through `CreateProcessW` with `STARTF_FORCEOFFFEEDBACK` (`hex-platform/src/windows/quiet.rs`; unusual handlers fall back to the shell). The background mode does not throttle while the screen shows.
+
+macOS / Linux: the same flow with Tauri's always-on-top instead of the z-order hand-off (`set_always_on_top(false)` steps down); the foreground is the frontmost app (`NSWorkspace`) on macOS and unknown on Linux (the screen then hands off once the game runs: Steam `RunningAppID` from `registry.vdf`, or the game's processes from `/proc`).
 
 ## Window
 
-Borderless (`decorations:false`), own titlebar with `data-tauri-drag-region` and buttons calling `window_*` commands. Default 1460x950, min 1100x700,
-background `#000000`. Single instance: a second start focuses the existing window. No tray.
-CSP: `script-src 'self'`, so no inline scripts and no CDN. No node/npm: ui is plain files in `crates/hex-app/ui`.
+Borderless (`decorations:false`) on Windows and Linux, own titlebar with `data-tauri-drag-region` and buttons calling `window_*` commands; macOS uses the overlay title bar. Default 1460x950, min 1100x700,
+background `#000000`. Single instance: a second start focuses the existing window. Optional tray (see `docs/system-batch.md`).
+CSP: `script-src 'self'`, so no inline scripts and no CDN. No bundler: the UI is plain files in `crates/hex-app/ui`.
 
 ## Design rules (UI)
 
-The look follows a console home screen: the focused game's hero art full-bleed and bright, only soft dark gradients at the left, top and bottom;
-all accents are white, all surfaces are white or black at low opacity; no coloured glows, gradients as accents, pill bars, chip rows or emoji (inline SVG glyphs only).
-Font "Segoe UI Variable Display", weights 300 and 600. Every size is `calc(N * var(--u))` with `--u = min(100vw/2560, 100vh/1440)`, so 2560x1440 and 1460x950 are the same picture.
-Motion: animate only `transform` and `opacity` (row slide 320 ms `cubic-bezier(.2,.8,.2,1)`, hero crossfade 450 ms), no backdrop-filter, honour `prefers-reduced-motion` and `Settings.reduceMotion`.
-Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings).
+The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings).
 
-Screens (`ui/js/views`): Home (launcher text tabs, tile row, title line, logo + Play, info card), Game page (slides up), Library (console Game Library grid),
-Search and Settings overlays. `ui/js/parts` holds shared pieces (top bar, menu, toast, game block, info card).
-Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understands a URL hash for screenshots, e.g. `#home/steam/4`, `#page/all/1`, `#library/all/3`, `#search/ap`,
-`#settings`, optional `&keys=ArrowRight.Enter` to replay keys and `/many` for 245 games. `ui-dev/mock-local.js` (gitignored, outside the embedded `ui/`) points the mock at real art from the Steam library cache.
-
-## Status of stubs
-
-* `hex-sources/*`: stubs return empty scans and `Unsupported` commands (detect() = not installed).
-* `hex-store`: implemented (see "Additive store API" and "Art pipeline and optional components").
-* `hex-app/ui`: console-style interface implemented (see "Design rules"). `api.js` and `mock.js` keep the contract shapes.
+Screens live in `ui/js/views` (Home, Game page, Library, Store, Search, Settings, wizard, ...), shared pieces in `ui/js/parts`.
+Design-time only: without `window.__TAURI__` the UI uses the mocks and understands a URL hash for screenshots; the routes and flags are listed at the top of `ui/js/hashstate.js`.
+`ui-dev/mock-local.js` (gitignored, outside the embedded `ui/`) points the mock at real art from the Steam library cache.
 
 ## hex-sources: what is implemented
 
 * `hex_sources::normalize_title(&str) -> String`: stable merge key (lowercase, no trademark signs, punctuation collapsed, leading "the" and
-  trailing "... edition" dropped). The store uses it to fold the same game from several launchers into one tile, preferring `installed`
-  (today: Apex Legends = `ea:Origin.OFR.50.0002694` installed + `steam:1172470` not installed).
+  trailing "... edition" dropped). The store uses it to fold the same game from several launchers into one tile, preferring `installed`.
 * Native ids: Steam appid; Epic `AppName`; EA offer id (`Origin.OFR.x.y`, else `content-<id>`); Riot `<product>.<patchline>` (`valorant.live`);
   GOG `gameID`; Ubisoft install id; Battle.net uid (`prometheus`).
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
@@ -284,23 +295,21 @@ Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understan
 - UI is plain ES modules in `crates/hex-app/ui`. `api.js` is the only Tauri touchpoint (falls back to `mock.js` in a plain browser).
 - All strings go through `js/i18n.js` (ru, en; `settings.language` = auto/ru/en, change reloads the page).
 - Settings used by the UI: `setupDone`, `language`, `downloadArt`, `autostart`, `disabledSources`. The background art pass starts only when `downloadArt && setupDone`.
-- First run (`!setupDone`) shows the setup wizard (`views/wizard.js`), six steps, each skippable and reversible: 1 welcome + language (default = `Environment.systemLanguage`), 2 launchers
-  (`detect_launchers`: logo tile, game count, toggle -> `disabledSources`; absent ones in one quiet line), 3 Playnite import (only when `detect_playnite.found`), 4 picture quality
-  (Steam art toggle, opt-in Real-ESRGAN with real progress, cancel, retry, plain-language errors, Vulkan warning from `Environment.vulkan`), 5 window (fullscreen / window, autostart),
-  6 preparing (`start_preparation`, progress from `prepare-progress`; can be left running). Everything is committed in one `set_settings` when step 6 starts. Re-run from Settings.
-- Settings (`views/settings.js`): categories Launchers, Pictures, Language, Window and startup, Library, Setup wizard; rows are updated in place (switches animate, focus survives live progress).
-- UI-only assumptions on the backend contract: none beyond "Distribution backend" above. `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
-- Design-time flags for the mock: `dl=fail|slow` (component download), `prep=slow|offline`, `noplaynite`, `pnfail`, `novulkan`, `sys=ru|en`, `lang=ru|en`; keys can walk the wizard (`keys=Enter.Enter...`).
-- `i18n.js` has `i18nGaps()` (dev check: both languages must have the same keys) and `setSystemLang()` (Windows language from `get_environment`).
-- Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size/position is restored otherwise.
-- Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage, key `hex.art.v2`).
-- Design-time aids: env `HEX_ROUTE` (open `index.html#<route>`), `HEX_WINDOW=WxH` (fixed size, separate `webview-dev` profile, nothing remembered), `HEX_DRY_RUN`, `HEX_NO_ART`. Hash routes: `home/<tab>/<i>`, `page/...`, `library/...`, `search/<text>`, `settings`, `wizard`; flags `&static`, `&real`, `&keys=`, `lang=en`.
-- `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.
+- First run (`!setupDone`) shows the setup wizard (`views/wizard.js`); every step can be skipped and changed later in Settings: welcome + language (default `Environment.systemLanguage`),
+  launchers (`detect_launchers`, toggles write `disabledSources`), accounts, friends, Playnite import (only when `detect_playnite.found`), picture quality (Steam art, opt-in Real-ESRGAN,
+  Vulkan warning from `Environment.vulkan`), window (fullscreen, autostart), preparing (`start_preparation`, progress from `prepare-progress`; can be left running).
+  The choices are committed in one `set_settings` when the last step starts.
+- Settings (`views/settings.js`): rows are updated in place (switches animate, focus survives live progress).
+- `launchermark.js` draws neutral monograms instead of launcher logos (no third-party art shipped).
+- `i18n.js` has `i18nGaps()` (both languages must have the same keys) and `setSystemLang()` (system language from `get_environment`).
+- Fullscreen (F11 / top bar button) is persisted as `startFullscreen`; window size and position are restored otherwise.
+- Hero and logo choice, tint and crop analysis live in `parts/art.js` (cached in localStorage).
+- `cargo run --release -p hex-store --example dump_library -- out.json` dumps the real library; copy it to `crates/hex-app/ui-dev/mock-real.json` (gitignored, deliberately OUTSIDE `ui/`, which Tauri embeds into the exe) for browser previews with `&real`; serve `crates/hex-app` as the web root and open `/ui/index.html`.
 
-## Installer notes (verified 0.1.0)
+## Installer notes
 
-* Build: `powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1` (stages `ui/` WITHOUT `mock-real.json` / `mock-local.js` into `target\ui-dist`, remaps the build
-  user's folder out of the binary, runs `cargo tauri build --bundles nsis`, writes `dist\HexLauncher-Setup-0.1.0.exe` and `dist\SHA256SUMS.txt`). `tools\gen-notices.ps1` regenerates `THIRD-PARTY-NOTICES.txt`.
+* Build: `powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1` (stages `ui/` without `mock-real.json` / `mock-local.js` into `target\ui-dist`, remaps the build
+  user's folder out of the binary, runs `cargo tauri build --bundles nsis`, writes the installer and `SHA256SUMS.txt` to `dist\`). `tools\gen-notices.ps1` regenerates `THIRD-PARTY-NOTICES.txt`.
 * Installed layout: `hex-launcher.exe`, `uninstall.exe`, `THIRD-PARTY-NOTICES.txt`, `tools\export-playnite.ps1`. Language follows Windows (English fallback), no language prompt.
 * Silent install (`/S`, `/D=<dir>` last) also creates the desktop shortcut (Tauri behaviour); `/NS` skips shortcuts. Interactive installs ask on the finish page, unchecked by default.
 * Uninstall (`/S` keeps all data). Data folder `%USERPROFILE%\.hex-launcher` is deleted only with the "delete my data" box or `/DELETEAPPDATA`, never on upgrade.
@@ -309,7 +318,7 @@ Design-time only: without `window.__TAURI__` the UI uses `mock.js` and understan
 
 Goal: games that are bought but not installed show up in the library. Sign-in happens ONLY on the store's own page, in a separate Tauri window of Hex Launcher
 (label `signin`, own WebView2 profile `<data>\webview\accounts\<store>`). Hex never sees a password. Research and endpoints: `docs/ACCOUNTS-RESEARCH.md`.
-Implemented in the new crate `hex-accounts` (DPAPI storage, per-store clients, parsers); the window and commands live in `hex-app/src/accounts.rs`.
+Built in `hex-accounts` (vault, per-store clients, parsers); the window and commands live in `hex-app/src/accounts.rs`.
 
 ### Commands
 
@@ -354,7 +363,7 @@ Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<ap
 
 ### Storage and safety
 
-* `<data>\accounts.dat`: JSON of tokens encrypted with Windows DPAPI (CurrentUser). Metadata for the cards and the owned lists are kept in `<data>\accounts-cache.json`
+* `<data>\accounts.dat`: JSON of tokens, sealed with Windows DPAPI (CurrentUser) or, on macOS / Linux, with a key kept in the Keychain / Secret Service (`docs/platform.md`). Metadata for the cards and the owned lists are kept in `<data>\accounts-cache.json`
   (no secrets: display name, count, last sync, owned game ids/titles). Tokens never go to logs, `library.json` or any host except that store's own API hosts.
 * Login window: only the store's hosts and the sign-in pages of the accounts that store's page offers (`hosts::social_providers`: Epic Google/Apple/Facebook/Xbox/PlayStation/Nintendo/Steam/LEGO/VK, GOG Google/Steam/Discord/Xbox, EA Google/Facebook/Apple/Steam/Xbox/PlayStation; exact host names, https on the default port only, only in that store's window) may be loaded in it as a page or pop-up (frames inside a page are not gated, but never see the helper or the nonce); any other navigation is cancelled (an https page of another site with a hint in the window; http, other schemes and localhost silently) (it never opens the default browser: a code could not come back from there). Google's own refusal of an embedded window gets its own hint; the user agent is never changed. The host line and lock of the
   window title come from the real current URL. Captures (page-helper bridge, GOG redirect) are https-only and carry a per-window nonce (`n=`; GOG: `state`, which must come back unchanged), so a script of another page on an allowed host cannot hand Hex a foreign code. (GOG's `state` is in the sign-in URL, so a script on a GOG page that carries it could read it; the store's own pages are trusted that far, as the Epic and EA helper pages are.)
@@ -498,7 +507,7 @@ See [addons.md](addons.md) (developer guide, API reference, permission model, re
 
 Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_enabled`, `addons_set_permission`, `addons_grant_all`, `addons_entry`, `addons_call(id, method, params)`, `addons_sanitize(id, kind, value)`, `addons_launch`, `addons_set_setting`, `addons_themes`, `addons_active_theme`, `addons_set_theme`, `addons_strike`, `addons_open_folder`, and (hidden: `HEX_ADDONS_REGISTRY`) `addons_check_updates`, `addons_update`. All mirrored in `ui/mockaddons.js`.
 
-## Security hardening (audit 2026-12-12, docs/audits/2026-12-12-security-audit.md)
+## Security hardening (audit 2026-12-12, `docs/archive/2026-12-12-security-audit.md`)
 
 * **heximg** answers only the webview labelled `main` (sign-in and Xbox windows get 403), sends no `Access-Control-Allow-Origin`, sets `nosniff`, and refuses UNC paths
   (`hex_store::is_unc`). Pictures are decoded with limits (16384 px a side, 512 MiB; `hex_store::images::Limited`).
