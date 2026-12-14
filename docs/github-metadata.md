@@ -10,6 +10,6 @@
 
 `game-launcher`, `gaming`, `windows`, `rust`, `tauri`, `steam`, `epic-games`, `gog`, `ubisoft-connect`, `ea-app`, `battle-net`, `gamepad`, `big-picture`, `mcp`, `addons`, `playnite-alternative`, `macos`, `linux`, `crossover`, `steam-deck`
 
-**Social preview:** `docs/media/hero.png` (1280x640 minimum; crop from the 2560x1440 capture).
+**Social preview:** `docs/media/social-preview.png` (1280x640, made by `tools/site/media.mjs`; uploaded by hand in the repository settings).
 
 **Settings to switch on:** private vulnerability reporting, Dependabot alerts and security updates, secret scanning with push protection, discussions off, wiki off.
