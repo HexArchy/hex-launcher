@@ -40,3 +40,5 @@
 .stage.calm .stage-bar i { animation: none; width: 100%; opacity: .45; background: #fff; }
 /* the screens under it take no clicks while it covers them */
 html.staging #app { pointer-events: none; }
+/* no cursor over the launch screen and the return until the mouse really moves (parts/stage.js `hideCursor`) */
+html.nocursor, html.nocursor * { cursor: none !important; }

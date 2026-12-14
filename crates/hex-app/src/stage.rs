@@ -202,6 +202,62 @@ const NOT_GAMES: &[&str] = &[
     "plasmashell",
 ];
 
+/// The store clients among them (Windows).
+const STORE_CLIENTS: &[&str] = &[
+    "steam.exe",
+    "steamwebhelper.exe",
+    "epicgameslauncher.exe",
+    "epicwebhelper.exe",
+    "riotclientservices.exe",
+    "riotclientux.exe",
+    "riot client.exe",
+    "riotclientuxrender.exe",
+    "eadesktop.exe",
+    "galaxyclient.exe",
+    "upc.exe",
+    "ubisoftconnect.exe",
+    "battle.net.exe",
+];
+
+pub fn is_store_client(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    STORE_CLIENTS.contains(&n.as_str())
+}
+
+/// The game's window is brought to the front (as Alt+Tab does) when a store client's window sits over it right after
+/// the hand-off: at most twice, 2 s apart, within the first minute of play; never later, never anything else.
+pub struct Front {
+    since: Instant,
+    tries: u8,
+    last: Option<Instant>,
+}
+
+const FRONT_PERIOD: Duration = Duration::from_secs(60);
+const FRONT_TRIES: u8 = 2;
+const FRONT_GAP: Duration = Duration::from_secs(2);
+/// The store gets a moment to step back by itself (Steam's "launching" box closes on its own).
+const FRONT_GRACE: Duration = Duration::from_millis(1500);
+
+impl Front {
+    pub fn new(now: Instant) -> Front {
+        Front { since: now, tries: 0, last: None }
+    }
+    /// `store_over_game`: a store client's window holds the foreground while the game's window is shown.
+    pub fn should(&mut self, now: Instant, store_over_game: bool) -> bool {
+        let t = now.duration_since(self.since);
+        let ok = store_over_game
+            && self.tries < FRONT_TRIES
+            && t >= FRONT_GRACE
+            && t <= FRONT_PERIOD
+            && self.last.is_none_or(|l| now.duration_since(l) >= FRONT_GAP);
+        if ok {
+            self.tries += 1;
+            self.last = Some(now);
+        }
+        ok
+    }
+}
+
 pub fn is_store_or_shell(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     NOT_GAMES.contains(&n.as_str())
@@ -287,6 +343,22 @@ fn restore_window(app: &AppHandle) {
             let _ = w.set_fullscreen(false);
         }
     }
+}
+
+/// Brings the game's window to the front from the main (UI) thread, which has the input queue the activation needs.
+fn activate_on_main(app: &AppHandle, w: isize) -> bool {
+    if !window_ops_allowed() || app.run_on_main_thread(move || win::activate(w)).is_err() {
+        return false;
+    }
+    // the switch completes asynchronously (a full-screen game takes up to a second to accept it)
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+        if win::is_foreground(w) {
+            return true;
+        }
+    }
+    false
 }
 
 fn steam_appid(id: &str) -> Option<u32> {
@@ -389,6 +461,8 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
     let mut exe_alive = true;
     let mut exe_at = Instant::now();
     let mut play = Play::new(limits);
+    let mut front = Front::new(Instant::now());
+    let mut front_owner: (u32, bool) = (0, false);
     let mut steam_seen = false;
     loop {
         std::thread::sleep(Duration::from_millis(150));
@@ -415,6 +489,27 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
         };
         let (fg, owner) = win::foreground(&app);
         let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
+        // right after the hand-off a store client's window (the Riot Client) may sit over the game's window: the game's
+        // window is brought to the front, once or twice in the first minute (`Front`); nothing else is done to any window
+        if kind == Fg::Foreign && owner != front_owner.0 {
+            front_owner = (owner, snapshot().iter().any(|p| p.pid == owner && is_store_client(&p.name)));
+        }
+        let store_front = kind == Fg::Foreign && front_owner.0 == owner && front_owner.1;
+        let target = if !store_front {
+            None
+        } else if win::shown(game_hwnd) {
+            Some(game_hwnd)
+        } else if tracked {
+            win::game_window(&pids).map(|(w, _)| w)
+        } else {
+            None
+        };
+        if front.should(Instant::now(), target.is_some_and(|t| t != fg)) {
+            if let Some(t) = target {
+                let ok = activate_on_main(&app, t);
+                crate::diag::note(&format!("stage {id}: a store window was over the game, game window brought to the front: {ok}"));
+            }
+        }
         // the window handed to, or any other window of the game's processes (a minimised one too); only for a game followed
         // by its folder (an untracked one may swap its window for one of another process)
         let shown = match win::window_alive(game_hwnd) {
@@ -466,13 +561,14 @@ fn classify(fg: isize, owner: u32, ours: isize, me: u32, pids: &[u32], tracked: 
 }
 
 #[cfg(windows)]
-#[allow(unsafe_code, reason = "Win32: our own window's z-order; read-only foreground facts; Steam's registry value")]
+#[allow(unsafe_code, reason = "Win32: our own window's z-order; read-only foreground facts; the game window's activation; Steam's registry value")]
 mod win {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetWindowPos, HWND_NOTOPMOST,
+        BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, SetWindowPos, HWND_NOTOPMOST,
         HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
         SWP_NOOWNERZORDER, SWP_NOSIZE,
     };
@@ -568,6 +664,38 @@ mod win {
         }
         ctx.found
     }
+    /// The window exists, is visible and not minimised. Read-only.
+    pub fn shown(w: isize) -> bool {
+        // SAFETY: plain queries; a stale handle just answers false.
+        w != 0 && unsafe { IsWindow(w as HWND) != 0 && IsWindowVisible(w as HWND) != 0 && IsIconic(w as HWND) == 0 }
+    }
+
+    /// The game's window to the front, the way Alt+Tab does it: with the foreground window's input shared with ours for the
+    /// moment (Windows lets only the foreground's input owner hand the foreground over), `BringWindowToTop` then
+    /// `SetForegroundWindow`; neither alone is accepted. No window is moved, resized, restyled or sent input; no process is
+    /// opened. Runs on the UI thread.
+    pub fn activate(w: isize) {
+        // SAFETY: thread and window queries plus the activation of a window the enumeration identified as the game's; the
+        // input attachment is undone right away.
+        unsafe {
+            let fg = GetForegroundWindow();
+            let fg_thread = GetWindowThreadProcessId(fg, std::ptr::null_mut());
+            let me = GetCurrentThreadId();
+            let attached = fg_thread != 0 && fg_thread != me && AttachThreadInput(me, fg_thread, 1) != 0;
+            BringWindowToTop(w as HWND);
+            SetForegroundWindow(w as HWND);
+            if attached {
+                AttachThreadInput(me, fg_thread, 0);
+            }
+        }
+    }
+
+    /// The window holds the foreground. Read-only.
+    pub fn is_foreground(w: isize) -> bool {
+        // SAFETY: a plain query.
+        unsafe { GetForegroundWindow() as isize == w }
+    }
+
     /// Any visible top-level window (minimised too) of these processes; `None` without processes. Read-only.
     pub fn any_window(pids: &[u32]) -> Option<bool> {
         unsafe extern "system" fn each(w: HWND, l: LPARAM) -> i32 {
@@ -672,6 +800,16 @@ mod win {
         None
     }
 
+    pub fn shown(_: isize) -> bool {
+        false
+    }
+
+    pub fn activate(_: isize) {}
+
+    pub fn is_foreground(_: isize) -> bool {
+        false
+    }
+
     pub fn steam_running_appid() -> Option<u32> {
         let home = std::env::var_os("HOME")?;
         let home = std::path::Path::new(&home);
@@ -770,6 +908,21 @@ mod tests {
         assert_eq!(p.step(at(t0, 1000), Fg::Foreign, true, Some(false)), None);
         assert_eq!(p.step(at(t0, 2900), Fg::Foreign, true, Some(false)), None);
         assert_eq!(p.step(at(t0, 3000), Fg::Foreign, true, Some(false)), Some("exit"));
+    }
+
+    #[test]
+    fn game_window_is_brought_forward_at_most_twice_in_the_first_minute() {
+        let t0 = Instant::now();
+        let mut f = Front::new(t0);
+        assert!(!f.should(at(t0, 1000), true), "the store gets a moment first");
+        assert!(!f.should(at(t0, 1600), false), "only over the game");
+        assert!(f.should(at(t0, 1700), true));
+        assert!(!f.should(at(t0, 2500), true), "2 s apart");
+        assert!(f.should(at(t0, 3700), true));
+        assert!(!f.should(at(t0, 9000), true), "twice at most");
+        assert!(!Front::new(t0).should(at(t0, 61_000), true), "never later than the first minute");
+        assert!(is_store_client("Riot Client.exe") && is_store_client("steamwebhelper.exe") && is_store_client("EpicGamesLauncher.exe"));
+        assert!(!is_store_client("explorer.exe") && !is_store_client("VALORANT-Win64-Shipping.exe"));
     }
 
     #[test]

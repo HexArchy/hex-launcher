@@ -37,6 +37,25 @@ const anim = (el, frames, opts) => el.animate(frames, { fill: 'both', ...opts })
 
 let st = null;
 
+// The cursor: hidden from the moment Play is pressed and again on the way back, until the mouse really moves (a measured
+// distance on screen: the window growing to full screen moves the page under a still cursor, not the cursor).
+let cursorWatch = null;
+function hideCursor() {
+  const root = document.documentElement;
+  root.classList.add('nocursor');
+  if (cursorWatch) return;
+  let x0 = null, y0 = 0;
+  cursorWatch = (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    if (x0 === null) { x0 = e.screenX; y0 = e.screenY; return; }
+    if (Math.hypot(e.screenX - x0, e.screenY - y0) < 12) return;
+    root.classList.remove('nocursor');
+    removeEventListener('pointermove', cursorWatch, true);
+    cursorWatch = null;
+  };
+  addEventListener('pointermove', cursorWatch, true);
+}
+
 export const isStageOpen = () => !!st;
 /** The launch screen is on screen and animating (covering a starting game, or coming back): the page must not idle. */
 export const isStageShowing = () => !!st && st.phase !== 'play';
@@ -125,6 +144,7 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   const root = h('div', { id: 'stage', class: 'stage', role: 'status', 'aria-label': t('stage.label', { t: game.title }) });
   const s = st = { id, root, phase: 'cover', anims: [], hintTimer: 0, unsub: null, playedAt: 0, logoHome: null };
   document.documentElement.classList.add('staging');
+  hideCursor();
   set({ stage: 'cover' });
   const begin = api.stageBegin(id).catch((e) => console.error(e));
   // a window that is not full screen yet grows first: everything is measured after that
@@ -249,6 +269,7 @@ async function back(id, reason) {
   if (!s || s.id !== id || s.phase === 'return') return;
   const wasPlaying = s.phase === 'play';
   s.phase = 'return';
+  hideCursor();
   s.closed = new Promise((r) => { s.resolve = r; });
   set({ stage: 'return' });
   clearTimeout(s.hintTimer);
@@ -344,12 +365,13 @@ export function bindStage() {
     else if (phase === 'back') { clearTimeout(focusTimer); back(id, reason || 'exit'); }
   });
   // Windows activated the launcher (the game closed, or the user switched over): the backend tells which within a moment
-  // (it knows whether the game's window is gone); without its word the return starts anyway
+  // (it knows whether the game's window is gone); without its word the return starts anyway, unless the focus has gone
+  // again (the launcher handed the foreground on to the game, see stage.rs `Front`)
   window.addEventListener('focus', () => {
     if (!st || st.phase !== 'play') return;
     const id = st.id;
     clearTimeout(focusTimer);
-    focusTimer = setTimeout(() => { if (st && st.id === id && st.phase === 'play') back(id, 'focus'); }, 260);
+    focusTimer = setTimeout(() => { if (st && st.id === id && st.phase === 'play' && document.hasFocus()) back(id, 'focus'); }, 260);
   });
   // keys never reach the screens under it (Enter would press the Play button, letters would open search); Esc leaves
   window.addEventListener('keydown', (e) => {

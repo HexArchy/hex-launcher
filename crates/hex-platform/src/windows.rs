@@ -13,6 +13,7 @@ pub mod display;
 pub mod elevation;
 pub mod gamepad;
 pub mod procs;
+pub mod quiet;
 pub mod quit;
 pub mod streaming;
 pub mod sysdir;
@@ -200,11 +201,32 @@ fn rundll32(uri: &str) -> Result<()> {
     c.spawn().map(drop).map_err(Into::into)
 }
 
+/// The registered handler's open command of a URI scheme (`HKCR\<scheme>\shell\open\command`), read-only.
+fn uri_handler_template(scheme: &str) -> Option<String> {
+    use winreg::{enums::*, RegKey};
+    RegKey::predef(HKEY_CLASSES_ROOT)
+        .open_subkey_with_flags(format!(r"{scheme}\shell\open\command"), KEY_READ)
+        .ok()?
+        .get_value::<String, _>("")
+        .ok()
+}
+
+/// A URI to its handler without the "app starting" cursor; the shell (`rundll32`) when the handler is unusual.
+fn open_uri_quietly(uri: &str) -> Result<()> {
+    let scheme = uri.split_once(':').map(|(s, _)| s).unwrap_or_default();
+    if let Some(cmd) = uri_handler_template(scheme).and_then(|t| quiet::handler_command(&t, uri)) {
+        if quiet::spawn(&cmd, None).is_ok() {
+            return Ok(());
+        }
+    }
+    rundll32(uri)
+}
+
 impl ProcessLauncher for WinLauncher {
     /// Validated: `scheme://` or `scheme:path`, never `file:` (that would run arbitrary files through the shell).
     fn open_uri(&self, uri: &str) -> Result<()> {
         check_uri(uri)?;
-        rundll32(uri)
+        open_uri_quietly(uri)
     }
     fn open_path(&self, path: &Path) -> Result<()> {
         std::process::Command::new(sysdir::explorer()).arg(path).spawn()?;
@@ -215,6 +237,12 @@ impl ProcessLauncher for WinLauncher {
         Ok(())
     }
     fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
+        // an absolute program starts without the "app starting" cursor (see quiet.rs); a bare name is looked up by std
+        if exe.is_absolute() {
+            let line = std::iter::once(exe.to_string_lossy().into_owned()).chain(args.iter().cloned()).map(|a| quiet::quote_arg(&a)).collect::<Vec<_>>().join(" ");
+            let dir = cwd.or_else(|| exe.parent().filter(|p| !p.as_os_str().is_empty()));
+            return quiet::spawn(&line, dir).map_err(Into::into);
+        }
         let mut c = std::process::Command::new(exe);
         c.args(args).creation_flags(CREATE_NO_WINDOW);
         if let Some(d) = cwd.or_else(|| exe.parent().filter(|p| !p.as_os_str().is_empty())) {
