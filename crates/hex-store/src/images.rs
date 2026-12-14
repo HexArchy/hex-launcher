@@ -1,4 +1,4 @@
-//! Cover cache: copies art into `covers/<game>/` and shrinks oversized pictures to screen size.
+//! Cover cache: copies art into `covers/<game>/`, shrinks oversized pictures, and spots Steam's stand-in covers.
 
 use image::{imageops::FilterType, ImageReader};
 use std::fs;
@@ -20,7 +20,7 @@ pub fn dir_name(id: &str) -> String {
     id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect()
 }
 
-/// Decoder limits for pictures that come from the network or a game folder (audit L9): at most 64 megapixels, 512 MiB of memory.
+/// Decoder limits for pictures from the network or a game folder: at most 16384 px per side and 512 MiB of memory.
 pub fn limits() -> image::Limits {
     let mut l = image::Limits::default();
     l.max_image_width = Some(16_384);
@@ -29,7 +29,7 @@ pub fn limits() -> image::Limits {
     l
 }
 
-/// `ImageReader::limits` as a chainable step.
+/// Applies [`limits`] to an `ImageReader` in a chain.
 pub trait Limited: Sized {
     fn lim(self) -> Self;
 }
@@ -40,7 +40,7 @@ impl<R: std::io::BufRead + std::io::Seek> Limited for ImageReader<R> {
     }
 }
 
-/// Decode bytes with the limits.
+/// Decodes bytes under [`limits`].
 pub fn decode_bytes(bytes: &[u8]) -> image::ImageResult<image::DynamicImage> {
     ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?.lim().decode()
 }
@@ -52,9 +52,8 @@ fn newer_or_equal(dest: &Path, src: &Path) -> bool {
     }
 }
 
-/// Put `src` into `dir` as `<stem>.<ext>`, scaled to fit `max` (w, h) when it is larger.
-/// Pictures within the limit (and icons) are copied unchanged; undecodable ones are copied as they are.
-/// Returns the destination path. Unchanged files are not rewritten.
+/// Puts `src` into `dir` as `<stem>.<ext>`, scaled down to fit `max` (w, h) when larger.
+/// Small pictures, icons and undecodable files are copied as they are; up-to-date destinations are left alone.
 pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::Result<(PathBuf, Outcome)> {
     fs::create_dir_all(dir)?;
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
@@ -77,7 +76,7 @@ pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::R
     if newer_or_equal(&dest, src) {
         return Ok((dest, Outcome::Cached));
     }
-    let Ok(Ok(img)) = ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.lim().decode()) else { return plain(&ext) };
+    let Ok(Ok(img)) = ImageReader::open(src).and_then(ImageReader::with_guessed_format).map(|r| r.lim().decode()) else { return plain(&ext) };
     let small = img.resize(max.0, max.1, FilterType::CatmullRom).to_rgb8();
     let tmp = dir.join(format!("{stem}.jpg.tmp"));
     {
@@ -89,9 +88,7 @@ pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::R
     Ok((dest, Outcome::Resized))
 }
 
-// ---- display-size copies for the image protocol (`heximg://...?w=<px>`)
-
-/// Widths a thumbnail may have: requests are rounded up to one of these so the cache stays small and is shared between screens.
+/// Widths a thumbnail may have (`heximg://...?w=<px>` requests are rounded up), so the cache stays small and is shared between screens.
 pub const THUMB_STEPS: [u32; 8] = [256, 384, 512, 768, 1024, 1536, 1920, 2560];
 
 /// The step that covers `w` pixels (the largest one for anything bigger).
@@ -103,9 +100,9 @@ fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
 
-/// A copy of `src` that is `w` pixels wide (aspect kept) for display at that size, cached in `dir`; `None` when the original should be served:
-/// not a jpg / png, undecodable, or not clearly larger than `w` (within 40 %: the saving is not worth a second copy). Pictures with an alpha channel
-/// stay PNG, everything else becomes JPEG (q 88). A 5000 px hero in a 1920 px window is 45 MB decoded and as a texture; the 1920 px copy is 9 MB.
+/// A cached copy of `src` scaled to the thumbnail step for `w`, or `None` when the original should be served: not a jpg / png,
+/// undecodable, or less than 40 % wider than the step (not worth a second copy). Alpha pictures stay PNG, the rest becomes JPEG.
+/// Pays off for big heroes: a 5000 px one is 45 MB decoded, its 1920 px copy 9 MB.
 pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> {
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
@@ -113,7 +110,7 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
     }
     let w = thumb_step(w);
     let meta = fs::metadata(src)?;
-    let stamp = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    let stamp = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
     let key = format!("{:016x}-{stamp:x}-{:x}-{w}", fnv(&src.to_string_lossy()), meta.len());
     for e in ["jpg", "png"] {
         let p = dir.join(format!("{key}.{e}"));
@@ -125,7 +122,7 @@ pub fn thumbnail(src: &Path, w: u32, dir: &Path) -> io::Result<Option<PathBuf>> 
     if (sw as u64) * 10 <= (w as u64) * 14 {
         return Ok(None);
     }
-    let Ok(Ok(img)) = ImageReader::open(src).and_then(|r| r.with_guessed_format()).map(|r| r.lim().decode()) else { return Ok(None) };
+    let Ok(Ok(img)) = ImageReader::open(src).and_then(ImageReader::with_guessed_format).map(|r| r.lim().decode()) else { return Ok(None) };
     fs::create_dir_all(dir)?;
     let small = img.resize(w, u32::MAX, FilterType::CatmullRom);
     drop(img);
@@ -164,6 +161,135 @@ pub fn prune_thumbs(dir: &Path, max_bytes: u64) {
         }
     }
 }
+
+/// Below this mean difference (0..255) a cover counts as Steam's stand-in.
+const PLACEHOLDER_MAX_SCORE: f32 = 15.0;
+/// Largest mean vertical step (0..255, on the 60 px wide copy) in the smeared rows around the pasted header.
+const MAX_SMEAR_STEP: f32 = 3.0;
+/// A header whose luma deviation (on the 60 px copy) is below this has no picture to match.
+const MIN_HEADER_STD: f32 = 4.0;
+
+/// Sum of the absolute channel differences of two pixels.
+fn rgb_diff(a: [u8; 3], b: [u8; 3]) -> u64 {
+    (0..3).map(|i| u64::from(a[i].abs_diff(b[i]))).sum()
+}
+
+/// Steam's stand-in for a game without portrait art is its wide header pasted into a 600x900 canvas with the rows above and below
+/// smeared. Scales the header to the cover's width and looks for it in the cover; returns the smallest mean difference (0..255).
+pub fn header_match(cover: &image::DynamicImage, header: &image::DynamicImage) -> f32 {
+    const W: u32 = 60;
+    let ch = ((W as u64 * cover.height() as u64) / cover.width().max(1) as u64).max(1) as u32;
+    let hh = ((W as u64 * header.height() as u64) / header.width().max(1) as u64).max(1) as u32;
+    if hh >= ch {
+        return 255.0;
+    }
+    let c = cover.resize_exact(W, ch, FilterType::Triangle).to_rgb8();
+    let h = header.resize_exact(W, hh, FilterType::Triangle).to_rgb8();
+    // a header with (almost) no picture matches any dark or flat cover by mean difference alone
+    let lum = |p: &image::Rgb<u8>| (p.0[0] as f32 + p.0[1] as f32 + p.0[2] as f32) / 3.0;
+    let mean = h.pixels().map(lum).sum::<f32>() / (W * hh) as f32;
+    let var = h.pixels().map(|p| (lum(p) - mean).powi(2)).sum::<f32>() / (W * hh) as f32;
+    if var.sqrt() < MIN_HEADER_STD {
+        return 255.0;
+    }
+    let (mut best, mut best_off) = (255f32, 0u32);
+    for off in 0..=(ch - hh) {
+        let mut sum = 0u64;
+        for y in 0..hh {
+            for x in 0..W {
+                sum += rgb_diff(c.get_pixel(x, y + off).0, h.get_pixel(x, y).0);
+            }
+        }
+        let score = sum as f32 / (W * hh * 3) as f32;
+        if score < best {
+            (best, best_off) = (score, off);
+        }
+    }
+    // Steam smears the header's edge rows over the rest of the canvas, so outside the match window columns barely change
+    // from row to row. Real art has detail all over.
+    let step = |y0: u32, y1: u32| -> f32 {
+        let mut sum = 0u64;
+        for x in 0..W {
+            sum += rgb_diff(c.get_pixel(x, y0).0, c.get_pixel(x, y1).0);
+        }
+        sum as f32 / (W * 3) as f32
+    };
+    let (mut total, mut n) = (0f32, 0u32);
+    for y in best_off + hh..ch {
+        total += step(y - 1, y);
+        n += 1;
+    }
+    for y in 0..best_off {
+        total += step(y, y + 1);
+        n += 1;
+    }
+    let smear = if n > 0 { total / n as f32 } else { 0.0 };
+    if smear > MAX_SMEAR_STEP {
+        return 255.0;
+    }
+    best
+}
+
+/// The `header.jpg` (or localised `header_<language>.jpg`) next to a Steam library cover: same folder, the app folder, or its hash-named sub folders.
+pub fn steam_header_beside(cover: &Path) -> Option<PathBuf> {
+    let is_header = |p: &Path| {
+        p.is_file()
+            && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                let n = n.to_ascii_lowercase();
+                n == "header.jpg" || (n.starts_with("header_") && n.ends_with(".jpg"))
+            })
+    };
+    let dir = cover.parent()?;
+    let mut dirs = vec![dir.to_path_buf()];
+    if let Some(app) = dir.parent().filter(|a| a.file_name().is_some_and(|n| n.to_string_lossy().chars().all(|c| c.is_ascii_digit()))) {
+        dirs.push(app.to_path_buf());
+    }
+    for d in dirs {
+        let Ok(rd) = fs::read_dir(&d) else { continue };
+        let mut found: Vec<PathBuf> = Vec::new();
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if let Ok(sub) = fs::read_dir(&p) {
+                    found.extend(sub.flatten().map(|s| s.path()).filter(|s| is_header(s)));
+                }
+            } else if is_header(&p) {
+                found.push(p);
+            }
+        }
+        found.sort();
+        if let Some(h) = found.into_iter().next() {
+            return Some(h);
+        }
+    }
+    None
+}
+
+pub(crate) fn decode(path: &Path) -> Option<image::DynamicImage> {
+    ImageReader::open(path).ok()?.with_guessed_format().ok()?.lim().decode().ok()
+}
+
+/// [`header_match`] of a portrait cover against a header; `None` when either does not decode or the cover is not portrait.
+pub fn placeholder_score_with(cover: &Path, header: &Path) -> Option<f32> {
+    let (c, h) = (decode(cover)?, decode(header)?);
+    (c.height() > c.width()).then(|| header_match(&c, &h))
+}
+
+/// [`placeholder_score_with`] against the header next to a Steam library cover.
+pub fn placeholder_score(cover: &Path) -> Option<f32> {
+    placeholder_score_with(cover, &steam_header_beside(cover)?)
+}
+
+/// True when `cover` is Steam's generated stand-in, checked against `header` or else the header next to the cover.
+pub fn is_steam_placeholder_cover_with(cover: &Path, header: Option<&Path>) -> bool {
+    header.map_or_else(|| placeholder_score(cover), |h| placeholder_score_with(cover, h)).is_some_and(|s| s < PLACEHOLDER_MAX_SCORE)
+}
+
+/// [`is_steam_placeholder_cover_with`] using the header next to the cover.
+pub fn is_steam_placeholder_cover(cover: &Path) -> bool {
+    is_steam_placeholder_cover_with(cover, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,136 +370,6 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 }
-
-/// Steam's own stand-in for a game without portrait art is its wide header pasted into a 600x900 canvas, with
-/// the rows above and below smeared. Real cover art never contains the header picture as it is, so: scale the
-/// header to the cover's width and look for it in the cover. Returns the smallest mean difference (0..255).
-pub fn header_match(cover: &image::DynamicImage, header: &image::DynamicImage) -> f32 {
-    const W: u32 = 60;
-    let ch = ((W as u64 * cover.height() as u64) / cover.width().max(1) as u64).max(1) as u32;
-    let hh = ((W as u64 * header.height() as u64) / header.width().max(1) as u64).max(1) as u32;
-    if hh >= ch {
-        return 255.0;
-    }
-    let c = cover.resize_exact(W, ch, FilterType::Triangle).to_rgb8();
-    let h = header.resize_exact(W, hh, FilterType::Triangle).to_rgb8();
-    // a header with (almost) no picture in it matches any dark or flat cover by mean difference alone
-    let lum = |p: &image::Rgb<u8>| (p.0[0] as f32 + p.0[1] as f32 + p.0[2] as f32) / 3.0;
-    let mean = h.pixels().map(lum).sum::<f32>() / (W * hh) as f32;
-    let var = h.pixels().map(|p| (lum(p) - mean).powi(2)).sum::<f32>() / (W * hh) as f32;
-    if var.sqrt() < MIN_HEADER_STD {
-        return 255.0;
-    }
-    let (mut best, mut best_off) = (255f32, 0u32);
-    for off in 0..=(ch - hh) {
-        let mut sum = 0u64;
-        for y in 0..hh {
-            for x in 0..W {
-                let (a, b) = (c.get_pixel(x, y + off).0, h.get_pixel(x, y).0);
-                sum += (0..3).map(|i| (a[i] as i32 - b[i] as i32).unsigned_abs() as u64).sum::<u64>();
-            }
-        }
-        let score = sum as f32 / (W * hh * 3) as f32;
-        if score < best {
-            (best, best_off) = (score, off);
-        }
-    }
-    // Steam smears (blurs) the header's edge rows over the rest of the canvas: below and above the window every column
-    // hardly changes from row to row. Real art has detail all over.
-    let step = |y0: u32, y1: u32| -> f32 {
-        let mut sum = 0u64;
-        for x in 0..W {
-            let (a, b) = (c.get_pixel(x, y0).0, c.get_pixel(x, y1).0);
-            sum += (0..3).map(|i| (a[i] as i32 - b[i] as i32).unsigned_abs() as u64).sum::<u64>();
-        }
-        sum as f32 / (W * 3) as f32
-    };
-    let (mut total, mut n) = (0f32, 0u32);
-    for y in best_off + hh..ch {
-        total += step(y - 1, y);
-        n += 1;
-    }
-    for y in 0..best_off {
-        total += step(y, y + 1);
-        n += 1;
-    }
-    let smear = if n > 0 { total / n as f32 } else { 0.0 };
-    if smear > MAX_SMEAR_STEP {
-        return 255.0;
-    }
-    best
-}
-
-/// The `header.jpg` next to a Steam library cover (same folder, or one of its hash-named sub folders).
-pub fn steam_header_beside(cover: &Path) -> Option<PathBuf> {
-    // header.jpg, or a localised header_<language>.jpg, flat in the app folder or in one of its hash-named sub folders
-    let is_header = |p: &Path| {
-        p.is_file()
-            && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                let n = n.to_ascii_lowercase();
-                n == "header.jpg" || (n.starts_with("header_") && n.ends_with(".jpg"))
-            })
-    };
-    let dir = cover.parent()?;
-    let mut dirs = vec![dir.to_path_buf()];
-    if let Some(app) = dir.parent().filter(|a| a.file_name().is_some_and(|n| n.to_string_lossy().chars().all(|c| c.is_ascii_digit()))) {
-        dirs.push(app.to_path_buf());
-    }
-    for d in dirs {
-        let Ok(rd) = fs::read_dir(&d) else { continue };
-        let mut found: Vec<PathBuf> = Vec::new();
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                if let Ok(sub) = fs::read_dir(&p) {
-                    found.extend(sub.flatten().map(|s| s.path()).filter(|s| is_header(s)));
-                }
-            } else if is_header(&p) {
-                found.push(p);
-            }
-        }
-        found.sort();
-        if let Some(h) = found.into_iter().next() {
-            return Some(h);
-        }
-    }
-    None
-}
-
-pub(crate) fn decode(path: &Path) -> Option<image::DynamicImage> {
-    ImageReader::open(path).ok()?.with_guessed_format().ok()?.lim().decode().ok()
-}
-
-/// Header match score of a cover against a Steam header picture (see [`header_match`]); None when either does not decode or the cover is not portrait.
-pub fn placeholder_score_with(cover: &Path, header: &Path) -> Option<f32> {
-    let (c, h) = (decode(cover)?, decode(header)?);
-    (c.height() > c.width()).then(|| header_match(&c, &h))
-}
-
-/// [`placeholder_score_with`] against the header next to a Steam library cover.
-pub fn placeholder_score(cover: &Path) -> Option<f32> {
-    placeholder_score_with(cover, &steam_header_beside(cover)?)
-}
-
-/// True when `cover` is Steam's generated stand-in (its header pasted onto a smeared canvas): checked against
-/// `header` when given, else against the header next to the cover.
-pub fn is_steam_placeholder_cover_with(cover: &Path, header: Option<&Path>) -> bool {
-    match header {
-        Some(h) => placeholder_score_with(cover, h),
-        None => placeholder_score(cover),
-    }
-    .is_some_and(|s| s < PLACEHOLDER_MAX_SCORE)
-}
-
-pub fn is_steam_placeholder_cover(cover: &Path) -> bool {
-    is_steam_placeholder_cover_with(cover, None)
-}
-
-const PLACEHOLDER_MAX_SCORE: f32 = 15.0;
-/// Largest mean vertical step (0..255, on the 60 px wide copy) in the smeared rows around the pasted header.
-const MAX_SMEAR_STEP: f32 = 3.0;
-/// A header whose luma deviation (on the 60 px copy) is below this has no picture to match.
-const MIN_HEADER_STD: f32 = 4.0;
 
 #[cfg(test)]
 mod placeholder_tests {

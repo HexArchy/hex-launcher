@@ -1,18 +1,17 @@
-//! High-resolution Steam art for a 4K screen: hero (`library_hero`), logo and cover.
+//! High-resolution Steam art for a 4K screen: hero, logo and cover.
 //!
-//! Source order per picture: the local Steam `appcache/librarycache` first (when it is already big enough),
-//! then the official Steam image CDN (`shared.steamstatic.com`, fallback `cdn.cloudflare.steamstatic.com`,
-//! path `/store_item_assets/steam/apps/<appid>/`), preferring the `_2x` files. Results are cached on disk under
-//! `covers/steam_<appid>/art-*.{jpg,png}`, remembered in the store (`ArtSet`) and served instead of the Playnite art.
+//! Each picture comes from the local Steam `appcache/librarycache` when it is big enough, else from the official Steam image CDN
+//! (preferring the `_2x` files). Results are cached under `covers/steam_<appid>/art-*.{jpg,png}`, recorded in the store
+//! (`ArtSet`) and served instead of the Playnite art. The same title on another launcher uses the art of the Steam copy.
 //!
-//! Polite by design: one pass per start, at most 4 requests in flight, a pause after every request, misses (404,
-//! not an image) are remembered for 30 days, a dead network ends the pass early without remembering anything.
-//! Only the app id appears in a URL. The same title on another launcher uses the art of the Steam copy.
+//! The pass is polite: one per start, at most 4 requests in flight, a pause after each, misses (404, not an image) remembered
+//! for 30 days, and a dead network ends the pass early without remembering anything. Only the app id appears in a URL.
 
 use crate::images::{cache_image, dir_name};
 use crate::store::{ArtSet, SharedStore};
 use hex_core::Source;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -56,7 +55,7 @@ enum Hop {
 
 /// Absolute `Location` as is; a path-only one is resolved against the origin of the current URL.
 fn resolve_location(current: &str, loc: &str) -> String {
-    if loc.starts_with("/") && !loc.starts_with("//") {
+    if loc.starts_with('/') && !loc.starts_with("//") {
         let origin_end = current.find("//").map(|i| i + 2).and_then(|s| current[s..].find('/').map(|e| s + e)).unwrap_or(current.len());
         return format!("{}{}", &current[..origin_end], loc);
     }
@@ -67,17 +66,34 @@ pub struct HttpFetcher {
     agent: ureq::Agent,
 }
 
+/// An agent that never follows redirects by itself: callers check every hop against their own host list.
+pub(crate) fn http_agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
+    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+    Ok(ureq::AgentBuilder::new()
+        .tls_connector(Arc::new(tls))
+        .timeout_connect(Duration::from_secs(10))
+        .timeout(Duration::from_secs(timeout_secs))
+        .redirects(0)
+        .user_agent("HexLauncher/0.1 (local art cache)")
+        .build())
+}
+
+/// Percent-encodes everything but unreserved URL characters.
+pub(crate) fn pct(s: &str) -> String {
+    let mut o = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            o.push(b as char);
+        } else {
+            let _ = write!(o, "%{b:02X}");
+        }
+    }
+    o
+}
+
 impl HttpFetcher {
     pub fn new() -> Result<Self, String> {
-        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
-        let agent = ureq::AgentBuilder::new()
-            .tls_connector(Arc::new(tls))
-            .timeout_connect(Duration::from_secs(10))
-            .timeout(Duration::from_secs(45))
-            .redirects(0)
-            .user_agent("HexLauncher/0.1 (local art cache)")
-            .build();
-        Ok(HttpFetcher { agent })
+        Ok(Self { agent: http_agent(45)? })
     }
 }
 
@@ -94,7 +110,7 @@ impl Fetcher for HttpFetcher {
 }
 
 impl HttpFetcher {
-    /// Redirects are followed by hand (at most 3) and every hop must pass [`url_allowed`]: a CDN that answers 302 elsewhere is never contacted.
+    /// Follows at most 3 redirects by hand; every hop must pass [`url_allowed`], so a CDN answering 302 elsewhere is never contacted.
     fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
         let mut current = url.to_string();
         for _ in 0..4 {
@@ -112,21 +128,18 @@ impl HttpFetcher {
     }
 
     fn fetch_once(&self, url: &str) -> Result<Hop, FetchError> {
+        let redirect = |code: u16, location: Option<&str>| {
+            location.map(|l| Hop::Redirect(resolve_location(url, l))).ok_or_else(|| FetchError::Net(format!("http {code} without location")))
+        };
         match self.agent.get(url).call() {
             // ureq 2 with `redirects(0)` returns a 3xx as Ok: a redirect, not a (broken) picture recorded as a miss
-            Ok(r) if (300..400).contains(&r.status()) => match r.header("Location") {
-                Some(l) => Ok(Hop::Redirect(resolve_location(url, l))),
-                None => Err(FetchError::Net(format!("http {} without location", r.status()))),
-            },
+            Ok(r) if (300..400).contains(&r.status()) => redirect(r.status(), r.header("Location")),
             Ok(r) => {
                 let mut buf = Vec::new();
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;
                 Ok(Hop::Body(buf))
             }
-            Err(ureq::Error::Status(code, r)) if matches!(code, 301 | 302 | 303 | 307 | 308) => match r.header("Location") {
-                Some(l) => Ok(Hop::Redirect(resolve_location(url, l))),
-                None => Err(FetchError::Net(format!("http {code} without location"))),
-            },
+            Err(ureq::Error::Status(code, r)) if matches!(code, 301 | 302 | 303 | 307 | 308) => redirect(code, r.header("Location")),
             Err(ureq::Error::Status(400 | 403 | 404 | 410, _)) => Err(FetchError::NotFound),
             Err(ureq::Error::Status(code, _)) => Err(FetchError::Net(format!("http {code}"))),
             Err(e) => Err(FetchError::Net(e.to_string())),
@@ -197,12 +210,11 @@ const KINDS: [Kind; 3] = [
     },
 ];
 
-/// Key prefix of the explicit game -> app links inside the map [`steam_titles`] returns (never a normalised title: those have no control characters).
+/// Prefix of the explicit game -> app link keys in the [`steam_titles`] map; normalised titles never contain control characters.
 const LINK_PREFIX: char = '\u{1}';
 
-/// Normalised title -> Steam app id for every Steam copy in the store. A copy of the same title from another launcher
-/// (Epic, EA, ...) borrows that Steam app's art. Games linked to an app by hand or by title lookup (custom and Hydra games)
-/// are added as `\u{1}<game id>` entries, see [`appid_for`].
+/// Normalised title -> Steam app id for every Steam copy in the store, so copies from other launchers can borrow its art.
+/// Games linked to an app by hand or by title lookup (custom and Hydra games) are added as `\u{1}<game id>` entries.
 pub fn steam_titles(st: &crate::Store) -> BTreeMap<String, u32> {
     let mut m = BTreeMap::new();
     for id in st.copy_ids() {
@@ -219,9 +231,8 @@ pub fn steam_titles(st: &crate::Store) -> BTreeMap<String, u32> {
     m
 }
 
-/// Which Steam app supplies the art for a library entry (`None`: leave its art alone). Steam copies use their own app id,
-/// linked games (by hand or by title) their link, Hydra's Steam-shop games the app id inside their id, copies from other launchers the Steam app
-/// with the same normalised title when the library has one.
+/// The Steam app that supplies the art of a library entry, `None` to leave its art alone: its own id for Steam games, the link for
+/// linked games, the id inside a Hydra or CrossOver id, else the Steam copy with the same normalised title.
 pub fn appid_for(id: &str, title: &str, steam: &BTreeMap<String, u32>) -> Option<u32> {
     if let Some(n) = id.strip_prefix("steam:") {
         return n.parse::<u32>().ok().filter(|n| *n > 0);
@@ -250,7 +261,7 @@ fn find_dest(dir: &Path, stem: &str) -> Option<PathBuf> {
     ["jpg", "png"].iter().map(|e| dir.join(format!("{stem}.{e}"))).find(|p| p.is_file())
 }
 
-/// Files of `librarycache/<appid>` (flat or one level of hash-named folders), lower-case name -> path.
+/// Files of `librarycache/<appid>` (flat or in hash-named sub folders), lower-case name -> path.
 fn local_files(steam_root: Option<&Path>, appid: u32) -> BTreeMap<String, PathBuf> {
     let mut out = BTreeMap::new();
     let Some(root) = steam_root else { return out };
@@ -261,7 +272,7 @@ fn local_files(steam_root: Option<&Path>, appid: u32) -> BTreeMap<String, PathBu
         if p.is_dir() {
             if let Ok(sub) = std::fs::read_dir(&p) {
                 for s in sub.flatten().filter(|s| s.path().is_file()) {
-                    out.entry(s.file_name().to_string_lossy().to_ascii_lowercase()).or_insert(s.path());
+                    out.entry(s.file_name().to_string_lossy().to_ascii_lowercase()).or_insert_with(|| s.path());
                 }
             }
         } else {
@@ -271,8 +282,8 @@ fn local_files(steam_root: Option<&Path>, appid: u32) -> BTreeMap<String, PathBu
     out
 }
 
-/// Store page background (`page_bg_raw`, base game scene) for a base-cover game; fetched once into `art-base-bg.jpg`.
-/// The second value is true when the CDN definitely has no usable one (remembered by the caller, retried after `RETRY_AFTER_SECS`).
+/// Fetches the store page background (`page_bg_raw`) of a base-cover game once into `art-base-bg.jpg`.
+/// The flag is true when the CDN definitely has no usable one (the caller remembers that for `RETRY_AFTER_SECS`).
 fn base_background(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool) -> (Option<PathBuf>, bool) {
     let dest = dir.join("art-base-bg.jpg");
     if dest.is_file() {
@@ -307,7 +318,7 @@ fn fetch_any_host(f: &dyn Fetcher, appid: u32, file: &str) -> Result<Vec<u8>, Fe
     Err(last)
 }
 
-/// Decodable image of a known format? Returns (width, extension).
+/// Width and extension of a jpg / png of at least 16x16, else `None`.
 fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
     let r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let ext = match r.format()? {
@@ -333,11 +344,19 @@ struct Ctx<'a> {
 }
 
 enum Got {
-    /// The picture, and whether the CDN has nothing bigger (remember that).
+    /// The picture, and whether the CDN has nothing bigger (to be remembered).
     Have(PathBuf, bool),
-    /// Nothing (or only a poor picture) and the CDN definitely has no better one.
+    /// Nothing or a poor picture, and the CDN definitely has no better one.
     Miss(Option<PathBuf>),
+    /// Network trouble: nothing is remembered.
     Net(Option<PathBuf>),
+}
+
+/// Removes the cached `stem` picture in any extension, so a new one in another format does not sit next to it.
+fn remove_art(dir: &Path, stem: &str) {
+    for e in ["jpg", "png"] {
+        let _ = std::fs::remove_file(dir.join(format!("{stem}.{e}")));
+    }
 }
 
 fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep: &mut Report) -> Got {
@@ -347,7 +366,6 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
         rep.cached += 1;
         return Got::Have(have, false);
     }
-    // 1. local librarycache
     let files = local_files(cx.steam_root, appid);
     let mut best_local: Option<(u32, PathBuf)> = None;
     for n in k.local {
@@ -359,17 +377,14 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
             }
         }
     }
+    let best_w = best_local.as_ref().map_or(0, |b| b.0);
+    let weak = best_w.max(ex_w) < k.want_w;
     let use_local = |rep: &mut Report, existing: Option<PathBuf>| -> Option<PathBuf> {
         let (w, p) = best_local.as_ref()?;
         if *w <= ex_w && existing.is_some() {
             return existing;
         }
-        ["jpg", "png"].iter().for_each(|e| {
-            let old = dir.join(format!("{}.{e}", k.stem));
-            if old.is_file() {
-                let _ = std::fs::remove_file(old);
-            }
-        });
+        remove_art(dir, k.stem);
         match cache_image(p, dir, k.stem, k.max) {
             Ok((d, _)) => {
                 rep.from_local += 1;
@@ -385,15 +400,14 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
             }
         }
     }
-    let fallback = |rep: &mut Report| use_local(rep, existing.clone()).or(existing.clone());
+    let fallback = |rep: &mut Report| use_local(rep, existing.clone()).or_else(|| existing.clone());
     if failed_before {
         let fb = fallback(rep);
-        if fb.is_none() || best_local.as_ref().map_or(0, |b| b.0).max(ex_w) < k.want_w {
+        if fb.is_none() || weak {
             rep.low_or_missing += 1;
         }
         return Got::Miss(fb);
     }
-    // 2. CDN
     let mut net_error = false;
     for file in k.remote {
         let r = fetch_any_host(cx.fetcher, appid, file);
@@ -402,15 +416,13 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
             Ok(bytes) => {
                 cx.offline.store(0, Ordering::Relaxed);
                 let Some((w, ext)) = sniff(&bytes) else { continue };
-                if w <= ex_w.max(best_local.as_ref().map_or(0, |b| b.0)) && (existing.is_some() || best_local.is_some()) {
-                    continue; // not better than what we already have
+                if w <= ex_w.max(best_w) && (existing.is_some() || best_local.is_some()) {
+                    continue; // not better than what we have
                 }
                 if std::fs::create_dir_all(dir).is_err() {
                     continue;
                 }
-                for e in ["jpg", "png"] {
-                    let _ = std::fs::remove_file(dir.join(format!("{}.{e}", k.stem)));
-                }
+                remove_art(dir, k.stem);
                 let dest = dir.join(format!("{}.{ext}", k.stem));
                 if write_atomic(&dest, &bytes).is_ok() {
                     rep.downloaded += 1;
@@ -426,7 +438,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
         }
     }
     let fb = fallback(rep);
-    if fb.is_none() || best_local.as_ref().map_or(0, |b| b.0).max(ex_w) < k.want_w {
+    if fb.is_none() || weak {
         rep.low_or_missing += 1;
     }
     if net_error {
@@ -436,11 +448,11 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
     }
 }
 
-/// Screenshots fetched per weak game (kept small on purpose: the key art is preferred anyway).
+/// Screenshots fetched per weak game; few on purpose, key art is preferred anyway.
 const MAX_SHOTS: usize = 2;
 
-/// When a game's key art is still weak, ask Steam's public `appdetails` JSON for the store background (`background_raw`) and the
-/// first screenshots (`path_full`) and cache them as extra hero candidates. Returns `true` for a definite miss (remember it).
+/// When a game's key art is still weak, caches the store background and the first screenshots from Steam's public `appdetails`
+/// JSON as extra hero candidates. Returns `true` for a definite miss (to be remembered).
 fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Report) -> bool {
     let have = crate::heroes::inventory(dir, None);
     let strong = have.iter().any(|h| h.kind != crate::heroes::KIND_SHOT && crate::heroes::is_good(h.width, h.height));
@@ -506,10 +518,9 @@ fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Re
     saved == 0 && cx.offline.load(Ordering::Relaxed) == 0
 }
 
-/// Applies the override list to what is already on disk, with no network: a base-cover game (see `overrides`) gets a cover composed
-/// from the store page background, else the library hero, plus the logo without its update subtitle, instead of the cached Steam
-/// portrait (which follows the latest update art). The stale portrait file is removed. Returns whether any game changed.
-/// Cheap when nothing is listed or everything is already composed; the network pass later replaces a hero-based cover.
+/// Applies the override list to what is on disk, without network: a base-cover game (see `overrides`) gets a cover composed from
+/// the store page background (else the hero) and its logo instead of the cached Steam portrait, which follows the latest update art.
+/// The stale portrait is removed. Returns whether any game changed.
 pub fn apply_local_overrides(store: &SharedStore) -> bool {
     struct Job {
         id: String,
@@ -519,7 +530,7 @@ pub fn apply_local_overrides(store: &SharedStore) -> bool {
         keep: f32,
         from_bg: bool,
     }
-    // gather under the lock, compose (JPEG decode/encode) outside it so the library is not blocked meanwhile
+    // gather under the lock, compose outside it so the library is not blocked by JPEG work
     let jobs: Vec<Job> = {
         let Ok(st) = store.lock() else { return false };
         let covers = st.paths().covers();
@@ -572,15 +583,15 @@ pub fn apply_local_overrides(store: &SharedStore) -> bool {
     changed
 }
 
-/// Progress callback of [`run_pass_progress`]: `(apps done, apps total, title just finished, network looks offline)`.
+/// Progress callback of [`run_pass_progress`]: apps done, apps total, title just finished, network looks offline.
 pub type StepFn<'a> = &'a (dyn Fn(u32, u32, Option<String>, bool) + Sync);
 
 pub fn run_pass(store: &SharedStore, steam_root: Option<PathBuf>, fetcher: Arc<dyn Fetcher>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
     run_pass_progress(store, steam_root, fetcher, opts, on_change, &|_, _, _, _| {})
 }
 
-/// Run one pass over every Steam game (and same-title copies on other launchers) of the store. Blocks; use [`spawn_pass`] from the app.
-/// `on_change` is called after every ~20 finished apps and at the end (after the store was updated and saved); `on_step` after every app.
+/// Runs one pass over every Steam game (and same-title copies on other launchers). Blocks; the app uses [`spawn_pass`].
+/// `on_change` is called after every 20 finished apps and at the end, once the store is updated and saved; `on_step` after every app.
 pub fn run_pass_progress(
     store: &SharedStore,
     steam_root: Option<PathBuf>,
@@ -589,7 +600,6 @@ pub fn run_pass_progress(
     on_change: &(dyn Fn() + Sync),
     on_step: StepFn,
 ) -> Report {
-    // plan (short lock)
     let (covers, plan, failed): (PathBuf, BTreeMap<u32, Vec<String>>, BTreeSet<String>) = {
         let Ok(st) = store.lock() else { return Report::default() };
         let mut plan: BTreeMap<u32, Vec<String>> = BTreeMap::new();
@@ -722,7 +732,7 @@ pub fn spawn_pass_progress(
     })
 }
 
-/// Same as [`run_pass`] on a background thread (the app's call).
+/// [`run_pass`] on a background thread.
 pub fn spawn_pass(store: SharedStore, steam_root: Option<PathBuf>, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
         let Ok(f) = HttpFetcher::new() else { return Report::default() };

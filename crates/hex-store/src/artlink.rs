@@ -1,12 +1,11 @@
-//! Pictures for games that have no Steam id of their own (custom games, Hydra games from other shops): the game is linked to
-//! a Steam app found by its title, and the normal Steam art pass (hero, logo, cover) and the square pass do the rest.
+//! Art for games without a Steam id (custom games, Hydra games from other shops): the game is linked to the Steam app found
+//! by its title, and the normal Steam art pass does the rest.
 //!
-//! Lookup: Steam's public store search (`store.steampowered.com/api/storesearch`, no key), one request per game, a pause after each,
-//! at most once per 30 days per game. A result whose name equals the title (after `normalize_title`) is linked at once; anything
-//! else is only offered to the user as a list of candidates. Only the title is sent. The candidates' small pictures are cached
-//! under `covers/candidates`.
+//! The lookup uses Steam's public store search (no key): one request per game with only the title, a pause after each, at most
+//! once per 30 days per game. A result named exactly like the title (see `normalize_title`) is linked at once; anything else is
+//! only offered to the user as a candidate. Candidate pictures are cached under `covers/candidates`.
 
-use crate::steamart::{FetchError, Fetcher};
+use crate::steamart::{pct, FetchError, Fetcher};
 use crate::store::SharedStore;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -17,23 +16,11 @@ use std::time::Duration;
 pub struct Candidate {
     pub appid: u32,
     pub name: String,
-    /// Small picture of the app (a Steam CDN URL; the app downloads it into the cache and sends the file path to the UI).
+    /// Small picture of the app on a Steam CDN host; downloaded into the cache, the UI only gets the file path.
     #[serde(skip)]
     pub image_url: Option<String>,
-    /// Cached picture on disk, when it was fetched.
+    /// The cached picture, once fetched.
     pub image: Option<PathBuf>,
-}
-
-fn pct(s: &str) -> String {
-    let mut o = String::new();
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-            o.push(b as char);
-        } else {
-            o.push_str(&format!("%{b:02X}"));
-        }
-    }
-    o
 }
 
 pub fn search_url(title: &str) -> String {
@@ -61,7 +48,7 @@ pub fn parse_search(body: &[u8]) -> Vec<Candidate> {
         .collect()
 }
 
-/// The one result whose name is the title (ignoring case, marks and edition words).
+/// The result whose name is the title (ignoring case and marks).
 pub fn pick_exact<'a>(title: &str, list: &'a [Candidate]) -> Option<&'a Candidate> {
     let key = hex_sources::normalize_title(title);
     if key.is_empty() {
@@ -70,8 +57,8 @@ pub fn pick_exact<'a>(title: &str, list: &'a [Candidate]) -> Option<&'a Candidat
     list.iter().find(|c| hex_sources::normalize_title(&c.name) == key)
 }
 
-/// Words a store adds to the same game for a re-release or edition ("Grand Theft Auto V Enhanced", "Disco Elysium - The
-/// Final Cut"). A number, a roman numeral or any other word means another game (a sequel, a soundtrack, a DLC).
+/// Words a store adds to the same game for an edition ("Grand Theft Auto V Enhanced", "Disco Elysium - The Final Cut").
+/// Any other word, number or roman numeral means another game (sequel, soundtrack, DLC).
 const EDITION_WORDS: [&str; 24] = [
     "the",
     "final",
@@ -99,7 +86,7 @@ const EDITION_WORDS: [&str; 24] = [
     "classic",
 ];
 
-/// The exact name, else the first result (Steam's own relevance order) that is the title followed only by edition words.
+/// The exact name, else the first result (Steam's relevance order) that is the title plus edition words only.
 pub fn pick_link<'a>(title: &str, list: &'a [Candidate]) -> Option<&'a Candidate> {
     if let Some(c) = pick_exact(title, list) {
         return Some(c);
@@ -118,6 +105,7 @@ pub fn pick_link<'a>(title: &str, list: &'a [Candidate]) -> Option<&'a Candidate
     })
 }
 
+/// Searches the Steam store for `title`.
 pub fn search(f: &dyn Fetcher, title: &str) -> Result<Vec<Candidate>, FetchError> {
     if hex_sources::normalize_title(title).is_empty() {
         return Ok(Vec::new());
@@ -143,10 +131,10 @@ pub fn cache_images(f: &dyn Fetcher, dir: &Path, list: &mut [Candidate]) {
     }
 }
 
-/// Automatic lookup for every game that needs one: exact name match -> linked; otherwise only remembered as tried.
-/// Stops quietly when the network is down. Returns how many games got a link.
+/// Looks up every game that needs a link: an exact name match is linked, anything else is marked as tried.
+/// Stops when the network is down. Returns how many games got a link.
 pub fn auto_link_pass(store: &SharedStore, f: &dyn Fetcher, delay: Duration) -> u32 {
-    let todo = store.lock().map(|s| s.needs_art_link()).unwrap_or_default();
+    let todo = store.lock().map_or_else(|_| Vec::new(), |s| s.needs_art_link());
     let mut linked = 0;
     for (id, title) in todo {
         match search(f, &title) {
@@ -154,7 +142,7 @@ pub fn auto_link_pass(store: &SharedStore, f: &dyn Fetcher, delay: Duration) -> 
                 let Ok(mut st) = store.lock() else { break };
                 match pick_link(&title, &list) {
                     Some(c) => {
-                        // the link replaces the game's pictures, so an own cover (Hydra) is only dropped by the layered art, never by this
+                        // the link does not drop an own cover (Hydra); the layered art does that
                         if st.set_art_link(&id, Some(c.appid)).is_ok() {
                             linked += 1;
                         }

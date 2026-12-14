@@ -1,14 +1,9 @@
-//! "Is this picture a logo / wordmark instead of key art?" - the guard every background (hero) candidate goes through.
+//! Tells a logo or wordmark from key art, so it is never used as a background.
 //!
-//! Some launchers (Epic via Playnite, Battle.net, user imports) hand over a game's title lettering as its "background": white
-//! letters on a transparent PNG, which turns into huge black-and-white shapes once the alpha is dropped or the picture is
-//! stretched over the whole screen. Real key art never looks like that, so the test is generic (no game names):
-//!
-//! * a large share of the pixels is transparent, or
-//! * nearly every pixel is near-pure black or near-pure white and almost nothing has any colour, or
-//!
-//! The pixel statistics run on a strided sample of the full-resolution picture (no smoothing, so thin letters keep their
-//! pure black/white pixels).
+//! Some launchers (Epic via Playnite, Battle.net, user imports) hand over the title lettering as the "background": white letters
+//! on a transparent PNG, which becomes huge black-and-white shapes once the alpha is dropped or the picture is stretched.
+//! A picture counts as a logo when a large share of it is transparent, or when nearly every pixel is pure black or white with
+//! almost no colour. The statistics run on a strided sample of the full-size picture (no smoothing, so thin letters stay pure).
 
 use image::{DynamicImage, GenericImageView};
 use std::collections::HashMap;
@@ -25,7 +20,7 @@ const EXTREME_SHARE: f32 = 0.90;
 /// ... together with at most this share of coloured pixels makes a monochrome logo.
 const COLOUR_SHARE: f32 = 0.03;
 
-/// The verdict for an already decoded picture.
+/// The verdict for a decoded picture.
 pub fn looks_like_logo(img: &DynamicImage) -> bool {
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
@@ -66,22 +61,22 @@ pub fn looks_like_logo(img: &DynamicImage) -> bool {
     (extreme as f32 / opaque) >= EXTREME_SHARE && (colour as f32 / opaque) <= COLOUR_SHARE
 }
 
-/// Decodes `path` and judges it. `None`: the file cannot be read as a picture (not a logo verdict, just no verdict).
+/// Decodes `path` and judges it; `None` when the file is not a readable picture.
 pub fn check_file(path: &Path) -> Option<bool> {
     let img = crate::images::decode(path)?;
     Some(looks_like_logo(&img))
 }
 
-/// Modification time (seconds) and length: what a verdict rests on.
+/// File length and mtime (seconds), which a cached verdict is tied to.
 pub fn stamp(path: &Path) -> Option<(u64, i64)> {
     let m = std::fs::metadata(path).ok()?;
-    let t = m.modified().ok()?.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let t = m.modified().ok()?.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     Some((m.len(), t))
 }
 
 static MEMO: Mutex<Option<HashMap<PathBuf, ((u64, i64), bool)>>> = Mutex::new(None);
 
-/// [`check_file`] remembered for this run (keyed by path, length and mtime). A picture that cannot be decoded counts as no logo.
+/// [`check_file`] memoised per path, length and mtime for this run. An undecodable picture counts as no logo.
 pub fn is_logo_file(path: &Path) -> bool {
     let Some(st) = stamp(path) else { return false };
     if let Ok(g) = MEMO.lock() {

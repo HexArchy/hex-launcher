@@ -1,19 +1,20 @@
 //! Square art for the home-row tiles (PS5 look): key art that fills the square with the game logo readable.
 //!
-//! Chain per game (title group), strict on the title, cached next to the other art (`covers/<game>/`), never fetched twice:
-//! 1. **Composed** (`art-sq-c3.jpg`, local, instant): a square crop of the game's key art (Steam `library_hero`, picked around the
-//!    most detailed part) with the transparent game logo centred in the lower third over a soft shadow and a dark gradient.
-//!    Needs a hero and a logo; every Steam game has them after the Steam art pass.
-//! 2. **Xbox / Microsoft Store box art** (`art-sq-xbox.jpg`, 1:1, real key art with the title in it) found through the public
-//!    `displaycatalog.mp.microsoft.com` suggest + product endpoints (no key, no account). Only an exact normalised title of
-//!    a product of type `Game` counts; edition suffixes, sequels, DLC and bundles never match. A definite miss is remembered for
-//!    30 days (`sqx:<title>`), a dead network ends the pass without remembering anything.
+//! Chain per game (title group), cached next to the other art in `covers/<game>/` and never fetched twice:
+//! 1. **Composed** (`art-sq-c3.jpg`, local, instant): a square crop of the key art around its most detailed part, with the
+//!    transparent game logo centred in the lower third over a soft shadow and a dark gradient. Needs a hero and a logo.
+//! 2. **Xbox / Microsoft Store box art** (`art-sq-xbox.jpg`, real key art with the title in it) from the public
+//!    `displaycatalog.mp.microsoft.com` endpoints (no key, no account). Only a product of type `Game` with exactly our normalised
+//!    title counts; editions, sequels, DLC and bundles never match. A definite miss is remembered for 30 days (`sqx:<title>`);
+//!    a dead network ends the pass without remembering anything.
+//! 3. **PlayStation Store** square art, the second choice after Xbox.
+//! 4. **Fitted cover**: the whole cover inside the square over a blurred copy of itself.
 //!
-//! The Xbox picture wins when present, the composed one is the fallback and the instant first answer. Polite: one worker, a pause
-//! after every request. The store lock is only held to read the plan and to write the result.
+//! The store picture wins when present; the composed one is the instant first answer. Polite: one worker, a pause after every
+//! request. The store lock is only held to read the plan and to write the result.
 
 use crate::images::{dir_name, Limited};
-use crate::steamart::{art_dir, FetchError};
+use crate::steamart::{art_dir, http_agent, pct, FetchError};
 use crate::store::SharedStore;
 use image::{imageops::FilterType, DynamicImage, GrayImage, RgbImage, RgbaImage};
 use std::collections::BTreeMap;
@@ -24,26 +25,24 @@ use std::time::Duration;
 
 pub const SIZE: u32 = 720;
 pub const COMPOSED: &str = "art-sq-c3.jpg";
-/// Composed square of a base-cover game (see `overrides`): store page background + logo without the update subtitle.
+/// Composed square of a base-cover game (see `overrides`): store page background and the logo without its update subtitle.
 pub const COMPOSED_BASE: &str = "art-sq-c4.jpg";
-/// The same before the store page background is on disk: composed from the library hero (replaced once the background arrives).
+/// Same, composed from the library hero until the store page background is on disk.
 pub const COMPOSED_BASE_HERO: &str = "art-sq-c4h.jpg";
 pub const XBOX: &str = "art-sq-xbox.jpg";
 /// PlayStation Store square (1024x1024) key art, the second choice after Xbox.
 pub const PSN: &str = "art-sq-psn.jpg";
-/// Last resort: the whole cover (or key art) fitted inside the square over a blurred, darkened copy of itself. Nothing is cut off.
+/// Last resort: the whole cover (or key art) fitted inside the square over a blurred copy of itself.
 pub const FALLBACK: &str = "art-sq-fb.jpg";
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 const MAX_BYTES: u64 = 12 * 1024 * 1024;
 
-// ------------------------------------------------------------------ network
-
 pub trait Net: Send + Sync {
-    /// GET an absolute https URL on one of the two Microsoft hosts (see [`url_ok`]).
+    /// GET an absolute https URL on an allowed store host (see [`url_ok`]).
     fn get(&self, url: &str) -> Result<Vec<u8>, FetchError>;
 }
 
-/// Only the Microsoft Store catalogue and its image CDN are ever contacted.
+/// Only the Microsoft and PlayStation store hosts are ever contacted.
 pub fn url_ok(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -64,15 +63,7 @@ pub struct HttpNet {
 
 impl HttpNet {
     pub fn new() -> Result<Self, String> {
-        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
-        let agent = ureq::AgentBuilder::new()
-            .tls_connector(Arc::new(tls))
-            .timeout_connect(Duration::from_secs(10))
-            .timeout(Duration::from_secs(30))
-            .redirects(0)
-            .user_agent("HexLauncher/0.1 (local art cache)")
-            .build();
-        Ok(HttpNet { agent })
+        Ok(Self { agent: http_agent(30)? })
     }
 }
 
@@ -82,7 +73,8 @@ impl Net for HttpNet {
             return Err(FetchError::NotFound);
         }
         match self.agent.get(url).call() {
-            Ok(r) if (300..400).contains(&r.status()) => Err(FetchError::NotFound),   // ureq 2 returns a 3xx as Ok with `redirects(0)`
+            // ureq 2 returns a 3xx as Ok with `redirects(0)`; redirects are never followed here
+            Ok(r) if (300..400).contains(&r.status()) => Err(FetchError::NotFound),
             Ok(r) => {
                 let mut buf = Vec::new();
                 r.into_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| FetchError::Net(e.to_string()))?;
@@ -95,20 +87,6 @@ impl Net for HttpNet {
     }
 }
 
-fn pct(s: &str) -> String {
-    let mut o = String::new();
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-            o.push(b as char);
-        } else {
-            o.push_str(&format!("%{b:02X}"));
-        }
-    }
-    o
-}
-
-// ------------------------------------------------------------------ Xbox matching
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Suggest {
     pub title: String,
@@ -120,7 +98,7 @@ fn norm(t: &str) -> String {
     crate::normalize_title(t)
 }
 
-/// Products of a catalogue suggest answer.
+/// Products of a catalogue autosuggest answer.
 pub fn parse_suggest(body: &[u8]) -> Vec<Suggest> {
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) else { return Vec::new() };
     let mut out = Vec::new();
@@ -134,8 +112,7 @@ pub fn parse_suggest(body: &[u8]) -> Vec<Suggest> {
     out
 }
 
-/// The one product that is this game: type `Game` and the very same normalised title. Anything else (a sequel, an edition with extra
-/// words, DLC, a bundle, a different game with a similar name) is rejected; with several equal ones the first (best ranked) wins.
+/// Words that mark an edition of a game; its art carries a banner ours would lack.
 const EDITION_WORDS: [&str; 14] = [
     "edition",
     "deluxe",
@@ -170,8 +147,8 @@ fn title_ok(store_title: &str, ours: &str) -> bool {
     edition_words(store_title).iter().all(|w| have.contains(w)) && extra_words(store_title).iter().all(|w| extra_words(ours).contains(w))
 }
 
-/// Launcher-group games ("Minecraft" played through any launcher) stand for the family: the store's flagship "Minecraft: Java & Bedrock
-/// Edition for PC" is that game. Only a "Name: subtitle" of exactly our name, never a sequel, spin-off or add-on.
+/// Launcher-group games ("Minecraft" through any launcher) stand for the family: the store's "Minecraft: Java & Bedrock Edition
+/// for PC" is that game. Only "Name: subtitle" of exactly our name counts, never a sequel, spin-off or add-on.
 fn family_ok(store_title: &str, ours: &str) -> bool {
     let clean = |t: &str| t.replace(['\u{2122}', '\u{00AE}', '\u{00A9}'], "").trim().to_lowercase();
     let (s, o) = (clean(store_title), clean(ours));
@@ -182,19 +159,15 @@ fn title_match(store_title: &str, ours: &str, family: bool) -> bool {
     title_ok(store_title, ours) || (family && family_ok(store_title, ours))
 }
 
-/// Season / expansion words: art of a season pass, an expansion or a soundtrack is never the base game's art.
+/// Words of add-ons: art of a season pass, expansion or soundtrack is never the base game's art.
 const EXTRA_WORDS: [&str; 7] = ["season", "expansion", "dlc", "soundtrack", "addon", "booster", "upgrade"];
 
 fn extra_words(t: &str) -> Vec<String> {
     t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| EXTRA_WORDS.contains(w)).map(String::from).collect()
 }
 
-/// The one product that is this game: type `Game` and the very same normalised title, never an edition (unless ours is one). Anything
-/// else (a sequel, a DLC, a bundle, a different game with a similar name) is rejected; among equals the plainest title (fewest words) wins.
-pub fn pick_exact<'a>(title: &str, list: &'a [Suggest]) -> Option<&'a Suggest> {
-    pick_match(title, list, false)
-}
-
+/// The one product that is this game: type `Game` and the same normalised title, never an edition (unless ours is one).
+/// Sequels, DLC, bundles and similar names are rejected; among equals the plainest title (fewest words) wins.
 pub fn pick_match<'a>(title: &str, list: &'a [Suggest], family: bool) -> Option<&'a Suggest> {
     list.iter()
         .enumerate()
@@ -203,12 +176,8 @@ pub fn pick_match<'a>(title: &str, list: &'a [Suggest], family: bool) -> Option<
         .map(|(_, s)| s)
 }
 
-/// URL of the best square key art of a product answer, after checking again that it is a game with this title.
-pub fn parse_box_art(body: &[u8], title: &str) -> Option<String> {
-    parse_box_art_for(body, title, false)
-}
-
-pub fn parse_box_art_for(body: &[u8], title: &str, family: bool) -> Option<String> {
+/// The `Images` of a product answer, provided its product is a game with this title.
+fn game_images(body: &[u8], title: &str, family: bool) -> Option<Vec<serde_json::Value>> {
     let v: serde_json::Value = serde_json::from_slice(body).ok()?;
     let p = &v["Products"][0];
     if p["ProductType"].as_str() != Some("Game") {
@@ -218,13 +187,18 @@ pub fn parse_box_art_for(body: &[u8], title: &str, family: bool) -> Option<Strin
     if !title_match(l["ProductTitle"].as_str()?, title, family) {
         return None;
     }
+    l["Images"].as_array().cloned()
+}
+
+/// URL of the biggest square `BoxArt` of a product answer for this game.
+pub fn parse_box_art_for(body: &[u8], title: &str, family: bool) -> Option<String> {
     let mut best: Option<(u64, String)> = None;
-    for i in l["Images"].as_array()? {
+    for i in &game_images(body, title, family)? {
         let (Some(w), Some(h), Some(u)) = (i["Width"].as_u64(), i["Height"].as_u64(), i["Uri"].as_str()) else { continue };
         if i["ImagePurpose"].as_str() != Some("BoxArt") || w != h || w < 500 {
             continue;
         }
-        let url = if let Some(r) = u.strip_prefix("//") { format!("https://{r}") } else { u.to_string() };
+        let url = abs_url(u);
         if url_ok(&url) && best.as_ref().is_none_or(|(bw, _)| w > *bw) {
             best = Some((w, url));
         }
@@ -249,36 +223,39 @@ fn image_url(u: &str) -> String {
     format!("{base}?w=800&h=800&q=90")
 }
 
-enum Lookup {
-    Hit(Vec<u8>),
+/// Why a lookup chain ended without a picture.
+enum Stop {
+    /// The store has nothing for this title: worth remembering.
     Miss,
+    /// Network trouble: says nothing about the title.
     Net,
 }
 
-/// Suggest -> product -> image, three polite requests. An image that is not a decodable near-square picture is a miss.
-fn lookup_xbox(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Lookup {
-    macro_rules! step {
-        ($url:expr) => {{
-            let r = net.get(&$url);
-            std::thread::sleep(delay);
-            match r {
-                Ok(b) => b,
-                Err(FetchError::NotFound) => return Lookup::Miss,
-                Err(FetchError::Net(_)) => return Lookup::Net,
-            }
-        }};
-    }
-    let sug = parse_suggest(&step!(suggest_url(title)));
-    let Some(hit) = pick_match(title, &sug, family) else { return Lookup::Miss };
-    let Some(art) = parse_box_art_for(&step!(product_url(&hit.id)), title, family) else { return Lookup::Miss };
-    let bytes = step!(image_url(&art));
+/// One polite request: pauses afterwards, whatever the answer.
+fn step(net: &dyn Net, url: &str, delay: Duration) -> Result<Vec<u8>, Stop> {
+    let r = net.get(url);
+    std::thread::sleep(delay);
+    r.map_err(|e| match e {
+        FetchError::NotFound => Stop::Miss,
+        FetchError::Net(_) => Stop::Net,
+    })
+}
+
+/// The picture bytes when they decode as a near-square picture at least 400 px wide.
+fn near_square(bytes: Vec<u8>) -> Result<Vec<u8>, Stop> {
     match crate::images::decode_bytes(&bytes) {
-        Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Lookup::Hit(bytes),
-        _ => Lookup::Miss,
+        Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Ok(bytes),
+        _ => Err(Stop::Miss),
     }
 }
 
-// ------------------------------------------------------------------ PlayStation Store matching
+/// Suggest -> product -> square image.
+fn lookup_xbox(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Result<Vec<u8>, Stop> {
+    let sug = parse_suggest(&step(net, &suggest_url(title), delay)?);
+    let hit = pick_match(title, &sug, family).ok_or(Stop::Miss)?;
+    let art = parse_box_art_for(&step(net, &product_url(&hit.id), delay)?, title, family).ok_or(Stop::Miss)?;
+    near_square(step(net, &image_url(&art), delay)?)
+}
 
 /// The store title without console tags ("HELLDIVERS PS3", "Hades PS Vita"): the same game, so its square art counts.
 fn strip_platform(t: &str) -> String {
@@ -295,38 +272,36 @@ fn strip_platform(t: &str) -> String {
     out.join(" ")
 }
 
-/// Square (type 10, 1024x1024) art of the one full-game product of a PlayStation Store search answer that is this game.
-/// Bundles, add-ons, themes and anything whose normalised title differs (or carries edition / season words ours lacks) are rejected;
-/// among equals the plainest title wins, then the first.
-pub fn parse_psn(body: &[u8], title: &str) -> Option<String> {
+/// The value `pick` extracts from the one full-game product of a PlayStation Store search answer that is this game. Bundles,
+/// add-ons, themes and titles that differ (or carry edition / season words ours lacks) are rejected; the plainest title wins.
+fn best_psn_product(body: &[u8], title: &str, pick: fn(&serde_json::Value) -> Option<&str>) -> Option<String> {
     let v: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let mut best: Option<(usize, usize, String)> = None;
-    for (i, l) in v["links"].as_array()?.iter().enumerate() {
-        if l["container_type"].as_str() != Some("product")
-            || l["top_category"].as_str() != Some("downloadable_game")
-            || l["game_contentType"].as_str() != Some("Full Game")
-        {
-            continue;
-        }
-        let Some(name) = l["name"].as_str() else { continue };
-        if !title_ok(&strip_platform(name), title) {
-            continue;
-        }
-        let Some(url) = l["images"].as_array().into_iter().flatten().find(|im| im["type"].as_u64() == Some(10)).and_then(|im| im["url"].as_str()) else {
-            continue;
-        };
-        if !url_ok(url) {
-            continue;
-        }
-        let key = (name.split_whitespace().count(), i);
-        if best.as_ref().is_none_or(|b| key < (b.0, b.1)) {
-            best = Some((key.0, key.1, url.to_string()));
-        }
-    }
-    best.map(|b| b.2)
+    v["links"]
+        .as_array()?
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| {
+            l["container_type"].as_str() == Some("product")
+                && l["top_category"].as_str() == Some("downloadable_game")
+                && l["game_contentType"].as_str() == Some("Full Game")
+        })
+        .filter_map(|(i, l)| {
+            let name = l["name"].as_str()?;
+            title_ok(&strip_platform(name), title).then_some(())?;
+            Some(((name.split_whitespace().count(), i), pick(l)?))
+        })
+        .min_by_key(|(key, _)| *key)
+        .map(|(_, v)| v.to_string())
 }
 
-/// The title a store is asked for: a trailing launcher / region tag in brackets ("Minecraft (TLauncher)") is not part of the game's name.
+/// Square (type 10, 1024x1024) art URL of the PlayStation product that is this game.
+pub fn parse_psn(body: &[u8], title: &str) -> Option<String> {
+    best_psn_product(body, title, |l| {
+        l["images"].as_array().into_iter().flatten().find(|im| im["type"].as_u64() == Some(10)).and_then(|im| im["url"].as_str()).filter(|u| url_ok(u))
+    })
+}
+
+/// The title a store is asked for, without a trailing bracketed launcher / region tag ("Minecraft (TLauncher)").
 pub fn store_query(title: &str) -> String {
     let t = title.trim();
     match t.rfind('(') {
@@ -340,53 +315,25 @@ pub fn psn_search_url(title: &str) -> String {
     format!("https://store.playstation.com/store/api/chihiro/00_09_000/tumbler/US/en/999/{}?suggested_size=10&mode=game", pct(t.trim()))
 }
 
-/// Search -> square image, two polite requests. Not a decodable near-square picture: a miss.
-fn lookup_psn(net: &dyn Net, title: &str, delay: Duration) -> Lookup {
-    macro_rules! step {
-        ($url:expr) => {{
-            let r = net.get(&$url);
-            std::thread::sleep(delay);
-            match r {
-                Ok(b) => b,
-                Err(FetchError::NotFound) => return Lookup::Miss,
-                Err(FetchError::Net(_)) => return Lookup::Net,
-            }
-        }};
-    }
-    let Some(url) = parse_psn(&step!(psn_search_url(title)), title) else { return Lookup::Miss };
-    let bytes = step!(url);
-    match crate::images::decode_bytes(&bytes) {
-        Ok(img) if img.width() >= 400 && img.width().abs_diff(img.height()) * 50 <= img.width() => Lookup::Hit(bytes),
-        _ => Lookup::Miss,
-    }
+/// Search -> square image.
+fn lookup_psn(net: &dyn Net, title: &str, delay: Duration) -> Result<Vec<u8>, Stop> {
+    let url = parse_psn(&step(net, &psn_search_url(title), delay)?, title).ok_or(Stop::Miss)?;
+    near_square(step(net, &url, delay)?)
 }
 
-// ------------------------------------------------------------------ wide store art (backgrounds)
+// ---- wide store art (backgrounds)
 
-/// Long side limit of a stored background.
+/// Wide backgrounds are shrunk to this width.
 const HERO_MAX_W: u32 = 2560;
 
 fn abs_url(u: &str) -> String {
-    if let Some(r) = u.strip_prefix("//") {
-        format!("https://{r}")
-    } else {
-        u.to_string()
-    }
+    u.strip_prefix("//").map_or_else(|| u.to_string(), |r| format!("https://{r}"))
 }
 
-/// URL of the best wide picture of an Xbox product answer: `SuperHeroArt` (art without lettering), then `TitledHeroArt`, then the
-/// widest screenshot; 16:9-ish and at least 1600 px wide. The product must be a game with this very title (same rules as the square).
+/// URL of the best wide picture of an Xbox product answer: `SuperHeroArt` (no lettering), then `TitledHeroArt`, then the widest
+/// screenshot; 16:9-ish and at least 1600 px wide. The product must be this game (same rules as the square).
 pub fn parse_hero_art(body: &[u8], title: &str, family: bool) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let p = &v["Products"][0];
-    if p["ProductType"].as_str() != Some("Game") {
-        return None;
-    }
-    let l = &p["LocalizedProperties"][0];
-    if !title_match(l["ProductTitle"].as_str()?, title, family) {
-        return None;
-    }
-    let images = l["Images"].as_array()?;
+    let images = game_images(body, title, family)?;
     for purpose in ["SuperHeroArt", "TitledHeroArt", "Screenshot"] {
         let best = images
             .iter()
@@ -401,34 +348,16 @@ pub fn parse_hero_art(body: &[u8], title: &str, family: bool) -> Option<String> 
     None
 }
 
-/// Container id of the one full-game product of a PlayStation Store search answer that is this game (see [`parse_psn`]).
+/// Container id of the PlayStation product that is this game (see [`parse_psn`]).
 pub fn parse_psn_id(body: &[u8], title: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let mut best: Option<(usize, usize, String)> = None;
-    for (i, l) in v["links"].as_array()?.iter().enumerate() {
-        if l["container_type"].as_str() != Some("product")
-            || l["top_category"].as_str() != Some("downloadable_game")
-            || l["game_contentType"].as_str() != Some("Full Game")
-        {
-            continue;
-        }
-        let (Some(name), Some(id)) = (l["name"].as_str(), l["id"].as_str()) else { continue };
-        if !title_ok(&strip_platform(name), title) {
-            continue;
-        }
-        let key = (name.split_whitespace().count(), i);
-        if best.as_ref().is_none_or(|b| key < (b.0, b.1)) {
-            best = Some((key.0, key.1, id.to_string()));
-        }
-    }
-    best.map(|b| b.2)
+    best_psn_product(body, title, |l| l["id"].as_str())
 }
 
 /// Wide background of a PlayStation Store product: image type 12 (1920x1080 key art), else the first screenshot.
 pub fn parse_psn_hero(body: &[u8]) -> Option<String> {
     let v: serde_json::Value = serde_json::from_slice(body).ok()?;
     let by_type = v["images"].as_array().into_iter().flatten().find(|im| im["type"].as_u64() == Some(12)).and_then(|im| im["url"].as_str());
-    let shot = || v["mediaList"]["screenshots"].as_array().into_iter().flatten().filter_map(|s| s["url"].as_str()).next();
+    let shot = || v["mediaList"]["screenshots"].as_array().into_iter().flatten().find_map(|s| s["url"].as_str());
     by_type.or_else(shot).map(str::to_string).filter(|u| url_ok(u))
 }
 
@@ -448,45 +377,21 @@ pub fn usable_hero(bytes: &[u8]) -> Option<RgbImage> {
 }
 
 /// Xbox: suggest -> product -> the wide picture.
-fn lookup_xbox_hero(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Option<Result<RgbImage, ()>> {
-    macro_rules! step {
-        ($url:expr) => {{
-            let r = net.get(&$url);
-            std::thread::sleep(delay);
-            match r {
-                Ok(b) => b,
-                Err(FetchError::NotFound) => return Some(Err(())),
-                Err(FetchError::Net(_)) => return None,
-            }
-        }};
-    }
-    let sug = parse_suggest(&step!(suggest_url(title)));
-    let Some(hit) = pick_match(title, &sug, family) else { return Some(Err(())) };
-    let Some(url) = parse_hero_art(&step!(product_url(&hit.id)), title, family) else { return Some(Err(())) };
-    Some(usable_hero(&step!(url)).ok_or(()))
+fn lookup_xbox_hero(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Result<RgbImage, Stop> {
+    let sug = parse_suggest(&step(net, &suggest_url(title), delay)?);
+    let hit = pick_match(title, &sug, family).ok_or(Stop::Miss)?;
+    let url = parse_hero_art(&step(net, &product_url(&hit.id), delay)?, title, family).ok_or(Stop::Miss)?;
+    usable_hero(&step(net, &url, delay)?).ok_or(Stop::Miss)
 }
 
 /// PlayStation Store: search -> product container -> the wide picture.
-fn lookup_psn_hero(net: &dyn Net, title: &str, delay: Duration) -> Option<Result<RgbImage, ()>> {
-    macro_rules! step {
-        ($url:expr) => {{
-            let r = net.get(&$url);
-            std::thread::sleep(delay);
-            match r {
-                Ok(b) => b,
-                Err(FetchError::NotFound) => return Some(Err(())),
-                Err(FetchError::Net(_)) => return None,
-            }
-        }};
-    }
-    let Some(id) = parse_psn_id(&step!(psn_search_url(title)), title) else { return Some(Err(())) };
-    let Some(url) = parse_psn_hero(&step!(psn_container_url(&id))) else { return Some(Err(())) };
-    Some(usable_hero(&step!(url)).ok_or(()))
+fn lookup_psn_hero(net: &dyn Net, title: &str, delay: Duration) -> Result<RgbImage, Stop> {
+    let id = parse_psn_id(&step(net, &psn_search_url(title), delay)?, title).ok_or(Stop::Miss)?;
+    let url = parse_psn_hero(&step(net, &psn_container_url(&id), delay)?).ok_or(Stop::Miss)?;
+    usable_hero(&step(net, &url, delay)?).ok_or(Stop::Miss)
 }
 
-// ------------------------------------------------------------------ composition
-
-/// Start of the `win`-long window over `profile` with the most detail, biased to the middle (the same idea as `focusPos` in art.js).
+/// Start of the `win`-long window over `profile` with the most detail, biased to the middle (like `focusPos` in art.js).
 fn best_start(profile: &[f32], win: usize) -> usize {
     let n = profile.len();
     if win >= n {
@@ -519,12 +424,8 @@ fn edge_profiles(g: &GrayImage) -> (Vec<f32>, Vec<f32>) {
     (cols, rows)
 }
 
-/// Square crop of the picture around its most detailed part, scaled to `size`.
-pub fn square_crop(hero: &DynamicImage, size: u32) -> RgbImage {
-    rect_crop(hero, size, size)
-}
-
-/// Crop of the picture to the aspect of `tw` x `th` around its most detailed part (a little biased to the top for a tall crop), scaled to that size.
+/// Crop of the picture to the aspect of `tw` x `th` around its most detailed part (biased a little to the top for a tall crop),
+/// scaled to that size.
 pub fn rect_crop(hero: &DynamicImage, tw: u32, th: u32) -> RgbImage {
     let (w, h) = (hero.width().max(1), hero.height().max(1));
     let a = tw as f32 / th.max(1) as f32;
@@ -566,7 +467,7 @@ fn trim_logo(logo: &RgbaImage) -> Option<RgbaImage> {
         return None;
     }
     let t = image::imageops::crop_imm(logo, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image();
-    // a logo without alpha (or a big solid plate) would be drawn as a grey rectangle over the art: not a usable logo
+    // a logo without alpha (or a big solid plate) would be drawn as a rectangle over the art
     let solid = t.pixels().filter(|p| p[3] > 200).count() as f32 / (t.width() * t.height()) as f32;
     (solid <= MAX_SOLID_LOGO).then_some(t)
 }
@@ -597,17 +498,17 @@ fn lift_dark(img: &mut RgbImage) {
 }
 
 /// The PS5-style square: key art crop, dark gradient at the bottom, the logo centred in the lower third over a soft shadow
-/// (a light glow instead for a dark logo). `None` when the logo is empty.
+/// (a light glow for a dark logo). `None` when the logo is empty.
 pub fn compose_square(hero: &DynamicImage, logo: &DynamicImage, size: u32) -> Option<RgbImage> {
     compose_rect(hero, logo, size, size)
 }
 
-/// [`compose_square`] for any size (a 2:3 library cover): crop around the detail, gradient over the lower part, logo in the lower third.
+/// [`compose_square`] for any size, e.g. a 2:3 library cover.
 pub fn compose_rect(hero: &DynamicImage, logo: &DynamicImage, w: u32, h: u32) -> Option<RgbImage> {
     let mut out = rect_crop(hero, w, h);
     lift_dark(&mut out);
     let (wf, s) = (w as f32, h as f32);
-    // bottom gradient: nothing above 45 %, 70 % black at the very bottom
+    // bottom gradient: nothing above 45 %, 72 % black at the very bottom
     for y in 0..h {
         let t = ((y as f32 / s - 0.45) / 0.55).clamp(0.0, 1.0);
         let a = 0.72 * t * t * (3.0 - 2.0 * t);
@@ -619,7 +520,7 @@ pub fn compose_rect(hero: &DynamicImage, logo: &DynamicImage, w: u32, h: u32) ->
     }
     let logo = trim_logo(&logo.to_rgba8())?;
     let (lw, lh) = logo.dimensions();
-    // wide as the tile allows (at least ~60 % unless the logo is very tall), up to a third of the height
+    // 80 % of the width at most, a third of the height, never enlarged more than 4x
     let k = ((wf * 0.80) / lw as f32).min((s * 0.33) / lh as f32).min(4.0);
     let (nw, nh) = (((lw as f32 * k).round() as u32).max(1), ((lh as f32 * k).round() as u32).max(1));
     let logo = image::imageops::resize(&logo, nw, nh, FilterType::Lanczos3);
@@ -661,7 +562,7 @@ pub fn compose_rect(hero: &DynamicImage, logo: &DynamicImage, w: u32, h: u32) ->
     Some(out)
 }
 
-pub(crate) fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
+fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
     if let Some(p) = dest.parent() {
         std::fs::create_dir_all(p)?;
     }
@@ -674,17 +575,17 @@ pub(crate) fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
     std::fs::rename(&tmp, dest)
 }
 
-pub(crate) fn decode(p: &Path) -> Option<DynamicImage> {
+fn decode(p: &Path) -> Option<DynamicImage> {
     image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.lim().decode().ok()
 }
 
 /// File name of the composed 2:3 library cover of a game on the `overrides` base-cover list.
 pub const BASE_COVER: &str = "art-cover-c4.jpg";
-/// Same, composed from the library hero while the store page background is not on disk yet (the pass replaces it later).
+/// Same, composed from the library hero until the store page background is on disk.
 pub const BASE_COVER_HERO: &str = "art-cover-c4h.jpg";
 
-/// Composes (once) a portrait library cover from hero + logo in `dir`; returns its path, or None when there is no hero or logo.
-/// `logo_keep` < 1 keeps only that top share of the trimmed logo (drops an update subtitle).
+/// Composes (once) a portrait library cover from hero and logo in `dir`; `None` when either is missing.
+/// `logo_keep` below 1 keeps only that top share of the trimmed logo (drops an update subtitle).
 pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>, logo_keep: f32, from_bg: bool) -> Option<PathBuf> {
     let dest = dir.join(if from_bg { BASE_COVER } else { BASE_COVER_HERO });
     if dest.is_file() {
@@ -697,34 +598,33 @@ pub fn compose_base_cover(dir: &Path, hero: Option<&Path>, logo: Option<&Path>, 
     Some(dest)
 }
 
-/// The whole picture fitted inside a square (92 % of it, centred) over a blurred, darkened cover-crop of itself. A picture that is already
-/// nearly square simply fills the tile.
+/// The whole picture fitted inside a square (92 %, centred) over a blurred, darkened copy of itself. A nearly square picture fills the tile.
 pub fn compose_fit(src: &DynamicImage, size: u32) -> RgbImage {
     let (w, h) = (src.width().max(1), src.height().max(1));
     let ratio = w as f32 / h as f32;
     if (0.92..=1.08).contains(&ratio) {
         return src.resize_exact(size, size, FilterType::CatmullRom).to_rgb8();
     }
-    // background: cover-crop, blurred on a small copy (fast and smooth), darkened
+    // blurred on a small copy: fast and smooth
     let small = 96u32;
     let bg = src.resize_to_fill(small, small, FilterType::Triangle);
     let bg = image::imageops::blur(&bg.to_rgb8(), 5.0);
     let mut out = image::imageops::resize(&bg, size, size, FilterType::CatmullRom);
     for p in out.pixels_mut() {
-        for c in p.0.iter_mut() {
+        for c in &mut p.0 {
             *c = (*c as f32 * 0.5) as u8;
         }
     }
     let inner = (size as f32 * 0.92) as u32;
     let fg = src.resize(inner, inner, FilterType::CatmullRom).to_rgba8();
     let (ox, oy) = ((size - fg.width()) / 2, (size - fg.height()) / 2);
-    // soft shadow under the picture
+    // shadow under the picture
     for y in 0..fg.height() + 24 {
         for x in 0..fg.width() + 24 {
             let (px, py) = (ox + x, oy + y);
             if x >= 6 && y >= 14 && px < size && py < size {
                 let p = out.get_pixel_mut(px, py);
-                for c in p.0.iter_mut() {
+                for c in &mut p.0 {
                     *c = (*c as f32 * 0.7) as u8;
                 }
             }
@@ -736,19 +636,17 @@ pub fn compose_fit(src: &DynamicImage, size: u32) -> RgbImage {
     out
 }
 
-// ------------------------------------------------------------------ the pass
-
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// Pause after each network request.
+    /// Pause after each request.
     pub delay: Duration,
-    /// Ask the Microsoft Store (otherwise only compose locally).
+    /// Ask the stores (otherwise only compose locally).
     pub network: bool,
-    /// Refresh: forget remembered misses so every game without a store square is asked again.
+    /// Forget remembered misses, so every game without a store square is asked again.
     pub refresh: bool,
     /// Also look for a wide background of games that have none.
     pub heroes: bool,
-    /// Only that lookup, and only for installed / ever-played games (the early pass beside the Steam art pass).
+    /// Only the background lookup, and only for installed or ever-played games (the early pass beside the Steam art pass).
     pub heroes_only: bool,
 }
 
@@ -779,19 +677,19 @@ struct Job {
     dir: PathBuf,
     hero: Option<PathBuf>,
     logo: Option<PathBuf>,
-    /// On the override list: composed square only, never Xbox art.
+    /// On the override list: composed square only, never store art.
     composed_only: bool,
-    /// Base-cover game: compose from the base background, keeping this top share of the logo.
+    /// Base-cover game: composed from the base background, keeping this top share of the logo.
     base_keep: Option<f32>,
-    /// The base background is on disk (else the hero stands in and the file is named differently).
+    /// The base background is on disk (else the hero stands in and the file has another name).
     base_bg: bool,
     /// Cover (else hero) for the fitted fallback.
     cover: Option<PathBuf>,
     /// A launcher-group game (Minecraft): the store flagship "Name: subtitle" counts.
     family: bool,
-    /// Most recent play or arrival among the copies: what the home rows show comes first in the network phase.
+    /// Latest play or arrival among the copies; recent games come first in the network phase.
     recent: i64,
-    /// No usable wide background of its own (none, or a small one): the store lookup for one is due.
+    /// No usable wide background (none, or a small one): a store lookup is due.
     needs_hero: bool,
 }
 
@@ -815,7 +713,7 @@ fn crop_logo(li: DynamicImage, keep: f32) -> Option<DynamicImage> {
     Some(DynamicImage::ImageRgba8(image::imageops::crop_imm(&t, 0, 0, t.width(), h).to_image()))
 }
 
-/// Original key art (not an upscaled copy, not a screenshot) of a game, best first.
+/// The best original key art of a game (not an upscaled copy, not a screenshot).
 fn pick_hero(g: &hex_core::Game) -> Option<PathBuf> {
     let rank = |k: &str| match k {
         crate::heroes::KIND_HERO => Some(0),
@@ -876,10 +774,10 @@ fn plan(store: &SharedStore) -> Vec<Job> {
                 j.hero = pick_hero(&g);
             }
             if j.logo.is_none() {
-                j.logo = g.logo.clone();
+                j.logo = g.logo;
             }
             if j.cover.is_none() {
-                j.cover = g.cover.clone().filter(|c| c.is_file()).or_else(|| j.hero.clone());
+                j.cover = g.cover.filter(|c| c.is_file()).or_else(|| j.hero.clone());
             }
         }
         j.ids.push(id);
@@ -907,13 +805,13 @@ fn best_on_disk(dir: &Path, composed_only: bool, composed: &str) -> Option<PathB
     names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
-/// Point every copy's `ArtSet.square` at the best file on disk. Returns whether anything changed.
+/// Points every copy's `ArtSet.square` at the best file on disk. Returns whether anything changed.
 fn apply(store: &SharedStore, job: &Job) -> bool {
     let best = best_on_disk(&job.dir, job.composed_only, job.composed_name());
     let Ok(mut st) = store.lock() else { return false };
     let mut changed = false;
     let Some(best) = best else {
-        // nothing usable any more (an old composed square with a bad logo is dropped, the tile falls back to the cover / hero)
+        // nothing usable any more: drop a stale composed square, the tile falls back to the cover / hero
         for id in &job.ids {
             let mut a = st.art(id).cloned().unwrap_or_default();
             let stale = a
@@ -941,7 +839,7 @@ fn apply(store: &SharedStore, job: &Job) -> bool {
     changed
 }
 
-/// Register the store backgrounds on disk in every copy's `ArtSet` (hero + candidate list). True when something changed.
+/// Registers the store backgrounds on disk in every copy's `ArtSet`. Returns whether anything changed.
 fn apply_heroes(store: &SharedStore, job: &Job) -> bool {
     let Ok(mut st) = store.lock() else { return false };
     let mut changed = false;
@@ -964,8 +862,45 @@ fn flush(store: &SharedStore, on_change: &(dyn Fn() + Sync)) {
     on_change();
 }
 
-/// One pass over the library. Blocks; use [`spawn_pass`] from the app. `on_change` is called after the composed squares and after every
-/// ~10 Xbox squares (the store is saved first).
+fn has_store_hero(dir: &Path) -> bool {
+    crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| dir.join(format!("{s}.{e}")).is_file()))
+}
+
+/// A miss remembered under `key` that is not old enough to ask again (always false on a refresh).
+fn recently_failed(store: &SharedStore, key: &str, opts: &Options) -> bool {
+    !opts.refresh && store.lock().ok().and_then(|st| st.art_failed_at(key)).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS)
+}
+
+fn composed_for(j: &Job) -> Option<RgbImage> {
+    let hero = decode(j.hero.as_deref()?)?;
+    let logo = crop_logo(decode(j.logo.as_deref()?)?, j.base_keep.unwrap_or(1.0))?;
+    compose_square(&hero, &logo, SIZE)
+}
+
+/// Phase A for one game: the composed square, else the fitted cover. Local and fast.
+fn compose_local(j: &Job, rep: &mut Report) {
+    let composed = j.dir.join(j.composed_name());
+    let has_store_square = j.dir.join(XBOX).is_file() || j.dir.join(PSN).is_file();
+    if !composed.is_file() && (j.composed_only || !has_store_square) {
+        if let Some(img) = composed_for(j) {
+            if save_jpeg(&img, &composed).is_ok() {
+                rep.composed += 1;
+            }
+        }
+    }
+    // no store square and nothing composable (no hero or logo): fit the whole cover in the square, never crop it
+    let fallback = j.dir.join(FALLBACK);
+    if !j.composed_only && !fallback.is_file() && ![XBOX, PSN, j.composed_name()].iter().any(|n| j.dir.join(n).is_file()) {
+        if let Some(img) = j.cover.as_deref().and_then(decode).map(|i| compose_fit(&i, SIZE)) {
+            if save_jpeg(&img, &fallback).is_ok() {
+                rep.fitted += 1;
+            }
+        }
+    }
+}
+
+/// One pass over the library. Blocks; the app uses [`spawn_pass`]. `on_change` is called after the composed squares and after
+/// every 10 store squares, once the store is saved.
 pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
     let jobs = plan(store);
     let mut rep = Report { games: jobs.len() as u32, ..Default::default() };
@@ -976,60 +911,37 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
         flush(store, on_change);
         return rep;
     }
-    // phase A: composed squares, local and fast
+    // phase A: composed squares
     let mut dirty = 0;
     for j in &jobs {
-        if !j.dir.join(j.composed_name()).is_file() && (j.composed_only || !(j.dir.join(XBOX).is_file() || j.dir.join(PSN).is_file())) {
-            if let (Some(h), Some(l)) = (&j.hero, &j.logo) {
-                if let (Some(hi), Some(li)) = (decode(h), decode(l).and_then(|li| crop_logo(li, j.base_keep.unwrap_or(1.0)))) {
-                    if let Some(img) = compose_square(&hi, &li, SIZE) {
-                        if save_jpeg(&img, &j.dir.join(j.composed_name())).is_ok() {
-                            rep.composed += 1;
-                        }
-                    }
-                }
-            }
-        }
-        // nothing square from a store and nothing composable (no hero + logo): fit the whole cover inside the square, never crop it
-        if !j.composed_only && !j.dir.join(FALLBACK).is_file() && ![XBOX, PSN, j.composed_name()].iter().any(|n| j.dir.join(n).is_file()) {
-            if let Some(img) = j.cover.as_deref().and_then(decode).map(|i| compose_fit(&i, SIZE)) {
-                if save_jpeg(&img, &j.dir.join(FALLBACK)).is_ok() {
-                    rep.fitted += 1;
-                }
-            }
-        }
-        let has_store_hero = crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| j.dir.join(format!("{s}.{e}")).is_file()));
-        if apply(store, j) | (has_store_hero && apply_heroes(store, j)) {
+        compose_local(j, &mut rep);
+        if apply(store, j) | (has_store_hero(&j.dir) && apply_heroes(store, j)) {
             dirty += 1;
         }
     }
     if dirty > 0 {
         flush(store, on_change);
     }
-    // phase B: genuinely square store art: Xbox first, the PlayStation Store second
+    // phase B: genuinely square store art, Xbox first and the PlayStation Store second
     let Some(net) = net.filter(|_| opts.network) else { return rep };
-    let recent = |key: &str| {
-        !opts.refresh
-            && store.lock().ok().and_then(|st| st.art_failed_at(key)).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS)
-    };
     let (mut consecutive_net, mut pending) = (0u32, 0u32);
     'jobs: for j in &jobs {
         if j.composed_only {
             continue;
         }
         for (file, prefix) in [(XBOX, "sqx"), (PSN, "sqp")] {
-            // a better source already has a picture (Xbox beats PSN); a remembered miss is not asked again
+            // a better source already has a picture (Xbox beats PSN)
             if j.dir.join(XBOX).is_file() || j.dir.join(file).is_file() {
                 continue 'jobs;
             }
             let fkey = format!("{prefix}:{}", j.key);
-            if recent(&fkey) {
+            if recently_failed(store, &fkey, opts) {
                 continue;
             }
             let q = store_query(&j.title);
             let found = if file == XBOX { lookup_xbox(net.as_ref(), &q, j.family, opts.delay) } else { lookup_psn(net.as_ref(), &q, opts.delay) };
             match found {
-                Lookup::Hit(bytes) => {
+                Ok(bytes) => {
                     consecutive_net = 0;
                     let ok = crate::images::decode_bytes(&bytes)
                         .ok()
@@ -1047,7 +959,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                         continue 'jobs;
                     }
                 }
-                Lookup::Miss => {
+                Err(Stop::Miss) => {
                     consecutive_net = 0;
                     if file == XBOX {
                         rep.xbox_misses += 1;
@@ -1056,7 +968,7 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
                         st.mark_art_failed(&fkey);
                     }
                 }
-                Lookup::Net => {
+                Err(Stop::Net) => {
                     consecutive_net += 1;
                     if consecutive_net >= 3 {
                         rep.aborted_offline = true;
@@ -1077,29 +989,25 @@ pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, 
     rep
 }
 
-/// Phase C: a wide background from the Xbox / PlayStation store for games that have none of their own (Riot, EA, GOG, ... have no art API).
-/// With `heroes_only` it is limited to installed or ever-played games (the early pass).
+/// Phase C: a wide background from the Xbox / PlayStation store for games that have none (Riot, EA, GOG, ... have no art API).
+/// With `heroes_only` limited to installed or ever-played games (the early pass).
 fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, rep: &mut Report, on_change: &(dyn Fn() + Sync)) {
-    let recent = |key: &str| {
-        !opts.refresh
-            && store.lock().ok().and_then(|st| st.art_failed_at(key)).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS)
-    };
     let mut consecutive_net = 0u32;
     'hero: for j in jobs.iter().filter(|j| {
         j.needs_hero && !j.composed_only && (!opts.heroes_only || ((j.installed || j.recent > 0) && !j.ids.iter().any(|i| i.starts_with("steam:"))))
     }) {
-        if crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| j.dir.join(format!("{s}.{e}")).is_file())) {
+        if has_store_hero(&j.dir) {
             continue;
         }
         let q = store_query(&j.title);
         for (stem, prefix) in [(crate::heroes::STORE_HERO_FILES[0], "hx"), (crate::heroes::STORE_HERO_FILES[1], "hp")] {
             let fkey = format!("{prefix}:{}", j.key);
-            if recent(&fkey) {
+            if recently_failed(store, &fkey, opts) {
                 continue;
             }
             let found = if prefix == "hx" { lookup_xbox_hero(net, &q, j.family, opts.delay) } else { lookup_psn_hero(net, &q, opts.delay) };
             match found {
-                Some(Ok(img)) => {
+                Ok(img) => {
                     consecutive_net = 0;
                     if save_jpeg(&img, &j.dir.join(format!("{stem}.jpg"))).is_ok() {
                         rep.heroes += 1;
@@ -1109,13 +1017,13 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
                         continue 'hero;
                     }
                 }
-                Some(Err(())) => {
+                Err(Stop::Miss) => {
                     consecutive_net = 0;
                     if let Ok(mut st) = store.lock() {
                         st.mark_art_failed(&fkey);
                     }
                 }
-                None => {
+                Err(Stop::Net) => {
                     consecutive_net += 1;
                     if consecutive_net >= 3 {
                         rep.aborted_offline = true;
@@ -1127,26 +1035,35 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
     }
 }
 
-/// [`run_pass`] on a background thread (the app's call). `network` false: only the local composition.
+fn http_net() -> Option<Arc<dyn Net>> {
+    HttpNet::new().ok().map(|n| Arc::new(n) as Arc<dyn Net>)
+}
+
+/// [`run_pass`] where a panic becomes an empty report, so the background thread never takes the app down.
+fn run_guarded(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pass(store, net, opts, on_change))).unwrap_or_default()
+}
+
+/// [`run_pass`] on a background thread. `network` false: only the local composition.
 pub fn spawn_pass(store: SharedStore, network: bool, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
     spawn_pass_with(store, network, true, on_change)
 }
 
-/// [spawn_pass]; heroes false skips the wide-background lookup (the early pass that runs beside the Steam art pass: games that get Steam art need none).
+/// [`spawn_pass`]; `heroes` false skips the wide-background lookup (the early pass beside the Steam art pass: Steam games need none).
 pub fn spawn_pass_with(store: SharedStore, network: bool, heroes: bool, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
-        let net: Option<Arc<dyn Net>> = if network { HttpNet::new().ok().map(|n| Arc::new(n) as Arc<dyn Net>) } else { None };
+        let net = if network { http_net() } else { None };
         let opts = Options { network: network && net.is_some(), heroes, ..Options::default() };
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pass(&store, net, &opts, &on_change))).unwrap_or_default()
+        run_guarded(&store, net, &opts, &on_change)
     })
 }
 
-/// Early pass beside the Steam art pass: only the wide Xbox / PlayStation background of installed and ever-played games that have none.
+/// Early pass beside the Steam art pass: only the wide store background of installed and ever-played games that have none.
 pub fn spawn_hero_pass(store: SharedStore, on_change: impl Fn() + Send + Sync + 'static) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
-        let net: Option<Arc<dyn Net>> = HttpNet::new().ok().map(|n| Arc::new(n) as Arc<dyn Net>);
+        let net = http_net();
         let opts = Options { network: net.is_some(), heroes: true, heroes_only: true, ..Options::default() };
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_pass(&store, net, &opts, &on_change))).unwrap_or_default()
+        run_guarded(&store, net, &opts, &on_change)
     })
 }
 
@@ -1157,6 +1074,18 @@ mod tests {
     use hex_core::{ScannedGame, Source};
     use image::Rgba;
     use std::sync::Mutex;
+
+    fn pick_exact<'a>(title: &str, list: &'a [Suggest]) -> Option<&'a Suggest> {
+        pick_match(title, list, false)
+    }
+
+    fn parse_box_art(body: &[u8], title: &str) -> Option<String> {
+        parse_box_art_for(body, title, false)
+    }
+
+    fn square_crop(hero: &DynamicImage, size: u32) -> RgbImage {
+        rect_crop(hero, size, size)
+    }
 
     #[test]
     fn xbox_wide_art_prefers_super_hero_then_titled_then_screenshots_and_checks_the_title() {
