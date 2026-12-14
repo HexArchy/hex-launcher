@@ -48,6 +48,7 @@ export const state = {
   pageInfo: false,     // the game page opens straight on its second screen (Down on Home); Up from its top goes back where it came from
   recsVer: 0,          // bumped when the store recommendations for the Home row arrive
   running: {},         // id -> launching | running
+  stage: null,         // launch screen (parts/stage.js): null | 'cover' (the game is starting) | 'play' (the game is in front) | 'return' (coming back)
   loading: true,
   refreshing: false,
   maximized: false,

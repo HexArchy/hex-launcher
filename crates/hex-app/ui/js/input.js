@@ -6,6 +6,7 @@ import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
+import { isStageOpen, stageCommand } from './parts/stage.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
@@ -106,7 +107,8 @@ export function mountInput(v) {   // v = { home, page, library, search, settings
   }
 
   function dispatchInner(cmd) {
-    if (isOskOpen()) return oskCommand(cmd);             // the on-screen keyboard sits above everything
+    if (isStageOpen()) return stageCommand(cmd);         // the launch screen covers everything while a game starts
+    if (isOskOpen()) return oskCommand(cmd);            // the on-screen keyboard sits above everything
     if (isAskOpen()) return askCommand(cmd);             // the one-line text dialog
     if (isSheetOpen()) return sheetCommand(cmd);        // the catalogue filters sheet sits above everything
     if (isMenuOpen()) return menuCommand(cmd);

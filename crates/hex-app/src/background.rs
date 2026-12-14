@@ -20,20 +20,31 @@ pub fn wants_background(visible: bool, minimized: bool, game_running: bool) -> b
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("background-mode".into()).spawn(move || {
-        let mut now = false;
         loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
             let Some(w) = app.get_webview_window("main") else { continue };
             let visible = w.is_visible().unwrap_or(true) && !crate::sysmod::WEBVIEW_HIDDEN.load(Ordering::SeqCst);
             let minimized = w.is_minimized().unwrap_or(false);
-            let game = app.try_state::<crate::state::AppState>().map(|s| s.launch.any_active()).unwrap_or(false);
+            // a game counts only while it is what the user looks at: not while the launch screen is shown (covering a starting
+            // game, or coming back: its animation needs full speed) and not while the launcher itself is in front
+            let looked_at = crate::stage::is_showing() || w.is_focused().unwrap_or(false);
+            let game = !looked_at && app.try_state::<crate::state::AppState>().map(|s| s.launch.any_active()).unwrap_or(false);
             let want = wants_background(visible, minimized, game);
-            if want != now {
-                now = want;
+            if want != is_background() {
                 apply(&app, &w, want, !visible || minimized);
             }
         }
     });
+}
+
+/// Leave background mode at once (the launch screen comes back when a game closes): the supervisor would only notice within 2 s.
+pub fn leave_now(app: &AppHandle) {
+    if !is_background() {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        apply(app, &w, false, false);
+    }
 }
 
 fn apply(_app: &AppHandle, w: &tauri::WebviewWindow, on: bool, window_gone: bool) {

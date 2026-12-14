@@ -5,6 +5,23 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-14
+
+Games start like on a console: press Play and the game's own art takes the stage, the game appears without a single store window in between, and when you quit you land back on the same tile.
+
+### Added
+- **Console-style launch screen.** On Play the launcher recedes, the game's backdrop comes forward with a slow drift and a light sweep, the logo rises to the centre with a glow, and the screen fades to black exactly when the game's window takes over. Steam's "Starting game" window, the Epic launcher, the Riot Client and anti-cheat splash screens stay hidden behind it. Works with gamepad, mouse and keyboard; with reduced motion it is a calm crossfade.
+- **Seamless return.** When the game closes, the launcher comes back in front by itself: black, then the backdrop and logo, then the interface flows back in with focus on the game you just played and a short "Welcome back" with the session time.
+- **The game window wins over store clients.** If the Riot Client, the Epic launcher or Steam pops up over a game that has already opened, the game's window is brought back in front (only during the launch, like Alt+Tab; nothing is moved or hidden, and the game's process is never touched).
+- The same launch and return on macOS and Linux (game running and closed is read from Steam's own state and the list of running programs).
+
+### Fixed
+- **"In game" stayed on the Play button** for a few seconds after a game was closed.
+- **Epic games installed by the new per-user Epic launcher** (for example Fortnite) were not found.
+- **The Windows "working in background" cursor flickered** while a game was starting; the cursor is hidden on the launch screen until the mouse moves.
+- A dry run of a Riot game no longer starts it for real through the Riot Client.
+- The weekly Epic giveaway is shown for Russia and Belarus too, and their Epic store prices come from the Kazakhstan list instead of the US one.
+
 ## [0.4.6] - 2026-12-14
 
 Riot games always go through the Riot Client, the store shows prices in your currency and country, and a bug can be reported from inside the launcher.

@@ -73,7 +73,7 @@ export function createGameBlock({ onPlay, onMore }) {
     play.classList.toggle('busy', busy);
     play.classList.toggle('stuck', ph === 'stuck');
     // "Не запускается?" stays pressable: it opens the help menu
-    play.setAttribute('aria-disabled', state.running[game.id] && ph !== 'stuck' ? 'true' : 'false');
+    play.setAttribute('aria-disabled', state.running[game.id] && state.running[game.id] !== 'closing' && ph !== 'stuck' ? 'true' : 'false');
     if (changed && animate) enter([art, actions], 0);
   }
   window.addEventListener('resize', () => { shownKey = ''; cur && paintArt(cur); });

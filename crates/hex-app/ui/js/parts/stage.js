@@ -1,0 +1,383 @@
+// Console-style launch screen (the launcher's signature moment).
+//
+// Play: the game's own backdrop becomes the stage. The screens around it (tile row, title, buttons, info, top bar) recede
+// together (a slight scale-down, a soft blur, a fade) while the backdrop pushes in and comes alive: a bloom of light, a band of
+// light sweeping over it, then a slow drift. The logo lifts from its place to the centre and grows, with a soft glow; a quiet
+// loading light sits under it. There is no second picture and no swap: when the backdrop on screen is not this game (a launch from
+// a list), the game's art crossfades in first, inside the same motion. Meanwhile the window is full screen and topmost
+// (src/stage.rs), so the store windows that open (Steam's "launching" box, the Epic or Riot client) stay under it. When a window of
+// the game takes the foreground (`stage` event, phase `game`) everything fades to black, the last frame before the game, and the
+// backend puts the launcher right below the game (`stage_handoff`).
+//
+// Back is the mirror: the black fades up onto the backdrop and the centred logo, the logo flies home, the backdrop settles and
+// the screens flow back in around it with the focus ring still on the game; a short "welcome back" names the time played.
+// Back (B / Esc / the hint) leaves the launch screen at any time; the game keeps starting.
+//
+// Transform and opacity carry the motion (the receding screens also get a short blur). With reduced motion: calm crossfades.
+import { h } from '../dom.js';
+import { api, onStage, imgUrl } from '../ipc.js';
+import { state, set, gameById, subscribe } from '../state.js';
+import { t } from '../i18n.js';
+import { pickHero, devW } from './art.js';
+import { hintNode } from './glyphs.js';
+import { sourceShort, fmtDur } from '../util.js';
+import { toast } from './toast.js';
+
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';           // decelerate
+const GLIDE = 'cubic-bezier(.16, 1, .3, 1)';          // long, soft landing (expo out)
+const RECEDE = 'cubic-bezier(.4, 0, .2, 1)';          // standard: leaves with intent, lands softly
+const LIFT = 'cubic-bezier(.22, .9, .18, 1)';         // the logo's rise: quick start, long settle
+const SINK = 'cubic-bezier(.45, 0, .2, 1)';           // the fade to black
+const T = { swap: 420, recede: 620, push: 1300, logoAt: 140, logo: 1050, sweepAt: 260, sweep: 1700, loadAt: 1150, black: 460,
+  unveil: 420, back: 880, hintAfter: 6000 };
+const DRIFT = 26000;                                  // the slow camera push after the first move
+const reduced = () => document.documentElement.classList.contains('reduce-motion');
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const anim = (el, frames, opts) => el.animate(frames, { fill: 'both', ...opts });
+
+let st = null;
+
+// The cursor: hidden from the moment Play is pressed and again on the way back, until the mouse really moves (a measured
+// distance on screen: the window growing to full screen moves the page under a still cursor, not the cursor).
+let cursorWatch = null;
+function hideCursor() {
+  const root = document.documentElement;
+  root.classList.add('nocursor');
+  if (cursorWatch) return;
+  let x0 = null, y0 = 0;
+  cursorWatch = (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    if (x0 === null) { x0 = e.screenX; y0 = e.screenY; return; }
+    if (Math.hypot(e.screenX - x0, e.screenY - y0) < 12) return;
+    root.classList.remove('nocursor');
+    removeEventListener('pointermove', cursorWatch, true);
+    cursorWatch = null;
+  };
+  addEventListener('pointermove', cursorWatch, true);
+}
+
+export const isStageOpen = () => !!st;
+/** The launch screen is on screen and animating (covering a starting game, or coming back): the page must not idle. */
+export const isStageShowing = () => !!st && st.phase !== 'play';
+
+/** The backdrop on screen shows this game (Home focus, its page, the library cursor). */
+function bgShows(id) {
+  const showing = (state.screen === 'home' && state.focusId === id) || (state.screen === 'page' && state.pageId === id) || (state.screen === 'library' && state.libFocusId === id);
+  const img = [...document.querySelectorAll('#bg .bg-layer img.hero, #bg .bg-layer img.backfill')].pop();
+  return showing && !!img && img.complete && img.naturalWidth > 0;
+}
+
+/** The parts of the window that recede: everything of #app but the backdrop. */
+function chrome() {
+  const app = document.getElementById('app');
+  return app ? [...app.children].filter((e) => e.id !== 'bg' && !e.hidden && e.getClientRects().length) : [];
+}
+
+/** The game's logo (or title) as the current screen shows it, for the lift to the centre. */
+function logoSource(id) {
+  const cur = state.screen === 'page' ? state.pageId : state.focusId;
+  if (cur !== id || (state.screen !== 'home' && state.screen !== 'page') || state.overlay) return null;
+  const el = document.querySelector('.screen.active .gart .logo') || document.querySelector('.screen.active .gart .gtitle');
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 8 && r.height > 8 ? { el, rect: r } : null;
+}
+
+/** A copy of the logo (or title) that looks the same outside its screen: the styles that came from its place in the page
+ *  (`.gart .gtitle`, `.gart .logo img`) are written onto the copy, node by node. */
+const LOOK = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-wrap', 'color', 'text-shadow',
+  'white-space', 'display', 'flex-direction', 'align-items', 'justify-content', 'position', 'left', 'top', 'right', 'bottom', 'width', 'height',
+  'max-width', 'max-height', 'object-fit', 'object-position', 'overflow', 'padding', 'box-sizing'];
+function lookAlike(src) {
+  const copy = src.cloneNode(true);
+  const a = [src, ...src.querySelectorAll('*')], b = [copy, ...copy.querySelectorAll('*')];
+  a.forEach((el, i) => {
+    const cs = getComputedStyle(el);
+    // the root's place is set by the stage; its children keep theirs
+    for (const p of LOOK) if (i > 0 || !['position', 'left', 'top', 'right', 'bottom', 'width', 'height', 'max-width', 'max-height'].includes(p)) b[i].style.setProperty(p, cs.getPropertyValue(p));
+    b[i].style.opacity = i > 0 ? cs.opacity : '';
+    b[i].style.transition = 'none';
+    b[i].style.animation = 'none';
+  });
+  return copy;
+}
+
+/** The art for a launch whose backdrop is not on screen: decoded before anything moves. */
+async function heroArt(game) {
+  const src = imgUrl(pickHero(game), devW()) || imgUrl(game.square, devW()) || imgUrl(game.cover, devW(0.5));
+  if (!src) return null;
+  const img = h('img', { alt: '', draggable: 'false' });
+  img.src = src;
+  try { await Promise.race([img.decode(), new Promise((_, rej) => setTimeout(rej, 450))]); } catch { /* shown when it arrives */ }
+  return img;
+}
+
+function statusText(game, phase) {
+  if (phase === 'stuck') return t('play.stuck');
+  if (phase === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
+  return t('play.launching');
+}
+
+/** Where the logo lands: centred a little above the middle, up to 46 % of the width (never smaller than it was). */
+function logoTarget(r) {
+  const k = Math.max(1, Math.min(2.6, (innerWidth * 0.46) / r.width, (innerHeight * 0.34) / r.height));
+  const cx = innerWidth / 2, cy = innerHeight * 0.44;
+  return { k, dx: cx - (r.left + r.width / 2), dy: cy - (r.top + r.height / 2), cy, h: r.height * k, w: r.width * k };
+}
+
+/** Reads what an element shows right now (its animations included), stops its stage animations and gives back the values to
+ *  move from. Everything happens in one task, so no frame shows the element without them. */
+function freeze(el, props = ['transform', 'opacity', 'filter']) {
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  const now = Object.fromEntries(props.map((p) => [p, cs[p]]));
+  el.getAnimations().forEach((a) => { if (a.id === 'stage') a.cancel(); });
+  const base = Object.fromEntries(props.map((p) => [p, getComputedStyle(el)[p]]));
+  return { now, base };
+}
+const sanim = (el, frames, opts) => { const a = anim(el, frames, opts); a.id = 'stage'; return a; };
+
+/** Show the launch screen for `game`. `phase()` tells the Play button's phase ('start' | 'wait' | 'stuck'). */
+export async function openStage(game, { phase = () => 'start' } = {}) {
+  if (st || !game) return;
+  const id = game.id;
+  const root = h('div', { id: 'stage', class: 'stage', role: 'status', 'aria-label': t('stage.label', { t: game.title }) });
+  const s = st = { id, root, phase: 'cover', anims: [], hintTimer: 0, unsub: null, playedAt: 0, logoHome: null };
+  document.documentElement.classList.add('staging');
+  hideCursor();
+  set({ stage: 'cover' });
+  const begin = api.stageBegin(id).catch((e) => console.error(e));
+  // a window that is not full screen yet grows first: everything is measured after that
+  if (!state.fullscreen) { await begin; await new Promise((r) => { addEventListener('resize', r, { once: true }); setTimeout(r, 400); }); await frame(); }
+  const own = bgShows(id);
+  const art = own ? null : await heroArt(game);
+  if (st !== s) return;
+  const src = logoSource(id);
+
+  const shade = h('i', { class: 'stage-shade' });
+  const bloom = h('i', { class: 'stage-bloom' });
+  const sweep = h('i', { class: 'stage-sweep' });
+  const glow = h('i', { class: 'stage-glow' });
+  const status = h('span', { class: 'stage-status' }, statusText(game, phase()));
+  const load = h('div', { class: 'stage-load' }, h('div', { class: 'stage-bar' }, h('i')), status);
+  const hint = h('button', { class: 'stage-hint', type: 'button', onclick: () => leave() });
+  const veil = h('i', { class: 'stage-veil' });
+  const artLayer = art ? h('div', { class: 'stage-art' }, art) : null;
+  // the logo: a copy laid exactly over the original (which hides), or the title at the centre
+  let logo, tgt;
+  if (src) {
+    logo = lookAlike(src.el);
+    logo.classList.add('stage-logo');
+    Object.assign(logo.style, { left: `${src.rect.left}px`, top: `${src.rect.top}px`, width: `${src.rect.width}px`, height: `${src.rect.height}px` });
+    tgt = logoTarget(src.rect);
+    s.logoHome = src.el;
+  } else {
+    logo = h('h1', { class: 'stage-title' }, game.title);
+    logo.style.top = `${innerHeight * 0.44}px`;
+    logo.style.translate = '0 -50%';
+    tgt = { k: 1, dx: 0, dy: 0, cy: innerHeight * 0.44, h: innerHeight * 0.1, w: innerWidth * 0.5 };
+  }
+  // the glow and the loading light sit around where the logo lands
+  Object.assign(glow.style, { width: `${tgt.w * 1.7}px`, height: `${tgt.h * 2.6}px`, left: `${innerWidth / 2 - tgt.w * 0.85}px`, top: `${tgt.cy - tgt.h * 1.3}px` });
+  load.style.top = `${tgt.cy + tgt.h / 2 + innerHeight * 0.06}px`;
+  root.append(...(artLayer ? [artLayer] : []), shade, bloom, sweep, glow, logo, load, hint, veil);
+  Object.assign(s, { shade, bloom, sweep, glow, logo, load, hint, veil, artLayer, tgt });
+  document.body.append(root);
+  if (s.logoHome) s.logoHome.style.opacity = '0';
+
+  const paintHint = () => hint.replaceChildren(hintNode('back', 'stage.back', state.input === 'pad' ? 'pad' : 'kbd', state.padKind));
+  paintHint();
+  let lastText = '';
+  s.unsub = subscribe(() => {
+    if (st !== s) return;
+    const txt = statusText(game, phase());
+    if (txt !== lastText) { lastText = txt; status.textContent = txt; }
+    paintHint();
+  });
+  s.hintTimer = setTimeout(() => hint.classList.add('on'), T.hintAfter);
+
+  const ui = chrome();
+  s.ui = ui;
+  const bg = document.getElementById('bg');
+  s.push = artLayer || bg;
+  if (reduced() || typeof root.animate !== 'function') {
+    root.classList.add('calm');
+    ui.forEach((e) => sanim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease' }));
+    if (artLayer) sanim(artLayer, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' });
+    // the logo appears at the centre (no flight)
+    sanim(logo, [{ opacity: 0, transform: `translate(${tgt.dx}px, ${tgt.dy}px) scale(${tgt.k})` }, { opacity: 1, transform: `translate(${tgt.dx}px, ${tgt.dy}px) scale(${tgt.k})` }], { duration: 300, easing: 'ease' });
+    [shade, load].forEach((e) => sanim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' }));
+    return;
+  }
+  const blur = Math.round(innerWidth * 0.005);
+  const lead = artLayer ? T.swap * 0.6 : 0;
+  // 1. the screens recede together
+  ui.forEach((e) => {
+    sanim(e, [{ transform: 'scale(1)' }, { transform: 'scale(.955)' }], { duration: T.recede, easing: RECEDE, composite: 'add' });
+    sanim(e, [{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: `blur(${blur}px)` }], { duration: T.recede, easing: RECEDE });
+  });
+  // 2. the backdrop (or the game's art, crossfaded in first) pushes in, then keeps drifting
+  if (artLayer) sanim(artLayer, [{ opacity: 0 }, { opacity: 1 }], { duration: T.swap, easing: EASE });
+  const pushFrames = [
+    { offset: 0, transform: 'scale(1) translate3d(0, 0, 0)', easing: GLIDE },
+    { offset: T.push / DRIFT, transform: 'scale(1.075) translate3d(-.5%, -.6%, 0)', easing: 'cubic-bezier(.3, 0, .6, 1)' },
+    { offset: 1, transform: 'scale(1.15) translate3d(-1.6%, -1.2%, 0)' },
+  ];
+  s.anims.push(sanim(s.push, pushFrames, { duration: DRIFT, delay: lead, composite: artLayer ? 'replace' : 'add' }));
+  // 3. light: a bloom, then one band sweeping over the art (and a faint one now and then while waiting)
+  sanim(bloom, [{ opacity: 0 }, { opacity: 0.42, offset: 0.32 }, { opacity: 0.1 }], { duration: 1500, delay: lead + 60, easing: 'ease-out' });
+  sanim(sweep, [{ opacity: 0, transform: `translate3d(-110%, 0, 0) rotate(14deg)` }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.7 }, { opacity: 0, transform: `translate3d(${innerWidth * 1.15}px, 0, 0) rotate(14deg)` }],
+    { duration: T.sweep, delay: lead + T.sweepAt, easing: SINK });
+  s.anims.push(sanim(sweep, [{ opacity: 0, transform: `translate3d(-110%, 0, 0) rotate(14deg)` }, { opacity: 0.5, offset: 0.3 }, { opacity: 0.5, offset: 0.7 }, { opacity: 0, transform: `translate3d(${innerWidth * 1.15}px, 0, 0) rotate(14deg)` }],
+    { duration: 2600, delay: lead + T.sweepAt + T.sweep + 4200, endDelay: 4800, iterations: Infinity, easing: SINK, fill: 'none' }));
+  sanim(shade, [{ opacity: 0 }, { opacity: 1 }], { duration: 800, delay: lead + 120, easing: EASE });
+  // 4. the logo lifts to the centre and grows, the glow comes up behind it and breathes
+  if (src) {
+    sanim(logo, [{ transform: 'translate(0, 0) scale(1)' }, { transform: `translate(${tgt.dx}px, ${tgt.dy}px) scale(${tgt.k})` }], { duration: T.logo, delay: lead + T.logoAt, easing: LIFT });
+  } else {
+    sanim(logo, [{ opacity: 0, transform: 'translate3d(0, 4%, 0) scale(.96)' }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }], { duration: T.logo, delay: lead + T.logoAt + 200, easing: GLIDE });
+  }
+  sanim(glow, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 0.55, transform: 'scale(1)' }], { duration: 900, delay: lead + T.logoAt + 450, easing: EASE });
+  s.anims.push(sanim(glow, [{ opacity: 0.55 }, { opacity: 0.22 }], { duration: 2600, delay: lead + T.logoAt + 1350, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out', fill: 'none' }));
+  // 5. the loading light
+  sanim(load, [{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: lead + T.loadAt, easing: EASE });
+}
+
+/** The game is in front: fade to black (its last frame before the game), then let the game have the screen. */
+async function toPlay(id) {
+  const s = st;
+  if (!s || s.id !== id || s.phase !== 'cover') return;
+  s.phase = 'play';
+  s.playedAt = Date.now();
+  clearTimeout(s.hintTimer);
+  s.hint.classList.remove('on');
+  if (s.veil) {
+    const d = reduced() ? 300 : T.black;
+    const a = sanim(s.veil, [{ opacity: 0 }, { opacity: 1 }], { duration: d, easing: SINK });
+    await Promise.race([a.finished.catch(() => {}), new Promise((r) => setTimeout(r, d + 120))]);
+  }
+  await api.stageHandoff().catch(() => {});
+  if (st !== s) return;
+  // behind the game now: everything stands still, the black stays (the return fades up from it)
+  s.anims.forEach((a) => { try { a.pause(); } catch { /* finished */ } });
+  set({ stage: 'play' });
+}
+
+/** Back from the game (or the launch was left / given up): the mirror of the opening; the game keeps the focus. */
+async function back(id, reason) {
+  const s = st;
+  if (!s || s.id !== id || s.phase === 'return') return;
+  const wasPlaying = s.phase === 'play';
+  s.phase = 'return';
+  hideCursor();
+  s.closed = new Promise((r) => { s.resolve = r; });
+  set({ stage: 'return' });
+  clearTimeout(s.hintTimer);
+  if (s.hint) s.hint.classList.remove('on');
+  // the game has closed: the Play button says "Play" from the first frame back ('closing' until the tracker's `stopped`)
+  if (reason === 'exit' && state.running[id]) set({ running: { ...state.running, [id]: 'closing' } });
+  // the backend has put the window back (not topmost, windowed if it was) for its own 'back'; for ours it is done here first
+  if (reason === 'cancel' || reason === 'fail') await api.stageEnd().catch(() => {});
+  // the same game keeps the focus on Home (the row may have been rebuilt while the game ran)
+  if (state.screen === 'home' && !state.overlay && state.focusId !== id && gameById(id)) set({ focusId: id });
+  const played = s.playedAt ? Math.round((Date.now() - s.playedAt) / 1000) : 0;
+  let done = false;
+  const finish = () => {
+    if (done || st !== s) return;
+    done = true;
+    (s.ui || []).forEach((e) => e.getAnimations().forEach((a) => { if (a.id === 'stage') a.cancel(); }));
+    if (s.push) s.push.getAnimations().forEach((a) => { if (a.id === 'stage') a.cancel(); });
+    if (s.logoHome) s.logoHome.style.opacity = '';
+    s.root.remove();
+    if (s.unsub) s.unsub();
+    st = null;
+    document.documentElement.classList.remove('staging');
+    set({ stage: null });
+    api.stageEnd().catch(() => {});
+    s.resolve();
+    const g = gameById(id);
+    if (reason === 'foreign' && g) toast(t('stage.needsYou', { app: sourceShort(g.source) }), 6000);
+    else if (reason === 'exit' && played >= 60) toast(t('stage.welcome', { time: fmtDur(played) }), 4200);
+  };
+  if (!s.logo) { finish(); return; }   // left before the screen was even up
+  // a resize (full screen -> window) lands within a frame or two: measure after it
+  await frame(); await frame();
+  if (st !== s || done) return;
+  // where everything is now (mid-flight or at rest), then the way home; all in this task, so no frame shows a gap
+  const ui = s.ui || [];
+  const uiNow = ui.map((e) => freeze(e));
+  const pushNow = s.push && s.push !== s.artLayer ? freeze(s.push, ['transform']) : null;
+  const artNow = s.artLayer ? freeze(s.artLayer, ['transform', 'opacity']) : null;
+  const logoNow = freeze(s.logo, ['transform', 'opacity']);
+  const home = s.logoHome && s.logoHome.isConnected ? s.logoHome.getBoundingClientRect() : null;
+  const calm = reduced() || typeof s.root.animate !== 'function';
+  const d0 = wasPlaying ? (calm ? 300 : T.unveil * 0.7) : 0;
+  const D = calm ? 300 : T.back;
+  if (wasPlaying) sanim(s.veil, [{ opacity: 1 }, { opacity: 0 }], { duration: calm ? 300 : T.unveil, easing: EASE });
+  else s.veil.getAnimations().forEach((a) => a.cancel());
+  // the light goes first
+  [s.load, s.shade, s.bloom, s.sweep, s.glow].forEach((e) => { const f = freeze(e, ['opacity']); sanim(e, [{ opacity: f.now.opacity }, { opacity: 0 }], { duration: 320, delay: d0, easing: EASE }); });
+  // the logo flies home (from where it is now: the original's place may have moved) and hands over to the original
+  const hx = home && s.logoHome ? home : null;
+  let logoTo = { transform: 'translate(0, 0) scale(1)', opacity: hx ? 1 : 0 };
+  if (calm) {
+    // no flight: the copy fades where it is, the original comes back with its screen
+    logoTo = { transform: logoNow.now.transform, opacity: 0 };
+    if (s.logoHome) s.logoHome.style.opacity = '';
+  } else if (hx) {
+    const L = parseFloat(s.logo.style.left), Tp = parseFloat(s.logo.style.top);
+    const sw = parseFloat(s.logo.style.width) || hx.width, sh = parseFloat(s.logo.style.height) || hx.height;
+    logoTo = { transform: `translate(${hx.left - L + (hx.width - sw) / 2}px, ${hx.top - Tp + (hx.height - sh) / 2}px) scale(${hx.width / sw})`, opacity: 1 };
+  }
+  sanim(s.logo, [{ transform: logoNow.now.transform, opacity: logoNow.now.opacity }, logoTo], { duration: calm ? 300 : D - 60, delay: d0 + (calm ? 0 : 80), easing: calm ? 'ease' : GLIDE });
+  // the backdrop settles back
+  if (pushNow) sanim(s.push, [{ transform: pushNow.now.transform }, { transform: pushNow.base.transform }], { duration: calm ? 1 : D + 120, delay: d0, easing: GLIDE });
+  if (artNow) sanim(s.artLayer, [{ transform: artNow.now.transform, opacity: artNow.now.opacity }, { transform: 'scale(1)', opacity: 0 }], { duration: calm ? 300 : D, delay: d0 + (calm ? 0 : D * 0.35), easing: EASE });
+  // the screens flow back in around it
+  let last = null;
+  ui.forEach((e, i) => {
+    const f = uiNow[i];
+    last = sanim(e, [{ opacity: f.now.opacity, filter: f.now.filter === 'none' ? 'blur(0px)' : f.now.filter, transform: f.now.transform }, { opacity: f.base.opacity, filter: f.base.filter === 'none' ? 'blur(0px)' : f.base.filter, transform: f.base.transform }],
+      { duration: calm ? 300 : D, delay: d0 + (calm ? 0 : 160), easing: calm ? 'ease' : GLIDE });
+  });
+  const total = d0 + (calm ? 300 : D + 180);
+  if (last) { last.onfinish = finish; last.oncancel = finish; }
+  setTimeout(finish, total + 120);   // also when there is nothing to wait for; a hidden page runs no frames
+}
+
+/** Leave the launch screen now (Back, the hint, a failed start): the game keeps starting, the Play button tells its phase. */
+export function leave(reason = 'cancel') {
+  if (!st) return Promise.resolve();
+  if (st.phase !== 'return') back(st.id, reason);
+  return st && st.closed ? st.closed : Promise.resolve();
+}
+
+/** Keys and pad buttons while the screen is up: Back leaves, everything else is swallowed (no navigation under it). */
+export function stageCommand(cmd) {
+  if (cmd === 'back' && st && st.phase === 'cover') leave();
+  return true;
+}
+
+export function bindStage() {
+  let focusTimer = 0;
+  onStage(({ id, phase, reason }) => {
+    if (phase === 'game') toPlay(id);
+    else if (phase === 'back') { clearTimeout(focusTimer); back(id, reason || 'exit'); }
+  });
+  // Windows activated the launcher (the game closed, or the user switched over): the backend tells which within a moment
+  // (it knows whether the game's window is gone); without its word the return starts anyway, unless the focus has gone
+  // again (the launcher handed the foreground on to the game, see stage.rs `Front`)
+  window.addEventListener('focus', () => {
+    if (!st || st.phase !== 'play') return;
+    const id = st.id;
+    clearTimeout(focusTimer);
+    focusTimer = setTimeout(() => { if (st && st.id === id && st.phase === 'play' && document.hasFocus()) back(id, 'focus'); }, 260);
+  });
+  // keys never reach the screens under it (Enter would press the Play button, letters would open search); Esc leaves
+  window.addEventListener('keydown', (e) => {
+    if (!st) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if ((e.key === 'Escape' || e.key === 'Backspace') && !e.repeat) stageCommand('back');
+  }, true);
+}

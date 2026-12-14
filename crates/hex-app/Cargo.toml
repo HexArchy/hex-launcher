@@ -34,6 +34,8 @@ tauri-build = { version = "2", features = [] }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-game-controller = { version = "0.3.2", default-features = false, features = ["std", "GCController", "GCDevice", "GCDeviceBattery"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
+# the frontmost app while a game starts (launch screen, src/stage.rs)
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
