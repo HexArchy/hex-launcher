@@ -7,14 +7,14 @@ import { normalize } from './util.js';
 const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'j', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'u', я: 'a' };
 
 const translit = (s) => s.replace(/[а-я]/g, (c) => CYR[c] ?? c);
-const words = (s) => translit(normalize(s).normalize('NFD').replace(/\p{M}/gu, '')).split(/[^a-z0-9]+/).filter(Boolean);   // Pokémon -> pokemon
+const words = (s) => translit(normalize(s).normalize('NFD').replace(/\p{M}/gu, '')).split(/[^a-z0-9]+/).filter(Boolean);
 
 /** Consonant skeleton of one word: "minecraft" and "майнкрафт" both give "mnkrft". */
 export function skeleton(w) {
   return w.replace(/ph/g, 'f').replace(/ck|q|c/g, 'k').replace(/x/g, 'ks').replace(/z/g, 's')
     .replace(/[aeiouyjhw]/g, '').replace(/(.)\1+/g, '$1');
 }
-// a soft "c" (cyber, ace) is also tried as "s", so "сайбер" and "кибер" both find it
+// A soft "c" (cyber, ace) is also tried as "s", so "сайбер" and "кибер" both find it.
 const skeletons = (w) => [...new Set([skeleton(w), skeleton(w.replace(/c(?=[eiy])/g, 's'))])];
 
 /** Damerau-Levenshtein (optimal string alignment) with an early exit above `max`. */
@@ -36,7 +36,7 @@ function within(a, b, max) {
 }
 
 const budget = (w) => (w.length >= 8 ? 2 : w.length >= 5 ? 1 : 0);
-// a 4-letter word may only have two neighbours swapped ("dota" ~ "doat"), else "doom" would find "room"
+// A 4-letter word may only have two neighbours swapped, else "doom" would find "room".
 const swapped = (a, b) => a.length === b.length && a.length >= 4 && [...a].filter((c, i) => c !== b[i]).length === 2 && [...a].sort().join('') === [...b].sort().join('') && within(a, b, 1);
 
 /** Every word of the query (3+ letters) matches the start of some word of the title, allowing a small slip. */

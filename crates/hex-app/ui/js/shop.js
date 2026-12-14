@@ -1,5 +1,5 @@
-// Store state glue: load / refresh StoreHome, open a store page, wishlist toggle, external links, background art.
-// Every backend call here is allowed to fail: the UI then keeps what it had (or shows "нет данных"), never an error screen.
+// Store state glue: StoreHome loading, store page, wishlist, external links, backdrop.
+// Backend calls may fail: the UI keeps what it had, never an error screen.
 import { api, onShopChanged, onShopBadge } from './ipc.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
@@ -13,8 +13,7 @@ import { shownCurrency } from './regions.js';
 const EMPTY_HOME = { region: 'RU', ratesDate: null, hero: null, badge: false, wishlist: [], free: [], deals: [], steamSignedIn: false, updatedAt: 0, offline: true };
 
 let loading = null, again = null;
-/** Fetch StoreHome (the backend answers from disk at once and refreshes in the background). A call while one is in flight
- *  (a wishlist change right after a window-focus reload) gets one more read after it, never the older answer. */
+/** Fetch StoreHome (served from disk, refreshed in the background). A call during a fetch gets one more read after it, never the older answer. */
 export function loadStore() {
   if (loading) return again || (again = loading.then(() => { again = null; return loadStore(); }));
   loading = api.shopHome()
@@ -30,7 +29,7 @@ export async function loadShopSettings() {
   applyShownCurrency();
 }
 
-/** CBR rates (RUB per unit): what "show prices in" converts with and the list of currencies it offers. */
+/** CBR rates (RUB per unit), used to convert prices. */
 export async function loadRates() {
   if (state.shopRates) return state.shopRates;
   try { set({ shopRates: (await api.shopRates()) || null }); } catch (e) { console.error(e); }
@@ -40,7 +39,7 @@ const applyShownCurrency = () => setShownCurrency(shownCurrency(state.shopSettin
 
 const CIS = ['RU', 'KZ', 'BY', 'AM', 'AZ', 'KG', 'MD', 'TJ', 'TM', 'UZ'];
 
-/** Price sources in effect: the backend fills `active`; before the settings arrive, the region's defaults (plati.ru only in the CIS). */
+/** Price sources in effect; before the settings arrive, the region's defaults (plati.ru only in the CIS). */
 export function shopSources(s) {
   if (s && s.active) return s.active;
   const r = (s && s.region) || 'RU';
@@ -51,12 +50,11 @@ export async function saveShopSettings(patch) {
   const next = { ...(state.shopSettings || { region: 'RU', hideRiskySellers: true, notifyToast: false }), ...patch };
   try { set({ shopSettings: await api.shopSetSettings(next) }); } catch (e) { console.error(e); toast(t('toast.saveFail')); return; }
   applyShownCurrency();
-  // other prices on screen: the store reads its answer again and redraws (a new region also means other prices from Steam, and
-  // other default price sources)
+  // a new region, currency or source changes the prices on screen
   if (patch.region || 'currency' in patch || 'sources' in patch) loadStore();
 }
 
-/** Called when the Store tab opens: the badge is "seen". */
+/** The Store tab opened: the badge counts as seen. */
 export function markSeen() {
   if (state.storeBadge) set({ storeBadge: false });
   api.shopMarkSeen().catch(() => {});
@@ -65,7 +63,7 @@ export function markSeen() {
 export function bindShopEvents() {
   onShopChanged(() => loadStore());
   onShopBadge((b) => { if (state.screen === 'store') return; set({ storeBadge: !!b }); });
-  // coming back to the window: re-read ownership and ask the backend for fresh free games / prices (it rate-limits itself)
+  // on window focus re-read ownership and ask for fresh prices (the backend rate-limits itself)
   let lastFocus = 0;
   const back = () => {
     const now = Date.now();
@@ -77,7 +75,7 @@ export function bindShopEvents() {
   document.addEventListener('visibilitychange', back);
 }
 
-/** Open the store game page for `key` (steam:<appid>); Esc returns to the screen it was opened from. */
+/** Open the store page for `key`; Esc returns to the screen it was opened from. */
 export function openStorePage(key, title = null, item = null) {
   const from = state.screen === 'storepage' ? state.storeFrom : state.screen;
   const cover = item && (item.image || item.cover), hero = item && item.hero;
@@ -90,7 +88,7 @@ export async function openExternal(url) {
   try { await api.shopOpenExternal(url); } catch (e) { console.error(e); toast(t('store.openFail')); }
 }
 
-/** Add to / remove from the wishlist; keeps state.store in step so tiles and the page agree without a reload. */
+/** Add to or remove from the wishlist. Returns the new on/off state. */
 export async function toggleWish(key, title, on) {
   try {
     if (on) { await api.shopWishlistRemove(key); toast(t('store.wishRemoved')); }
@@ -100,7 +98,7 @@ export async function toggleWish(key, title, on) {
   return !on;
 }
 
-/** Run Steam wishlist import and say what happened. Returns the backend answer or null. */
+/** Import the Steam wishlist and toast the result. Returns the backend answer or null. */
 export async function importSteamWishlist() {
   let r;
   try { r = await api.shopWishlistImportSteam(); } catch (e) { console.error(e); toast(t('store.importFail')); return null; }
@@ -111,7 +109,6 @@ export async function importSteamWishlist() {
   return r;
 }
 
-/** Play / install the library game that matches a store item. */
 export function openOwned(ownership) {
   if (ownership && ownership.gameId) play(ownership.gameId);
 }
@@ -119,12 +116,10 @@ export function installOwned(ownership) {
   if (ownership && ownership.gameId) install(ownership.gameId);
 }
 
-/** Steam store url for a steam:<appid> key (or null). */
+/** Steam store url for a steam:<appid> key, or null. */
 export const steamUrl = (key) => (/^steam:(\d+)$/.test(key || '') ? `https://store.steampowered.com/app/${key.slice(6)}` : null);
 
-// ---- background art of the store screens
-
-/** Set the art behind the store (hero / cover urls of the focused item). */
+/** Set the art behind the store from the focused item. */
 export function setBackdrop(item) {
   const next = item && (item.hero || item.image) ? { id: item.key || item.id, hero: item.hero || item.image, cover: item.image || item.hero } : null;
   const cur = state.backdrop;
@@ -138,9 +133,8 @@ export function storeBackdrop() {
   return b ? { id: 'store:' + b.id, hero: b.hero, cover: b.cover, heroes: null, logo: null } : null;
 }
 
-// ---- wishlist import by profile link
 const IMPORT_MSG = { ok: null, notSignedIn: 'store.importNoSteam', privateOrEmpty: 'store.importPrivate', badLink: 'store.importBadLink', failed: 'store.importFail' };
-/** Ask for a profile link / id / custom URL name and import that public wishlist (no login). */
+/** Ask for a profile link, id or custom URL name and import that public wishlist. */
 export async function importProfileLink() {
   const input = await askText({ title: t('store.importLinkTitle'), hint: t('store.importLinkHint'), placeholder: 'steamcommunity.com/id/...', okLabel: t('store.importDo'), kind: 'url' });
   if (!input) return null;
@@ -151,9 +145,8 @@ export async function importProfileLink() {
   return r;
 }
 
-// ---- target price ("Ждать ≤ N")
 const TARGET_CUTS = [10, 25, 40, 50];
-/** Menu with ready-made targets: a cut below today's price (no typing, works with a gamepad). `item` needs key, and a price or an old target. */
+/** Menu of ready-made targets (a cut below today's price) so a gamepad needs no typing. */
 export function openTargetMenu(item, anchor, opts) {
   const now = (item.priceNow || item.price || {}).money;
   const rows = [];
@@ -172,7 +165,6 @@ export function openTargetMenu(item, anchor, opts) {
   openMenu(anchor || null, rows, { ...(opts || {}), title: t('store.targetTitle') });
 }
 
-/** Type a price (the on-screen keyboard comes up with a gamepad). */
 async function customTarget(item, cur) {
   const raw = await askText({ title: t('store.priceTitle'), hint: t('store.priceHint', { cur: cur === 'RUB' ? '₽' : cur }), placeholder: '500', okLabel: t('store.priceOk'), kind: 'number', maxLength: 9 });
   if (!raw) return;
@@ -189,7 +181,7 @@ export async function setTarget(item, minor) {
   return true;
 }
 
-/** A store url for any store key (steam:<id> | gog:<slug> | epic:<slug>), or null. */
+/** Store url for a steam:, gog: or epic: key, or null. */
 export function storeUrl(key) {
   const m = /^(steam|gog|epic):([A-Za-z0-9_-]+)$/.exec(key || '');
   if (!m) return null;

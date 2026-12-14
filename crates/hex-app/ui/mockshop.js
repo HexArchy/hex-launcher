@@ -1,4 +1,4 @@
-// Mock of the shop_* commands (same names / shapes as docs/store-spec.md sections 2 and 3). Used by mock.js in the plain browser.
+// Mock of the shop_* commands, with the shapes of docs/store-spec.md sections 2 and 3. Used by mock.js in a plain browser.
 // Design-time flags in the URL hash: #shopempty (empty wishlist), #offline, #plati-none, #nosteam, #badge, #shopstale.
 // Money is integer minor units; `rub` is minor units of RUB too.
 
@@ -24,7 +24,7 @@ const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9а-я]+/g, ' ').tri
 
 export function makeShopCommands({ games, art, emit, NOW }) {
   const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: flag('epiccat'), currency: '', sources: {} };
-  // price sources: a hand choice per source, else the region's default (plati.ru only in the CIS, Epic not in RU / BY)
+  // a hand choice per price source, else the region's default (plati.ru only in the CIS, Epic not in RU / BY)
   const CIS = ['RU', 'KZ', 'BY', 'AM', 'AZ', 'KG', 'MD', 'TJ', 'TM', 'UZ'];
   const active = () => {
     const r = settings.region, hand = settings.sources || {}, pick = (k, d) => (typeof hand[k] === 'boolean' ? hand[k] : d);

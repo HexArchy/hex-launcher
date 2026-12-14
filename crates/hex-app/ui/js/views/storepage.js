@@ -1,20 +1,17 @@
-// Store game page. Left: art, title, wishlist button. Right: five blocks as focusable rows, top to bottom:
-// 1 ownership, 2 best price for the user's region, 3 Steam price + local yearly low, 4 plati.ru offers (+ official stores), 5 other Steam regions (reference).
-// Nothing is bought here: every offer row opens the seller's page in the browser.
+// Store game page. Left: art, title, wishlist button. Right: blocks of focusable rows (ownership, best price, Steam price,
+// plati.ru and official offers, hardware check, other Steam regions). Nothing is bought here: an offer row opens the seller's page.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
-import { t, plural } from '../i18n.js';
+import { t, plural, lang } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace } from '../parts/storecard.js';
-import { priceLine, moneyText, ageText, dateYearText } from '../parts/priceline.js';
+import { priceLine, moneyText, ageText, dateYearText, dateText } from '../parts/priceline.js';
 import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey } from '../shop.js';
 import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
 import { toast } from '../parts/toast.js';
 import { createDetails } from './details.js';
-import { lang } from '../i18n.js';
-import { dateText } from '../parts/priceline.js';
 import { reveal } from '../nav.js';
 
 const TYPE_KEY = { key: 'store.typeKey', gift: 'store.typeGift', official: 'store.typeOfficial' };
@@ -32,7 +29,7 @@ export function mountStorePage(root) {
   const left = h('div', { class: 'spleft' }, art, title, facts, chips, desc, btns);
   const blocks = h('div', { class: 'spblocks' });
   const right = h('div', { class: 'spright' }, blocks);
-  // the second screen keeps a small tile and the game title on top, exactly like the library page does (.ptop)
+  // the second screen keeps a small tile and the title on top, like the library page (.ptop)
   const headFace = h('span', { class: 'pface' });
   const headName = h('span', { class: 'ptitle' });
   const head = h('div', { class: 'sphead' }, h('span', { class: 'ptile' }, headFace), headName);
@@ -46,12 +43,12 @@ export function mountStorePage(root) {
 
   let page = null, token = 0, regOpen = false, hw = null;
   let rows = [];             // focusable rows of the right column: { el, activate }
-  let f = 0;                 // focused row; -1 = the wishlist button
+  let f = 0;                 // focused row; -1 = wishlist button, -2 = "..." button
   let lastRight = 0;
 
   const age = (price) => h('span', { class: 'sage' + (price && price.stale ? ' stale' : '') }, price ? ageText(price.fetchedAt) : '');
 
-  // ---- block builders (each pushes its focusable rows into `rows` in reading order)
+  // Block builders push their focusable rows into `rows` in reading order.
   function rowBtn(cls, children, activate) {
     const el = h('button', { class: 'srow ringable ' + cls, type: 'button', tabindex: '-1', onclick: () => { focusRow(rows.findIndex((r) => r.el === el), false); activate(); } }, children);
     el.addEventListener('pointerenter', () => focusRow(rows.findIndex((r) => r.el === el), false));
@@ -112,7 +109,7 @@ export function mountStorePage(root) {
     return section(t('store.steamPrice', { region }), ...kids);
   }
 
-  // "Ждать ≤ N": opens the menu of ready-made targets (no typing)
+  // Opens the menu of ready-made target prices.
   function targetRow() {
     const t0 = page.target;
     const money = page.steam && page.steam.price.money;
@@ -123,7 +120,7 @@ export function mountStorePage(root) {
     ], () => openTargetMenu({ key: page.key, title: page.title, priceNow: page.steam.price, target: t0 }, rows.find((r) => r.el.classList.contains('starget')).el));
   }
 
-  // price history (only wishlist games collect it): a plain line chart, white on grey
+  // Price history (only wishlist games collect it) as a plain line chart.
   function historyChart() {
     const pts = page.history || [];
     const cur = page.historyCurrency;
@@ -133,7 +130,7 @@ export function mountStorePage(root) {
     const t0 = pts[0].at, t1 = pts[pts.length - 1].at, now = Math.max(t1, Date.now() / 1000);
     const span = Math.max(1, now - t0), range = Math.max(1, hi - lo);
     const X = (at) => P + ((at - t0) / span) * (W - 2 * P), Y = (m) => H - P - ((m - lo) / range) * (H - 2 * P);
-    // a price holds until the next change: step line, extended to "now"
+    // a price holds until the next change: a step line extended to now
     let d = `M${X(pts[0].at).toFixed(1)} ${Y(pts[0].minor).toFixed(1)}`;
     for (let i = 1; i < pts.length; i++) d += ` H${X(pts[i].at).toFixed(1)} V${Y(pts[i].minor).toFixed(1)}`;
     d += ` H${X(now).toFixed(1)}`;
@@ -150,12 +147,12 @@ export function mountStorePage(root) {
         h('span', null, t('store.histSince', { date: dateText(t0) })))));
   }
 
-  // this PC next to the requirements: memory is compared, CPU / GPU are shown side by side
+  // This PC next to the requirements: memory is compared, CPU and GPU are shown side by side.
   function hwBlock() {
     if (!hw) return null;
     const { pc, min, rec, verdict } = hw;
     const need = min.ramGb || rec.ramGb;
-    // optional: a line whose own value is unknown is left out of the row instead of saying "unknown"
+    // with hideUnknown, a line whose own value is unknown shows nothing instead of "unknown"
     const line = (label, mine, theirs, hideUnknown) => (mine || theirs) ? h('div', { class: 'shw' }, h('b', null, label), h('span', null, mine ? t('store.hwYou', { v: mine }) : hideUnknown ? '' : t('store.hwUnknown')), h('span', { class: 'sdim' }, theirs ? t('store.hwNeed', { v: theirs }) : '')) : null;
     const diskNeed = min.storageGb || rec.storageGb;
     const status = verdict === 'ok' ? t('store.hwOk') : verdict === 'lowRam' ? t('store.hwLow') : verdict === 'lowGpu' ? t('store.hwLowGpu') : verdict === 'lowDisk' ? t('store.hwLowDisk', { n: diskNeed }) : t('store.hwNoVerdict');
@@ -167,7 +164,7 @@ export function mountStorePage(root) {
       diskNeed ? line(t('store.hwDisk'), gb(pc.freeGb), gb(diskNeed), true) : null);
   }
 
-  // owned game: plain text only, nothing to buy or open
+  // Owned game: plain text only.
   function refBlock() {
     const kids = [];
     if (page.steam) kids.push(h('div', { class: 'srow static' }, h('span', { class: 'srow-l' }, h('b', null, t('store.steamPrice', { region: (page.settings && page.settings.region) || 'RU' }))), h('span', { class: 'srow-r' }, priceLine(page.steam.price))));
@@ -177,13 +174,11 @@ export function mountStorePage(root) {
   }
 
   function platiBlock() {
-    // no plati.ru block at all when the source is off (the backend sends null); the desktop backend always sends one today
-    if (page.plati === null) return null;
+    if (page.plati === null) return null;   // the source is off
     const pl = page.plati || { offers: [], hiddenCount: 0, note: 'noData' };
-    // plati.ru switched off (outside the CIS by default): no block, no placeholder
     if (pl.note === 'off') return null;
     const kids = [];
-    // the best offer is already shown above: it is not repeated here
+    // the best offer is shown above, not repeated here
     const best = page.best;
     const rest = pl.note === 'ok' ? pl.offers.filter((o) => !(best && best.provider === 'plati' && o.url === best.url)) : [];
     if (rest.length) rest.forEach((o) => kids.push(offerRow(o, { plati: true })));
@@ -193,7 +188,7 @@ export function mountStorePage(root) {
     return kids.length ? section(t('store.platiTitle'), ...kids) : null;
   }
 
-  // official stores: only the ones that have an offer; nothing at all when none does
+  // Official stores that have an offer; nothing when none does.
   function officialBlock() {
     const list = (page.official || []).filter((x) => x.offer);
     if (!list.length) return null;
@@ -225,7 +220,7 @@ export function mountStorePage(root) {
       return;
     }
     const owned = page.ownership && page.ownership.owned;
-    // Steam prices switched off in the settings: no Steam block (nor its "no price" line)
+    // Steam prices switched off in settings: no Steam block
     const steamOn = !(page.settings && page.settings.active && page.settings.active.steam === false);
     if (owned) {
       kids.push(ownedBlock());
@@ -249,7 +244,7 @@ export function mountStorePage(root) {
     paintFocus(false);
   }
 
-  // ---- facts (from page.info: genres, score, date, languages, Deck, controller)
+  // Facts from page.info: genres, score, date, languages, Deck, controller.
   const DECK_KEY = ['sp.deck.0', 'sp.deck.1', 'sp.deck.2', 'sp.deck.3'];
   function paintInfo() {
     const i = page && page.info;
@@ -257,12 +252,12 @@ export function mountStorePage(root) {
     facts.hidden = chips.hidden = !i;
     desc.classList.toggle('short', !!i);
     if (!i) return;
-    // each fact stays whole (non-breaking spaces); a line only wraps between facts
+    // non-breaking spaces keep each fact whole, so a line only wraps between facts
     const nb = (x) => String(x).replace(/(?<!,) /g, "\u00a0");
     const line = (...bits) => {
       return bits.filter(Boolean).map((x) => h('p', { class: 'spfact' }, h('span', { class: 'nb' }, nb(x))));
     };
-    // a release line is always there: the date, the studio's own wording ("Q4 2026"), or "date not announced"
+    // always show a release line: the date, the studio's own wording ("Q4 2026"), or "not announced"
     const future = i.releaseAt && i.releaseAt * 1000 > Date.now();
     const date = i.releaseAt && !i.comingSoon && !future ? t('sp.released', { date: dateYearText(i.releaseAt) })
       : i.releaseAt && !future ? (i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.soon'))
@@ -279,7 +274,7 @@ export function mountStorePage(root) {
     chips.append(...names.map((n) => chip(n)));
   }
 
-  // ---- second screen (the shared details view: about, trailers, screenshots, reviews + add-ons, demo, similar games)
+  // The second screen is the shared details view.
   let relToken = 0;
   async function openDetails() {
     if (inDetails || !page || state.screen !== 'storepage' || !String(page.key).startsWith('steam:')) return;
@@ -333,7 +328,7 @@ export function mountStorePage(root) {
     if (scrollIt && f >= 0 && rows[f]) reveal(rows[f].el);
   }
 
-  // the "..." menu of the page: wishlist, "не интересует", the store site
+  // The "..." menu: wishlist, ignore, the store site.
   function pageMenuItems() {
     if (!page) return [];
     const own = page.ownership && page.ownership.owned, steam = isSteamKey(page.key);
@@ -362,13 +357,13 @@ export function mountStorePage(root) {
     const on = await toggleWish(p.key, p.title, p.inWishlist);
     p.inWishlist = on;
     if (!on) { p.target = null; p.history = []; }
-    if (page !== p) return;   // another page opened meanwhile: the answer belongs to the old one
+    if (page !== p) return;   // another page opened meanwhile
     paintHeader();
     build(f);
   }
 
-  // the first focus is the page's primary button (wishlist; for an owned game the Play / Install row), never an offer row
-  // (re-checked when the hardware block lands, until the user moves)
+  // The first focus is the primary button (wishlist, or Play / Install for an owned game), never an offer row.
+  // Re-checked when the hardware block lands, until the user moves.
   let fresh = false;
   function settleFirst() {
     if (!rows.length && wish.hidden && more.hidden) return;
@@ -376,7 +371,7 @@ export function mountStorePage(root) {
     paintFocus(false);
   }
 
-  // art of the tile the page was opened from: epic / gog pages have no art addresses of their own, the tile (Free, Wishlist, ...) has
+  // Art of the tile the page was opened from: epic and gog pages have no art addresses of their own.
   let seed = null;
   const artOf = () => (page ? [page.image, page.hero] : []).concat(seed ? [seed.cover, seed.hero] : []);
 
@@ -384,7 +379,7 @@ export function mountStorePage(root) {
   async function load() {
     const key = state.storePageKey;
     if (!key) return;
-    // the tile's own art, else (epic / gog) the backdrop it set, else Steam's standard addresses: the page never shows the previous backdrop
+    // the tile's art, else the backdrop it set (epic / gog), else Steam's standard addresses, so the previous backdrop never shows
     const app = /^steam:(\d+)$/.exec(key);
     seed = (state.storePageArt && state.storePageArt.key === key ? state.storePageArt : null) || (/^(epic|gog):/.test(key) && state.backdrop ? state.backdrop : null)
       || (app ? { cover: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/header.jpg`, hero: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/library_hero.jpg` } : null);
@@ -454,7 +449,7 @@ export function mountStorePage(root) {
   };
   return self;
 }
-// Steam publishes some requirement lines in capitals ("INTEL CORE I5-8400 or AMD RYZEN 3 3300X"): tidy the case, and say "или" in Russian
+// Steam publishes some requirement lines in capitals: tidy the case, and say "или" in Russian.
 const REQ_UPPER = new Set(['AMD', 'NVIDIA', 'GPU', 'CPU', 'GTX', 'RTX', 'GT', 'RX', 'HD', 'UHD', 'APU', 'FX', 'XT', 'TI', 'SLI', 'DDR', 'DX', 'GB', 'MB', 'SSE', 'AVX', 'II', 'III', 'IV', 'VR', 'LE', 'SE', 'OR', 'AND']);
 const REQ_NAMES = { GEFORCE: 'GeForce', RADEON: 'Radeon', RYZEN: 'Ryzen', THREADRIPPER: 'Threadripper', BIT: 'bit', WINDOWS: 'Windows', CORE: 'Core', INTEL: 'Intel' };
 export function niceReq(text, ru) {

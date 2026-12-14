@@ -1,5 +1,5 @@
-// The one "Фильтры" sheet of the catalogue: a panel that slides in from the right. Rows are choices (left / right or accept cycle them),
-// toggles, the tag picker (a second view of the same sheet) and the Reset / Show buttons. Back applies and closes: it never traps.
+// The catalogue filter sheet, a panel that slides in from the right: choice and toggle rows, a tag picker view, Reset / Show.
+// Back applies and closes.
 import { h, ico } from '../dom.js';
 import { t, lang } from '../i18n.js';
 import { openOsk, closeOsk } from './osk.js';
@@ -10,12 +10,12 @@ import { toast } from './toast.js';
 import { reveal } from '../nav.js';
 
 let el = null, open = false, openedAt = 0;
-// a sheet that slides in under a resting mouse pointer must not move the focus (the first row stays focused); real mouse moves later do
+// A sheet sliding in under a resting mouse pointer must not move the focus.
 const hoverOk = () => state.input === 'mouse' && performance.now() - openedAt > 600;
 let draft = null, meta = null, onApply = null, start = null;
 let view = 'main';           // main | tags | all (every tag, filtered by typing)
 let rows = [], f = 0;        // main view rows, focused row
-let tagCells = [], tf = 0, tcol = 0;   // tag picker cells ({ b, id, kind, row, col }), focused cell, remembered column
+let tagCells = [], tf = 0, tcol = 0;   // tag picker cells, focused cell, remembered column
 let custom = null;           // another screen's sheet: { title, rows(draft, helpers), defaults(), hint }
 const COLS = 3;
 
@@ -65,13 +65,11 @@ function ensureEl() {
   return el;
 }
 
-// ---- main view
-
 function drawMain() {
   view = 'main';
   rows = buildRows();
   const list = h('div', { class: 'fs-rows' });
-  const foot = h('div', { class: 'fs-foot' });   // Reset / Show stay whole and in view: only the rows above scroll
+  const foot = h('div', { class: 'fs-foot' });   // only the rows above scroll
   rows.forEach((r, i) => {
     let node;
     if (r.kind === 'buttons') {
@@ -132,14 +130,13 @@ function doReset() {
   refresh();
 }
 
-// ---- tag picker (second view): genres and the popular tags, "All tags…" opens a third view with a text filter
-
+// Tag picker: genres and popular tags; "All tags" opens a third view with a text filter.
 const POPULAR = [3859, 4182, 1685, 3843, 7368, 1775, 4166, 1742, 3964, 3871, 4191, 4026, 3942, 1684, 4747, 4136, 597, 3959, 1663, 1697, 3839, 4726, 4085, 1654,
-  6426, 3834, 4115, 1628, 29482, 1677, 1687, 1702, 3810, 1659, 1643];   // Steam tag ids, most used first; the sheet shows the first POPULAR_N that exist
+  6426, 3834, 4115, 1628, 29482, 1677, 1687, 1702, 3810, 1659, 1643];   // Steam tag ids, most used first
 const POPULAR_N = 24;
 const MAX_TAGS = 5;   // same cap as the backend (hex-shop MAX_TAGS)
 
-/** By localized name; in Russian the names with no Cyrillic at all ("2D", "4X", "Assassin") go last. */
+/** By localized name; in Russian the names with no Cyrillic go last. */
 const latinOnly = (n) => !/[^\u0000-\u024F]/.test(n);
 export function sortTags(list, language = lang()) {
   const rank = (x) => (language === 'ru' && latinOnly(x.name) ? 1 : 0);
@@ -149,12 +146,12 @@ export function sortTags(list, language = lang()) {
 const genreList = () => (meta && meta.genres) || [];
 const tagList = () => { const gid = new Set(genreList().map((g) => g.id)); return ((meta && meta.tags) || []).filter((x) => !gid.has(x.id)); };
 
-/** Genres, then about 24 popular tags (plus any chosen one, so it can be unchosen). */
+/** Genres, then the popular tags, plus any chosen one so it can be unchosen. */
 function pickList() {
   const tags = tagList();
   const have = new Map(tags.map((x) => [x.id, x]));
   const pop = POPULAR.filter((id) => have.has(id)).slice(0, POPULAR_N).map((id) => have.get(id));
-  if (pop.length < POPULAR_N / 2) for (const x of tags) { if (pop.length >= POPULAR_N) break; if (!pop.includes(x)) pop.push(x); }   // unknown ids: show the first ones instead
+  if (pop.length < POPULAR_N / 2) for (const x of tags) { if (pop.length >= POPULAR_N) break; if (!pop.includes(x)) pop.push(x); }   // popular ids unknown: show the first ones
   for (const id of draft.tags) { const x = have.get(id); if (x && !pop.includes(x)) pop.push(x); }
   return [...sortTags(genreList()), ...sortTags(pop)];
 }
@@ -168,7 +165,7 @@ function chip(tg) {
   return cell;
 }
 
-/** Row / column of every cell: chips fill a 3-column grid, everything else sits alone in its row. */
+/** Row and column of every cell: chips fill a 3-column grid, other cells sit alone. */
 function place() {
   let r = -1, k = 0;
   for (const c of tagCells) {
@@ -192,7 +189,7 @@ function drawTags() {
   paintTags();
 }
 
-/** Third view: every tag, filtered by what is typed (the on-screen keyboard comes up by itself on a gamepad). */
+/** Third view: every tag, filtered by typing (the on-screen keyboard opens on a gamepad). */
 function drawAllTags(press = false) {
   view = 'all';
   const find = h('input', { class: 'fs-find', type: 'text', placeholder: t('sheet.tagFind'), 'aria-label': t('sheet.tagFind'), autocomplete: 'off', spellcheck: 'false', maxlength: '40' });
@@ -244,7 +241,7 @@ function paintTags(scroll = true) {
   if (scroll && c && c.kind !== 'input') reveal(c.b);
 }
 
-/** Arrow keys on the cell layout (the column is remembered while moving up / down). */
+/** Move on the cell layout, remembering the column across up/down. */
 function tagMove(cmd) {
   const n = tagCells.length, cur = tagCells[tf];
   const vert = (d) => {
@@ -268,8 +265,6 @@ function tagMove(cmd) {
   paintTags();
 }
 
-// ---- open / close / input
-
 /** `query` is copied; `onapply(query)` runs on close when something changed. */
 export function openFilters(query, metaData, apply, spec = null) {
   custom = spec;
@@ -277,7 +272,7 @@ export function openFilters(query, metaData, apply, spec = null) {
   start = JSON.parse(JSON.stringify(query));
   meta = metaData; onApply = apply; f = 0;
   openedAt = performance.now();
-  const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur();   // no ring left behind the sheet (top tab, pill)
+  const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur();   // no ring left behind the sheet
   ensureEl();
   drawMain();
   el.hidden = false;
@@ -290,7 +285,7 @@ export function updateFiltersMeta(metaData) {
   if (!open) return;
   meta = metaData;
   if (view === 'main') { const keep = f; drawMain(); f = keep; paintMain(); }
-  else if (view === 'tags' && !tagCells.some((c) => c.kind === 'tag')) drawTags();   // the picker was open while empty: fill it in
+  else if (view === 'tags' && !tagCells.some((c) => c.kind === 'tag')) drawTags();   // the picker was open empty: fill it in
 }
 
 export function closeFilters() { close(false); }
