@@ -1,14 +1,12 @@
 //! Launch service: runs a `LaunchCmd` and tracks the game by watching the process list.
 //!
-//! Contract: `play` executes the command (Uri through the shell, Exe via spawn), emits `launching`,
-//! then polls process snapshots (see `procs`: from hex-platform, NEVER OpenProcess / handles /
-//! injection on game processes: anti-cheats) for a process whose image lies under the game's `install_dir`
-//! (and matches `exe_hint` when the adapter gave one). First hit emits `running`; when no matching process
-//! has been seen for `exit_grace` it reports a `Session` and emits `stopped`. The grace period bridges
-//! bootstrap-exe -> real-exe hand-offs.
+//! `play` runs the command, emits `launching`, then polls process snapshots for an image under the game's
+//! `install_dir` (and matching `exe_hint` if any). Snapshots only: never OpenProcess, handles or injection on game
+//! processes, because anti-cheats flag that. The first hit emits `running`. After `exit_grace` without a match it
+//! records a `Session` and emits `stopped`; the grace bridges bootstrap-exe to real-exe hand-offs.
 //!
-//! Without a known install dir: an `Exe` command is tracked under the exe's folder; a `Uri` command cannot
-//! be tracked, so it emits `launching` and `stopped` after `untracked_stop_after`, with no session.
+//! Without an install dir an `Exe` is tracked under its own folder. A `Uri` cannot be tracked: it emits `stopped`
+//! after `untracked_stop_after`, with no session.
 
 use crate::procs::{ProcInfo, ProcessSource, SystemProcesses};
 use crate::store::{now_unix, SharedStore};
@@ -25,8 +23,6 @@ pub enum LaunchError {
     AlreadyRunning(String),
     #[error("failed to start: {0}")]
     Start(String),
-    #[error("not implemented yet")]
-    NotImplemented,
 }
 
 /// Receiver of launch-service output; implemented by the app (emits Tauri events, stores sessions).
@@ -35,8 +31,8 @@ pub trait LaunchSink: Send + Sync + 'static {
     fn session(&self, game_id: &str, session: Session);
 }
 
-/// Tunables. `dry_run` executes nothing: commands are only validated and tracking still runs, so tests
-/// (with a fake `ProcessSource`) can exercise the whole state machine without starting any program.
+/// Tunables. `dry_run` only validates commands and still tracks, so tests with a fake `ProcessSource` run the
+/// whole state machine without starting anything.
 #[derive(Debug, Clone)]
 pub struct LaunchOptions {
     pub dry_run: bool,
@@ -84,8 +80,7 @@ impl LaunchService {
         LaunchService { sink, procs, opts, active: Arc::default(), matchers: Arc::default(), shutdown: Arc::default(), threads: Mutex::default() }
     }
 
-    /// Run `cmd` and track the game. Returns as soon as the command was issued; tracking continues
-    /// on a background thread.
+    /// Runs `cmd` and returns; tracking continues on a background thread.
     pub fn play(&self, game: &Game, cmd: &LaunchCmd) -> Result<(), LaunchError> {
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(LaunchError::Start("the launcher is closing".into()));
@@ -128,9 +123,8 @@ impl LaunchService {
         Ok(())
     }
 
-    /// The launcher is closing (quit, restart, update): stop the trackers and wait for them, so a running game is
-    /// recorded as a session (and `Stopped` reaches the sink) before the process ends. Gives up after `max`.
-    /// New `play` calls are refused from now on. Returns false when a tracker did not finish in time.
+    /// Stops the trackers and waits up to `max` for them, so a running game is recorded before the launcher exits.
+    /// Refuses new `play` calls from now on. Returns false when a tracker did not finish in time.
     pub fn shutdown_and_wait(&self, max: Duration) -> bool {
         self.shutdown.store(true, Ordering::SeqCst);
         let end = Instant::now() + max;
@@ -177,9 +171,8 @@ impl LaunchService {
         crate::quit::select_pids(&m, &self.procs.snapshot(), std::process::id())
     }
 
-    /// Close a running game. `force == false`: ask its windows to close (WM_CLOSE). `force == true`: TerminateProcess on
-    /// its own processes (selection as in [`crate::quit::select_pids`], taken fresh from a new snapshot).
-    /// Returns how many windows were asked / processes ended. Never runs in dry-run mode.
+    /// Closes a running game: WM_CLOSE to its windows, or with `force` TerminateProcess on the processes picked by
+    /// [`crate::quit::select_pids`]. Returns how many windows or processes were hit. Does nothing in dry-run mode.
     pub fn quit_game(&self, game_id: &str, force: bool) -> usize {
         let pids = self.game_pids(game_id);
         if pids.is_empty() || self.opts.dry_run {
@@ -253,9 +246,6 @@ fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {
     }
     Ok(())
 }
-
-// ---------------------------------------------------------------------------------------------
-// matching
 
 /// Decides whether a process belongs to the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -420,9 +410,6 @@ impl Matcher {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// state machine
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tick {
     /// Nothing to report.
@@ -552,14 +539,10 @@ impl Job {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// sink for the app
-
 type StateFn = Box<dyn Fn(GameStateEvent) + Send + Sync>;
 type ChangedFn = Box<dyn Fn(LibraryPayload) + Send + Sync>;
 
-/// Ready-made `LaunchSink`: records finished sessions in the shared store, then tells the app through
-/// two callbacks (typically `app.emit("game-state", ..)` and `app.emit("library-changed", ..)`).
+/// `LaunchSink` that records finished sessions in the shared store, then calls back into the app.
 pub struct StoreSink {
     store: SharedStore,
     on_state: StateFn,
@@ -595,6 +578,10 @@ impl LaunchSink for StoreSink {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use hex_core::{ScannedGame, Source, UserState};
+    use std::path::PathBuf;
+
     #[test]
     fn only_launcher_and_web_schemes_pass_validation() {
         for u in ["steam://run/1", "com.epicgames.launcher://apps/x", "goggalaxy://openGameView/1", "origin2://game/launch", "https://example.com/x"] {
@@ -604,10 +591,6 @@ mod tests {
             assert!(validate(&LaunchCmd::Uri { uri: u.into() }).is_err(), "{u}");
         }
     }
-
-    use super::*;
-    use hex_core::{ScannedGame, Source, UserState};
-    use std::path::PathBuf;
 
     fn game(id_native: &str, dir: Option<&str>, hint: Option<&str>) -> Game {
         let mut s = ScannedGame::new(Source::Steam, id_native, "T", true);
@@ -741,7 +724,7 @@ mod tests {
         assert_eq!(t.abort(), None);
     }
 
-    // ---- service with a fake process list: nothing is executed ----
+    // Service with a fake process list: nothing is executed.
 
     #[derive(Default)]
     struct Rec {

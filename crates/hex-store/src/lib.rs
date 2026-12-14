@@ -1,7 +1,6 @@
-//! hex-store: persistence, merging of scans with user state, image whitelist, Playnite import,
-//! and the launch service.
+//! Persistence, merging of scans with user state, the image allow-list, art, Playnite import and the launch service.
 //!
-//! On disk (the data root (`HEX_DATA`, else `<exe dir>\data`, else `%USERPROFILE%\.hex-launcher`)): `library.json`, `settings.json`, `covers/`. Every JSON file has
+//! The data root (see [`Paths::default_root`]) holds `library.json`, `settings.json` and `covers/`. Every JSON file has
 //! `schemaVersion` and is written atomically (temp file + rename).
 
 pub mod artlink;
@@ -30,7 +29,7 @@ pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSin
 pub use playnite::{ImportOptions, ImportReport};
 pub use store::{now_unix, run_pending_cover_checks, ArtSet, ImageIndex, Paths, SharedStore, Store};
 
-/// A network path (`\\server\share`, `\\?\UNC\...`, `//host/x`): never served, launched or added (SMB / NTLM leaks, audit M1/M3).
+/// A network path (`\\server\share`, `\\?\UNC\...`, `//host/x`). Never served, launched or added: opening one leaks NTLM hashes over SMB.
 pub fn is_unc(path: &std::path::Path) -> bool {
     let s = path.to_string_lossy();
     if let Some(rest) = s.strip_prefix("\\\\?\\") {
@@ -43,6 +42,7 @@ pub fn is_unc(path: &std::path::Path) -> bool {
 mod unc_tests {
     use super::is_unc;
     use std::path::Path;
+
     #[test]
     fn unc_paths_are_detected() {
         for p in ["\\\\srv\\share\\a.png", "\\\\?\\UNC\\srv\\s\\a.exe", "//srv/share/a.png"] {
