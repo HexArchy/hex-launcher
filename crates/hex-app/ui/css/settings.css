@@ -36,7 +36,6 @@
 .st-more:hover { background: rgba(255, 255, 255, .16); color: #fff; }
 .addon-frame { position: fixed; left: 0; top: 0; width: 0; height: 0; border: 0; visibility: hidden; pointer-events: none; }
 
-/* section heads inside a settings page: short small capitals, the quietest text, with air above, so a page reads in groups
-   (they never compete with the rows' own names) */
+/* section heads inside a settings page: quiet small capitals that group the rows */
 .settings .st-head { margin: calc(40 * var(--u)) calc(40 * var(--u)) calc(8 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .5); }
 .settings .st-head:first-child { margin-top: calc(6 * var(--u)); }

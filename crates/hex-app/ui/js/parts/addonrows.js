@@ -1,5 +1,5 @@
-// Settings > Дополнения: the list (one row per addon: a switch, "…" for details / permissions / remove) and the page of one addon
-// (switch, permissions, its declared settings drawn by Hex, facts, remove). Quiet: no promo, no store; install is "from a file or folder".
+// Settings > Дополнения: the addon list (a switch and a "…" menu per addon) and the page of one addon.
+// Quiet by design: no promo, no store; install is from a file or folder.
 import { t } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../ipc.js';
@@ -149,7 +149,6 @@ export function createAddonPages({ rl, show, back, isDetail, rerender }) {
         if (p) rows.push({ key: 'ovr-' + o, kind: 'toggle', label: t('addon.prov.use', { p: p.name }), desc: t('addon.prov.useHint', { p: p.name }), on: !!p.active && p.active.addon === a.id,
           run: () => (p.active && p.active.addon === a.id ? clearOverride(o).catch(fail) : useAddon(p, a, rl.el('ovr-' + o))) });
       }
-
       if (!a.permissions.length) rows.push({ key: 'noperms', kind: 'info', quiet: true, label: t('addon.noPerms') });
       a.permissions.forEach((p, i) => rows.push({ key: 'perm-' + i, kind: 'toggle', label: permLabel(p), desc: permHint(p), value: p.risk === 'high' ? t('addon.risk.high') : '', on: p.granted, run: () => setPermission(a.id, p.name, !p.granted).catch(fail) }));
       if (a.enabled && a.permissions.some((p) => p.name === 'launch.exe' && p.granted)) {
@@ -163,7 +162,6 @@ export function createAddonPages({ rl, show, back, isDetail, rerender }) {
         for (const c of cmds) rows.push({ key: 'cmd-' + c.id, kind: 'action', label: loc(c.title), run: () => runCommand(a, c) });
       }
       if (a.contributes.settings.length) {
-
         rows.push({ key: 'h-set', kind: 'head', label: t('addon.h.settings') });
         for (const f of a.contributes.settings) rows.push(settingRow(a, f));
       }
