@@ -171,7 +171,7 @@ export function mountPage(root) {
     tile.textContent = '';
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));   // the same square art as the Home tile
     block.update(g, { animate });
-    quit.hidden = !state.running[g.id];
+    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing';
     if (quit.hidden && fi > 1) setFocus(1);
     const pt = playtimeInfo(g);
     colTime.firstChild.textContent = pt.label;

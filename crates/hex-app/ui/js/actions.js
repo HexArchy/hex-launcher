@@ -1,7 +1,7 @@
 // User-level actions: call the backend, update optimistic state, report errors in Russian.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set, setLibrary, gameById, savePatch } from './state.js';
+import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
 import { toast } from './parts/toast.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
@@ -102,11 +102,23 @@ export function errorHelp(title, action = null) {
 }
 const retry = (run) => ({ label: t('err.retry'), run });
 
+/** Waits (up to 12 s) until a game that is closing has stopped. */
+function settled(id) {
+  return new Promise((done) => {
+    let off = () => {};
+    const end = (ok) => { off(); clearTimeout(timer); done(ok); };
+    const timer = setTimeout(() => end(false), 12000);
+    off = subscribe(() => { if (state.running[id] !== 'closing') end(!state.running[id]); });
+  });
+}
+
 export async function play(id, via = null) {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }   // a tile or library game of an addon
   const g = gameById(id);
   if (!g) return;
   if (!g.installed) return install(id);
+  // the game just closed (its window is gone, the tracker has not said stopped yet): start again as soon as it has
+  if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // Minecraft and co: the launcher to use, or a picker (which calls play again)
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offer to switch first
