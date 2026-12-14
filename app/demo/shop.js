@@ -136,7 +136,8 @@ export function makeDemoShop({ games, emit, NOW }) {
     if (Array.isArray(p.history)) p.history = p.history.map((x) => ({ ...x, minor: convert(x.minor, who.currency) }));
     if (p.historyCurrency) p.historyCurrency = who.currency;
     if (!p.ownership || !p.ownership.owned) {
-      const all = [p.steam, ...official.map((x) => x.offer)].filter((o) => o && o.buyable && o.price.money.minor > 0);
+      // a free game is its own best price (on Steam); other stores' zero prices are not offers
+      const all = [p.steam, ...official.map((x) => x.offer)].filter((o) => o && o.buyable && (o.price.money.minor > 0 || o === p.steam));
       p.best = all.sort((a, b) => a.price.money.minor - b.price.money.minor)[0] || null;
     }
     return p;
@@ -167,15 +168,16 @@ export function makeDemoShop({ games, emit, NOW }) {
   // plati.ru), any other one Steam, GOG and Epic in the picked currency (one mockshop has a rate for; another keeps the last one)
   const fixed = (s) => {
     if (s.region) { who.region = String(s.region).slice(0, 2).toUpperCase(); who.cis = CIS.includes(who.region); }
-    if ('currency' in s) { const cur = String(s.currency || '').toUpperCase(); who.picked = perOf(cur) ? cur : ''; }   // '' = Auto
+    if ('currency' in s) { const cur = String(s.currency || '').toUpperCase(); who.picked = perOf(cur) || cur === 'RUB' ? cur : ''; }   // '' = Auto
     const before = who.currency;
     // Auto: the region's own currency when the demo has prices in it, else the dollar, euro or pound (then said explicitly, so
     // the interface does not fall back to rubles)
     const own = shownCurrency({ region: who.region });
     const auto = perOf(own) ? own : currencyOf(who.region);
-    who.currency = who.cis ? '' : who.picked || auto;
+    // in the CIS the prices stay in rubles and a picked currency is shown converted by the interface, as in the launcher
+    who.currency = who.cis ? '' : (who.picked !== 'RUB' && who.picked) || auto;
     if (before !== who.currency) typed.clear();   // a typed target was in the old currency
-    return { ...s, region: who.region, currency: who.cis ? '' : who.picked || (auto === own ? '' : auto) };
+    return { ...s, region: who.region, currency: who.cis ? who.picked : (who.picked !== 'RUB' && who.picked) || (auto === own ? '' : auto) };
   };
   // a region or currency picked in Settings survives a reload (the language switch reloads the page)
   const SKEY = 'hexdemo.shop.v1';
