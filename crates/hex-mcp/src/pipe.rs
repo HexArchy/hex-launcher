@@ -80,7 +80,7 @@ async fn accept_loop(
     }
 }
 
-/// Server side of the handshake over any duplex stream (the real pipe, or a test stream). Returns the stream halves when it passed.
+/// Server side of the handshake over any duplex stream (the real pipe, or a test stream). `true` when the client proved the token.
 pub async fn server_handshake<R, W>(r: &mut R, w: &mut W, token: &str) -> bool
 where
     R: tokio::io::AsyncRead + Unpin,
@@ -157,32 +157,26 @@ pub async fn bridge(root: &std::path::Path) -> i32 {
         eprintln!("Hex Launcher: {e}");
         return 4;
     }
-    let up = async {
-        let mut stdin = tokio::io::stdin();
-        let mut buf = vec![0u8; 16 * 1024];
-        loop {
-            let n = stdin.read(&mut buf).await?;
-            if n == 0 {
-                return Ok::<(), std::io::Error>(());
-            }
-            pw.write_all(&buf[..n]).await?;
-            pw.flush().await?;
-        }
-    };
-    let down = async {
-        let mut out = tokio::io::stdout();
-        let mut buf = vec![0u8; 16 * 1024];
-        loop {
-            let n = pr.read(&mut buf).await?;
-            if n == 0 {
-                return Ok::<(), std::io::Error>(());
-            }
-            out.write_all(&buf[..n]).await?;
-            out.flush().await?;
-        }
-    };
-    tokio::select! { _ = up => {}, _ = down => {} }
+    let (mut stdin, mut stdout) = (tokio::io::stdin(), tokio::io::stdout());
+    tokio::select! { _ = pump(&mut stdin, &mut pw) => {}, _ = pump(&mut pr, &mut stdout) => {} }
     0
+}
+
+/// Copies until EOF, flushing after every chunk so each MCP message goes through at once.
+async fn pump<R, W>(r: &mut R, w: &mut W) -> std::io::Result<()>
+where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    let mut buf = vec![0u8; 16 * 1024];
+    loop {
+        let n = r.read(&mut buf).await?;
+        if n == 0 {
+            return Ok(());
+        }
+        w.write_all(&buf[..n]).await?;
+        w.flush().await?;
+    }
 }
 
 /// Client side of the handshake: also checks that the server knows the token (a squatter of the pipe name does not).

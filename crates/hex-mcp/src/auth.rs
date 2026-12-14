@@ -22,7 +22,7 @@ pub fn random_hex(bytes: usize) -> String {
     hex(&b)
 }
 
-pub fn hex(b: &[u8]) -> String {
+fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
