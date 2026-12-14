@@ -5,6 +5,10 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-15
+
+Games with their own launcher (Fallout, Skyrim, The Witcher 3, Cyberpunk 2077, Baldur's Gate 3...) now start cleanly from Hex, games from Epic, EA, Ubisoft and Hydra are found on more PCs, store prices follow your region, and Hex Launcher is now open source under the GPL.
+
 ### Added
 - **Copy the game detection report.** Settings → Launchers → "Copy the game detection report" (and a small link in the setup wizard when a launcher shows no games) copies a short text that says, per launcher, which folders and registry keys were checked, how many entries were read and which were skipped and why. Send it to the developer when games are missing. It holds paths and game titles only: no account names or tokens, and your user folder is written as `%USERPROFILE%`. The same report goes into the startup log after every library scan.
 - **Price sources in Settings → Store.** Steam, GOG, Epic Games Store and plati.ru can each be switched on or off. By default they follow your region: outside the CIS prices come from Steam, GOG and Epic, and plati.ru (a CIS key marketplace) is off; in the CIS Steam, GOG and plati.ru are on, plus Epic where it sells. A source that is off is not asked for prices: GOG, Epic and plati.ru send no price requests, and switched off by hand no catalogue row either (Epic's weekly free games stay), and the Steam toggle only drops the Steam price block of the game page (the catalogue, wishlist and deals are built on Steam and keep its prices). The block of a source that is off disappears from the game page.
