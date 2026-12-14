@@ -1,5 +1,5 @@
-// Friends: state + actions shared by the panel (views/friends.js), the wizard step and the Settings page.
-// The data is the merged list of the accounts the user signed in with; there is no chat anywhere (only deep links that open the platform's own client).
+// Friends: state and actions shared by the panel (views/friends.js), the wizard step and the Settings page.
+// The list merges every account the user signed in with. No chat, only deep links into the platform's own client.
 import { api, onFriendsChanged } from './ipc.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
@@ -123,9 +123,8 @@ export function ownedGameFor(fg) {
   return k ? byTitle.get(k) || null : null;
 }
 
-/** Picture candidates for a friend's game, best first. The tile is wide (about 2.1 : 1) and always filled:
- *  the Steam header (logo and subject already framed for that shape; the appid is known or was found by title), then the library's
- *  own hero or cover for a game the user owns (an unmatched title gets no guessed picture). Nothing loads: the caller shows the platform mark. */
+/** Picture candidates for a friend's game, best first: the Steam header (framed for the wide tile), then the library's own art
+ *  for a game the user owns. An unmatched title gets no guessed picture; the caller then shows the platform mark. */
 export function gameArtSources(fg, imgUrl) {
   const out = [];
   if (fg && fg.appid) {

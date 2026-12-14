@@ -1,5 +1,5 @@
-// Custom ("сторонние") games: the "Добавить игру" flow (file picker -> add -> picture lookup -> pick screen when ambiguous),
-// drag and drop of files onto the window, edit and remove. The backend does the work; this file is the calm user side of it.
+// Custom ("сторонние") games: the "Добавить игру" flow (file picker, add, picture lookup, pick screen when ambiguous),
+// file drops onto the window, edit and remove.
 import { api, onCustomDrop } from './ipc.js';
 import { state, gameById } from './state.js';
 import { t } from './i18n.js';

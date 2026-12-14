@@ -1,7 +1,5 @@
-// One game's trophies (overlay): every trophy in a list, with categories (all / earned / not earned), the four rarity tiers as filters and a sort.
-// Opened from the game page (the trophy line, the summary card or a trophy card) and from the trophies overview (a game or a recent unlock).
-// Keyboard / pad: the arrows walk the row of categories and the two columns of the list, LB / RB switch the category, Enter opens a row
-// (shows the whole description), B / Esc leaves. Mouse: everything is clickable, the wheel scrolls.
+// One game's trophies (overlay): a list with categories (all / earned / not earned), rarity tier filters and a sort.
+// Opened from the game page and from the trophies overview. LB / RB switch the category, Enter shows a full description.
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe } from '../state.js';
 import { t, locale } from '../i18n.js';

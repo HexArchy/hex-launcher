@@ -43,8 +43,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
       keep.set(g.id, n);
     }
     nodes = keep;
-    // reconcile in place: only tiles that left are removed and only new ones are inserted (replaceChildren re-inserted every tile on every row step,
-    // which invalidated style and layout of the whole grid)
+    // reconcile in place: replaceChildren re-inserted every tile on each row step and invalidated the whole grid's layout
     for (const [id, n] of old) if (keep.get(id) !== n) n.el.remove();
     let cur = grid.firstChild;
     for (const n of keep.values()) {

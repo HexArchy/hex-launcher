@@ -15,9 +15,8 @@ const BEFORE = 9, AFTER = 28;
 export function createRow({ onPick, onActivate, onMenu }) {
   const el = h('div', { class: 'row', role: 'listbox', 'aria-label': t('home.games') });
   el.style.setProperty('--small', SMALL);
-  // The row slides as ONE layer: every tile sits at its own index (i * PITCH) plus a small offset for its role (before / focused / after),
-  // and the track moves by -focus * PITCH. A focus move animates the track and the two tiles that change role, not all 38 tiles
-  // (38 transform transitions meant a style recalculation of about 80 elements on every frame of the slide).
+  // The row slides as ONE layer: a tile sits at i * PITCH plus an offset for its role (before / focused / after), the track moves by -focus * PITCH.
+  // So a focus move animates the track and two tiles, not all 38 (that cost a style recalculation of ~80 elements per frame).
   let track = null;
   const newTrack = () => { if (track) track.remove(); track = h('div', { class: 'track' }); el.append(track); };
   newTrack();

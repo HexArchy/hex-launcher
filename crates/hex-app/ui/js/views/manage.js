@@ -1,6 +1,5 @@
-// "Управление игрой": a calm full screen with sections for the things the "…" menu used to carry (launch options, the screen
-// while playing, the Steam account, verify files, uninstall). Reached from the last row of the game menu (game page and library tile).
-// Mouse: rows and the back button. Keyboard / gamepad: up / down, Enter / A, Esc / B leaves. Menus it opens never trap the focus.
+// "Управление игрой": launch options, the screen while playing, the Steam account, verify files, uninstall.
+// Reached from the last row of the game menu (game page and library tile).
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
