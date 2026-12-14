@@ -1,4 +1,4 @@
-//! Design-time: optionally runs the square-art pass on a COPY of the data folder and lists, per installed game, which square it ends up with.
+//! Optionally runs the square-art pass on a COPY of the data folder, then lists which square each installed game has.
 //!   cargo run -p hex-store --example art_report -- <data-root-copy> [--run] [--local] [--refresh] [--all]
 use hex_store::{squareart, Paths, Store};
 use std::sync::{Arc, Mutex};

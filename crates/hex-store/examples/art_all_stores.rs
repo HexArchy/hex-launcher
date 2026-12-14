@@ -1,7 +1,6 @@
-//! Design-time check of the art pipeline across every store, on a THROW-AWAY data folder (never the real one).
-//! Seeds a library with well-known games of Steam, Epic, EA, Riot, GOG, Ubisoft and Battle.net (no pictures of their own, as
-//! the scans deliver them), runs the same passes as the app (Steam title link, Steam art, Xbox / PlayStation square and wide
-//! art), then prints per game: the background candidates with their sizes, the square and the cover.
+//! Checks the art pipeline across every store on a throw-away data folder (never the real one).
+//! Seeds well-known games of each store without pictures, runs the app's art passes (Steam title link, Steam art, Xbox and
+//! PlayStation square and wide art), then prints per game the background candidates, the square and the cover.
 //!
 //!   cargo run -p hex-store --example art_all_stores -- <empty-temp-dir> [--report-only]
 use hex_core::{ScannedGame, Source};
@@ -46,7 +45,7 @@ fn main() {
     assert!(root != real, "refusing to touch the real data folder");
     let store = Arc::new(Mutex::new(Store::open(Paths::new(&root)).expect("open store")));
     if !args.iter().any(|a| a == "--report-only") {
-        let mut by: std::collections::BTreeMap<Source, Vec<ScannedGame>> = Default::default();
+        let mut by: std::collections::BTreeMap<Source, Vec<ScannedGame>> = std::collections::BTreeMap::new();
         for (s, id, t) in GAMES {
             by.entry(*s).or_default().push(ScannedGame::new(*s, *id, *t, true));
         }
@@ -65,8 +64,7 @@ fn main() {
     }
     let st = store.lock().unwrap();
     for g in st.games() {
-        let name =
-            |p: &Option<std::path::PathBuf>| p.as_deref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "-".into());
+        let name = |p: &Option<std::path::PathBuf>| p.as_deref().and_then(|p| p.file_name()).map_or_else(|| "-".into(), |n| n.to_string_lossy().into_owned());
         let heroes: Vec<String> = g.heroes.iter().map(|h| format!("{}:{}x{}", h.kind, h.width, h.height)).collect();
         println!(
             "{:<34} {:<9} sq={:<16} cover={:<18} logo={:<10} heroes=[{}]",

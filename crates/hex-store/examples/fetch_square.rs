@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let local = args.iter().any(|a| a == "--local");
-    let root = args.iter().find(|a| !a.starts_with("--")).map(std::path::PathBuf::from).unwrap_or_else(Paths::default_root);
+    let root = args.iter().find(|a| !a.starts_with("--")).map_or_else(Paths::default_root, std::path::PathBuf::from);
     let store = Arc::new(Mutex::new(Store::open(Paths::new(&root)).expect("open store")));
     println!("data root: {}", root.display());
     let net: Option<Arc<dyn squareart::Net>> = if local { None } else { Some(Arc::new(squareart::HttpNet::new().expect("http client"))) };

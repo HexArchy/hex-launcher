@@ -5,7 +5,7 @@ use hex_store::{steamart, Paths, Store};
 use std::sync::{Arc, Mutex};
 
 fn main() {
-    let root = std::env::args().nth(1).map(std::path::PathBuf::from).unwrap_or_else(Paths::default_root);
+    let root = std::env::args().nth(1).map_or_else(Paths::default_root, std::path::PathBuf::from);
     let store = Arc::new(Mutex::new(Store::open(Paths::new(&root)).expect("open store")));
     let sources = hex_sources::all_sources();
     let steam = steamart::steam_root_from(&sources);

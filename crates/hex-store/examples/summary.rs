@@ -1,7 +1,8 @@
-//! Prints what the UI would show: cargo run -p hex-store --example summary [data-root]
+//! Prints what the UI would show.
+//!   cargo run -p hex-store --example summary [data-root]
 use hex_store::{Paths, Store};
 fn main() {
-    let root = std::env::args().nth(1).map(Into::into).unwrap_or_else(Paths::default_root);
+    let root = std::env::args().nth(1).map_or_else(Paths::default_root, Into::into);
     let st = Store::open(Paths::new(root)).unwrap();
     let lib = st.library();
     println!("tiles: {}", lib.games.len());

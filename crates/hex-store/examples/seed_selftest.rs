@@ -1,7 +1,7 @@
-//! Fills a SELFTEST data folder (never the real one) with a play log and one hidden game, so the Stats screen
-//! (per-day chart, top games, year in review) and the "Скрытые" segment can be checked in screenshots.
-//! cargo run -p hex-store --example seed_selftest -- <data-root>
-//! Does nothing when the folder already has sessions / a hidden game. The root is required: there is no default.
+//! Fills a selftest data folder (never the real one) with a play log and one hidden game, so the Stats screen and the
+//! hidden-games segment can be checked in screenshots.
+//!   cargo run -p hex-store --example seed_selftest -- <data-root>
+//! Does nothing if the folder already has sessions or a hidden game. The root is required.
 use hex_core::Session;
 use hex_store::{now_unix, Paths, Store};
 
