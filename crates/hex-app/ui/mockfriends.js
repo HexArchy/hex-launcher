@@ -1,5 +1,5 @@
-// Mock of the friends commands (same names / shapes as crates/hex-app/src/friends.rs, merge as in hex-accounts/src/friends.rs).
-// Design-time flags in the hash: #...&nofriends (switched off), #...&nofacc (nothing connected), #...&fempty (no friends),
+// Mock of the friends commands (see crates/hex-app/src/friends.rs; the merge mirrors hex-accounts/src/friends.rs).
+// Design-time: #...&nofriends (switched off), #...&nofacc (nothing connected), #...&fempty (no friends),
 // #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmock (use this mock inside the real app).
 
 const H = location.hash;
@@ -7,7 +7,7 @@ const flag = (f) => H.includes(f);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PLATFORMS = ['steam', 'xbox', 'epic', 'ea'];
 
-// Avatars: small generated pictures (like the ones people upload), so the mock looks like the real data. Same name = same picture.
+// Generated avatars; the same name always gives the same picture.
 const hashOf = (str) => { let x = 2166136261; for (const ch of String(str)) { x ^= ch.codePointAt(0); x = Math.imul(x, 16777619); } return x >>> 0; };
 const rng = (seed) => () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return (seed >>> 8) / 16777216; };
 const PAL = [[212, 78], [28, 72], [150, 58], [262, 62], [340, 66], [48, 80], [188, 70], [10, 70]];
@@ -31,7 +31,7 @@ function avatarFor(name) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
-// What the backend finds for games of other platforms (a public store search by title): the Steam appid, so the tile gets real art.
+// Steam appids the backend finds by title for games of other platforms, so the tile gets real art.
 const ART = { 'Halo Infinite': 1240440, 'Forza Horizon 5': 1551360, 'Apex Legends': 1172470 };
 
 const G = (title, appid) => ({ title, appid: appid || null });
@@ -67,7 +67,7 @@ const PROFILE = { steam: true, xbox: true, epic: true };
 export function makeFriendsCommands({ emit }) {
   const cfg = { enabled: !flag('nofriends') && (flag('fmock') || flag('friends') || flag('fempty') || flag('ferr') || flag('floading') || flag('nofacc') || flag('fon')), off: [], links: [], apart: [] };
   const connected = { steam: !flag('nofacc') && !flag('nosteam') && !flag('viakey'), epic: !flag('nofacc') && !flag('noepic'), ea: !flag('nofacc') && !flag('noea'), xbox: !flag('nofacc') && !flag('noxbox') };
-  const viaKey = () => flag('viakey') && !flag('nofacc') && !connected.steam;   // Steam is not signed in, but the optional Web API key sees the friend list
+  const viaKey = () => flag('viakey') && !flag('nofacc') && !connected.steam;   // not signed in, but the Web API key sees the list
   const live = (p) => connected[p] || (p === 'steam' && viaKey());
   let xboxName = connected.xbox ? 'KnightX' : null;
   let busyXbox = false;
@@ -109,7 +109,7 @@ export function makeFriendsCommands({ emit }) {
   }
 
   const friends = () => (flag('fempty') ? [] : RAW.filter(([p]) => live(p) && !cfg.off.includes(p)).map(([platform, id, name, state, game]) => {
-    // with a failing platform the list stays (stale); its state shows in the lines
+    // a failing platform keeps its (stale) list
     let st = state, g = game;
     if (platform === 'steam' && flag('fempty')) { st = 'offline'; g = null; }
     return { platform, id, name, state: st, game: g && { ...g, appid: g.appid || ART[g.title] || null }, avatar: avatarFor(name) };
@@ -136,7 +136,7 @@ export function makeFriendsCommands({ emit }) {
   const changed = () => emit('friends-changed', count());
 
   return {
-    // the design-time sign-in of mock.js (Steam, Epic, EA) connects the platform for friends too
+    // mock.js sign-in (Steam, Epic, EA) connects the platform for friends too
     friends_mock_connect: ({ source, on }) => { if (source in connected) { connected[source] = !!on; changed(); } },
     friends_get: async () => { if (flag('floading')) await sleep(4000); else await sleep(250); return view(); },
     friends_count: () => count(),

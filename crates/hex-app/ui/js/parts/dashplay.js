@@ -1,6 +1,6 @@
-// Minimal DASH player on Media Source Extensions for Steam trailers (static manifest, isoff-live, SegmentTemplate with a fixed duration,
-// separate video and audio sets). Steam no longer serves mp4/webm, only DASH and HLS, and WebView2 cannot play HLS.
-// Memory stays small on purpose: one representation, at most LOOKAHEAD seconds buffered ahead, BEHIND seconds kept behind the playhead.
+// Minimal DASH player on Media Source Extensions for Steam trailers (static manifest, SegmentTemplate with a fixed duration,
+// separate video and audio sets). Steam serves only DASH and HLS now, and WebView2 cannot play HLS.
+// Memory stays small: one representation, at most LOOKAHEAD seconds buffered ahead and BEHIND seconds behind the playhead.
 const LOOKAHEAD = 24;
 const BEHIND = 8;
 
@@ -10,7 +10,7 @@ const seconds = (s) => {
 };
 const fill = (tpl, id, n) => tpl.replace(/\$RepresentationID\$/g, id).replace(/\$Number(?:%0(\d+)d)?\$/g, (_, w) => String(n).padStart(+w || 0, '0'));
 
-/** Reads the manifest into { duration, video, audio } where a track is { mime, init, media(n), segDur, count }. */
+/** Reads the manifest into `{ duration, video, audio }`; a track is `{ mime, init, media(n), segDur, count }`. */
 export function parseMpd(xml, base, maxHeight) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('bad manifest');
@@ -49,7 +49,7 @@ export function parseMpd(xml, base, maxHeight) {
 const whenIdle = (sb) => (sb.updating ? new Promise((r) => sb.addEventListener('updateend', r, { once: true })) : Promise.resolve());
 async function run(sb, fn) { await whenIdle(sb); fn(); await whenIdle(sb); }
 
-/** Starts `url` in `video`. Resolves once the manifest is parsed and feeding has begun; `destroy()` releases everything. Rejects when the webview cannot play it. */
+/** Starts `url` in `video` and resolves once feeding has begun; `destroy()` releases everything. Rejects when the webview cannot play it. */
 export async function playDash(video, url, { maxHeight = 720 } = {}) {
   if (!window.MediaSource) throw new Error('no MSE');
   const ac = new AbortController();
@@ -66,7 +66,7 @@ export async function playDash(video, url, { maxHeight = 720 } = {}) {
     video.removeEventListener('timeupdate', pump);
     video.removeEventListener('seeking', onSeek);
     try { video.pause(); } catch (_) { /* gone already */ }
-    // release the media source: stop and detach the buffers, then drop the element's source and the object URL (decoder and media cache stay with Chromium)
+    // release the media source, the element's source and the object URL
     try {
       if (ms) {
         for (const sb of [...ms.sourceBuffers]) { try { sb.abort(); } catch (_) { /* not open */ } try { ms.removeSourceBuffer(sb); } catch (_) { /* gone */ } }
@@ -99,7 +99,7 @@ export async function playDash(video, url, { maxHeight = 720 } = {}) {
       while (!dead && l.next < l.t.count && bufferedEnd(l.sb) - video.currentTime < LOOKAHEAD) {
         if (!l.inited) { const init = await get(l.t.init, 'buf'); if (dead) return; await run(l.sb, () => l.sb.appendBuffer(init)); l.inited = true; }
         const n = l.next, buf = await get(l.t.media(n), 'buf');
-        if (dead || n !== l.next) continue;   // a seek moved the lane meanwhile
+        if (dead || n !== l.next) continue;   // a seek moved the lane
         await run(l.sb, () => l.sb.appendBuffer(buf));
         l.next = n + 1;
         if (video.currentTime > BEHIND + 4 && l.sb.buffered.length && l.sb.buffered.start(0) < video.currentTime - BEHIND) await run(l.sb, () => l.sb.remove(0, video.currentTime - BEHIND));

@@ -1,6 +1,5 @@
-// Statistics screen (overlay): today / 7 days / 30 days, a bar per day, most played, the latest sessions, and a month-by-month view.
-// Reached from Settings (and from the notifications page). Left / right switch the section (and, in the month view, the month:
-// also LB / RB), up / down walk the list of games, Enter opens a game, B / Esc leaves. Mouse: everything is clickable; the wheel scrolls the page.
+// Statistics screen (overlay): today / 7 days / 30 days, a bar per day, most played, latest sessions, and a month view.
+// Reached from Settings and the notifications page. Left / right (or LB / RB) switch section and month.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';

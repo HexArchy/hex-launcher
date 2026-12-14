@@ -1,4 +1,4 @@
-/* Store (Магазин): hero, sub-tabs, square tiles, store game page. White / grey only; sizes in design units on 2560x1440. */
+/* Store tab: hero, sub-tabs, tiles and the store game page. */
 
 /* ---- screen frame */
 .store { display: flex; flex-direction: column; padding-top: calc(176 * var(--u)); background: linear-gradient(180deg, rgba(5, 7, 12, .78), rgba(10, 13, 20, .88)); }
@@ -60,7 +60,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
   display: grid; place-items: center; }
 .sown .ico { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
 
-/* price line: [-33%] [old] now. Discount is a white pill with dark text; nothing coloured. */
+/* price line: [-33%] [old] now */
 .pline { display: inline-flex; align-items: center; flex-wrap: wrap; gap: calc(6 * var(--u)) calc(12 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1.2; }
 .pdisc { font-style: normal; font-weight: 700; font-size: calc(28 * var(--u)); padding: calc(2 * var(--u)) calc(12 * var(--u)); border-radius: calc(10 * var(--u)); background: #fff; color: #0a0a0a; }
 .pold { font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .55); }
@@ -166,7 +166,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 @keyframes skel { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 html.reduce-motion .scard.skel * { animation: none; }
 
-/* the filters sheet: one panel from the right, a second view of it for the tag list */
+/* filters sheet: one panel from the right, with a second view for the tag list */
 .fsheet { position: absolute; inset: 0; z-index: 55; background: rgba(4, 6, 10, 0); transition: background-color var(--dur-fade) ease; }
 .fsheet.shown { background: rgba(4, 6, 10, .6); }
 .fs-panel { position: absolute; right: 0; top: 0; bottom: 0; width: calc(1000 * var(--u)); padding: calc(104 * var(--u)) calc(56 * var(--u)) calc(130 * var(--u)); display: flex; flex-direction: column;
@@ -263,7 +263,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .shw .sdim { font-size: calc(28 * var(--u)); }
 .shw-v.lowRam, .shw-v.lowGpu, .shw-v.lowDisk { font-weight: 600; }
 
-/* filter sheet: yes/no rows are switches; "Показать" is the one white button, the focused one gets a ring */
+/* filter sheet: yes/no rows are switches; Show is the one white button */
 .fs-btn.primary { background: #fff; color: #0a0a0a; }
 .fs-btn.sel, .fs-btn:hover { background: rgba(255, 255, 255, .3); color: #fff; outline: calc(4 * var(--u)) solid #fff; outline-offset: calc(4 * var(--u)); }
 .fs-btn.primary.sel, .fs-btn.primary:hover { background: #fff; color: #0a0a0a; }
@@ -289,25 +289,25 @@ html.reduce-motion .scard.skel * { animation: none; }
 .sphead { gap: calc(40 * var(--u)); overflow: visible; }
 .sphead .ptitle { min-width: 0; }
 
-/* store screens: an extra veil over the background art so captions under the tiles stay readable on any picture */
+/* extra veil over the background art so captions stay readable on any picture */
 [data-screen="store"] .bg-layer::after { content: ""; position: absolute; inset: 0; background: rgba(8, 11, 16, .38); pointer-events: none; }
 
-/* right column of the store page: once scrolled, the top edge fades out like the library details screen; focused rows keep clear of the fade */
+/* right column of the store page: once scrolled, the top edge fades out like the library details screen */
 .spright.scrolled { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(96 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(96 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); }
 .spright .srow { scroll-margin-top: calc(110 * var(--u)); scroll-margin-bottom: calc(60 * var(--u)); }
 
-/* add-on / demo / similar tiles on the second screen: no scale (text would shift), the ring keeps an even gap around art and text */
+/* add-on, demo and similar tiles on the second screen: no scale (the text would shift) */
 .pcard.pstore:hover, html.kbd .pcard.pstore:focus-visible, .pcard.pstore.is-focus { transform: none; }
 .pcard.pstore::after { inset: calc(-14 * var(--u)) calc(-14 * var(--u)) calc(-20 * var(--u)) calc(-14 * var(--u)); border-radius: calc(36 * var(--u)); }
-/* the first action of an empty state is the white primary pill; the others are grey so the focus ring is easy to tell apart */
+/* the first action of an empty state is the white pill, the others grey */
 .sempty-btn.alt { background: rgba(255, 255, 255, .16); color: #fff; }
-/* dialog buttons: the primary one is the white pill, the other stays grey; the focused one gets the shared ring */
+/* dialog buttons: the primary one is the white pill, the other grey */
 .ask-btns .cbtn.ask-ok { background: #f2f2f2; color: #0a0a0a; }
 .ask-btns .cbtn.ghost { background: rgba(255, 255, 255, .12); }
 .ask-btns .cbtn.focus, .ask-btns .cbtn:hover { background: #fff; color: #0a0a0a; box-shadow: 0 0 0 calc(4 * var(--u)) #1e2025, 0 0 0 calc(8 * var(--u)) rgba(255, 255, 255, .94); }
 
 
-/* filter sheet: lists fade out at the bottom edge instead of cutting a row; the library sheet's buttons follow its rows; the tag picker's extras */
+/* filter sheet: lists fade out at the bottom edge; the library sheet's buttons follow its rows; tag picker extras */
 .fs-rows, .fs-tags { padding-bottom: calc(44 * var(--u)); scroll-padding-bottom: calc(44 * var(--u)); -webkit-mask-image: linear-gradient(#000 calc(100% - 44 * var(--u)), transparent); mask-image: linear-gradient(#000 calc(100% - 44 * var(--u)), transparent); }
 .fs-hint { margin-top: 0; margin-bottom: calc(8 * var(--u)); }
 .fs-hint.top { margin: 0 0 calc(18 * var(--u)); }
@@ -317,11 +317,11 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-find { flex: none; height: calc(88 * var(--u)); margin-bottom: calc(14 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: calc(44 * var(--u)); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: calc(34 * var(--u)); font-weight: 400; outline: none; }
 .fs-find.focus, .fs-find:focus { border-color: #fff; background: rgba(255, 255, 255, .14); }
 
-/* the same pill controls driven by the real focus (Library toolbar: tabs / zones keep the DOM focus) */
+/* the same pill controls driven by the real focus (the Library toolbar keeps the DOM focus) */
 html.kbd .cbtn:focus-visible { background: #fff; color: #0a0a0a; transform: scale(1.03); }
 html.kbd .cbtn:focus-visible .cbtn-n { background: #0a0a0a; color: #fff; }
 
-/* ---- generated placeholder (a tile whose picture is missing / still on its way): calm grey gradient, the title, a faint initial; never an empty box */
+/* ---- generated placeholder for a tile whose picture is missing or still loading */
 span.ph.gen { background: linear-gradient(var(--ph-a, 135deg), #232a35, #151a22 70%); overflow: hidden; }
 span.ph.gen::before { content: attr(data-i); position: absolute; right: 6%; bottom: -14%; font-size: calc(190 * var(--u)); font-weight: 700; line-height: 1; color: rgba(255, 255, 255, .06); pointer-events: none; }
 .ph.gen > span { position: relative; }

@@ -1,19 +1,8 @@
-// Console-style launch screen (the launcher's signature moment).
-//
-// Play: the game's own backdrop becomes the stage. The screens around it (tile row, title, buttons, info, top bar) recede
-// together (a slight scale-down, a soft blur, a fade) while the backdrop pushes in and comes alive: a bloom of light, a band of
-// light sweeping over it, then a slow drift. The logo lifts from its place to the centre and grows, with a soft glow; a quiet
-// loading light sits under it. There is no second picture and no swap: when the backdrop on screen is not this game (a launch from
-// a list), the game's art crossfades in first, inside the same motion. Meanwhile the window is full screen and topmost
-// (src/stage.rs), so the store windows that open (Steam's "launching" box, the Epic or Riot client) stay under it. When a window of
-// the game takes the foreground (`stage` event, phase `game`) everything fades to black, the last frame before the game, and the
-// backend puts the launcher right below the game (`stage_handoff`).
-//
-// Back is the mirror: the black fades up onto the backdrop and the centred logo, the logo flies home, the backdrop settles and
-// the screens flow back in around it with the focus ring still on the game; a short "welcome back" names the time played.
-// Back (B / Esc / the hint) leaves the launch screen at any time; the game keeps starting.
-//
-// Transform and opacity carry the motion (the receding screens also get a short blur). With reduced motion: calm crossfades.
+// Launch screen: Play makes the game's backdrop the stage while the other screens recede, the logo lifts to the centre,
+// and everything fades to black when the game takes the foreground. Back is the mirror of that.
+// Meanwhile the window is full screen and topmost (src/stage.rs) so store windows (Steam's launching box, the Epic or Riot
+// client) stay under it; on the `stage` event (phase `game`) the backend puts the launcher right below the game (`stage_handoff`).
+// Back (B / Esc / the hint) leaves it at any time; the game keeps starting. Reduced motion gets plain crossfades.
 import { h } from '../dom.js';
 import { api, onStage, imgUrl } from '../ipc.js';
 import { state, set, gameById, subscribe } from '../state.js';
@@ -23,11 +12,11 @@ import { hintNode } from './glyphs.js';
 import { sourceShort, fmtDur } from '../util.js';
 import { toast } from './toast.js';
 
-const EASE = 'cubic-bezier(.2, .8, .2, 1)';           // decelerate
-const GLIDE = 'cubic-bezier(.16, 1, .3, 1)';          // long, soft landing (expo out)
-const RECEDE = 'cubic-bezier(.4, 0, .2, 1)';          // standard: leaves with intent, lands softly
-const LIFT = 'cubic-bezier(.22, .9, .18, 1)';         // the logo's rise: quick start, long settle
-const SINK = 'cubic-bezier(.45, 0, .2, 1)';           // the fade to black
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+const GLIDE = 'cubic-bezier(.16, 1, .3, 1)';
+const RECEDE = 'cubic-bezier(.4, 0, .2, 1)';
+const LIFT = 'cubic-bezier(.22, .9, .18, 1)';
+const SINK = 'cubic-bezier(.45, 0, .2, 1)';
 const T = { swap: 420, recede: 620, push: 1300, logoAt: 140, logo: 1050, sweepAt: 260, sweep: 1700, loadAt: 1150, black: 460,
   unveil: 420, back: 880, hintAfter: 6000 };
 const DRIFT = 26000;                                  // the slow camera push after the first move
@@ -37,8 +26,8 @@ const anim = (el, frames, opts) => el.animate(frames, { fill: 'both', ...opts })
 
 let st = null;
 
-// The cursor: hidden from the moment Play is pressed and again on the way back, until the mouse really moves (a measured
-// distance on screen: the window growing to full screen moves the page under a still cursor, not the cursor).
+// The cursor stays hidden until the mouse really moves on screen: the window growing to full screen moves the page under a
+// still cursor, which must not count.
 let cursorWatch = null;
 function hideCursor() {
   const root = document.documentElement;
@@ -57,23 +46,23 @@ function hideCursor() {
 }
 
 export const isStageOpen = () => !!st;
-/** The launch screen is on screen and animating (covering a starting game, or coming back): the page must not idle. */
+/** The launch screen is animating (covering a starting game, or coming back), so the page must not idle. */
 export const isStageShowing = () => !!st && st.phase !== 'play';
 
-/** The backdrop on screen shows this game (Home focus, its page, the library cursor). */
+/** The backdrop on screen shows this game, fully loaded. */
 function bgShows(id) {
   const showing = (state.screen === 'home' && state.focusId === id) || (state.screen === 'page' && state.pageId === id) || (state.screen === 'library' && state.libFocusId === id);
   const img = [...document.querySelectorAll('#bg .bg-layer img.hero, #bg .bg-layer img.backfill')].pop();
   return showing && !!img && img.complete && img.naturalWidth > 0;
 }
 
-/** The parts of the window that recede: everything of #app but the backdrop. */
+/** The parts of the window that recede: everything in #app but the backdrop. */
 function chrome() {
   const app = document.getElementById('app');
   return app ? [...app.children].filter((e) => e.id !== 'bg' && !e.hidden && e.getClientRects().length) : [];
 }
 
-/** The game's logo (or title) as the current screen shows it, for the lift to the centre. */
+/** The game's logo (or title) as the current screen shows it. */
 function logoSource(id) {
   const cur = state.screen === 'page' ? state.pageId : state.focusId;
   if (cur !== id || (state.screen !== 'home' && state.screen !== 'page') || state.overlay) return null;
@@ -83,8 +72,8 @@ function logoSource(id) {
   return r.width > 8 && r.height > 8 ? { el, rect: r } : null;
 }
 
-/** A copy of the logo (or title) that looks the same outside its screen: the styles that came from its place in the page
- *  (`.gart .gtitle`, `.gart .logo img`) are written onto the copy, node by node. */
+/** A copy of the logo that looks the same outside its screen: styles that came from its place in the page
+ *  (`.gart .gtitle`, `.gart .logo img`) are written onto the copy. */
 const LOOK = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-wrap', 'color', 'text-shadow',
   'white-space', 'display', 'flex-direction', 'align-items', 'justify-content', 'position', 'left', 'top', 'right', 'bottom', 'width', 'height',
   'max-width', 'max-height', 'object-fit', 'object-position', 'overflow', 'padding', 'box-sizing'];
@@ -93,7 +82,7 @@ function lookAlike(src) {
   const a = [src, ...src.querySelectorAll('*')], b = [copy, ...copy.querySelectorAll('*')];
   a.forEach((el, i) => {
     const cs = getComputedStyle(el);
-    // the root's place is set by the stage; its children keep theirs
+    // the stage places the root; its children keep their own place
     for (const p of LOOK) if (i > 0 || !['position', 'left', 'top', 'right', 'bottom', 'width', 'height', 'max-width', 'max-height'].includes(p)) b[i].style.setProperty(p, cs.getPropertyValue(p));
     b[i].style.opacity = i > 0 ? cs.opacity : '';
     b[i].style.transition = 'none';
@@ -102,7 +91,7 @@ function lookAlike(src) {
   return copy;
 }
 
-/** The art for a launch whose backdrop is not on screen: decoded before anything moves. */
+/** The art for a launch whose backdrop is not on screen, decoded before anything moves. */
 async function heroArt(game) {
   const src = imgUrl(pickHero(game), devW()) || imgUrl(game.square, devW()) || imgUrl(game.cover, devW(0.5));
   if (!src) return null;
@@ -113,22 +102,22 @@ async function heroArt(game) {
 }
 
 function statusText(game, phase) {
-  // a pre-launcher (or Steam's question about the launch arguments) is above the screen and waits for the user
+  // a pre-launcher or Steam's launch-arguments question is above the screen and waits for the user
   if (st && st.id === game.id && st.pre) return t(st.pre === 'steam' ? 'stage.preSteam' : 'stage.preGame');
   if (phase === 'stuck') return t('play.stuck');
   if (phase === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
   return t('play.launching');
 }
 
-/** Where the logo lands: centred a little above the middle, up to 46 % of the width (never smaller than it was). */
+/** Where the logo lands: a little above the centre, up to 46 % of the width, never smaller than it was. */
 function logoTarget(r) {
   const k = Math.max(1, Math.min(2.6, (innerWidth * 0.46) / r.width, (innerHeight * 0.34) / r.height));
   const cx = innerWidth / 2, cy = innerHeight * 0.44;
   return { k, dx: cx - (r.left + r.width / 2), dy: cy - (r.top + r.height / 2), cy, h: r.height * k, w: r.width * k };
 }
 
-/** Reads what an element shows right now (its animations included), stops its stage animations and gives back the values to
- *  move from. Everything happens in one task, so no frame shows the element without them. */
+/** Reads what an element shows now (animations included), stops its stage animations and returns the values to move from.
+ *  It all happens in one task, so no frame shows the element without them. */
 function freeze(el, props = ['transform', 'opacity', 'filter']) {
   if (!el) return null;
   const cs = getComputedStyle(el);
@@ -139,7 +128,7 @@ function freeze(el, props = ['transform', 'opacity', 'filter']) {
 }
 const sanim = (el, frames, opts) => { const a = anim(el, frames, opts); a.id = 'stage'; return a; };
 
-/** Show the launch screen for `game`. `phase()` tells the Play button's phase ('start' | 'wait' | 'stuck'). */
+/** Shows the launch screen for `game`. `phase()` is the Play button's phase ('start' | 'wait' | 'stuck'). */
 export async function openStage(game, { phase = () => 'start' } = {}) {
   if (st || !game) return;
   const id = game.id;
@@ -149,7 +138,7 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   hideCursor();
   set({ stage: 'cover' });
   const begin = api.stageBegin(id).catch((e) => console.error(e));
-  // a window that is not full screen yet grows first: everything is measured after that
+  // a window that is not full screen yet grows first; measure after that
   if (!state.fullscreen) { await begin; await new Promise((r) => { addEventListener('resize', r, { once: true }); setTimeout(r, 400); }); await frame(); }
   const own = bgShows(id);
   const art = own ? null : await heroArt(game);
@@ -165,7 +154,7 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   const hint = h('button', { class: 'stage-hint', type: 'button', onclick: () => leave() });
   const veil = h('i', { class: 'stage-veil' });
   const artLayer = art ? h('div', { class: 'stage-art' }, art) : null;
-  // the logo: a copy laid exactly over the original (which hides), or the title at the centre
+  // the logo is a copy laid over the original (which hides), or the title at the centre
   let logo, tgt;
   if (src) {
     logo = lookAlike(src.el);
@@ -179,7 +168,7 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
     logo.style.translate = '0 -50%';
     tgt = { k: 1, dx: 0, dy: 0, cy: innerHeight * 0.44, h: innerHeight * 0.1, w: innerWidth * 0.5 };
   }
-  // the glow and the loading light sit around where the logo lands
+  // the glow and the loading light sit where the logo lands
   Object.assign(glow.style, { width: `${tgt.w * 1.7}px`, height: `${tgt.h * 2.6}px`, left: `${innerWidth / 2 - tgt.w * 0.85}px`, top: `${tgt.cy - tgt.h * 1.3}px` });
   load.style.top = `${tgt.cy + tgt.h / 2 + innerHeight * 0.06}px`;
   root.append(...(artLayer ? [artLayer] : []), shade, bloom, sweep, glow, logo, load, hint, veil);
@@ -207,7 +196,6 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
     root.classList.add('calm');
     ui.forEach((e) => sanim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease' }));
     if (artLayer) sanim(artLayer, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' });
-    // the logo appears at the centre (no flight)
     sanim(logo, [{ opacity: 0, transform: `translate(${tgt.dx}px, ${tgt.dy}px) scale(${tgt.k})` }, { opacity: 1, transform: `translate(${tgt.dx}px, ${tgt.dy}px) scale(${tgt.k})` }], { duration: 300, easing: 'ease' });
     [shade, load].forEach((e) => sanim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' }));
     return;
@@ -246,7 +234,7 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   sanim(load, [{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: lead + T.loadAt, easing: EASE });
 }
 
-/** The game is in front: fade to black (its last frame before the game), then let the game have the screen. */
+/** The game is in front: fade to black, then let the game have the screen. */
 async function toPlay(id) {
   const s = st;
   if (!s || s.id !== id || s.phase !== 'cover') return;
@@ -261,13 +249,13 @@ async function toPlay(id) {
   }
   await api.stageHandoff().catch(() => {});
   if (st !== s) return;
-  // behind the game now: everything stands still, the black stays (the return fades up from it)
+  // behind the game now: everything stands still and the black stays; the return fades up from it
   s.anims.forEach((a) => { try { a.pause(); } catch { /* finished */ } });
   set({ stage: 'play' });
 }
 
-/** The window handed to closed while the game still runs (a bootstrap or anti-cheat launcher made way for the game): the
- *  backend is on top again; the black fades back to the launch screen, which waits for the real game window. */
+/** The handed-off window closed while the game still runs (a bootstrap or anti-cheat launcher made way for the game): the
+ *  backend is on top again and the black fades back to the launch screen, which waits for the real game window. */
 function recover(id) {
   const s = st;
   if (!s || s.id !== id || s.phase !== 'play') return;
@@ -281,9 +269,8 @@ function recover(id) {
   if (s.hint) s.hintTimer = setTimeout(() => s.hint.classList.add('on'), T.hintAfter);
 }
 
-/** A pre-launcher (the game's own window with a Play button, or Steam's question about the launch arguments) is above the
- *  launch screen (`kind` 'game' / 'steam'), or it has closed (`kind` 'gone'): the screen stays a calm backdrop below it and
- *  says what to do; the loading light rests meanwhile. */
+/** A pre-launcher (the game's own Play window, or Steam's launch-arguments question) is above the launch screen
+ *  (`kind` 'game' / 'steam') or has closed ('gone'). The screen stays a calm backdrop and says what to do. */
 function prelaunch(id, kind) {
   const s = st;
   if (!s || s.id !== id || s.phase !== 'cover') return;
@@ -292,7 +279,7 @@ function prelaunch(id, kind) {
   if (s.paint) s.paint();
 }
 
-/** Back from the game (or the launch was left / given up): the mirror of the opening; the game keeps the focus. */
+/** Back from the game, or the launch was left or given up: the mirror of the opening. */
 async function back(id, reason) {
   const s = st;
   if (!s || s.id !== id || s.phase === 'return') return;
@@ -303,11 +290,11 @@ async function back(id, reason) {
   set({ stage: 'return' });
   clearTimeout(s.hintTimer);
   if (s.hint) s.hint.classList.remove('on');
-  // the game has closed: the Play button says "Play" from the first frame back ('closing' until the tracker's `stopped`)
+  // the Play button says "Play" from the first frame back, 'closing' until the tracker's `stopped`
   if (reason === 'exit' && state.running[id]) set({ running: { ...state.running, [id]: 'closing' } });
-  // the backend has put the window back (not topmost, windowed if it was) for its own 'back'; for ours it is done here first
+  // the backend restores the window itself on its own 'back'; for ours it is done here first
   if (reason === 'cancel' || reason === 'fail') await api.stageEnd().catch(() => {});
-  // the same game keeps the focus on Home (the row may have been rebuilt while the game ran)
+  // the row may have been rebuilt while the game ran
   if (state.screen === 'home' && !state.overlay && state.focusId !== id && gameById(id)) set({ focusId: id });
   const played = s.playedAt ? Math.round((Date.now() - s.playedAt) / 1000) : 0;
   let done = false;
@@ -328,11 +315,11 @@ async function back(id, reason) {
     if (reason === 'foreign' && g) toast(t('stage.needsYou', { app: sourceShort(g.source) }), 6000);
     else if (reason === 'exit' && played >= 60) toast(t('stage.welcome', { time: fmtDur(played) }), 4200);
   };
-  if (!s.logo) { finish(); return; }   // left before the screen was even up
-  // a resize (full screen -> window) lands within a frame or two: measure after it
+  if (!s.logo) { finish(); return; }
+  // a resize from full screen to window lands within a frame or two
   await frame(); await frame();
   if (st !== s || done) return;
-  // where everything is now (mid-flight or at rest), then the way home; all in this task, so no frame shows a gap
+  // read where everything is now, then set the way home, all in this task so no frame shows a gap
   const ui = s.ui || [];
   const uiNow = ui.map((e) => freeze(e));
   const pushNow = s.push && s.push !== s.artLayer ? freeze(s.push, ['transform']) : null;
@@ -344,13 +331,12 @@ async function back(id, reason) {
   const D = calm ? 300 : T.back;
   if (wasPlaying) sanim(s.veil, [{ opacity: 1 }, { opacity: 0 }], { duration: calm ? 300 : T.unveil, easing: EASE });
   else s.veil.getAnimations().forEach((a) => a.cancel());
-  // the light goes first
   [s.load, s.shade, s.bloom, s.sweep, s.glow].forEach((e) => { const f = freeze(e, ['opacity']); sanim(e, [{ opacity: f.now.opacity }, { opacity: 0 }], { duration: 320, delay: d0, easing: EASE }); });
-  // the logo flies home (from where it is now: the original's place may have moved) and hands over to the original
+  // the logo flies home from where it is now, since the original's place may have moved
   const hx = home && s.logoHome ? home : null;
   let logoTo = { transform: 'translate(0, 0) scale(1)', opacity: hx ? 1 : 0 };
   if (calm) {
-    // no flight: the copy fades where it is, the original comes back with its screen
+    // no flight: the copy fades in place
     logoTo = { transform: logoNow.now.transform, opacity: 0 };
     if (s.logoHome) s.logoHome.style.opacity = '';
   } else if (hx) {
@@ -359,10 +345,8 @@ async function back(id, reason) {
     logoTo = { transform: `translate(${hx.left - L + (hx.width - sw) / 2}px, ${hx.top - Tp + (hx.height - sh) / 2}px) scale(${hx.width / sw})`, opacity: 1 };
   }
   sanim(s.logo, [{ transform: logoNow.now.transform, opacity: logoNow.now.opacity }, logoTo], { duration: calm ? 300 : D - 60, delay: d0 + (calm ? 0 : 80), easing: calm ? 'ease' : GLIDE });
-  // the backdrop settles back
   if (pushNow) sanim(s.push, [{ transform: pushNow.now.transform }, { transform: pushNow.base.transform }], { duration: calm ? 1 : D + 120, delay: d0, easing: GLIDE });
   if (artNow) sanim(s.artLayer, [{ transform: artNow.now.transform, opacity: artNow.now.opacity }, { transform: 'scale(1)', opacity: 0 }], { duration: calm ? 300 : D, delay: d0 + (calm ? 0 : D * 0.35), easing: EASE });
-  // the screens flow back in around it
   let last = null;
   ui.forEach((e, i) => {
     const f = uiNow[i];
@@ -371,17 +355,17 @@ async function back(id, reason) {
   });
   const total = d0 + (calm ? 300 : D + 180);
   if (last) { last.onfinish = finish; last.oncancel = finish; }
-  setTimeout(finish, total + 120);   // also when there is nothing to wait for; a hidden page runs no frames
+  setTimeout(finish, total + 120);   // a hidden page runs no frames
 }
 
-/** Leave the launch screen now (Back, the hint, a failed start): the game keeps starting, the Play button tells its phase. */
+/** Leaves the launch screen now (Back, the hint, a failed start); the game keeps starting. */
 export function leave(reason = 'cancel') {
   if (!st) return Promise.resolve();
   if (st.phase !== 'return') back(st.id, reason);
   return st && st.closed ? st.closed : Promise.resolve();
 }
 
-/** Keys and pad buttons while the screen is up: Back leaves, everything else is swallowed (no navigation under it). */
+/** Back leaves; every other key or pad button is swallowed so nothing navigates under the screen. */
 export function stageCommand(cmd) {
   if (cmd === 'back' && st && st.phase === 'cover') leave();
   return true;
@@ -397,17 +381,16 @@ export function bindStage() {
     else if (phase === 'cover') { clearTimeout(focusTimer); recover(id); }
     else if (phase === 'back') { clearTimeout(focusTimer); back(id, reason || 'exit'); }
   });
-  // Windows activated the launcher (the game closed, the user switched over, or a launcher window made way for the game):
-  // the backend tells which within a moment (it knows whether the game's window is gone and whether the game still runs:
-  // `back` or `cover`); without its word the return starts anyway, unless the focus has gone again (the launcher handed the
-  // foreground on to the game, see stage.rs `Front`)
+  // The launcher was activated (the game closed, the user switched over, or a launcher window made way for the game).
+  // The backend says which (`back` or `cover`); without its word the return starts anyway, unless the focus has gone again
+  // (the launcher handed the foreground on to the game, see stage.rs `Front`).
   window.addEventListener('focus', () => {
     if (!st || st.phase !== 'play') return;
     const id = st.id;
     clearTimeout(focusTimer);
     focusTimer = setTimeout(() => { if (st && st.id === id && st.phase === 'play' && document.hasFocus()) back(id, 'focus'); }, 600);
   });
-  // keys never reach the screens under it (Enter would press the Play button, letters would open search); Esc leaves
+  // keys must not reach the screens under it (Enter would press Play, letters would open search)
   window.addEventListener('keydown', (e) => {
     if (!st) return;
     e.preventDefault();

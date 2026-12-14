@@ -168,7 +168,6 @@ export async function mockHandle(id, method, params) {
     return {};
   }
   if (id === 'dev.example.shortcuts' && method === 'library.games') {
-
     return [{ id: 'docs', title: 'Hex Launcher: docs', subtitle: 'Ссылка', launch: { url: 'https://example.com/docs' } }];
   }
   return null;

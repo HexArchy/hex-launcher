@@ -1,5 +1,4 @@
-// One quiet row of three columns: time played, last launch, size (on macOS a fourth: how the game runs on this Mac).
-// Tinted with the art's dark colour.
+// One row of cells: time played, last launch, size (on macOS also how the game runs on this Mac).
 import { h, enter } from '../dom.js';
 import { playtimeInfo, fmtLast, fmtSize } from '../util.js';
 import { t } from '../i18n.js';
@@ -22,7 +21,7 @@ export function createInfoCard() {
     v.time.textContent = pt.text;
     timeCell.hidden = !pt.text;
     v.last.textContent = fmtLast(g);
-    lastCell.hidden = !v.last.textContent;   // no date known (played elsewhere / imported): no row rather than "Unknown"
+    lastCell.hidden = !v.last.textContent;   // no date known: hide the cell rather than show "Unknown"
     v.size.textContent = fmtSize(g.sizeBytes) || (g.installed ? '—' : t('info.notInstalled'));
     const run = onMac() ? macRun(g) : null;
     macCell.hidden = !run;

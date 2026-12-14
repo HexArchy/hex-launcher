@@ -37,9 +37,8 @@ export function setFocusCell(grid, id, scroll) {
   return target;
 }
 
-/** A clamped title that would be cut right after the edition dash ("Name —…") shows "Name…" instead. Covers library (.lname) and store (.sname) titles.
- *  Reads first, writes after: one layout for the whole batch (an interleaved read / write pair per title forced a layout each). Titles that fit are
- *  remembered until the next resize, so a scroll step only measures the tiles it just created. */
+/** A clamped title cut right after the edition dash ("Name —…") shows "Name…" instead (library .lname and store .sname).
+ *  Reads first, writes after, so the batch costs one layout. Titles that fit are remembered until the next resize. */
 let fits = new WeakSet();
 function trimMany(els) {
   const todo = [];

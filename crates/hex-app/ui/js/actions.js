@@ -1,4 +1,4 @@
-// User-level actions: call the backend, update optimistic state, report errors in Russian.
+// User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
@@ -15,7 +15,7 @@ import { openStage, leave as leaveStage, bindStage } from './parts/stage.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
-// ---- launch status: the Play button tells what is going on ("Запускаю..." -> "Ждём Riot Client..." -> "Не запускается?")
+// ---- launch status: the Play button shows starting -> waiting for the launcher -> stuck
 const WAIT_S = 8, STUCK_S = 60;
 const launchInfo = new Map();   // id -> { at, timers }
 /** '' (not launching), 'start', 'wait' (a launcher is starting it), 'stuck' (a minute and still no game: the button offers help). */
@@ -27,7 +27,7 @@ export function launchPhase(id) {
 }
 function trackLaunch(id) {
   untrackLaunch(id);
-  // a fresh `running` object makes the Play buttons repaint with the next phase
+  // a fresh `running` object repaints the Play buttons with the next phase
   const bump = () => { if (state.running[id] === 'launching') set({ running: { ...state.running } }); };
   launchInfo.set(id, { at: Date.now(), timers: [setTimeout(bump, WAIT_S * 1000 + 50), setTimeout(bump, STUCK_S * 1000 + 50)] });
 }
@@ -38,8 +38,7 @@ function untrackLaunch(id) {
 }
 const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source);
 
-// a menu the user has open, or a dialog / sheet / on-screen keyboard that owns the keys: a help menu would be out of reach
-// for the gamepad or would pull the user's menu from under them, so the message goes to a toast instead
+// With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
 const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen();
 
 /** Help when a game did not start: open its launcher, save diagnostics, stop waiting. `failed`: the start itself failed. */
@@ -70,7 +69,7 @@ export async function saveDiag(anchor = null) {
 }
 
 let reporting = false;
-/** "Сообщить о баге": what happened (typed, works with the on-screen keyboard) + the diagnostics report, sent only on this press. */
+/** "Сообщить о баге": asks what happened and sends it with the diagnostics, only on this press. */
 export async function reportBug() {
   if (reporting) return;
   const text = await askText({ title: t('bug.title'), hint: t('bug.hint'), placeholder: t('bug.ph'), okLabel: t('bug.send'), maxLength: 2000 });
@@ -86,8 +85,7 @@ export async function reportBug() {
   } finally { reporting = false; }
 }
 
-/** An error with a way out: a small menu titled with what went wrong, its one clear action first (Retry, Open ...), then
- *  Save diagnostics and Close. It hangs on the focused control when there is one, else in the middle. */
+/** An error with a way out: a menu titled with what went wrong, its one clear action first, then Save diagnostics and Close. */
 export function errorHelp(title, action = null) {
   if (helpBusy()) { toast(title); return; }
   const ae = document.activeElement;
@@ -113,34 +111,34 @@ function settled(id) {
 }
 
 export async function play(id, via = null) {
-  if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }   // a tile or library game of an addon
+  if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
   const g = gameById(id);
   if (!g) return;
   if (!g.installed) return install(id);
-  // the game just closed (its window is gone, the tracker has not said stopped yet): start again as soon as it has
+  // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); return; }
-  if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // Minecraft and co: the launcher to use, or a picker (which calls play again)
-  if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offer to switch first
+  if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
+  if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
   if (state.running[id]) return;
   buzz('launch');
   set({ running: { ...state.running, [id]: 'launching' } });
   trackLaunch(id);
-  // the console-style launch screen covers the store windows until the game is in front (a launcher picker of a third-party group is not covered)
+  // the launch screen covers the store windows until the game is in front
   if (!via) openStage(g, { phase: () => launchPhase(id) });
   try {
-    const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;   // launch hooks of addons (docs/addons.md)
+    const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;
     const hooks = !!ad && ad.hasLaunchHooks();
     if (hooks) await ad.runLaunchHooks('before', g);
     await (via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(id));
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
-    // still starting in the backend (after "Stop waiting" the launcher may still be busy with it): keep showing that
+    // still starting in the backend (the launcher may be busy after "Stop waiting"): keep showing that
     if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id); leaveStage('cancel'); return; }
     untrackLaunch(id);
     const r = { ...state.running }; delete r[id]; set({ running: r });
     console.error(e); buzz('error');
-    await leaveStage('fail');   // the help menu hangs on the Play button: the launch screen is gone first
+    await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     launchHelp(id, true);
   }
 }
@@ -186,7 +184,7 @@ export async function refresh({ silent = false } = {}) {
   finally { set({ refreshing: false }); }
 }
 
-/** Patch one or more settings: only these fields are sent (the backend merges them). Shown at once, then replaced by the stored answer. */
+/** Patch settings: only these fields are sent. Shown at once, then replaced by the stored answer. */
 export async function patchSettings(patch) {
   if ('onboarded' in patch) { const { onboarded, ...rest } = patch; patch = { ...rest, setupDone: onboarded }; }
   const before = state.settings;
@@ -194,7 +192,7 @@ export async function patchSettings(patch) {
   try { await savePatch(patch); }
   catch (e) {
     console.error(e); toast(t('toast.saveFail'));
-    // not saved: put back the fields this patch changed (unless something newer changed them meanwhile), so the screen never shows a value that is lost on restart
+    // not saved: put back the fields this patch changed (unless something newer did), so the screen never shows a value that is lost on restart
     const back = {};
     for (const k of Object.keys(patch)) if (state.settings[k] === patch[k]) back[k] = before[k];
     if (Object.keys(back).length) set({ settings: { ...state.settings, ...back } });
@@ -223,11 +221,11 @@ export function bindBackendEvents() {
   onComponentProgress((c) => {
     const was = state.components[c.id];
     set({ components: { ...state.components, [c.id]: c } });
-    // a download the user started just finished: switch the enhancement on
+    // a download the user started has finished: switch the enhancement on
     if (c.state === 'ready' && was && was.state === 'downloading' && !state.settings.aiUpscale) patchSettings({ aiUpscale: true });
   });
   onGameState(({ id, state: st }) => {
-    // launching -> stopped after the "stuck" minute without ever running: the game never showed up (an untracked game stops after 15 s)
+    // stopped after the "stuck" minute without ever running: the game never showed up
     if (st === 'stopped' && state.running[id] === 'launching' && launchPhase(id) === 'stuck') { const g = gameById(id); if (g) toast(t('launch.never', { t: g.title }), 6000); }
     if (st !== 'launching') untrackLaunch(id);
     const r = { ...state.running };
@@ -236,13 +234,13 @@ export function bindBackendEvents() {
   });
 }
 
-/** Stop a running component download (falls back to remove_component, which also stops it). */
+/** Stops a component download; falls back to remove_component, which also stops it. */
 export async function cancelComponent(id) {
   try { const c = await api.cancelComponent(id); set({ components: { ...state.components, [id]: c } }); }
   catch { try { const c = await api.removeComponent(id); set({ components: { ...state.components, [id]: c } }); } catch (e) { console.error(e); } }
 }
 
-/** Show or hide one launcher everywhere (home tabs, library, search). */
+/** Show or hide one launcher everywhere. */
 export async function setLauncherEnabled(source, on) {
   const off = new Set(state.settings.disabledSources || []);
   if (on) off.delete(source); else off.add(source);
@@ -250,13 +248,12 @@ export async function setLauncherEnabled(source, on) {
   await patchSettings({ disabledSources: [...off] });
 }
 
-/** Windows autostart is a setting; the backend writes the per-user Run entry. */
 export async function setAutostart(on) {
   await patchSettings({ autostart: !!on });
   if (on && !state.settings.autostart) toast(t('toast.autostartFail'));   // the backend reports the real state
 }
 
-// ---- store accounts (sign-in happens in the backend's own window on the store's site; the UI only shows state)
+// ---- store accounts (sign-in happens in a backend window on the store's site; the UI only shows state)
 
 function putAccount(a) {
   if (!a || !a.source) return;
@@ -268,7 +265,7 @@ export async function loadAccounts() {
   try { set({ accounts: (await api.getAccounts()) || [] }); } catch (e) { console.error(e); }
 }
 
-/** Opens the store's login window and resolves when it is closed (signed in, cancelled or failed). */
+/** Opens the store's login window; resolves when it is closed. */
 export async function accountSignIn(source) {
   const cur = state.accounts.find((a) => a.source === source);
   if (cur) putAccount({ ...cur, state: 'signingIn', error: null });
@@ -290,7 +287,7 @@ export async function openDownload(source) {
   try { await api.openStoreDownload(source); } catch (e) { console.error(e); errorHelp(t('toast.downloadFail'), retry(() => openDownload(source))); }
 }
 
-// ---- quit a running game: polite close first, then (after 5 s and only on the user's say-so) force
+// ---- quit a running game: a polite close first, a force only after 5 s and the user's yes
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quitting = new Set();
@@ -303,7 +300,7 @@ export async function quitGame(id) {
     let n;
     try { n = await api.quitGame(id, false); } catch (e) { console.error(e); toast(t('toast.quitFail')); return; }
     let ask = false;
-    if (!n) {   // no visible window to ask: processes may still be there (background / windowless game)
+    if (!n) {   // no window to ask, but a windowless game may still be running
       let procs = 0;
       try { procs = await api.gameProcessCount(id); } catch { /* treat as none */ }
       if (!procs) { toast(t('toast.quitNothing')); return; }
@@ -385,16 +382,16 @@ async function doUninstall(g) {
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 
-// ---- third-party launchers (Minecraft and other families): one library tile, several launchers ----------------------------------------
+// ---- third-party launchers (Minecraft and other families): one library tile, several launchers
 
-/** Looks for the launcher groups on this PC (Settings > Launchers, the Minecraft tile). Never throws. */
+/** Looks for launcher groups on this PC. Never throws. */
 export async function loadThirdParty() {
   try { set({ thirdParty: (await api.thirdPartyGroups()) || [] }); } catch (e) { console.error(e); }
 }
 
 const groupOf = (g) => state.thirdParty.find((x) => 'thirdparty:' + x.id === g.id) || null;
 
-/** The launcher that starts the tile of a group: the only one, or the one picked last. With several and no pick yet: opens the picker and returns null. */
+/** The launcher for a group tile: the only one, or the last picked. With several and no pick yet it opens the picker and returns null. */
 async function thirdPartyLauncher(g) {
   if (!state.thirdParty.length) await loadThirdParty();
   const grp = groupOf(g);
@@ -406,20 +403,20 @@ async function thirdPartyLauncher(g) {
   return null;
 }
 
-/** "Which launcher?": the picker of a group tile (also "Другой лаунчер" in the game menu). Picking starts the game and is remembered. */
+/** "Which launcher?" picker. Picking starts the game and is remembered. */
 export function pickThirdParty(g, grp = groupOf(g)) {
   if (!grp) return;
   const at = { x: Math.round(innerWidth * 0.34), y: Math.round(innerHeight * 0.3) };
   openMenu(null, grp.launchers.filter((l) => !l.needsJava).map((l) => ({ label: l.name, check: grp.chosen ? l.id === grp.current : undefined, run: () => play(g.id, l.id) })), { at, title: t('tp.pick', { g: grp.name }) });
 }
 
-/** Starts one launcher from the Settings list (no game session, nothing remembered). */
+/** Starts one launcher from the Settings list; nothing is remembered. */
 export async function openThirdParty(group, launcher, name) {
   try { await api.thirdPartyOpen(group, launcher); }
   catch (e) { console.error(e); toast(t('toast.launcherFail', { app: name })); }
 }
 
-/** Copy the game detection report (where every launcher's games were looked for) for the developer. */
+/** Copies the game detection report for the developer. */
 export async function copyDetectionReport() {
   try {
     const text = await api.detectionReport();

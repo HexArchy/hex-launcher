@@ -1,7 +1,6 @@
 // Mock backend used when window.__TAURI__ is absent (plain browser / design work).
-// Mirrors the IPC contract in docs/ARCHITECTURE.md exactly: same command names, same JSON shapes.
-// 30 fake games, deterministic. cover/hero are inline SVG data URIs for some games and null for
-// others, so the UI must handle both (null => generated gradient tile).
+// Same command names and JSON shapes as the IPC contract in docs/ARCHITECTURE.md.
+// Some games get inline SVG art, others null, so the UI has to handle both.
 
 import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
@@ -20,9 +19,7 @@ const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
   ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
-// Launcher-bar order (matches Source::ALL in hex-core).
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // launcher-bar order, same as the backend and util.js LAUNCHER_ORDER
-// Launchers "installed" on the mock PC.
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
 const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
 
 const PALETTES = [
@@ -79,14 +76,14 @@ const RAW = [
   ['thirdparty', 'minecraft', 'Minecraft', true, 0, 480, 2, false, false, false],
 ];
 
-// design-time #macos: Windows games in a CrossOver bottle (a Steam game of the bottle and a Start Menu shortcut)
+// design-time #macos: two Windows games in a CrossOver bottle
 if (typeof location !== 'undefined' && /[&#]macos(?=&|$)/.test(location.hash)) {
   RAW.push(['crossover', 'crossover:Games/steam/2050650', 'Resident Evil 4', true, 67, 22, 4, false, false, true]);
   RAW.push(['crossover', 'crossover:Games/ProgramData/Microsoft/Windows/Start Menu/Programs/Genshin Impact/Genshin Impact.lnk', 'Genshin Impact', true, 0, 9, 12, false, false, false]);
   LAUNCHER_INSTALLED.crossover = true;
 }
 
-// Steam platforms per game; the Windows-only ones carry a ProtonDB tier (how they run through CrossOver)
+// Windows-only games carry a ProtonDB tier (how they run through CrossOver)
 const WINE = ['platinum', 'gold', 'silver', 'borked'];
 function mockPlatforms() {
   return Object.fromEntries(games.filter((g) => g.source === 'steam').map((g, i) => {
@@ -114,18 +111,17 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   owned: true,
   status: null,
   collections: [],
-  addedAt: i % 7 === 3 ? Math.floor(NOW - (i % 5 + 1) * 3 * D) : null,   // a few "recently added"
+  addedAt: i % 7 === 3 ? Math.floor(NOW - (i % 5 + 1) * 3 * D) : null,
 }));
 
-// Steam store genre ids (appdetails) per game, deterministic; the real ones come from the backend's cache.
 const GENRE_NAMES = { 1: ['Action', 'Экшены'], 2: ['Strategy', 'Стратегии'], 3: ['RPG', 'Ролевые игры'], 4: ['Casual', 'Казуальные игры'], 9: ['Racing', 'Гонки'], 18: ['Sports', 'Спортивные игры'], 23: ['Indie', 'Инди'], 25: ['Adventure', 'Приключенческие игры'], 28: ['Simulation', 'Симуляторы'] };
 const GENRE_IDS = Object.keys(GENRE_NAMES).map(Number);
 const mockGenres = (g, i) => [GENRE_IDS[i % GENRE_IDS.length], GENRE_IDS[(i * 3 + 1) % GENRE_IDS.length]].filter((x, k, a) => a.indexOf(x) === k);
-let tpChoice = null;   // the launcher picked last for the Minecraft tile (mock of thirdparty-choice.json)
+let tpChoice = null;   // launcher picked last for the Minecraft tile
 let collections = location.hash.includes('colls') ? ['Кооператив', 'На вечер'] : [];
 if (collections.length) { games[0].collections = ['Кооператив']; games[2].collections = ['Кооператив', 'На вечер']; games[1].status = 'playing'; games[3].status = 'done'; games[4].status = 'planned'; }
 
-// Design-time stress (#...many): grow to ~245 games like the real library.
+// design-time #...many (245 games) and #...huge (1800)
 if (location.hash.includes('many') || location.hash.includes('huge')) {
   const base = [...games];
   for (let i = 0; games.length < (location.hash.includes('huge') ? 1800 : 245); i++) {
@@ -134,7 +130,7 @@ if (location.hash.includes('many') || location.hash.includes('huge')) {
   }
 }
 
-// Optional local-only real art (gitignored). Missing file => generated SVG art stays.
+// Optional gitignored real art; without the file the generated SVG art stays.
 try {
   const { art: local } = await import("../ui-dev/mock-local.js");
   let p = 0;
@@ -145,7 +141,7 @@ try {
   });
 } catch { /* no local art */ }
 
-// Design-time (#...real): the real library dumped by hex-store's dump_library example (gitignored ui-dev/mock-real.json), art via file:// URLs.
+// design-time #...real: library dumped by hex-store's dump_library example (gitignored ui-dev/mock-real.json)
 let realLaunchers = null;
 if (location.hash.includes('real')) {
   try {
@@ -168,7 +164,7 @@ let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0,
 
 let compRun = 0;
 let prepState = { phase: 'idle', done: 0, total: 0, label: null, offline: false, error: null };
-const listeners = new Map(); // event -> Set<fn>
+const listeners = new Map();
 function emit(event, payload) {
   (listeners.get(event) || []).forEach((fn) => fn({ event, payload }));
 }
@@ -188,11 +184,11 @@ function library() {
 }
 
 const find = (id) => games.find((g) => g.id === id);
-// a store game that is not in the library (steam:<appid>): the details screen only needs an id and a title
+// a store game outside the library (steam:<appid>); the details screen only needs an id and a title
 const storeGame = (id) => (/^steam:\d+$/.test(id) ? { id, title: mockStoreTitle(id), source: 'steam', installed: false } : undefined);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- accounts (design-time states): #...&acc=mixed (default) | out | in | busy | err | none
+// design-time account states: #...&acc=mixed (default) | out | in | busy | err | none
 const ACC_MODE = (/acc=(\w+)/.exec(location.hash) || [])[1] || 'mixed';
 const ACC_BASE = (source, over = {}) => ({
   source, name: SOURCE_NAMES[source], launcherInstalled: ACC_MODE === 'nolaunch' ? false : LAUNCHER_INSTALLED[source], canSignIn: ['steam', 'epic', 'ea', 'gog'].includes(source), beta: source === 'ea',
@@ -200,7 +196,7 @@ const ACC_BASE = (source, over = {}) => ({
 });
 const NAMES = { steam: 'hexplayer', epic: 'Hex_Player', ea: 'HexPlayer88', gog: 'hexplayer' };
 const COUNTS = { steam: 214, epic: 38, ea: 9, gog: 61 };
-const IDS = { steam: '76561198000000001', epic: '8a1b2c3d4e5f60718293a4b5c6d7e8f9', ea: null, gog: '48628349107654321' };   // the Steam id is the first account of mocksteam.js: the two are one person
+const IDS = { steam: '76561198000000001', epic: '8a1b2c3d4e5f60718293a4b5c6d7e8f9', ea: null, gog: '48628349107654321' };   // same Steam id as the first account in mocksteam.js
 const SIGNED = (s, over = {}) => ACC_BASE(s, { state: 'signedIn', displayName: NAMES[s], ownedCount: COUNTS[s], lastSync: NOW - 600, accountId: IDS[s], ...over });
 const ACC_SRC = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft'];
 let accounts = ACC_MODE === 'none' ? [] : ACC_SRC.map((s) => {
@@ -214,10 +210,10 @@ let signRun = 0;
 const setAcc = (source, over) => { accounts = accounts.map((a) => (a.source === source ? { ...a, ...over } : a)); const a = accounts.find((x) => x.source === source); emit('account-changed', { ...a }); return { ...a }; };
 const accOf = (source) => { const a = accounts.find((x) => x.source === source); if (!a) throw 'unknown source'; return a; };
 
-const runs = new Map();   // id -> stop timer of a mock running game
-let staged = null;   // id of the game the mock launch screen is covering
+const runs = new Map();   // game id -> stop timer
+let staged = null;   // game the launch screen is covering
 
-// Steam store data of the details screen. #...&nodata = "no Steam data", #...&detfail = request error.
+// design-time: #...&nodata = no Steam data, #...&detfail = request error
 const LOREM = [
   'Огромный открытый мир, в котором каждое решение влияет на судьбу героя и окружающих. Исследуйте города, пустоши и подземелья, находите союзников и врагов.',
   'Развивайте персонажа так, как нравится именно вам: прокачивайте навыки, собирайте снаряжение и открывайте скрытые возможности.',
@@ -238,10 +234,10 @@ function mockDetails(g) {
     developers: ['Mock Studio'], publishers: ['Mock Publishing'], releaseDate: '12 дек. 2020', genres: ['Экшен', 'Ролевая игра', 'Приключение'],
     movies: [0, 1, 2].map((n) => ({ id: n, name: n === 0 ? 'Официальный трейлер' : 'Геймплей ' + n, thumbnail: art(960, 540, i + n, 'Трейлер ' + (n + 1)),
       mp4: n === 0 ? 'https://video.akamai.steamstatic.com/mock.mp4' : null, webm: null, hls: n === 2 ? 'https://video.akamai.steamstatic.com/mock.m3u8' : null, dash: n === 1 ? 'https://video.akamai.steamstatic.com/mock/dash_h264.mpd' : null })),
-    screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n, 1920, 1080) })),   // Steam path_full is 1920x1080
+    screenshots: [0, 1, 2, 3, 4, 5].map((n) => ({ thumb: mockShot(i, n), full: mockShot(i, n, 1920, 1080) })),
     sizeBytes: g.installed ? null : Math.round(((g.title.length * 7) % 60 + 12) * 1024 ** 3),
-    // like the backend: Riot's games from the Riot site; Epic, EA, Ubisoft and GOG games found in the Steam store by title
-    // (#...&srcstore: in their own store's catalogue instead), the rest (Battle.net, Minecraft) from Wikipedia
+    // like the backend: Riot from its site, Epic/EA/Ubisoft/GOG matched in Steam by title
+    // (#...&srcstore: their own catalogue), the rest from Wikipedia
     source: g.source === 'riot' ? 'riot' : location.hash.includes('srcstore') && (g.source === 'epic' || g.source === 'gog') ? g.source
       : ['steam', 'epic', 'ea', 'ubisoft', 'gog'].includes(g.source) ? 'steam' : 'wikipedia',
   };
@@ -271,28 +267,27 @@ const commands = {
     await sleep(400); const l = library(); emit('library-changed', l);
     return l;
   },
-  // console-style launch screen: &nostart gives up after 12 s like the real one does after its limits
+  // &nostart: the launch screen gives up after 12 s like the real one
   stage_begin: async ({ id }) => { staged = id; if (location.hash.includes('nostart')) setTimeout(() => { if (staged === id) { staged = null; emit('stage', { id, phase: 'back', reason: 'timeout' }); } }, 12000); },
   stage_handoff: async () => {},
   stage_end: async () => { staged = null; },
   play: async ({ id }) => {
     const g = find(id);
     if (!g || !g.installed) throw 'game is not installed';
-    // design-time: &playfail = the start fails, &nostart = the game never shows up (the Play button walks through its phases)
+    // design-time: &playfail = the start fails, &nostart = the game never shows up
     if (location.hash.includes('playfail')) { await sleep(600); throw 'launcher not installed'; }
     emit('game-state', { id, state: 'launching' });
     if (location.hash.includes('nostart')) return;
-    // design-time: &prelaunch = the game's own launcher (Play button) is above the launch screen for 4 s first
+    // design-time: &prelaunch = the game's own launcher sits above the launch screen for 4 s first
     if (location.hash.includes('prelaunch') && staged === id) {
       await sleep(1000); emit('stage', { id, phase: 'launcher', reason: 'game' });
       await sleep(4000); emit('stage', { id, phase: 'launcher', reason: 'gone' });
     }
     await sleep(1500);
     emit('game-state', { id, state: 'running' });
-    // the game window takes the foreground a moment later: the launch screen steps down behind it (src/stage.rs)
+    // the game window takes the foreground a moment later (src/stage.rs)
     if (staged === id) setTimeout(() => { if (staged === id) emit('stage', { id, phase: 'game', reason: '' }); }, 900);
     const start = Math.floor(Date.now() / 1000);
-    // design-time: #...&longplay keeps the game running until it is quit
     const stop = () => {
       if (!runs.has(id)) return;
       clearTimeout(runs.get(id)); runs.delete(id);
@@ -302,10 +297,11 @@ const commands = {
       if (g.source === 'steam') emit('trophies-changed', { gameId: id, title: g.title, gained: ['Неудержимый'], count: 1 });
       emit('library-changed', library());
     };
+    // design-time: #...&longplay keeps the game running until it is quit
     runs.set(id, location.hash.includes('longplay') ? 0 : setTimeout(stop, 6000));
     runs.stop = { ...(runs.stop || {}), [id]: stop };
   },
-  // design-time: &stuck = the game ignores the polite close and dies only on force
+  // design-time: &stuck = the game dies only on force
   quit_game: async ({ id, force }) => {
     if (!runs.has(id)) return 0;
     if (force || !location.hash.includes('stuck')) setTimeout(() => runs.stop[id](), 600);
@@ -332,7 +328,7 @@ const commands = {
   sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
   open_store_download: async ({ source }) => { accOf(source); },
   open_launcher: async ({ source }) => { if (!SOURCE_NAMES[source]) throw 'unknown source'; },
-  // third-party launchers (Minecraft): #...&tp=one shows a single launcher, #...&tp=none none (the Settings entry and the tile's picker go away)
+  // design-time: #...&tp=one shows a single launcher, #...&tp=none none
   third_party_groups: async () => {
     const one = location.hash.includes('tp=one'), none = location.hash.includes('tp=none');
     const all = [['minecraft-launcher', 'Minecraft Launcher'], ['tlauncher', 'TLauncher'], ['sklauncher', 'SKLauncher', true], ['prism', 'Prism Launcher'], ['modrinth', 'Modrinth App']];
@@ -388,7 +384,7 @@ const commands = {
     '  dropped: Celeste (no executable set and no finished download)',
   ].join('\n') + '\n',
   start_preparation: async () => {
-    // design-time: &prep=slow keeps it in the art phase, &prep=offline reports no network
+    // design-time: &prep=slow stays in the art phase, &prep=offline reports no network
     const slow = location.hash.includes('prep=slow'), offline = location.hash.includes('prep=offline');
     const send = (p) => { prepState = { label: null, offline, error: null, ...p }; emit('prepare-progress', { ...prepState }); };
     send({ phase: 'scanning', done: 0, total: 0, label: 'Steam' });

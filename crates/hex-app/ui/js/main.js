@@ -1,4 +1,4 @@
-// Bootstrap: load settings + library, mount the views, wire screens.
+// Bootstrap: load settings and the library, mount the views, wire the screens.
 import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { mountParallax } from './parts/parallax.js';
 import { staggerIn } from './parts/stagger.js';
@@ -45,8 +45,8 @@ async function boot() {
   const [settings, lib, env, platform] = await Promise.all([api.getSettings(), api.getLibrary(), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null)]);
   if (platform) state.platform = platform;
   if (env) { state.env = env; setSystemLang(env.systemLanguage); }
-  const hl = /[&#]lang=(en|ru)/.exec(location.hash);   // design-time: #home/0&lang=en (the mock does the same)
-  const lang = hl ? hl[1] : settings.language;   // the override is not stored in settings, so saving them never persists it
+  const hl = /[&#]lang=(en|ru)/.exec(location.hash);   // design-time: #home/0&lang=en
+  const lang = hl ? hl[1] : settings.language;   // not stored in settings, so saving them never persists it
   setLang(lang);
   state.settings = settings;
   const hs = /[&#]scale=(\d+)/.exec(location.hash);   // design-time: #home/0&scale=125
@@ -54,7 +54,7 @@ async function boot() {
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
   setLibrary(lib);
-  loadThirdParty();   // Minecraft and other launcher groups (the play picker and Settings need them; failures are silent)
+  loadThirdParty();   // launcher groups: the play picker and Settings need them
 
   const app = $('app');
   $('library').setAttribute('aria-label', t('lib.title'));
@@ -88,8 +88,7 @@ async function boot() {
     const was = Object.entries(screens).find(([, el]) => el.classList.contains('active'));
     for (const [k, el] of Object.entries(screens)) { el.classList.toggle('active', k === state.screen); el.inert = k !== state.screen; }
     renderTop();
-    // the tiles of the screen that opened come in one after another (after its content is rendered); not when coming back
-    // from a game / store page (Back returns to a screen the user has just seen)
+    // tiles stagger in after the content is rendered, but not when Back returns from a game / store page
     if (!was || (was[0] !== state.screen && !['page', 'storepage'].includes(was[0]))) { const el = screens[state.screen]; requestAnimationFrame(() => staggerIn(el)); }
   };
   const osReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -113,29 +112,29 @@ async function boot() {
   bindSteamEvents();
   loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
-  // what is already cached on disk; the fetch of the rest starts when the Library opens (on macOS at once: Home lists the games that run here)
+  // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)
   loadGenres({ warm: onMac() });
   loadComponents();
   loadShopSettings();
   loadNotes();
   bindSystemEvents();
   loadDisplay();
-  bootAddons();   // add-ons: theme now, sandboxes and their rows once the first screen is up
-  loadStore();   // not awaited: the Store tab fills in when the answer arrives
+  bootAddons();
+  loadStore();   // not awaited: the Store tab fills in later
 
   let typed = null;
   try {
-  if (location.hash.length > 1) {   // design-time route (mock UI, or HEX_ROUTE in the app)
+  if (location.hash.length > 1) {   // design-time route (mock UI, or HEX_ROUTE)
     const hs = await import('./hashstate.js');
     typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
   } else if (settings.view === 'library') set({ screen: 'library' });
-  if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch (a design-time route skips it)
+  if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
   } finally {
-  bg.start();   // library, route and focus are in place: the first frame already carries the hero
+  bg.start();   // library, route and focus are in place: the first frame already has the hero
   }
-  startPreload();   // idle-time warm-up of Store / Home / hero art (js/preload.js)
+  startPreload();
   if (window.__hexReady) window.__hexReady();
 }
 

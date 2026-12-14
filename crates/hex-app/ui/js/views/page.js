@@ -1,5 +1,5 @@
-// Game page: small tile + title on top, logo, Play, details. Slides up from Home / Library.
-// Down from the buttons opens the second screen (Steam description, trailers, screenshots, reviews); Up returns.
+// Game page: small tile and title on top, logo, Play, details. Down from the buttons opens the second screen
+// (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { play, quitGame } from '../actions.js';
@@ -39,17 +39,17 @@ export function mountPage(root) {
     h('div', { class: 'cols' },
       colTime, colLast, col(t('info.size'), v.size), colHltb,
       col(t('info.launcher'), v.launcher), colOwner, col(t('info.folder'), v.folder, 'wide')));
-  // one compact trophy line under the details: the cup, "23/50 · 46%", a thin bar; hidden when the game has no trophies for this account
+  // one compact trophy line: cup, "23/50 · 46%" and a thin bar; hidden when the account has no trophies for the game
   const tline = h('button', { class: 'ptro', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
-  // friends who are in this game right now (the friends list the app already has; nothing is asked for this line); a click opens the panel
+  // friends in this game right now, from the friends list the app already has; a click opens the panel
   const fline = h('button', { class: 'ptro pfr', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
   sec.append(tline, fline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
-  // opened straight on the info (Down on Home): Up from the top of it goes back there, not to the buttons
+  // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
   let direct = false;
   const det = createDetails({ onUp: () => { if (direct) set({ screen: state.pageFrom }); else closeDetails(); } });
-  // a mouse needs a visible way back too (keys, the pad and the wheel already have one)
+  // a mouse needs a visible way back too
   const back = h('button', { class: 'st-back pback ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => self.command('back') }, ico('back'));
   root.append(ptop, block.el, sec, peek, det.el, back);
 
@@ -78,7 +78,7 @@ export function mountPage(root) {
     setFocus(Math.min(fi, btns().length - 1));
   }
 
-  // size of a game that is not installed: the store's figure from its system requirements, marked approximate
+  // a game that is not installed shows the store's size from its system requirements, marked approximate
   const storeSize = new Map();   // id -> bytes | null
   function fillSize(g) {
     v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
@@ -105,7 +105,7 @@ export function mountPage(root) {
     });
   }
 
-  // "Пройти" cell: HowLongToBeat, story to completionist ("12–40 ч"); hidden while unknown (the backend caches the answer)
+  // HowLongToBeat, story to completionist ("12–40 h"); hidden while unknown
   let hltbFor = null;
   function fillHltb(g) {
     if (hltbFor !== g.id) colHltb.hidden = true;
@@ -142,7 +142,7 @@ export function mountPage(root) {
     }).catch(() => { fline.hidden = true; });
   }
 
-  // "Аккаунт" cell: who owns an installed Steam game; only with two or more Steam accounts on this PC
+  // who owns an installed Steam game; only with two or more Steam accounts on this PC
   let ownFor = null;
   function fillOwner(g) {
     if (ownFor !== g.id) colOwner.hidden = true;
@@ -162,14 +162,14 @@ export function mountPage(root) {
   let shown = null;
   function fill() {
     const g = gameById(state.pageId);
-    // the game left the library while its page was open (source switched off, an addon removed): back, not a dead Play button
+    // the game left the library while its page was open (source switched off, add-on removed): go back
     if (!g) { if (shown && state.screen === 'page') { shown = null; set({ screen: state.pageFrom || 'home' }); } return; }
     const animate = g.id !== shown && state.screen === 'page';
     if (g.id !== shown) closeDetails();
     shown = g.id;
     title.textContent = g.title;
     tile.textContent = '';
-    tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));   // the same square art as the Home tile
+    tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
     quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing';
     if (quit.hidden && fi > 1) setFocus(1);
@@ -207,7 +207,7 @@ export function mountPage(root) {
   setFocus(0);
 
   const self = {
-    /** Mouse wheel / scroll: down opens the details, up goes back one level. */
+    /** Wheel down opens the details, up goes back one level. */
     wheel(dir) {
       if (inDetails) return det.command(dir > 0 ? 'down' : 'up');
       if (dir > 0) openDetails(); else set({ screen: state.pageFrom });

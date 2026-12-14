@@ -1,5 +1,5 @@
-// Steam account switcher (UI side). The backend (hex-accounts/steamswitch.rs) reads the accounts Steam remembers on this PC and restarts
-// Steam with another one; no password is ever involved: if Steam needs one it shows its own window. Text goes in via textContent only.
+// Steam account switcher (UI side). The backend (hex-accounts/steamswitch.rs) reads the accounts Steam remembers and restarts
+// Steam with another one. No password is handled here: if Steam needs one it shows its own window. Text goes in via textContent only.
 import { h } from './dom.js';
 import { api, onSteamAccountsChanged } from './ipc.js';
 import { state, set } from './state.js';

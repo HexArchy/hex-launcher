@@ -1,8 +1,7 @@
-// Two switches on <html>, both free while nothing happens (no timers, no frame loop):
-//  .quiet  the window is hidden or a game is running: every CSS animation / transition stops, videos pause. Native side does the rest
-//          (background priority, EcoQoS, memory trim), see crates/hex-app/src/background.rs.
-//  .lite   the page keeps missing its frame budget (long tasks): blur / backdrop-filter / filters are switched off, heavy effects
-//          are the first thing a weak PC can do without.
+// Two switches on <html>, with no timers or frame loop:
+//  .quiet  the window is hidden or a game is running: CSS animations and transitions stop, videos pause.
+//          The native side does the rest, see crates/hex-app/src/background.rs.
+//  .lite   the page keeps missing its frame budget (long tasks): blur, backdrop-filter and filters are switched off.
 import { state, subscribe } from '../state.js';
 import { isStageShowing } from './stage.js';
 
@@ -11,8 +10,8 @@ const root = document.documentElement;
 export function isQuiet() { return root.classList.contains('quiet'); }
 
 function sync() {
-  // a running game counts while it is in front: not while the launch screen animates (stage.js) and not while the user is back
-  // in the launcher (the pad must work there at once, even before the game's process has gone)
+  // a running game counts only while it is in front: not during the launch screen, and not once the user is back in the
+  // launcher (the pad must work there at once, even before the game's process has gone)
   const playing = Object.keys(state.running || {}).length > 0 && !isStageShowing() && !document.hasFocus();
   const quiet = document.hidden || playing;
   if (quiet === root.classList.contains('quiet')) return;
@@ -26,7 +25,7 @@ export function mountQuiet() {
   window.addEventListener('blur', sync);
   subscribe(sync);
   sync();
-  // weak PC: three long tasks within ten seconds (outside of quiet) turn the heavy effects off for the rest of the session
+  // three long tasks within ten seconds (outside quiet) turn the heavy effects off for the session
   try {
     const hits = [];
     new PerformanceObserver((list) => {

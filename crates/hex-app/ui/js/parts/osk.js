@@ -1,6 +1,5 @@
-// On-screen keyboard for gamepad text input (search, profile link, custom price). It edits a real <input>: every key writes to its value and
-// fires `input`, so the owner (live search, the ask dialog) needs no special code. Mouse: click keys. Gamepad: d-pad moves, A types,
-// X = backspace, Y = space, Select/View = language / symbols, Start = done, B closes (the text stays). It never traps: B always leaves.
+// On-screen keyboard for gamepad text input. It edits a real <input>: every key writes to its value and fires `input`, so the owner
+// needs no special code. Gamepad: d-pad moves, A types, X backspace, Y space, View letters / symbols, LB/RB language, Start done, B closes.
 import { h, ico } from '../dom.js';
 import { t, lang } from '../i18n.js';
 import { hintNodes } from './glyphs.js';
@@ -12,17 +11,17 @@ const ROWS = {
   sym: ['1234567890', '-_.,:/@#&+', '?!%=()~*"\''],
   num: ['123', '456', '789', '.0<'],
 };
-// special key ids inside a row string: ^ shift, < backspace
+// in a row string, ^ is shift and < is backspace
 const BOTTOM = ['mode', 'lang', 'space', 'done'];
 
 let el = null, open = false, target = null, onDone = null, onClose = null;
 let layout = 'en', letters = 'en', shift = false, kind = 'text';
-let pressHeld = false;  // opened by an A / Enter press that is still down: it must be let go before the keyboard types
-let openedAt = 0;      // the press that opened the keyboard (A / Enter) must not also type the focused key
-let grid = [], r = 0, c = 0;      // grid[row][col] = { id, label, node }
+let pressHeld = false;  // opened by an A / Enter press that is still down: it must be released before the keyboard types
+let openedAt = 0;       // the press that opened the keyboard must not also type the focused key
+let grid = [], r = 0, c = 0;   // grid[row][col] = { id, node, ... }
 
 export const isOskOpen = () => open;
-/** True when the keyboard should come up by itself (the last input was the gamepad). */
+/** The field the keyboard types into, or null when it is closed. */
 export const oskTarget = () => (open ? target : null);
 
 function keysOf(name) {
@@ -96,12 +95,12 @@ const space = () => write((v) => (kind === 'number' || !v || v.endsWith(' ') || 
 
 function done() { const cb = onDone; close(); cb && cb(); }
 
-/** Open the keyboard for `input`. opts: { kind: 'text' | 'number' | 'url', ondone, onclose } (ondone = the Done key, onclose = any close). */
+/** Opens the keyboard for `input`. opts: { kind: 'text' | 'number' | 'url', ondone (Done key), onclose (any close), press }. */
 export function openOsk(input, opts = {}) {
   if (open) close(true);
   if (!el) {
     el = h('div', { class: 'osk', role: 'group', 'aria-label': t('osk.title') });
-    el.addEventListener('pointerdown', (e) => e.preventDefault());   // clicking a key must not steal the focus from the field
+    el.addEventListener('pointerdown', (e) => e.preventDefault());   // a key click must not take the focus from the field
     document.getElementById('app').append(el);
   }
   target = input; kind = opts.kind || 'text'; onDone = opts.ondone || null; onClose = opts.onclose || null;
@@ -117,7 +116,7 @@ export function openOsk(input, opts = {}) {
   if (document.activeElement !== input) input.focus();
 }
 
-/** The A button / Enter key was let go: the press that opened the keyboard is over. */
+/** The A button / Enter key was released: the press that opened the keyboard is over. */
 export const oskRelease = () => { pressHeld = false; };
 window.addEventListener('keyup', (e) => { if (e.key === 'Enter') pressHeld = false; }, true);
 
@@ -147,17 +146,17 @@ export function oskCommand(cmd) {
       break;
     }
     case 'accept': if (pressHeld || performance.now() - openedAt < 150) return true; press(grid[r][c]); if (open) paint(); return true;
-    case 'menu': backspace(); return true;                           // X
-    case 'search': space(); return true;                             // Y
-    case 'filters': case 'pageLeft': case 'pageRight': {             // Select/View, LT/RT: letters <-> symbols
+    case 'menu': backspace(); return true;
+    case 'search': space(); return true;
+    case 'filters': case 'pageLeft': case 'pageRight': {   // letters <-> symbols
       if (kind === 'number') return true;
       layout = layout === 'sym' ? letters : 'sym'; shift = false; draw(); return true;
     }
-    case 'prevTab': case 'nextTab': {                                // LB/RB: language
+    case 'prevTab': case 'nextTab': {   // language
       if (kind === 'number') return true;
       letters = letters === 'ru' ? 'en' : 'ru'; layout = letters; shift = false; draw(); return true;
     }
-    case 'settings': done(); return true;                            // Start
+    case 'settings': done(); return true;
     case 'back': close(false); return true;
     default: return true;
   }
@@ -165,5 +164,5 @@ export function oskCommand(cmd) {
   return true;
 }
 
-/** Physical keyboard focus left the field: the on-screen one has nothing to type into. */
+/** The field lost focus: the on-screen keyboard has nothing to type into. */
 document.addEventListener('focusout', (e) => { if (open && e.target === target) setTimeout(() => { if (open && document.activeElement !== target) close(false); }, 0); }, true);

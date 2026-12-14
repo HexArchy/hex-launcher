@@ -33,7 +33,7 @@
 .tile .ring i { position: absolute; left: 50%; top: 50%; width: 300%; aspect-ratio: 1; margin: -150% 0 0 -150%;
   background: conic-gradient(from 0deg, rgba(255, 255, 255, 0) 0 60%, #fff 80%, rgba(255, 255, 255, 0) 96% 100%);
   display: none; }
-/* the shimmer and the breathing run for a few turns after the tile gets the focus and then settle (a ring that moves for ever keeps the GPU drawing every frame: 40 % of a core at 240 Hz) */
+/* the shimmer and the breathing stop after a few turns: a ring that moves for ever keeps the GPU drawing every frame (40 % of a core at 240 Hz) */
 .tile.focus .ring i { display: block; animation: ring-spin 16s linear 1 forwards; }
 .tile.focus .ring { opacity: 1; }
 .tile.focus .ring-in { animation: breathe 3.4s ease-in-out 5 alternate forwards; }
@@ -66,7 +66,7 @@
 .play:hover, html.kbd .play:focus-visible, .play.is-focus { transform: scale(1.03); }
 .play:active { transform: scale(.985); }
 .play[aria-disabled="true"] { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
-/* launch status: ring + label while a start is on its way; "Не запускается?" is a quiet glass button that opens the help menu */
+/* launch status: a ring and a label while a start is on its way; the stuck state is a quiet glass button that opens the help menu */
 .play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: calc(34 * var(--u)); }
 .play .plbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; padding: 0 calc(24 * var(--u)); }
 .play.busy .plbl { padding: 0; min-width: 0; flex: 0 1 auto; }
@@ -126,7 +126,7 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .hr-head { position: absolute; left: calc(230 * var(--u)); top: calc(8 * var(--u)); height: calc(64 * var(--u)); display: flex; align-items: baseline; gap: calc(24 * var(--u)); text-shadow: var(--shadow-text); }
 .hr-head b { font-size: calc(46 * var(--u)); font-weight: 600; line-height: 1.3; }
 .hr-head span { font-size: calc(30 * var(--u)); font-weight: 400; color: var(--text-dim); }
-/* the track is taller than the tiles (ring room), both edges fade out; the first tile sits on the 230 margin like everywhere on Home */
+/* the track is taller than the tiles (room for the ring) and fades out at both edges; the first tile sits on the 230 margin */
 .hr-wrap { position: absolute; left: 0; top: calc(72 * var(--u)); width: 100%; height: calc(400 * var(--u));
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 calc(150 * var(--u)), #000 calc(100% - 300 * var(--u)), transparent calc(100% - 40 * var(--u)));
   mask-image: linear-gradient(90deg, transparent 0, #000 calc(150 * var(--u)), #000 calc(100% - 300 * var(--u)), transparent calc(100% - 40 * var(--u))); }

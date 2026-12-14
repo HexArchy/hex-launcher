@@ -1,10 +1,10 @@
-// Runs a demo game inside the launcher page (the public site's stand-in for "the game's window").
+// Runs a demo game inside the launcher page, standing in for the game's own window.
 //
-// Play: the game's page loads in a hidden frame under the launcher's own launch screen (parts/stage.js keeps animating and
-// says "Launching"); once it is ready (and the launch screen has had its moment) the backend's `stage: game` comes, the launch
-// screen fades to black and hands over (`stage_handoff`), and the game fades up from that black, full size, with the focus.
-// Quit: hold Esc (or the View button / press the Guide button on a gamepad), or the close button in the corner: the game fades
-// back to black, the frame is removed (sound, timers and memory go with it) and `stage: back` plays the launcher's return.
+// Play: the game loads in a hidden frame under the launcher's launch screen. Once it is ready (and the launch screen has had
+// its moment) `stage: game` arrives, the launch screen fades to black and hands over (`stage_handoff`), and the game fades
+// up full size with the focus.
+// Quit: hold Esc or View, press Guide on a gamepad, or use the close button. The game fades to black, the frame is removed
+// (sound, timers and memory go with it) and `stage: back` plays the launcher's return.
 import { h, ico } from '../js/dom.js';
 import { lang } from '../js/i18n.js';
 import { padKindOf } from '../js/parts/glyphs.js';
@@ -48,7 +48,6 @@ export function createHost({ find, onRunning, onExit, onFail }) {
       c.holding = via;
       c.wrap.classList.add('holding', 'hinted');
       c.ring.getAnimations().forEach((a) => a.cancel());
-      // the disc behind the key grows to full while held (transform only)
       const a = c.ring.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: HOLD, easing: 'linear', fill: 'forwards' });
       a.onfinish = () => { if (c.holding) quit(); };
       showHint(c, via, 2600);
@@ -95,11 +94,11 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     try { (doc.activeElement || doc.body || doc).dispatchEvent(ev); } finally { c.synth = false; }
   }
 
-  // gamepad: Guide quits, holding View quits; for games without gamepad support the d-pad / stick / buttons become keys
+  // Guide or holding View quits; for games without gamepad support the d-pad, stick and buttons become keys
   function padLoop(c) {
     const map = c.game.meta.pad && c.game.meta.pad !== 'native' ? c.game.meta.pad : null;
     const down = new Set();
-    // what is held as the game comes up (A that pressed Play, a stick still pushed) is not a press: it counts once let go
+    // buttons held as the game comes up (the A that pressed Play) are not presses until let go
     const stale = new Set();
     let first = true;
     const tick = () => {
@@ -137,8 +136,8 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     win.addEventListener('blur', () => hold(c, false, 'kbd'));
     win.addEventListener('pointermove', () => poke(c), { passive: true, capture: true });
     win.addEventListener('pointerdown', () => poke(c), { passive: true, capture: true });
-    // a link out of the game (its author's site, its source) opens in a new tab: the game stays, and so does the way back;
-    // the game's own window.open (share buttons) too, never with a way back to this page
+    // links out of the game and its window.open (share buttons) open in a new tab with noopener, so the game stays
+    // and the new page cannot reach this one
     win.open = (u) => { try { const to = new URL(String(u), win.location.href); if (/^https?:$/.test(to.protocol)) window.open(to.href, '_blank', 'noopener'); } catch { /* not an address */ } return null; };
     win.addEventListener('click', (e) => {
       const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
@@ -152,12 +151,12 @@ export function createHost({ find, onRunning, onExit, onFail }) {
   }
 
   function launch(game) {
-    if (cur && cur.done) cur.done();   // a game still fading out is finished first: its time counts and it reports stopped
-    else if (cur) { const old = cur; teardown(old); onFail(old.id); }   // one still loading: dropped, and it says so (no message)
+    if (cur && cur.done) cur.done();   // still fading out: finish it first so its time counts
+    else if (cur) { const old = cur; teardown(old); onFail(old.id); }   // still loading: drop it silently
     const t0 = performance.now();
     const m = game.meta;
     const url = new URL(`../../games/${m.url}`, import.meta.url);
-    if (m.key === 'adarkroom') url.searchParams.set('lang', lang() === 'ru' ? 'ru' : 'en');   // explicit: the game remembers its last language
+    if (m.key === 'adarkroom') url.searchParams.set('lang', lang() === 'ru' ? 'ru' : 'en');   // the game remembers its last language otherwise
     const frame = h('iframe', { class: 'demo-frame', title: game.title, allow: 'autoplay; fullscreen; gamepad', allowfullscreen: true, tabindex: '0' });
     const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     for (const [k, v] of Object.entries({ cx: 20, cy: 20, r: 15.9, class: 'demo-ring' })) ring.setAttribute(k, v);
@@ -173,7 +172,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     wrap.addEventListener('pointermove', () => poke(c), { passive: true });
     c.onLock = () => { if (document.pointerLockElement) c.wrap.classList.remove('pointer'); };
     document.addEventListener('pointerlockchange', c.onLock);
-    // the page tells it is ready (`hex:ready`, a game that loads more after its page) or its load event does
+    // ready comes from the page's own message (games that keep loading after the page) or from its load event
     const ready = () => {
       if (c.dead || c.ready) return;
       c.ready = true;
@@ -182,7 +181,7 @@ export function createHost({ find, onRunning, onExit, onFail }) {
     c.onMsg = (e) => { if (e.source === frame.contentWindow && e.data && e.data.hex === 'ready') ready(); if (e.source === frame.contentWindow && e.data && e.data.hex === 'failed') fail(c); if (e.source === frame.contentWindow && e.data && e.data.hex === 'exit') quit(); };
     window.addEventListener('message', c.onMsg);
     frame.addEventListener('load', () => {
-      // the initial about:blank of a new frame fires a load too (and so does the blank page of teardown): only the game's counts
+      // the initial about:blank and the teardown blank page fire load too; only the game's counts
       let path = '';
       try { path = frame.contentWindow.location.pathname; } catch { /* never cross-origin here */ }
       if (c.dead || path !== url.pathname) return;

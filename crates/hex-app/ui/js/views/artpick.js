@@ -1,6 +1,5 @@
-// "Картинки игры": pick which Steam app the pictures of a custom / Hydra game come from. Opened after a game was added when its title
-// matched several games (or none exactly), and from "Управление игрой". A calm list: candidate rows with a small picture, one row to
-// search another name, one to drop the link. Mouse, keyboard and pad like every Settings-style screen; Back always leaves.
+// "Картинки игры": pick which Steam app the pictures of a custom / Hydra game come from.
+// Opened after adding a game whose title matched several (or no) games, and from "Управление игрой".
 import { h, ico } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
@@ -10,8 +9,8 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 
 let target = null;   // { id, preload }
-/** Open the screen for a game. `preload` = an ArtChoice already fetched by the caller (no second search). */
 let prev = null;   // the overlay to return to on leave
+/** Open the screen for a game. `preload` = an ArtChoice already fetched by the caller (no second search). */
 export const openArtPick = (id, preload = null) => { target = { id, preload }; if (state.overlay !== 'artpick') prev = state.overlay; set({ overlay: 'artpick', artPickId: id }); };
 
 export function mountArtPick(root) {

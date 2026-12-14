@@ -1,6 +1,5 @@
-// Trophies overview (overlay): totals per rarity tier, recent unlocks, games by completion. Reached from Settings (not a top tab).
-// Up / down walk the rows (Refresh first, then the recent unlocks, then the games), Enter opens that game's trophy list (gametro.js), B / Esc leaves.
-// Mouse: everything is clickable and the wheel scrolls. Trophies are Steam achievements read from the signed-in account (see js/trophies.js).
+// Trophies overview (overlay): totals per rarity tier, recent unlocks, games by completion. Reached from Settings.
+// Enter opens a game's trophy list (gametro.js). Trophies are Steam achievements of the signed-in account (see js/trophies.js).
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';

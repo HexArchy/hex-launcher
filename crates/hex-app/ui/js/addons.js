@@ -27,7 +27,7 @@ export const isAddonGame = (g) => !!(g && g.addon);
 const granted = (a, name) => a.permissions.some((p) => p.name === name && p.granted);
 export const hasPerm = granted;
 
-const boxes = new Map();   // addon id -> { id, frame, pend: Map, seq, ready, up, timer }
+const boxes = new Map();   // addon id -> sandbox record
 
 // ---------------------------------------------------------------- sandbox frames
 
@@ -180,7 +180,7 @@ export async function loadAddons(only) {
   await loadProviders();
   syncTasks();
 
-  loadAddonTheme();   // a theme add-on that was switched off or lost its permission is dropped by the backend: drop its colours too
+  loadAddonTheme();   // the backend drops a theme addon that was switched off, so its colours must go too
   refreshContent(only);
 }
 
@@ -191,8 +191,7 @@ function storeTile(a, sourceId, it) {
   return toGame(a, 'home', sourceId, { id: it.id, title: it.title, subtitle: sub, art: it.art, launch: it.url ? { url: it.url } : null });
 }
 
-/** One list item (a tile or a library game of an addon)
- as a Game-shaped object the Home row and the library already know how to draw. */
+/** One list item (a tile or a library game of an addon) as a Game-shaped object the Home row and the library can draw. */
 function toGame(a, kind, sourceId, it) {
   if (it.game) {   // a reference to a real library game: shown as that game, with all its normal behaviour
     const real = gameById(it.game);
@@ -362,7 +361,6 @@ async function askAddon(a) {
     }
   }
   if (a.hasEntry && granted(a, 'library.source')) {
-
     for (const s of a.contributes.librarySources) {
       try {
         const raw = await invoke(a.id, 'library.games', { source: s.id, lang: lang() });
@@ -551,7 +549,7 @@ export async function runLaunchHooks(when, g) {
 /** Scheduled tasks: one timer, and only while an enabled addon has granted `background` and declares tasks. The host decides what is due. */
 let taskTimer = 0, taskBusy = false;
 async function runDueTasks() {
-  // a game running (or the launcher idling) is the "quiet" mode: no addon work then, the next tick catches up
+  // "quiet" mode (a game running or the launcher idle): no addon work, the next tick catches up
   if (taskBusy || !isTauri || document.documentElement.classList.contains('quiet')) return;
   taskBusy = true;
   try {

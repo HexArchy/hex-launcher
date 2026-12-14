@@ -1,7 +1,6 @@
-// Mock of the trophies (same names / shapes as crates/hex-app/src/trophies.rs + hex-accounts/src/trophies.rs).
-// Design-time flags in the hash: #...&tmock (use this mock inside the real app), #...&notrophy (the game has none),
-// #...&notroacct (no Steam account: the overview explains how to get trophies), #...&tscan (the library is still being read),
-// #...&troempty (signed in, nothing earned yet).
+// Mock of the trophies (see crates/hex-app/src/trophies.rs and hex-accounts/src/trophies.rs).
+// Design-time: #...&tmock (use this mock inside the real app), #...&notrophy (the game has none),
+// #...&notroacct (no Steam account), #...&tscan (library still being scanned), #...&troempty (nothing earned yet).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -22,7 +21,7 @@ const ROMAN = ['', ' II', ' III', ' IV'];
 
 function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-// the real icons are Steam's pictures; the mock draws plain ones (a data: URI, so the page needs no network)
+// the real icons are Steam's pictures; the mock draws plain ones as data: URIs
 function icon(seed, on) {
   const k = seed % 5, bg = on ? '#3a3f46' : '#23262b', fg = on ? '#e9edf1' : '#6b7178';
   const shape = [`<circle cx="32" cy="32" r="14" fill="${fg}"/>`, `<path d="M32 14 50 48H14Z" fill="${fg}"/>`, `<rect x="18" y="18" width="28" height="28" rx="5" fill="${fg}"/>`,
@@ -59,7 +58,7 @@ function trophiesFor(game, lang, NOW, mode) {
 
 export function makeTrophyCommands({ games, find, NOW }) {
   const steamish = (id) => /^steam:\d+$/.test(id) || (find(id) && find(id).source === 'steam');
-  // the library games that have trophies in the mock: Steam games that were played; the second one is complete (platinum)
+  // played Steam games have trophies; the second one is complete (platinum)
   const played = () => games.filter((g) => g.source === 'steam' && g.playtimeSecs >= 60).slice(0, 14);
   const modeOf = (g) => (played().indexOf(g) === 1 ? 'platinum' : null);
   return {

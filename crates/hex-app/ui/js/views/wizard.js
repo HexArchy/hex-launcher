@@ -1,5 +1,5 @@
-// First-run setup wizard (also reachable from Settings). One decision per screen, every step can be skipped or gone back from:
-// welcome + language, launchers, Playnite import (only when found), picture quality, window, preparing.
+// First-run setup wizard (also reachable from Settings). One decision per screen; every step can be skipped.
+// Steps: welcome + language, launchers, Playnite import (only when found), picture quality, window, preparing.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
@@ -15,7 +15,7 @@ import { t, setLang, lang } from '../i18n.js';
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
-const LANG_OPTS = [['ru', 'Русский'], ['en', 'English']];   // endonyms: never translated
+const LANG_OPTS = [['ru', 'Русский'], ['en', 'English']];   // endonyms, never translated
 const NS = 'http://www.w3.org/2000/svg';
 
 function svg(inner, view = '0 0 100 100', cls = '') {
@@ -48,7 +48,7 @@ export function mountWizard(root) {
   const prev = () => { if (idx() > 0) go(order[idx() - 1]); };
   const comp = () => state.components[AI] || null;
 
-  // ---- building blocks: every focusable carries .wz-f, data-r (row for arrow navigation) and data-k (stable key)
+  // ---- building blocks: every focusable has .wz-f, data-r (row for arrow keys) and data-k (stable key)
   const btn = (label, { primary = false, on, r = 'foot', k, cls = '' } = {}) =>
     h('button', { class: `wz-btn wz-f ringable${primary ? ' primary' : ''}${cls ? ' ' + cls : ''}`, type: 'button', 'data-r': r, 'data-k': k || label, onclick: on }, label);
   const sw = (on) => h('span', { class: 'sw' + (on ? ' on' : '') }, h('i'));
@@ -60,7 +60,7 @@ export function mountWizard(root) {
     sw(on));
     return row;
   };
-  // a row whose right side is an action ("Войти") instead of a switch; same shape and width as switchRow
+  // like switchRow, but the right side is an action ("Войти") instead of a switch
   const goRow = ({ k, label, hintText, on, lead, r, action, busy = false }) =>
     h('button', { class: 'wz-sw wz-f ringable', type: 'button', 'data-r': r || k, 'data-k': k, onclick: on },
       lead || null,
@@ -110,7 +110,7 @@ export function mountWizard(root) {
           !scanning && !found.length ? note(t('wz.l.none')) : null,
           rows.length ? h('div', { class: 'wz-rows' + (rows.length > 3 ? ' two' : '') }, rows) : null,
           !scanning && missing.length && found.length ? note(t('wz.l.missing', { list: missing.join(', ') }), 'quiet') : null,
-          // a launcher without games although the user has some: the report tells the developer where they were looked for
+          // no games found in a launcher that should have some: the report says where they were looked for
           empty ? h('div', { class: 'wz-keyhow' }, btn(t('wz.l.report'), { on: copyDetectionReport, k: 'report', r: 'report', cls: 'quiet' })) : null,
         ],
         foot: [backBtn(), !found.length && !scanning ? btn(t('wz.l.rescan'), { on: detect, k: 'rescan' }) : null, nextBtn()],

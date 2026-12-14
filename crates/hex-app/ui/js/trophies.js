@@ -1,6 +1,6 @@
 // Trophies: shared pieces of the game page line, the details row and the overview screen.
-// The data is the backend's (hex-accounts/trophies.rs): Steam achievements with a PS5 rarity tier. Text goes in via textContent only.
-// The tier glyphs are the one place with colour: muted bronze / silver / gold / platinum tones (css/trophies.css). Everything else is white and grey.
+// Data comes from hex-accounts/trophies.rs (Steam achievements with a PS5 rarity tier). Text goes in via textContent only.
+// The tier glyphs are the only colour (muted bronze/silver/gold/platinum, css/trophies.css); everything else is white and grey.
 import { h, ico } from './dom.js';
 import { api, onTrophiesChanged } from './ipc.js';
 import { state, set } from './state.js';
@@ -56,9 +56,7 @@ export function bindTrophyEvents() {
   });
 }
 
-/** A trophy's picture: always fills its square (cover); a hidden locked one is blurred. */
-/** The same Steam icon on Steam's other CDNs (one host or path is often slow or failing from a given country): the address the
- *  backend gives first, then the others. Anything that is not a Steam achievement icon is used as it is. */
+/** The same Steam icon on Steam's other CDNs (one host is often slow or blocked in some countries): the backend's address first. Other URLs pass through. */
 const STEAM_ICON = /^https:\/\/[a-z0-9.-]+\.steamstatic\.com\/(?:steamcommunity\/public|community_assets)\/images\/apps\/(\d{1,10})\/([0-9a-f]{40})\.(jpg|png)$/i;
 export function iconMirrors(url) {
   const m = STEAM_ICON.exec(url || '');
@@ -74,6 +72,7 @@ export function iconMirrors(url) {
   return [...new Set(all)];
 }
 
+/** A trophy's picture always fills its square; a hidden locked one is blurred. */
 export function trophyIcon(x, cls = '') {
   const box = h('span', { class: 'ticon' + (x.unlocked ? '' : ' off') + (x.hidden && !x.unlocked ? ' secret' : '') + (cls ? ' ' + cls : '') });
   if (x.icon) {

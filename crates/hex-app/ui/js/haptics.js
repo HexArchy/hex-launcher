@@ -1,6 +1,6 @@
-// Pad haptics for the interface. One IPC call per event: Rust (DualSense / DualShock 4 over HID, Xbox over XInput) owns all timing.
-// A pad Rust cannot drive falls back to the Gamepad API (vibrationActuator) with a one-shot effect of about the same size.
-// Quiet when: the setting is Off, the window is hidden, a game runs, or the last input was not the pad (a mouse click never buzzes the hand).
+// Pad haptics for the interface. One IPC call per event: Rust (DualSense / DualShock 4 over HID, Xbox over XInput) owns the timing.
+// A pad Rust cannot drive falls back to the Gamepad API with a one-shot effect of about the same size.
+// Quiet when the setting is Off, the window is hidden, a game runs, or the last input was not the pad.
 import { api } from './ipc.js';
 import { state } from './state.js';
 
@@ -10,7 +10,7 @@ const FALLBACK = {
   focus: [14, 0.18, 0.45], edge: [60, 0.4, 0.2], select: [22, 0.28, 0.8], back: [16, 0.18, 0.55], open: [220, 0.45, 0.2],
   launch: [330, 0.8, 0.5], error: [140, 0.6, 0.35], trophy: [420, 0.6, 0.5], preview: [260, 0.5, 0.5],
 };
-const GAP = { focus: 120, edge: 250, select: 60, back: 60 };   // the same event again sooner is dropped (Rust limits again, on its clock)
+const GAP = { focus: 120, edge: 250, select: 60, back: 60 };   // ms: the same event again sooner is dropped
 const level = () => state.settings.vibration || 'soft';
 
 let rustOk = true, retryAt = 0;
@@ -24,7 +24,7 @@ function fallback(name) {
   pad.vibrationActuator.playEffect('dual-rumble', { startDelay: 0, duration: f[0], strongMagnitude: cap(f[1]), weakMagnitude: cap(f[2]) }).catch(() => {});
 }
 
-/** Plays a named pattern: focus edge select back open launch error trophy preview. `force` skips the "last input was the pad" check (Settings preview). */
+/** Plays a named pattern (see FALLBACK). `force` skips the "last input was the pad" check, for the Settings preview. */
 export function buzz(name, force = false) {
   if (level() === 'off' || document.hidden) return;
   if (!force && state.input !== 'pad') return;
@@ -43,7 +43,7 @@ const MOVES = new Set(['left', 'right', 'up', 'down', 'pageLeft', 'pageRight', '
 const MARKS = ['focus', 'on', 'active', 'sel', 'selected'];
 const tokens = (s) => new Set((s || '').split(/\s+/).filter(Boolean));
 
-/** Runs one pad command and gives it its haptic: focus tick when the focus moved, soft bump at an edge, click on accept, and so on. */
+/** Runs one pad command and gives it its haptic: a tick when the focus moved, a bump at an edge, a click on accept. */
 export function padCommand(cmd, run) {
   if (level() === 'off') return run(cmd);
   const screen = state.screen, overlay = state.overlay, ae = document.activeElement;

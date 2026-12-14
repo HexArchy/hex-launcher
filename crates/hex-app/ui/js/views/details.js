@@ -1,6 +1,6 @@
-// Second screen of the game page: description, trailers, screenshots, reviews (Steam store data, loaded lazily).
-// Everything from the store is plain data from the backend (HTML is already reduced to text there) and goes in via textContent.
-// Navigation is row based: up/down between rows, left/right inside a row, accept opens / expands, back closes the viewer.
+// Second screen of the game page: description, trailers, screenshots, reviews and optional blocks, loaded lazily.
+// Store data is plain text from the backend (HTML is already reduced there) and goes in via textContent.
+// Navigation is row based: up/down between rows, left/right inside a row.
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { t, lang, locale } from '../i18n.js';
@@ -13,17 +13,17 @@ import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, pl
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies } from './gametro.js';
 
-/** A game page carousel: native scroll, also by dragging with the mouse (a drag hands the position back to the mouse, not to the focus parking). */
+/** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
 
 export const storeLang = () => (lang() === 'ru' ? 'russian' : 'english');
 
 const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
-const memo = new Map();   // `${kind}|${id}|${lang}` -> { p: Promise, at } (the backend keeps the disk cache; this one saves round trips)
-// what changes while the app runs (your own screenshots, who is playing now) is asked again after a while; the rest stays
+const memo = new Map();   // `${kind}|${id}|${lang}` -> { p: Promise, at }; the backend has the disk cache, this saves round trips
+// what changes while the app runs is asked again after a while
 const LIVE_MS = { mine: 120000, friends: 120000 };
-const MEMO_MAX = 160;   // games looked at in one session: the oldest go first
+const MEMO_MAX = 160;   // the oldest go first
 function once(kind, id, fn) {
   const k = `${kind}|${id}|${storeLang()}`;
   const e = memo.get(k);
@@ -35,8 +35,6 @@ function once(kind, id, fn) {
   return p;
 }
 
-
-
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
   const secs = ['about', 'trailers', 'shots', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
@@ -47,13 +45,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
   const scroller = h('div', { class: 'pscroll' }, content);
   const viewer = createViewer();
   const el = h('div', { class: 'pdet' }, scroller, viewer.el);
-  // a manual wheel/scrollbar/touch scroll cancels the pending snap-back timers and the cached row targets
+  // a manual scroll cancels the pending snap-back timers and the cached row targets
   const manual = () => { clearTimeout(scroller._fix); scroller.querySelectorAll('.prow').forEach((r) => { clearTimeout(r._fix); r._to = null; }); };
   scroller.addEventListener('wheel', manual, { passive: true });
   scroller.addEventListener('pointerdown', manual, { passive: true });
 
   let cur = null, token = 0, pos = null, active = false;
-  // a finished session or a scan step changed the trophies: the open details ask again
+  // the trophies changed (a session ended, a scan step): ask again
   subscribe((keys) => {
     if (!keys.has('trophyVer') || !active || !cur) return;
     const my = token;
@@ -61,7 +59,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   });
 
   const rows = () => secs.filter((s) => s.btns.length);
-  // one ring at a time: a clicked tile also keeps DOM focus (its :focus-visible ring would stay), so that goes too
+  // one ring at a time: a clicked tile keeps DOM focus too, whose :focus-visible ring would stay
   const clearFocus = () => {
     el.querySelectorAll('.is-focus').forEach((b) => b.classList.remove('is-focus'));
     const a = document.activeElement;
@@ -71,16 +69,15 @@ export function createDetails({ onUp, onOpenItem = null }) {
   function scrollRow(s, btn, instant) {
     const behavior = reduced() || instant ? 'auto' : 'smooth';
     const first = rows()[0] === s;
-    // the focused row is parked fully below the fixed header (its heading just under the fade, the row above out of view);
-    // a smooth scroll can be cut short by a newer one or a re-layout, so a timer finishes both moves exactly
-    // the last row stays where it is (no padding that would pin it to the top over an empty screen): the scroll stops at the end of the content
+    // the focused row is parked fully below the fixed header; the last row stops at the end of the content.
+    // A smooth scroll can be cut short by a newer one or a re-layout, so a timer finishes both moves.
     const topOf = () => (first ? 0 : Math.max(0, Math.min(s.el.offsetTop - 56 * U(), scroller.scrollHeight - scroller.clientHeight)));
     scroller.scrollTo({ top: topOf(), behavior });
     clearTimeout(scroller._fix);
     scroller._fix = setTimeout(() => { const t2 = topOf(); if (Math.abs(scroller.scrollTop - t2) > 2) scroller.scrollTop = t2; }, behavior === 'auto' ? 0 : 600);
     const r = s.el.querySelector('.prow');
     if (r) {
-      // park the focused tile at the left margin (tile and ring fully inside the screen)
+      // park the focused tile at the left margin, ring included
       const leftOf = () => Math.max(0, Math.min(r.scrollWidth - r.clientWidth, btn.offsetLeft - 230 * U()));
       r._to = leftOf();
       r.scrollTo({ left: r._to, behavior });
@@ -102,9 +99,8 @@ export function createDetails({ onUp, onOpenItem = null }) {
   }
   const focusFirst = () => { const r = rows()[0]; return r ? focusAt(r.key, 0, { scroll: false }) : false; };
 
-  // ---------------------------------------------------------------- building
   const card = (cls, ...kids) => h('button', { class: 'pcard ringable ' + cls, type: 'button' }, ...kids);
-  const register = (s, btn, fn, i) => {
+  const register = (s, btn, fn) => {
     btn.addEventListener('pointerenter', () => { if (active && state.input === 'mouse') focusAt(s.key, s.btns.indexOf(btn), { scroll: false }); });
     btn.addEventListener('click', fn);
     s.btns.push(btn);
@@ -119,7 +115,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const short = d.shortDescription || d.about[0] || '';
     const parts = [heading(t('det.about'))];
     if (short) parts.push(h('p', { class: 'pshort' }, short));
-    // Steam has no Russian text for some games and answers l=russian in English: say so once instead of mixing languages silently
+    // Steam answers l=russian in English for some games: say so instead of mixing languages silently
     if (short && lang() === 'ru' && !/[Ѐ-ӿ]/.test(short + d.about.join(''))) parts.push(h('p', { class: 'pdim' }, t(d.source === 'wikipedia' ? 'det.enOnlyWiki' : d.source === 'epic' || d.source === 'gog' ? 'det.enOnlyStore' : 'det.enOnly')));
     const rest = d.about.filter((p) => p !== short);
     const hasMore = rest.join('').length > 60;
@@ -137,7 +133,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const meta = [[t('det.developer'), d.developers.join(', ')], [t('det.publisher'), d.publishers.join(', ')],
       [t('det.release'), d.releaseDate], [t('det.genres'), d.genres.join(', ')]].filter(([, v]) => v);
     if (meta.length) parts.push(h('div', { class: 'pmeta' }, meta.map(([k, v]) => h('div', { class: 'k' }, h('span', null, k), h('b', null, v)))));
-    // facts that are not Steam's say where they come from (Wikipedia's licence asks for the credit)
+    // non-Steam facts name their source (Wikipedia's licence asks for the credit)
     const src = { wikipedia: 'det.srcWiki', riot: 'det.srcRiot', epic: 'det.srcEpic', gog: 'det.srcGog' }[d.source];
     if (src) parts.push(h('p', { class: 'pdim psrc' }, t(src)));
     s.el.append(...parts);
@@ -168,7 +164,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(heading(t('det.screens')), row);
   }
 
-  // Steam's own label is English; the 1-9 score is worded in the interface language (0 = too few reviews to rate)
+  // Steam's own label is English, so the 1-9 score is worded in the interface language (0 = too few reviews)
   const scoreWord = (r) => (r.score >= 1 && r.score <= 9 ? t('det.score.' + r.score) : lang() === 'en' ? r.scoreDesc : '');
 
   function fillReviews(r) {
@@ -195,8 +191,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(...parts);
   }
 
-
-  // ---- optional blocks: each hides itself when its data is missing (no data, offline, not set up): never an error line
+  // optional blocks hide themselves when their data is missing; never an error line
   const fact = (label, value, cls = '') => card('pfact ' + cls, h('span', { class: 'pfl' }, label), h('b', { class: 'pfv' }, value));
   const STATE_KEY = { true: 'pcgw.yes', false: 'pcgw.no', hackable: 'pcgw.hackable', limited: 'pcgw.limited', full: 'pcgw.full', yes: 'pcgw.yes', no: 'pcgw.no' };
   const stateText = (v) => t(STATE_KEY[v] || 'pcgw.no');
@@ -206,7 +201,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(heading(title), row);
   };
   const clearSec = (s) => { s.el.textContent = ''; s.btns = []; };
-  // a quiet placeholder row while an optional block loads: not focusable, replaced by the real block or removed when there is nothing
+  // a placeholder row while an optional block loads; not focusable
   const skeleton = (s, titleKey) => {
     clearSec(s);
     s.el.append(heading(t(titleKey)), h('div', { class: 'pskel-row', 'aria-hidden': 'true' }, h('i', { class: 'pskel' }), h('i', { class: 'pskel' }), h('i', { class: 'pskel' })));
@@ -244,8 +239,8 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(heading(t('det.myShots')), row);
   }
 
-  // Trophies (Steam achievements the PS5 way): a summary card (the cup, or the platinum badge at 100 %), then the earned ones, latest first,
-  // then the locked ones; a hidden one that is still locked is blurred and says "Скрытый трофей".
+  // a summary card (the cup, or the platinum badge at 100 %), then the earned trophies latest first, then the locked ones;
+  // a hidden one that is still locked is blurred
   function fillTrophies(g) {
     const s = by.tro;
     clearSec(s);
@@ -267,7 +262,6 @@ export function createDetails({ onUp, onOpenItem = null }) {
     s.el.append(heading(t('det.tro')), row);
   }
 
-
   function fillFriends(f) {
     const s = by.friends;
     clearSec(s);
@@ -277,10 +271,10 @@ export function createDetails({ onUp, onOpenItem = null }) {
     rowOf(s, cards, t('det.friends'));
   }
 
-  // Store games only: add-ons, the demo and similar games (StoreItem lists from shop_related), shown as tiles after the reviews.
+  // Store games only: add-ons, the demo and similar games (from shop_related), as tiles after the reviews.
   const EXTRA_TITLE = { dlc: 'rel.dlc', demo: 'rel.demo', similar: 'rel.similar', dev: 'rel.dev' };
   const EXTRA_KEYS = ['dlc', 'demo', 'similar', 'dev'];
-  // add-ons repeat the base game's name ("ELDEN RING Shadow of the Erdtree"): in the DLC row only the part after it is shown
+  // add-ons repeat the base game's name ("ELDEN RING Shadow of the Erdtree"): the DLC row shows only the rest
   function shortAddon(title, base) {
     const b = (base || '').trim(), tt = title.trim();
     if (!b || tt.length <= b.length || tt.slice(0, b.length).toLowerCase() !== b.toLowerCase()) return title;
@@ -306,7 +300,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   }
   /** `rel` = { dlc, demo, similar, offline } or null while loading; `failed` when the call itself failed. */
   function setExtras(rel, failed = false, base = '') {
-    // the backend sends the demo as one item, the others as lists
+    // the demo comes as one item, the others as lists
     const lists = rel ? { dlc: rel.dlc || [], demo: rel.demo ? [rel.demo] : [], similar: rel.similar || [], dev: (rel.developer && rel.byDeveloper) || [] } : { dlc: [], demo: [], similar: [], dev: [] };
     for (const k of EXTRA_KEYS) fillExtra(k, lists[k], base, (rel && rel.developer) || '');
     extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !EXTRA_KEYS.some((k) => lists[k].length) ? t('rel.none') : '';
@@ -315,7 +309,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   }
   const setNote = (txt) => { note.textContent = txt || ''; note.hidden = !txt; };
 
-  // after rows were (re)built: keep the focus where it was, or take the first row
+  // after the rows were (re)built, keep the focus where it was or take the first row
   function refocus() {
     if (!active) return;
     if (pos && by[pos.key].btns.length) focusAt(pos.key, pos.c, { scroll: false });
@@ -342,12 +336,12 @@ export function createDetails({ onUp, onOpenItem = null }) {
         if (my !== token) return;
         fillReviews(r);
         refocus();
-      }).catch(() => { if (my === token) clearSec(by.reviews); });   // optional like the other blocks: offline stays silent
+      }).catch(() => { if (my === token) clearSec(by.reviews); });
     }
     loadOptional(game, my);
   }
 
-  // PCGamingWiki, time to beat, own screenshots, achievements, friends: asked after the page is up, each on its own; a failure stays silent
+  // PCGamingWiki, time to beat, own screenshots, trophies, friends: asked after the page is up; a failure stays silent
   function loadOptional(game, my) {
     const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
     if (game.source === 'steam' || /^steam:/.test(game.id)) skeleton(by.pcgw, 'det.pcgw');
@@ -358,13 +352,12 @@ export function createDetails({ onUp, onOpenItem = null }) {
     run('friends', api.getFriends, fillFriends);
   }
 
-  // ---------------------------------------------------------------- public
   function open(game) {
     active = true;
     scroller.scrollTop = 0;
     if (!cur || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
     refocus();
-    // the same game again: trophies may have moved while the details were closed (a play session, a scan step)
+    // the same game again: trophies may have moved while the details were closed
     const my = token;
     trophiesOf(game.id).then((r) => { if (my === token && active) { fillTrophies(r); refocus(); } }).catch(() => {});
   }
@@ -373,11 +366,11 @@ export function createDetails({ onUp, onOpenItem = null }) {
     viewer.close();
     clearFocus();
   }
-  // the tile of row s whose centre is closest (horizontally, on screen) to the focused one; rows differ in tile width and scroll position
+  // the tile of row s whose centre is closest to the focused one on screen; rows differ in tile width and scroll position
   function nearest(s) {
     const from = pos && by[pos.key].btns[pos.c];
     if (!from) return 0;
-    // final on-screen centres (row scroll targets), so a running smooth scroll cannot change the choice
+    // uses the final scroll targets, so a running smooth scroll cannot change the choice
     const mid = (b) => { const r = b.closest('.prow'); const sl = r ? (r._to != null ? r._to : r.scrollLeft) : 0; return b.offsetLeft + b.offsetWidth / 2 - sl; };
     const x = mid(from);
     let best = 0, bd = Infinity;
@@ -405,7 +398,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   return { el, open, reset, command, setExtras, get active() { return active; } };
 }
 
-/** The optional blocks depend on settings the user can change: forget their (possibly empty) answers. */
+/** The optional blocks depend on settings the user can change: forgets their (possibly empty) answers. */
 export function forgetOptional() {
   forgetTrophies();
   for (const k of [...memo.keys()]) if (/^(friends|hltb)\|/.test(k)) memo.delete(k);

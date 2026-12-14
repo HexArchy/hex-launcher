@@ -1,12 +1,12 @@
-// Mock of the system commands (caches, diagnostics, backup, wallpapers, notification centre, profiles, display per game).
-// Same names / shapes as crates/hex-app/src/sysmod.rs. Design-time flags in the hash: #nonotes, #nodisplay, #oneprofile, #nobackups, #nowalls.
+// Mock of the system commands (caches, diagnostics, backup, wallpapers, notes, profiles, display), see crates/hex-app/src/sysmod.rs.
+// Design-time: #nonotes, #nodisplay, #oneprofile, #nobackups, #nowalls.
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
 const MB = 1024 * 1024;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// a tiny gradient wallpaper (inline SVG), so the preview shows the layer working
+// tiny gradient wallpaper as inline SVG
 const wall = (a, b) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1920" height="1080" fill="url(#g)"/><circle cx="1500" cy="300" r="380" fill="#fff" opacity=".08"/></svg>`);
 const WALLS = flag('nowalls') ? [] : [{ name: 'Dusk', path: wall('#3a4a66', '#10141c') }, { name: 'Forest', path: wall('#3f6a58', '#0e1a16') }, { name: 'Ember', path: wall('#7a4a3a', '#1a0e0b') }];
 
@@ -28,7 +28,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
   const vp = { installed: flag('vpon') };
   const modes = [240, 180, 120, 100, 75, 60, 48].map((hz) => ({ w: 3840, h: 2160, hz })).concat([165, 144, 120, 60].map((hz) => ({ w: 3200, h: 1800, hz })), [165, 144, 60].map((hz) => ({ w: 2560, h: 1440, hz })), [165, 144, 60].map((hz) => ({ w: 1920, h: 1080, hz })), [60].map((hz) => ({ w: 1600, h: 900, hz })), [60].map((hz) => ({ w: 1280, h: 720, hz })), [60].map((hz) => ({ w: 1024, h: 768, hz })));
 
-  // design-time: #...&notify delivers a new note a few seconds after start (the bell, the toast, the live update)
+  // design-time: #...&notify delivers a new note 4 s after start
   if (flag('notify')) setTimeout(() => { notes.unshift({ id: nextId++, kind: 'free', key: 'epic:live', title: 'Hades II Demo', body: '', at: Math.floor(Date.now() / 1000), read: false }); emit('notes-changed', unread()); }, 4000);
 
   return {
@@ -91,10 +91,10 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
         features: { display: win, haptics: win, notifications: win, tray: true, streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: true },
       };
     },
-    // Vibepollo + big-screen start (design-time flags: #novp = not installed, #vpon = entry exists, #bigscreen = started with --big-screen)
+    // design-time: #novp = Vibepollo not installed, #vpon = entry exists, #bigscreen = started with --big-screen
     get_launch_mode: async () => ({ bigScreen: flag('bigscreen') }),
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
-    // gamepad haptics (design-time: #nopad = no pad Hex can drive itself; #xpad = an Xbox pad): the page falls back to the Gamepad API when the answer is false
+    // design-time: #nopad = no pad Hex can drive itself, #xpad = an Xbox pad; the page falls back to the Gamepad API on false
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
     mac_pads: async () => (flag('macos') && !flag('nopad') ? [{ name: 'Xbox Wireless Controller', battery: 80, charging: false }, { name: 'DualSense Wireless Controller', battery: 35, charging: true }] : []),
     haptic_status: async () => (flag('nopad') ? [] : flag('xpad') ? [{ kind: 'xbox', conn: '' }] : [{ kind: 'dualsense', conn: 'usb' }]),

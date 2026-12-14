@@ -210,7 +210,7 @@ const ru = {
   'sp.pad.full': 'Геймпад: полная поддержка', 'sp.pad.partial': 'Геймпад: частичная поддержка', 'sp.more': 'Описание, трейлеры, DLC и похожие игры',
   'rel.dlc': 'Дополнения', 'rel.demo': 'Демо-версия', 'rel.similar': 'Похожие игры', 'rel.dev': 'Ещё от {who}', 'rel.loading': 'Ищу дополнения и похожие игры...', 'rel.none': 'Дополнений и похожих игр не найдено',
   'rel.fail': 'Не удалось загрузить: показано то, что есть', 'sp.hint': 'Вниз: подробности',
-  // store extras (0.3): import by link, target price, history, deals view, free forever, sales, hardware, extra sources
+  // store extras (0.3)
   'store.importLink': 'Импорт по ссылке', 'store.importLinkTitle': 'Импорт списка желаемого по ссылке', 'store.importLinkHint': 'Вставьте ссылку на профиль Steam, SteamID или имя из адреса профиля. Список должен быть открыт для всех. Входить в аккаунт не нужно.', 'store.importDo': 'Импортировать',
   'store.importBadLink': 'Не удалось распознать профиль: проверьте ссылку',
   'ask.ok': 'Готово', 'ask.cancel': 'Отмена',
@@ -886,8 +886,8 @@ const en = {
   'mg.addons': 'Add-ons',
 };
 
-// macOS and Linux: the texts above name Windows; there the same keys say what the system really does
-// (Keychain / Secret Service instead of DPAPI, a LaunchAgent / autostart entry instead of the Run key).
+// The texts above name Windows. On macOS and Linux the same keys are overridden with what the system really does
+// (Keychain or Secret Service instead of DPAPI, a LaunchAgent or autostart entry instead of the Run key).
 const UA = typeof navigator !== 'undefined' ? navigator.userAgent : '';
 const OS = /Mac/i.test(UA) && !/iPhone|iPad/i.test(UA) ? 'mac' : (/Linux/i.test(UA) && !/Android/i.test(UA) ? 'linux' : 'win');
 const OS_TEXT = {

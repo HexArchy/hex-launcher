@@ -39,7 +39,7 @@ const uiLang = () => document.documentElement.lang || 'ru';
 const regionName = (r) => { try { return new Intl.DisplayNames([uiLang()], { type: 'region' }).of(r); } catch { return r; } };
 const currencyName = (c) => { let n = c; try { n = new Intl.DisplayNames([uiLang()], { type: 'currency' }).of(c); } catch { /* the code */ } return n === c ? c : `${n[0].toUpperCase()}${n.slice(1)} (${c})`; };
 const byName = (name) => (a, b) => name(a).localeCompare(name(b), uiLang());
-const langName = (l) => (l === 'auto' ? t('set.lang.auto') : l === 'ru' ? 'Русский' : 'English');   // endonyms stay as they are
+const langName = (l) => (l === 'auto' ? t('set.lang.auto') : l === 'ru' ? 'Русский' : 'English');   // endonyms
 
 /**
  * A long list in the popup menu: "Найти..." on top (types into the usual text box, works with the on-screen keyboard), then the frequent

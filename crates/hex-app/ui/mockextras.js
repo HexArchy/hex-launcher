@@ -1,6 +1,6 @@
-// Mock of the game-page extras (same names / shapes as crates/hex-app/src/{launchopts,stats,extras}.rs).
-// Design-time flags in the hash: #...&extras (achievements / friends set up), #...&hltb (HowLongToBeat on), #...&nopcgw, #...&noshots,
-// #...&nostats (empty play log), #...&nolaunchinfo.
+// Mock of the game-page extras (see crates/hex-app/src/{launchopts,stats,extras}.rs).
+// Design-time: #...&extras (achievements and friends set up), #...&hltb (HowLongToBeat on), #...&nopcgw,
+// #...&noshots, #...&nostats (empty play log), #...&nolaunchinfo.
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -12,10 +12,9 @@ const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDat
 
 export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
   const cfg = { enabled: flag('extras'), hasKey: flag('extras'), profile: '', hltb: flag('hltb') };
-  const opts = {};   // id -> { args, exe }
-  const called = [];
+  const opts = {};   // game id -> { args, exe, skip }
 
-  // ---- a deterministic play log over the last ~14 months, from the mock library's play times
+  // deterministic play log over the last ~14 months, based on the mock library's play times
   function sessions() {
     if (flag('nostats')) return [];
     const out = [];
@@ -84,7 +83,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       const g = find(id);
       if (!g || flag('nolaunchinfo')) throw 'unknown game';
       const o = opts[id] || { args: '', exe: null, skip: false };
-      // games with their own pre-launcher that takes a skip argument (REDprelauncher, Larian's launcher)
+      // games whose own pre-launcher takes a skip argument (REDprelauncher, Larian's launcher)
       const skipArg = !g.installDir ? null : /cyberpunk|witcher/i.test(g.title) ? '--launcher-skip' : /baldur/i.test(g.title) ? '--skip-launcher' : null;
       const exes = g.installDir ? [g.title.replace(/[^\w]/g, '') + '.exe', 'bin/' + g.title.replace(/[^\w]/g, '') + '64.exe', 'Launcher/start.exe'] : [];
       return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', 'gog'].includes(g.source),
@@ -94,10 +93,9 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       if (!find(id)) throw 'unknown game';
       if (/[\r\n]/.test(args) || args.length > 1000) throw 'bad arguments';
       opts[id] = { args: args.trim(), exe: exe || null, skip: !!skip };
-      called.push(['set_launch_options', id]);
     },
-    game_verify: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; called.push(['verify', id]); },
-    game_uninstall: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; called.push(['uninstall', id]); },
+    game_verify: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; },
+    game_uninstall: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; },
     get_stats: async ({ month }) => { await sleep(150); return stats(month); },
 
     get_pcgw: async ({ id }) => {
@@ -144,6 +142,5 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       if (hltb != null) cfg.hltb = !!hltb;
       return { ...cfg };
     },
-    _extrasCalls: () => called,
   };
 }

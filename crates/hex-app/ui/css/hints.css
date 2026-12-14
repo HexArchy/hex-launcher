@@ -1,4 +1,4 @@
-/* Hint bar: small and quiet, centred at the bottom edge. It owns the strip under the content (--hints-h): scroll areas end above it. Shown after the first key / pad press; hidden with the mouse and under the on-screen keyboard. */
+/* Hint bar at the bottom edge. It owns the strip under the content (--hints-h), so scroll areas end above it. Shown after the first key / pad press; hidden with the mouse and under the on-screen keyboard. */
 :root { --hints-h: calc(112 * var(--u)); }
 .hints { position: absolute; left: 50%; bottom: calc(22 * var(--u)); transform: translateX(-50%); z-index: 59; display: flex; align-items: center; justify-content: center; gap: calc(44 * var(--u));
   width: max-content; max-width: calc(100% - 240 * var(--u)); box-sizing: border-box; pointer-events: none; opacity: 1; transition: opacity 240ms ease; text-shadow: var(--shadow-text);

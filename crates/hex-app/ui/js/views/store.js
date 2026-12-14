@@ -1,5 +1,5 @@
-// Store tab: hero (cheaper wishlist game / yearly low / free game), sub-tabs Желаемое · Бесплатно · Скидки, tiles.
-// Focus: top bar <-> hero button <-> sub-tabs (zones, driven by input.js) <-> content (rows of cells, driven here).
+// Store tab: hero, sub-tabs (wishlist, free, deals, catalogue) and tiles.
+// Focus moves between top bar, hero button and sub-tabs (zones, driven by input.js) and the content cells (driven here).
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, subscribe } from '../state.js';
@@ -20,17 +20,17 @@ const SUBS = [['wishlist', 'store.wishlist'], ['free', 'store.free'], ['deals', 
 const VERDICT_RANK = { atLow: 0, goodPrice: 1, normal: 2, unknown: 3 };
 
 const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
-/** The same game twice in one list (Steam sometimes repeats an item across its rows): keep the first. */
+/** Drop repeats of the same game (Steam sometimes repeats an item across rows), keeping the first. */
 const uniq = (l) => { const s = new Set(); return (l || []).filter((i) => i && (i.key == null || (!s.has(i.key) && s.add(i.key)))); };
-/** Wishlist order: cheaper first (drop, then yearly low / good price), then by title. */
+/** Wishlist order: price drops, then yearly lows and good prices, then by title. */
 const sortWish = (l) => [...l].sort((a, b) => (b.dropped - a.dropped) || ((VERDICT_RANK[a.verdict] ?? 3) - (VERDICT_RANK[b.verdict] ?? 3)) || a.title.localeCompare(b.title, 'ru', { sensitivity: 'base' }));
 const freeTitle = (g) => (g.mystery ? t('store.mystery') : g.title);
 
-// deals view (sort + minimum discount), sale calendar, extra rows: kept here, the tab redraws from them
+// Deals view state, sale calendar and extra rows; the tab redraws from them.
 const DEAL_SORTS = ['discount', 'price', 'ending'];
 const DEAL_MINS = [0, 30, 50, 75];
 const dealsView = { sort: 'discount', min: 0 };
-let sales = null, recent = [], extras = { gog: [], epic: [] }, forever = null, _extrasFor = '';
+let sales = null, recent = [], extras = { gog: [], epic: [] }, forever = null;
 const priceRub = (it) => { const p = it.price; return p ? (p.rub != null ? p.rub : p.money.minor) : Infinity; };
 const sortDeals = (list) => [...list].filter((d) => d.discountPercent >= dealsView.min).sort((a, b) =>
   dealsView.sort === 'price' ? priceRub(a.item) - priceRub(b.item)
@@ -38,23 +38,21 @@ const sortDeals = (list) => [...list].filter((d) => d.discountPercent >= dealsVi
       : b.discountPercent - a.discountPercent || priceRub(a.item) - priceRub(b.item));
 
 export function mountStore(root) {
-  // ---- hero
   const heroArt = h('span', { class: 'shero-art' });
   const heroTitle = h('h2', { class: 'shero-t' });
   const heroSub = h('div', { class: 'shero-s' });
   const heroBtn = h('button', { class: 'play shero-btn ringable', type: 'button', onclick: () => heroAction && heroAction() });
   const hero = h('div', { class: 'shero', id: 'store-hero', hidden: true }, heroArt, h('span', { class: 'shero-scrim' }), h('div', { class: 'shero-tx' }, heroTitle, heroSub, heroBtn));
-  // ---- sub-tabs
   const subBtns = SUBS.map(([k, key]) => h('button', { class: 'stab', type: 'button', dataset: { k }, onclick: () => selectSub(k) }, t(key)));
   const stabLine = h('i', { class: 'stab-line', 'aria-hidden': 'true' });
   const tabs = h('nav', { class: 'stabs', id: 'store-tabs', 'aria-label': t('tab.store') }, subBtns, stabLine);
-  // the underline glides to the active sub-tab (transform only); hidden screen = no layout yet, so it parks until the first real measure
+  // The underline glides to the active sub-tab; a hidden screen has no layout yet, so it waits for the first real measure.
   function moveStabLine() {
     const a = subBtns.find((b) => b.classList.contains('active'));
     if (!a || !tabs.offsetWidth) { stabLine.style.opacity = 0; return; }
     const w = 56 * unitPx();
     const first = stabLine.style.opacity !== '1';
-    if (first) stabLine.style.transition = 'none';   // first measure: appear in place, do not glide from x=0
+    if (first) stabLine.style.transition = 'none';   // appear in place, do not glide from x=0
     stabLine.style.transform = `translate3d(${a.offsetLeft + a.offsetWidth / 2 - w / 2}px, 0, 0)`;
     if (first) { void stabLine.offsetWidth; stabLine.style.transition = ''; }
     stabLine.style.opacity = 1;
@@ -71,7 +69,6 @@ export function mountStore(root) {
 
   const cur = () => (cells[fr] && cells[fr][fc]) || null;
 
-  // ---- content builders
   function itemMenu(item, ignorable = false, onWishlist = false) {
     const rows = [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;
@@ -82,7 +79,6 @@ export function mountStore(root) {
     }
     const u = storeUrl(item.key);
     if (u) rows.push({ label: t('store.menu.web'), run: () => openExternal(u) });
-    // "не интересует" lives in the same menu (Steam games that are not in the library)
     if (ignorable && steam && !owned) rows.push({ label: item.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: async () => { const on = !item.ignored; if (await ignoreItem(item.key, on)) { item.ignored = on; toast(t(on ? 'store.ignored' : 'store.unignored')); } } });
     if (onWishlist) {
       rows.push({ label: t('store.importLink'), run: importProfileLink });
@@ -104,7 +100,7 @@ export function mountStore(root) {
     const badge = d.endsAt ? t('store.freeUntil', { date: dateText(d.endsAt) }) : null;
     return itemCell(d.item, { price: d.item.price, badge });
   }
-  // an Epic freebie: a normal tile (same size as every other); the claim link lives in its "..." menu
+  // An Epic freebie is a normal tile; the claim link is in its "..." menu.
   function freeCell(g) {
     const owned = g.ownership && g.ownership.owned;
     const now = g.state === 'now';
@@ -114,7 +110,7 @@ export function mountStore(root) {
     const badge = now && !owned && g.endsAt ? h('span', { class: 'sbadge' }, t('store.freeUntil', { date: dateText(g.endsAt) })) : null;
     const card = h('button', { class: 'scard' + (owned ? ' owned' : ''), type: 'button', tabindex: '-1', 'aria-label': title, dataset: { key: g.key } },
       storeArt(g.image, title, { owned, lookup: !g.mystery }), h('span', { class: 'sname' }, title), meta, badge);
-    // a mystery game is only a promo picture (big shop logo): it never becomes the page background
+    // a mystery game is only a promo picture, never the page background
     const item = { key: g.key, title, image: g.mystery ? null : g.image, hero: g.mystery ? null : g.image };
     return { el: card, item, activate: () => g.url && openStorePage(g.key, title, item),
       menu: () => (g.url && !owned ? [{ label: t('store.menu.epic'), run: () => openExternal(g.url) }] : null) };
@@ -126,7 +122,6 @@ export function mountStore(root) {
     return { el, row: btns.map((el2, i) => ({ el: el2, activate: buttons[i].run })) };
   }
 
-  // ---- catalogue tab: rows on the front, a filtered grid after "Все" / a genre / the filters
   function catCell(item) {
     const soon = item.comingSoon ? (item.releaseAt ? t('cat.soonDate', { date: dateText(item.releaseAt) }) : t('sp.soon')) : null;
     const badge = item.score != null && !item.comingSoon ? t('det.positive', { p: item.score }) : item.ignored ? t('cat.ignoredNote') : null;
@@ -162,7 +157,7 @@ export function mountStore(root) {
     }
     for (const src of ['gog', 'epic']) {
       const items = uniq(extras[src]);
-      if (!items.length) continue;   // source off, unreachable or empty: no row at all, no error
+      if (!items.length) continue;   // source off, unreachable or empty: no row
       const row = items.map((it) => ({ el: createStoreCard(it), item: it, activate: () => openStorePage(it.key, it.title, it), menu: () => itemMenu(it, true) }));
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.src.' + src)), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
@@ -194,7 +189,7 @@ export function mountStore(root) {
     const sortBtn = pill('cbtn', t('cat.sortBy', { s: t('cat.sort.' + cat.query.sort) }), ico('chevron', 'down'));
     const toolRow = [{ el: filtersBtn, activate: openSheet }];
     const tool = h('div', { class: 'ctool' }, filtersBtn);
-    // active filters: one chip next to Фильтры ("Экшен ×"); it resets them
+    // one chip next to the filters button resets them
     const sum = n ? summary() : '';
     if (n) {
       const chip = pill('cbtn ghost cchip', h('span', { class: 'cchip-t' }, sum || t('cat.reset')), h('b', null, '\u00d7'));
@@ -228,7 +223,6 @@ export function mountStore(root) {
 
   function renderCatalog() { if (cat.mode === 'front') renderFront(); else renderGrid(); }
 
-  // ---- free tab: "this week" (Epic promotions, Steam 100% off) and "forever" (free-to-play)
   function renderFree(home) {
     const items = home.free || [];
     const keep = (home.deals || []).filter((d) => d.discountPercent >= 100);
@@ -236,7 +230,7 @@ export function mountStore(root) {
       const e = emptyBlock(t('store.noFree'), home.offline ? t('store.offlineHint') : null, home.offline ? [{ label: t('cat.retry'), run: retry }] : []);
       list.append(e.el); cells = [e.row];
     } else {
-      // "this week" holds only what is free now (and 100 % Steam deals); announced games get their own "Скоро бесплатно" section, no empty heading
+      // "this week" holds what is free now; announced games get their own section
       const live = items.filter((g) => g.state === 'now'), later = items.filter((g) => g.state !== 'now');
       cells = [];
       if (live.length || keep.length) {
@@ -244,7 +238,7 @@ export function mountStore(root) {
         list.append(h('h3', { class: 'sfh' }, t('store.freeWeek')), h('div', { class: 'crow-items' }, row.map((c) => c.el)));
         cells.push(row);
       }
-      // an announced freebie but nothing free yet: keep the section so "this week" is not simply missing
+      // something announced but nothing free yet: keep the heading so "this week" is not missing
       if (!live.length && !keep.length && later.length) list.append(h('h3', { class: 'sfh' }, t('store.freeWeek')), h('div', { class: 'sfnote' }, t('store.freeWeekNone')));
       if (later.length) {
         const row = later.map(freeCell);
@@ -252,7 +246,7 @@ export function mountStore(root) {
         cells.push(row);
       }
     }
-    // free forever: the catalogue's free-to-play, most popular first (hidden when it cannot be loaded)
+    // free forever: the catalogue's free-to-play, most popular first
     const fl = uniq(forever).filter((x) => !(x.ownership && x.ownership.owned));
     if (fl.length) {
       const row = fl.slice(0, 10).map((it) => ({ el: createStoreCard(it, { badge: it.score != null ? t('det.positive', { p: it.score }) : null }), item: it, activate: () => openStorePage(it.key, it.title, it), menu: () => itemMenu(it, true) }));
@@ -263,7 +257,6 @@ export function mountStore(root) {
     }
   }
 
-  // ---- deals tab: one tool row (sort, minimum discount), the grid, then the sale calendar (plain lines)
   function renderDeals(home) {
     const all = home.deals || [];
     if (!all.length) {
@@ -311,7 +304,7 @@ export function mountStore(root) {
     toast(t('store.retrying'));
   }
 
-  // ---- side data of the tabs (each loads quietly; a failure just leaves the row out)
+  // Side data of the tabs; a failure just leaves the row out.
   const auxAt = {};
   const due = (k, secs) => { const n = Date.now(); if (auxAt[k] && n - auxAt[k] < secs * 1000) return false; auxAt[k] = n; return true; };
   async function loadAux() {
@@ -339,7 +332,6 @@ export function mountStore(root) {
     if (changed && state.storeTab === tab && state.screen === 'store') render();
   }
 
-  // ---- render
   function renderHero() {
     const home = state.store;
     const hr = home && home.hero;
@@ -382,11 +374,11 @@ export function mountStore(root) {
       const items = sortWish(home.wishlist || []);
       if (!items.length) {
         const buttons = [];
-        if (home.steamSignedIn) buttons.push({ label: t('store.importSteam'), run: doImport });
+        if (home.steamSignedIn) buttons.push({ label: t('store.importSteam'), run: () => importSteamWishlist() });
         buttons.push({ label: t('store.importLink'), run: importProfileLink });
         buttons.push({ label: t('store.addSearch'), run: () => set({ overlay: 'search' }) });
         const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), buttons);
-        list.append(e.el); cells = [e.row]; renderSales();   // the void below the actions shows the coming sales
+        list.append(e.el); cells = [e.row]; renderSales();   // the empty space shows the coming sales
       } else {
         const cs = items.map(wishCell);
         list.append(...cs.map((c) => c.el));
@@ -397,9 +389,9 @@ export function mountStore(root) {
     } else {
       renderDeals(home);
     }
-    // rows scroll by dragging with the mouse; letting go moves the focus to what is in view
+    // rows scroll by mouse drag; letting go focuses what is in view
     list.querySelectorAll('.crow-items').forEach((rowEl) => dragScroll(rowEl, { onEnd: () => focusInView(rowEl) }));
-    // pointer: hover = focus, click = activate, right click = menu
+    // hover focuses, click activates, right click opens the menu
     cells.forEach((row, r) => row.forEach((c, i) => {
       c.el.addEventListener('pointerenter', () => { if (fr !== r || fc !== i) { fr = r; fc = i; paint(false); } });
       c.el.addEventListener('click', () => { fr = r; fc = i; c.activate && c.activate(); });
@@ -410,17 +402,16 @@ export function mountStore(root) {
         openMenu(null, m, { at: { x: e.clientX, y: e.clientY } });
       });
     }));
-    // keep the focused item across rebuilds
     let found = false;
     if (focusKey) cells.forEach((row, r) => row.forEach((c, i) => { if (!found && c.item && c.item.key === focusKey) { fr = r; fc = i; found = true; } }));
     if (!found) {
       const sig = tab + (tab === 'catalog' ? cat.mode : '');
-      if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place (Ещё, Sort, ...)
+      if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place
       else { fr = 0; fc = 0; }
     }
   }
 
-  /** After a drag the focus follows the row: the first card that is fully in view. */
+  /** After a drag the focus goes to the first card fully in view. */
   function focusInView(rowEl) {
     const r = cells.findIndex((row) => row[0] && row[0].el.parentElement === rowEl);
     if (r < 0) return;
@@ -428,8 +419,6 @@ export function mountStore(root) {
     const c = cells[r].findIndex((x) => x.el.getBoundingClientRect().left >= left);
     fr = r; fc = Math.max(0, c); paint(false);
   }
-
-  const doImport = () => importSteamWishlist();
 
   function paint(scrollIt) {
     cells.forEach((row, r) => row.forEach((c, i) => c.el.classList.toggle('focus', r === fr && i === fc)));
@@ -464,11 +453,11 @@ export function mountStore(root) {
     c = Math.max(0, Math.min(cells[r].length - 1, c));
     fr = r; fc = c;
     paint(true);
-    // the grid reads the next page before the user reaches the end
+    // read the next page before the user reaches the end
     if (state.storeTab === 'catalog' && cat.mode === 'grid' && cat.hasMore && !cat.loading && r >= cells.length - 2) loadMore();
   }
 
-  // a library scan bumps libVer many times: while the Store is not on screen it only marks the tiles stale (redrawn on the way in)
+  // A library scan bumps libVer often: off screen, it only marks the tiles stale and they redraw on the way in.
   let libStale = false;
   subscribe((keys) => {
     const own = keys.has('storeTab') || keys.has('store') || keys.has('catVer');
@@ -508,7 +497,7 @@ export function mountStore(root) {
         case 'back':
           if (state.storeTab === 'catalog' && cat.mode === 'grid') { focusKey = null; backToFront(); return true; }
           set({ screen: 'home' }); return true;
-        case 'filters': if (state.storeTab !== 'catalog' || cat.mode !== 'grid') return false; openSheet(); return true;   // the front has no filters: its hint bar does not offer them
+        case 'filters': if (state.storeTab !== 'catalog' || cat.mode !== 'grid') return false; openSheet(); return true;   // the front has no filters
         default: return false;
       }
     },

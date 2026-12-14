@@ -1,6 +1,6 @@
-// Friends panel (PS5 Game Base style): a right-side panel with one merged list. "В игре" (game art + title), "В сети", "Не в сети" (collapsed).
-// Enter / click on a friend opens a small menu (Написать, Профиль, Открыть игру, Это тот же человек...). There is no chat here: "Написать" opens the
-// platform's own client. Refreshes when it opens and every 2.5 minutes while it is open. Up / down walk the rows, B / Esc closes.
+// Friends panel (PS5 Game Base style): a right-side panel with one merged list (in game, online, offline collapsed).
+// A friend opens a small menu. There is no chat: "Написать" opens the platform's own client.
+// Refreshes on open and every 2.5 minutes while open.
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl, onFriendsChanged } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
@@ -30,7 +30,7 @@ export function mountFriends(root) {
   let rows = [];   // focusable: [{ el, run, menu, person }]; rows[0] is the "…" button
 
   const close = () => set({ overlay: null });
-  // pictures already shown once in this run: a rebuilt row puts them in at once, without the fade (no blinking on every refresh)
+  // pictures shown once already: a rebuilt row shows them at once, without the fade
   const seenAv = new Set();
   const artPick = new Map();   // game title -> the art source that loaded last time (the fallback chain is not walked again)
   let sig = '';

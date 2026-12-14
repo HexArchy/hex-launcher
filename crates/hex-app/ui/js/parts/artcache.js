@@ -1,16 +1,15 @@
-// Picture warm-up: load + decode pictures before a screen asks for them, keep a bounded set of decoded ones, remember dead addresses.
-// Two layers cooperate: the WebView's own HTTP cache (disk, survives restarts) and this in-memory set of <img> objects that are already
-// decoded (a tile that is built later takes its picture from the memory cache of the engine in the same frame instead of waiting).
-// Everything here is low priority: a small number of requests at a time, started from idle time, paused while a game runs or the window is
-// hidden, and off when the owner switched "download art" off.
+// Picture warm-up: loads and decodes pictures before a screen asks for them, keeps a bounded set of decoded ones and
+// remembers dead addresses. It works next to the WebView's own HTTP cache: a tile built later gets its decoded picture in the same frame.
+// Low priority: a few requests at a time, started from idle time, paused while a game runs or the window is hidden,
+// off when "download art" is off.
 import { state, subscribe } from '../state.js';
 import { isQuiet } from './quiet.js';
 
-const MAX_READY = 96;           // decoded pictures kept (tile sized: about 80 MB at most); the oldest go first
-const CONCURRENCY = 3;          // pictures in flight at once (the store CDNs throttle bursts; the UI thread stays free)
+const MAX_READY = 96;           // decoded tile-sized pictures kept (about 80 MB); the oldest go first
+const CONCURRENCY = 3;          // the store CDNs throttle bursts
 const DEAD_MS = 3 * 60 * 1000;
 
-/** Addresses that failed (twice) and when: skipped for a few minutes, shared with the tiles. */
+/** Addresses that failed and when; skipped for a few minutes, shared with the tiles. */
 const DEAD = new Map();
 export const markDead = (u) => DEAD.set(u, Date.now());
 export const clearDead = (u) => DEAD.delete(u);
@@ -21,16 +20,16 @@ export function isDead(u) {
   return false;
 }
 
-const SEEN = new Set();          // big pictures that were fetched and decoded once but are not kept (see `warm` hold:false)
-const READY = new Map();        // url -> HTMLImageElement (decoded), insertion order = age
-const queue = [];               // { url, prio }, higher prio first
+const SEEN = new Set();          // big pictures fetched once but not kept (`warm` with hold:false)
+const READY = new Map();        // url -> decoded image, insertion order = age
+const queue = [];               // { url, prio, hold }, higher prio first
 const waiting = new Map();      // url -> [resolve]
 let active = 0;
 
 export const isReady = (u) => READY.has(u);
 const have = (u) => READY.has(u) || SEEN.has(u);
 
-/** Mark as used (moves it to the young end). */
+/** Marks as used (moves it to the young end). */
 export function touch(u) {
   const img = READY.get(u);
   if (img) { READY.delete(u); READY.set(u, img); }
@@ -38,7 +37,7 @@ export function touch(u) {
 
 const remote = (u) => /^https?:\/\/(?!heximg\.localhost|tauri\.localhost)/i.test(u);
 
-/** May the warm-up run now? Never while a game runs / the window is hidden, never with "download art" off (for remote pictures). */
+/** May the warm-up run now? Not while a game runs or the window is hidden, and not for remote pictures with "download art" off. */
 function allowed(url) {
   if (isQuiet() || document.hidden) return false;
   if (remote(url) && state.settings && state.settings.downloadArt === false) return false;
@@ -61,7 +60,7 @@ function load(url, hold) {
       if (done) return;
       done = true;
       if (ok) {
-        if (!hold) { SEEN.add(url); if (SEEN.size > 300) SEEN.delete(SEEN.values().next().value); res(true); return; }   // big art (heroes): decoded and cached by the engine / the backend, not kept here
+        if (!hold) { SEEN.add(url); if (SEEN.size > 300) SEEN.delete(SEEN.values().next().value); res(true); return; }
         READY.set(url, img);
         while (READY.size > MAX_READY) READY.delete(READY.keys().next().value);
       } else markDead(url);
@@ -70,7 +69,6 @@ function load(url, hold) {
     img.onerror = () => end(false);
     img.onload = () => {
       if (img.naturalWidth < 16 || img.naturalHeight < 16) { end(false); return; }
-      // decode ahead: the bitmap is ready when a tile shows it
       (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => end(true));
     };
     setTimeout(() => end(false), 20000);
@@ -82,21 +80,21 @@ let scheduled = false;
 function run() {
   scheduled = false;
   while (active < CONCURRENCY && queue.length) {
-    if (!allowed(queue[0].url)) return;   // resumed by `resume()` when the state changes
+    if (!allowed(queue[0].url)) return;   // `resume()` restarts it
     const { url, hold } = queue.shift();
     if (have(url) || isDead(url)) { finish(url, have(url)); continue; }
     active++;
     load(url, hold).then((ok) => { active--; finish(url, ok); schedule(); });
   }
 }
-/** Start from idle time, never in the middle of a frame. */
+/** Starts from idle time, never in the middle of a frame. */
 function schedule() {
   if (scheduled) return;
   scheduled = true;
   (window.requestIdleCallback || ((f) => setTimeout(f, 40)))(run, { timeout: 400 });
 }
 
-/** Queue pictures (fire and forget). `prio` 0 = background, 1 = what the user is about to open. Returns a promise of "this one is ready". */
+/** Queues pictures. `prio` 0 is background, 1 is what the user is about to open. Resolves to whether all are ready. */
 export function warm(urls, prio = 0, { hold = true } = {}) {
   const list = (Array.isArray(urls) ? urls : [urls]).filter((u) => typeof u === 'string' && u && !u.startsWith('data:') && !u.startsWith('blob:'));
   const ps = [];
@@ -117,15 +115,9 @@ export function warm(urls, prio = 0, { hold = true } = {}) {
   return Promise.all(ps).then((a) => a.every(Boolean));
 }
 
-/** Everything queued is dropped (the user left, the window went quiet); pictures already in memory stay. */
-export function cancelQueued() {
-  queue.length = 0;
-  for (const u of [...waiting.keys()]) finish(u, false);
-}
-
 export function stats() { return { ready: READY.size, queued: queue.length, active, dead: DEAD.size }; }
 
-/** Resume after quiet / hidden: kick the pump again. */
+/** Kicks the queue again after quiet or hidden. */
 export function resume() { schedule(); }
 
 let wired = false;

@@ -19,7 +19,7 @@ export function playLabel(game) {
   return game.installed ? t('play.play') : t('play.install');
 }
 
-const LOGO_MAX_W = 480, LOGO_MAX_H = 220;   // design px (2560x1440)
+const LOGO_MAX_W = 480, LOGO_MAX_H = 220;   // design px at 2560x1440
 
 export function createGameBlock({ onPlay, onMore }) {
   const art = h('div', { class: 'gart' });
@@ -31,7 +31,7 @@ export function createGameBlock({ onPlay, onMore }) {
 
   const titleEl = (g) => h('div', { class: 'gtitle' }, g.title);
 
-  /** Logo at most 480x220 design px, never above its native device pixels, cropped to its visible bounds; a stub => typographic title. */
+  /** Logo at most 480x220 design px, never above its native pixels, cropped to its visible bounds; a missing or tiny one becomes a typographic title. */
   async function paintArt(game) {
     const key = `${game.id}|${game.logo}|${innerWidth}x${innerHeight}`;
     if (key === shownKey) return;
@@ -44,8 +44,8 @@ export function createGameBlock({ onPlay, onMore }) {
     const u = unitPx(), dpr = window.devicePixelRatio || 1;
     const maxW = LOGO_MAX_W * u, maxH = LOGO_MAX_H * u;
     const b = info.box;
-    const bw = b.w / dpr, bh = b.h / dpr;                     // native size in css px
-    const scale = Math.min(1, maxW / bw, maxH / bh);          // never enlarged
+    const bw = b.w / dpr, bh = b.h / dpr;
+    const scale = Math.min(1, maxW / bw, maxH / bh);
     const dw = bw * scale, dh = bh * scale;
     const tooSmall = scale >= 1 && dw < maxW * 0.42 && dh < maxH * 0.55;
     if (tooSmall || b.w < 80 || b.h < 30) { art.replaceChildren(titleEl(game)); return; }
@@ -67,12 +67,11 @@ export function createGameBlock({ onPlay, onMore }) {
     const ph = launchPhase(game.id);
     const busy = state.running[game.id] === 'launching' && ph !== 'stuck';
     if (play.textContent !== label || play.classList.contains('busy') !== busy) {
-      // a small spinning ring while a start is on its way; the label alone otherwise
       play.replaceChildren(...(busy ? [h('i', { class: 'pspin', 'aria-hidden': 'true' })] : []), h('span', { class: 'plbl' }, label));
     }
     play.classList.toggle('busy', busy);
     play.classList.toggle('stuck', ph === 'stuck');
-    // "Не запускается?" stays pressable: it opens the help menu
+    // the stuck state stays pressable: it opens the help menu
     play.setAttribute('aria-disabled', state.running[game.id] && state.running[game.id] !== 'closing' && ph !== 'stuck' ? 'true' : 'false');
     if (changed && animate) enter([art, actions], 0);
   }

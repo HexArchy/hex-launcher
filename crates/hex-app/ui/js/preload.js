@@ -1,7 +1,7 @@
-// Background warm-up: after start-up, when the app is idle, fetch the data and the pictures of the screens the user is likely to open next,
-// so that Store, Home and a game page open with their art already there (cached content shows at once; the backend refreshes behind it).
-// Bounded (counts per stage, a memory cap in parts/artcache.js), paced (3 pictures at a time, started from idle time), and quiet: nothing runs
-// while a game is running or the window is hidden, and remote pictures are skipped with "download art" off.
+// Background warm-up: once the app is idle after start-up, fetches the data and pictures of the screens the user is likely
+// to open next, so Store, Home and a game page open with their art already there.
+// Bounded (counts per stage, memory cap in parts/artcache.js), paced and quiet: nothing runs while a game is running or
+// the window is hidden, and remote pictures are skipped with "download art" off.
 import { state, subscribe, homeRows, recentlyPlayed } from './state.js';
 import { imgUrl } from './ipc.js';
 import { warm, wireArtCache, stats } from './parts/artcache.js';
@@ -11,14 +11,14 @@ import { tileSrc, heroSrc } from './parts/art.js';
 import { cat, loadFront } from './catalog.js';
 import { loadStore } from './shop.js';
 
-const START_DELAY = 3500;   // after boot: the first screen gets the CPU and the network first
+const START_DELAY = 3500;   // the first screen gets the CPU and the network first
 const LIMITS = { deals: 24, free: 10, wish: 16, front: 8, home: 14, heroes: 3 };
 
 const idle = (fn, timeout = 1500) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, 60));
 const first = (item, n = 1) => storeArtUrls(itemArt(item)).slice(0, n);
 const ok = () => !isQuiet() && !document.hidden;
 
-/** Store sections: Deals, Free, Wishlist (what StoreHome holds) and the hero of the Store screen. Order = what opens first. */
+/** Store sections (deals, free, wishlist) and the hero of the Store screen, in the order they open. */
 export function warmStore(prio = 0) {
   const home = state.store;
   if (!home) return 0;
@@ -38,7 +38,7 @@ export function warmStore(prio = 0) {
   return urls.length;
 }
 
-/** Catalogue front rows (top sellers, new, coming soon, GOG / Epic extras are left to their own screen). */
+/** Catalogue front rows: top sellers, new releases, coming soon. */
 export function warmFront(prio = 0) {
   const f = cat.front;
   if (!f) return 0;
@@ -48,7 +48,7 @@ export function warmFront(prio = 0) {
   return urls.length;
 }
 
-/** Home rows: the first tiles of every row, in the shape Home draws them (library cover / square art), then the heroes of the games in reach. */
+/** The first tiles of every Home row in the shape Home draws them, then the heroes of the games in reach. */
 export function warmHome(prio = 0) {
   const urls = [];
   const rows = homeRows(false);
@@ -58,7 +58,7 @@ export function warmHome(prio = 0) {
   top.forEach((g) => add(g, true));
   for (const r of rows) r.games.slice(0, LIMITS.home).forEach((g) => add(g, false));
   warm(urls, prio);
-  // game page / Home backdrop: window-sized hero of the games most likely to be focused next (decoded once, not kept)
+  // window-sized heroes of the games most likely to be focused next, decoded once and not kept
   const heroes = top.slice(0, LIMITS.heroes).map(heroSrc).filter(Boolean);
   const covers = top.slice(0, LIMITS.heroes).map((g) => imgUrl(g.cover, Math.round(innerWidth * (devicePixelRatio || 1) * 0.35))).filter(Boolean);
   warm([...heroes, ...covers], 0, { hold: false });
@@ -68,26 +68,26 @@ export function warmHome(prio = 0) {
 let started = false, timer = 0;
 const debounced = (fn, ms) => () => { clearTimeout(timer); timer = setTimeout(() => idle(fn), ms); };
 
-/** Call once the first screen is up. */
+/** Call once, when the first screen is up. */
 export function startPreload() {
   if (started) return;
   started = true;
   wireArtCache();
   const run = async () => {
-    if (!ok()) { setTimeout(run, 5000); return; }   // a game is running / the window is hidden: try again later
+    if (!ok()) { setTimeout(run, 5000); return; }
     try { await loadStore(); } catch (e) { /* offline: the cached answer is what it is */ }
     warmStore();
     idle(() => { warmHome(); }, 3000);
-    // the catalogue front (a cached answer from the backend; it goes to the network only when its own cache is old)
+    // the backend answers from its cache and goes to the network only when that is old
     idle(async () => { if (!ok()) return; try { await loadFront(); } catch (e) { /* offline */ } warmFront(); }, 6000);
   };
   setTimeout(() => idle(run, 4000), START_DELAY);
-  // follow the data: a new StoreHome / library / catalogue answer warms its own art (debounced, low priority)
+  // new store, library or catalogue data warms its own art
   const again = debounced(() => { if (ok()) { warmStore(); warmHome(); } }, 2500);
   subscribe((keys) => {
     if (keys.has('store') || keys.has('libVer') || keys.has('settings')) again();
     if (keys.has('catVer') && cat.front) idle(() => warmFront(), 2000);
-    // the user opened a Store tab / the Store: what it shows now goes first
+    // what the opened Store tab shows goes first
     if ((keys.has('storeTab') || (keys.has('screen') && state.screen === 'store')) && state.store) warmStore(1);
   });
 }

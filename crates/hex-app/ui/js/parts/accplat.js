@@ -1,8 +1,7 @@
-// Settings > Accounts, PS5 style: a list of platforms; the chosen one opens into its accounts (avatar, name, "N игр") and "Добавить аккаунт".
-// One person is one row: the Steam client login of this PC (loginusers.vdf) and the store sign-in ("Вход в магазин") are merged by SteamID64
-// (EA / Epic / GOG / Ubisoft / Battle.net / Xbox have one account each, keyed by their account id, so they never double either).
-// An account opens its own screen: sign-in status, "Сделать активным" / "Войти заново" / "Обновить список" / "Удалить". Steam's several local accounts
-// are switched here (no passwords: Steam shows its own sign-in window when it needs one). One model for the rows; the view only draws them.
+// Settings > Accounts rows: a list of platforms, each opening into its accounts, and a screen per account.
+// The Steam client login of this PC (loginusers.vdf) and the store sign-in are merged into one person by SteamID64.
+// The other platforms have one account each, keyed by their account id. Steam passwords are never handled here.
+// This is the model; the view only draws it.
 import { t, plural } from '../i18n.js';
 import { state } from '../state.js';
 import { sourceName } from '../util.js';

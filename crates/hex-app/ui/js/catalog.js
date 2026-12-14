@@ -1,4 +1,4 @@
-// Catalogue state (Store > Каталог): the front rows, the filtered grid with paging, the filter query. No DOM here: store.js draws it.
+// Catalogue state: the front rows, the filtered grid with paging, and the filter query. store.js draws it.
 // Every backend call may fail: the screen then shows its offline state with a Retry, never a stack trace.
 import { api } from './ipc.js';
 import { state, set } from './state.js';
@@ -15,24 +15,24 @@ export const defaultQuery = () => ({
   hideOwned: false, hideIgnored: true, lang: lang(),
 });
 
-/** What the user sees and changes: everything except the sort, the lang and the paging cursor. */
+/** The user-facing filters: everything except sort, lang and the paging cursor. */
 const FILTER_KEYS = ['tags', 'maxPrice', 'minDiscount', 'minRating', 'releasedOnly', 'comingSoon', 'freeToPlay', 'ru', 'deck', 'controller', 'hideOwned', 'hideIgnored'];
 
 export const cat = {
-  mode: 'front',          // front (rows) | grid (filtered list)
+  mode: 'front',          // 'front' (rows) or 'grid' (filtered list)
   query: defaultQuery(),
   items: [],
   nextStart: 0,
   hasMore: false,
   total: 0,
-  loading: false,         // a page is on its way
-  loaded: false,          // the first page of the grid arrived (or failed)
+  loading: false,
+  loaded: false,          // the first page arrived or failed
   offline: false,
   stale: false,
-  front: null,            // StoreFront
+  front: null,
   frontLoading: false,
   frontFailed: false,
-  meta: null,             // CatalogMeta (genres, tags, price steps)
+  meta: null,             // genres, tags, price steps
 };
 
 let token = 0;
@@ -42,8 +42,6 @@ export function filtersActive(q = cat.query) {
   const d = defaultQuery();
   return FILTER_KEYS.some((k) => JSON.stringify(q[k]) !== JSON.stringify(d[k]));
 }
-
-// ---- front rows
 
 export async function loadFront(force = false) {
   if (cat.frontLoading || (cat.front && !force && !cat.front.offline)) return;
@@ -62,8 +60,6 @@ export async function loadMeta() {
   return cat.meta;
 }
 
-// ---- grid
-
 /** Open the grid with a fresh query (`patch` on top of the defaults). */
 export function openGrid(patch = {}) {
   cat.query = { ...defaultQuery(), ...patch };
@@ -80,7 +76,7 @@ export function backToFront() {
   loadFront();
 }
 
-/** Apply a query from the filter sheet: same sort, new filters, back to page one. */
+/** Apply the filter sheet's query, keeping the sort. */
 export function applyQuery(q) {
   cat.query = { ...q, sort: cat.query.sort, lang: lang() };
   cat.mode = 'grid';
@@ -103,7 +99,7 @@ export function loadMore() {
   loadPage(false);
 }
 
-/** Read a page; a page that comes back empty while more exists is followed up (a few times) so the user never sees a dead end. */
+/** Read a page. An empty page while more exists is followed up a few times so the grid is never a dead end. */
 async function loadPage(first, hops = 0) {
   const my = ++token;
   cat.loading = true; cat.query = { ...cat.query, lang: lang(), start: first ? 0 : cat.nextStart };
@@ -121,7 +117,7 @@ async function loadPage(first, hops = 0) {
   if (!p.items.length && p.hasMore && hops < 3) loadPage(false, hops + 1);
 }
 
-/** The user hid a game ("не интересует"): it leaves the lists at once. */
+/** Hide (or unhide) a game; it leaves the lists at once. */
 export async function ignoreItem(key, on) {
   try { await api.shopIgnore(key, on); } catch (e) { console.error(e); return false; }
   const drop = (l) => (l || []).filter((i) => i.key !== key);
@@ -136,8 +132,7 @@ export async function ignoreItem(key, on) {
   return true;
 }
 
-// ---- the short summary under the toolbar: "Экшен · до 500 ₽ · +2"
-
+/** The short summary under the toolbar: "Action · up to 500 ₽ · +2". */
 export function summary(q = cat.query, meta = cat.meta) {
   const parts = [];
   const tagName = (id) => { const f = meta && (meta.tags.find((x) => x.id === id) || meta.genres.find((x) => x.id === id)); return f ? f.name : '#' + id; };
@@ -155,7 +150,7 @@ export function summary(q = cat.query, meta = cat.meta) {
   return parts.length > 3 ? [...parts.slice(0, 3), t('cat.sum.more', { n: parts.length - 3 })].join(' · ') : parts.join(' · ');
 }
 
-/** How many filters are set (for the "Фильтры · 3" label). */
+/** How many filters are set. */
 export function filtersCount(q = cat.query) {
   const d = defaultQuery();
   return FILTER_KEYS.filter((k) => JSON.stringify(q[k]) !== JSON.stringify(d[k])).length;

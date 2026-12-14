@@ -1,11 +1,11 @@
 // Money text, "updated N min ago" and the price line used by store cards and the store page.
-// Prices arrive as integer minor units + ISO currency; "≈" is added here when the value was converted at the CBR rate.
+// Prices are integer minor units plus an ISO currency; "≈" marks a value converted at the CBR rate.
 import { h } from '../dom.js';
 import { t, locale } from '../i18n.js';
 
 const nf = (opts) => new Intl.NumberFormat(locale(), opts);
 
-// the currency the owner picked in Settings (empty = rubles where a rate exists, as the store always did) and the CBR rates
+// The currency picked in Settings (empty = rubles where a rate exists) and the CBR rates.
 let shown = { cur: '', perRub: null };
 export function setShownCurrency(cur, rates) { shown = { cur: String(cur || '').toUpperCase(), perRub: (rates && rates.perRub) || null }; }
 
@@ -18,7 +18,7 @@ function inShown(m) {
   if (cur === 'RUB') return { minor: Math.round(rub), currency: 'RUB' };
   return per[cur] ? { minor: Math.round(rub / per[cur]), currency: cur } : null;
 }
-// a converted price is an estimate: three significant digits ("≈ 656 000 UZS", "≈ 41,20 $"), whole units from 100 up
+// A converted price is an estimate: three significant digits, whole units from 100 up.
 function roundShown(m) {
   const major = Math.abs(m.minor) / 100;
   if (major < 100) return m;
@@ -36,7 +36,7 @@ export function moneyText(m) {
   catch { return `${major} ${m.currency}`; }
 }
 
-/** What the user pays in rubles: the price itself, or "≈ N ₽" for a converted one. */
+/** The price as shown: itself, or "≈ N" when converted. */
 export function priceText(price) {
   if (!price) return '';
   const conv = inShown(price.money);
@@ -47,7 +47,7 @@ export function priceText(price) {
   return moneyText(price.money);
 }
 
-/** Original price when it is shown struck through (same currency treatment as priceText). */
+/** Original price for the struck-through part, converted like priceText. */
 export function oldPriceText(price) {
   if (!price || !price.initial || price.discountPercent <= 0) return '';
   const conv = inShown(price.initial);
@@ -58,7 +58,7 @@ export function oldPriceText(price) {
   return (price.approx ? '≈ ' : '') + moneyText({ minor: rub, currency: 'RUB' });
 }
 
-/** "обновлено 12 мин назад" from a unix time. */
+/** "updated 12 min ago" from a unix time. */
 export function ageText(fetchedAt, now = Date.now() / 1000) {
   if (!fetchedAt) return '';
   const m = Math.floor((now - fetchedAt) / 60);
@@ -75,10 +75,7 @@ export function dateText(ts) {
   return new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
-/**
- * Price line: [-33%] [old struck] [now]. Free games say "Бесплатно". `stale` greys the whole line.
- * Elements are plain spans so cards and rows can place them freely.
- */
+/** Price line: [-33%] [old struck] [now]. A stale price greys the whole line. */
 export function priceLine(price, { free = false, soon = false } = {}) {
   const el = h('span', { class: 'pline' + (price && price.stale ? ' stale' : '') });
   if (free) { el.append(h('b', { class: 'pnow' }, t('store.free0'))); return el; }

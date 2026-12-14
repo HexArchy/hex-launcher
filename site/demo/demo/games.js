@@ -1,10 +1,10 @@
-// The games of the public demo: open-source browser games that really run, self-hosted under /games/ (fetched and pinned by
-// tools/build-site.ps1; licenses on the site's credits page). Everything a game page and a tile need, in both languages.
+// Open-source browser games of the public demo, self-hosted under /games/ (fetched and pinned by tools/build-site.ps1;
+// licenses on the credits page). Holds what a game page and a tile need, in both languages.
 
 const H = 3600, D = 86400;
 
-/** `pad`: how a gamepad drives the game. 'native' = the game reads the gamepad itself; otherwise a map of standard-layout
- *  buttons/axes to keys the game understands (sent into the game as key presses). `url` is relative to /games/. */
+/** `pad`: 'native' when the game reads the gamepad itself, else a map of standard-layout buttons to keys sent into the game.
+ *  `url` is relative to /games/. */
 export const GAMES = [
   {
     key: 'freedoom', title: 'Freedoom', url: 'freedoom/index.html', ready: 'message', sizeMB: 14,

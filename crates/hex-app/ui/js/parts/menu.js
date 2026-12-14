@@ -1,12 +1,11 @@
-// Popup menu (glass list, white focused item). Keyboard: up/down/accept/back via command().
+// Popup menu: a glass list with a white focused row.
 import { h } from '../dom.js';
 import { unitPx } from '../scale.js';
-import { state } from '../state.js';
+import { state, STATUSES } from '../state.js';
 import { sourceApp } from '../util.js';
 import { openManage } from '../views/manage.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
-import { STATUSES } from '../state.js';
 import { reveal } from '../nav.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
@@ -23,7 +22,7 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
   const el = root();
   el.textContent = '';
   const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' }, title) : null);
-  // check marks (check: true / false) live in their own column, so every label starts at the same x
+  // check marks (check: true / false) get their own column, so every label starts at the same x
   const hasCheck = list.some((it) => it.check !== undefined);
   list.forEach((it, i) => {
     if (it.sep && i > 0) box.append(h('div', { class: 'menu-sep', role: 'separator' }));
@@ -34,8 +33,8 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
   });
   el.append(box);
   el.hidden = false;
-  // position next to the anchor (or at a pointer position), clamped into the window
-  // the bottom strip belongs to the hint bar: the menu ends at least 48u above it (a taller menu scrolls)
+  // Position next to the anchor (or at a point), clamped into the window. The bottom strip belongs to the hint bar:
+  // the menu ends at least 48u above it, a taller menu scrolls.
   const W = innerWidth, m = 12;
   let H = innerHeight - Math.round(150 * unitPx());
   const info = state.screen === "page" && !state.overlay ? document.querySelector(".page") : null;
@@ -43,25 +42,25 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
   if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
   const gart0 = info ? info.querySelector('.gart') : null;
   let cap = H - 2 * m;
-  // a menu opened at a pointer left of the logo block's right edge starts below it, so it must fit under it
+  // a menu opened left of the logo block's right edge starts below it, so it must fit there
   if (at && gart0 && at.x < gart0.getBoundingClientRect().right + m) cap = Math.min(cap, H - gart0.getBoundingClientRect().bottom - 2 * m);
   box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), cap)) + 'px';
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
   if (at) {
-    // `right`: the point is the menu's top-right corner (a menu hanging under the right end of the top bar)
+    // `right`: the point is the menu's top-right corner
     x = at.right ? at.x - bw : at.x; y = at.y;
-    // on the game page a menu never covers the logo / title block: it starts below it
+    // on the game page a menu starts below the logo / title block
     const gart = info ? info.querySelector('.gart') : null;
     if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
   } else {
     const r = anchor.getBoundingClientRect();
     x = align === 'right' ? r.right - bw : r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
-    // a long list fits neither under nor over its row: centred on the row instead of pinned to the window's top-left corner
+    // a long list fits neither under nor over its row: centre it on the row
     if (y < m && align === 'right') y = r.top + r.height / 2 - bh / 2;
-    // the "..." button sits under the big title: the menu opens to its right so it never covers the title
-    // (y never rises above the title block's bottom edge; if it does not fit there, below / above the button, whichever clears the title)
+    // The "..." button sits under the big title: open the menu to its right, never above the title block's bottom edge.
+    // If that does not fit, go below or above the button, whichever clears the title.
     const art = anchor.classList.contains('more') && anchor.closest('.gblock') ? anchor.closest('.gblock').querySelector('.gart') : null;
     if (anchor.classList.contains('more') && r.right + 18 + bw <= W - m) {
       const floor = art ? art.getBoundingClientRect().bottom + m : m;
@@ -72,16 +71,15 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
       else { x = r.right + 18; y = ry; }
     }
   }
-  // a menu hanging off a control stays inside the content edge (220u from the right), not on the screen border
+  // a menu hanging off a control stays inside the content edge (220u from the right)
   const edge = at ? W - m : W - Math.round(220 * unitPx());
   x = Math.max(m, Math.min(edge - bw, x));
   y = Math.max(m, Math.min(H - bh - m, y));
   box.style.transform = `translate(${x}px, ${y}px)`;
-  // the menu grows out of what it hangs on (the button, the pointer, the top bar's end), not out of its own corner
+  // the menu grows out of what it hangs on, not out of its own corner
   const ar = !at && anchor ? anchor.getBoundingClientRect() : null;
   const ax = at ? at.x : ar ? ar.left + ar.width / 2 : x, ay = at ? at.y : ar ? ar.top + ar.height / 2 : y;
-  // the box is laid out at 0,0 and moved by its translate, which the separate `scale` is applied after: the origin is in page
-  // coordinates, kept inside the menu's own area
+  // the box is laid out at 0,0 and moved by its translate, so the origin is in page coordinates, kept inside the menu
   box.style.transformOrigin = `${Math.max(x, Math.min(x + bw, ax))}px ${Math.max(y, Math.min(y + bh, ay))}px`;
   lastAt = { x, y };
   requestAnimationFrame(() => box.classList.add('shown'));
@@ -122,7 +120,6 @@ export function openSub(list, title) {
   openMenu(null, list, { at: at || { x: 200, y: 200 }, title });
 }
 
-
 function statusItems(g) {
   return [...STATUSES.map((s) => ({ label: t('st.' + s), check: g.status === s, run: () => setStatus(g.id, g.status === s ? null : s) })),
     ...(g.status ? [{ label: t('st.none'), check: false, run: () => setStatus(g.id, null) }] : [])];
@@ -147,12 +144,9 @@ function statusAndCollections(g) {
   return [...st, ...co];
 }
 
-/**
- * The short "…" menu of one game: a few everyday rows. Launch options, file checks, uninstall, the per-game screen setting and the
- * Steam account live on the calm "Управление игрой" screen (views/manage.js), which the last row opens.
- */
+/** The short "…" menu of one game. Launch options, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
 export function gameMenuItems(g, { page, onPage } = {}) {
-  if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // an addon's own tile: nothing else applies to it
+  if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
   if (state.running[g.id] && state.running[g.id] !== 'closing') list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
@@ -166,7 +160,7 @@ export function gameMenuItems(g, { page, onPage } = {}) {
   return list;
 }
 
-/** Menu of launchers (the "all" store tile). */
+/** Menu of the installed launchers. */
 export function launcherMenuItems() {
   return state.launchers.filter((l) => l.installed && l.source !== 'thirdparty').map((l) => ({ label: sourceApp(l.source), run: () => openLauncher(l.source) }));
 }
