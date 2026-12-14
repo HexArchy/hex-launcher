@@ -145,7 +145,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       key, title: p.title, image: art(920, 430, p.i + 2, p.title), hero: art(1920, 1080, p.i + 2, p.title),
       description: 'Описание игры из магазина: краткий текст в две-три строки, чтобы проверить перенос и обрезку на странице игры в магазине.',
       ownership: own, inWishlist: wish.has(key), ignored: ignored.has(key),
-      best: own.owned ? null : best, steam, low: lowR && w && verdict !== 'unknown' ? rubM(lowR) : null, verdict,
+      best: own.owned ? null : best || null, steam, low: lowR && w && verdict !== 'unknown' ? rubM(lowR) : null, verdict,
       plati: { offers: offers.filter((o) => o.buyable || !settings.hideRiskySellers), hiddenCount: on.plati ? 3 : 0, note: !on.plati ? 'off' : flag('plati-none') ? 'noData' : 'ok' },
       official, regions, ratesDate: '12.12.2026', settings: shown(), info: flag('noinfo') ? null : info(p, lang),
       history: w && steam ? history(p) : [], historyCurrency: w && steam ? 'RUB' : null, target: targets.has(key) ? { minor: targets.get(key), currency: 'RUB' } : null,

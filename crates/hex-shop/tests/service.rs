@@ -477,6 +477,17 @@ fn a_source_switched_off_sends_no_request() {
     assert!(!calls.iter().any(|u| u.contains("plati.") || u.contains("catalog.gog.com")), "{calls:?}");
     assert!(calls.iter().any(|u| u.contains("store.epicgames.com/graphql")), "Epic is on in the US");
     assert!(s.extra_catalog("gog", &nothing()).is_empty());
+    // Steam prices off: no Steam price block, no reference regions, no price calls for the page
+    let http2 = net();
+    let (s2, d2) = svc("off-steam", http2.clone());
+    let mut set = s2.settings();
+    set.sources.steam = Some(false);
+    s2.set_settings(set).unwrap();
+    let p = s2.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert!(p.steam.is_none() && p.regions.is_empty() && p.low.is_none());
+    let calls = http2.calls.lock().unwrap().clone();
+    assert!(!calls.iter().any(|u| u.contains("filters=price_overview")), "{calls:?}");
+    let _ = std::fs::remove_dir_all(d2);
     let _ = std::fs::remove_dir_all(d);
 }
 

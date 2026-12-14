@@ -293,9 +293,10 @@ fn seed_ea_offers(store: &Arc<Mutex<Store>>, cache: &std::path::Path) {
 fn system_country() -> Option<String> {
     use hex_sources::reg::{string, Hive};
     let geo = string(Hive::Cu, r"Control Panel\International\Geo", "Name");
-    let env = || ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty() && v != "C" && v != "POSIX"));
-    let loc = || string(Hive::Cu, r"Control Panel\International", "LocaleName").or_else(apple_locale).or_else(env);
-    geo.as_deref().and_then(|g| country_of(g, false)).or_else(|| loc().as_deref().and_then(|l| country_of(l, true)))
+    // the first locale that names a country (`LC_CTYPE=UTF-8` does not hide `LANG=en_GB`)
+    let env = || ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().and_then(|v| country_of(&v, true)));
+    let win = || string(Hive::Cu, r"Control Panel\International", "LocaleName").and_then(|l| country_of(&l, true));
+    geo.as_deref().and_then(|g| country_of(g, false)).or_else(win).or_else(|| apple_locale().and_then(|l| country_of(&l, true))).or_else(env)
 }
 
 /// `en-US`, `uz_UZ.UTF-8`, `ru_RU@rg=kzzzzz` -> the two-letter country. `locale`: a bare language tag (`ru`, `ar`) has no
