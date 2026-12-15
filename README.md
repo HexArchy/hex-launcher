@@ -117,6 +117,18 @@ Everything is on the [latest release](https://github.com/HexArchy/hex-launcher/r
 
 A short wizard opens on the first run on every system. Every step can be skipped and found again in Settings.
 
+### 📦 Package managers
+
+```sh
+# Windows (pending review in winget-pkgs, not available yet)
+winget install HexArchy.HexLauncher
+
+# macOS
+brew install --cask hexarchy/tap/hex-launcher
+```
+
+The winget package is waiting for review ([microsoft/winget-pkgs#506310](https://github.com/microsoft/winget-pkgs/pull/506310)); until it is merged, use the installer from the release page. Hex Launcher updates itself, so you do not need `winget upgrade` or `brew upgrade`.
+
 ### 🪟 Windows
 
 1. Run **`HexLauncher-Setup-x.y.z.exe`**. It installs into Program Files for all users, so Windows asks for administrator rights (updates ask too).
