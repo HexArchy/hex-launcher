@@ -5,6 +5,7 @@ use hex_sources::ScanReport;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 /// The store as the app shares it between commands, the launch sink and background rescans.
@@ -212,6 +213,8 @@ pub struct Store {
     cover_checks: HashMap<PathBuf, CoverCheck>,
     /// Bumped whenever the set of games or titles changes (cache key for derived title maps).
     rev: u64,
+    /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
+    dirty: AtomicBool,
 }
 
 impl Store {
@@ -238,6 +241,7 @@ impl Store {
             warnings: w1.into_iter().chain(w2).collect(),
             cover_checks: HashMap::new(),
             rev: 0,
+            dirty: AtomicBool::new(false),
         })
     }
 
@@ -864,13 +868,15 @@ impl Store {
         for gid in self.group_ids(id)? {
             self.user_mut(&gid)?.favorite = favorite;
         }
-        self.save_library()
+        self.mark_dirty();
+        Ok(())
     }
     pub fn set_hidden(&mut self, id: &str, hidden: bool) -> Result<(), StoreError> {
         for gid in self.group_ids(id)? {
             self.user_mut(&gid)?.hidden = hidden;
         }
-        self.save_library()
+        self.mark_dirty();
+        Ok(())
     }
     /// Play status of the whole tile; `None` clears it.
     pub fn set_status(&mut self, id: &str, status: Option<&str>) -> Result<(), StoreError> {
@@ -882,7 +888,8 @@ impl Store {
         for gid in self.group_ids(id)? {
             self.user_mut(&gid)?.status = status.map(str::to_string);
         }
-        self.save_library()
+        self.mark_dirty();
+        Ok(())
     }
 
     pub fn collections(&self) -> &[String] {
@@ -901,7 +908,7 @@ impl Store {
             return Err(StoreError::Other("too many collections".into()));
         }
         self.lib.collections.push(name.clone());
-        self.save_library()?;
+        self.mark_dirty();
         Ok(name)
     }
     pub fn delete_collection(&mut self, name: &str) -> Result<(), StoreError> {
@@ -909,7 +916,8 @@ impl Store {
         for u in self.lib.user.values_mut() {
             u.collections.retain(|c| c != name);
         }
-        self.save_library()
+        self.mark_dirty();
+        Ok(())
     }
     /// Put the whole tile into / take it out of a collection.
     pub fn set_in_collection(&mut self, id: &str, name: &str, on: bool) -> Result<(), StoreError> {
@@ -923,7 +931,8 @@ impl Store {
                 u.collections.push(name.to_string());
             }
         }
-        self.save_library()
+        self.mark_dirty();
+        Ok(())
     }
     /// Record a finished play session (called from the launch sink). `id` is the copy that was launched.
     pub fn record_session(&mut self, id: &str, session: Session) -> Result<(), StoreError> {
@@ -955,7 +964,38 @@ impl Store {
 
     fn save_library(&self) -> Result<(), StoreError> {
         self.images.rebuild(&self.lib);
-        persist::write_json_atomic(&self.paths.library(), &self.lib)
+        self.write_library()
+    }
+
+    fn write_library(&self) -> Result<(), StoreError> {
+        // cleared first: a change made while the file is written marks it again and is written by the next flush
+        self.dirty.store(false, Ordering::SeqCst);
+        let r = persist::write_json_atomic(&self.paths.library(), &self.lib);
+        if r.is_err() {
+            self.dirty.store(true, Ordering::SeqCst);
+        }
+        r
+    }
+
+    /// A user-state change (favourite, hidden, status, collections) is kept in memory and written by the next [`Store::flush`]:
+    /// a burst of clicks becomes one write instead of one full rewrite and fsync of the library each. These fields name no image,
+    /// so the image allow-list is not rebuilt for them.
+    fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether user-state changes are waiting for [`Store::flush`].
+    pub fn is_dirty(&self) -> bool {
+        self.dirty.load(Ordering::SeqCst)
+    }
+
+    /// Writes the library if user-state changes are waiting; returns whether it wrote. The app calls it about once a second and
+    /// before the process ends. Any other save writes them too.
+    pub fn flush(&self) -> Result<bool, StoreError> {
+        if !self.is_dirty() {
+            return Ok(false);
+        }
+        self.write_library().map(|()| true)
     }
 
     /// Whether the image protocol may serve this file: an image referenced by a known game, or one inside the covers cache.
@@ -1068,6 +1108,14 @@ fn make_tile(members: &[Game]) -> Game {
     t.logo = members.iter().find_map(|g| g.logo.clone());
     t.icon = members.iter().find_map(|g| g.icon.clone());
     t
+}
+
+/// Last chance for user-state changes not yet flushed (tools and tests that drop the store); the app flushes on its own exit path.
+impl Drop for Store {
+    fn drop(&mut self) {
+        // nothing to report to here; the next open reads the last good file
+        let _ = self.flush();
+    }
 }
 
 #[cfg(test)]
@@ -1561,6 +1609,7 @@ mod tests {
         assert_eq!(st.games().len(), 2);
         // user state works on owned-only games and survives reopen
         st.set_favorite("steam:730", true).unwrap();
+        st.flush().unwrap();
         let st2 = Store::open(Paths::new(&d)).unwrap();
         assert!(st2.games().iter().find(|g| g.id == "steam:730").unwrap().favorite);
         assert_eq!(st2.owned_count(Source::Steam), 2);
@@ -1627,5 +1676,32 @@ mod tests {
         let again = Store::open(Paths::new(&d)).unwrap();
         assert!(again.art("steam:1").is_none(), "persisted");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn user_state_changes_are_coalesced_until_flush() {
+        let d = tmp("coalesce");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "1", "A", true)]))]).unwrap();
+        assert!(!st.is_dirty(), "a scan writes the library at once");
+        let on_disk = || std::fs::read_to_string(Paths::new(&d).library()).unwrap();
+        let before = on_disk();
+        st.set_favorite("steam:1", true).unwrap();
+        st.set_hidden("steam:1", true).unwrap();
+        st.create_collection("Later").unwrap();
+        st.set_in_collection("steam:1", "Later", true).unwrap();
+        assert!(st.is_dirty());
+        assert_eq!(on_disk(), before, "clicks wait for the next flush");
+        assert!(st.flush().unwrap(), "the first flush writes");
+        assert!(!st.flush().unwrap(), "nothing left to write");
+        let reopened = Store::open(Paths::new(&d)).unwrap();
+        let g = reopened.game("steam:1").unwrap();
+        assert!(g.favorite && g.hidden);
+        assert_eq!(g.collections, vec!["Later".to_string()]);
+        drop(reopened);
+        st.set_status("steam:1", Some("playing")).unwrap();
+        drop(st);
+        let reopened = Store::open(Paths::new(&d)).unwrap();
+        assert_eq!(reopened.game("steam:1").unwrap().status.as_deref(), Some("playing"), "dropping the store flushes");
     }
 }

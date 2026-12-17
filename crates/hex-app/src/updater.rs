@@ -111,5 +111,7 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
         return Ok(Round::Done(None));
     }
     crate::diag::step("update installed, restarting");
+    // restart() ends the process without the Exit event, so the exit hook runs here
+    crate::sysmod::shutdown_cleanup(app);
     app.restart();
 }

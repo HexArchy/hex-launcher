@@ -121,6 +121,7 @@ impl AppState {
         // the active profile's folder (the default profile is the data root itself)
         let base = Paths::default_root();
         let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
+        start_library_flusher(&store);
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone() });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
         let dry_run = crate::devenv::var("HEX_DRY_RUN").map(|v| v == "1").unwrap_or(false);
@@ -178,6 +179,20 @@ impl AppState {
             mcp: Arc::new(crate::mcp::Mcp::open(&base)),
         })
     }
+}
+
+/// Favourite, hidden, status and collection clicks only mark the library dirty; this thread writes them about once a second,
+/// so a burst of clicks is one write. The exit path flushes too ([`crate::sysmod::shutdown_cleanup`]).
+fn start_library_flusher(store: &Arc<Mutex<Store>>) {
+    let weak = Arc::downgrade(store);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let Some(store) = weak.upgrade() else { return };
+        let Ok(st) = store.lock() else { return };
+        if let Err(e) = st.flush() {
+            crate::diag::step(&format!("library save failed: {e}"));
+        }
+    });
 }
 
 /// Background pass: high-resolution Steam art (local librarycache first, then the Steam image CDN).

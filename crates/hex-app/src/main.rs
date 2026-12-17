@@ -283,7 +283,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
-        .register_uri_scheme_protocol("hexaddon", addons::handle)
+        .register_asynchronous_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
             diag::init();
             diag::step("opening data");

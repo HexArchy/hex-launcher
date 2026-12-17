@@ -307,7 +307,8 @@ else the key. Manifest strings (`name`, `title`, ...) are `{ ru, en }` maps as b
 * **Isolation.** The script runs in a Worker inside `<iframe sandbox="allow-scripts">` served from the `hexaddon://` protocol with its own
   CSP (`default-src 'none'; connect-src 'none'; script-src 'self' blob:; worker-src blob:`). The frame has an opaque origin: no access to the
   launcher's page, storage, cookies, or Tauri IPC. Network globals are also removed inside the worker. The only way out is `postMessage`
-  to the host, which checks the sender frame.
+  to the host, which checks the sender frame. `hexaddon://` answers only the main window (any other webview gets 403) and reads
+  package files on a worker thread, so a slow disk never holds up the window.
 * **Capabilities per call.** All `hex.*` calls go through one gate (`AddonHost::call` in `crates/hex-addons`): add-on exists and is on,
   method known, permission declared **and** granted, rate limit, parameter shape, quota.
 * **Display data is data.** Tiles, games and results are reduced to plain text, an image from the package and a checked launch target.

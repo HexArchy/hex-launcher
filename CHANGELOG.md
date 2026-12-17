@@ -5,6 +5,10 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Changed
+- **Favourites, hidden games, play status and collections are saved in the background.** Each click used to rewrite the whole library file on disk at once; now changes are kept in memory and written about once a second and when Hex Launcher closes, restarts for an update or switches profile, so quick clicks in a big library stay smooth.
+- **Add-on files load off the window's thread.** The `hexaddon://` protocol now reads package files on a worker thread and answers only the main window.
+
 ## [0.4.9] - 2026-12-15
 
 Games with their own launcher (Fallout, Skyrim, The Witcher 3, Cyberpunk 2077, Baldur's Gate 3...) now start cleanly from Hex, games from Epic, EA, Ubisoft and Hydra are found on more PCs, store prices follow your region, and Hex Launcher is now open source under the GPL.
