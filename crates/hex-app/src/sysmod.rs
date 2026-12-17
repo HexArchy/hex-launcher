@@ -272,7 +272,8 @@ pub fn show_main(app: &AppHandle) {
 }
 
 /// Everything that must happen before the process ends, however it ends (quit, `--close`, profile switch, update, window
-/// gone): a running game is recorded as a session, the display and the pad go back. Runs once; later calls do nothing.
+/// gone): a running game is recorded as a session, unsaved library changes are written, the display and the pad go back.
+/// Runs once; later calls do nothing.
 pub fn shutdown_cleanup(app: &AppHandle) {
     // Held for the whole cleanup, so a second caller (window close racing the Exit event) waits until it is finished.
     static DONE: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
@@ -287,6 +288,12 @@ pub fn shutdown_cleanup(app: &AppHandle) {
         }
         if !st.launch.shutdown_and_wait(std::time::Duration::from_secs(2)) {
             crate::diag::step("game tracker did not finish in time");
+        }
+        // clicks the flusher has not written yet
+        match st.store.lock().map(|s| s.flush()) {
+            Ok(Err(e)) => crate::diag::step(&format!("library save on exit failed: {e}")),
+            Err(_) => crate::diag::step("library save on exit skipped: store lock poisoned"),
+            Ok(Ok(_)) => {}
         }
     }
     restore_display();
