@@ -6,7 +6,10 @@ name: ci
 on:
   push:
     branches: [master, next]
+    paths-ignore: ["**.md", "LICENSE*"]
   pull_request:
+    # Draft PRs do not run CI; marking one ready triggers it. (No paths-ignore here: a skipped workflow would leave required checks pending; see the plan job.)
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   schedule:
     - cron: "17 5 * * 1"   # weekly: new advisories can break a tree that did not change
@@ -16,7 +19,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # never cancel master / next runs
 
 env:
   CARGO_TERM_COLOR: always
@@ -24,9 +27,47 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  # Decides what is worth running. Jobs it skips report "skipped", which counts as passed for required checks.
+  #  - draft PR or docs-only PR (only *.md / LICENSE*): nothing runs;
+  #  - PR: tests on Windows + Linux only (the supported platforms; macOS is a phase 2 target and is covered by the push build);
+  #  - push to master / next, manual run, schedule: the full matrix.
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      os: ${{ steps.plan.outputs.os }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          run=true
+          os='["windows-latest","ubuntu-24.04","macos-latest"]'
+          if [ "$EVENT" = pull_request ]; then
+            os='["windows-latest","ubuntu-24.04"]'
+            if [ "$DRAFT" = true ]; then
+              run=false
+            else
+              files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')   # an API failure fails the job, never skips CI
+              printf '%s\n' "$files" | grep -Eqv '\.md$|^LICENSE' || run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "os=$os" >> "$GITHUB_OUTPUT"
   fmt:
     name: fmt
-    if: github.event_name != 'schedule'
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -42,9 +83,10 @@ jobs:
   clippy:
     # Windows only: the Linux / macOS code paths are compiled and tested by the test job and the bundle job.
     name: clippy
-    if: github.event_name != 'schedule'
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && github.event_name != 'schedule'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,17 +98,19 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           shared-key: clippy
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:
     name: test (${{ matrix.os }})
-    if: github.event_name != 'schedule'
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,6 +121,7 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           shared-key: test-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Linux build dependencies (WebKitGTK, appindicator, OpenSSL)
         if: runner.os == 'Linux'
         run: |
@@ -86,6 +131,8 @@ jobs:
 
   deny:
     name: deny
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -99,6 +146,8 @@ jobs:
 
   audit:
     name: audit
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -113,7 +162,8 @@ jobs:
   eslint:
     # The app has no node and no bundler; node is installed here only to run ESLint (eslint.config.js, package.json).
     name: eslint
-    if: github.event_name != 'schedule'
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -128,9 +178,10 @@ jobs:
 
   ui-e2e:
     name: ui-e2e
-    if: github.event_name != 'schedule'
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && github.event_name != 'schedule'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: never
     steps:
@@ -143,6 +194,7 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           shared-key: e2e
+          save-if: ${{ github.ref == 'refs/heads/master' }}
           workspaces: |
             . -> target
             . -> target/selftest
@@ -175,7 +227,8 @@ jobs:
   # Linux is built on 22.04 so the AppImage links the oldest glibc / WebKitGTK we support. No secrets, no updater signing.
   bundle:
     name: bundle (${{ matrix.name }})
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
       matrix:
@@ -183,7 +236,7 @@ jobs:
           - { name: linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "appimage,deb,rpm" }
           - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin, bundles: "dmg" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -195,6 +248,7 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           shared-key: bundle-${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
