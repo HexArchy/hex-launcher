@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use std::time::Instant;
-use tauri::{http::Response, Manager, State, UriSchemeContext, Wry};
+use tauri::{http::Response, Manager, State, UriSchemeContext, UriSchemeResponder, Wry};
 
 const FRAME_JS: &str = include_str!("../ui/addon-runtime/frame.js");
 const FRAME_HTML: &str = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><script src=\"/__rt/frame.js\"></script></body></html>";
@@ -37,8 +37,19 @@ fn plain(code: u16, ctype: &str, body: Vec<u8>) -> Response<Vec<u8>> {
 }
 
 /// `hexaddon://` (on Windows: `http://hexaddon.localhost/<addon id>/<path>`): the frame page, its script, and the images of a package.
-pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<u8>>) -> Response<Vec<u8>> {
+/// Only the launcher's own window may use it (the sign-in and Xbox windows load third-party pages), and the answer is built on a
+/// worker thread: package images are read from disk and must not hold up the UI thread.
+pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<u8>>, responder: UriSchemeResponder) {
+    if !crate::images::label_allowed(ctx.webview_label()) {
+        responder.respond(plain(403, "text/plain", Vec::new()));
+        return;
+    }
     let path = request.uri().path().trim_start_matches('/').to_string();
+    let app = ctx.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || responder.respond(serve(&app, &path)));
+}
+
+fn serve(app: &tauri::AppHandle, path: &str) -> Response<Vec<u8>> {
     let Some((first, rest)) = path.split_once('/') else { return plain(404, "text/plain", Vec::new()) };
     if first == "__rt" {
         return if rest == "frame.js" {
@@ -47,7 +58,7 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
             plain(404, "text/plain", Vec::new())
         };
     }
-    let state = ctx.app_handle().state::<AppState>();
+    let Some(state) = app.try_state::<AppState>() else { return plain(503, "text/plain", Vec::new()) };
     if rest == "frame.html" {
         if state.addons.info(first).is_none() {
             return plain(404, "text/plain", Vec::new());
