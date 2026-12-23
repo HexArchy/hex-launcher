@@ -134,7 +134,7 @@ export function mountMedia(root) {
     const pick = (g) => ({ label: t(g === 'game' ? 'md.byGame' : 'md.byMonth'), check: group === g, run: () => { group = g; try { localStorage.setItem(KEY, g); } catch { /* quota */ } onTop = false; render(); } });
     openMenu(bGroup, [pick('month'), pick('game')], { align: 'right' });
   }
-  function leave() { set({ overlay: from }); }
+  function leave() { set({ overlay: from, ...(from === 'settings' ? { settingsPage: 'media' } : {}) }); }
 
   // ---- mouse: hover = focus (only a pointer that really moved), click = open, right click = menu
   const at = (e) => { const c = e.target.closest('.mcell'); return c ? +c.dataset.i : -1; };

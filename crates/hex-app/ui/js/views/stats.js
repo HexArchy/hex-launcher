@@ -71,7 +71,7 @@ export function mountStats(root) {
 
   function leave() {
     const back = from; from = null;
-    if (back === 'settings') set({ overlay: 'settings', settingsPage: null });
+    if (back === 'settings') set({ overlay: 'settings', settingsPage: 'stats' });
     else if (back === 'notifications') set({ overlay: 'settings', settingsPage: 'notifications' });
     else set({ overlay: null });
   }

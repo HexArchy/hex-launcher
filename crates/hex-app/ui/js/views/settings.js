@@ -87,6 +87,7 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
+  let wantKey = null;   // the row a link points at; its page may still be loading
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
@@ -155,7 +156,7 @@ export function mountSettings(root) {
       ...(feature('mcp') ? [nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint')] : []),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
-      { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
+      { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies('settings') },
       { key: 'nav-media', kind: 'nav', label: t('md.title'), desc: t('set.cat.mediaHint'), run: () => openMedia() },
       { key: 'nav-home', kind: 'nav', label: t('set.cat.home'), desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
       { key: 'nav-storage', kind: 'nav', label: t('dsk.title'), desc: t('dsk.hint'), run: () => openStorage('settings') },
@@ -373,7 +374,7 @@ export function mountSettings(root) {
         { key: 'intro', kind: 'info', label: t('set.x.intro') },
         { key: 'ach', kind: 'toggle', label: t('set.x.ach'), desc: t('set.x.achHint'), on: !!x.enabled, run: () => saveExtras({ enabled: !x.enabled }) },
         { key: 'profile', kind: 'action', chev: true, label: t('set.x.profile'), desc: t('set.x.profileHint'), value: x.profile || t('set.x.profileAuto'), run: () => profileFlow(x) },
-        { key: 'key', kind: 'action', chev: true, label: t('set.x.key'), desc: t('set.x.keyHint'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => keyFlow(x) },
+        { key: 'key', kind: 'nav', label: t('set.x.key'), desc: t('set.x.keyWhere'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => { const back = rootFi; wantKey = 'steam-key'; open('friends'); rootFi = back; } },
         { key: 'hltb', kind: 'toggle', label: t('set.x.hltb'), desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) },
       ];
     },
@@ -436,10 +437,10 @@ export function mountSettings(root) {
     render();
   }
 
-  // ---- optional data (Steam profile / key, HowLongToBeat): the key goes to the backend and never comes back
+  // ---- optional data (Steam profile, HowLongToBeat); the key lives on the Friends page
   async function saveExtras(patch) {
     try { data.extras = await api.setExtrasSettings(patch); forgetOptional(); }
-    catch (e) { console.error('extras settings rejected'); toast(patch.key != null ? t('set.x.keyBad') : t('toast.saveFail')); }
+    catch (e) { console.error('extras settings rejected'); toast(t('toast.saveFail')); }
     render();
   }
   async function askProfile(x) {
@@ -449,14 +450,6 @@ export function mountSettings(root) {
   function profileFlow(x) {
     if (!x.profile) return askProfile(x);
     openMenu(rl.el('profile'), [{ label: t('set.x.profileAsk'), run: () => askProfile(x) }, { label: t('set.x.profileClear'), run: () => saveExtras({ profile: '' }) }], { title: t('set.x.profile') });
-  }
-  async function askKey() {
-    const v = await askText({ title: t('set.x.keyAsk'), hint: t('set.x.keyAskHint'), okLabel: t('lo.save'), maxLength: 32 });
-    if (v) saveExtras({ key: v });
-  }
-  function keyFlow(x) {
-    if (!x.hasKey) return askKey();
-    openMenu(rl.el('key'), [{ label: t('set.x.keyAdd'), run: () => askKey() }, { label: t('set.x.keyClear'), run: () => saveExtras({ key: '' }) }], { title: t('set.x.key') });
   }
 
   // a built-in theme clears the add-on theme; an add-on theme sets only the colours it names (js/addons.js applyAddonTheme)
@@ -553,6 +546,7 @@ export function mountSettings(root) {
     const key = page || 'root';
     title.textContent = page === 'addon' ? ap.title() : page === 'account' ? accNow.name : page ? t('set.cat.' + page) : t('set.title');
     rl.render(pages[key](), { scope: key, animate });
+    if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
   }
 
   subscribe((keys) => {
@@ -571,6 +565,7 @@ export function mountSettings(root) {
 
   return {
     command(cmd) {
+      wantKey = null;
       if (rl.command(cmd)) return true;
       if (cmd === 'back') goBack();
       else if (cmd === 'settings') set({ overlay: null });
