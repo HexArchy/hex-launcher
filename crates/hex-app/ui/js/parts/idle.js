@@ -92,6 +92,8 @@ export function mountIdle() {
   });
   on('keyup', (e) => { if (wokeKey === e.code) { wokeKey = null; eat(e); } });
   on('pointerdown', (e) => { wokePointer = idleInput(); if (wokePointer) eat(e); });
+  // the click follows its pointerup at once; later ones (Enter on a button makes one too) are meant. Before the line below, which stops the event
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => setTimeout(() => { wokePointer = false; }, 50), { capture: true });
   for (const type of ['mousedown', 'mouseup', 'pointerup', 'click', 'contextmenu', 'dblclick']) on(type, (e) => { if (wokePointer) eat(e); });
   window.addEventListener('wheel', (e) => { if (idleInput()) e.stopImmediatePropagation(); }, { capture: true, passive: true });
   window.addEventListener('pointermove', (e) => {
