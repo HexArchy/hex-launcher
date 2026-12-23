@@ -38,43 +38,47 @@ pub struct DriveInfo {
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Total and free bytes of every path, asked in parallel; `None` for those that fail or do not answer in time.
-/// A thread stuck in the OS call is left behind, and its path is not asked again until that call returns.
+/// A thread stuck in the OS call is left behind, and its path is not asked again until that call returns. A call that is only
+/// under way for somebody else is no reason to call the drive disconnected.
 pub(crate) fn spaces(paths: &[PathBuf], ask: fn(&Path) -> Option<(u64, u64)>) -> Vec<Option<(u64, u64)>> {
-    use std::collections::HashSet;
+    use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock, PoisonError};
-    static STUCK: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    use std::time::Instant;
+    static STUCK: OnceLock<Mutex<HashMap<PathBuf, Instant>>> = OnceLock::new();
     let pending = || STUCK.get_or_init(Default::default).lock().unwrap_or_else(PoisonError::into_inner);
     let (tx, rx) = mpsc::channel();
     let mut waiting = 0;
     for (i, p) in paths.iter().enumerate() {
-        if !pending().insert(p.clone()) {
-            continue;
-        }
+        let first = match pending().entry(p.clone()) {
+            std::collections::hash_map::Entry::Occupied(e) if e.get().elapsed() >= ANSWER_TIMEOUT => continue,
+            std::collections::hash_map::Entry::Occupied(_) => false,
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(Instant::now());
+                true
+            }
+        };
         let (tx, p2) = (tx.clone(), p.clone());
         let started = std::thread::Builder::new().name("hex-drive-space".into()).spawn(move || {
             let r = ask(&p2);
-            pending_remove(&STUCK, &p2);
+            if first {
+                pending().remove(&p2);
+            }
             let _ = tx.send((i, r));
         });
         match started {
             Ok(_) => waiting += 1,
-            Err(_) => pending_remove(&STUCK, p),
+            Err(_) if first => drop(pending().remove(p)),
+            Err(_) => {}
         }
     }
     let mut out = vec![None; paths.len()];
-    let end = std::time::Instant::now() + ANSWER_TIMEOUT;
+    let end = Instant::now() + ANSWER_TIMEOUT;
     while waiting > 0 {
-        let Ok((i, r)) = rx.recv_timeout(end.saturating_duration_since(std::time::Instant::now())) else { break };
+        let Ok((i, r)) = rx.recv_timeout(end.saturating_duration_since(Instant::now())) else { break };
         out[i] = r;
         waiting -= 1;
     }
     out
-}
-
-fn pending_remove(set: &std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>>, p: &Path) {
-    if let Some(m) = set.get() {
-        m.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(p);
-    }
 }
 
 /// Lower-case on systems whose file names ignore case, `/` separators, no trailing separator: two spellings of one folder are equal.
@@ -472,6 +476,18 @@ mod tests {
         assert_eq!(on("/mnt/ssd/Steam").as_deref(), Some("/mnt/ssd"));
         assert_eq!(on("/mnt/ssd2/Steam").as_deref(), Some("/"));
         assert_eq!(on("/home/u/x").as_deref(), Some("/"));
+    }
+
+    #[test]
+    fn two_askers_at_once_both_get_an_answer() {
+        fn slow(_: &Path) -> Option<(u64, u64)> {
+            std::thread::sleep(Duration::from_millis(200));
+            Some((10, 5))
+        }
+        let ask = || spaces(&["/hex-test-two-askers".into()], slow);
+        let other = std::thread::spawn(ask);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!((ask(), other.join().unwrap()), (vec![Some((10, 5))], vec![Some((10, 5))]));
     }
 
     #[test]

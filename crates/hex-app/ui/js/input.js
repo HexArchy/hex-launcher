@@ -1,7 +1,7 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set, inTray } from './state.js';
+import { state, set, inTray, feature } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
@@ -200,7 +200,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.defaultPrevented) return;
     setMode('kbd', true);
     const mk = macKey(e);
-    if (e.key === 'F11' || mk === 'fullscreen') { e.preventDefault(); if (!e.repeat) toggleFullscreen(); return; }
+    if (e.key === 'F11' || mk === 'fullscreen') { e.preventDefault(); if (!e.repeat && feature('windowed')) toggleFullscreen(); return; }
     if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); dispatch(e.shiftKey ? 'up' : 'down'); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;   // text fields handle their own keys
     if (mk) { e.preventDefault(); root.classList.add('kbd'); if (!e.repeat) dispatch(mk); return; }
