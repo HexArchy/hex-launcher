@@ -71,6 +71,7 @@ export function mountPage(root) {
   block.buttons.forEach((b, j) => b.addEventListener('pointerenter', () => !inDetails && setFocus(j)));
   quit.addEventListener('pointerenter', () => !inDetails && setFocus(2));
 
+  const setDirect = (on) => { direct = on; root.classList.toggle('direct', on); };
   function openDetails() {
     const g = gameById(state.pageId);
     if (!g || inDetails || state.screen !== 'page') return;
@@ -212,7 +213,7 @@ export function mountPage(root) {
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
-    if (keys.has('pageId') && !keys.has('screen')) direct = false;
+    if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
     if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) block.update(cg); }
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
@@ -221,8 +222,9 @@ export function mountPage(root) {
     if (keys.has('screen')) {
       direct = false;
       if (state.screen === 'page') {
+        setDirect(!!state.pageInfo);   // the class stays while the page fades out again
         closeDetails(); setFocus(0); fill();
-        if (state.pageInfo) { direct = true; openDetails(); }
+        if (direct) openDetails();
       } else { closeDetails(); if (state.screen !== 'storepage' && !(state.pageOver && state.pageOver.on === state.screen)) state.pageOver = null; }
       if (state.pageInfo) set({ pageInfo: false });
     }

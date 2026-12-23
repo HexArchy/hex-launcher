@@ -37,8 +37,13 @@
 .page.det .gblock, .page.det .psec { opacity: 0; transform: translateY(calc(-150 * var(--u))); pointer-events: none; }
 .page .peek { transition: opacity 260ms ease; }
 .page.det .peek { opacity: 0; pointer-events: none; }
-.bg { transition: transform 620ms var(--ease), filter 620ms ease; }
-#app[data-details] .bg { transform: translateY(-5%) scale(1.1); filter: brightness(.55) saturate(.9); }
+.bg { transition: transform 620ms var(--ease); }
+/* a black sheet instead of a brightness filter: the filter drew the whole window again on every frame */
+.bg::after { content: ""; position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 620ms ease; pointer-events: none; }
+#app[data-details] .bg { transform: translateY(-5%) scale(1.1); }
+#app[data-details] .bg::after { opacity: .45; }
+/* straight to the details (Down on Home): the first screen is not on the way, neither there nor back */
+.page.direct .gblock, .page.direct .psec, .page.direct > .peek { visibility: hidden; }
 
 .pdet { position: absolute; inset: 0; opacity: 0; pointer-events: none; transform: translateY(calc(200 * var(--u)));
   background: linear-gradient(180deg, rgba(8, 10, 14, 0) 0, rgba(8, 10, 14, .62) calc(260 * var(--u)), rgba(8, 10, 14, .82) 100%);
@@ -47,6 +52,8 @@
 .pscroll { position: absolute; left: 0; right: 0; top: calc(210 * var(--u)); bottom: 0; overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u))); }
 .pcontent { position: relative; padding: calc(30 * var(--u)) calc(230 * var(--u)) calc(200 * var(--u)); display: flex; flex-direction: column; gap: calc(76 * var(--u)); }
+/* most answers come within half a second: the word for waiting shows only when they do not */
+.pnote.wait, .sdim.wait { animation: fadein 300ms ease 500ms backwards; }
 .pnote span, .pnote small { display: block; font-weight: 400; }
 .pnote small { margin-top: calc(12 * var(--u)); font-size: calc(32 * var(--ut)); }
 .pfix { width: auto; min-width: calc(360 * var(--u)); padding: 0 calc(48 * var(--u)); margin: calc(12 * var(--u)) calc(12 * var(--u)) calc(30 * var(--u)) 0; font-size: calc(34 * var(--ut)); font-weight: 600; }

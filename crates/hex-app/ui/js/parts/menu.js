@@ -1,5 +1,5 @@
 // Popup menu: a glass list with a white focused row.
-import { h } from '../dom.js';
+import { h, reducedMotion } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, STATUSES } from '../state.js';
 import { sourceApp } from '../util.js';
@@ -94,10 +94,21 @@ export function openMenu(anchor, list, { at, onclose, title, align, full, index 
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 
+/** The closed menu goes the way it came; it is out of the page's logic at once. */
+function fadeAway(box) {
+  const left = h('div', { class: 'menu', 'aria-hidden': 'true' }, box);
+  left.inert = true;
+  root().after(left);
+  setTimeout(() => left.remove(), 300);   // a hidden window ends no animation
+  box.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: .97 }], { duration: 110, easing: 'ease-out', fill: 'forwards' }).onfinish = () => left.remove();
+}
+
 export function closeMenu() {
   if (!open) return;
   open = false;
+  const box = root().querySelector('.menu-list');
   root().hidden = true;
+  if (box && !reducedMotion()) fadeAway(box);
   root().textContent = '';
   const cb = onClose; onClose = null;
   cb && cb();
