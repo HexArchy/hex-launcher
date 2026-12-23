@@ -34,6 +34,7 @@ pub mod gamepad;
 pub mod host;
 pub mod packages;
 pub mod paths;
+pub mod prefixes;
 pub mod reg;
 pub mod secret;
 pub mod steam;
