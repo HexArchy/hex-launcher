@@ -16,7 +16,7 @@ export function createRows(list) {
   const focusKeyIdx = (key) => fIdx.findIndex((x) => rows[x].key === key);
 
   function build() {
-    const el = h('button', { class: 'st-row ringable', type: 'button', role: 'listitem' },
+    const el = h('button', { class: 'st-row ringable', type: 'button' },
       h('span', { class: 'st-lead' }), h('span', { class: 'st-tx' }, h('span', { class: 'st-l' }), h('span', { class: 'st-d' })),
       h('span', { class: 'st-v' }), h('span', { class: 'st-more', 'aria-hidden': 'true' }, ico('dots')), h('span', { class: 'sw' }, h('i')), h('span', { class: 'st-ck' }, ico('check')), h('span', { class: 'st-go' }, ico('chevron')),
       h('span', { class: 'st-bar' }, h('i')));
@@ -46,8 +46,9 @@ export function createRows(list) {
     el.querySelector('.st-go').hidden = r.kind !== 'nav' && !r.chev && !(r.kind === 'account' && r.menu);
     const bar = el.querySelector('.st-bar'); bar.hidden = r.bar == null;
     if (r.bar != null) bar.firstChild.style.transform = `scaleX(${r.bar})`;
-    el.setAttribute('aria-checked', r.kind === 'toggle' || r.kind === 'radio' ? String(!!r.on) : '');
-    if (r.kind === 'toggle') el.setAttribute('role', 'switch'); else el.setAttribute('role', 'listitem');
+    // a plain row is a button; only a switch and a choice carry a state
+    if (r.kind === 'toggle' || r.kind === 'radio') { el.setAttribute('role', r.kind === 'toggle' ? 'switch' : 'radio'); el.setAttribute('aria-checked', String(!!r.on)); }
+    else { el.removeAttribute('role'); el.removeAttribute('aria-checked'); }
     if (r.open != null) el.setAttribute('aria-expanded', String(!!r.open)); else el.removeAttribute('aria-expanded');
   }
 

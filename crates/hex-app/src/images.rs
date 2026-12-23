@@ -133,7 +133,7 @@ fn serve(app: &tauri::AppHandle, raw: &str, w: Option<u32>, range: Option<&str>,
     if let Some(r) = crate::media::serve(app, &path, w, range, origin) {
         return r;
     }
-    if !(state.images.allowed(&path) || crate::extras::screenshot_allowed(&path)) {
+    if !state.images.allowed(&path) {
         return status(403);
     }
     let path = pick_file(&state, path, w);

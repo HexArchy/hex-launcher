@@ -69,6 +69,17 @@ export function ageText(fetchedAt, now = Date.now() / 1000) {
   return t('store.age', { n: Math.floor(hh / 24), u: t('au.d') });
 }
 
+/** The price without its claimed discount (one Hex does not believe). */
+export const plainPrice = (p) => (p ? { ...p, initial: null, discountPercent: 0 } : p);
+
+/** "until Dec 25", with the hours left on the last two days (`short`: only the hours then). */
+export function untilText(ts, { short = false, now = Date.now() / 1000 } = {}) {
+  const date = t('store.freeUntil', { date: dateText(ts) }), left = ts - now;
+  if (left <= 0 || left > 48 * 3600) return date;
+  const hours = t('store.left', { n: Math.max(1, Math.round(left / 3600)), u: t('au.h') });
+  return short ? hours : date + ' · ' + hours;
+}
+
 /** Short date "19 дек" / "Dec 19" from a unix time. */
 export function dateText(ts) {
   if (!ts) return '';

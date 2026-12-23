@@ -5,6 +5,7 @@ mod accounts;
 mod addons;
 mod background;
 mod commands;
+mod couch;
 mod customgames;
 mod details;
 mod devenv;
@@ -25,12 +26,15 @@ mod platform;
 mod prepare;
 mod profiles;
 mod riotinfo;
+mod saves;
 mod setup;
 mod shop;
 mod stage;
 mod state;
 mod stats;
 mod steamswitch;
+mod suggest;
+mod storage;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -373,6 +377,7 @@ fn main() {
             }
             diag::window_shown();
             state::start_art_pass(app.handle());
+            saves::start(app.handle());
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             friends::start_background(app.handle());
@@ -513,6 +518,10 @@ fn main() {
             sysmod::display_info,
             sysmod::display_set_pref,
             sysmod::quit_app,
+            couch::couch_status,
+            couch::couch_volume,
+            couch::couch_output,
+            couch::couch_power,
             hardware::shop_hardware,
             commands::get_data_notices,
             commands::quit_game,
@@ -525,7 +534,17 @@ fn main() {
             launchopts::set_launch_options,
             launchopts::game_verify,
             launchopts::game_uninstall,
+            storage::storage_overview,
+            storage::storage_measure,
+            storage::storage_cancel,
+            storage::storage_remove,
+            storage::storage_room,
             stats::get_stats,
+            stats::play_history,
+            stats::game_sessions,
+            suggest::suggest_games,
+            suggest::suggest_refuse,
+            suggest::suggest_reset,
             customgames::add_custom_game,
             customgames::preview_custom_game,
             customgames::pick_game_file,
@@ -535,7 +554,6 @@ fn main() {
             customgames::art_candidates,
             customgames::set_art_link,
             extras::get_pcgw,
-            extras::get_local_screenshots,
             media::media_list,
             media::media_game,
             media::media_reveal,
@@ -579,6 +597,15 @@ fn main() {
             mcp::mcp_audit,
             mcp::mcp_audit_clear,
             mcp::mcp_answer,
+            saves::saves_info,
+            saves::saves_backup,
+            saves::saves_restore,
+            saves::saves_delete,
+            saves::saves_set,
+            saves::saves_settings,
+            saves::saves_place,
+            saves::saves_open_backups,
+            saves::saves_pick_folder,
         ])
         .build(context);
     let result = result.map(|app| {

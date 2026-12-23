@@ -253,6 +253,18 @@ fn env(app: &AppHandle) -> Option<RealEnv> {
     hex_store::steamart::steam_root_from(&app.state::<AppState>().sources).map(RealEnv::new)
 }
 
+/// The account Steam is signed in with (64-bit id).
+pub(crate) fn active_steam_id(app: &AppHandle) -> Option<String> {
+    let e = env(app)?;
+    let users = sw::read_users(&sw::SteamEnv::root(&e));
+    sw::active_user(&e, &users).map(|u| u.steam_id.clone())
+}
+
+/// The app Steam itself reports as running (0: none), also when it was not started through Hex.
+pub(crate) fn steam_running_app(app: &AppHandle) -> u32 {
+    env(app).map_or(0, |e| sw::SteamEnv::running_app_id(&e))
+}
+
 fn emit_view(app: &AppHandle) {
     if let Some(e) = env(app) {
         let _ = app.emit(EVENT, sw::view(&e));
