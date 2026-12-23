@@ -93,7 +93,7 @@ float4 space_ps(Full i) : SV_Target {
     float w = (h - pulse_r) / (.30 + pulse_r * .16);
     float wave = w > 0 ? exp(-w * w * 160) : exp(w * 3.4);
     float reach = exp(-max(pulse_r - 1, 0) * .26);
-    col += wave * pulse * reach * lerp(cold, warm, .6) * (.050 + .11 * exp(-w * w * 420)) * (.55 + .45 * noise(float3(dir * 1.6, time * .3)));
+    col += wave * quiet * pulse * reach * lerp(cold, warm, .6) * (.050 + .11 * exp(-w * w * 420)) * (.55 + .45 * noise(float3(dir * 1.6, time * .3)));
     // the first light: a spark in the middle of the dark
     col += seed_light * (exp(-len * 7.5) * .75 + exp(-len * 2.1) * .055) * lerp(cold, warm, .8);
     // in the colours of the mark: white in this dark only makes a grey fog
