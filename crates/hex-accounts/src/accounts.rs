@@ -27,6 +27,7 @@ pub fn card_sources() -> Vec<Source> {
                     | Source::Xbox
                     | Source::Hydra
                     | Source::Thirdparty
+                    | Source::Emulators
                     | Source::Heroic
                     | Source::Lutris
                     | Source::Rockstar
