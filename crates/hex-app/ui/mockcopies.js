@@ -8,8 +8,7 @@ export function makeCopyCommands({ games, find, emit, library }) {
     const any = list.some((c) => c.installed), pool = list.filter((c) => c.installed || !any);
     const front = pool.find((c) => chosen.has(c.id)) || pool[0];
     const all = [front, ...list.filter((c) => c !== front)];
-    for (const k of ['id', 'source', 'title', 'installed', 'installDir', 'sizeBytes', 'exeHint']) g[k] = front[k];
-    g.playtimeSecs = all.reduce((n, c) => n + c.playtimeSecs, 0);
+    for (const k of ['id', 'source', 'title', 'installed', 'installDir', 'sizeBytes', 'exeHint', 'playtimeSecs', 'playtimeFrom']) g[k] = front[k];
     g.lastPlayed = Math.max(0, ...all.map((c) => c.lastPlayed || 0)) || null;
     g.favorite = all.some((c) => c.favorite);
     for (const k of ['cover', 'hero', 'status']) g[k] = (all.find((c) => c[k]) || front)[k];
@@ -29,7 +28,7 @@ export function makeCopyCommands({ games, find, emit, library }) {
   const need = (id) => { const g = find(id); if (!g) throw 'unknown game: ' + id; return g; };
   return {
     game_copies: async ({ id }) => partsOf(need(id)).map((c, i) => ({ id: c.id, source: c.source, title: c.title, installed: c.installed, installDir: c.installDir, sizeBytes: c.sizeBytes,
-      playtimeSecs: c.playtimeSecs, lastPlayed: c.lastPlayed, front: i === 0, preferred: chosen.has(c.id) })),
+      playtimeSecs: c.playtimeSecs, playtimeFrom: c.playtimeFrom, lastPlayed: c.lastPlayed, front: i === 0, preferred: chosen.has(c.id) })),
     set_preferred_copy: async ({ id, on }) => {
       const g = need(id), list = partsOf(g);
       list.forEach((c) => chosen.delete(c.id));

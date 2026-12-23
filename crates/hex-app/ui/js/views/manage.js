@@ -122,7 +122,7 @@ export function mountManage(root) {
             on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
         }
         if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
-      } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('fr.loading') });
+      } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('store.loading') });
     }
     const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
     if (g.installed && state.display) {

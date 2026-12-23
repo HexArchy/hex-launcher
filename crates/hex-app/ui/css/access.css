@@ -4,6 +4,12 @@
 .big-text .sname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .big-text .lname, .big-text .sname { overflow-wrap: anywhere; }
 .big-text .cgenre { padding: 0 calc(10 * var(--u)); }
+/* the Library header: tighter, so the reset chip keeps its × and most of its text */
+.big-text .lsegs { gap: calc(28 * var(--u)); }
+.big-text .lib-head { gap: calc(36 * var(--u)); }
+.big-text .ldrops { gap: calc(14 * var(--u)); }
+.big-text .lib-head .cbtn:not(.cbtn-more) { padding: 0 calc(24 * var(--u)); }
+.big-text .lib-head .cchip { min-width: calc(80 * var(--u)); justify-content: center; }
 .big-text .stt-tile { padding-left: calc(20 * var(--u)); padding-right: calc(20 * var(--u)); }
 .big-text .stt-big { font-size: min(calc(50 * var(--ut)), calc(52 * var(--u))); }
 /* the wizard steps do not scroll: they start higher and stand closer together */
@@ -24,9 +30,9 @@ html.hc { --dim: .92; }
 
 /* focus rings: 6 instead of 4 units in the same box, so nothing that fits around them gets cut */
 html.hc .ringable::after, html.hc .round-btn::after, html.hc .tab::after, html.hc .lseg::after, html.hc .drop::after, html.hc .stab::after,
-html.hc .lring, html.hc .sring, html.hc .wt-ring { border-width: calc(6 * var(--u)); }
+html.hc .lring, html.hc .sring, html.hc .wt-ring, html.hc .wp-ring, html.hc button.clock::after { border-width: calc(6 * var(--u)); }
 html.hc .tile .ring-in { padding: calc(6 * var(--u)); background: #fff; }
-html.hc .st-row.on, html.hc .st-row.sub.on, html.hc .stt-game.on, html.hc .tro-r.on, html.hc .gtro-r.on, html.hc .fr-row.on, html.hc .fr-toggle.on { background: rgba(255, 255, 255, .22); }
+html.hc .st-row.on, html.hc .st-row.sub.on, html.hc .stt-game.on, html.hc .tro-r.on, html.hc .gtro-r.on, html.hc .fr-row.on, html.hc .fr-toggle.on, html.hc .hist-row.on, html.hc .dsk-game.on { background: rgba(255, 255, 255, .22); }
 
 /* the art behind Home and the game page: the edges that carry text are dense enough for white text on a white picture */
 html.hc .scrim { opacity: 1; }
@@ -44,6 +50,14 @@ html.hc .pdet { background: linear-gradient(180deg, rgba(8, 10, 14, .7) 0, rgba(
 html.hc .cap { background: rgba(0, 0, 0, .8); padding-top: calc(14 * var(--u)); }
 html.hc .pcap { background: linear-gradient(0deg, rgba(0, 0, 0, .9) 0%, rgba(0, 0, 0, .82) 60%, rgba(0, 0, 0, 0) 100%); }
 html.hc .stage-shade { background: rgba(0, 0, 0, .66); }
+html.hc .couch { background: rgba(4, 6, 10, .8); }
+html.hc .dsk-drive.on { background: rgba(255, 255, 255, .3); }
+html.hc .wp-scrim { background: linear-gradient(180deg, rgba(6, 8, 13, .84) 0%, rgba(6, 8, 13, .66) 26%, rgba(6, 8, 13, .7) 52%, rgba(6, 8, 13, .94) 76%); }
+html.hc .wp-ask:not(.on):not(:hover), html.hc .wp-no { background: rgba(10, 13, 18, .92); }
+html.hc .mcap { background: linear-gradient(transparent, rgba(0, 0, 0, .84) 34%); }
+html.hc .mclip { background: rgba(0, 0, 0, .84); }
+html.hc .mv-top { background: linear-gradient(rgba(0, 0, 0, .84) 60%, transparent); }
+html.hc .mv-bottom { background: linear-gradient(transparent, rgba(0, 0, 0, .84) 40%); }
 
 /* text dimmed by opacity instead of colour */
-html.hc .pline.stale, html.hc .stale, html.hc .gtro-n, html.hc .osk-hint, html.hc .hr-row, html.hc .ar-row, html.hc .fs-row.toggle:not(.is-on) .fs-val { opacity: 1; }
+html.hc .pline.stale, html.hc .stale, html.hc .gtro-n, html.hc .osk-hint, html.hc .wp-ask span, html.hc .hr-row, html.hc .ar-row, html.hc .fs-row.toggle:not(.is-on) .fs-val { opacity: 1; }

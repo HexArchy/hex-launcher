@@ -2,6 +2,7 @@
 //! HowLongToBeat and genre answers already cached for other screens. Nothing is requested from the network here.
 
 use crate::state::AppState;
+use hex_core::{Game, PlayedFrom, Source};
 use hex_store::suggest::{self, Ask, Candidate, Mode, Pick};
 use hex_store::{now_unix, persist};
 use serde::{Deserialize, Serialize};
@@ -63,9 +64,9 @@ pub struct Suggestions {
     pub library: u32,
 }
 
-/// Steam and Hydra report the whole play time, a game added by hand starts counting here (same rule as `playtimeInfo` in util.js).
-fn full_time(id: &str) -> bool {
-    ["steam:", "hydra:", "custom:"].iter().any(|p| id.starts_with(p))
+/// Is the play time all there is, not only what Hex saw? A game added by hand starts counting here (same rule as `playtimeInfo` in util.js).
+fn full_time(g: &Game) -> bool {
+    g.playtime_from != PlayedFrom::Hex || matches!(g.source, Source::Steam | Source::Itch | Source::Hydra | Source::Custom)
 }
 
 fn gather(app: &AppHandle, lang: &str) -> Result<Vec<(Candidate, Vec<String>, bool)>, String> {
@@ -87,7 +88,7 @@ fn gather(app: &AppHandle, lang: &str) -> Result<Vec<(Candidate, Vec<String>, bo
             let busy = ids.iter().any(|id| state.launch.is_active(id));
             let c = Candidate {
                 sessions: ids.iter().filter_map(|id| sessions.get(id)).flatten().copied().collect(),
-                full_time: ids.iter().all(|id| full_time(id)),
+                full_time: full_time(&g),
                 story_hours: dir.as_deref().and_then(|d| crate::extras::hltb_cached_main(d, &g.title)),
                 genres: genres.get(&g.id).map(|v| v.iter().map(|x| (x.id, x.name.clone())).collect()).unwrap_or_default(),
                 id: g.id,

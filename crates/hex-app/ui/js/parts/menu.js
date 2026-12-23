@@ -7,6 +7,7 @@ import { openManage } from '../views/manage.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
+import { storeMenuItems } from '../addonstores.js';
 import { isPinned, togglePin } from '../homeprefs.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
@@ -14,7 +15,8 @@ const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
 
-export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
+/** `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
+export function openMenu(anchor, list, { at, onclose, title, align, full } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -22,7 +24,7 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
   onClose = onclose || null;
   const el = root();
   el.textContent = '';
-  const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' }, title) : null);
+  const box = h('div', { class: 'menu-list', role: 'menu' }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null);
   // check marks (check: true / false) get their own column, so every label starts at the same x
   const hasCheck = list.some((it) => it.check !== undefined);
   list.forEach((it, i) => {
@@ -54,6 +56,8 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
     // on the game page a menu starts below the logo / title block
     const gart = info ? info.querySelector('.gart') : null;
     if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
+  } else if (!anchor) {
+    x = (W - bw) / 2; y = (H - bh) / 2;
   } else {
     const r = (anchor.classList.contains('lcell') && anchor.querySelector('.lface') || anchor).getBoundingClientRect();
     x = align === 'right' ? r.right - bw : r.left; y = r.bottom + 14;
@@ -76,7 +80,7 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
   const tile = !at && anchor && anchor.classList.contains('lcell') ? (anchor.querySelector('.lface') || anchor).getBoundingClientRect() : null;
   if (tile) { const gap = Math.round(24 * unitPx()); x = tile.right + gap + bw <= W - m ? tile.right + gap : tile.left - gap - bw; y = tile.top; }
   // a menu hanging off a control stays inside the content edge (220u from the right)
-  const edge = at || tile ? W - m : W - Math.round(220 * unitPx());
+  const edge = at || !anchor || tile ? W - m : W - Math.round(220 * unitPx());
   x = Math.max(m, Math.min(edge - bw, x));
   y = Math.max(m, Math.min(H - bh - m, y));
   box.style.transform = `translate(${x}px, ${y}px)`;
@@ -108,7 +112,17 @@ function activate(i = idx) {
   it && it.run();
 }
 
+/** Up and down read a long approved title first, then move between the items. */
+function readTitle(cmd) {
+  const el = root().querySelector('.menu-title.full');
+  if (!el || idx !== 0 || (cmd !== 'up' && cmd !== 'down')) return false;
+  const was = el.scrollTop;
+  el.scrollTop += (cmd === 'down' ? 1 : -1) * el.clientHeight * 0.7;
+  return Math.abs(el.scrollTop - was) > 1;
+}
+
 export function menuCommand(cmd) {
+  if (readTitle(cmd)) return true;
   if (cmd === 'up') focus((idx + items.length - 1) % items.length);
   else if (cmd === 'down') focus((idx + 1) % items.length);
   else if (cmd === 'accept') activate();
@@ -150,6 +164,7 @@ function statusAndCollections(g) {
 
 /** The short "…" menu of one game. Launch options, the folder, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
 export function gameMenuItems(g, { page, onPage, onMove, select } = {}) {
+  if (g.addon && g.addon.kind === 'store') return storeMenuItems(g);
   if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });

@@ -14,7 +14,7 @@ export function makePlayCommands({ games }) {
   const started = (g) => g.playtimeSecs > 0 || !!g.lastPlayed;
   // a rough stand-in for hex-store/src/suggest.rs: the same reasons, a simpler order
   function reasonOf(g, i) {
-    const full = ['steam', 'hydra', 'custom'].includes(g.source);
+    const full = g.playtimeFrom === 'store' || g.source === 'custom';
     if (started(g)) {
       if (full && i % 3 === 0) return { kind: 'left', hours: minutes === 30 ? 0.5 : 2 };
       if (minutes && i % 3 === 1) return { kind: 'usual', minutes: Math.min(minutes, 95) };

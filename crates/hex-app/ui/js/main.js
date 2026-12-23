@@ -37,6 +37,7 @@ import { mountArrange } from './views/arrange.js';
 import { mountStorage } from './views/storage.js';
 import { mountSaves } from './views/saves.js';
 import { mountCustomDrop } from './custom.js';
+import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { mountInput } from './input.js';
@@ -99,7 +100,8 @@ async function boot() {
   mountAnnounce($('app'));
   const storage = mountStorage($('storage'));
   const saves = mountSaves($('saves'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads });
+  const folderscan = mountFolderScan($('folderscan'));
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 
@@ -119,7 +121,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('addonDownloads')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });

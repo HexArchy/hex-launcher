@@ -62,7 +62,7 @@ export const state = {
   maximized: false,
   fullscreen: false,
   launchBig: false,    // started with --big-screen: Back on Home offers to leave the mode
-  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | saves | copies | downloads
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | saves | copies | folderscan | downloads
   downloads: { active: [], recent: [], speedBps: 0 },   // downloads_view / downloads-changed
   dlStores: [],        // downloads_stores: what each store supports here
   downloadsFrom: null, // overlay to go back to from Downloads
@@ -89,6 +89,9 @@ export const state = {
   addons: [],          // addons_list (js/addons.js)
   addonVer: 0,         // bumped whenever the addon list changes
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
+  addonBroken: [],     // addons_broken: folders in the addons folder that Hex cannot use ({ folder, message })
+  addonDev: false,     // developer mode for addons (js/addondev.js)
+  addonDownloads: [],  // downloads of addon stores, shaped like DownloadItem (js/addonstores.js)
   addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
   baseGames: [],       // the library as the backend sent it (built-in integrations)
   providers: [],       // addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
@@ -198,7 +201,7 @@ const liveGames = () => {
   return here.length ? here : all;
 };
 
-/** Home is one tile row. Under it the user may turn on rows of their own: `col:<name>` for a collection, `addon:<id>:<section>` for an add-on, and what other
+/** Home is one tile row. Under it the user may turn on rows of their own: `col:<name>` for a collection, `addon:<id>:<section>` for an add-on (js/addons.js registers them), and what other
  *  features register. All are off by default; the built-in lists of 0.4.0 (`continue`, `favorites`, ...) are gone, their saved entries are ignored. */
 const extraRows = [];
 /** Adds rows to Home and to "Arrange Home". `list()` answers [{ id, label, games: () => Game[], hint?, on? }] and is asked each time, so rows may come and go. */
@@ -208,7 +211,6 @@ export const extraRow = (id) => extraDefs().find((r) => r.id === id) || null;
 export const isColRow = (id) => id.startsWith('col:');
 /** An addon's home section (`addon:<id>:<section>`); its store deals live in the same map but are not Home rows. */
 export const isAddonRow = (id) => id.startsWith('addon:') && !id.includes(':store:');
-const addonRowIds = () => Object.keys(state.addonSections).filter(isAddonRow);
 
 export const smartById = (id) => state.smart.find((s) => s.id === id) || null;
 const ruleCtx = () => ({ genres: state.genres, hours: state.hours, now: Date.now() / 1000 });
@@ -220,7 +222,6 @@ export const smartRowGames = (id) => smartGames(id, liveGames()).sort(cmpRecent)
 export const collectionGames = (name, list = liveAll()) => list.filter((g) => (g.collections || []).includes(name));
 
 export function homeRowGames(id) {
-  if (isAddonRow(id)) return ((state.addonSections[id] || {}).items || []).slice();   // an addon's own row
   const extra = extraRow(id);
   if (extra) return extra.games();
   if (isColRow(id)) return collectionGames(id.slice(4), liveGames()).sort(cmpRecent).slice(0, 60);
@@ -232,7 +233,7 @@ export function homeRowGames(id) {
  *  rows the user has not seen yet (a new collection) slot in after the row that precedes them by default, with their default switch. */
 export function homeRowConfig() {
   const extra = extraDefs(), extraOn = new Map(extra.map((r) => [r.id, !!r.on]));
-  const dflt = [...new Set([...state.collections.map((c) => 'col:' + c), ...extra.map((r) => r.id), ...addonRowIds()])];
+  const dflt = [...new Set([...state.collections.map((c) => 'col:' + c), ...extra.map((r) => r.id)])];
   const known = new Set(dflt);
   const saved = Array.isArray(state.settings.homeRows) ? state.settings.homeRows : [];
   const out = [], seen = new Set();

@@ -1,5 +1,6 @@
 // System features on the UI side: notification centre (load, live updates, open), per-game display choices, theme / wallpaper.
-import { api, onNotesChanged, onBigScreen, onLibrarySave } from './ipc.js';
+import { api, onNotesChanged, onBigScreen, onLibrarySave, onBackendEvent } from './ipc.js';
+import { isStageOpen } from './parts/stage.js';
 import { closeMenu } from './parts/menu.js';
 import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
@@ -19,6 +20,7 @@ export function noteText(n) {
     case 'price': return t('note.price', { title: n.title, price: n.body });
     case 'free': return t('note.free', { title: n.title });
     case 'found': return n.body ? t('note.foundMore', { title: n.title, n: n.body }) : t('note.found', { title: n.title });
+    case 'folder': return n.body ? t('note.folderMore', { title: n.title, n: n.body }) : t('note.folder', { title: n.title });
     case 'update': return t('note.update', { v: n.title });
     default: return n.title;
   }
@@ -33,6 +35,8 @@ export function bindSystemEvents() {
     // a quiet in-app message for something new while the window is open
     if (unread > before && fresh && state.overlay !== 'wizard') toast(noteText(fresh));
   });
+  // macOS: the green button and the Window menu change full screen without asking the page
+  onBackendEvent('window-fullscreen', (on) => { if (on !== state.fullscreen && !isStageOpen()) set({ fullscreen: on }); });
   onLibrarySave((r) => toast(t(r.ok ? 'toast.libSaved' : 'toast.libSaveFail'), r.ok ? undefined : 8000));
   bindBigScreen();
 }
@@ -56,6 +60,7 @@ export async function openNote(n) {
   if (n.kind === 'price' && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title);
   else if (n.kind === 'free') set({ overlay: null, screen: 'store', storeTab: 'free' });
   else if (n.kind === 'found') set({ overlay: null, screen: 'home', homeJump: 'recent' });
+  else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan());
   else if (n.kind === 'update') toast(t('note.updateHint'));
 }
 

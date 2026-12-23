@@ -1,7 +1,8 @@
 // Settings > Дополнения: the addon list (a switch and a "…" menu per addon) and the page of one addon.
 // Quiet by design: no promo, no store; install is from a file or folder.
-import { t } from '../i18n.js';
-import { state } from '../state.js';
+import { t, IS_MAC } from '../i18n.js';
+import { state, gameById } from '../state.js';
+import { downloadText, storeMenuItems } from '../addonstores.js';
 import { api } from '../ipc.js';
 import { fmtSize } from '../util.js';
 import { openMenu } from './menu.js';
@@ -17,10 +18,10 @@ const explicitOnly = (p) => p.name === 'launch.exe' || p.key === 'override';
 const needsGrant = (a) => a.permissions.some((p) => !p.granted && !explicitOnly(p));
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `back()` leaves the current one; `rerender()` redraws it. */
-export function createAddonPages({ rl, show, back, isDetail, rerender }) {
+export function createAddonPages({ rl, show, back, isDetail, rerender, devEntry }) {
   let cur = null;   // id of the addon on its own page
 
-  const stateText = (a) => (a.error ? t('addon.state.err', { e: a.error }) : loc(a.description) || t(a.enabled ? 'addon.state.on' : 'addon.state.off'));
+  const stateText = (a) => (a.devPath && !a.error ? t('addon.dev.from', { p: a.devPath }) : a.error ? t('addon.state.err', { e: a.error }) : loc(a.description) || t(a.enabled ? 'addon.state.on' : 'addon.state.off'));
 
   function toggle(a) {
     if (a.enabled) return setEnabled(a.id, false).catch(fail);
@@ -92,7 +93,7 @@ export function createAddonPages({ rl, show, back, isDetail, rerender }) {
 
   // ---- program folders (launch.exe works only inside the folders the user picked)
   async function addRoot(a) {
-    const path = await askText({ title: t('addon.exe.addTitle'), hint: t('addon.exe.addHint'), placeholder: 'D:\\Games', okLabel: t('lo.save'), maxLength: 240 });
+    const path = await askText({ title: t('addon.exe.addTitle'), hint: t('addon.exe.addHint'), placeholder: IS_MAC ? '/Users/.../Games' : 'D:\\Games', okLabel: t('lo.save'), maxLength: 240 });
     if (!path) return;
     try { await api.addonsAddExeRoot(a.id, path); await loadAddons(a.id); } catch (e) { console.error(e); toast(t('addon.exe.bad'), 5000); }
   }
@@ -127,10 +128,13 @@ export function createAddonPages({ rl, show, back, isDetail, rerender }) {
       const rows = [];
       if (!state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') + ' ' + t('addon.noneHint') });
       for (const a of state.addons) rows.push({ key: 'ad-' + a.id, kind: 'toggle', label: loc(a.name), desc: stateText(a), on: a.enabled, run: () => toggle(a), more: () => rowMenu(a) });
+      if (state.addonBroken.length) rows.push({ key: 'h-broken', kind: 'head', label: t('addon.h.broken') });
+      for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push(...providerRows());
       rows.push({ key: 'install', kind: 'action', label: t('addon.install'),
  desc: t('addon.installHint'), run: install });
       rows.push({ key: 'folder', kind: 'action', label: t('addon.folder'), desc: t('addon.folderHint'), run: () => api.addonsOpenFolder().catch(() => {}) });
+      rows.push(devEntry());
       return rows;
     },
 
@@ -143,6 +147,13 @@ export function createAddonPages({ rl, show, back, isDetail, rerender }) {
       const needs = needsGrant(a);
       if (a.enabled || !needs) rows.push({ key: 'on', kind: 'toggle', label: t('addon.enable'), desc: a.error ? t('addon.state.err', { e: a.error }) : t('addon.enableHint'), on: a.enabled, run: () => setEnabled(a.id, !a.enabled).catch(fail) });
       else rows.push({ key: 'allow', kind: 'action', label: t('addon.allow'), desc: t('addon.allowHint'), run: () => grantAndEnable(a.id).catch(fail) });
+      const loads = state.addonDownloads.filter((x) => x.id.startsWith('addon:' + a.id + ':store:'));
+      if (loads.length) rows.push({ key: 'h-dl', kind: 'head', label: t('addon.store.h') });
+      for (const x of loads) {
+        const g = gameById(x.id);
+        rows.push({ key: 'dl-' + x.id, kind: 'action', chev: x.actions.length > 0, label: x.title, desc: downloadText(x) + (x.error ? ' · ' + x.error : ''), bar: x.bytesTotal && x.bytesDone != null && !x.finishedAt ? x.bytesDone / x.bytesTotal : null,
+          run: () => g && x.actions.length && openMenu(rl.el('dl-' + x.id), storeMenuItems(g), { title: x.title }) });
+      }
       rows.push({ key: 'h-perms', kind: 'head', label: t('addon.h.perms') });
       for (const o of a.overrides || []) {
         const p = state.providers.find((x) => x.id === o);
@@ -169,11 +180,13 @@ export function createAddonPages({ rl, show, back, isDetail, rerender }) {
       rows.push({ key: 'about-v', kind: 'status', label: t('addon.about.version'), value: a.version });
       rows.push({ key: 'about-a', kind: 'status', label: t('addon.about.author'), value: a.author });
       rows.push({ key: 'about-i', kind: 'status', label: t('addon.about.id'), value: a.id });
+      if (a.devPath) rows.push({ key: 'about-d', kind: 'status', label: t('addon.dev.folder'), value: a.devPath });
       rows.push({ key: 'about-s', kind: 'status', label: t('addon.about.storage'), value: fmtSize(a.storageBytes) });
       rows.push({ key: 'remove', kind: 'action', label: t('addon.remove'), desc: t('addon.removeHint'), run: () => confirmRemove(a) });
       return rows;
     },
 
+    openDetail,
     title() { const a = addonById(cur); return a ? loc(a.name) : t('set.cat.addons'); },
     /** The addon page is gone (removed): nothing to show. */
     isGone() { return !addonById(cur); },

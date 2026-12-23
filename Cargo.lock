@@ -1701,6 +1701,7 @@ dependencies = [
 name = "hex-app"
 version = "0.4.9"
 dependencies = [
+ "base64 0.22.1",
  "getrandom 0.3.4",
  "hex-accounts",
  "hex-addons",
@@ -1807,6 +1808,9 @@ dependencies = [
  "hidapi",
  "keyring",
  "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -29,6 +29,9 @@ import { t, plural } from '../i18n.js';
 import { loadSteamAccounts } from '../steam.js';
 import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
+import { createBackupPages } from '../parts/backuprows.js';
+import { createSyncPage } from '../parts/syncrows.js';
+import { createDevPages } from '../parts/addondevpages.js';
 import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
 
@@ -88,12 +91,19 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
+  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data' }, parentFi = {};   // pages below another page, and the row Back returns to
+  const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || PARENT[page]) render(); } };
+  const bk = createBackupPages(below), sync = createSyncPage(below);
   let wantKey = null;   // the row a link points at; its page may still be loading
   let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
-  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
+  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
+  const DEV_UP = { addondev: 'addons', addonlog: 'addondev', addoncheck: 'addondev' };   // where Back goes from the developer pages
+  const devFi = {};   // page -> the row to come back to
+  const dev = createDevPages({ rl, current: () => page, rerender: () => render(), details: (id) => { page = 'addons'; ap.openDetail(id); },
+    show: (p) => { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); } });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { themes: [], activeTheme: null, cache: null, backups: [], profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: [] };
+  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: [] };
   const load = {
     gamepad: async () => {
       try { data.pads = await api.hapticStatus(); } catch (e) { data.pads = []; }
@@ -102,7 +112,7 @@ export function mountSettings(root) {
       render();
     },
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
-    data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); data.saves = await api.savesSettings(); } catch (e) { console.error(e); } render(); },
+    data: async () => { try { data.cache = await api.cacheInfo(); data.saves = await api.savesSettings(); } catch (e) { console.error(e); } sync.load(); try { await bk.load(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
     launchers: () => loadThirdParty(),
     notifications: () => loadNotes(),
@@ -120,8 +130,8 @@ export function mountSettings(root) {
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); load.extras(); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
-  const open = (p) => { if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
+  const goBack = () => { if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); load.extras(); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
   const feature = (k) => !state.platform || state.platform.features[k] !== false;
@@ -211,7 +221,7 @@ export function mountSettings(root) {
     friends: () => {
       const c = state.friendsCfg;
       const rows = [{ key: 'intro', kind: 'info', label: t('wz.f.local') }];
-      if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
+      if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('wz.f.master'), desc: t('wz.f.masterHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) });
       for (const m of friendPlatforms(c)) {
         // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
@@ -362,18 +372,21 @@ export function mountSettings(root) {
     },
 
     data: () => {
-      const c = data.cache, b = data.backups;
+      const c = data.cache;
       return [
+        ...bk.dataRows(),
+        sync.dataRow(),
+        ...(data.saves ? [{ key: 'saves', kind: 'toggle', label: t('set.d.saves'), desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
+        { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
         { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(rl.el('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },
         { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(rl.el('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
-        ...(data.saves ? [{ key: 'saves', kind: 'toggle', label: t('set.d.saves'), desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
-        { key: 'export', kind: 'action', label: t('set.d.export'), desc: t('set.d.exportHint'), value: data.busy === 'export' ? t('set.d.working') : '', run: () => exportSettings() },
-        { key: 'import', kind: 'action', chev: true, label: t('set.d.import'), desc: t('set.d.importHint'), value: b.length ? String(b.length) : '', run: () => importMenu() },
         { key: 'bug', kind: 'action', label: t('bug.report'), desc: t('bug.rowHint'), run: () => reportBug() },
         { key: 'diag', kind: 'action', label: t('set.d.diag'), desc: t('set.d.diagHint'), value: data.busy === 'diag' ? t('set.d.working') : '', run: () => exportDiag() },
-        { key: 'note', kind: 'info', quiet: true, label: t('set.d.note', { dir: ((state.env && state.env.dataDir) || '') + '\\backups' }) },
+        bk.folderNote(),
       ];
     },
+    ...bk.pages,
+    sync: () => sync.page(),
 
     extras: () => {
       const x = data.extras || { enabled: false, hasKey: false, profile: '', hltb: false };
@@ -388,11 +401,12 @@ export function mountSettings(root) {
 
     addons: () => ap.list(),
     addon: () => ap.detail(),
+    ...dev.pages,
     // AI assistants (MCP): one switch, one copy-able setup, the log, and a way to cut everyone off. Details: docs/mcp.md
     mcp: () => {
       const m = data.mcp;
       const rows = [{ key: 'intro', kind: 'info', label: t('set.mcp.intro') }];
-      if (!m) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
+      if (!m) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('set.mcp.master'), desc: m.error ? t('set.mcp.err', { e: m.error }) : m.enabled ? t('set.mcp.on') : t('set.mcp.off'), on: m.enabled, run: () => mcpSet({ enable: !m.enabled }) });
       if (m.enabled) {
         rows.push({ key: 'copy', kind: 'action', chev: true, label: t('set.mcp.copy'), desc: t('set.mcp.copyHint'), run: () => mcpCopyMenu(m) });
@@ -504,31 +518,11 @@ export function mountSettings(root) {
     try { data.cache = await api.clearCache(kind); toast(t('set.d.cleared')); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
     render();
   }
-  async function exportSettings() {
-    if (data.busy) return;
-    data.busy = 'export'; render();
-    try { await api.exportSettings(); toast(t('set.d.exported')); data.backups = await api.listBackups(); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
-    data.busy = ''; render();
-  }
   async function exportDiag() {
     if (data.busy) return;
     data.busy = 'diag'; render();
     await saveDiag(rl.el('diag'));
     data.busy = ''; render();
-  }
-  function importMenu() {
-    if (!data.backups.length) { api.openBackupsFolder().catch(() => {}); toast(t('set.d.noBackups')); return; }
-    const when = (b) => new Date(b.at * 1000).toLocaleString(document.documentElement.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'medium' });
-    openMenu(rl.el('import'), [...data.backups.map((b) => ({ label: when(b) + ' · ' + Math.max(1, Math.round(b.size / 1024)) + ' KB', run: () => confirm(rl.el('import'), t('set.d.importAsk', { when: when(b) }), t('set.d.importDo'), () => importBackup(b)) })),
-      { label: t('set.d.folder'), run: () => api.openBackupsFolder().catch(() => {}) }], { title: t('set.d.import') });
-  }
-  async function importBackup(b) {
-    try {
-      const r = await api.importSettings(b.name);
-      toast(t('set.d.imported', { n: r.wishlistAdded + r.wishlistUpdated }));
-      set({ settings: { ...r.settings } });
-      setTimeout(() => location.reload(), 900);   // language and size are applied once, at start
-    } catch (e) { console.error(e); toast(t('set.d.importFail')); }
   }
   function profileMenu(p) {
     if (p.active) { toast(t('prof.already')); return; }
@@ -551,7 +545,7 @@ export function mountSettings(root) {
     const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
     if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
     const key = page || 'root';
-    title.textContent = page === 'addon' ? ap.title() : page === 'account' ? accNow.name : page ? t('set.cat.' + page) : t('set.title');
+    title.textContent = page === 'addon' ? ap.title() : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('set.title');
     rl.render(pages[key](), { scope: key, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
   }
@@ -563,10 +557,11 @@ export function mountSettings(root) {
       if (on) {
         const want = state.settingsPage; state.settingsPage = null;
         page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
-        if (want && pages[want]) open(want); else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
+        if (want && pages[want]) { if (PARENT[want]) open(PARENT[want]); open(want); }
+        else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || keys.has('thirdParty'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 

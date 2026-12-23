@@ -3,7 +3,9 @@
 
 mod accounts;
 mod addons;
+mod addons_dev;
 mod background;
+mod backup;
 mod commands;
 mod copies;
 mod couch;
@@ -14,6 +16,8 @@ mod diag;
 mod display;
 mod downloads;
 mod extras;
+mod folderpick;
+mod folderscan;
 mod friends;
 mod gamelookup;
 mod haptics;
@@ -21,6 +25,8 @@ mod hardware;
 mod images;
 mod launchopts;
 mod macpads;
+#[cfg(target_os = "macos")]
+mod macui;
 mod mcp;
 mod media;
 mod notify;
@@ -37,6 +43,7 @@ mod stats;
 mod steamswitch;
 mod storage;
 mod suggest;
+mod sync;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -249,7 +256,17 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
 fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
     let w2 = win.clone();
     let app = app.clone();
+    #[cfg(target_os = "macos")]
+    let was_full = std::sync::atomic::AtomicBool::new(win.is_fullscreen().unwrap_or(false));
     win.on_window_event(move |ev| match ev {
+        // the green button and the menu switch full screen without the page
+        #[cfg(target_os = "macos")]
+        tauri::WindowEvent::Resized(_) => {
+            let full = w2.is_fullscreen().unwrap_or(false);
+            if was_full.swap(full, std::sync::atomic::Ordering::SeqCst) != full {
+                let _ = tauri::Emitter::emit(&w2, "window-fullscreen", full);
+            }
+        }
         tauri::WindowEvent::CloseRequested { api, .. } => {
             if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
                 api.prevent_close();
@@ -402,7 +419,9 @@ fn main() {
             saves::start(app.handle());
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
+            sync::start_background(app.handle());
             friends::start_background(app.handle());
+            folderscan::start_background(app.handle());
             downloads::start_background(app.handle());
             vibepollo::start_pad_watch(app.handle());
             haptics::configure(&boot_settings);
@@ -453,6 +472,21 @@ fn main() {
             addons::addons_wallpaper_apply,
             addons::addons_check_updates,
             addons::addons_update,
+            addons_dev::addons_broken,
+            addons_dev::addons_event,
+            addons_dev::addons_store_answer,
+            addons_dev::addons_drives,
+            addons_dev::addons_dev_get,
+            addons_dev::addons_dev_set,
+            addons_dev::addons_dev_link,
+            addons_dev::addons_dev_create,
+            addons_dev::addons_dev_reload,
+            addons_dev::addons_dev_poll,
+            addons_dev::addons_dev_check,
+            addons_dev::addons_dev_pack,
+            addons_dev::addons_dev_log,
+            addons_dev::addons_dev_log_clear,
+            addons_dev::addons_dev_note,
             commands::get_library,
             commands::refresh,
             commands::play,
@@ -538,10 +572,15 @@ fn main() {
             sysmod::clear_cache,
             sysmod::export_diagnostics,
             sysmod::send_bug_report,
-            sysmod::export_settings,
-            sysmod::import_settings,
-            sysmod::list_backups,
-            sysmod::open_backups_folder,
+            backup::backup_create,
+            backup::backup_list,
+            backup::backup_open_folder,
+            backup::backup_preview,
+            backup::backup_restore,
+            sync::sync_status,
+            sync::sync_choose,
+            sync::sync_enable,
+            sync::sync_now,
             sysmod::list_wallpapers,
             sysmod::open_wallpapers_folder,
             sysmod::notes_list,
@@ -589,6 +628,15 @@ fn main() {
             customgames::get_custom_info,
             customgames::art_candidates,
             customgames::set_art_link,
+            folderscan::folder_list,
+            folderscan::folder_forget,
+            folderscan::folder_pick,
+            folderscan::folder_scan_start,
+            folderscan::folder_scan_state,
+            folderscan::folder_scan_cancel,
+            folderscan::folder_scan_edit,
+            folderscan::folder_scan_add,
+            folderscan::folder_scan_undo,
             extras::get_pcgw,
             media::media_list,
             media::media_game,
@@ -650,6 +698,11 @@ fn main() {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
                 sysmod::shutdown_cleanup(app);
+            }
+            // a click on the Dock icon (or opening the app again) while the window is hidden
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                sysmod::show_main(app);
             }
         });
     });

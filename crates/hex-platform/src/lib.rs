@@ -13,6 +13,7 @@
 
 pub mod autostart;
 pub mod caps;
+pub mod clouds;
 pub mod couch;
 #[cfg(target_os = "linux")]
 pub mod couch_linux;
@@ -37,6 +38,8 @@ mod keyring_store;
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "macos")]
+pub mod macos_desk;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]

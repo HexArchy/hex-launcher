@@ -131,6 +131,9 @@ fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMu
         }
         if let Some(t) = &f.link {
             make_link(t, &dst)?;
+            if !progress(0) {
+                return Ok(false);
+            }
             continue;
         }
         let (mut r, mut w) = (fs::File::open(from.join(&f.rel))?, fs::File::create(&dst)?);
@@ -291,6 +294,44 @@ mod tests {
         std::fs::remove_file(to.join("data/out")).unwrap();
         symlink(to.join("game.exe"), to.join("data/self")).unwrap();
         assert!(list(&to).is_err(), "would point at the old place");
+    }
+
+    /// The shape of a Mac app: a framework with version links and a program that must stay executable.
+    #[cfg(unix)]
+    #[test]
+    fn links_inside_and_the_executable_bit_survive() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        d.put("a/G/G.app/Contents/Frameworks/F.framework/Versions/A/F", "lib");
+        d.put("a/G/G.app/Contents/MacOS/G", "run");
+        std::fs::set_permissions(from.join("G.app/Contents/MacOS/G"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let fw = from.join("G.app/Contents/Frameworks/F.framework");
+        symlink("A", fw.join("Versions/Current")).unwrap();
+        symlink("Versions/Current/F", fw.join("F")).unwrap();
+        let files = list(&from).unwrap();
+        assert_eq!(copy(&from, &to, &files, &mut |_| true), Ok(true));
+        assert!(complete(&from, &to, &files));
+        settle(&to).unwrap();
+        delete_tree(&from).unwrap();
+        let fw = to.join("G.app/Contents/Frameworks/F.framework");
+        assert_eq!(std::fs::read_link(fw.join("Versions/Current")).unwrap(), Path::new("A"));
+        assert_eq!(std::fs::read_to_string(fw.join("F")).unwrap(), "lib");
+        assert_eq!(std::fs::metadata(to.join("G.app/Contents/MacOS/G")).unwrap().permissions().mode() & 0o777, 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_link_that_leaves_the_folder_is_refused() {
+        let d = Dir::new("rel");
+        let (from, _) = game(&d);
+        d.put("a/mine/save", "x");
+        for target in ["../mine", "data/../../mine"] {
+            std::os::unix::fs::symlink(target, from.join("out")).unwrap();
+            assert!(list(&from).is_err(), "{target}");
+            std::fs::remove_file(from.join("out")).unwrap();
+        }
+        assert!(d.0.join("a/mine/save").exists() && from.join("game.exe").exists());
     }
 
     #[test]

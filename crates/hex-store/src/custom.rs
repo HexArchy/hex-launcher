@@ -43,6 +43,35 @@ pub struct Resolved {
     pub name_hint: String,
 }
 
+/// Stands for the folder of a game that was added on another PC: no such folder can exist on Windows, so the game shows as not
+/// installed until the user picks its file here.
+pub const AWAY: &str = "<other-pc>";
+
+/// Whether a definition from a file (backup, sync) follows the rules of [`resolve_file`]. The game's file need not exist: it may be
+/// on another drive or another PC.
+pub fn is_valid_def(def: &serde_json::Value) -> bool {
+    let Ok(d) = serde_json::from_value::<CustomDef>(def.clone()) else { return false };
+    let text = |s: &str| s.len() <= 4096 && !s.chars().any(char::is_control);
+    if !text(&d.target) || !d.cwd.as_deref().is_none_or(text) || !d.args.iter().all(|a| text(a)) || d.args.len() > 200 {
+        return false;
+    }
+    match d.kind.as_str() {
+        "exe" => {
+            let low = d.target.to_ascii_lowercase();
+            let away = d.target.strip_prefix(AWAY).is_some_and(|f| f.len() > 1 && f.starts_with('/') && !f[1..].contains(['\\', '/']));
+            let rooted = away || d.target.starts_with('/') || d.target.get(1..3).is_some_and(|s| s == ":\\" || s == ":/");
+            let net = |s: &str| crate::is_unc(Path::new(s));
+            rooted
+                && !net(&d.target)
+                && !d.cwd.as_deref().is_some_and(net)
+                && (low.ends_with(".exe") || low.ends_with(".app"))
+                && !is_interpreter(Path::new(&d.target))
+        }
+        "uri" => parse_url_file(&format!("URL={}", d.target)).is_some_and(|u| u == d.target),
+        _ => false,
+    }
+}
+
 fn stem(p: &Path) -> String {
     p.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned())
 }
@@ -141,7 +170,7 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
     Ok(Resolved { def, name_hint: stem(path) })
 }
 
-fn split_args(s: &str) -> Vec<String> {
+pub(crate) fn split_args(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let (mut cur, mut quoted, mut any) = (String::new(), false, false);
     for c in s.chars() {
@@ -323,7 +352,7 @@ const GENERIC_PRODUCTS: [&str; 14] = [
     "nwjs",
     "chromium",
 ];
-const GENERIC_DIRS: [&str; 22] = [
+pub(crate) const GENERIC_DIRS: [&str; 22] = [
     "bin",
     "bin32",
     "bin64",
@@ -348,7 +377,7 @@ const GENERIC_DIRS: [&str; 22] = [
     "windowsnoeditor",
 ];
 
-fn usable(s: &str) -> bool {
+pub(crate) fn usable(s: &str) -> bool {
     let t = s.trim();
     let l = t.to_lowercase();
     t.chars().count() >= 2
@@ -359,7 +388,7 @@ fn usable(s: &str) -> bool {
 }
 
 /// "ShooterGame-Win64-Shipping" -> "Shooter Game Win64 Shipping", "my_game" -> "my game".
-fn clean_stem(s: &str) -> String {
+pub(crate) fn clean_stem(s: &str) -> String {
     let mut out = String::new();
     let mut prev: Option<char> = None;
     for c in s.chars() {
