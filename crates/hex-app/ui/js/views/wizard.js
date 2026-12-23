@@ -140,7 +140,7 @@ export function mountWizard(root) {
         title: t('wz.a.title'), text: t('wz.a.text'), wide: true,
         body: [
           list.length ? h('div', { class: 'wz-accs' }, list.map(card)) : note(t('acc.none'), 'quiet'),
-          h('p', { class: 'wz-priv' }, ico('lock'), t('acc.privacy'))],
+          h('p', { class: 'wz-priv' }, ico('lock'), t('acc.privacy') + (list.some((a) => a.source === 'itch') ? ' ' + t('acc.itchPlain') : ''))],
         foot: [backBtn(), btn(t('wz.skip'), { on: next, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
     },

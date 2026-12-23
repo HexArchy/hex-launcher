@@ -14,7 +14,11 @@ export function makeBackupCommands({ NOW, getSettings, setSettings }) {
     list = [{ name, at: NOW, size: 186000, auto }, ...list];
     return name;
   };
-  const none = { games: 0, gamesLosing: 0, collectionsAdded: 0, collectionsRemoved: 0, customAdded: 0, customRemoved: 0 };
+  const none = { games: 0, gamesLosing: 0, collectionsAdded: 0, collectionsRemoved: 0, customAdded: 0, customRemoved: 0, own: [] };
+  const own = [
+    { title: 'Old Racer', program: 'D:\\Games\\Old Racer\\racer.exe', args: ['-windowed', '--profile', 'My Profile'] },
+    { title: 'Quest', program: 'C:\\Users\\Player\\AppData\\Local\\Programs\\Quest Collection\\bin\\win64\\release\\quest-launcher.exe', args: ['--config=C:\\Users\\Player\\Documents\\Quest\\settings.json', '--no-intro'] },
+  ];
   return {
     backup_create: async () => { await sleep(300); return add(false); },
     backup_list: async () => list.map((b) => ({ ...b })),
@@ -29,8 +33,8 @@ export function makeBackupCommands({ NOW, getSettings, setSettings }) {
         at: b.at, version: '0.5.0', profile: '', parts: ['library', 'settings', 'wishlist', 'options'],
         library: { games: 48, favorites: 7, statuses: 21, collections: 4, playSecs: 1296000, custom: 3, customMissing: 1 },
         skipped: 0, looks: 2, looksMissing: 0, wishlist: 9, options: 3, unknown: 0,
-        merge: { ...none, games: 12, collectionsAdded: 1, customAdded: 1 },
-        replace: { ...none, games: 14, gamesLosing: 5, collectionsAdded: 1, collectionsRemoved: 1, customAdded: 1 },
+        merge: { ...none, games: 12, collectionsAdded: 1, customAdded: 1, own: own.slice(0, 1) },
+        replace: { ...none, games: 14, gamesLosing: 5, collectionsAdded: 1, collectionsRemoved: 1, customAdded: 1, own },
         wishlistRemoved: 2, sync: flag('syncon'),
       };
     },

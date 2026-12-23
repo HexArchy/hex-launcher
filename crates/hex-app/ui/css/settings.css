@@ -17,7 +17,7 @@ html.kbd .st-row.on::after { opacity: .9 !important; }
 .st-lead .lmark { width: calc(68 * var(--u)); height: calc(68 * var(--u)); font-size: calc(32 * var(--ut)); }
 .st-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
 .st-l { font-size: calc(38 * var(--ut)); font-weight: 500; letter-spacing: -.005em; }
-.st-d { font-size: calc(28 * var(--ut)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, max(.72, var(--dim))); }
+.st-d { font-size: calc(28 * var(--ut)); font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; color: rgba(255, 255, 255, max(.72, var(--dim))); }
 .st-v { font-size: calc(32 * var(--ut)); font-weight: 400; color: var(--text-dim); white-space: nowrap; }
 .st-ck .ico, .st-go .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); display: block; }
 .st-go .ico { transform: rotate(-90deg); opacity: .7; }

@@ -1,6 +1,6 @@
 // The PS5-style row list shared by Settings and the game "Управление игрой" screen: keyed rows that are patched in place
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
-// kinds: nav | action | toggle | radio | account | info (not focusable) | head (section title, not focusable).
+// kinds: nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | head (section title, not focusable).
 import { h, ico, enter } from '../dom.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
