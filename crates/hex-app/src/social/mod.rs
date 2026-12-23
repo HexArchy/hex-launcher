@@ -339,6 +339,7 @@ pub fn social_join(app: AppHandle, key: String) -> CmdResult<()> {
     if !game.installed {
         return Err("not installed".into());
     }
+    crate::family::may_start(&game.id)?;
     crate::saves::blocks_play()?;
     let cmd = LaunchCmd::uri(link);
     // the game already runs: Steam hands the invitation to it

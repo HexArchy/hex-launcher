@@ -178,6 +178,7 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 }
 
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
+    crate::family::may_start(id)?;
     crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
     let built = if game.source == Source::Custom {
@@ -347,7 +348,13 @@ pub fn set_favorite(app: AppHandle, state: State<'_, AppState>, id: String, favo
 
 #[tauri::command(async)]
 pub fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: String, hidden: bool) -> CmdResult<()> {
-    state.store.lock().map_err(err)?.set_hidden(&id, hidden).map_err(err)?;
+    {
+        let mut st = state.store.lock().map_err(err)?;
+        if !hidden && st.is_veiled(&id) {
+            return Err("family:hidden".into());
+        }
+        st.set_hidden(&id, hidden).map_err(err)?;
+    }
     if !hidden {
         crate::state::rerun_art_passes(&app); // its pictures were not fetched while it was hidden
     }
@@ -761,7 +768,12 @@ pub async fn game_process_count(state: State<'_, AppState>, id: String) -> CmdRe
 /// The groups of third-party launchers found on this PC (empty: the entry is hidden), with the remembered choice of each.
 #[tauri::command(async)]
 pub fn third_party_groups(state: State<'_, AppState>) -> CmdResult<Vec<hex_core::LauncherGroup>> {
-    Ok(hex_sources::thirdparty::groups(&state.thirdparty))
+    let mut groups = hex_sources::thirdparty::groups(&state.thirdparty);
+    if crate::family::is_child() {
+        let st = state.store.lock().map_err(err)?;
+        groups.retain(|g| st.game(&Source::Thirdparty.make_id(&g.id)).is_some());
+    }
+    Ok(groups)
 }
 
 fn third_party_pick(state: &AppState, group: &str, launcher: &str) -> CmdResult<hex_core::LaunchCmd> {

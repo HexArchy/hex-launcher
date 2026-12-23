@@ -50,6 +50,9 @@ pub fn handle(ctx: UriSchemeContext<'_, Wry>, request: tauri::http::Request<Vec<
 }
 
 fn serve(app: &tauri::AppHandle, path: &str) -> Response<Vec<u8>> {
+    if crate::family::is_shut() {
+        return plain(403, "text/plain", Vec::new());
+    }
     let Some((first, rest)) = path.split_once('/') else { return plain(404, "text/plain", Vec::new()) };
     if first == "__rt" {
         return if rest == "frame.js" {
