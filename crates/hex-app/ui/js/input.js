@@ -11,7 +11,7 @@ import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
 import { t } from './i18n.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
-import { snapshot, edgeScroll, scrollersIn, MARK } from './nav.js';
+import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
 import { padKindOf } from './parts/glyphs.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
@@ -120,7 +120,7 @@ export function mountInput(v) {   // v: the mounted views by name
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
     const handled = dispatchInner(cmd);
     if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
-    if (snapshot(layer) !== before) return handled;
+    if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
   }
 
@@ -316,46 +316,58 @@ export function mountInput(v) {   // v: the mounted views by name
 // ---- Gamepad API, standard mapping: A accept, B back, X menu, Y search, LB/RB tabs, LT/RT page, View filters, Start settings, right stick scroll
 function mountGamepad(dispatch, root, stick) {
   let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, hidKind = null;
-  const held = {};
-  const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a ~40 Hz timer; active: every frame while buttons or sticks moved lately
+  let heldMask = 0;                       // one bit per standard button; the left stick sets the d-pad bits
+  const dueAt = new Array(17).fill(0);    // when a held button fires again
+  const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a 40 Hz timer; active: every frame while buttons or sticks moved lately
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
-  const REPEAT = ['left', 'right', 'up', 'down', 'pageLeft', 'pageRight'];
+  const UP = 1 << 12, DOWN = 1 << 13, LEFT = 1 << 14, RIGHT = 1 << 15;
+  const REPEAT = UP | DOWN | LEFT | RIGHT | 1 << 6 | 1 << 7;
+  const PAGE = 1 << 6 | 1 << 7;
 
+  // Runs 40 times a second for as long as a pad is connected: no allocations, and nothing after the reading while the pad rests.
   function poll(t) {
-    const pads = (navigator.getGamepads && navigator.getGamepads()) || [];
-    const pressed = new Set();
-    let sy = 0, act = null;
-    for (const p of pads) {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let mask = 0, sy = 0, act = null;
+    for (let n = 0; n < pads.length; n++) {
+      const p = pads[n];
       if (!p || !p.connected) continue;
+      const bs = p.buttons, axes = p.axes;
       let any = false;
-      p.buttons.forEach((b, i) => { if (b.pressed) { any = true; if (MAP[i]) pressed.add(MAP[i]); } });
-      const [ax, ay, , ry] = p.axes;
-      if (ax < -0.55) pressed.add('left'); else if (ax > 0.55) pressed.add('right');
-      if (ay < -0.55) pressed.add('up'); else if (ay > 0.55) pressed.add('down');
-      if (Math.abs(ry || 0) > Math.abs(sy)) sy = ry;
-      if (any || Math.abs(ax) > 0.55 || Math.abs(ay) > 0.55 || Math.abs(ry || 0) > 0.5) act = p;
+      for (let i = 0; i < bs.length; i++) if (bs[i].pressed) { any = true; if (MAP[i]) mask |= 1 << i; }
+      const ax = axes[0], ay = axes[1], ry = axes[3] || 0;
+      if (ax < -0.55) { mask |= LEFT; any = true; } else if (ax > 0.55) { mask |= RIGHT; any = true; }
+      if (ay < -0.55) { mask |= UP; any = true; } else if (ay > 0.55) { mask |= DOWN; any = true; }
+      if (Math.abs(ry) > Math.abs(sy)) sy = ry;
+      if (any || Math.abs(ry) > 0.5) act = p;
     }
-    for (const k of Object.keys(held)) if (!pressed.has(k)) { delete held[k]; if (k === 'accept') oskRelease(); }
-    for (const k of pressed) {
-      if (held[k] === undefined) { held[k] = t + 380; fire(k); }
-      else if (t >= held[k] && REPEAT.includes(k)) { held[k] = t + (k.startsWith('page') ? 160 : 95); fire(k); }
+    const mag = Math.abs(sy);
+    if (!mask && !heldMask && !act && !stickOn && mag < 0.3) { last = t; schedule(t); return; }
+    const gone = heldMask & ~mask;
+    heldMask &= mask;
+    if (gone & 1) oskRelease();   // button 0: accept
+    for (let i = 0; mask >> i; i++) {
+      const bit = 1 << i;
+      if (!(mask & bit)) continue;
+      if (!(heldMask & bit)) { heldMask |= bit; dueAt[i] = t + 380; fire(MAP[i]); }
+      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + (PAGE & bit ? 160 : 95); fire(MAP[i]); }
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
     // The right stick takes over only past 0.5, then keeps scrolling down to 0.2, so idle drift never counts.
-    const mag = Math.abs(sy);
     if (stickOn ? mag < 0.2 : mag < (state.input === 'pad' ? 0.3 : 0.5)) stickOn = false; else if (!stickOn) { stickOn = true; setMode('pad', true); }
     if (stickOn && stick && state.input === 'pad') { lastPadAt = t; stick(sy, dt); }
     if (act) noteActive(act);
-    if (pressed.size || stickOn) activeUntil = t + ACTIVE_MS;
+    if (mask || stickOn) activeUntil = t + ACTIVE_MS;
     schedule(t);
   }
   const parked = () => document.hidden || document.documentElement.classList.contains('quiet');   // nothing shown, or idling: no polling
+  const idlePoll = () => poll(performance.now());
+  /** One standing interval while idle (not a new timeout per tick), frames while active. */
   function schedule(t) {
-    raf = timer = 0;
-    if (parked()) { last = 0; return; }
-    if (t < activeUntil) raf = requestAnimationFrame(poll);
-    else timer = setTimeout(() => poll(performance.now()), IDLE_MS);
+    raf = 0;
+    if (parked()) { stop(); last = 0; return; }
+    if (t < activeUntil) { if (timer) { clearInterval(timer); timer = 0; } raf = requestAnimationFrame(poll); }
+    else if (!timer) timer = setInterval(idlePoll, IDLE_MS);
   }
   /** The hint glyphs follow the pad in use (Gamepad API id, else what the Rust HID scan found). */
   function noteActive(p) {
@@ -365,9 +377,9 @@ function mountGamepad(dispatch, root, stick) {
   }
   // a throwing command must not end the polling loop: the pad would stay dead until the window is hidden and shown
   function fire(cmd) { lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd'); try { padCommand(cmd, dispatch); } catch (e) { console.error(e); } }
-  const stop = () => { cancelAnimationFrame(raf); clearTimeout(timer); raf = timer = 0; };
+  const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
-  const start = () => { if (!raf && !timer && !parked()) timer = setTimeout(() => poll(performance.now()), 0); };
+  const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, IDLE_MS); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (connected()) start(); });
   new MutationObserver(() => { if (parked()) stop(); else if (connected()) start(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('gamepadconnected', start);
