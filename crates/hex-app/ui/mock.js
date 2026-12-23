@@ -218,7 +218,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // design-time account states: #...&acc=mixed (default) | out | in | busy | err | none
 const ACC_MODE = (/acc=(\w+)/.exec(location.hash) || [])[1] || 'mixed';
 const ACC_BASE = (source, over = {}) => ({
-  source, name: SOURCE_NAMES[source], launcherInstalled: ACC_MODE === 'nolaunch' ? false : LAUNCHER_INSTALLED[source], canSignIn: ['steam', 'epic', 'ea', 'gog'].includes(source), beta: source === 'ea',
+  source, name: SOURCE_NAMES[source], launcherInstalled: ACC_MODE === 'nolaunch' ? false : LAUNCHER_INSTALLED[source], canSignIn: ['steam', 'epic', 'ea', 'gog', 'itch'].includes(source), beta: source === 'ea',
   state: ['steam', 'epic', 'ea', 'gog', 'itch'].includes(source) ? 'signedOut' : 'unsupported', displayName: null, ownedCount: null, lastSync: null, localName: source === 'steam' ? 'Hexagon' : null, error: null, accountId: null, ...over,
 });
 const NAMES = { itch: 'hexplayer', steam: 'hexplayer', epic: 'Hex_Player', ea: 'HexPlayer88', gog: 'hexplayer' };
