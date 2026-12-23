@@ -1,6 +1,7 @@
 //! The Linux desktop over D-Bus: the settings and file dialogs of the portals (GNOME, KDE, wlroots, inside and outside of sandboxes),
 //! whether a tray is there, and logind. Every call has a time limit, except the dialog the user is looking at.
 
+use crate::desk::Tone;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -154,12 +155,24 @@ fn path_of_uri(uri: &str) -> Option<PathBuf> {
     (out.first() == Some(&b'/')).then(|| PathBuf::from(std::ffi::OsString::from_vec(out)))
 }
 
-/// A start-up failure while there is no window yet: a box of the desktop, else a notification.
-pub fn error_box(text: &str) -> bool {
-    let run = |p: &str, args: &[&str]| crate::linux::which(p).is_some() && crate::host::host_command(p).args(args).status().is_ok_and(|s| s.code().is_some());
-    run("zenity", &["--error", "--no-markup", "--title=Hex Launcher", &format!("--text={text}")])
-        || run("kdialog", &["--title", "Hex Launcher", "--error", text])
-        || run("notify-send", &["--app-name=Hex Launcher", "--", "Hex Launcher", text])
+/// A box of the desktop (no portal has one); without zenity and kdialog a text at least becomes a notification, a question cannot.
+pub fn message(tone: Tone, ask: bool, text: &str) -> Option<bool> {
+    // a program that could not even start does not count as an answer
+    let run = |p: &str, args: &[&str]| {
+        crate::linux::which(p)?;
+        crate::host::host_command(p).args(args).status().ok()?.code().map(|c| c == 0)
+    };
+    let (z, k) = match (ask, tone) {
+        (true, _) => ("--question", "--warningyesno"),
+        (false, Tone::Error) => ("--error", "--error"),
+        (false, Tone::Warning) => ("--warning", "--sorry"),
+    };
+    let boxed =
+        run("zenity", &[z, "--no-markup", "--title=Hex Launcher", &format!("--text={text}")]).or_else(|| run("kdialog", &["--title", "Hex Launcher", k, text]));
+    if ask {
+        return boxed;
+    }
+    boxed.or_else(|| run("notify-send", &["--app-name=Hex Launcher", "--", "Hex Launcher", text])).map(|_| true)
 }
 
 /// Does another process own this name on the session bus?

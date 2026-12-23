@@ -22,9 +22,20 @@ pub enum Files {
     Pictures,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Error,
+    Warning,
+}
+
 /// Dialogs block the calling thread until the user answers, so they are never asked for on the main thread.
 pub trait Dialogs: Send + Sync {
     fn support(&self) -> Support;
+    /// A plain box with a text, before there is a window or a page; works from any thread and whatever `support` says. `ask`: with Yes and
+    /// No instead of OK, `Some(true)` = yes. `None`: nothing here can show a box, so the caller has to say it elsewhere.
+    fn message(&self, _tone: Tone, _ask: bool, _text: &str) -> Option<bool> {
+        None
+    }
     /// `Ok(None)`: cancelled.
     fn pick_folder(&self, window: &Window, title: &str) -> Result<Option<PathBuf>>;
     /// `filter`: the name of that kind of files, already translated.

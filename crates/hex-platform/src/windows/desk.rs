@@ -1,7 +1,7 @@
 //! Folder and file dialogs of the shell, and the clipboard.
 
 use crate::caps::Support;
-use crate::desk::{Clipboard, Dialogs, Files, Picture, Window};
+use crate::desk::{Clipboard, Dialogs, Files, Picture, Tone, Window};
 use crate::error::{PlatformError, Result};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
@@ -26,6 +26,16 @@ pub struct WinDialogs;
 impl Dialogs for WinDialogs {
     fn support(&self) -> Support {
         Support::Full
+    }
+
+    fn message(&self, tone: Tone, ask: bool, body: &str) -> Option<bool> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO};
+        let icon = if tone == Tone::Error { MB_ICONERROR } else { MB_ICONWARNING };
+        let buttons = if ask { MB_YESNO } else { MB_OK };
+        // SAFETY: both strings are NUL-terminated and live until the call returns; a null owner window is allowed.
+        let r =
+            unsafe { MessageBoxW(std::ptr::null_mut(), text(body).as_ptr(), text("Hex Launcher").as_ptr(), icon | buttons | MB_SETFOREGROUND | MB_TOPMOST) };
+        (r != 0).then_some(!ask || r == IDYES)
     }
 
     fn pick_folder(&self, window: &Window, title: &str) -> Result<Option<PathBuf>> {

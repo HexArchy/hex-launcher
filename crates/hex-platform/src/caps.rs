@@ -203,10 +203,6 @@ pub trait SystemInfo: Send + Sync {
     fn high_contrast(&self) -> bool {
         false
     }
-    /// A box with an error text while Hex has no window of its own. `false`: nothing here can show one.
-    fn error_box(&self, _text: &str) -> bool {
-        false
-    }
     /// Does a window learn where it is and may it choose its place? Not on Wayland.
     fn window_positions(&self) -> bool {
         true

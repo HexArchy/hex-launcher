@@ -10,7 +10,7 @@ hex-app/src/hardware.rs 5 name of processor and graphics card for the requiremen
 hex-app/src/macpads.rs 3 controllers in the web view of macOS
 hex-app/src/main.rs 10 start-up: WebView2 repair, showing without focus, Dock clicks and full screen of macOS
 hex-app/src/mcp.rs 6 the local pipe is a Windows feature; flashing our own task bar button
-hex-app/src/setup.rs 15 message boxes before the app and its platform layer exist
+hex-app/src/setup.rs 3 where the Vulkan loader lies on each system
 hex-app/src/stage.rs 9 z-order of our own window and the game's; should become a capability
 hex-app/src/state.rs 2 language of the user on macOS; should move into SystemInfo
 hex-app/src/storage.rs 1 a Windows path without its long prefix is the real one

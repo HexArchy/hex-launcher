@@ -8,7 +8,7 @@
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
 use crate::clouds::{self, CloudFolder, CloudFolders, Sources};
-use crate::desk::{Clipboard, Dialogs, Files, Picture, Window};
+use crate::desk::{Clipboard, Dialogs, Files, Picture, Tone, Window};
 use crate::error::{PlatformError, Reason, Result};
 use crate::folders::{self, KnownFolders, UserFolders};
 use crate::keyring_store::KeyringStore;
@@ -109,6 +109,15 @@ fn panel(window: &Window, title: &str, what: Pick) -> Result<Option<PathBuf>> {
 impl Dialogs for MacDialogs {
     fn support(&self) -> Support {
         Support::Full
+    }
+    fn message(&self, tone: Tone, ask: bool, text: &str) -> Option<bool> {
+        let ru = MacSystem.language() == "ru";
+        let buttons = match (ask, ru) {
+            (false, _) => ("OK", None),
+            (true, true) => ("Да", Some("Нет")),
+            (true, false) => ("Yes", Some("No")),
+        };
+        crate::macos_desk::message(tone, text, buttons)
     }
     fn pick_folder(&self, window: &Window, title: &str) -> Result<Option<PathBuf>> {
         panel(window, title, Pick::Folder)

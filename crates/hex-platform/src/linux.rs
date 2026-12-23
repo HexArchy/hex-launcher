@@ -9,7 +9,7 @@
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
 use crate::clouds::{self, CloudFolder, CloudFolders, Sources};
-use crate::desk::{Dialogs, Files, Window};
+use crate::desk::{Dialogs, Files, Tone, Window};
 use crate::error::{Capability, PlatformError, Reason, Result};
 use crate::folders::{self, KnownFolders, UserFolders};
 use crate::gamepad::hidraw::Hidraw;
@@ -103,6 +103,9 @@ impl Dialogs for LinuxDialogs {
         } else {
             Support::Unsupported(Reason::MissingDependency)
         }
+    }
+    fn message(&self, tone: Tone, ask: bool, text: &str) -> Option<bool> {
+        crate::desktop::message(tone, ask, text)
     }
     fn pick_folder(&self, _: &Window, title: &str) -> Result<Option<PathBuf>> {
         Ok(crate::desktop::pick_folder(title))
@@ -405,9 +408,6 @@ impl SystemInfo for LinuxSystem {
     }
     fn high_contrast(&self) -> bool {
         crate::desktop::high_contrast()
-    }
-    fn error_box(&self, text: &str) -> bool {
-        crate::desktop::error_box(text)
     }
     fn window_positions(&self) -> bool {
         let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
