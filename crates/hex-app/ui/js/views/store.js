@@ -377,7 +377,7 @@ export function mountStore(root) {
     cells = [];
     list.className = 'sbody ' + tab + (tab === 'catalog' ? ' ' + cat.mode : '');
     list.replaceChildren();
-    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
+    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && !home.lost && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
     if (tab !== 'catalog' && home) note.textContent = [home.offline ? t('store.offline') : home.failed && home.failed.length ? t('store.oneFailed', { store: home.failed[0] === 'epic' ? 'Epic Games' : 'Steam' }) : null, home.updatedAt ? ageText(home.updatedAt) : null].filter(Boolean).join(' · ');
     else note.textContent = t('store.offline');
     if (!home && tab !== 'catalog') { list.append(...skeletons(8)); return; }
