@@ -134,7 +134,7 @@ export function accountDetailRows(p, acc, ctl) {
  * Rows of the page. `open` = the expanded platform (or null). `ctl` = { toggle(p), anchor(key), account(p, acc) }.
  */
 export function accountRows(open, ctl) {
-  const itch = state.accounts.some((x) => x.source === 'itch');
+  const itch = state.accounts.some((x) => x.source === 'itch' && signedIn(x));
   const rows = [{ key: 'intro', kind: 'info', label: t('acc.privacy') + (itch ? ' ' + t('acc.itchPlain') : '') }];
   if (!state.accounts.length && !state.friendsCfg) rows.push({ key: 'none', kind: 'info', quiet: true, label: t('acc.none') });
   for (const p of ACC_PLATFORMS) {
@@ -151,7 +151,7 @@ export function accountRows(open, ctl) {
         run: () => ctl.account(p, acc) });
     }
     if (p === 'itch') {
-      rows.push({ key: 'note-itch', kind: 'info', sub: true, quiet: true, label: t(list.length ? 'acc.itchKey' : 'acc.itchNote') });
+      rows.push({ key: 'note-itch', kind: 'info', sub: true, quiet: true, label: list.length ? t('acc.itchKey') : t('acc.itchNote') + ' ' + t('acc.itchPlain') });
       if (a.error && !busy(p)) rows.push({ key: 'err-itch', kind: 'info', sub: true, quiet: true, label: accountError(a.error) });
     }
     if (supported(p)) {

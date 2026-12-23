@@ -22,21 +22,19 @@ impl GogSource {
     }
 
     fn read(id: &str) -> Option<Entry> {
-        GAMES_KEYS.iter().find_map(|base| {
-            let key = format!(r"{base}\{id}");
-            let s = |n: &str| reg::string(Hive::Lm, &key, n);
-            let name = s("gameName")?;
-            Some(Entry {
-                id: s("gameID").unwrap_or_else(|| id.to_string()),
-                name,
-                path: s("path").map(|p| win_path(&p)),
-                exe: s("exe"),
-                launch_command: s("launchCommand"),
-                launch_param: s("launchParam"),
-                working_dir: s("workingDir"),
-                depends_on: s("dependsOn"),
-            })
-        })
+        read_with(id, &|key, name| reg::string(Hive::Lm, key, name))
+    }
+
+    /// GOG Galaxy itself is on this PC, so its `goggalaxy://` links work.
+    pub fn galaxy_installed() -> bool {
+        Self::galaxy_exe().is_some()
+    }
+
+    /// The game's own uninstaller (Inno Setup, both Galaxy and the offline installers put it there), started the way Explorer does,
+    /// so Windows asks for the rights it needs. It asks the user itself.
+    pub fn uninstall_cmd(id: &str) -> Option<LaunchCmd> {
+        let exe = uninstaller(&Self::read(id)?)?;
+        Some(hex_platform::packages::shell_cmd(exe.to_string_lossy()))
     }
 
     fn galaxy_exe() -> Option<PathBuf> {
@@ -122,6 +120,45 @@ pub struct Entry {
     pub launch_param: Option<String>,
     pub working_dir: Option<String>,
     pub depends_on: Option<String>,
+    pub uninstall: Option<String>,
+}
+
+/// One game's registry values. `get`: (key, value name) -> text.
+fn read_with(id: &str, get: &dyn Fn(&str, &str) -> Option<String>) -> Option<Entry> {
+    GAMES_KEYS.iter().find_map(|base| {
+        let key = format!(r"{base}\{id}");
+        let s = |n: &str| get(&key, n).filter(|v| !v.trim().is_empty());
+        let path = s("path").map(|p| win_path(&p));
+        // a half-written entry still has the folder
+        let name = s("gameName").or_else(|| path.as_ref()?.file_name().map(|n| n.to_string_lossy().into_owned()))?;
+        Some(Entry {
+            id: s("gameID").unwrap_or_else(|| id.to_string()),
+            name,
+            path,
+            exe: s("exe"),
+            launch_command: s("launchCommand"),
+            launch_param: s("launchParam"),
+            working_dir: s("workingDir"),
+            depends_on: s("dependsOn"),
+            uninstall: s("uninstallCommand"),
+        })
+    })
+}
+
+/// Only an `unins*.exe` in the game's own folder: the registry value alone decides nothing.
+fn uninstaller(e: &Entry) -> Option<PathBuf> {
+    let dir = e.path.as_deref()?;
+    let named = e.uninstall.as_deref().map(|u| exe_from_command(u).unwrap_or_else(|| win_path(u)));
+    let ok = |p: &PathBuf| {
+        let n = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        n.starts_with("unins") && n.ends_with(".exe") && p.parent().is_some_and(|d| same_dir(d, dir)) && p.is_file()
+    };
+    named.into_iter().chain([dir.join("unins000.exe")]).find(ok)
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    let n = |p: &Path| p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    n(a) == n(b)
 }
 
 /// Registry entry -> game. DLC entries (they have `dependsOn`) and entries without an existing folder are dropped.
@@ -208,7 +245,50 @@ mod tests {
             launch_param: Some(r#"-a "b c""#.into()),
             working_dir: Some(r"D:\GOG\Witcher3\bin\x64".into()),
             depends_on: None,
+            uninstall: None,
         }
+    }
+
+    /// HAND-WRITTEN values of an offline install, no Galaxy (`uninstallCommand` is not confirmed on a real PC; without it `unins000.exe` is used):
+    /// the game is found, starts from its own program and leaves through its own uninstaller.
+    #[test]
+    fn a_game_of_an_offline_installer_goes_the_whole_way() {
+        let tmp = std::env::temp_dir().join(format!("hex-gog-offline-{}", std::process::id()));
+        let dir = tmp.join("The Witcher 3 Wild Hunt GOTY");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("unins000.exe"), b"x").unwrap();
+        std::fs::write(tmp.join("unins000.exe"), b"x").unwrap();
+        let d = dir.to_string_lossy().into_owned();
+        let sep = std::path::MAIN_SEPARATOR;
+        let mut reg: BTreeMap<&str, String> = [
+            ("gameID", "1495134320".to_string()),
+            ("gameName", "The Witcher 3: Wild Hunt - Game of the Year Edition".into()),
+            ("path", d.clone()),
+            ("exe", format!("{d}{sep}REDprelauncher.exe")),
+            ("launchCommand", format!("{d}{sep}REDprelauncher.exe")),
+            ("launchParam", String::new()),
+            ("workingDir", d.clone()),
+            ("dependsOn", String::new()),
+            ("uninstallCommand", format!("{d}{sep}unins000.exe")),
+        ]
+        .into();
+        let read =
+            |reg: &BTreeMap<&str, String>| read_with("1495134320", &|key, name| key.starts_with(GAMES_KEYS[0]).then(|| reg.get(name).cloned()).flatten());
+        let e = read(&reg).unwrap();
+        let g = entry_to_game(&e, |p| p.is_dir()).unwrap();
+        assert!(g.installed && g.playtime_secs == 0, "no Galaxy: no time is claimed");
+        assert!(matches!(launch_from_entry(&e).unwrap(), LaunchCmd::Exe { exe, args, .. } if exe.ends_with("REDprelauncher.exe") && args.is_empty()));
+        assert_eq!(uninstaller(&e).as_deref(), Some(dir.join("unins000.exe").as_path()));
+        // the value points elsewhere: the one in the game's folder, never another program
+        reg.insert("uninstallCommand", tmp.join("unins000.exe").to_string_lossy().into_owned());
+        assert_eq!(uninstaller(&read(&reg).unwrap()).as_deref(), Some(dir.join("unins000.exe").as_path()));
+        // half written, and half removed
+        reg.remove("gameName");
+        assert_eq!(read(&reg).unwrap().name, "The Witcher 3 Wild Hunt GOTY");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(uninstaller(&read(&reg).unwrap()).is_none());
+        assert!(entry_to_game(&read(&reg).unwrap(), |p| p.is_dir()).is_none());
+        let _ = std::fs::remove_dir_all(tmp);
     }
 
     /// HAND-WRITTEN database with the two tables' columns as the export scripts name them.

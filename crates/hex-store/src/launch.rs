@@ -8,14 +8,18 @@
 //! Time the computer slept is not play time: a gap of a minute or more between two polls is left out, one of half an hour
 //! or more also ends the session, and a new one starts after it. A corrected system clock moves the start with it.
 //!
+//! A pre-launcher (REDlauncher and the like, see `prelaunch`) is not the game: while one waits for the user the game stays
+//! `launching`, however long that takes, and once it is closed without a game the launch is over soon.
+//!
 //! Without an install dir an `Exe` is tracked under its own folder. A `Uri` cannot be tracked: it emits `stopped`
 //! after `untracked_stop_after`, with no session.
 
+use crate::prelaunch::{is_crash_box, is_prelauncher_exe, lives_outside};
 use crate::procs::{ProcInfo, ProcessSource, SystemProcesses};
 use crate::store::{now_unix, SharedStore};
 use hex_core::{Game, GameRunState, GameStateEvent, LaunchCmd, LibraryPayload, Session};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -45,6 +49,8 @@ pub struct LaunchOptions {
     pub poll: Duration,
     /// Give up waiting for the first matching process after this long.
     pub start_timeout: Duration,
+    /// The same, counted from the moment a pre-launcher was closed.
+    pub after_prelauncher: Duration,
     /// No matching process for this long = the game has exited.
     pub exit_grace: Duration,
     /// Sessions shorter than this are discarded (crash on start, launcher hiccup).
@@ -60,6 +66,7 @@ impl Default for LaunchOptions {
             dry_run: false,
             poll: Duration::from_secs(2),
             start_timeout: Duration::from_secs(300),
+            after_prelauncher: Duration::from_secs(60),
             exit_grace: Duration::from_secs(8),
             min_session_secs: 5,
             untracked_stop_after: Duration::from_secs(15),
@@ -75,6 +82,7 @@ pub struct LaunchService {
     active: Arc<Mutex<HashSet<String>>>,
     /// Matcher of every game started by `play` (used by `quit_game` only while the game is active).
     matchers: Arc<Mutex<HashMap<String, Matcher>>>,
+    pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
     shutdown: Arc<AtomicBool>,
     /// Tracker threads, joined by `shutdown_and_wait`.
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
@@ -86,11 +94,26 @@ impl LaunchService {
     }
 
     pub fn with_options(sink: Arc<dyn LaunchSink>, opts: LaunchOptions, procs: Arc<dyn ProcessSource>) -> Self {
-        LaunchService { sink, procs, opts, active: Arc::default(), matchers: Arc::default(), shutdown: Arc::default(), threads: Mutex::default() }
+        LaunchService {
+            sink,
+            procs,
+            opts,
+            active: Arc::default(),
+            matchers: Arc::default(),
+            pres: Arc::default(),
+            shutdown: Arc::default(),
+            threads: Mutex::default(),
+        }
     }
 
     /// Runs `cmd` and returns; tracking continues on a background thread.
     pub fn play(&self, game: &Game, cmd: &LaunchCmd) -> Result<(), LaunchError> {
+        self.play_with(game, cmd, &[])
+    }
+
+    /// [`Self::play`]. `also`: install folders of the same game from other stores. A game of one store may start through another
+    /// client (Epic and Steam copies of EA games), which then runs the copy it has installed itself.
+    pub fn play_with(&self, game: &Game, cmd: &LaunchCmd, also: &[PathBuf]) -> Result<(), LaunchError> {
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(LaunchError::Start("the launcher is closing".into()));
         }
@@ -100,22 +123,26 @@ impl LaunchService {
                 return Err(LaunchError::AlreadyRunning(game.id.clone()));
             }
         }
+        let matcher = Matcher::for_game(game, cmd).with_others(also);
+        let pres = Arc::new(Pres::before(&matcher, &self.procs.snapshot()));
         if let Err(e) = self.execute(cmd) {
             lock(&self.active).remove(&game.id);
             return Err(e);
         }
         self.sink.state(GameStateEvent { id: game.id.clone(), state: GameRunState::Launching });
 
-        let matcher = Matcher::for_game(game, cmd);
+        lock(&self.pres).insert(game.id.clone(), pres.clone());
         lock(&self.matchers).insert(game.id.clone(), matcher.clone());
         let job = Job {
             id: game.id.clone(),
             matcher,
+            pres,
             sink: self.sink.clone(),
             procs: self.procs.clone(),
             opts: self.opts.clone(),
             active: self.active.clone(),
             matchers: self.matchers.clone(),
+            all_pres: self.pres.clone(),
             shutdown: self.shutdown.clone(),
         };
         let spawned = std::thread::Builder::new().name(format!("hex-track-{}", game.id)).spawn(move || job.run());
@@ -188,6 +215,12 @@ impl LaunchService {
         }
         let Some(m) = lock(&self.matchers).get(game_id).cloned() else { return Vec::new() };
         crate::quit::select_pids(&m, &self.procs.snapshot(), std::process::id())
+    }
+
+    /// Pids of the pre-launchers of an active game, those outside its folder too.
+    pub fn prelauncher_pids(&self, game_id: &str) -> Vec<u32> {
+        let (Some(m), Some(p)) = (lock(&self.matchers).get(game_id).cloned(), lock(&self.pres).get(game_id).cloned()) else { return Vec::new() };
+        p.of(&m, &self.procs.snapshot())
     }
 
     /// Closes a running game: WM_CLOSE to its windows, or with `force` TerminateProcess on the processes picked by
@@ -281,6 +314,32 @@ pub struct Matcher {
     /// Xbox / Microsoft Store game: lowercase `(identity name + "_", "_" + publisher id)` of its package. Its processes may be
     /// reported under `WindowsApps\<full package name>\` instead of the game folder, and that name changes with every update.
     package: Option<(String, String)>,
+    /// Folders of the same game in other stores (`play_with`), normalised like `dir`.
+    also: Vec<String>,
+}
+
+/// Which pre-launchers belong to a launch.
+#[derive(Debug, Default)]
+struct Pres {
+    /// Pre-launchers with a folder of their own that were open before the launch: perhaps for another game.
+    old: HashSet<u32>,
+    /// One ran from the game's folder. It hands over to the one outside, which may have been open all the time.
+    seen: AtomicBool,
+}
+
+impl Pres {
+    fn before(m: &Matcher, procs: &[ProcInfo]) -> Pres {
+        Pres { old: procs.iter().filter(|p| lives_outside(&p.name) && !m.in_folder(p)).map(|p| p.pid).collect(), seen: false.into() }
+    }
+
+    fn of(&self, m: &Matcher, procs: &[ProcInfo]) -> Vec<u32> {
+        let all: Vec<(&ProcInfo, bool)> = procs.iter().filter(|p| is_prelauncher_exe(&p.name)).map(|p| (p, m.in_folder(p))).collect();
+        if all.iter().any(|(_, own)| *own) {
+            self.seen.store(true, Ordering::SeqCst);
+        }
+        let seen = self.seen.load(Ordering::SeqCst);
+        all.into_iter().filter(|(p, own)| *own || lives_outside(&p.name) && (seen || !self.old.contains(&p.pid))).map(|(p, _)| p.pid).collect()
+    }
 }
 
 /// The package of a `shell:AppsFolder\<name>_<publisher>!<app>` launch.
@@ -314,6 +373,13 @@ fn is_shared_dir(dir: &str) -> bool {
     ["USERPROFILE", "ProgramFiles", "ProgramFiles(x86)", "SystemRoot", "PUBLIC"].iter().any(|v| std::env::var(v).is_ok_and(|p| norm_path(&p) == dir))
 }
 
+/// A folder right below a drive's root (`D:\Cyberpunk 2077`) that carries a game's name, not that of a collection. Unix paths never are.
+fn is_own_root_folder(dir: &str) -> bool {
+    const MANY: &[&str] = &["games", "game", "gog", "gog games", "gog galaxy", "epic", "epic games", "epicgames", "steam", "steamlibrary", "itch", "игры"];
+    let parts: Vec<&str> = dir.split('\\').filter(|s| !s.is_empty()).collect();
+    let system = ["downloads", "desktop", "documents", "program files", "program files (x86)", "programdata", "windows", "temp", "users"];
+    parts.len() == 2 && parts[0].ends_with(':') && !MANY.contains(&parts[1]) && !system.contains(&parts[1])
+}
 /// Unix: a root-level folder, a home folder, a system folder or a collection of downloads / games.
 #[cfg(not(windows))]
 fn is_shared_dir(dir: &str) -> bool {
@@ -384,13 +450,48 @@ impl Matcher {
             dir_trusted: dir.is_some_and(|d| !is_shared_dir(&norm_path(&d.to_string_lossy()))),
             quit_exe: None,
             package: None,
+            also: Vec::new(),
         }
+    }
+
+    /// The folder a store made for one game. The program its records name is often only a starter (Fall Guys, Fortnite, games with
+    /// a pre-launcher) that hands over to another one of the folder, so any program of the folder is the game.
+    fn store_dir(dir: &Path, hint: Option<&str>) -> Matcher {
+        let hint = hint.filter(|h| !is_prelauncher_exe(h.rsplit(['/', '\\']).next().unwrap_or(h)));
+        let mut m = Matcher::new(Some(dir), hint);
+        // `D:\Cyberpunk 2077` belongs to the game, `D:\Games` may not
+        m.dir_trusted |= m.dir.as_deref().is_some_and(is_own_root_folder);
+        if m.dir_trusted {
+            m.hint = None;
+        }
+        m
+    }
+
+    fn with_others(mut self, dirs: &[PathBuf]) -> Matcher {
+        let own = self.dir.clone();
+        self.also =
+            dirs.iter().map(|d| Matcher::store_dir(d, None)).filter(|m| m.dir_trusted).filter_map(|m| m.dir).filter(|d| Some(d) != own.as_ref()).collect();
+        self
+    }
+
+    /// The image lies in the game's folder, or in that of its copy in another store.
+    fn in_folder(&self, p: &ProcInfo) -> bool {
+        let Some(img) = &p.image else { return false };
+        let img = norm_path(&img.to_string_lossy());
+        self.dir.iter().chain(&self.also).any(|d| inside(&img, d))
+    }
+
+    fn in_others(&self, p: &ProcInfo) -> bool {
+        !self.also.is_empty() && p.image.as_ref().map(|i| norm_path(&i.to_string_lossy())).is_some_and(|i| self.also.iter().any(|d| inside(&i, d)))
     }
 
     fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
         // started by Explorer, whose own folder (Windows) must never stand for the game
         if game.source == hex_core::Source::Xbox {
             return Matcher { package: package_of(cmd), ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
+        }
+        if let (hex_core::Source::Epic | hex_core::Source::Gog, Some(d)) = (game.source, game.install_dir.as_deref()) {
+            return Matcher::store_dir(d, game.exe_hint.as_deref());
         }
         if let Some(d) = game.install_dir.as_deref() {
             return Matcher::new(Some(d), game.exe_hint.as_deref());
@@ -414,7 +515,7 @@ impl Matcher {
     }
 
     pub fn can_track(&self) -> bool {
-        self.dir.is_some() || self.package.is_some()
+        self.dir.is_some() || self.package.is_some() || !self.also.is_empty()
     }
 
     /// The process runs from the game's package folder.
@@ -427,7 +528,7 @@ impl Matcher {
 
     /// Like [`Matcher::matches`] but ignores the exe hint: any process of the game folder (used to close a game).
     pub fn matches_dir(&self, p: &ProcInfo) -> bool {
-        if self.in_package(p) {
+        if self.in_package(p) || self.in_others(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -450,7 +551,7 @@ impl Matcher {
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {
-        if self.in_package(p) {
+        if self.in_package(p) || self.in_others(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -482,7 +583,7 @@ const OTHER_HOLD: Duration = Duration::from_secs(20);
 impl Watch {
     pub fn found(&mut self, now: Instant, matcher: &Matcher, procs: &[ProcInfo], me: u32) -> bool {
         let mut other = false;
-        for p in procs.iter().filter(|p| p.pid != me && matcher.matches_dir_or_hint(p)) {
+        for p in procs.iter().filter(|p| p.pid != me && !is_prelauncher_exe(&p.name) && !is_crash_box(&p.name) && matcher.matches_dir_or_hint(p)) {
             let (side, hit) = (crate::quit::is_side_process(&p.name), matcher.matches(p));
             if side {
                 // an anti-cheat bootstrap may be all the adapter knows, so it is not nothing
@@ -523,6 +624,9 @@ pub struct Tracker {
     running: Option<Running>,
     /// The previous poll: monotonic and wall clock.
     prev: Option<(Instant, i64)>,
+    begun: Instant,
+    /// A pre-launcher has been up since the start.
+    pre: bool,
 }
 
 struct Running {
@@ -536,6 +640,8 @@ struct Running {
 const SLEEP_GAP: Duration = Duration::from_secs(60);
 /// After a sleep this long (a night, not a break) playing on is a new session.
 const SPLIT_GAP: Duration = Duration::from_secs(30 * 60);
+/// A pre-launcher somebody left open does not keep a launch alive for ever.
+const PRE_MAX: Duration = Duration::from_secs(2 * 3600);
 /// A wall clock step smaller than this (seconds) is ordinary drift.
 const CLOCK_STEP: i64 = 120;
 /// Windows' monotonic clock keeps running during sleep; the Unix ones stop, so there only the wall clock shows it.
@@ -543,7 +649,7 @@ const MONOTONIC_SLEEPS: bool = cfg!(not(windows));
 
 impl Tracker {
     pub fn new(opts: LaunchOptions, now: Instant) -> Tracker {
-        Tracker { opts, t0: now, running: None, prev: None }
+        Tracker { opts, t0: now, running: None, prev: None, begun: now, pre: false }
     }
 
     pub fn is_running(&self) -> bool {
@@ -579,6 +685,14 @@ impl Tracker {
         gap
     }
 
+    /// A pre-launcher is up and waits for the user: the time to start counts from when it is gone. Call before `tick`.
+    pub fn wait_for_user(&mut self, now: Instant) {
+        if now.duration_since(self.begun) < PRE_MAX {
+            self.t0 = now;
+        }
+        self.pre = true;
+    }
+
     /// Feed one observation. `now_unix` stamps the session start and shows sleep and clock changes.
     pub fn tick(&mut self, now: Instant, now_unix: i64, found: bool) -> Tick {
         let slept = self.slept(now, now_unix);
@@ -595,7 +709,7 @@ impl Tracker {
                 if found {
                     self.running = Some(Running { start_unix: now_unix, played: Duration::ZERO, last_seen: now });
                     Tick::Started
-                } else if now.duration_since(self.t0) >= self.opts.start_timeout {
+                } else if now.duration_since(self.t0) >= if self.pre { self.opts.after_prelauncher } else { self.opts.start_timeout } {
                     Tick::Stopped(None)
                 } else {
                     Tick::Idle
@@ -630,11 +744,13 @@ impl Tracker {
 struct Job {
     id: String,
     matcher: Matcher,
+    pres: Arc<Pres>,
     sink: Arc<dyn LaunchSink>,
     procs: Arc<dyn ProcessSource>,
     opts: LaunchOptions,
     active: Arc<Mutex<HashSet<String>>>,
     matchers: Arc<Mutex<HashMap<String, Matcher>>>,
+    all_pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
     shutdown: Arc<AtomicBool>,
 }
 
@@ -646,6 +762,7 @@ impl Job {
     fn finish(&self, session: Option<Session>) {
         lock(&self.active).remove(&self.id);
         lock(&self.matchers).remove(&self.id);
+        lock(&self.all_pres).remove(&self.id);
         if let Some(s) = session {
             self.sink.session(&self.id, s);
         }
@@ -675,8 +792,13 @@ impl Job {
         let mut noted = Instant::now();
         let mut watch = Watch::default();
         loop {
-            let found = watch.found(Instant::now(), &self.matcher, &self.procs.snapshot(), me);
-            match tr.tick(Instant::now(), now_unix(), found) {
+            let procs = self.procs.snapshot();
+            let now = Instant::now();
+            let found = watch.found(now, &self.matcher, &procs, me);
+            if !found && !tr.is_running() && !self.pres.of(&self.matcher, &procs).is_empty() {
+                tr.wait_for_user(now);
+            }
+            match tr.tick(now, now_unix(), found) {
                 Tick::Idle => {}
                 Tick::Started => {
                     self.sink.checkpoint(&self.id, tr.open_session());
@@ -1015,6 +1137,7 @@ mod tests {
             dry_run: true,
             poll: Duration::from_millis(10),
             start_timeout: Duration::from_secs(5),
+            after_prelauncher: Duration::from_millis(80),
             exit_grace: Duration::from_millis(60),
             min_session_secs: 0,
             untracked_stop_after: Duration::from_millis(50),
@@ -1056,6 +1179,97 @@ mod tests {
         drop(s);
         // can be played again afterwards
         svc.play(&g, &cmd).unwrap();
+    }
+
+    const RED: &str = "C:\\Users\\x\\AppData\\Local\\Programs\\CD Projekt Red\\REDlauncher\\REDlauncher.exe";
+
+    /// Steam starts REDprelauncher.exe of the game folder, that opens REDlauncher (its own folder) and ends; the user reads, presses
+    /// Play, and Cyberpunk2077.exe starts. Only that is the game.
+    #[test]
+    fn redlauncher_next_to_a_steam_copy_is_neither_lost_nor_counted() {
+        let rec = Arc::new(Rec::default());
+        let procs = Arc::new(Fake(Mutex::new(vec![])));
+        let svc = LaunchService::with_options(rec.clone(), fast(), procs.clone());
+        let set = |v: Vec<ProcInfo>| {
+            *procs.0.lock().unwrap() = v;
+            std::thread::sleep(Duration::from_millis(200)); // well over exit_grace and after_prelauncher
+        };
+        let dir = p("D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077");
+        let pre = || proc(20, p("D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077\\REDprelauncher.exe"));
+        let exe = || proc(22, p("D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe"));
+        let g = game("1091500", Some(dir), None);
+        svc.play(&g, &LaunchCmd::uri("steam://rungameid/1091500")).unwrap();
+        set(vec![pre()]);
+        assert_eq!(svc.prelauncher_pids(&g.id), [20]);
+        set(vec![proc(21, p(RED))]);
+        assert_eq!(svc.prelauncher_pids(&g.id), [21], "outside the game folder, still seen");
+        assert_eq!(*rec.events.lock().unwrap(), ["steam:1091500:Launching"], "a pre-launcher is not the game, and the launch is not over");
+        set(vec![proc(21, p(RED)), exe()]);
+        assert!(rec.events.lock().unwrap().last().unwrap().ends_with("Running"));
+        // the game ends, REDlauncher stays open in the tray
+        set(vec![proc(21, p(RED))]);
+        wait_for(|| !svc.is_active(&g.id));
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+
+        // the next start: REDlauncher is still open from before, the one of the game folder hands over to it
+        svc.play(&g, &LaunchCmd::uri("steam://rungameid/1091500")).unwrap();
+        assert!(svc.prelauncher_pids(&g.id).is_empty(), "it may be open for another game");
+        set(vec![proc(21, p(RED)), pre()]);
+        set(vec![proc(21, p(RED))]);
+        assert_eq!(svc.prelauncher_pids(&g.id), [21]);
+        // closed without playing: over soon, and nothing was played
+        set(vec![]);
+        wait_for(|| !svc.is_active(&g.id));
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_pre_launcher_left_open_does_not_hold_a_launch_for_ever() {
+        let t0 = Instant::now();
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        for s in (0..7200).step_by(30) {
+            t.wait_for_user(at(t0, s));
+            assert_eq!(t.tick(at(t0, s), 1000 + s as i64, false), Tick::Idle, "{s}");
+        }
+        // steps shorter than what counts as a sleeping PC
+        let ends = (7200..7300).step_by(10).find(|&s| {
+            t.wait_for_user(at(t0, s));
+            t.tick(at(t0, s), 1000 + s as i64, false) == Tick::Stopped(None)
+        });
+        assert!(ends.is_some());
+    }
+
+    /// What GOG and Epic name as "the program" is often a starter; the folder is what tells the game.
+    #[test]
+    fn epic_and_gog_games_are_known_by_their_folder_not_by_the_starter() {
+        let of = |source, dir: &'static str, hint: &str| {
+            let mut s = ScannedGame::new(source, "1", "T", true);
+            (s.install_dir, s.exe_hint) = (Some(dir.into()), Some(hint.into()));
+            Matcher::for_game(&Game::merge(s, &UserState::default()), &LaunchCmd::uri("com.epicgames.launcher://apps/x"))
+        };
+        let m = of(Source::Gog, p("D:\\GOG Games\\The Witcher 3"), p("REDprelauncher.exe"));
+        assert!(m.matches(&proc(1, p("D:\\GOG Games\\The Witcher 3\\bin\\x64_dx12\\witcher3.exe"))));
+        let m = of(Source::Epic, p("D:\\Epic Games\\FallGuys"), "RunFallGuys.exe");
+        assert!(m.matches(&proc(1, p("D:\\Epic Games\\FallGuys\\FallGuys_client_game.exe"))));
+        if cfg!(windows) {
+            let m = of(Source::Gog, "D:\\Cyberpunk 2077", "REDprelauncher.exe");
+            let exe = proc(1, "D:\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe");
+            assert!(m.matches(&exe) && m.matches_dir(&exe), "right below the drive");
+            let m = of(Source::Gog, "D:\\Games", "a.exe");
+            let other = proc(1, "D:\\Games\\b.exe");
+            assert!(!m.matches(&other) && !m.matches_dir(&other), "a folder of many games");
+        }
+    }
+
+    #[test]
+    fn a_game_another_client_runs_from_its_own_folder_is_followed() {
+        let mut s = ScannedGame::new(Source::Epic, "Sheep", "T", false);
+        s.install_dir = None;
+        let g = Game::merge(s, &UserState::default());
+        let m = Matcher::for_game(&g, &LaunchCmd::uri("com.epicgames.launcher://apps/Sheep"))
+            .with_others(&[p("C:\\Program Files\\EA Games\\Sheep").into(), "/".into()]);
+        assert!(m.can_track() && m.matches(&proc(1, p("C:\\Program Files\\EA Games\\Sheep\\sheep.exe"))));
+        assert!(!m.matches(&proc(1, p("C:\\Program Files\\EA Games\\Other\\x.exe"))));
     }
 
     #[test]
