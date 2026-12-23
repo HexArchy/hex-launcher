@@ -40,7 +40,7 @@ export function mountHome(root) {
   const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', onclick: () => findGames() }, t('home.emptyAct')));
   const emptyBtn = empty.lastChild;
   let onEmpty = true;   // no games yet: the button has the focus, Up goes to the library tile
-  const findGames = () => set({ overlay: 'wizard' });
+  const findGames = () => set({ overlay: 'wizard', wizardStart: 'launchers' });
   const isEmpty = () => !empty.hidden;
   function paintEmpty() { root.classList.toggle('no-games', isEmpty() && onEmpty); emptyBtn.classList.toggle('is-focus', onEmpty); }
 
@@ -185,7 +185,7 @@ export function mountHome(root) {
       row.layout(idx());
       fillInfo();
     }
-    if (keys.has('running')) fillInfo();
+    if (keys.has('running') || keys.has('downloads')) fillInfo();
   });
   paintMode();
   pinSig = pinsNow();

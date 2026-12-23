@@ -16,11 +16,12 @@ export const backupError = (e) => { const k = String((e && e.message) || e); ret
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createBackupPages({ rl, show, isPage, rerender }) {
+  let listFailed = false;
   let list = [], busy = '', cur = null, info = null, error = '', replace = false;
   const chosen = new Set();
 
   async function load() {
-    try { list = await api.backupList(); } catch (e) { console.error(e); }
+    try { list = await api.backupList(); listFailed = false; } catch (e) { console.error(e); listFailed = true; }
     rerender();
   }
 
@@ -56,7 +57,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     } catch (e) { console.error(e); toast(backupError(e), 7000); busy = ''; rerender(); }
   }
 
-  const ask = () => openMenu(rl.el('do'), [{ label: t('bk.do'), run: restore }, { label: t('ask.cancel'), run: () => {} }], { title: t(replace ? 'bk.askReplace' : 'bk.askMerge') });
+  const ask = () => openMenu(rl.el('do'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('bk.do'), run: restore }], { title: t(replace ? 'bk.askReplace' : 'bk.askMerge') });
 
   function partText(p) {
     if (p === 'settings') return t('bk.p.settingsHint');
@@ -91,7 +92,8 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     ],
     pages: {
       restore: () => [
-        { key: 'intro', kind: 'info', label: t(list.length ? 'bk.intro' : 'bk.none') },
+        { key: 'intro', kind: 'info', label: t(list.length ? 'bk.intro' : listFailed ? 'bk.listFail' : 'bk.none') },
+        ...(listFailed ? [{ key: 'again', kind: 'action', label: t('cat.retry'), run: load }] : []),
         ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
         { key: 'folder', kind: 'action', label: t('bk.folder'), desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
       ],

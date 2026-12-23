@@ -2,7 +2,7 @@
 // focus stays while the numbers move. Enter opens the actions the store really supports; on a failed row it does the one that helps.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t } from '../i18n.js';
 import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
@@ -22,7 +22,10 @@ export function mountDownloads(root) {
     const r = { key, kind: 'action', lead: d.source, label: d.title, desc: describe(d) };
     const asks = !d.store && state.prompts.find((p) => p.source === d.source && (p.id === d.id || (!p.id && d.wait === 'yourAnswer')));
     if (asks) return { ...r, desc: promptTitle(asks.kind, asks.source), value: showLabel(asks), run: () => showPrompt(asks) };
-    if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, run: a.run } : r; }
+    if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, run: () => a.run(rl.el(key)) } : r; }
+    // finished: the game is there, its page is the next step
+    const g = d.state === 'done' && gameById(d.id);
+    if (g) return { ...r, chev: true, run: () => pageFromOverlay(g.id, d.id) };
     if (!d.actions.length) return r;
     if (isBusy(d) && d.bytesTotal) r.bar = Math.min(1, (d.bytesDone || 0) / d.bytesTotal);
     return { ...r, chev: true, run: () => downloadMenu(d, rl.el(key)) };
@@ -49,7 +52,7 @@ export function mountDownloads(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'downloads';
       root.hidden = !on;
-      if (on) { rl.fi = 0; rl.reset(); render(true); requestAnimationFrame(() => root.classList.add('shown')); }
+      if (on) { rl.fi = 0; rl.reset(); render(true); const at = takeOverlayAt(); if (at) ['now', 'next', 'recent'].forEach((s) => rl.focusKey(s + at)); requestAnimationFrame(() => root.classList.add('shown')); }
       else root.classList.remove('shown');
     } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads'))) render();
   });

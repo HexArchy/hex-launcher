@@ -53,6 +53,9 @@ async function boot() {
   syncText();
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
+  // the very first start: the setup is the first picture, so its background covers the window until its file is there
+  const firstStart = !isOnboarded(settings) && isTauri && location.hash.length <= 1;
+  if (firstStart) { $('wizard').classList.add('at-once'); $('wizard').hidden = false; }
   setLibrary(lib);
   loadThirdParty();   // launcher groups: the play picker and Settings need them
 
@@ -113,7 +116,9 @@ async function boot() {
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
-  syncScreen(); syncMotion();
+  syncMotion();
+  if (firstStart) { set({ overlay: 'wizard' }); await wizard.ready(); }
+  syncScreen();
   api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
   bindShopEvents();
@@ -143,7 +148,6 @@ async function boot() {
     typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
   } else if (settings.view === 'library') set({ screen: 'library' });
   offerAtStart(); renderTop();
-  if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
   } finally {

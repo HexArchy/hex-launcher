@@ -291,7 +291,7 @@ const commands = {
   ...makeExtraCommands({ games, find, NOW, emit }),
   ...makePlayCommands({ games, find, NOW }),
   ...makeAddonCommands(),
-  ...makeDownloadCommands({ find, emit, NOW }),
+  ...makeDownloadCommands({ find, emit, NOW, library: () => library() }),
   ...makePromptCommands({ find, emit }),
   ...makeFriendsCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
@@ -479,6 +479,9 @@ setSteamPlay((id) => commands.play({ id }));
 export async function mockInvoke(cmd, args = {}) {
   const fn = commands[cmd];
   if (!fn) throw `unknown command: ${cmd}`;
+  const named = (k) => (new RegExp('[&#]' + k + '=([a-z0-9_.]+)').exec(location.hash) || ['', ''])[1].split('.').some((x) => x && cmd.startsWith(x));
+  if (named('fail')) throw 'mock: failed';   // &fail=get_stats.media_: every command that starts so fails
+  if (named('hang')) await new Promise(() => {});   // &hang=...: it never answers
   return fn(args);
 }
 

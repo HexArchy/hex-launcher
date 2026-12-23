@@ -43,7 +43,8 @@ export function mountLibrary(root) {
   const grid = h('div', { class: 'lib-grid' });
   const empty = h('div', { class: 'lib-empty', hidden: true });
   const scroll = h('div', { class: 'lib-scroll' }, grid, empty);
-  root.append(head, scroll);
+  const back = h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => (selecting() ? stopSelect() : set({ screen: 'home' })) }, ico('back'));
+  root.append(back, head, scroll);
 
   const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId, decorate: drawMark });
   let list = [];
@@ -226,6 +227,7 @@ export function mountLibrary(root) {
       if (!list.length) {
         if (cmd === 'accept' && emptyAct) { emptyAct.run(); return true; }
         if (cmd === 'filters') { openLibraryFilters(); return true; }
+        if (cmd === 'menu') { openMore(dropMore); return true; }
         if (cmd === 'back') { set({ screen: 'home' }); return true; }
         return false;
       }

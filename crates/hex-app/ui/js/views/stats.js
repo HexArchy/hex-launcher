@@ -2,7 +2,7 @@
 // Reached from Settings and the notifications page. Left / right (or LB / RB) switch section and month.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, subscribe, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t, plural, locale } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { gameIcon } from '../parts/art.js';
@@ -32,6 +32,8 @@ export function mountStats(root) {
   const PAGES = ['overview', 'history', 'months'];
   let hist = null, histFailed = false;
   let data = null, loading = false, failed = false, page = 'overview', month = null;   // month: 'YYYY-MM' of the month view (null = the current one)
+  let again = 0;      // fi to go back to once the numbers are there
+  const resume = () => { if (again && data && (page !== 'history' || hist)) { fi = again; again = 0; } };
   let fi = 0;         // 0..n-1: segment row buttons, then the game rows
   let segs = [], games = [];   // focusable elements: [{ el, run }]
 
@@ -47,6 +49,7 @@ export function mountStats(root) {
     if (!bad) data = d; failed = bad;
     loading = false;
     if (month == null && data) month = data.monthly.month;
+    resume();
     render(true);
   }
 
@@ -56,7 +59,7 @@ export function mountStats(root) {
     try { d = await api.playHistory(); } catch (e) { console.error(e); histFailed = true; }
     if (state.overlay !== 'stats') return;
     hist = d;
-    if (page === 'history') render(true);
+    if (page === 'history') { resume(); render(true); }
   }
 
   // older = -1 (←), newer = +1 (→); only months that have games (and the current one) are visited
@@ -81,7 +84,7 @@ export function mountStats(root) {
   function openGame(row) {
     const g = gameOf(row);
     if (!g) return;
-    set({ overlay: null, pageId: g.id, pageFrom: 'home', screen: 'page' });
+    pageFromOverlay(g.id, { page, month, fi });
   }
 
 
@@ -145,7 +148,7 @@ export function mountStats(root) {
 
   function historyView() {
     if (histFailed) return [h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => { histFailed = false; render(); loadHistory(); })];
-    if (!hist) return [h('p', { class: 'stt-none big' }, t('det.loading'))];
+    if (!hist) return [h('p', { class: 'stt-none big' }, t('store.loading'))];
     return [historyDays(hist, (el, x) => {
       const i = games.length, run = () => openGame(x);
       el.addEventListener('click', () => { fi = segs.length + i; paint(); run(); });
@@ -183,7 +186,7 @@ export function mountStats(root) {
       arrow(1, i > 0);
     }
     body.replaceChildren();
-    if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('det.loading')));
+    if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('store.loading')));
     else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
     else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {
@@ -218,7 +221,9 @@ export function mountStats(root) {
     const on = state.overlay === 'stats';
     root.hidden = !on;
     if (on) {
-      page = 'overview'; month = null; fi = 0; data = null; hist = null; histFailed = false;
+      const at = takeOverlayAt();   // back from a game: the same section, month and row
+      page = at ? at.page : 'overview'; month = at ? at.month : null; fi = 0; again = at ? at.fi : 0; data = null; hist = null; histFailed = false;
+      if (page === 'history') loadHistory();
       const m = /[?&]month=(\d{4}-\d{2})/.exec(location.hash);   // design-time only: #stats&month=2026-11 opens the month view there
       if (m) { page = 'months'; month = m[1]; }
       if (/[#&]histp\b/.test(location.hash)) { page = 'history'; fi = 1; loadHistory(); }   // design-time only: #stats&histp
