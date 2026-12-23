@@ -214,6 +214,7 @@ pub fn shutdown_cleanup(app: &AppHandle) {
             Err(_) => crate::diag::step("library save on exit skipped: store lock poisoned"),
             Ok(Ok(_)) => {}
         }
+        crate::sync::on_exit(app);
     }
     restore_display();
     crate::haptics::shutdown();

@@ -451,7 +451,8 @@ pub async fn backup_preview(app: AppHandle, name: String) -> CmdResult<Preview> 
     blocking(move || {
         let file = read_named(&name)?;
         let state = app.state::<AppState>();
-        preview(&Data::of(&state)?, &file)
+        let d = Data::of(&state)?;
+        Ok(Preview { sync: crate::sync::is_on(&d.root), ..preview(&d, &file)? })
     })
     .await
 }

@@ -522,6 +522,29 @@ Game saves are another feature; the two are named apart in the UI.
 | `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
 | `backup_open_folder` | none | opens the folder |
 
+### Sync between PCs
+
+Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pure functions (and a simulation of three PCs), `hex-app/src/sync.rs` the files and the timing.
+
+- `<chosen folder>/hex-sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
+  are left out until the next run; conflicted copies merge without effect.
+- `<profile>/sync.json` is this PC's config (`enabled, folder, device, ...`), `<profile>/library-sync.json` the replica: the merged state plus what the library looked like after the last run.
+  A difference from that is an edit of the user. `syncRev` in `library.json` tells whether the library belongs to the replica; an older or reset library only gets filled, it deletes nothing.
+- Values are registers `[ms, device, value]`, the last change wins and is always stamped after the value it replaces; deletions are kept as `null`. Play time = union of sessions + the larger time without sessions.
+- Synced: `UserState` (unknown fields too; nothing that looks like a path or a secret), collections, smart collections, games added by hand (title, link or file name), picture links.
+  Not synced: settings, wishlist, launch options, copy rules, imports. A new keyed list joins as another space in `libsync::view` and `apply`.
+- A game added by hand elsewhere has the folder `<other-pc>` (`custom::AWAY`): not installed until the user picks its file. Removing such an entry stays local; a file of this PC is never dropped because of another.
+- Runs 8 s after the start, within a minute of a change, every five minutes, on exit (2 s at most), never while a game runs. A safety backup is made when it is turned on and at most daily before foreign changes.
+
+| Command | Args | Returns |
+|---|---|---|
+| `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, newer, suggestions}` |
+| `sync_choose` | `path` (one of `suggestions`) or null for the system dialog, `title` | the status; turns sync on |
+| `sync_enable` | `on` | the status |
+| `sync_now` | none | the status |
+
+Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Event `sync-changed` (no payload): a run started or ended.
+
 ## Add-ons
 
 See [addons.md](addons.md) (developer guide, API reference, permission model, registry index). Code: crate `hex-addons` (manifest, permissions, the `AddonHost::call` gate, storage, package checks, registry / signatures; pure and tested), `crates/hex-app/src/addons.rs` (Tauri commands, the `hexaddon://` protocol that serves the sandbox frame, fetch, launch), `ui/js/addons.js` (sandbox frames, timeouts, content), `ui/addon-runtime/frame.js` (the frame / worker relay). Samples: `examples/addons/`.

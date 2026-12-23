@@ -153,6 +153,10 @@ export const api = {
   backupList: () => call('backup_list'),
   backupOpenFolder: () => call('backup_open_folder'),
   backupPreview: (name) => call('backup_preview', { name }),
+  syncStatus: () => call('sync_status'),
+  syncChoose: (path, title) => call('sync_choose', { path, title }),
+  syncEnable: (on) => call('sync_enable', { on }),
+  syncNow: () => call('sync_now'),
   backupRestore: (name, parts, replace) => call('backup_restore', { name, parts, replace }),
   listWallpapers: () => call('list_wallpapers'),
   openWallpapersFolder: () => call('open_wallpapers_folder'),
@@ -346,6 +350,11 @@ export async function onCustomDrop(fn) {
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `sync-changed`: a sync between PCs started or ended. */
+export async function onSyncChanged(fn) {
+  return (await getBackend()).listen('sync-changed', () => fn());
 }
 
 /** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */

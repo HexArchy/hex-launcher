@@ -26,6 +26,7 @@ import { loadSteamAccounts } from '../steam.js';
 import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
+import { createSyncPage } from '../parts/syncrows.js';
 import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
 
@@ -69,8 +70,9 @@ export function mountSettings(root) {
   const rl = createRows(list);
   let addonsFi = 0;
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
-  const PARENT = { restore: 'data', restoreone: 'restore' }, parentFi = {};   // pages below another page, and the row Back returns to
-  const bk = createBackupPages({ rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || PARENT[page]) render(); } });
+  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data' }, parentFi = {};   // pages below another page, and the row Back returns to
+  const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || PARENT[page]) render(); } };
+  const bk = createBackupPages(below), sync = createSyncPage(below);
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
   const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: [] };
@@ -82,7 +84,7 @@ export function mountSettings(root) {
       render();
     },
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
-    data: async () => { try { data.cache = await api.cacheInfo(); } catch (e) { console.error(e); } try { await bk.load(); } catch (e) { console.error(e); } render(); },
+    data: async () => { try { data.cache = await api.cacheInfo(); } catch (e) { console.error(e); } sync.load(); try { await bk.load(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
     launchers: () => loadThirdParty(),
     notifications: () => loadNotes(),
@@ -101,7 +103,7 @@ export function mountSettings(root) {
 
   const onComp = () => state.components[AI] || null;
   const goBack = () => { homeMove = null; if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
-  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
+  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
   const feature = (k) => !state.platform || state.platform.features[k] !== false;
@@ -351,6 +353,7 @@ export function mountSettings(root) {
       const c = data.cache;
       return [
         ...bk.dataRows(),
+        sync.dataRow(),
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
         { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(rl.el('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },
         { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(rl.el('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
@@ -360,6 +363,7 @@ export function mountSettings(root) {
       ];
     },
     ...bk.pages,
+    sync: () => sync.page(),
 
     extras: () => {
       const x = data.extras || { enabled: false, hasKey: false, profile: '', hltb: false };

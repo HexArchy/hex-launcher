@@ -2,6 +2,7 @@
 // Design-time: #nonotes, #nodisplay, #oneprofile, #nobackups, #nowalls.
 
 import { makeBackupCommands } from './mockbackup.js';
+import { makeSyncCommands } from './mocksync.js';
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -43,7 +44,8 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
     },
     export_diagnostics: async () => { await sleep(400); return 'C:\\Users\\you\\.hex-launcher\\backups\\hex-diagnostics-20261212-120000.txt'; },
     send_bug_report: async ({ text }) => { await sleep(700); if (flag('offline')) throw new Error('report not sent: io'); return '20261214-021500-' + (String(text || '').length % 10) + 'a3f9c'; },
-    ...makeBackupCommands({ emit, NOW, getSettings, setSettings }),
+    ...makeBackupCommands({ NOW, getSettings, setSettings }),
+    ...makeSyncCommands({ emit, NOW }),
     list_wallpapers: async () => WALLS.map((w) => ({ ...w })),
     open_wallpapers_folder: async () => {},
     notes_list: async () => ({ items: notes.map((n) => ({ ...n })), unread: unread() }),

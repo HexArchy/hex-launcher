@@ -12,6 +12,7 @@ mod devenv;
 mod diag;
 mod display;
 mod extras;
+mod folderpick;
 mod friends;
 mod gamelookup;
 mod haptics;
@@ -31,6 +32,7 @@ mod stage;
 mod state;
 mod stats;
 mod steamswitch;
+mod sync;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -374,6 +376,7 @@ fn main() {
             state::start_art_pass(app.handle());
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
+            sync::start_background(app.handle());
             friends::start_background(app.handle());
             vibepollo::start_pad_watch(app.handle());
             haptics::configure(&boot_settings);
@@ -501,6 +504,10 @@ fn main() {
             backup::backup_open_folder,
             backup::backup_preview,
             backup::backup_restore,
+            sync::sync_status,
+            sync::sync_choose,
+            sync::sync_enable,
+            sync::sync_now,
             sysmod::list_wallpapers,
             sysmod::open_wallpapers_folder,
             sysmod::notes_list,
