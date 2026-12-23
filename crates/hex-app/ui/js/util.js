@@ -2,15 +2,17 @@ import { t, plural, locale } from './i18n.js';
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// Brand names are not translated; only "custom" and "thirdparty" are.
+// Brand names are not translated; only "custom", "thirdparty" and "prism" (Minecraft instances) are.
 const BRAND = {
   steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', xbox: 'Xbox',
+  vkplay: 'VK Play', wargaming: 'Wargaming', lesta: 'Lesta Games', hoyoplay: 'HoYoPlay', humble: 'Humble', indiegala: 'IndieGala', gamejolt: 'Game Jolt', legacy: 'Legacy Games',
 };
-const BRAND_SHORT = { epic: 'Epic' };
+const BRAND_SHORT = { epic: 'Epic', prism: 'Minecraft' };
 const APP = {
   steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', xbox: 'Xbox', itch: 'itch app', amazon: 'Amazon Games', rockstar: 'Rockstar Games Launcher', hydra: 'Hydra', heroic: 'Heroic Games Launcher', lutris: 'Lutris', crossover: 'CrossOver',
+  vkplay: 'VK Play', wargaming: 'Wargaming Game Center', lesta: 'Lesta Game Center', hoyoplay: 'HoYoPlay', humble: 'Humble App', indiegala: 'IndieGala Client', gamejolt: 'Game Jolt', legacy: 'Legacy Games Launcher', prism: 'Minecraft',
 };
-export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s === 'thirdparty' ? t('src.thirdparty') : s);
+export const sourceName = (s) => BRAND[s] || (s === 'prism' ? t('src.prism') : s === 'custom' ? t('src.custom') : s === 'thirdparty' ? t('src.thirdparty') : s);
 export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s === 'thirdparty' ? t('src.thirdpartyShort') : s);
 /** Name of the launcher program for "open launcher" commands. */
 export const sourceApp = (s) => APP[s] || t('app.custom');
@@ -101,9 +103,9 @@ export function fmtDur(secs) {
 }
 
 /** The one launcher order for every list (launcher bar, Settings > Launchers, Accounts, the wizard). */
-export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'xbox', 'itch', 'amazon', 'rockstar', 'hydra'];
+export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'xbox', 'itch', 'amazon', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'hoyoplay', 'humble', 'indiegala', 'gamejolt', 'legacy', 'prism', 'hydra'];
 /** Launchers that are only mentioned when they are on this PC (never in a "not found" list). */
-export const OPTIONAL_LAUNCHERS = ['hydra', 'rockstar', 'amazon', 'itch'];
+export const OPTIONAL_LAUNCHERS = ['hydra', 'rockstar', 'amazon', 'itch', 'vkplay', 'wargaming', 'lesta', 'hoyoplay', 'humble', 'indiegala', 'gamejolt', 'legacy', 'prism'];
 /** Sources that are not a store of their own (custom, third-party tile, Heroic, Lutris and CrossOver / Whisky libraries): no toggle in Settings > Launchers, no "open launcher" row. */
 export const NOT_A_STORE = ['custom', 'thirdparty', 'heroic', 'lutris', 'crossover'];
 const orderOf = (s) => { const i = LAUNCHER_ORDER.indexOf(s); return i < 0 ? LAUNCHER_ORDER.length : i; };
