@@ -4,11 +4,13 @@
 //  - everything it returns for display goes through `addons_sanitize` first and is rendered as plain text / an image;
 //  - every request to it has a timeout; a slow or crashing addon is dropped (its frame is removed) and, after three strikes, switched off.
 import { api, isTauri } from './ipc.js';
-import { state, set, gameById, composeGames } from './state.js';
+import { state, set, gameById, composeGames, registerHomeRows, isAddonRow } from './state.js';
 import { lang, t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
-
+import { storeGames, storesOf, activateStoreGame, forgetStores } from './addonstores.js';
+import { bindAddonEvents } from './addonevents.js';
+import { bootDev } from './addondev.js';
 
 // Windows (WebView2) and Android serve custom protocols as http://<scheme>.localhost/, WebKit (Linux, macOS) as <scheme>://localhost/
 const HOST = location.protocol === 'tauri:' ? 'hexaddon://localhost/' : 'http://hexaddon.localhost/';
@@ -66,6 +68,8 @@ function killBox(b, why) {
 async function crash(b, reason) {
   if (b.dead) return;
   killBox(b, reason);
+  const dev = addonById(b.id);
+  if (state.addonDev && dev && dev.devPath) toast(loc(dev.name) + ' · ' + reason, 7000);   // the author is watching: show the error itself
   let off = false;
   try { off = await api.addonsStrike(b.id, reason); } catch (e) { console.error(e); }
   if (off) {
@@ -114,6 +118,7 @@ function showEffect(id, fx) {
   const a = addonById(id);
   const who = a ? loc(a.name) : id;
   if (fx.kind === 'toast') toast(who + ' · ' + fx.text);
+  else if (fx.kind === 'refresh') refreshContent(id);
   else if (fx.kind === 'notify') toast(who + ' · ' + fx.title + (fx.body ? ': ' + fx.body : ''), 5000);
 }
 
@@ -125,18 +130,25 @@ function onMessage(e) {
   if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
   switch (m.t) {
     case 'frame':
-      api.addonsEntry(b.id).then((code) => post(b, { t: 'boot', code })).catch((err) => crash(b, 'entry: ' + errOf(err).message));
+      api.addonsEntry(b.id).then((code) => {
+        const a = addonById(b.id);
+        post(b, { t: 'boot', code, api: a ? a.apiVersion : 1, events: (a && a.contributes.events) || [], dev: state.addonDev });
+      }).catch((err) => crash(b, 'entry: ' + errOf(err).message));
       break;
     case 'ready': clearTimeout(b.timer); b.isReady = true; b.up(); break;
     case 'pong': clearTimeout(b.pingTimer); b.pingTimer = 0; break;
-    case 'fatal': crash(b, String(m.error || 'error').slice(0, 120)); break;
+    case 'fatal': crash(b, String(m.error || 'error').slice(0, 160)); break;
     case 'call': if (typeof m.id === 'number') onCall(b, m); break;
     case 'result': {
       const p = b.pend.get(m.id);
       if (!p) break;
       b.pend.delete(m.id);
       clearTimeout(p.timer);
-      if (m.ok) p.resolve(m.value); else p.reject(new Error(String(m.error || 'failed').slice(0, 160)));
+      if (m.ok) p.resolve(m.value);
+      else {
+        if (state.addonDev) api.addonsDevNote(b.id, 'error', p.method + ': ' + String(m.where || m.error || 'failed').slice(0, 400)).catch(() => {});
+        p.reject(Object.assign(new Error(String(m.error || 'failed').replace(/[\u0000-\u001f]/g, ' ').slice(0, 160)), { fromAddon: true }));
+      }
       break;
     }
     default: break;
@@ -154,12 +166,42 @@ export async function invoke(id, method, params = {}, ms = CALL_TIMEOUT) {
   return new Promise((resolve, reject) => {
     const seq = ++b.seq;
     const timer = setTimeout(() => { b.pend.delete(seq); reject(new Error('timeout')); crash(b, method + ' took more than ' + ms / 1000 + ' s'); }, ms);
-    b.pend.set(seq, { resolve, reject, timer });
+    b.pend.set(seq, { resolve, reject, timer, method });
     post(b, { t: 'invoke', id: seq, method, params });
   });
 }
 
+/** An event for an addon (already checked and reduced by the backend). It starts the sandbox when needed and expects no answer. */
+export async function deliver(id, name, data) {
+  if (!isTauri) return;
+  const a = addonById(id);
+  if (!a || !a.enabled || !a.hasEntry) return;
+  const b = boxes.get(id) || startBox(id);
+  try { await b.ready; post(b, { t: 'event', name, data }); } catch (e) { console.warn('addon', id, name, e && e.message); }
+}
+
+/** Drops the running code of an addon; the next question starts the new one. */
+export function restart(id) { const b = boxes.get(id); if (b) killBox(b, 'reloaded'); }
+
+/** Tells the developer when entries of an answer were dropped: otherwise a tile that does not appear is a riddle. */
+export function note(a, method, raw, kept) {
+  if (!state.addonDev) return;
+  const given = Array.isArray(raw) ? raw : raw && Array.isArray(raw.items) ? raw.items : null;
+  const say = (text) => api.addonsDevNote(a.id, 'warn', method + ': ' + text).catch(() => {});
+  if (!given) say('the answer is not a list ([...] or { items: [...] })');
+  else if (given.length > kept.length) {
+    const lost = given.find((x) => !kept.some((k) => k.id === (x && x.id)));
+    say(`${given.length - kept.length} of ${given.length} entries were dropped, for example ${String(JSON.stringify(lost)).slice(0, 200)}. An entry needs an id (letters, digits, . _ : -), a title, and where required a launch target Hex allows.`);
+  }
+}
+
 // ---------------------------------------------------------------- list, content
+
+// Off until the user turns a row on in "Arrange Home". An add-on that runs from its author's folder shows its row at once: they are there to look at it.
+registerHomeRows(() => Object.entries(state.addonSections).filter(([id]) => isAddonRow(id)).map(([id, s]) => {
+  const a = addonById(s.addon);
+  return { id, label: s.title, games: () => (s.items || []).slice(), on: !!(a && a.devPath) };
+}));
 
 let busy = false, wantAll = false;
 const want = new Set();
@@ -177,8 +219,10 @@ export async function loadAddons(only) {
   }
   seenVer.clear();
   for (const a of list) seenVer.set(a.id, a.version);
+  try { set({ addonBroken: await api.addonsBroken() }); } catch (e) { console.error(e); }
   await loadProviders();
   syncTasks();
+  forgetStores();
 
   loadAddonTheme();   // the backend drops a theme addon that was switched off, so its colours must go too
   refreshContent(only);
@@ -220,7 +264,7 @@ function confirmCommand(cmd) {
 }
 
 /** A web page or launcher link opens at once; a program needs the user's yes on its first start (the backend insists on it). */
-async function openTarget(id, launch) {
+export async function openTarget(id, launch) {
   try { await api.addonsLaunch(id, launch); }
   catch (e) {
     const m = String((e && e.message) || e);
@@ -348,6 +392,7 @@ async function askAddon(a) {
         const raw = await invoke(a.id, 'home.section', { section: s.id, lang: lang() });
         const items = await api.addonsSanitize(a.id, 'tiles', raw);
         secs[`addon:${a.id}:${s.id}`] = { addon: a.id, title: loc(s.title), items: items.map((it) => toGame(a, 'home', s.id, it)) };
+        note(a, 'home.section', raw, items);
       } catch (e) { console.warn('addon', a.id, 'home.section', e && e.message); }
     }
   }
@@ -366,9 +411,11 @@ async function askAddon(a) {
         const raw = await invoke(a.id, 'library.games', { source: s.id, lang: lang() });
         const items = await api.addonsSanitize(a.id, 'games', raw);
         for (const it of items) lib.push(toGame(a, 'lib', s.id, it));
+        note(a, 'library.games', raw, items);
       } catch (e) { console.warn('addon', a.id, 'library.games', e && e.message); }
     }
   }
+  if (storesOf(a).length) lib.push(...await storeGames(a));
   return { secs, lib };
 }
 
@@ -400,6 +447,7 @@ export async function refreshContent(only) {
 export async function activateAddonGame(g) {
   const x = g && g.addon;
   if (!x) return false;
+  if (x.kind === 'store') { activateStoreGame(g); return true; }
   if (x.kind === 'provider') { await launchProviderGame(x, g); return true; }
   try {
     if (x.launch) { await openTarget(x.id, x.launch); return true; }
@@ -630,6 +678,6 @@ export async function setSetting(id, key, value) {
 /** Boot: the list, then (after the first screen is up) the sandboxes and their content. */
 export function bootAddons() {
   loadAddonTheme();
-  const go = () => { loadAddons(); api.addonsWarnings().then((w) => { if (w && w.length) toast(t('addon.stateWarn'), 7000); }).catch(() => {}); };
+  const go = async () => { await bootDev(); loadAddons(); bindAddonEvents(); api.addonsWarnings().then((w) => { if (w && w.length) toast(t('addon.stateWarn'), 7000); }).catch(() => {}); };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 800);
 }

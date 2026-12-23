@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "checkJs": true, "strict": false, "noEmit": true, "target": "ES2022", "module": "ES2022", "moduleDetection": "force", "lib": ["ES2022", "WebWorker"], "types": [] },
+  "include": ["*.js", "*.d.ts"]
+}

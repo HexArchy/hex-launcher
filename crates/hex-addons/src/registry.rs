@@ -362,7 +362,7 @@ mod tests {
                   {{ "version": "1.0.0", "apiVersion": 1, "url": "https://dl.example.com/a1.hexaddon", "sha256": "{h}" }},
                   {{ "version": "1.2.0", "apiVersion": 1, "url": "https://dl.example.com/a12.hexaddon", "sha256": "{h}" }},
                   {{ "version": "1.3.0-beta.1", "apiVersion": 1, "url": "https://dl.example.com/a13b.hexaddon", "sha256": "{h}" }},
-                  {{ "version": "2.0.0", "apiVersion": 2, "url": "https://dl.example.com/a2.hexaddon", "sha256": "{h}" }} ] }} ] }}"#,
+                  {{ "version": "2.0.0", "apiVersion": 99, "url": "https://dl.example.com/a2.hexaddon", "sha256": "{h}" }} ] }} ] }}"#,
             s.public(),
             h = "a".repeat(64)
         )
@@ -372,7 +372,7 @@ mod tests {
     fn index_and_updates() {
         let idx = parse_index(&index_json()).unwrap();
         let e = &idx.addons[0];
-        assert_eq!(latest_compatible(e).unwrap().version, "1.2.0"); // not the beta, not API 2
+        assert_eq!(latest_compatible(e).unwrap().version, "1.2.0"); // not the beta, not a newer API
         let up = check_updates(&idx, &[("dev.x.a".into(), "1.0.0".into()), ("dev.x.zzz".into(), "1.0.0".into())]);
         assert_eq!(up.len(), 1);
         assert_eq!((up[0].from.as_str(), up[0].to.as_str()), ("1.0.0", "1.2.0"));

@@ -297,8 +297,29 @@ export const api = {
   addonsTasksDue: () => call('addons_tasks_due'),
   addonsWarnings: () => call('addons_warnings'),
   addonsWallpaperApply: (addon, id) => call('addons_wallpaper_apply', { addon, id }),
+  addonsBroken: () => call('addons_broken'),
+  addonsEvent: (name, data) => call('addons_event', { name, data }),
+  addonsStoreAnswer: (id, store, kind, value) => call('addons_store_answer', { id, store, kind, value: value === undefined ? null : value }),
+  addonsDrives: () => call('addons_drives'),
+  // developer mode for addons
+  addonsDevGet: () => call('addons_dev_get'),
+  addonsDevSet: (on) => call('addons_dev_set', { on }),
+  addonsDevLink: (path) => call('addons_dev_link', { path }),
+  addonsDevCreate: (path, name) => call('addons_dev_create', { path, name }),
+  addonsDevReload: (id) => call('addons_dev_reload', { id }),
+  addonsDevPoll: () => call('addons_dev_poll'),
+  addonsDevCheck: (target) => call('addons_dev_check', { target }),
+  addonsDevPack: (id) => call('addons_dev_pack', { id }),
+  addonsDevLog: (id, after) => call('addons_dev_log', { id, after: after || 0 }),
+  addonsDevLogClear: (id) => call('addons_dev_log_clear', { id }),
+  addonsDevNote: (id, level, text) => call('addons_dev_note', { id, level, text }),
   addonsCheckUpdates: () => call('addons_check_updates'),   // hidden: only with HEX_ADDONS_REGISTRY set
 };
+
+/** Subscribe to a backend event by name (for one that has no function of its own here). Returns Promise<unlisten>. */
+export async function onBackendEvent(name, fn) {
+  return (await getBackend()).listen(name, (e) => fn(e.payload));
+}
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
 export async function onLibraryChanged(fn) {

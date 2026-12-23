@@ -28,7 +28,7 @@ pub struct ApiError {
 }
 
 impl ApiError {
-    fn new(code: &'static str, message: impl Into<String>) -> ApiError {
+    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> ApiError {
         ApiError { code, message: message.into() }
     }
 }
@@ -60,15 +60,20 @@ pub enum Outcome {
         title: String,
         body: String,
     },
-    /// The app fills in the library list (titles only).
-    Games,
+    /// The app fills in the library list, or the one game `id`. `activity`: with play time, last played and favourites.
+    Games {
+        activity: bool,
+        id: Option<String>,
+    },
+    /// The UI asks this addon for its rows, games and stores again.
+    Refresh,
     Fetch(FetchRequest),
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-struct AddonState {
-    enabled: bool,
+pub(crate) struct AddonState {
+    pub(crate) enabled: bool,
     granted: Vec<String>,
     /// Folders the user picked for this addon's programs (`launch.exe` works only inside them).
     exe_roots: Vec<String>,
@@ -76,12 +81,16 @@ struct AddonState {
     exe_confirmed: Vec<String>,
     error: Option<String>,
     settings: Map<String, Value>,
+    /// The folder a developer loaded this addon from (developer mode, see `dev.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) dev_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-struct StateFile {
-    addons: BTreeMap<String, AddonState>,
+pub(crate) struct StateFile {
+    pub(crate) dev_mode: bool,
+    pub(crate) addons: BTreeMap<String, AddonState>,
     /// `<addon id>/<theme id>` of the theme in use.
     theme: Option<String>,
     /// built-in integration id -> id of the addon the user switched it to (`overrides` in the docs)
@@ -90,12 +99,17 @@ struct StateFile {
     fallbacks: BTreeMap<String, String>,
 }
 
-struct Inner {
-    addons: BTreeMap<String, Manifest>,
-    state: StateFile,
+pub(crate) struct Inner {
+    pub(crate) addons: BTreeMap<String, Manifest>,
+    pub(crate) state: StateFile,
+    pub(crate) logs: crate::logs::Logs,
+    /// what the files of a linked folder looked like at the last reload
+    pub(crate) dev_sigs: HashMap<String, u64>,
+    /// folders in the addons folder that are not a usable addon, with the reason
+    broken: Vec<Broken>,
     storages: HashMap<String, Storage>,
     limits: HashMap<String, Limits>,
-    strikes: HashMap<String, Vec<u64>>,
+    pub(crate) strikes: HashMap<String, Vec<u64>>,
     /// failures of an overriding addon per built-in integration (timestamps, ms)
     provider_strikes: HashMap<String, Vec<u64>>,
     /// problems with the state file or saving it (shown by the app, never fatal)
@@ -109,6 +123,13 @@ struct Inner {
 pub struct AddonHost {
     root: PathBuf,
     inner: Mutex<Inner>,
+}
+
+/// A folder in the addons folder that Hex cannot use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Broken {
+    pub folder: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -144,6 +165,8 @@ pub struct AddonInfo {
     /// Current value of every declared setting (the default until changed).
     pub settings: Map<String, Value>,
     pub storage_bytes: usize,
+    /// The developer's folder this addon was loaded from.
+    pub dev_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -169,14 +192,14 @@ pub struct ThemeInfo {
 }
 
 /// An `exe` launch survives only inside a folder the user picked for the addon (`None` roots: no programs at all).
-fn restrict_exe(l: Option<Launch>, roots: &Option<Vec<String>>) -> Option<Launch> {
+pub(crate) fn restrict_exe(l: Option<Launch>, roots: &Option<Vec<String>>) -> Option<Launch> {
     match l {
         Some(Launch::Exe { ref exe, .. }) if !roots.as_ref().is_some_and(|r| r.iter().any(|x| content::within_root(exe, x))) => None,
         other => other,
     }
 }
 
-fn to_json<T: Serialize>(v: &T) -> Value {
+pub(crate) fn to_json<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
@@ -283,6 +306,9 @@ impl AddonHost {
             inner: Mutex::new(Inner {
                 addons: BTreeMap::new(),
                 state,
+                logs: Default::default(),
+                dev_sigs: HashMap::new(),
+                broken: Vec::new(),
                 storages: HashMap::new(),
                 limits: HashMap::new(),
                 strikes: HashMap::new(),
@@ -305,12 +331,17 @@ impl AddonHost {
         &self.root
     }
 
-    fn lock(&self) -> MutexGuard<'_, Inner> {
+    /// Folders in the addons folder that could not be used, and why (found by the last [`AddonHost::rescan`]).
+    pub fn broken(&self) -> Vec<Broken> {
+        self.lock().broken.clone()
+    }
+
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Saves `state.json` (see [`write_state`]); a failure becomes a warning, never an error.
-    fn save(&self, g: &mut Inner) {
+    pub(crate) fn save(&self, g: &mut Inner) {
         let text = match serde_json::to_string_pretty(&g.state) {
             Ok(t) => t,
             Err(e) => return note(&mut g.warnings, format!("state not saved: {e}")),
@@ -323,23 +354,33 @@ impl AddonHost {
     /// Re-reads the folders (an addon dropped into the folder by hand shows up, disabled, with nothing granted).
     pub fn rescan(&self) {
         let mut found = BTreeMap::new();
+        let mut broken = Vec::new();
         if let Ok(rd) = std::fs::read_dir(&self.root) {
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
                 if name.starts_with('.') || !e.path().is_dir() {
                     continue;
                 }
-                let Ok(text) = std::fs::read_to_string(e.path().join(MANIFEST_FILE)) else { continue };
-                if let Ok(m) = Manifest::parse(&text) {
-                    if m.id == name {
-                        found.insert(name, m);
-                    }
+                let why = match std::fs::read_to_string(e.path().join(MANIFEST_FILE)) {
+                    Err(_) => format!("{MANIFEST_FILE} is missing or not readable"),
+                    Ok(text) => match Manifest::parse(&text) {
+                        Ok(m) if m.id == name => {
+                            found.insert(name, m);
+                            continue;
+                        }
+                        Ok(m) => format!("the folder must be named {}", m.id),
+                        Err(e) => e.to_string(),
+                    },
+                };
+                if broken.len() < 20 {
+                    broken.push(Broken { folder: name, message: why });
                 }
             }
         }
         let mut g = self.lock();
         let mut changed = false;
         g.addons = found;
+        g.broken = broken;
         let ids: Vec<String> = g.addons.keys().cloned().collect();
         for id in &ids {
             if !g.state.addons.contains_key(id) {
@@ -358,17 +399,17 @@ impl AddonHost {
         }
     }
 
-    fn declared_granted(g: &Inner, id: &str) -> Vec<Permission> {
+    pub(crate) fn declared_granted(g: &Inner, id: &str) -> Vec<Permission> {
         let (Some(m), Some(st)) = (g.addons.get(id), g.state.addons.get(id)) else { return Vec::new() };
         m.declared().into_iter().filter(|p| st.granted.contains(&p.to_string())).collect()
     }
 
-    fn is_on(g: &Inner, id: &str) -> bool {
+    pub(crate) fn is_on(g: &Inner, id: &str) -> bool {
         g.state.addons.get(id).is_some_and(|s| s.enabled)
     }
 
     /// The granted permissions of an addon that is on (`disabled` otherwise).
-    fn on_and_granted(g: &Inner, id: &str) -> Result<Vec<Permission>, ApiError> {
+    pub(crate) fn on_and_granted(g: &Inner, id: &str) -> Result<Vec<Permission>, ApiError> {
         if !Self::is_on(g, id) {
             return Err(ApiError::new("disabled", "the addon is off"));
         }
@@ -376,7 +417,7 @@ impl AddonHost {
     }
 
     /// Forgets the theme in use when it belongs to `id`.
-    fn drop_theme_of(g: &mut Inner, id: &str) {
+    pub(crate) fn drop_theme_of(g: &mut Inner, id: &str) {
         if g.state.theme.as_deref().is_some_and(|t| t.starts_with(&format!("{id}/"))) {
             g.state.theme = None;
         }
@@ -421,6 +462,7 @@ impl AddonHost {
             contributes: m.contributes.clone(),
             settings,
             storage_bytes: g.storages.get(id).map(Storage::used).unwrap_or(0),
+            dev_path: st.dev_path.as_deref().map(|p| p.strip_prefix(r"\\?\").unwrap_or(p).to_string()),
         })
     }
 
@@ -454,7 +496,7 @@ impl AddonHost {
             package::read_zip(&bytes)
         }
         .map_err(|e| e.to_string())?;
-        self.install_package(pkg)
+        self.install_package(pkg, None)
     }
 
     /// Installs a registry archive that the caller already verified. The signature covers the id and version from the index, so the
@@ -469,10 +511,11 @@ impl AddonHost {
                 return Err("not newer than the installed version".into());
             }
         }
-        self.install_package(pkg)
+        self.install_package(pkg, None)
     }
 
-    fn install_package(&self, pkg: package::Package) -> Result<InstallOutcome, String> {
+    /// `dev_path`: the developer's folder it comes from; an ordinary install over a linked addon ends the link.
+    pub(crate) fn install_package(&self, pkg: package::Package, dev_path: Option<String>) -> Result<InstallOutcome, String> {
         let id = pkg.manifest.id.clone();
         let old = self.lock().addons.get(&id).map(|m| m.version.clone());
         package::install(&self.root, &pkg).map_err(|e| e.to_string())?;
@@ -483,6 +526,7 @@ impl AddonHost {
         let declared: Vec<String> = pkg.manifest.declared().iter().map(|p| p.to_string()).collect();
         st.granted.retain(|p| declared.contains(p));
         st.error = None;
+        st.dev_path = dev_path;
         if old.is_none() {
             st.enabled = false;
             st.granted.clear();
@@ -507,6 +551,8 @@ impl AddonHost {
         g.storages.remove(id);
         g.limits.remove(id);
         g.strikes.remove(id);
+        g.dev_sigs.remove(id);
+        g.logs.clear(id);
         g.locales.remove(id);
         g.task_runs.retain(|k, _| !k.starts_with(&format!("{id}/")));
         Self::prune_overrides(&mut g, None);
@@ -524,7 +570,11 @@ impl AddonHost {
         if !g.addons.contains_key(id) {
             return Err("not installed".into());
         }
+        let dev_mode = g.state.dev_mode;
         let st = g.state.addons.entry(id.to_string()).or_default();
+        if on && st.dev_path.is_some() && !dev_mode {
+            return Err("turn on developer mode first".into());
+        }
         st.enabled = on;
         if on {
             st.error = None;
@@ -593,6 +643,13 @@ impl AddonHost {
     pub fn strike(&self, id: &str, reason: &str, now_ms: u64) -> bool {
         let off = {
             let mut g = self.lock();
+            if g.state.dev_mode {
+                g.logs.push(id, "error", "hex", reason);
+                // the author is right there, fixing it: tell them, keep it on
+                if g.state.addons.get(id).is_some_and(|s| s.dev_path.is_some()) {
+                    return false;
+                }
+            }
             let list = g.strikes.entry(id.to_string()).or_default();
             list.retain(|t| now_ms.saturating_sub(*t) < STRIKE_WINDOW_MS);
             list.push(now_ms);
@@ -739,7 +796,8 @@ impl AddonHost {
         let wanted = granted.contains(&Permission::HomeSections)
             || granted.contains(&Permission::LibrarySource)
             || granted.contains(&Permission::GameActions)
-            || granted.contains(&Permission::Commands);
+            || granted.contains(&Permission::Commands)
+            || granted.contains(&Permission::StoreProvider);
         if !wanted && !provider {
             return Err(ApiError::new("denied", "permission not granted"));
         }
@@ -748,7 +806,7 @@ impl AddonHost {
     }
 
     /// Programs an addon may start must sit inside a folder the user picked for it, and the permission must be granted.
-    fn exe_policy(g: &Inner, id: &str) -> Option<Vec<String>> {
+    pub(crate) fn exe_policy(g: &Inner, id: &str) -> Option<Vec<String>> {
         if !Self::declared_granted(g, id).contains(&Permission::LaunchExe) {
             return None;
         }
@@ -808,6 +866,14 @@ impl AddonHost {
 
     /// Every `hex.*` call from an addon lands here. See the module docs for the order of the checks.
     pub fn call(&self, id: &str, method: &str, params: &Value, now_ms: u64) -> Result<Outcome, ApiError> {
+        let r = self.checked_call(id, method, params, now_ms);
+        if let Err(e) = &r {
+            self.dev_note(id, "warn", &format!("hex.{} refused: {e}", method.chars().take(40).collect::<String>()));
+        }
+        r
+    }
+
+    fn checked_call(&self, id: &str, method: &str, params: &Value, now_ms: u64) -> Result<Outcome, ApiError> {
         let mut g = self.lock();
         let Some(manifest) = g.addons.get(id) else { return Err(ApiError::new("not_found", "not installed")) };
         let Some(st) = g.state.addons.get(id) else { return Err(ApiError::new("not_found", "not installed")) };
@@ -817,16 +883,25 @@ impl AddonHost {
         let need =
             method_need(method).ok_or_else(|| ApiError::new("unknown_method", format!("no such method: {}", method.chars().take(40).collect::<String>())))?;
         let granted = Self::declared_granted(&g, id);
-        let version = manifest.version.clone();
+        let (version, api) = (manifest.version.clone(), manifest.api_version);
+        let declares = |p: &Permission| manifest.declared().contains(p);
+        let denied = |p: &Permission| {
+            let why = if declares(p) { "is not granted by the user" } else { "is not in \"permissions\" of hexaddon.json" };
+            ApiError::new("denied", format!("permission {p} {why}"))
+        };
+        let refusal = match &need {
+            Need::One(p) if !granted.contains(p) => Some(denied(p)),
+            _ => None,
+        };
         let mut net_rules: Vec<String> = Vec::new();
         if !g.limits.entry(id.to_string()).or_default().allow(method, now_ms) {
             return Err(ApiError::new("rate_limited", "too many calls, slow down"));
         }
         match &need {
             Need::Nothing => {}
-            Need::One(p) => {
-                if !granted.contains(p) {
-                    return Err(ApiError::new("denied", format!("permission {p} is not granted")));
+            Need::One(_) => {
+                if let Some(e) = refusal {
+                    return Err(e);
                 }
             }
             Need::AnyNet => {
@@ -839,7 +914,17 @@ impl AddonHost {
         let bad = |m: &str| ApiError::new("bad_params", m);
         let key_of = |p: &Value| p.get("key").and_then(Value::as_str).map(str::to_string).ok_or_else(|| bad("key is required"));
         match method {
-            "host.info" => Ok(Outcome::Value(json!({ "apiVersion": crate::API_VERSION, "version": version }))),
+            // apiVersion is the contract the addon runs under (its own manifest's), hostApiVersion the newest one this Hex speaks
+            "host.info" => Ok(Outcome::Value(json!({ "apiVersion": api, "hostApiVersion": crate::API_VERSION, "version": version }))),
+            "permissions.list" => Ok(Outcome::Value(json!(granted.iter().map(ToString::to_string).collect::<Vec<_>>()))),
+            "refresh" => Ok(Outcome::Refresh),
+            "log" => {
+                if g.state.dev_mode {
+                    let level = crate::logs::level_of(params.get("level").and_then(Value::as_str).unwrap_or("info"));
+                    g.logs.push(id, level, "addon", params.get("text").and_then(Value::as_str).unwrap_or(""));
+                }
+                Ok(Outcome::Value(json!(true)))
+            }
             "settings.get" => Ok(Outcome::Value(Value::Object(Self::info_of(&g, id).map(|i| i.settings).unwrap_or_default()))),
             "storage.get" => {
                 let key = key_of(params)?;
@@ -878,7 +963,11 @@ impl AddonHost {
                 let text = Self::translate(&mut g, &self.root, id, key, &lang, vars);
                 Ok(Outcome::Value(Value::String(text)))
             }
-            "games.list" => Ok(Outcome::Games),
+            "games.list" => Ok(Outcome::Games { activity: granted.contains(&Permission::GamesActivity), id: None }),
+            "games.get" => {
+                let game = params.get("id").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 128).ok_or_else(|| bad("id is required"))?;
+                Ok(Outcome::Games { activity: granted.contains(&Permission::GamesActivity), id: Some(game.to_string()) })
+            }
             "net.fetch" => {
                 let url = params.get("url").and_then(Value::as_str).ok_or_else(|| bad("url is required"))?;
                 let checked = net::check_url(url, &net_rules).map_err(|e| ApiError::new("net_denied", e))?;
@@ -994,7 +1083,7 @@ impl AddonHost {
 
     /// Drops overrides that are no longer valid (the addon was switched off, removed, lost the permission or the declaration). With
     /// `reason` the user is told why, on the integration's row.
-    fn prune_overrides(g: &mut Inner, reason: Option<&str>) {
+    pub(crate) fn prune_overrides(g: &mut Inner, reason: Option<&str>) {
         let stale: Vec<String> = g.state.overrides.iter().filter(|(b, a)| Self::override_caps(g, b, a).is_none()).map(|(b, _)| b.clone()).collect();
         for b in stale {
             g.state.overrides.remove(&b);

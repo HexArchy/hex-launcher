@@ -35,15 +35,27 @@ pub struct Limits {
     pub notify: Bucket,
     pub net: Bucket,
     pub log: Bucket,
+    pub refresh: Bucket,
 }
 
 impl Limits {
     pub fn new() -> Limits {
-        Limits { any: Bucket::new(40, 20.0), write: Bucket::new(20, 5.0), notify: Bucket::new(3, 0.1), net: Bucket::new(5, 0.5), log: Bucket::new(20, 5.0) }
+        Limits {
+            any: Bucket::new(40, 20.0),
+            write: Bucket::new(20, 5.0),
+            notify: Bucket::new(3, 0.1),
+            net: Bucket::new(5, 0.5),
+            log: Bucket::new(60, 20.0),
+            refresh: Bucket::new(3, 0.1),
+        }
     }
 
     /// Does this call pass every bucket that applies to it?
     pub fn allow(&mut self, method: &str, now_ms: u64) -> bool {
+        // a chatty log must not use up the calls the addon really needs
+        if method == "log" {
+            return self.log.take(now_ms);
+        }
         if !self.any.take(now_ms) {
             return false;
         }
@@ -51,7 +63,7 @@ impl Limits {
             "storage.set" | "storage.remove" => self.write.take(now_ms),
             "notify" | "toast" => self.notify.take(now_ms),
             "net.fetch" => self.net.take(now_ms),
-            "log" => self.log.take(now_ms),
+            "refresh" => self.refresh.take(now_ms),
             _ => true,
         }
     }

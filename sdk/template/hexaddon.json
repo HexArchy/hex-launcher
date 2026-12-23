@@ -1,0 +1,14 @@
+{
+  "$schema": "./hexaddon.schema.json",
+  "id": "dev.example.my-addon",
+  "name": "My add-on",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "Your name",
+  "description": "A row on Home",
+  "entry": "main.js",
+  "permissions": ["home.sections"],
+  "contributes": {
+    "homeSections": [{ "id": "hello", "title": "Hello" }]
+  }
+}
