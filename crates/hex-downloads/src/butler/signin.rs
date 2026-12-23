@@ -77,7 +77,9 @@ impl Ticket {
         s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
         let mut buf = Vec::new();
         let mut part = [0u8; 2048];
-        while buf.len() < 16 * 1024 && !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+        // whoever sends a byte now and then must not keep the browser waiting
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until && buf.len() < 16 * 1024 && !buf.windows(4).any(|w| w == b"\r\n\r\n") {
             match s.read(&mut part) {
                 Ok(n) if n > 0 => buf.extend_from_slice(&part[..n]),
                 _ => break,

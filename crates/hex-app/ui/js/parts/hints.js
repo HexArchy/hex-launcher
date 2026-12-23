@@ -18,11 +18,12 @@ export function currentHints() {
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (isPromptOpen()) return promptHints();
-  if (state.overlay === 'wizard') return [['accept', 'hint.select'], ['back', 'hint.back']];
+  if (state.overlay === 'wizard') return [['accept', 'hint.select'], ...(state.wizardBack ? [['back', 'hint.back']] : [])];
   if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
   if (state.overlay === 'copies') return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
+  if (state.overlay === 'downloads' && !document.querySelector('#downloads .st-row.on')) return [['back', 'hint.back']];
   if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.more']] : []), ['back', 'hint.back']];
   if (state.overlay === 'stats') return [['move', 'hint.section'], ['accept', 'hint.open'], ['back', 'hint.back']];
@@ -37,7 +38,7 @@ export function currentHints() {
       if (state.homeMove) return [['move', 'set.h.move'], ['accept', 'hint.done']];
       // five at most: the menu holds every other screen, so its button is the one to know
       return [['accept', 'hint.select'], ['menu', 'hint.actions'], ...(state.homeRows ? [['filters', 'hint.games']] : [...(state.games.length ? [['filters', 'wp.title']] : []), ['settings', 'hint.menu']]), ['system', 'hint.system'], ...(state.homeRows ? [['back', 'hint.back']] : [])];
-    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.done']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.open'], ['menu', 'hint.actions'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.done']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', document.querySelector('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ['menu', 'hint.actions'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'store': return [['accept', 'hint.open'], ['menu', 'hint.actions'], state.storeTab === 'catalog' && cat.mode === 'grid' ? ['filters', 'hint.filters'] : ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
     case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];

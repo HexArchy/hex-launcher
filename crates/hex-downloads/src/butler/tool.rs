@@ -147,8 +147,11 @@ impl Butler {
     }
 }
 
+/// Nothing but these files, too: a library somebody puts beside the program would be loaded by it.
 pub fn files_match(dir: &Path, files: &[(&str, &str)]) -> bool {
-    files.iter().all(|(name, sum)| sha256_hex(&dir.join(name)).is_ok_and(|h| h == *sum))
+    let known = |n: std::ffi::OsString| files.iter().any(|(f, _)| n == *f) || n.to_string_lossy().starts_with('.');
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.all(|e| e.is_ok_and(|e| known(e.file_name()))))
+        && files.iter().all(|(name, sum)| sha256_hex(&dir.join(name)).is_ok_and(|h| h == *sum))
 }
 
 impl Tool for Butler {
@@ -178,6 +181,10 @@ impl Tool for Butler {
         }
     }
     fn start(&self, db: &Path) -> Result<Started, Fault> {
+        // first closed to others, then checked: nobody else can change it in between
+        if let Some((c, _)) = &self.parts {
+            let _ = Platform::shared().paths().close_to_others(&c.dir());
+        }
         let exe = self.exe().ok_or(Fault::Tool)?;
         let pid = std::process::id().to_string();
         let db = db.to_string_lossy();
@@ -263,6 +270,9 @@ mod tests {
         d.put("butler.exe", "abc");
         let sum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         assert!(files_match(&d.0, &[("butler.exe", sum)]));
+        d.put("version.dll", "x");
+        assert!(!files_match(&d.0, &[("butler.exe", sum)]), "a stranger beside it");
+        std::fs::remove_file(d.0.join("version.dll")).unwrap();
         d.put("butler.exe", "abd");
         assert!(!files_match(&d.0, &[("butler.exe", sum)]));
         assert!(!files_match(&d.0, &[("butler.exe", sum), ("7z.dll", sum)]));

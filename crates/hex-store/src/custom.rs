@@ -78,7 +78,7 @@ pub fn is_valid_def(def: &serde_json::Value) -> bool {
 
 /// A program of the system itself. Many of them can run other programs, so one with arguments nobody has seen is refused. A path
 /// that is not written plainly counts as one: it could lead there.
-fn is_system_program(target: &str) -> bool {
+pub fn is_system_program(target: &str) -> bool {
     let low = target.to_lowercase().replace('\\', "/");
     let mut dirs = low.split('/').skip(1).filter(|s| !s.is_empty());
     let short = |s: &str| s.split('~').skip(1).any(|t| t.starts_with(|c: char| c.is_ascii_digit()));

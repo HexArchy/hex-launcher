@@ -584,6 +584,14 @@ pub fn contents(part: &Value, here: &Here) -> Contents {
     }
 }
 
+/// A game added by hand as it would be after a restore: what Hex would start for it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct OwnGame {
+    pub title: String,
+    pub program: String,
+    pub args: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Effect {
@@ -595,6 +603,8 @@ pub struct Effect {
     pub collections_removed: usize,
     pub custom_added: usize,
     pub custom_removed: usize,
+    /// Games added by hand that are new or would start something else than now.
+    pub own: Vec<OwnGame>,
 }
 
 /// Whether `y` has something `x` has not.
@@ -630,6 +640,17 @@ pub fn effect(before: &Value, after: &Value) -> Effect {
     let (x, y) = (set(before), set(after));
     e.custom_added = y.difference(&x).count();
     e.custom_removed = x.difference(&y).count();
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    e.own = obj(after, "custom")
+        .into_iter()
+        .flatten()
+        .filter(|(id, def)| before["custom"].get(id.as_str()) != Some(*def))
+        .map(|(id, def)| OwnGame {
+            title: text(&after["scanned"][id.as_str()]["title"]),
+            program: text(&def["target"]),
+            args: def["args"].as_array().into_iter().flatten().map(text).collect(),
+        })
+        .collect();
     e
 }
 
@@ -706,6 +727,12 @@ mod tests {
         assert_eq!(m["custom"].as_object().unwrap().len(), 2);
         let e = effect(&now, &m);
         assert_eq!((e.games, e.games_losing, e.collections_added, e.collections_removed, e.custom_added, e.custom_removed), (1, 0, 2, 0, 1, 0));
+        let own = OwnGame { title: "Mine".into(), program: "C:\\Users\\Ann\\g\\here.exe".into(), args: vec!["-w".into()] };
+        assert_eq!(e.own, std::slice::from_ref(&own), "not the one that was here before");
+        assert!(effect(&m, &m).own.is_empty());
+        let mut other = m.clone();
+        other["custom"]["custom:aa"]["args"] = json!([]);
+        assert_eq!(effect(&other, &m).own, [own], "known, but it would start with other arguments");
 
         let mut r = now.clone();
         restore(&mut r, &part, true, &here());

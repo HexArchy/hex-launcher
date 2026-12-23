@@ -27,7 +27,7 @@ const DAY: i64 = 86_400;
 pub const TTL: i64 = 3 * DAY;
 /// How long "sign out there" waits for a device that does not come back.
 const BYE_TTL: i64 = 180 * DAY;
-const MAX_FILE: u64 = 256 * 1024;
+pub const MAX_FILE: u64 = 256 * 1024;
 const MAX_FILES: usize = 200;
 
 /// The sign-ins Hex may have, in the order of the launcher bar.
@@ -169,9 +169,20 @@ struct Folder {
     newer: bool,
 }
 
+/// Where requests and answers may lie in the chosen folder. New ones go into the first.
+pub fn places(folder: &Path) -> Vec<PathBuf> {
+    let main = folder.join(DIR);
+    let (home, what) = DIR.split_once('/').unwrap_or((DIR, ""));
+    let mut v = hex_platform::clouds::own_folders(folder, home, what).unwrap_or_default();
+    v.retain(|p| *p != main);
+    v.insert(0, main);
+    v
+}
+
 fn read(dir: &Path) -> Folder {
     let mut out = Folder::default();
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten().take(MAX_FILES) {
+    let places = places(dir.ancestors().nth(2).unwrap_or(dir));
+    for e in places.iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten().take(MAX_FILES)) {
         let path = e.path();
         // a file that is only in the cloud waits until the caller has had it brought: opening it could hang without a network
         let fits = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))
@@ -226,7 +237,7 @@ fn remove(files: &[Found], id: &str, steps: &[Step]) {
 fn age(at: i64, now: i64) -> Res<()> {
     if at > now + DAY {
         Err(Fail::Clock)
-    } else if now - at > TTL {
+    } else if now.saturating_sub(at) > TTL {
         Err(Fail::Expired)
     } else {
         Ok(())
@@ -465,7 +476,7 @@ pub fn tick(acc: &Accounts, folder: &Path, now: i64) -> Res<Tick> {
     // what everybody forgot. Its keys are gone or its time is over, so it opens nothing for anybody.
     for f in &files {
         let life = if matches!(f.file.step, Step::Ask | Step::Give) { TTL + DAY } else { BYE_TTL + DAY };
-        if now - f.file.at > life {
+        if now.saturating_sub(f.file.at) > life {
             let _ = std::fs::remove_file(&f.path);
         }
     }

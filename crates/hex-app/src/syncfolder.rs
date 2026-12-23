@@ -4,7 +4,7 @@
 //! make this harder than it looks: two computers that create "Hex Launcher" at the same time get a second "Hex Launcher 2", a file can
 //! be listed but not downloaded, and a drive that sleeps answers never. All of them are read, asked for, and given up on in time.
 
-use hex_platform::clouds::stub_target;
+use hex_platform::clouds::{list_folders, own_folders, stub_target};
 use hex_platform::{CloudFolders, FileState};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
@@ -66,26 +66,12 @@ pub fn base_of(picked: &Path) -> PathBuf {
     if is(home, HOME) { up(home) } else { None }.unwrap_or_else(|| picked.to_path_buf())
 }
 
-fn subfolders(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)?.flatten().filter(|e| e.file_type().is_ok_and(|t| !t.is_file())).map(|e| e.path()).collect();
-    v.sort();
-    Ok(v)
-}
-
-/// "Hex Launcher 2", "Hex Launcher (1)", "Hex Launcher (conflicted copy...)": what clouds call the second of two new folders.
-fn is_double(name: &str) -> bool {
-    let rest = name.get(..HOME.len()).filter(|h| h.eq_ignore_ascii_case(HOME)).map(|_| &name[HOME.len()..]);
-    rest.is_some_and(|r| {
-        r.starts_with(" (") || r.starts_with('-') || r.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-    })
-}
-
 /// `<folder>/Hex Launcher/<what>` for writing, made when it is missing. `folder` itself is never made: a drive that is away stays away.
 fn own_dir(folder: &Path, what: &str) -> std::io::Result<PathBuf> {
     let mut dir = folder.to_path_buf();
     for name in [HOME, what] {
         // the exact name first, else the same in other letters (made by hand, or on a system that ignores case)
-        dir = match subfolders(&dir)?.into_iter().filter(|p| is(p, name)).max_by_key(|p| p.ends_with(name)) {
+        dir = match list_folders(&dir)?.into_iter().filter(|p| is(p, name)).max_by_key(|p| p.ends_with(name)) {
             Some(p) => p,
             None => {
                 let p = dir.join(name);
@@ -107,8 +93,7 @@ pub fn backups_dir(folder: &Path) -> std::io::Result<PathBuf> {
 
 /// Every place in the folder that may hold `what`, also doubles made by the cloud. Makes nothing.
 fn all_dirs(folder: &Path, what: &str) -> std::io::Result<Vec<PathBuf>> {
-    let homes = subfolders(folder)?.into_iter().filter(|p| is(p, HOME) || p.file_name().is_some_and(|n| is_double(&n.to_string_lossy())));
-    Ok(homes.flat_map(|h| subfolders(&h).unwrap_or_default()).filter(|p| is(p, what)).collect())
+    own_folders(folder, HOME, what)
 }
 
 /// Files of the other computers.

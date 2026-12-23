@@ -44,6 +44,7 @@ export function mountWizard(root) {
   const fd = { init: false, enabled: true, off: new Set(), seen: false };   // the friends step: applied in commit() only when the step was visited
   let lastSig = '';
 
+  let fromSettings = false;
   let mode = 'all';                              // first | more | all, see the top of the file
   const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
   const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, 'launchers', 'prepare'] : mode === 'more' ? optional() : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
@@ -52,6 +53,7 @@ export function mountWizard(root) {
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
   const toMenu = () => set({ overlay: 'settings', settingsPage: null });
   const prev = () => { if (idx() > 0) go(order[idx() - 1]); else if (mode === 'more') toMenu(); };
+  const canBack = () => step !== 'prepare' && (idx() > 0 || mode === 'more' || isOnboarded());   // the very first screen and the last one have nowhere to go back to
   const comp = () => state.components[AI] || null;
 
   // ---- building blocks: every focusable has .wz-f, data-r (row for arrow keys) and data-k (stable key)
@@ -115,7 +117,7 @@ export function mountWizard(root) {
           onToggle: (v) => { if (v) draft.disabled.delete(s); else draft.disabled.add(s); } });
       });
       return {
-        title: t('wz.l.title'), text: t('wz.l.text'),
+        title: t('wz.l.title'), text: t(mode === 'first' ? 'wz.l.short' : 'wz.l.text'),
         body: [
           scanning ? note(t('wz.l.scanning')) : null,
           !scanning && !found.length ? note(t('wz.l.none')) : null,
@@ -149,7 +151,7 @@ export function mountWizard(root) {
         title: t('wz.a.title'), text: t('wz.a.text'), wide: true,
         body: [
           list.length ? h('div', { class: 'wz-accs' }, list.map(card)) : note(t('acc.none'), 'quiet'),
-          h('p', { class: 'wz-priv' }, ico('lock'), t('acc.privacy'))],
+          h('p', { class: 'wz-priv' }, ico('lock'), t('acc.privacy') + (list.some((a) => a.source === 'itch') ? ' ' + t('acc.itchPlain') : ''))],
         foot: [backBtn(), btn(t('wz.skip'), { on: next, k: 'skip', cls: 'quiet' }), nextBtn()],
       };
     },
@@ -261,11 +263,11 @@ export function mountWizard(root) {
       const games = state.games.filter((g) => !g.hidden).length;
       const scanning = p.phase === 'idle' || p.phase === 'scanning';
       const artOn = state.settings.downloadArt;
-      const scanRow = h('div', { class: 'wz-prog' }, h('div', { class: 'l' }, t('wz.r.scan')),
+      const scanRow = h('div', { class: 'wz-prog' }, h('div', { class: 'l' }, t(scanning ? 'wz.r.scan' : 'wz.r.scanned')),
         bar('scan', scanning ? (p.phase === 'scanning' && p.total > 0 ? p.done / p.total : 0) : 1, scanning && !(p.phase === 'scanning' && p.total > 0)),
         h('div', { class: 'v', 'data-pct': 'scan' }, scanning ? (p.label || '') : t('wz.r.found', { n: games })));
       const artDet = p.phase === 'art' && p.total > 0;
-      const artRow = h('div', { class: 'wz-prog' }, h('div', { class: 'l' }, t('wz.r.art')),
+      const artRow = h('div', { class: 'wz-prog' }, h('div', { class: 'l' }, t(ready ? 'wz.r.arts' : 'wz.r.art')),
         bar('art', ready ? 1 : artDet ? p.done / p.total : 0, artOn && p.phase === 'art' && !artDet),
         h('div', { class: 'v', 'data-pct': 'art' }, !artOn ? t('wz.r.artOff') : (artDet || (ready && p.total > 0)) ? t('wz.r.artN', { done: p.done, total: p.total }) : ''));
       return {
@@ -355,6 +357,7 @@ export function mountWizard(root) {
   function render(animate = true) {
     rebuildOrder();
     if (!order.includes(step)) step = order[0];
+    state.wizardBack = canBack();
     const keyBefore = nav[fr] && nav[fr][fc] ? nav[fr][fc].dataset.k : null;
     const c = steps[step]();
     const kids = [
@@ -422,6 +425,7 @@ export function mountWizard(root) {
     draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false;
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
+    fromSettings = state.wizardFrom === 'settings'; state.wizardFrom = null;
     playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0;
     fd.init = false; fd.seen = false; fd.off = new Set();
     const first = state.wizardStart;
@@ -443,7 +447,7 @@ export function mountWizard(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'wizard';
       root.hidden = !on;
-      if (on) open(); else root.classList.remove('shown');
+      if (on) open(); else root.classList.remove('shown', 'at-once');
     } else if (state.overlay === 'wizard' && (keys.has('libVer') || keys.has('components') || keys.has('prepare') || keys.has('accounts') || keys.has('friendsCfg'))) {
       patch();
     }
@@ -462,8 +466,8 @@ export function mountWizard(root) {
         }
       } else if (cmd === 'accept') { const el = row[fc]; if (el) el.click(); return true; }
       else if (cmd === 'back') {
-        if (step === 'prepare') return true;
-        if (idx() > 0 || mode === 'more') prev(); else if (isOnboarded()) set({ overlay: null });
+        if (!canBack()) return true;
+        if (idx() > 0 || mode === 'more') prev(); else set(fromSettings ? { overlay: 'settings', settingsPage: 'setup' } : { overlay: null });
         return true;
       }
       paint();

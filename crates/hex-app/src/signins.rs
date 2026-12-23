@@ -172,13 +172,20 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
 /// Looks into the folder once. `ONE` is held by the caller.
 fn run(app: &AppHandle, dir: &Path) {
     // `handover` passes over a file that is only in the cloud; here it is asked for, and the next look finds it
-    let (clouds, own) = (crate::platform::get().clouds(), dir.join(handover::DIR));
-    for e in std::fs::read_dir(&own).into_iter().flatten().flatten().take(200) {
-        let name = e.file_name().to_string_lossy().into_owned();
-        // macOS before 14 hides such a file behind another name
-        let real = own.join(stub_target(&name).unwrap_or(&name));
-        if clouds.state(&real) == FileState::CloudOnly {
-            clouds.request(&real);
+    let clouds = crate::platform::get().clouds();
+    for own in handover::places(dir) {
+        for e in std::fs::read_dir(&own).into_iter().flatten().flatten().take(200) {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // macOS before 14 hides such a file behind another name
+            let name = stub_target(&name).unwrap_or(&name);
+            let real = own.join(name);
+            // others can write here too: nothing that cannot be a file of the transfer is brought to this disk
+            let fits = !name.starts_with('.')
+                && name.to_ascii_lowercase().ends_with(".json")
+                && std::fs::metadata(&real).map_or(true, |m| m.len() <= handover::MAX_FILE);
+            if fits && clouds.state(&real) == FileState::CloudOnly {
+                clouds.request(&real);
+            }
         }
     }
     let acc = accounts(app);

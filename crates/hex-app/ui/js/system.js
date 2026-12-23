@@ -57,7 +57,7 @@ export function bindBigScreen() {
 /** Mark read and go where the note points. */
 export async function openNote(n) {
   if (!n.read) api.notesRead(n.id).then(loadNotes).catch(() => {});
-  if (n.kind === 'price' && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title);
+  if (n.kind === 'price' && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title, null, state.overlay === 'settings' ? { page: 'notifications', key: 'note-' + n.id } : null);
   else if (n.kind === 'free') set({ overlay: null, screen: 'store', storeTab: 'free' });
   else if (n.kind === 'found') set({ overlay: null, screen: 'home', homeJump: 'recent' });
   else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan());

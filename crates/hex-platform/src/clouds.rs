@@ -87,6 +87,31 @@ pub fn stub_target(name: &str) -> Option<&str> {
     name.strip_prefix('.')?.strip_suffix(".icloud").filter(|n| !n.is_empty())
 }
 
+fn same(p: &Path, name: &str) -> bool {
+    p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(name))
+}
+
+pub fn list_folders(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)?.flatten().filter(|e| e.file_type().is_ok_and(|t| !t.is_file())).map(|e| e.path()).collect();
+    v.sort();
+    Ok(v)
+}
+
+/// "Name 2", "Name (1)", "Name (conflicted copy...)": what clouds call the second of two new folders.
+fn is_double(name: &str, of: &str) -> bool {
+    let rest = name.get(..of.len()).filter(|h| h.eq_ignore_ascii_case(of)).map(|_| &name[of.len()..]);
+    rest.is_some_and(|r| {
+        r.starts_with(" (") || r.starts_with('-') || r.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
+/// Every `<home>/<what>` in a shared folder, also in doubles of `home` the cloud made because two computers created it at the same moment.
+/// Makes nothing.
+pub fn own_folders(folder: &Path, home: &str, what: &str) -> std::io::Result<Vec<PathBuf>> {
+    let homes = list_folders(folder)?.into_iter().filter(|p| same(p, home) || p.file_name().is_some_and(|n| is_double(&n.to_string_lossy(), home)));
+    Ok(homes.flat_map(|h| list_folders(&h).unwrap_or_default()).filter(|p| same(p, what)).collect())
+}
+
 pub fn state_of(file: &Path) -> FileState {
     match std::fs::metadata(file) {
         Ok(m) if crate::files::is_offline(&m) => FileState::CloudOnly,
