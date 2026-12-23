@@ -1159,7 +1159,7 @@ mod tests {
         let one = lib.join("common").join("One");
         let note = d.put("note.txt", "new");
         let edit = |p: &Path| FileEdit { path: p.into(), before: None, after: Some("new".into()) };
-        let acf = edit(&PathBuf::from(d.put("steam/steamapps/appmanifest_1.acf", "new")));
+        let acf = edit(&d.put("steam/steamapps/appmanifest_1.acf", "new"));
         let cases = [
             // the photos would be "the old folder" of a finished move, or "the copy" of a broken one
             ("steam:1", vec![acf.clone()], vec![(d.0.join("Photos/2020"), one.clone())], Stage::Cleaning),

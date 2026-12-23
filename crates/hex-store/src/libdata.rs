@@ -725,7 +725,7 @@ mod tests {
         let e = effect(&now, &m);
         assert_eq!((e.games, e.games_losing, e.collections_added, e.collections_removed, e.custom_added, e.custom_removed), (1, 0, 2, 0, 1, 0));
         let own = OwnGame { title: "Mine".into(), program: "C:\\Users\\Ann\\g\\here.exe".into(), args: vec!["-w".into()] };
-        assert_eq!(e.own, [own.clone()], "not the one that was here before");
+        assert_eq!(e.own, std::slice::from_ref(&own), "not the one that was here before");
         assert!(effect(&m, &m).own.is_empty());
         let mut other = m.clone();
         other["custom"]["custom:aa"]["args"] = json!([]);
