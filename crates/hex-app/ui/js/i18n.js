@@ -3,6 +3,7 @@
 
 import * as media from './i18nmedia.js';
 import * as prompts from './i18nprompts.js';
+import * as update from './i18nupdate.js';
 import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
 import * as social from './i18nsocial.js';
@@ -288,7 +289,7 @@ const ru = {
   'set.n.readAll': 'Отметить всё прочитанным', 'set.n.clear': 'Очистить список', 'set.n.clearAsk': 'Очистить все уведомления?', 'set.n.clearDo': 'Очистить',
   'set.n.none': 'Пока ничего нового', 'set.n.new': 'Новое', 'set.n.about': 'Сюда попадают: цена из желаемого дошла до цели, новая бесплатная игра, найдены новые игры, вышло обновление.',
   'note.price': 'Цена на «{title}» достигла цели: {price}', 'note.free': 'Бесплатно: {title}', 'note.found': 'Найдена новая игра: {title}', 'note.foundMore': 'Найдены новые игры: {title} и ещё {n}',
-  'note.update': 'Доступно обновление: {v}', 'note.updateHint': 'Обновление ставится из окна, которое появляется при запуске',
+  'note.update': 'Доступно обновление: {v}', 'note.updateHint': 'Проверяю обновление...',
   'set.p.theme': 'Тема', 'set.p.accent': 'Акцент', 'set.p.accentHint': 'Цвет рамки выбора и переключателей',
   'set.p.wall': 'Свои обои', 'set.p.wallHint': 'Картинка вместо фона из игр (на странице игры остаётся арт игры)', 'set.p.wallNone': 'Нет',
   'set.p.wallFolder': 'Открыть папку с обоями…', 'set.p.wallFolderHint': 'Положите туда картинку и откройте этот пункт снова',
@@ -900,7 +901,7 @@ const en = {
   'set.n.readAll': 'Mark all as read', 'set.n.clear': 'Clear the list', 'set.n.clearAsk': 'Clear all notifications?', 'set.n.clearDo': 'Clear',
   'set.n.none': 'Nothing new yet', 'set.n.new': 'New', 'set.n.about': 'You will see here: a wishlist price reached its target, a new free game, new games found, an update.',
   'note.price': 'Price of "{title}" reached your target: {price}', 'note.free': 'Free now: {title}', 'note.found': 'New game found: {title}', 'note.foundMore': 'New games found: {title} and {n} more',
-  'note.update': 'Update available: {v}', 'note.updateHint': 'The update installs from the window that appears at start',
+  'note.update': 'Update available: {v}', 'note.updateHint': 'Checking the update...',
   'set.p.theme': 'Theme', 'set.p.accent': 'Accent', 'set.p.accentHint': 'Colour of the focus ring and switches',
   'set.p.wall': 'Custom wallpaper', 'set.p.wallHint': 'A picture instead of the game backgrounds (the game page keeps the game art)', 'set.p.wallNone': 'None',
   'set.p.wallFolder': 'Open the wallpapers folder…', 'set.p.wallFolderHint': 'Put a picture there, then open this item again',
@@ -1269,6 +1270,7 @@ Object.assign(ru, media.ru, signin.ru); Object.assign(en, media.en, signin.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
+Object.assign(ru, update.ru); Object.assign(en, update.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

@@ -10,6 +10,7 @@ import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts, usesStore } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
+import { facetMark } from '../parts/mark.js';
 import { createBring } from '../parts/wizbring.js';
 import { toggleFullscreen } from '../parts/topbar.js';
 import { launcherMark } from '../parts/launchermark.js';
@@ -27,7 +28,7 @@ function svg(inner, view = '0 0 100 100', cls = '') {
   s.setAttribute('aria-hidden', 'true'); s.innerHTML = inner;
   return s;
 }
-const hexMark = () => svg('<path d="M50 6 88 28v44L50 94 12 72V28Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>', '0 0 100 100', 'wz-mark');
+const hexMark = () => facetMark('wz-mark');
 
 export function mountWizard(root) {
   const bg = h('div', { class: 'wz-bg', 'aria-hidden': 'true' }, h('i', { class: 'a' }), h('i', { class: 'b' }));

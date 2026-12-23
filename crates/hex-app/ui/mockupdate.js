@@ -1,0 +1,41 @@
+// Mock of the program's own update (crates/hex-app/src/updater.rs). Design-time flags:
+// &upd[=ask|download|wait|install|refused|failed] the update screens (bare: the question, "Update" plays the download), &upd=done / &upd=undone the start after an update.
+const H = typeof location === 'undefined' ? '' : decodeURIComponent(location.hash);
+
+const NOTES = `A calmer first start, updates that stay out of the way, and prices from more stores.
+
+### Added
+- **A new setup program.** One screen, one button, and it says what it is doing.
+- **Price sources in Settings.** Each store can be switched on or off.
+- **Copy the game detection report.** A short text that says what was checked.
+
+### Changed
+- **Updates have their own quiet screen.** The question, the download and the return look the same.
+
+### Fixed
+- **Installed Epic games were not found on some PCs.** Every known install layout is covered now.
+- **A game started from its own launcher could open minimised.**
+`;
+
+export function makeUpdateCommands({ emit }) {
+  const m = /&upd(?:=(\w+))?(?=&|$)/.exec(H);
+  const kind = m ? m[1] || 'ask' : null;
+  const base = { version: '0.5.0', current: '0.4.9', notes: NOTES, progress: null, error: null };
+  const over = kind === 'done' || kind === 'undone';
+  let state = kind && !over ? { ...base, phase: kind, progress: kind === 'download' ? 0.42 : kind === 'install' ? 1 : null, error: kind === 'failed' ? 'the server closed the connection' : null } : null;
+  let outcome = over ? { ok: kind === 'done', version: '0.5.0', notes: NOTES, place: { screen: 'home' } } : null;
+  const push = (s) => { state = s; emit('update-changed', s); };
+  return {
+    update_view: async () => { const o = outcome; outcome = null; return { state, outcome: o }; },
+    update_answer: async ({ answer }) => {
+      if (answer === 'no' || answer === 'seen') push(null);
+      else if (answer === 'again') setTimeout(() => push({ ...base, phase: 'ask' }), 700);
+      else if (answer === 'yes') {
+        let p = 0;
+        const step = () => { p += 0.04; if (p < 1) { push({ ...base, phase: 'download', progress: p }); setTimeout(step, 120); } else push({ ...base, phase: 'install', progress: 1 }); };
+        step();
+      }
+      return true;
+    },
+  };
+}

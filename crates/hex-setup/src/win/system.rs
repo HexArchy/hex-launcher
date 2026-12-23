@@ -179,14 +179,15 @@ impl Host for Real {
 }
 
 /// Starts the installed Hex as the user, also when the setup itself was started as administrator.
-pub fn start_hex(dir: &Path) {
+/// `silent`: the sound was switched off here, so the opening of the very first start stays silent too.
+pub fn start_hex(dir: &Path, silent: bool) {
     let exe = dir.join(EXE);
     log("starting Hex");
     let r = if elevated() {
         let explorer = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join("explorer.exe");
         std::process::Command::new(explorer).arg(&exe).spawn()
     } else {
-        std::process::Command::new(&exe).current_dir(dir).spawn()
+        std::process::Command::new(&exe).args(silent.then_some("--no-sound")).current_dir(dir).spawn()
     };
     match r {
         // SAFETY: no pointers. Lets Hex come to the front.

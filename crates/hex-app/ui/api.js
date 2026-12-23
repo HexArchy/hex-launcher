@@ -72,6 +72,9 @@ export const api = {
 
   // questions of the stores in their own windows (src/prompts), licences of itch.io games (src/itch.rs)
   promptsView: () => call('prompts_view'),
+  // the program's own update (src/updater.rs): updateView() -> { state, outcome }, updateAnswer('taken'|'yes'|'no'|'place'|'seen'|'again', place?) -> bool
+  updateView: () => call('update_view'),
+  updateAnswer: (answer, place = null) => call('update_answer', { answer, place }),
   promptShow: (source) => call('prompt_show', { source }),
   promptDismiss: (source) => call('prompt_dismiss', { source }),
   itchLicence: (id) => call('itch_licence', { id }),

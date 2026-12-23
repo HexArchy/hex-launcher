@@ -501,7 +501,7 @@ impl App {
                 self.pad.forget();
             }
             Effect::StartHex if self.preview => {}
-            Effect::StartHex => system::start_hex(&system::hex_dir()),
+            Effect::StartHex => system::start_hex(&system::hex_dir(), self.show.muted()),
             Effect::ShowLog if self.preview => {}
             Effect::ShowLog => {
                 let notepad = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join("notepad.exe");
