@@ -17,6 +17,22 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 
 /// Checksum of the library the page got last. Held while a library is read and sent, so an older one never arrives after a newer one.
 static SENT: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
+/// Library events sent so far.
+static EVENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The page subscribes to events only after it has the library and has built its screens. An event sent in between is lost, and
+/// nothing would send that library again, so whatever was sent early is repeated once the page surely listens.
+fn repeat_early_events(app: &AppHandle, seen: u64) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for wait in [5, 15] {
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            if EVENTS.load(std::sync::atomic::Ordering::SeqCst) != seen {
+                let _ = send_library(&app, true);
+            }
+        }
+    });
+}
 
 fn checksum(json: &str) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -38,6 +54,7 @@ fn send_library(app: &AppHandle, always: bool) -> CmdResult<()> {
         return Ok(());
     }
     app.emit_str(EVENT_LIBRARY_CHANGED, json).map_err(err)?;
+    EVENTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     *sent = Some(sum);
     Ok(())
 }
@@ -105,6 +122,7 @@ pub async fn get_library(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
             let mut sent = SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let json = library_json(&app)?;
             *sent = Some(checksum(&json));
+            repeat_early_events(&app, EVENTS.load(std::sync::atomic::Ordering::SeqCst));
             json
         };
         spawn_cover_checks(&app);
