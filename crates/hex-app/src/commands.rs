@@ -118,6 +118,7 @@ pub fn play(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 }
 
 pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
+    crate::saves::blocks_play()?;
     let game = state.store.lock().map_err(err)?.game(id).ok_or("unknown game")?;
     let built = if game.source == Source::Custom {
         // a game added by hand: the store knows how it starts (an .exe with the shortcut's arguments, or a protocol link)
