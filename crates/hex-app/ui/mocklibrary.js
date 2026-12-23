@@ -1,5 +1,7 @@
 // Mock answers for the library features that came after mock.js: smart collections, hours to beat.
 // `env`: { games, find, library, emit, collections() } from mock.js.
+import { placeNext } from './mockplay.js';
+
 export function makeLibraryCommands(env) {
   const { games, library, emit } = env;
   const has = (k) => typeof location !== 'undefined' && location.hash.includes(k);
@@ -29,15 +31,16 @@ export function makeLibraryCommands(env) {
       update_games: async ({ ids, change: c }) => {
         const list = ids.map(env.find).filter(Boolean);
         if (!list.length) throw 'no known games';
-        const old = list.map((g) => [g, { favorite: g.favorite, hidden: g.hidden, status: g.status, collections: [...g.collections] }]), colls = [...env.collections()];
+        const old = list.map((g) => [g, { favorite: g.favorite, hidden: g.hidden, status: g.status, playNext: g.playNext, collections: [...g.collections] }]), colls = [...env.collections()];
         if (c.kind === 'collection') {
           if (c.on && !env.collections().includes(c.name)) env.setCollections([...env.collections(), c.name]);
           for (const g of list) { g.collections = g.collections.filter((x) => x !== c.name); if (c.on) g.collections.push(c.name); }
-        } else for (const g of list) g[c.kind] = c.kind === 'status' ? c.status : c.on;
+        } else for (const g of list) { g[c.kind] = c.kind === 'status' ? c.status : c.on; if (['done', 'dropped'].includes(c.status)) g.playNext = null; }
         undo = { token: ++token, old, colls };
         changed();
         return { token, count: list.length };
       },
+      set_play_next: async ({ id, on, before }) => { placeNext(games, id, on, before); changed(); },
       undo_update_games: async ({ token: k }) => {
         if (!undo || undo.token !== k) throw 'nothing to undo';
         for (const [g, v] of undo.old) Object.assign(g, v);

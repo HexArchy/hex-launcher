@@ -423,7 +423,7 @@ const commands = {
   set_rating: async ({ id, rating }) => { const g = find(id); if (!g) throw 'unknown game'; if (rating != null && !(rating >= 1 && rating <= 5)) throw 'rating is 1 to 5'; g.rating = rating || null; emit('library-changed', library()); },
   game_note: async ({ id }) => notes[id] || null,
   set_game_note: async ({ id, note }) => { notes[id] = String(note || '').trim().slice(0, 1000); },
-  set_status: async ({ id, status }) => { const g = find(id); if (!g) throw 'unknown game'; if (status && !['playing', 'done', 'planned', 'dropped'].includes(status)) throw 'unknown status'; g.status = status || null; emit('library-changed', library()); },
+  set_status: async ({ id, status }) => { const g = find(id); if (!g) throw 'unknown game'; if (status && !['playing', 'done', 'planned', 'dropped'].includes(status)) throw 'unknown status'; g.status = status || null; if (['done', 'dropped'].includes(status)) g.playNext = null; emit('library-changed', library()); },
   create_collection: async ({ name }) => {
     const n = String(name).split(/\s+/).filter(Boolean).join(' ');
     if (!n || n.length > 40) throw 'bad collection name';

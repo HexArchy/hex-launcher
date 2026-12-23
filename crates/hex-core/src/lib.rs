@@ -18,7 +18,7 @@ pub use downloads::{
     DownloadPlan, DownloadRequest, DownloadState, DownloadTarget, DownloadVariant, DownloadWait, DownloadsView, FileEdit, ObservedDownload,
     EVENT_DOWNLOADS_CHANGED,
 };
-pub use game::{CopyRef, Game, GameId, Hours, PlayedFrom, ScannedGame, Session, UserState, NOTE_MAX, RATING_MAX, STATUSES};
+pub use game::{CopyRef, Game, GameId, Hours, PlayedFrom, ScannedGame, Session, UserState, NOTE_MAX, PLAY_NEXT_LIMIT, PLAY_NEXT_MAX, RATING_MAX, STATUSES};
 pub use ipc::{
     summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport, PlayniteInfo,
     PreparePhase, PrepareState, SmartCollection, EVENT_ACCOUNT_CHANGED, EVENT_COMPONENT_PROGRESS, EVENT_GAME_STATE, EVENT_LIBRARY_CHANGED,

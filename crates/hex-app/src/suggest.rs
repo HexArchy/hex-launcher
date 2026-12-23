@@ -3,28 +3,28 @@
 
 use crate::state::AppState;
 use hex_core::{Game, PlayedFrom, Source};
-use hex_store::suggest::{self, Ask, Candidate, Mode, Pick};
+use hex_store::suggest::{self, Ask, Candidate, Memory, Mode, Pick};
 use hex_store::{now_unix, persist};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
-/// A game the user turned down stays away this long.
-const REST_SECS: i64 = 3 * 86_400;
-const MAX_REFUSED: usize = 300;
 /// The screen shows three; the rest fill the places of the ones turned down.
 const PICKS: usize = 8;
+const SHOWN: usize = 3;
 
-/// `what-to-play.json` in the profile's data folder: the last answers and the games turned down lately.
+/// `what-to-play.json` in the profile's data folder: the last answers, and what was turned down or shown lately.
+/// Only on this PC: it joins neither backup nor sync.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct File {
     minutes: Option<u32>,
     mode: Mode,
-    /// Game id (every copy) -> when.
-    refused: BTreeMap<String, i64>,
+    #[serde(flatten)]
+    memory: Memory,
 }
 
 static LOCK: Mutex<()> = Mutex::new(());
@@ -35,8 +35,7 @@ fn path(app: &AppHandle) -> Option<PathBuf> {
 
 fn read(p: &std::path::Path, now: i64) -> File {
     let mut f = persist::read_json_lenient::<File>(p).ok().and_then(|x| x.0).unwrap_or_default();
-    // an entry from the future (the clock was wrong) would never expire
-    f.refused.retain(|_, at| (now - REST_SECS..=now + 3600).contains(at));
+    f.memory.tidy(now);
     f
 }
 
@@ -45,10 +44,6 @@ fn change(app: &AppHandle, f: impl FnOnce(&mut File)) -> Result<(), String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut file = read(&p, now_unix());
     f(&mut file);
-    while file.refused.len() > MAX_REFUSED {
-        let Some(oldest) = file.refused.iter().min_by_key(|x| *x.1).map(|x| x.0.clone()) else { break };
-        file.refused.remove(&oldest);
-    }
     persist::write_json_atomic(&p, &file).map_err(|e| e.to_string())
 }
 
@@ -62,6 +57,8 @@ pub struct Suggestions {
     pub refused: u32,
     /// Games in the library (not hidden), so an empty answer can say why.
     pub library: u32,
+    /// Something was turned down, now or earlier, and can be forgotten.
+    pub learned: bool,
 }
 
 /// Is the play time all there is, not only what Hex saw? A game added by hand starts counting here (same rule as `playtimeInfo` in util.js).
@@ -69,7 +66,22 @@ fn full_time(g: &Game) -> bool {
     g.playtime_from != PlayedFrom::Hex || matches!(g.source, Source::Steam | Source::Itch | Source::Hydra | Source::Custom)
 }
 
-fn gather(app: &AppHandle, lang: &str) -> Result<Vec<(Candidate, Vec<String>, bool)>, String> {
+/// Story lengths by title. A library of thousands is thousands of small files, and "another one" asks again within seconds.
+fn stories(app: &AppHandle, titles: impl Iterator<Item = String>) -> HashMap<String, Option<f32>> {
+    static MEMO: Mutex<Option<(Instant, HashMap<String, Option<f32>>)>> = Mutex::new(None);
+    let Some(dir) = crate::extras::hltb_dir(app) else { return HashMap::new() };
+    let mut memo = MEMO.lock().unwrap_or_else(|e| e.into_inner());
+    let mut known = memo.take().filter(|m| m.0.elapsed() < Duration::from_secs(300)).unwrap_or_else(|| (Instant::now(), HashMap::new()));
+    for t in titles {
+        known.1.entry(t).or_insert_with_key(|t| crate::extras::hltb_cached_main(&dir, t));
+    }
+    let out = known.1.clone();
+    *memo = Some(known);
+    out
+}
+
+/// A game, the ids of its copies, and whether it is out of the question: it runs, or it is in "Play next" already.
+fn gather(app: &AppHandle, lang: &str, memory: &Memory) -> Result<Vec<(Candidate, Vec<String>, bool)>, String> {
     let state = app.state::<AppState>();
     let (tiles, sessions, named) = {
         let st = state.store.lock().map_err(|e| e.to_string())?;
@@ -81,15 +93,22 @@ fn gather(app: &AppHandle, lang: &str) -> Result<Vec<(Candidate, Vec<String>, bo
         (tiles, by, st.shown_titles())
     };
     let genres = crate::details::genres_by_id(app, lang);
-    let dir = crate::extras::hltb_dir(app);
+    let online = crate::details::online_only(app, lang);
+    let story = stories(app, tiles.iter().map(|(g, _)| g.title.clone()));
     Ok(tiles
         .into_iter()
         .map(|(g, ids)| {
-            let busy = ids.iter().any(|id| state.launch.is_active(id));
+            let busy = g.play_next.is_some() || ids.iter().any(|id| state.launch.is_active(id));
+            let (skips, seen) = memory.counts(&ids, g.last_played);
             let c = Candidate {
                 sessions: ids.iter().filter_map(|id| sessions.get(id)).flatten().copied().collect(),
                 full_time: full_time(&g),
-                story_hours: dir.as_deref().and_then(|d| crate::extras::hltb_cached_main(d, &g.title)),
+                story_hours: story.get(&g.title).copied().flatten(),
+                online: online.contains(&g.id) || (g.source == Source::Riot),
+                added_at: g.added_at.filter(|t| *t > 0),
+                rating: g.rating,
+                skips,
+                seen,
                 genres: genres.get(&g.id).map(|v| v.iter().map(|x| (x.id, x.name.clone())).collect()).unwrap_or_default(),
                 title: named.get(&g.id).cloned().unwrap_or(g.title),
                 id: g.id,
@@ -119,21 +138,27 @@ pub async fn suggest_games(app: AppHandle, minutes: Option<u32>, mode: Option<Mo
                 let _ = change(&app, |f| (f.minutes, f.mode) = (minutes, mode));
             }
         }
-        let all = gather(&app, &lang)?;
+        let all = gather(&app, &lang, &file.memory)?;
         let state: HashMap<&str, (bool, bool)> =
-            all.iter().map(|(c, ids, busy)| (c.id.as_str(), (*busy, ids.iter().any(|id| file.refused.contains_key(id))))).collect();
+            all.iter().map(|(c, ids, busy)| (c.id.as_str(), (*busy, file.memory.rests(ids, c.last_played, now)))).collect();
         let games: Vec<Candidate> = all.iter().map(|x| x.0.clone()).collect();
         let ask = Ask { minutes: file.minutes, mode: file.mode, now };
         let of = |c: &Candidate| state.get(c.id.as_str()).copied().unwrap_or_default();
         let picks = suggest::suggest(&games, |c| of(c) == (false, false), &ask, PICKS);
         let refused = suggest::suggest(&games, |c| of(c) == (false, true), &ask, usize::MAX).len() as u32;
-        Ok(Suggestions { picks, minutes: file.minutes, mode: file.mode, refused, library: games.len() as u32 })
+        let on_screen: Vec<String> = picks.iter().take(SHOWN).filter_map(|p| all.iter().find(|x| x.0.id == p.id)).flat_map(|x| x.1.clone()).collect();
+        if file.memory.show(&on_screen, now) {
+            let _ = change(&app, |f| {
+                f.memory.show(&on_screen, now);
+            });
+        }
+        Ok(Suggestions { picks, minutes: file.minutes, mode: file.mode, refused, library: games.len() as u32, learned: !file.memory.is_empty() })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// "Another one": this game is not suggested again for a few days.
+/// "Another one": this game is not suggested again for a few days, longer each time.
 #[tauri::command]
 pub async fn suggest_refuse(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -141,14 +166,34 @@ pub async fn suggest_refuse(app: AppHandle, id: String) -> Result<(), String> {
         if ids.is_empty() {
             return Err("unknown game".into());
         }
-        change(&app, |f| f.refused.extend(ids.into_iter().map(|id| (id, now_unix()))))
+        change(&app, |f| f.memory.refuse(&ids, now_unix()))
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// Forgets which games were turned down.
+/// Forgets what was learned: the games turned down and what was shown.
 #[tauri::command]
 pub async fn suggest_reset(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || change(&app, |f| f.refused.clear())).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || change(&app, |f| f.memory.clear())).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_file_of_an_older_hex_is_read_and_stays_readable_for_it() {
+        let now = 1_797_076_800;
+        let dir = std::env::temp_dir().join(format!("hex-wtp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("what-to-play.json");
+        std::fs::write(&p, format!(r#"{{"minutes":120,"mode":"new","refused":{{"steam:1":{}}}}}"#, now - 100)).unwrap();
+        let mut f = read(&p, now);
+        assert_eq!((f.minutes, f.mode, f.memory.rests(&["steam:1".into()], None, now)), (Some(120), Mode::New, true));
+        f.memory.refuse(&["steam:2".into()], now);
+        let v = serde_json::to_value(&f).unwrap();
+        assert_eq!((v["refused"]["steam:2"].as_i64(), v["skips"]["steam:2"]["n"].as_u64()), (Some(now), Some(1)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
