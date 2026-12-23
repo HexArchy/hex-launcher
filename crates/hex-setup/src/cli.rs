@@ -39,7 +39,12 @@ pub struct Update {
 impl Update {
     /// Where the picture belongs: what Hex wrote last, just before it closed.
     pub fn place(&self) -> Option<[i32; 4]> {
-        let read = |p: &PathBuf| std::fs::read(p).ok().filter(|b| b.len() < 64).and_then(|b| rect(std::str::from_utf8(&b).ok()?));
+        use std::io::Read;
+        let read = |p: &PathBuf| {
+            let mut s = String::new();
+            std::fs::File::open(p).ok()?.take(64).read_to_string(&mut s).ok()?;
+            rect(&s)
+        };
         self.at.or_else(|| self.at_file.as_ref().and_then(read))
     }
 }

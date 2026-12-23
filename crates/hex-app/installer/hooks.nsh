@@ -176,6 +176,24 @@ Var HexOldVersion
     Rename "$INSTDIR\${MAINBINARYNAME}.exe" "$INSTDIR\${MAINBINARYNAME}.$R0.old"
     ${IfNot} ${Errors}
       StrCpy $HexOld "$INSTDIR\${MAINBINARYNAME}.$R0.old"
+      ; the Hex that asked for this update is closing. One that hangs would swallow the start of the new one, so it is ended after 5 s;
+      ; only the one of this user, the template's own check (every user's) finds nothing to end any more
+      StrCpy $R1 0
+      ${Do}
+        nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
+        Pop $R0
+        ${If} $R0 <> 0
+          ${Break}
+        ${EndIf}
+        ${If} $R1 > 20
+          nsis_tauri_utils::KillProcessCurrentUser "${MAINBINARYNAME}.exe"
+          Pop $R0
+          Sleep 500
+          ${Break}
+        ${EndIf}
+        Sleep 250
+        IntOp $R1 $R1 + 1
+      ${Loop}
     ${EndIf}
     ClearErrors
   ${EndIf}
@@ -190,7 +208,6 @@ Var HexOldVersion
     ${EndIf}
   ${EndIf}
 !macroend
-
 
 !macro NSIS_HOOK_PREUNINSTALL
   Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.*.old"

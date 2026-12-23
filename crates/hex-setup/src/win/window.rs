@@ -678,6 +678,19 @@ pub fn other() -> bool {
     }
 }
 
+/// The installer has something to say (a file it cannot write): its message must not be hidden by the picture.
+pub fn stay_behind(message: HWND, installer: HWND) {
+    // SAFETY: calls that take any handle value; only our own window is moved, and only in the order of windows.
+    unsafe {
+        if message == installer || !IsWindowVisible(message).as_bool() {
+            return;
+        }
+        if let Ok(own) = FindWindowW(UPDATE_CLASS, None) {
+            let _ = SetWindowPos(own, Some(message), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+}
+
 /// Is a window of Hex itself on the screen again? Only names are read, no process is opened.
 pub fn hex_is_back() -> bool {
     struct Find {

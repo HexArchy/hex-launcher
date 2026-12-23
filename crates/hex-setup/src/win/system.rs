@@ -27,7 +27,7 @@ use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-use windows::Win32::UI::WindowsAndMessaging::{GetDlgItem, IsWindow, PostMessageW, SW_HIDE, SW_SHOWNORMAL, WM_COMMAND};
+use windows::Win32::UI::WindowsAndMessaging::{GetDlgItem, GetLastActivePopup, IsWindow, PostMessageW, SW_HIDE, SW_SHOWNORMAL, WM_COMMAND};
 
 const PRODUCT: &str = "Hex Launcher";
 const EXE: &str = "hex-launcher.exe";
@@ -606,6 +606,7 @@ impl Eyes for RealEyes {
             if !IsWindow(Some(h)).as_bool() {
                 return Installer::Gone;
             }
+            super::window::stay_behind(GetLastActivePopup(h), h);
             match GetDlgItem(Some(h), CANCEL) {
                 Ok(b) if IsWindowEnabled(b).as_bool() => Installer::Stopped,
                 _ => Installer::Works,
