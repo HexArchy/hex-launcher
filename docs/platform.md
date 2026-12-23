@@ -100,9 +100,10 @@ third column has been seen on a screen yet.
 | Install without Steam's dialog | only games whose `oslist` names macOS | the download itself |
 | Disk space | `/Volumes` parsing, volumes of one APFS container count once | names of real external drives on the screen |
 | Save copies | folder rules; `~/Library`, `~/Movies`, iCloud Drive and bottles are never copied as a whole | permission question for Documents |
+| Library sync | iCloud Drive is offered first, then what lies in `~/Library/CloudStorage`; each Mac goes by its name from System Settings (`clouds.rs`; iCloud's folder was seen in its place on that Mac) | a run through iCloud between two computers; a file iCloud took off the disk is downloaded by reading it |
 | Gallery | Steam's folders only; files iCloud took off the disk are skipped | copying through the clipboard, video in WKWebView (mp4 and mov play; webm depends on the macOS version) |
 | Folder of games | `.app` bundles, ticked only when the app calls itself a game | |
-| Open and folder panels | compiles (`NSOpenPanel` in Hex's own process) | the panel itself |
+| Open and folder panels | compiles (`macos_desk.rs`: `NSOpenPanel` in Hex's own process) | the panel itself |
 | System menu | `pmset`, `networksetup` parsing | volume, sleep, restart and shut down (Automation question on first use); switching the output is not offered |
 | Text size, contrast | `FontSizeCategory` parser | the value of a changed setting; `prefers-contrast` in WKWebView |
 | Keys, trackpad, full screen | step counter for wheel and trackpad (Node) | ⌘ shortcuts against the menu bar, green button |
