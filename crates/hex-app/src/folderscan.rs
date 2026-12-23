@@ -2,16 +2,17 @@
 //! user reviews the list before anything joins the library. The list stays here; the UI sends row ids and edits, never paths,
 //! except for a file the user picked in the system dialog.
 //!
+//! Names in the folder can be private, so nothing is looked up online for this list: pictures are found by the normal pass, and
+//! only for games the user added.
+//!
 //! Folders are remembered per profile (`gamefolders.json`) with what was already offered. A later check only says that there is
 //! something new. Nothing here ever removes a game because its folder or drive is missing.
 
 use crate::customgames::{grant, granted, version_strings};
 use crate::state::AppState;
-use hex_store::artlink;
 use hex_store::custom::{self, Resolved};
 use hex_store::folderscan::{self as fs, path_key, Cap, Found, Known, Limits, Program, Skipped, Sure, Why};
 use hex_store::persist;
-use hex_store::steamart::{FetchError, HttpFetcher};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -65,18 +66,10 @@ pub struct Row {
     pub before: bool,
     /// Suggested tick.
     pub on: bool,
-    /// Cached picture of the matching store page.
-    pub image: Option<PathBuf>,
     #[serde(skip)]
     files: Vec<Program>,
     #[serde(skip)]
     key: String,
-    #[serde(skip)]
-    titled: bool,
-    #[serde(skip)]
-    appid: Option<u32>,
-    #[serde(skip)]
-    looked: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -402,12 +395,8 @@ fn row_of(id: u32, f: Found, offered: &HashSet<String>) -> Row {
         edited: false,
         before,
         on: f.sure != Sure::Low && !before,
-        image: None,
         files: f.programs,
         key,
-        titled: false,
-        appid: None,
-        looked: false,
     }
 }
 
@@ -465,7 +454,6 @@ pub fn folder_scan_start(app: AppHandle, path: String) -> CmdResult<ScanState> {
             }
         }
         tick(&app, ticket);
-        find_art(&app, ticket);
     });
     Ok(first)
 }
@@ -485,75 +473,11 @@ pub fn folder_scan_cancel() {
     j.added_ids.clear();
 }
 
-// ------------------------------------------------------------------ pictures
-
-fn letters(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
-}
-
-/// Pictures for the rows, by title, from Steam's public search (as for every custom game). Doubtful rows are left out: a folder
-/// that may not be a game is nobody's business until the user picks it.
-fn find_art(app: &AppHandle, ticket: u64) {
-    static RUNNING: Mutex<()> = Mutex::new(());
-    let _one = locked(&RUNNING); // one search at a time; the next one waits and then sees what is left
-    let (on, covers) = {
-        let state = app.state::<AppState>();
-        let Ok(st) = state.store.lock() else { return };
-        (st.settings().download_art && std::env::var("HEX_NO_ART").as_deref() != Ok("1"), st.paths().covers().join("candidates"))
-    };
-    if !on {
-        return;
-    }
-    let Ok(f) = HttpFetcher::new() else { return };
-    loop {
-        let next = {
-            let mut j = locked(&JOB);
-            if j.ticket != ticket || j.state.phase != Phase::Review {
-                return;
-            }
-            j.state.rows.iter_mut().find(|r| !r.looked && (r.sure != Sure::Low || r.edited)).map(|r| {
-                r.looked = true;
-                (r.id, r.title.clone())
-            })
-        };
-        let Some((id, title)) = next else { return };
-        match artlink::search(&f, &title) {
-            Ok(list) => {
-                // "HollowKnight" and "Hollow Knight" are the same name; the store has the right spelling
-                let same = list.iter().find(|c| letters(&c.name) == letters(&title));
-                let hit = same.or_else(|| artlink::pick_link(&title, &list)).cloned();
-                if let Some(c) = hit {
-                    let spelled = letters(&c.name) == letters(&title);
-                    let mut one = [c];
-                    artlink::cache_images(&f, &covers, &mut one);
-                    let [c] = one;
-                    let mut j = locked(&JOB);
-                    if j.ticket != ticket {
-                        return;
-                    }
-                    if let Some(r) = j.state.rows.iter_mut().find(|r| r.id == id && r.title == title) {
-                        r.appid = Some(c.appid);
-                        r.image = c.image;
-                        if spelled && !r.titled {
-                            r.title = c.name;
-                        }
-                    }
-                    drop(j);
-                    tick(app, ticket);
-                }
-            }
-            Err(FetchError::NotFound) => {}
-            Err(FetchError::Net(_)) => return, // offline: the normal picture pass looks again after the games are added
-        }
-        std::thread::sleep(Duration::from_millis(250));
-    }
-}
-
 // ------------------------------------------------------------------ review
 
 /// Change a row: its title, one of its programs (`program` = index), or another file (`path`, picked in the file dialog).
 #[tauri::command(async)]
-pub fn folder_scan_edit(app: AppHandle, id: u32, title: Option<String>, program: Option<usize>, path: Option<String>) -> CmdResult<Row> {
+pub fn folder_scan_edit(id: u32, title: Option<String>, program: Option<usize>, path: Option<String>) -> CmdResult<Row> {
     let file = match path {
         Some(p) => {
             if hex_store::is_unc(Path::new(&p)) || !granted(&p, true) {
@@ -568,48 +492,37 @@ pub fn folder_scan_edit(app: AppHandle, id: u32, title: Option<String>, program:
         }
         None => None,
     };
-    let (row, ticket, look) = {
-        let mut j = locked(&JOB);
-        let ticket = j.ticket;
-        if j.state.phase != Phase::Review {
-            return Err("no list".into());
-        }
-        let r = j.state.rows.iter_mut().find(|r| r.id == id).ok_or("unknown row")?;
-        let mut look = !r.looked;
-        if let Some(t) = title {
-            let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
-            if t.is_empty() || t.chars().count() > 120 {
-                return Err("bad title".into());
-            }
-            if t != r.title {
-                (r.title, r.titled, r.looked, r.appid, r.image) = (t, true, false, None, None);
-                look = true;
-            }
-        }
-        if let Some(p) = file {
-            let k = path_key(&p);
-            let at = r.files.iter().position(|x| path_key(&x.path) == k).unwrap_or_else(|| {
-                let rel = p.strip_prefix(&r.dir).unwrap_or(&p).to_string_lossy().into_owned();
-                r.programs.push(rel.clone());
-                r.files.push(Program { path: p, rel, args: vec![], cwd: None });
-                r.files.len() - 1
-            });
-            r.pick = at;
-        }
-        if let Some(i) = program {
-            if i >= r.files.len() {
-                return Err("unknown program".into());
-            }
-            r.pick = i;
-        }
-        r.edited = true;
-        r.args = r.files.get(r.pick).map(|p| p.args.join(" ")).unwrap_or_default();
-        (r.clone(), ticket, look)
-    };
-    if look {
-        std::thread::spawn(move || find_art(&app, ticket));
+    let mut j = locked(&JOB);
+    if j.state.phase != Phase::Review {
+        return Err("no list".into());
     }
-    Ok(row)
+    let r = j.state.rows.iter_mut().find(|r| r.id == id).ok_or("unknown row")?;
+    if let Some(t) = title {
+        let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        if t.is_empty() || t.chars().count() > 120 {
+            return Err("bad title".into());
+        }
+        r.title = t;
+    }
+    if let Some(p) = file {
+        let k = path_key(&p);
+        let at = r.files.iter().position(|x| path_key(&x.path) == k).unwrap_or_else(|| {
+            let rel = p.strip_prefix(&r.dir).unwrap_or(&p).to_string_lossy().into_owned();
+            r.programs.push(rel.clone());
+            r.files.push(Program { path: p, rel, args: vec![], cwd: None });
+            r.files.len() - 1
+        });
+        r.pick = at;
+    }
+    if let Some(i) = program {
+        if i >= r.files.len() {
+            return Err("unknown program".into());
+        }
+        r.pick = i;
+    }
+    r.edited = true;
+    r.args = r.files.get(r.pick).map(|p| p.args.join(" ")).unwrap_or_default();
+    Ok(r.clone())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -650,7 +563,7 @@ pub fn folder_scan_add(app: AppHandle, ids: Vec<u32>) -> CmdResult<Added> {
     let mut items = Vec::new();
     for r in &rows {
         match resolved(r) {
-            Ok(x) => items.push((x, r.title.clone(), r.appid)),
+            Ok(x) => items.push((x, r.title.clone())),
             Err(_) => {
                 failed.push(r.title.clone());
                 failed_keys.insert(r.key.clone());

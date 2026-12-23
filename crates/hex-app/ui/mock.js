@@ -288,7 +288,7 @@ const commands = {
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
-  ...makeFolderCommands({ games, emit, art, library, NOW }),
+  ...makeFolderCommands({ games, emit, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

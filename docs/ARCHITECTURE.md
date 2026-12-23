@@ -518,6 +518,7 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   `folder_scan_edit(id, title?, program?, path?)`, `folder_scan_add(ids)`, `folder_scan_undo`; `folder_list` / `folder_forget` for the remembered
   folders (`gamefolders.json` per profile, with what was already offered). Events: `folder-scan` `{phase, done, total}` (any phase but `scan`: ask for
   the state again), `folder-drop` (path). 45 s after the start remembered folders are checked once; new games only give a note (kind `folder`).
+  Nothing is looked up online for the review list (names in the folder can be private): pictures come from the normal pass after a game is added.
   A missing folder or drive never changes the library. A GOG start line with arguments is never ticked until the user has seen it.
 * **Pictures by title** (`hex-store/src/artlink.rs`): a game without a Steam id is searched on `store.steampowered.com/api/storesearch`. An exact
   normalised-title match is linked automatically (`art_links`, key `\u{1}<appid>` in the title map); otherwise the "Картинки игры" screen offers

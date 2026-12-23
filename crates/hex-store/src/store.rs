@@ -747,16 +747,11 @@ impl Store {
         Ok(out)
     }
 
-    /// Add many games with one write of the library: `(file, title, Steam app for the pictures)`. A bad title leaves that game out.
-    pub fn add_custom_many(&mut self, items: &[(crate::custom::Resolved, String, Option<u32>)]) -> Result<Vec<Option<(String, bool)>>, StoreError> {
+    /// Add many games with one write of the library: `(file, title)`. A bad title leaves that game out.
+    pub fn add_custom_many(&mut self, items: &[(crate::custom::Resolved, String)]) -> Result<Vec<Option<(String, bool)>>, StoreError> {
         let mut out = Vec::with_capacity(items.len());
-        for (r, title, link) in items {
-            let one = self.insert_custom(r, title).ok();
-            if let (Some((id, false)), Some(a)) = (&one, link) {
-                self.lib.art_links.insert(id.clone(), *a);
-                self.lib.link_tried.insert(id.clone(), now_unix());
-            }
-            out.push(one);
+        for (r, title) in items {
+            out.push(self.insert_custom(r, title).ok());
         }
         self.note_seen(&[]);
         self.save_library()?;
@@ -1290,6 +1285,48 @@ mod tests {
         assert_eq!(v["newTopLevel"]["x"][1], 2);
         assert_eq!(v["user"]["steam:1"]["newPerGame"], "keep me");
         assert_eq!(v["user"]["steam:1"]["favorite"], true);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Adding a folder of games next to joined, split and chosen copies, then taking it back: the user's own rules stay.
+    #[test]
+    fn a_batch_of_custom_games_and_its_undo_leave_joins_alone() {
+        use crate::custom::{CustomDef, Resolved};
+        let d = tmp("custom-batch");
+        std::fs::create_dir_all(&d).unwrap();
+        let file = |n: &str| {
+            let f = d.join(format!("{n}.exe"));
+            std::fs::write(&f, b"x").unwrap();
+            let p = f.to_string_lossy().to_string();
+            Resolved { def: CustomDef { kind: "exe".into(), target: p.clone(), cwd: None, args: vec![], source_file: p }, name_hint: n.into() }
+        };
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let (old, _) = st.add_custom(&file("old"), "Gothic").unwrap();
+        let (ext, _) = st.add_custom(&file("ext"), "Gothic Playable Teaser").unwrap();
+        st.join_games(&old, &ext).unwrap();
+        st.set_preferred_copy(&ext, true).unwrap();
+        let ids = |st: &Store, id: &str| {
+            let mut v: Vec<String> = st.copies(id).into_iter().map(|g| g.id).collect();
+            v.sort();
+            v
+        };
+        let before = (ids(&st, &old), st.tile(&old).unwrap().id, st.games().len());
+        assert_eq!((before.0.len(), before.1.as_str(), before.2), (2, ext.as_str(), 1));
+
+        let added = st
+            .add_custom_many(&[(file("new"), "Gothic".into()), (file("solo"), "Risen".into()), (file("old"), "Again".into()), (file("bad"), " ".into())])
+            .unwrap();
+        let new: Vec<String> = added.iter().flatten().filter(|x| !x.1).map(|x| x.0.clone()).collect();
+        assert_eq!((new.len(), added[2].clone(), added[3].clone()), (2, Some((old.clone(), true)), None));
+        assert_eq!(ids(&st, &old).len(), 3, "the same title joins the joined game");
+        assert_eq!(st.tile(&new[0]).unwrap().id, ext, "the chosen copy still starts");
+
+        assert_eq!(st.remove_custom_many(&new).unwrap(), 2);
+        assert_eq!((ids(&st, &old), st.tile(&old).unwrap().id, st.games().len()), before);
+        drop(st);
+        let st = Store::open(Paths::new(&d)).unwrap();
+        assert_eq!((ids(&st, &old), st.tile(&old).unwrap().id, st.games().len()), before, "and on disk");
+        drop(st);
         let _ = std::fs::remove_dir_all(&d);
     }
 

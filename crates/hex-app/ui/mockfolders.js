@@ -3,22 +3,22 @@
 const H = location.hash;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// folder, title, programs, sure, why, has a picture
+// folder, title, programs, sure, why, arguments
 const SAMPLE = [
-  ['Hollow Knight', 'Hollow Knight', ['Hollow Knight.exe'], 'high', null, 1],
-  ['Hades II (v1.0) [GOG]', 'Hades II', ['Hades2.exe', 'x64Vk\\Hades2.exe'], 'high', null, 1],
-  ['Stardew_Valley_1.6.15', 'Stardew Valley', ['Stardew Valley.exe'], 'high', null, 1],
-  ['The Witcher 3 Wild Hunt', 'The Witcher 3: Wild Hunt', ['bin\\x64\\witcher3.exe', 'bin\\x64_dx12\\witcher3.exe', 'REDprelauncher.exe'], 'high', null, 1],
-  ['Disco Elysium', 'Disco Elysium', ['disco.exe'], 'high', null, 1],
-  ['Космические рейнджеры HD', 'Космические рейнджеры HD', ['Rangers.exe'], 'medium', 'name', 0],
-  ['STALKER', 'S.T.A.L.K.E.R.: Shadow of Chernobyl', ['bin\\XR_3DA.exe'], 'medium', 'name', 1],
-  ['Tyrian 2000', 'Tyrian 2000', ['DOSBOX\\dosbox.exe'], 'low', 'args', 0, '-conf "dosbox_tyrian.conf" -c exit'],
-  ['Two Doors', 'Two Doors', ['alpha.exe', 'omega.exe'], 'low', 'several', 0],
-  ['Old Launcher Game', 'Old Launcher Game', ['Start_launcher.exe'], 'low', 'launcher', 0],
-  ['Utilities', 'Utilities', ['cpuview.exe', 'gpuview.exe'], 'low', 'notGame', 0],
+  ['Hollow Knight', 'Hollow Knight', ['Hollow Knight.exe'], 'high', null],
+  ['Hades II (v1.0) [GOG]', 'Hades II', ['Hades2.exe', 'x64Vk\\Hades2.exe'], 'high', null],
+  ['Stardew_Valley_1.6.15', 'Stardew Valley', ['Stardew Valley.exe'], 'high', null],
+  ['The Witcher 3 Wild Hunt', 'The Witcher 3: Wild Hunt', ['bin\\x64\\witcher3.exe', 'bin\\x64_dx12\\witcher3.exe', 'REDprelauncher.exe'], 'high', null],
+  ['Disco Elysium', 'Disco Elysium', ['disco.exe'], 'high', null],
+  ['Космические рейнджеры HD', 'Космические рейнджеры HD', ['Rangers.exe'], 'medium', 'name'],
+  ['STALKER', 'S.T.A.L.K.E.R.: Shadow of Chernobyl', ['bin\\XR_3DA.exe'], 'medium', 'name'],
+  ['Tyrian 2000', 'Tyrian 2000', ['DOSBOX\\dosbox.exe'], 'low', 'args', '-conf "dosbox_tyrian.conf" -c exit'],
+  ['Two Doors', 'Two Doors', ['alpha.exe', 'omega.exe'], 'low', 'several'],
+  ['Old Launcher Game', 'Old Launcher Game', ['Start_launcher.exe'], 'low', 'launcher'],
+  ['Utilities', 'Utilities', ['cpuview.exe', 'gpuview.exe'], 'low', 'notGame'],
 ];
 
-export function makeFolderCommands({ games, emit, art, library, NOW }) {
+export function makeFolderCommands({ games, emit, library, NOW }) {
   const idle = () => ({ phase: 'idle', root: '', done: 0, total: 0, rows: [], skipped: {}, capped: null, error: null, added: 0 });
   let folders = H.includes('fsfirst') ? [] : [
     { path: 'D:\\Games', lastScan: NOW - 6 * 86400, missing: false, fresh: 3 },
@@ -36,18 +36,12 @@ export function makeFolderCommands({ games, emit, art, library, NOW }) {
       job.done = i; job.total = total; tick();
     }
     const none = H.includes('fsempty') || H.includes('fsgone');
-    job.rows = none ? [] : SAMPLE.map(([dir, title, programs, sure, why, , args], id) => ({
-      id, title, dir: job.root + '\\' + dir, programs: [...programs], pick: 0, args: args || '', sure, why, edited: false, before: false, on: sure !== 'low', image: null,
+    job.rows = none ? [] : SAMPLE.map(([dir, title, programs, sure, why, args], id) => ({
+      id, title, dir: job.root + '\\' + dir, programs: [...programs], pick: 0, args: args || '', sure, why, edited: false, before: false, on: sure !== 'low',
     }));
     job.error = H.includes('fsgone') ? 'missing' : null;
     job.skipped = { launcher: 4, added: 2, installer: 1, empty: 3, links: 0, unreadable: 0 };
     job.phase = 'review'; tick();
-    for (const r of job.rows) {
-      if (!SAMPLE[r.id][5]) continue;
-      await sleep(120);
-      if (my !== run) return;
-      r.image = art(460, 215, r.id + 2, r.title); tick();
-    }
   }
 
   return {

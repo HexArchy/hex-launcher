@@ -1,7 +1,7 @@
 // "Папка с играми": choose a folder, Hex looks for games in the background, the user reviews the list, then they join the library.
 // The list itself lives in the backend (folderscan.rs); here are only the ticks. Leaving the screen keeps the search and the list.
 import { h, ico } from '../dom.js';
-import { api, imgUrl, onFolderScan, onFolderDrop } from '../ipc.js';
+import { api, onFolderScan, onFolderDrop } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
 import { t, plural } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
@@ -140,7 +140,7 @@ export function mountFolderScan(root) {
     const on = !ticks.get(r.id);
     const go = () => { ticks.set(r.id, on); render(); };
     if (!on || !r.args) { go(); return; }
-    openMenu(rl.el('g-' + r.id), [{ label: t('ask.cancel'), run: () => {} }, { label: t('fs.tick'), run: go }], { title: t('fs.argsAsk', { cmd: (r.programs[r.pick] || '') + ' ' + r.args }), align: 'right' });
+    openMenu(rl.el('g-' + r.id), [{ label: t('ask.cancel'), run: () => {} }, { label: t('fs.tick'), run: go }], { full: true, title: t('fs.argsAsk', { cmd: (r.programs[r.pick] || '') + ' ' + r.args }), align: 'right' });
   }
 
   /** The program as seen from the chosen folder, then its arguments, then why Hex is not sure. */
@@ -155,7 +155,7 @@ export function mountFolderScan(root) {
   }
   const gameRow = (r) => ({
     key: 'g-' + r.id, kind: 'toggle', on: !!ticks.get(r.id), label: r.title, desc: describe(r), value: r.edited ? t('fs.sure.edited') : t('fs.sure.' + r.sure),
-    thumb: r.image ? imgUrl(r.image) : null, letter: r.title.slice(0, 1).toUpperCase(),
+    letter: r.title.slice(0, 1).toUpperCase(),
     run: () => tick(r), more: () => rowMenu(r),
   });
 
@@ -226,14 +226,12 @@ export function mountFolderScan(root) {
 
   // ---- events
 
-  let later = 0;
   onFolderScan(async (p) => {
     if (p.phase === 'scan') {
       if (job.phase === 'scan') { job.done = p.done; job.total = p.total; render(); }
       return;
     }
     if (p.phase === 'idle') { if (open() && job.phase === 'idle') { try { folders = await api.folderList(); } catch (e) { console.error(e); } render(); } return; }
-    if (job.phase === 'review') { if (!later) later = setTimeout(() => { later = 0; pull(); }, 400); return; }   // pictures arrive one by one
     if (await pull() && !open() && state.overlay !== 'wizard') toast(job.rows.length ? t('fs.ready', { n: games(job.rows.length) }) : t('fs.readyNone'));
   }).catch(() => {});
   onFolderDrop((path) => { if (state.overlay !== 'wizard') openFolderScan(path); }).catch(() => {});

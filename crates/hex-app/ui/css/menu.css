@@ -10,6 +10,11 @@
 .menu-title { padding: calc(18 * var(--u)) calc(32 * var(--u)) calc(14 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 400; max-width: calc(760 * var(--u)); line-height: 1.25; color: rgba(255, 255, 255, .92);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }   /* a long game name never grows the menu past two lines */
 body:has(#saves.shown) .menu-title { -webkit-line-clamp: 5; }   /* a restore question carries the cloud warning: never cut it */
+/* a command the user approves is shown whole; a very long one scrolls and the buttons stay in view */
+.menu-title.full { display: block; max-height: calc(480 * var(--u)); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain; padding-bottom: 0; margin-bottom: calc(14 * var(--u)); }
+.menu-title.full::-webkit-scrollbar { width: calc(8 * var(--u)); }
+.menu-title.full::-webkit-scrollbar-button { display: none; }
+.menu-title.full::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .4); border-radius: calc(4 * var(--u)); }
 /* the check mark has its own column: every label starts at the same x, checked or not */
 .menu-item { display: flex; align-items: center; gap: calc(14 * var(--u)); }
 .menu-chk { flex: none; width: calc(36 * var(--u)); font-style: normal; text-align: center; }
