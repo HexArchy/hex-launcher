@@ -75,7 +75,7 @@ const notes = [
 
 // ---- statistics and game page extras: mock-core's, over the demo's library, plus what is played on this visit
 const played = [];
-const extras = makeExtraCommands({ games, find, NOW, mockShot: () => null, emit });
+const extras = makeExtraCommands({ games, find, NOW, emit });
 async function stats(a) {
   const s = await extras.get_stats(a);
   for (const r of played) {
@@ -155,6 +155,7 @@ const own = {
   get_stats: stats,
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
   get_trophies: async () => null,
+  media_list: async () => ({ dirs: [], sep: '/', games: [], items: [], scanning: false, truncated: false, canCopy: false }),   // a web page has no captures
   get_friends: async () => [],
   library_genres: async ({ lang }) => Object.fromEntries(games.map((g) => [g.id, g.meta.genres.map((id) => ({ id, name: GENRES[id][ru(lang) ? 1 : 0] }))])),
   warm_genres: async () => true,

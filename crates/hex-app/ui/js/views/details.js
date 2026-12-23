@@ -2,13 +2,14 @@
 // Store data is plain text from the backend (HTML is already reduced there) and goes in via textContent.
 // Navigation is row based: up/down between rows, left/right inside a row.
 import { h, ico, enter } from '../dom.js';
-import { api, imgUrl } from '../ipc.js';
+import { api } from '../ipc.js';
 import { t, lang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
 import { state, subscribe, gameById } from '../state.js';
 import { createViewer } from '../parts/viewer.js';
+import { openMedia, mediaCard } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
 import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies } from './gametro.js';
@@ -244,13 +245,13 @@ export function createDetails({ onUp, onOpenItem = null }) {
     api.gameSessions(game.id).then((r) => { if (my !== token) return; fillSessions(r); refocus(); }).catch(() => {});
   }
 
-  function fillMine(list) {
+  function fillMine(r) {
     const s = by.mine;
     clearSec(s);
-    if (!list || !list.length) return;
-    const items = list.map((x) => ({ thumb: imgUrl(x.path, 640), full: imgUrl(x.path) }));
-    const row = prow();
-    items.forEach((sh, i) => row.append(register(s, card('pshot', thumb(sh.thumb)), () => viewer.open('image', items, i))));
+    if (!r || !r.items.length) return;
+    const row = prow(), game = cur.id;
+    for (const x of r.items) row.append(register(s, mediaCard(x, card), () => openMedia({ game, path: x.path })));
+    if (r.total > 3) row.append(register(s, card('pshot pall', t('md.allN', { n: r.total })), () => openMedia({ game })));
     s.el.append(heading(t('det.myShots')), row);
   }
 
@@ -380,7 +381,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     loadSessions(game, my);
     run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
     run('hltb', (id) => api.getHltb(id, game.title), fillHltb);
-    run('mine', api.getLocalScreenshots, fillMine);
+    run('mine', api.mediaGame, fillMine);
     trophiesOf(game.id).then((r) => { if (my !== token) return; fillTrophies(r); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
     run('friends', api.getFriends, fillFriends);
   }

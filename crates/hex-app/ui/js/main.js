@@ -21,6 +21,8 @@ import { mountSettings } from './views/settings.js';
 import { mountStats } from './views/stats.js';
 import { mountWhatPlay } from './views/whatplay.js';
 import { mountTrophies } from './views/trophies.js';
+import { mountMedia } from './views/media.js';
+import { loadBackdrops } from './media.js';
 import { mountGameTrophies } from './views/gametro.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
@@ -79,6 +81,7 @@ async function boot() {
   const stats = mountStats($('stats'));
   const whatplay = mountWhatPlay($('whatplay'));
   const trophies = mountTrophies($('trophies'));
+  const media = mountMedia($('media'));
   const gametro = mountGameTrophies($('gametro'));
   const wizard = mountWizard($('wizard'));
   const friends = mountFriends($('friends'));
@@ -90,7 +93,7 @@ async function boot() {
   mountAnnounce($('app'));
   const storage = mountStorage($('storage'));
   const saves = mountSaves($('saves'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media });
   mountHints($('hints'));
   mountQuiet();
 
@@ -121,6 +124,7 @@ async function boot() {
   bindFriendsEvents();
   bindMcpEvents();
   bindTrophyEvents();
+  loadBackdrops();
   bindSteamEvents();
   loadSteamAccounts();
   onGenresUpdated(() => loadGenres());

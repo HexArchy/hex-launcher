@@ -10,6 +10,7 @@ import { makeFriendsCommands } from './mockfriends.js';
 import { makeMcpCommands } from './mockmcp.js';
 import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
+import { makeMediaCommands } from './mockmedia.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
@@ -271,13 +272,14 @@ function mockReviews(g) {
 const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
-  ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
+  ...makeExtraCommands({ games, find, NOW, emit }),
   ...makePlayCommands({ games, find, NOW }),
   ...makeAddonCommands(),
   ...makeFriendsCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
+  ...makeMediaCommands({ games, NOW, mockShot }),
   ...makeSteamCommands({ games, find, emit }),
   ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),

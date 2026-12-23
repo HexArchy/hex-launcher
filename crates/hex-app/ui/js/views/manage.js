@@ -14,6 +14,7 @@ import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../st
 import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
 import { openArtPick } from './artpick.js';
 import { openCopies, copyNames } from './copies.js';
+import { setBackdrop } from '../media.js';
 import { openSaves } from './saves.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
@@ -104,6 +105,10 @@ export function mountManage(root) {
         rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
       }
       rows.push({ key: 'art', kind: 'action', chev: true, label: t('cg.art'), desc: t('cg.artHint'), run: () => openArtPick(g.id) });
+    }
+    if (state.backdrops[g.id]) {
+      if (!own(g)) head('game', t('cg.sec'));
+      rows.push({ key: 'backdrop', kind: 'action', label: t('md.resetBg'), run: () => setBackdrop(g.id, null) });
     }
     if (g.installed) {
       head('launch', t('mg.launch'));
