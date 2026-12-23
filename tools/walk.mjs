@@ -15,7 +15,7 @@ const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon'];
 const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
-  'stats', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info',
+  'stats', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'padtest', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
@@ -83,6 +83,12 @@ async function walk(b, open, route, lang, put) {
   s = await b.js('__walk.look()');
   const done = new Set(), inSheet = s.layers;
   await holes();
+  if (route === 'padtest') {   // there every button of the pad only lights, except "yes" and "back"
+    for (const k of ['R3', 'L3', 'X', 'D']) { const r = await press(k); if (r.place !== s.place || r.layers !== s.layers) put(`${k} leaves the test page`); }
+    await press('A');
+    if ((await press('B')).place === s.place) put('Back does nothing');
+    return 1;
+  }
   // the system menu opens over everything and leaves everything as it was; undo with nothing to undo does nothing
   const sys = await press('R3');
   if (!/couch/.test(sys.layers)) put('R3 does not open the system menu');

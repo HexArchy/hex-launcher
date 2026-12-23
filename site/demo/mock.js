@@ -275,6 +275,8 @@ export const own = {
   steam_game_owner: async () => null,
   haptic: async () => false,
   haptic_status: async () => [],
+  pad_mouse_view: async () => ({ usable: false, allowed: false, ready: false }),
+  pad_is_ours: async () => true,
   mac_pads: async () => [],
   media_poster: async () => {},
   profiles_list: async () => [{ id: 'default', name: '', active: true }],
@@ -320,7 +322,7 @@ export const HIDDEN = [
   // the demo does not update itself
   'update_answer',
   // no store ever asks anything here
-  'prompt_show', 'prompt_dismiss', 'stage_show', 'itch_licence', 'itch_licence_answer',
+  'prompt_show', 'prompt_dismiss', 'pad_mouse_ask', 'stage_show', 'itch_licence', 'itch_licence_answer',
   // no add-ons in the demo: no pages, no themes, no stores of their own
   'addons_add_exe_root', 'addons_call', 'addons_clear_override', 'addons_dev_check', 'addons_dev_create', 'addons_dev_link', 'addons_dev_log', 'addons_dev_log_clear',
   'addons_dev_note', 'addons_dev_pack', 'addons_dev_poll', 'addons_dev_reload', 'addons_dev_set', 'addons_drives', 'addons_entry', 'addons_grant_all', 'addons_install', 'addons_launch', 'addons_open_folder',

@@ -7,6 +7,7 @@ export const openTrophies = opener(() => import('./views/trophies.js'), 'openTro
 export const openGameTrophies = opener(() => import('./views/gametro.js'), 'openGameTrophies');
 export const openWhatPlay = opener(() => import('./views/whatplay.js'), 'openWhatPlay');
 export const openArrange = opener(() => import('./views/arrange.js'), 'openArrange');
+export const openPadTest = opener(() => import('./views/padtest.js'), 'openPadTest');
 export const openStorage = opener(() => import('./views/storage.js'), 'openStorage');
 export const openManage = opener(() => import('./views/manage.js'), 'openManage');
 export const openArtPick = opener(() => import('./views/artpick.js'), 'openArtPick');

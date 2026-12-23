@@ -91,11 +91,12 @@ async function boot() {
   mountCustomDrop();
   mountPathPicker();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
+  const padtest = lazyView('overlay', 'padtest', () => import('./views/padtest.js'), 'mountPadTest');
   mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const folderscan = mountFolderScan($('folderscan'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, padtest, whatplay, storage, saves, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 

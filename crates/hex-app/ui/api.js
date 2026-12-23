@@ -221,6 +221,10 @@ export const api = {
   // gamepad haptics (name = focus edge select back open launch error trophy preview); false = the page may use the Gamepad API itself
   haptic: (name) => call('haptic', { name }),
   hapticStatus: () => call('haptic_status'),
+  // the pad as a mouse in a store's window: { usable, allowed, ready }; pad_is_ours: does a press belong to Hex although another window has the focus?
+  padMouseView: () => call('pad_mouse_view'),
+  padMouseAsk: () => call('pad_mouse_ask'),
+  padIsOurs: () => call('pad_is_ours'),
   macPads: () => call('mac_pads'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),

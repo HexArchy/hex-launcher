@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, launcherFound, launcherGameCount, onMac, feature, takeOverlayAt } from '../state.js';
+import { state, set, subscribe, launcherFound, launcherGameCount, feature, takeOverlayAt } from '../state.js';
 import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, loadComponents, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
@@ -18,6 +18,8 @@ import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
 import { placeTiles, offerRows, offerSeen } from '../parts/places.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES, TEXT_SIZES } from '../scale.js';
+import { openPadTest } from '../open.js';
+import { readPads, askPadMouse } from '../pads.js';
 import { openArrange } from './arrange.js';
 import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { setSocial } from '../social.js';
@@ -101,7 +103,7 @@ export function mountSettings(root) {
     show: (p) => { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); } });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: null };
+  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, padMouse: null, mcp: null, mcpLog: null };
   // A page of several parts: each is read on its own, and one that failed has a row in its place.
   const parts = new Set();
   const part = async (k, fn) => {
@@ -114,10 +116,8 @@ export function mountSettings(root) {
   // A loader answers false when the read failed. `lost` keeps those pages, `reading` the ones whose answer is still on its way.
   const load = {
     gamepad: async () => {
-      try { data.pads = await api.hapticStatus(); } catch (e) { data.pads = []; }
-      // macOS: every controller the system sees, with its charge (GameController.framework)
-      if (onMac()) { try { data.macPads = await api.macPads(); } catch (e) { data.macPads = []; } }
-      render();
+      const each = (k, fn) => fn().then((v) => { data[k] = v; render(); }).catch((e) => console.error(e));
+      await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
     data: async () => {
@@ -197,7 +197,7 @@ export function mountSettings(root) {
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
-      ...(feature('haptics') ? [nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', t('set.g.v.' + (state.settings.vibration || 'soft')))] : []),
+      nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint'),
       nav('library', 'set.cat.library', 'set.cat.libraryHint'),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', activeProfileName()),
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
@@ -355,25 +355,23 @@ export function mountSettings(root) {
     ],
 
     gamepad: () => {
-      const v = state.settings.vibration || 'soft', lb = state.settings.lightBar || 'keep';
-      const pads = data.pads || [];
-      const sony = pads.some((p) => p.kind === 'dualsense' || p.kind === 'dualshock4');
-      const NAMES = { dualsense: 'DualSense', dualshock4: 'DualShock 4', xbox: 'Xbox', switch: 'Switch' }, CONN = { usb: 'USB', bluetooth: 'Bluetooth' };
-      const basic = !pads.length && [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
-      const rows = [{ key: 'intro', kind: 'info', label: t('set.g.intro') }];
-      const mac = data.macPads || [];
-      const macLine = mac.map((p) => p.name + (p.battery != null ? ' · ' + p.battery + '%' + (p.charging ? ' ' + t('set.g.charging') : '') : '')).join(',  ');
-      if (mac.length) rows.push({ key: 'pads', kind: 'info', quiet: true, label: macLine });
-      else if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: pads.length ? pads.map((p) => NAMES[p.kind] + (CONN[p.conn] ? ' · ' + CONN[p.conn] : '')).join(',  ') : basic ? t('set.g.basic') : t('set.g.none') });
-      rows.push({ key: 'h-vib', kind: 'head', label: t('set.g.vib') });
-      for (const l of ['off', 'soft', 'normal', 'strong']) {
-        rows.push({ key: 'vib-' + l, kind: 'radio', label: t('set.g.v.' + l), on: v === l, run: () => { patchSettings({ vibration: l }).then(() => { if (l !== 'off') buzz('preview', true); }); } });
+      const s = state.settings, v = s.vibration || 'soft', lb = s.lightBar || 'keep', yes = s.padConfirm || 'auto';
+      const DEAD = { small: 8, standard: 15, large: 25 }, zone = Object.keys(DEAD).find((k) => s.padDeadZone <= DEAD[k]) || 'large';
+      const choice = (key, label, desc, now, list, name, save) => ({ key, kind: 'action', chev: true, label: t(label), desc: desc && t(desc), value: name(now),
+        run: () => openMenu(rl.el(key), list.map((x) => ({ label: mark(now === x, name(x)), run: () => save(x) })), { title: t(label) }) });
+      const rows = [];
+      if (data.pads) rows.push({ key: 'pads', kind: 'info', quiet: true, label: data.pads.list.map((p) => [p.name, p.charge].filter(Boolean).join('  ·  ')).join(',   ') || t('set.g.none') });
+      rows.push({ key: 'try', kind: 'nav', label: t('ctl.try'), desc: t('ctl.tryHint'), run: () => openPadTest('settings') });
+      rows.push(choice('confirm', 'ctl.confirm', 'ctl.c.autoWhat', yes, ['auto', 'bottom', 'right'], (x) => t('ctl.c.' + x), (x) => patchSettings({ padConfirm: x })));
+      rows.push(choice('dead', 'ctl.dead', 'ctl.deadHint', zone, Object.keys(DEAD), (x) => t('ctl.d.' + x), (x) => patchSettings({ padDeadZone: DEAD[x] })));
+      const pm = data.padMouse;
+      if (pm && pm.usable) {
+        // macOS: on only with the system's permission; the row asks for it
+        rows.push({ key: 'mouse', kind: 'toggle', label: t('ctl.mouse'), desc: t(pm.allowed ? 'ctl.mouseHint' : 'ctl.mouseAsk'), on: s.padMouse && pm.allowed,
+          run: async () => { if (!pm.allowed) { await patchSettings({ padMouse: true }); await api.padMouseAsk(); } else await patchSettings({ padMouse: !s.padMouse }); data.padMouse = await askPadMouse(); render(); } });
       }
-      if (v !== 'off') rows.push({ key: 'test', kind: 'action', label: t('set.g.test'), run: () => buzz('preview', true) });
-      if (sony || lb !== 'keep') {
-        rows.push({ key: 'light', kind: 'action', chev: true, label: t('set.g.light'), desc: t('set.g.lightHint'), value: t('set.g.l.' + lb),
-          run: () => openMenu(rl.el('light'), ['keep', 'dim', 'off'].map((x) => ({ label: mark(lb === x, t('set.g.l.' + x)), run: () => patchSettings({ lightBar: x }) })), { title: t('set.g.light') }) });
-      }
+      if (feature('haptics')) rows.push(choice('vib', 'set.g.vib', 'set.g.vibHint', v, ['off', 'soft', 'normal', 'strong'], (x) => t('set.g.v.' + x), (x) => { patchSettings({ vibration: x }).then(() => { if (x !== 'off') buzz('preview', true); }); }));
+      if (data.pads && data.pads.sony || lb !== 'keep') rows.push(choice('light', 'set.g.light', 'set.g.lightHint', lb, ['keep', 'dim', 'off'], (x) => t('set.g.l.' + x), (x) => patchSettings({ lightBar: x })));
       return rows;
     },
 

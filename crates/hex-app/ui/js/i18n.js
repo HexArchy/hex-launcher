@@ -10,6 +10,7 @@ import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
+import * as controller from './i18ncontroller.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -303,12 +304,12 @@ const ru = {
   'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)', 'set.w.miniHintBar': 'Окно не появится при старте, только на панели задач',
   'set.w.big': 'Открывать в режиме большого экрана', 'set.w.bigHint': 'При каждом запуске, как на консоли; вместе с автозапуском — сразу после входа в систему',
   'set.w.bigPad': 'Большой экран при подключении геймпада', 'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно спрятано в трей',
-  'set.cat.gamepad': 'Геймпад', 'set.cat.gamepadHint': 'Вибрация и подсветка',
-  'set.g.intro': 'Лёгкие отклики геймпада при навигации. Во время игры и при спрятанном окне вибрации нет.', 'set.g.vib': 'Вибрация',
-  'set.g.v.off': 'Выкл', 'set.g.v.soft': 'Мягкая', 'set.g.v.normal': 'Обычная', 'set.g.v.strong': 'Сильная', 'set.g.test': 'Проверить вибрацию',
+  'set.cat.gamepad': 'Геймпад',
+  'set.g.vib': 'Вибрация', 'set.g.vibHint': 'Только в меню Hex. В играх вибрацией управляет сама игра',
+  'set.g.v.off': 'Выкл', 'set.g.v.soft': 'Мягкая', 'set.g.v.normal': 'Обычная', 'set.g.v.strong': 'Сильная',
   'set.g.light': 'Подсветка геймпада', 'set.g.lightHint': 'DualSense и DualShock 4: световая панель и индикатор игрока',
   'set.g.l.keep': 'Не менять', 'set.g.l.dim': 'Тусклый белый', 'set.g.l.off': 'Выключена',
-  'set.g.none': 'Геймпад не найден', 'set.g.charging': 'заряжается', 'set.g.basic': 'Геймпад подключён, вибрация базовая',
+  'set.g.none': 'Геймпад не найден', 'set.g.charging': 'заряжается',
   'set.vp.add': 'Добавить в Vibepollo', 'set.vp.addHint': 'Приложение «Hex Launcher» для стрима из {name}: сразу открывается в режиме большого экрана', 'set.vp.added': 'Добавлено',
   'set.vp.del': 'Удалить из Vibepollo', 'set.vp.delHint': 'Уберёт только запись Hex Launcher, остальные приложения не тронем',
   'set.vp.doneAdd': 'Готово. {name} подхватит приложение при следующем запуске, либо перезапустите его службу.', 'set.vp.doneDel': 'Удалено. Изменение появится после перезапуска службы {name}.',
@@ -921,12 +922,12 @@ const en = {
   'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)', 'set.w.miniHintBar': 'No window at start, only on the taskbar',
   'set.w.big': 'Open in big-screen mode', 'set.w.bigHint': 'At every start, like a console; with autostart, right after you sign in',
   'set.w.bigPad': 'Big screen when a controller connects', 'set.w.bigPadHint': 'The window opens full screen, even from the tray',
-  'set.cat.gamepad': 'Gamepad', 'set.cat.gamepadHint': 'Vibration and light',
-  'set.g.intro': 'Light gamepad feedback while you move around. None while a game runs or the window is hidden.', 'set.g.vib': 'Vibration',
-  'set.g.v.off': 'Off', 'set.g.v.soft': 'Soft', 'set.g.v.normal': 'Normal', 'set.g.v.strong': 'Strong', 'set.g.test': 'Try the vibration',
+  'set.cat.gamepad': 'Controller',
+  'set.g.vib': 'Vibration', 'set.g.vibHint': 'Only in the menus of Hex. In games the game decides',
+  'set.g.v.off': 'Off', 'set.g.v.soft': 'Soft', 'set.g.v.normal': 'Normal', 'set.g.v.strong': 'Strong',
   'set.g.light': 'Controller light', 'set.g.lightHint': 'DualSense and DualShock 4: the light bar and the player LED',
   'set.g.l.keep': 'Leave as is', 'set.g.l.dim': 'Dim white', 'set.g.l.off': 'Off',
-  'set.g.none': 'No gamepad found', 'set.g.charging': 'charging', 'set.g.basic': 'Gamepad connected, basic vibration',
+  'set.g.none': 'No controller found', 'set.g.charging': 'charging',
   'set.vp.add': 'Add to Vibepollo', 'set.vp.addHint': 'A "Hex Launcher" app for streaming from {name}: opens straight in big-screen mode', 'set.vp.added': 'Added',
   'set.vp.del': 'Remove from Vibepollo', 'set.vp.delHint': 'Removes only the Hex Launcher entry, other apps stay untouched',
   'set.vp.doneAdd': 'Done. {name} picks it up on its next start, or restart its service.', 'set.vp.doneDel': 'Removed. The change shows after {name} restarts its service.',
@@ -1285,6 +1286,7 @@ Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
+Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };

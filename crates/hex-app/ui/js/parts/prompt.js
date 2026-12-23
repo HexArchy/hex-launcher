@@ -4,7 +4,7 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { state, set, subscribe } from '../state.js';
 import { unitPx } from '../scale.js';
-import { promptTitle, promptHint, showLabel, showPrompt, dropPrompt } from '../prompts.js';
+import { promptTitle, promptHint, showLabel, showPrompt, dropPrompt, padText } from '../prompts.js';
 import { isMenuOpen } from './menu.js';
 import { isSheetOpen } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
@@ -51,7 +51,7 @@ function sync() {
   // a dialog or the launch screen has its own say first
   const busy = isStageOpen() || (!now && (isMenuOpen() || isSheetOpen() || isAskOpen()));
   const p = busy ? null : state.prompts.find((x) => !hidden.has(keyOf(x)));
-  const key = p ? keyOf(p) + state.input : null;
+  const key = p ? keyOf(p) + state.input + state.padMouse + state.padKind + state.padSwap : null;
   if (!p) { if (now) close(); return; }
   if (now && now.key === key) return;
   if (!now) f = 0;
@@ -59,7 +59,7 @@ function sync() {
   const btns = [p.canShow === false ? null : button(showLabel(p), () => showPrompt(p)), button(t('pr.stop'), () => dropPrompt(p), 'ghost')].filter(Boolean);
   open({ kind: 'prompt', key, btns, back: () => { hidden.add(keyOf(p)); sync(); } }, title, [
     h('h2', null, title), p.title ? h('p', { class: 'pr-game' }, p.title) : null, h('p', null, promptHint(p.kind, p.source)),
-    state.input === 'pad' && p.kind !== 'silent' ? h('p', { class: 'pr-pad' }, t('pr.pad')) : null,
+    state.input === 'pad' && p.kind !== 'silent' ? h('p', { class: 'pr-pad' }, padText(p.kind)) : null,
   ]);
 }
 
@@ -96,7 +96,7 @@ export function promptCommand(cmd) {
 export function promptScroll(px) { if (now && now.text) now.text.scrollTop += px; }
 
 export function mountPrompts() {
-  subscribe((keys) => { if (keys.has('prompts') || keys.has('stage') || keys.has('input') || (keys.has('overlay') && state.prompts.length)) sync(); });
+  subscribe((keys) => { if (keys.has('prompts') || keys.has('stage') || ['input', 'padMouse', 'padKind', 'padSwap'].some((k) => keys.has(k)) || (keys.has('overlay') && state.prompts.length)) sync(); });
   // a menu that was open when the question came has no event of its own
   setInterval(() => { if (state.prompts.length && !now) sync(); }, 700);
 }
