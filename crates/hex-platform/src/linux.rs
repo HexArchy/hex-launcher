@@ -52,6 +52,7 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(LinuxDialogs),
         clipboard: Arc::new(LinuxClipboard),
         windows: Arc::new(crate::clientwin_linux::X11Windows),
+        lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)

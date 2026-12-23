@@ -1937,6 +1937,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "hex-phone"
+version = "0.4.9"
+dependencies = [
+ "base64 0.22.1",
+ "chacha20poly1305 0.10.1",
+ "getrandom 0.3.4",
+ "hex-platform",
+ "hmac 0.12.1",
+ "hpke",
+ "httparse",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "hex-platform"
 version = "0.4.9"
 dependencies = [
