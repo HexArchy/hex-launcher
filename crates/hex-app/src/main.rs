@@ -5,6 +5,7 @@ mod accounts;
 mod addons;
 mod background;
 mod commands;
+mod copies;
 mod customgames;
 mod details;
 mod devenv;
@@ -430,6 +431,10 @@ fn main() {
             commands::create_collection,
             commands::delete_collection,
             commands::set_in_collection,
+            copies::game_copies,
+            copies::set_preferred_copy,
+            copies::separate_copy,
+            copies::join_games,
             details::library_genres,
             details::library_platforms,
             details::mac_compat,

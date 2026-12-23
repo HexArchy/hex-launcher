@@ -2,6 +2,7 @@
 import { api } from './ipc.js';
 import { normalize, debounce } from './util.js';
 import { fuzzyMatch } from './fuzzy.js';
+import { tileOfCopy, followTiles } from './copies.js';
 
 export const SPECIAL_LIB = '#lib';
 
@@ -54,7 +55,7 @@ export const state = {
   maximized: false,
   fullscreen: false,
   launchBig: false,    // started with --big-screen: Back on Home offers to leave the mode
-  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | copies
   artPickId: null,     // the game of the "Картинки игры" screen
   manageId: null,      // the game of the "Управление игрой" screen
   prepare: null,       // prepare-progress (first scan, art pass)
@@ -119,11 +120,13 @@ export function composeGames(base = state.baseGames) {
 export function setLibrary(payload) {
   const collections = payload.collections || [];
   const f = state.libFilter;
-  set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
+  const games = composeGames(payload.games);
+  set({ ...followTiles(state, games), baseGames: payload.games, games, launchers: payload.launchers, collections, libVer: state.libVer + 1, loading: false,
     ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...f, collection: null } } : {}) });
 }
 
-export const gameById = (id) => state.games.find((g) => g.id === id) || null;
+/** A tile by its id or by the id of any of its copies. */
+export const gameById = (id) => state.games.find((g) => g.id === id) || tileOfCopy(state.games, id);
 
 // ---- selectors
 

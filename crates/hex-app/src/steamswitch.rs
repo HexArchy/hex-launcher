@@ -262,8 +262,10 @@ fn emit_view(app: &AppHandle) {
 /// Steam games that are launching or running through Hex: closing Steam under them would end them.
 fn steam_game_active(app: &AppHandle) -> bool {
     let st = app.state::<AppState>();
-    let games = st.store.lock().map(|s| s.games()).unwrap_or_default();
-    games.iter().any(|g| g.source == Source::Steam && st.launch.is_active(&g.id))
+    // every copy, not only the tiles: a Steam copy runs too when another store's one is the tile
+    let ids = st.store.lock().map(|s| s.copy_ids()).unwrap_or_default();
+    let steam = format!("{}:", Source::Steam.as_str());
+    ids.iter().any(|id| id.starts_with(&steam) && st.launch.is_active(id))
 }
 
 #[tauri::command]

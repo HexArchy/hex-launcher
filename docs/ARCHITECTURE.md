@@ -61,6 +61,10 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `open_folder` | `{id}` | `null` (Explorer on `installDir`) |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
+| `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, lastPlayed, front, preferred`; the copy Play starts first) |
+| `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
+| `separate_copy` | `{id}` | `null`, emits `library-changed` (undoes a join, else splits a same-title copy off) |
+| `join_games` | `{id, other}` | `null`, emits `library-changed` |
 | `get_settings` | none | `Settings` |
 | `set_settings` | `{settings}` (full object) | `Settings` (clamped, persisted) |
 | `window_minimize` / `window_close` | none | `null` |
@@ -77,7 +81,8 @@ interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upsca
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
-  favorite:boolean; hidden:boolean; exeHint:string|null }
+  favorite:boolean; hidden:boolean; exeHint:string|null;
+  copies?:{ id:string; source:Source; installed:boolean }[] /*only on a tile with several copies, the tile's own id first*/ }
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"; sort:"recent"|"name"|"time"|"size";
@@ -470,6 +475,9 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
 * **Stats**: `get_stats(tzOffsetMin, month?)` returns `monthly` (a `MonthView` for `YYYY-MM`, default the current month) and `months` (months
   with data plus the current one, newest first). The year-in-review parts are gone.
+
+## Copies of one game
+`hex-store/src/copies.rs`: titles fold copies into tiles; `CopyRules` (`copyRules` in `library.json`, absent until used) hold what the user changed: `preferred`, `split`, `joined`. Rules name copy ids and stay while a copy is away. A tile's id is the id of the copy Play starts, so it can change: the UI finds a tile by any of its copies' ids (`gameById`) and moves open screens, focus and running games to the new id (`ui/js/copies.js`). User state stays per copy; a tile shows favourite, collections and play time of all of them. A chosen copy that is not installed never hides an installed one.
 
 ## State, exit and security rules (audit 2026-12-12)
 
