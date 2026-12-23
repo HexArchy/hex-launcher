@@ -79,7 +79,8 @@ html.kbd .gtro-r.on::after { opacity: .9 !important; }
 .gtro-r.open .gtro-rb b { white-space: normal; }
 .gtro-m { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--u)) calc(26 * var(--u)); font-size: calc(28 * var(--ut)); font-weight: 400; }
 .gtro-at { color: rgba(255, 255, 255, max(.76, var(--dim))); }
-button.ptro { color: inherit; cursor: pointer; text-align: left; }
+button.ptro { position: relative; color: inherit; cursor: pointer; text-align: left; border-radius: calc(20 * var(--u)); }
+button.ptro.ringable::after { inset: calc(-10 * var(--u)) calc(-22 * var(--u)); border-radius: calc(30 * var(--u)); }
 button.ptro:hover b { text-decoration: underline; text-underline-offset: calc(6 * var(--u)); }
 /* friends in this game, under the trophy line of the game page */
 button.ptro.pfr { margin-top: calc(22 * var(--u)); }

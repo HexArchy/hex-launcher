@@ -10,7 +10,7 @@ import { openMenu } from './parts/menu.js';
 import { moneyText, setShownCurrency } from './parts/priceline.js';
 import { shownCurrency } from './regions.js';
 
-const EMPTY_HOME = { region: 'RU', ratesDate: null, hero: null, badge: false, wishlist: [], free: [], deals: [], steamSignedIn: false, updatedAt: 0, offline: true };
+const EMPTY_HOME = { region: 'RU', ratesDate: null, hero: null, badge: false, wishlist: [], free: [], deals: [], steamSignedIn: false, updatedAt: 0, offline: true, lost: true };   // lost: nothing could be read, so an empty wishlist says nothing
 
 let loading = null, again = null, lastHome = '';
 /** Fetch StoreHome (served from disk, refreshed in the background). A call during a fetch gets one more read after it, never the older answer. */

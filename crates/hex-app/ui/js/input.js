@@ -1,7 +1,7 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set, leavePage, inTray, feature } from './state.js';
+import { state, set, leavePage, backToOverlay, inTray, feature } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
@@ -181,7 +181,7 @@ export function mountInput(v) {   // v: the mounted views by name
     const view = v[state.screen];
     if (view.command(cmd)) return true;
     if (cmd === 'up' && zones().length) { enterFrom(zones().length, -1); return true; }
-    if (cmd === 'back' && state.screen === 'home') { exitDialog(); return true; }
+    if (cmd === 'back' && state.screen === 'home') { if (!backToOverlay()) exitDialog(); return true; }
     return false;
   }
 

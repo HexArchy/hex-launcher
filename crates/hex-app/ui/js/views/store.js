@@ -2,7 +2,7 @@
 // Focus moves between top bar, hero button and sub-tabs (zones, driven by input.js) and the content cells (driven here).
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, subscribe, backToOverlay } from '../state.js';
 import { t } from '../i18n.js';
 import { createStoreCard, fillStoreFace, storeArt, ownedText } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
@@ -377,7 +377,7 @@ export function mountStore(root) {
     cells = [];
     list.className = 'sbody ' + tab + (tab === 'catalog' ? ' ' + cat.mode : '');
     list.replaceChildren();
-    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
+    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && !home.lost && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
     if (tab !== 'catalog' && home) note.textContent = [home.offline ? t('store.offline') : home.failed && home.failed.length ? t('store.oneFailed', { store: home.failed[0] === 'epic' ? 'Epic Games' : 'Steam' }) : null, home.updatedAt ? ageText(home.updatedAt) : null].filter(Boolean).join(' · ');
     else note.textContent = t('store.offline');
     if (!home && tab !== 'catalog') { list.append(...skeletons(8)); return; }
@@ -385,7 +385,10 @@ export function mountStore(root) {
       renderCatalog();
     } else if (tab === 'wishlist') {
       const items = sortWish(home.wishlist || []);
-      if (!items.length) {
+      if (!items.length && home.lost) {
+        const e = emptyBlock(t('cat.offline'), t('store.offlineHint'), [{ label: t('cat.retry'), run: retry }]);
+        list.append(e.el); cells = [e.row];
+      } else if (!items.length) {
         const buttons = [];
         if (home.steamSignedIn) buttons.push({ label: t('store.importSteam'), run: () => importSteamWishlist() });
         buttons.push({ label: t('store.importLink'), run: importProfileLink });
@@ -509,7 +512,8 @@ export function mountStore(root) {
         case 'menu': { const c = cur(); const m = c && c.menu && c.menu(); if (m) openMenu(c.el, m); return true; }
         case 'back':
           if (state.storeTab === 'catalog' && cat.mode === 'grid') { focusKey = null; backToFront(); return true; }
-          set({ screen: 'home' }); return true;
+          if (!backToOverlay()) set({ screen: 'home' });
+          return true;
         case 'filters': if (state.storeTab !== 'catalog' || cat.mode !== 'grid') return false; openSheet(); return true;   // the front has no filters
         default: return false;
       }

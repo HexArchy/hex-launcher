@@ -19,7 +19,7 @@ export function mountDownloads(root) {
 
   function row(d, sec) {
     const key = sec + d.id;
-    const r = { key, kind: 'action', lead: d.source, label: d.title, desc: describe(d) };
+    const r = { key, kind: 'action', lead: d.store ? 'addon' : d.source, label: d.title, desc: describe(d) };
     const asks = !d.store && state.prompts.find((p) => p.source === d.source && (p.id === d.id || (!p.id && d.wait === 'yourAnswer')));
     if (asks) return { ...r, desc: promptTitle(asks.kind, asks.source), value: showLabel(asks), run: () => showPrompt(asks) };
     if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, run: () => a.run(rl.el(key)) } : r; }
