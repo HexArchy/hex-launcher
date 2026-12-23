@@ -67,7 +67,7 @@ try {
   ok('Details: a flick scrolls them', rolled > 100, `${Math.round(rolled)} px`);
   for (let i = 0; i < 4 && await place() !== 'home'; i++) await swipe(700, 250, 700, 700);
   ok('Details: pulled down at the top they lead back Home', await place() === 'home', await place());
-  await open('home/0&rows');
+  await open('home/0&colls&rows=', 2200);
   const row = () => b.js(`document.querySelector('#home .hr-row.cur')?.dataset.id`), r0 = await row();
   await swipe(700, 620, 700, 300);
   ok('Rows of Home: a swipe goes to the next one', await row() !== r0, `${r0} -> ${await row()}`);

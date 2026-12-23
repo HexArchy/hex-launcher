@@ -29,7 +29,7 @@ function scrollerOf(target, finger) {
   return null;
 }
 
-/** nav: { back(), swipe(dir, target) } from input.js; swipe's dir is 1 for "further down", like the wheel. */
+/** nav: { back(), swipe(dir) } from input.js; dir is 1 for "further down", like the wheel; the answer: may the same gesture go on? */
 export function mountTouch({ back, swipe }) {
   let g = null, glide = 0, eatClick = 0, heldAt = -1e9;
 
@@ -83,9 +83,9 @@ export function mountTouch({ back, swipe }) {
       g.track.push([e.timeStamp, e.clientY]);
       while (g.track.length > 2 && e.timeStamp - g.track[0][0] > 110) g.track.shift();
     } else if (!s) {
-      // one step per hand's breadth of travel, so a long swipe goes over several rows
+      // one step per thumb's breadth of travel: a long swipe goes over several rows, but only through one door
       const step = Math.trunc(dy / Math.max(90, innerHeight * .2));
-      while (g.steps !== step) { const dir = step < g.steps ? 1 : -1; g.steps -= dir; swipe(dir, g.target); if (!g) return; }
+      while (!g.done && g.steps !== step) { const dir = step < g.steps ? 1 : -1; g.steps -= dir; g.done = !swipe(dir); }
     }
   }, { capture: true, passive: true });
 
@@ -112,8 +112,8 @@ export function mountTouch({ back, swipe }) {
     eatClick = performance.now() + 80;   // a drag over a tile does not open it
     if (s.scroll && !s.scroll.native) {
       const a = s.track[0], b = s.track[s.track.length - 1], v = a && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
-      if (s.rolled) { if (!reduced() && Math.abs(v) > .2) flick(s.scroll.el, v); } else if (Math.abs(dy) > 60) swipe(dy < 0 ? 1 : -1, s.target);   // already at its end
-    } else if (!s.scroll && !s.steps && Math.abs(dy) > Math.min(60, innerHeight * .08)) swipe(dy < 0 ? 1 : -1, s.target);
+      if (s.rolled) { if (!reduced() && Math.abs(v) > .2) flick(s.scroll.el, v); } else if (Math.abs(dy) > 60) swipe(dy < 0 ? 1 : -1);   // already at its end
+    } else if (!s.scroll && !s.steps && Math.abs(dy) > Math.min(60, innerHeight * .08)) swipe(dy < 0 ? 1 : -1);
   }, true);
   window.addEventListener('pointercancel', (e) => { if (g && e.pointerId === g.id) { if (g.held) eatClick = performance.now() + 400; drop(); } }, true);
   // the browser's own long press would open the menu a second time

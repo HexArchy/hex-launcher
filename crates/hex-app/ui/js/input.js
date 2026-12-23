@@ -314,10 +314,11 @@ export function mountInput(v) {   // v: the mounted views by name
   mountTouch({
     back: () => { if (layered() || state.screen !== 'home' || state.homeRows) dispatch('back'); },
     swipe: (dir) => {
-      if (layered()) return;
-      if (state.screen === 'home') { if (state.homeRows) v.home.wheel(dir); else if (dir > 0) v.home.command('down'); }
+      if (layered()) return false;
+      if (state.screen === 'home') { if (state.homeRows) { v.home.wheel(dir); return state.homeRows; } if (dir > 0) v.home.command('down'); }
       else if (state.screen === 'page') { if (dir > 0) v.page.wheel(1); else if (!v.page.leaveInfo()) leavePage(); }
       else if (state.screen === 'storepage') { if (dir > 0) v.storepage.wheel(1); else if (!v.storepage.leaveInfo() && v.storepage.atTop()) leavePage(state.storeFrom || 'store'); }
+      return false;
     },
   });
 
