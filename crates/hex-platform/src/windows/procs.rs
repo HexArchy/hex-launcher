@@ -7,6 +7,7 @@
 //! therefore never see Hex Launcher touch a game process.
 
 use crate::caps::ProcInfo;
+use crate::clientwin::ClientProc;
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
@@ -98,6 +99,11 @@ fn to_dos(nt: &str, map: &[(String, String)]) -> PathBuf {
 }
 
 pub fn snapshot() -> Vec<ProcInfo> {
+    snapshot_with_parents().into_iter().map(|p| p.info).collect()
+}
+
+/// The same list with the pid of each parent (the kernel tells both in one snapshot).
+pub fn snapshot_with_parents() -> Vec<ClientProc> {
     let mut out = Vec::new();
     let map = device_map();
     // SAFETY: a snapshot handle is checked and closed; PROCESSENTRY32W is zeroed with dwSize set before use.
@@ -114,7 +120,7 @@ pub fn snapshot() -> Vec<ProcInfo> {
             let name = String::from_utf16_lossy(&e.szExeFile[..end]);
             let pid = e.th32ProcessID;
             let image = if pid > 4 { nt_image_path(pid).map(|p| to_dos(&p, &map)) } else { None };
-            out.push(ProcInfo { pid, name, image });
+            out.push(ClientProc { info: ProcInfo { pid, name, image }, parent: e.th32ParentProcessID });
             ok = Process32NextW(h, &mut e);
         }
         CloseHandle(h); // the snapshot handle only, never a process handle

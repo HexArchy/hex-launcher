@@ -20,6 +20,8 @@ struct World {
     fail: Option<i64>,
     ended: u32,
     two_uploads: bool,
+    /// What Hex answered to butler's questions.
+    answers: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -138,6 +140,7 @@ impl Fake {
         s.set_read_timeout(Some(Duration::from_millis(10))).unwrap();
         let mut r = BufReader::new(s);
         let (mut line, mut drive, mut at) = (String::new(), None::<i64>, String::new());
+        let mut external: Option<(i64, PathBuf)> = None;
         let send = |out: &mut TcpStream, v: Value| out.write_all(format!("{v}\n").as_bytes()).is_ok();
         loop {
             match r.read_line(&mut line) {
@@ -147,9 +150,38 @@ impl Fake {
                     line.clear();
                     let (id, method) = (m["id"].as_i64().unwrap(), m["method"].as_str().unwrap_or(""));
                     if method.is_empty() {
+                        lock(&self.w).answers.push(m.clone());
+                        // as in endpoints/launch/license.go and external launches
+                        match external.clone() {
+                            Some((call, dir)) if id == 800 => {
+                                if m["result"]["accept"] == true {
+                                    let text = std::fs::read(dir.join(".itch/sla.txt")).unwrap();
+                                    std::fs::write(dir.join(".itch/sla-accepted-hash.sha256"), <sha2::Sha256 as sha2::Digest>::digest(&text)).unwrap();
+                                    send(
+                                        &mut out,
+                                        json!({ "jsonrpc": "2.0", "id": 801, "method": "ExternalLaunch", "params": { "installFolder": dir, "args": [], "env": {} } }),
+                                    );
+                                } else {
+                                    external = None;
+                                    send(&mut out, json!({ "jsonrpc": "2.0", "id": call, "error": { "code": 499, "message": "cancelled" } }));
+                                }
+                            }
+                            Some((call, _)) if id == 801 => {
+                                external = None;
+                                send(&mut out, json!({ "jsonrpc": "2.0", "id": call, "error": { "code": 499, "message": "cancelled" } }));
+                            }
+                            _ => {}
+                        }
                         continue;
                     }
                     let a = self.answer(method, &m["params"]);
+                    if method == "Launch.External" {
+                        let dir = self.root.join("lib").join(m["params"]["caveId"].as_str().unwrap().replace("cave-", "g"));
+                        let text = std::fs::read_to_string(dir.join(".itch/sla.txt")).unwrap();
+                        external = Some((id, dir));
+                        send(&mut out, json!({ "jsonrpc": "2.0", "id": 800, "method": "AcceptLicense", "params": { "text": text } }));
+                        continue;
+                    }
                     if method == "Downloads.Drive" {
                         (drive, at) = (Some(id), String::new());
                         continue;
@@ -465,4 +497,41 @@ fn butler_ends_when_idle_and_with_hex() {
     assert_eq!(lock(&f.w).ended, 2);
     i.keep(false);
     assert_eq!((f.count("start"), i.sync(2)), (2, Err(DownloadIssue::NotNow)));
+}
+
+/// A game with a licence: the whole text comes to Hex, butler gets exactly the user's answer, and the game is not started by it.
+#[test]
+fn a_licence_is_shown_and_only_the_users_answer_is_passed_on() {
+    let d = Dir::new("butler-licence");
+    let f = Fake::new(&d);
+    lock(&f.w).caves = vec![5, 6];
+    let i = itch(&d, &f);
+    i.sync(1).unwrap();
+    assert_eq!(i.licence("5"), Ok(None), "no licence, no question");
+    assert_eq!(f.count("Launch.External"), 0);
+    let dir = d.0.join("lib").join("g6");
+    std::fs::create_dir_all(dir.join(".itch")).unwrap();
+    let text = "LICENCE\r\n".to_string() + &"Every word counts. ".repeat(5000) + "END";
+    std::fs::write(dir.join(".itch").join("sla.txt"), &text).unwrap();
+    assert!(licence::pending(&dir));
+    let said = |f: &Fake| lock(&f.w).answers.iter().map(|a| a["result"].clone()).collect::<Vec<_>>();
+
+    assert_eq!(i.licence("6").unwrap().as_deref(), Some(&*text));
+    assert!(said(&f).is_empty(), "nothing is answered before the user does");
+    assert!(i.answer_licence("5", true).is_err(), "an answer for another game counts for nothing");
+    assert_eq!(i.answer_licence("6", false), Ok(false));
+    assert_eq!(said(&f), [json!({ "accept": false })]);
+    assert!(licence::pending(&dir) && i.answer_licence("6", true).is_err(), "the question is over");
+
+    assert!(i.licence("6").unwrap().is_some());
+    assert_eq!(i.answer_licence("6", true), Ok(true));
+    assert_eq!(said(&f)[1..], [json!({ "accept": true }), json!({ "started": false })]);
+    assert_eq!(i.licence("6"), Ok(None));
+    // a new version brings a new text
+    std::fs::write(dir.join(".itch").join("sla.txt"), "other").unwrap();
+    assert!(i.licence("6").unwrap().is_some());
+    // Hex closes with the question open: that is no agreement
+    i.close();
+    assert_eq!(said(&f).last(), Some(&json!({ "accept": false })));
+    assert!(licence::pending(&dir));
 }

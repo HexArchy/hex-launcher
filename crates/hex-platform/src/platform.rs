@@ -1,6 +1,7 @@
 //! The facade: one value holding one implementation per capability.
 
 use crate::caps::*;
+use crate::clientwin::ClientWindows;
 use crate::couch::{AudioControl, PowerControl, SystemStatus};
 use crate::error::Capability;
 use serde::Serialize;
@@ -52,6 +53,7 @@ pub struct Parts {
     pub audio: Arc<dyn AudioControl>,
     pub power: Arc<dyn PowerControl>,
     pub status: Arc<dyn SystemStatus>,
+    pub windows: Arc<dyn ClientWindows>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
     pub tray: Support,
@@ -133,6 +135,10 @@ impl Platform {
     pub fn status(&self) -> &dyn SystemStatus {
         &*self.p.status
     }
+    /// Windows of the store clients (questions a store asks the user).
+    pub fn client_windows(&self) -> &dyn ClientWindows {
+        &*self.p.windows
+    }
     pub fn stores(&self) -> &[Arc<dyn StoreLocator>] {
         &self.p.stores
     }
@@ -195,6 +201,7 @@ impl Platform {
                     Capability::Audio => self.p.audio.support(),
                     Capability::Power => self.p.power.support(),
                     Capability::SystemStatus => self.p.status.support(),
+                    Capability::ClientWindows => self.p.windows.support(),
                 },
             })
             .collect()
@@ -302,6 +309,7 @@ mod tests {
             audio: Arc::new(crate::couch::DryRun::default()),
             power: Arc::new(Unsupported(Reason::NotImplemented)),
             status: Arc::new(NoStatus),
+            windows: Arc::new(crate::clientwin::FakeWindows::default()),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),
         })
