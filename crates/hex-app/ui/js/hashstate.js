@@ -74,7 +74,7 @@ export function applyHash() {
   else if (view === 'downloads') set({ overlay: 'downloads' });   // #downloads (flags: dlnone, dlquiet, dlclosed)
   else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null });   // #media[/<index of a game>] (flags: media10k, medianone, mediafail, mediascan)
   else if (view === 'storage') openStorage();   // #storage (mock flags: dskempty, dskfail, dskpaused; &room on game pages)
-  else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/<step>
+  else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null, wizardMore: flag('more') != null });   // #wizard/<step>, &more: the steps offered later (add &done, or it is a first start), &offer on #settings
   else if (view === 'folders') setTimeout(() => import('./views/folderscan.js').then((m) => m.openFolderScan(a ? 'D:\\Games' : null)), 300);   // #folders, #folders/review
   else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock, #friends/off
   return view === 'search' ? a || '' : null;

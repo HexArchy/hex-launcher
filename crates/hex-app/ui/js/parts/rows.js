@@ -1,15 +1,16 @@
 // The PS5-style row list shared by Settings and the game "Управление игрой" screen: keyed rows that are patched in place
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
-// kinds: nav | action | toggle | radio | account | info (not focusable) | head (section title, not focusable).
+// kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | toggle | radio | account | info (not focusable) | head (section title, not focusable).
 import { h, ico, enter } from '../dom.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
 import { reveal } from '../nav.js';
 
+const COLS = 4;   // tiles in a row (css/settings.css .st-list.tiled)
 const focusable = (r) => r.kind !== 'info' && r.kind !== 'status' && r.kind !== 'head';
 
 export function createRows(list) {
-  let rows = [], fIdx = [], fi = 0, sig = '';
+  let rows = [], fIdx = [], fi = 0, sig = '', tiles = 0, col = 0;   // tiles: how many the list starts with; col: the column to return to
   const els = new Map();   // key -> element
 
   const rowOf = (el) => rows.find((x) => x.key === el.dataset.key);
@@ -35,8 +36,8 @@ export function createRows(list) {
     el.querySelector('.st-l').textContent = r.label || '';
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
-    const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
-    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? h('img', { class: 'st-thumb', src: r.thumb, alt: '' }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true' }, r.letter) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
+    const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.icon ? 'ic:' + r.icon : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
+    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? h('img', { class: 'st-thumb', src: r.thumb, alt: '' }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true' }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
     el.querySelector('.st-more').hidden = !r.more;   // a "…" at the right edge: the row's own menu (also X / the menu key)
@@ -74,6 +75,8 @@ export function createRows(list) {
       rows = next;
       fIdx = rows.map((r, i) => (focusable(r) ? i : -1)).filter((i) => i >= 0);
       fi = Math.max(0, Math.min(fi, fIdx.length - 1));
+      tiles = rows.filter((r) => r.kind === 'tile').length;
+      list.classList.toggle('tiled', tiles > 0);
       const nsig = scope + ':' + rows.map((r) => r.key).join(',');
       const same = nsig === sig;
       sig = nsig;
@@ -88,6 +91,20 @@ export function createRows(list) {
     },
     /** Move / accept; false for anything else. */
     command(cmd) {
+      if (tiles && (cmd === 'up' || cmd === 'down' || cmd === 'left' || cmd === 'right' || cmd === 'pageRight')) {
+        const last = Math.floor((tiles - 1) / COLS) * COLS;   // where the last row of tiles starts
+        if (fi < tiles) {
+          col = fi % COLS;
+          if (cmd === 'left') fi -= col ? 1 : 0;
+          else if (cmd === 'right') fi += col < COLS - 1 && fi < tiles - 1 ? 1 : 0;
+          else if (cmd === 'pageRight') fi = Math.min(tiles, fIdx.length - 1);
+          else if (cmd === 'up') fi = fi < COLS ? fIdx.length - 1 : fi - COLS;
+          else fi = fi < last ? Math.min(fi + COLS, tiles - 1) : Math.min(tiles, fIdx.length - 1);
+          paint(); return true;
+        }
+        if (cmd === 'up' && fi === tiles) { fi = Math.min(last + col, tiles - 1); paint(); return true; }
+        if (cmd === 'down' && fi === fIdx.length - 1) { fi = col; paint(); return true; }
+      }
       if (cmd === 'up') { fi = (fi + fIdx.length - 1) % fIdx.length; paint(); }
       else if (cmd === 'down') { fi = (fi + 1) % fIdx.length; paint(); }
       else if (cmd === 'first') { fi = 0; paint(); }

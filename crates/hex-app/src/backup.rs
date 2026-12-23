@@ -734,7 +734,7 @@ mod tests {
                     assert_eq!((&v["user"]["steam:1"]["favorite"], &v["user"]["steam:1"]["playtimeSecs"]), (&json!(true), &json!(3600)));
                     assert_eq!(v["user"]["steam:2"]["status"], "done");
                     assert_eq!(
-                        (v["user"]["steam:1"]["rating"].as_u64(), s.note("steam:1").unwrap().as_deref()),
+                        (v["user"]["steam:1"]["rating"].as_u64(), v["user"]["steam:1"]["note"].as_str()),
                         (Some(4), Some("D:\\saves is where I left off"))
                     );
                     let mine = s.games().into_iter().find(|g| g.title == "Mine").unwrap();

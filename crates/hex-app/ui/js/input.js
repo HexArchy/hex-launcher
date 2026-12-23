@@ -192,7 +192,7 @@ export function mountInput(v) {   // v: the mounted views by name
     setMode('kbd', true);
     if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); return; }
     if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); dispatch(e.shiftKey ? 'up' : 'down'); return; }
-    if (e.target.tagName === 'INPUT') return;   // text fields handle their own keys
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;   // text fields handle their own keys
     if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); dispatch('search'); return; }
     if (e.ctrlKey && e.key === ',') { e.preventDefault(); dispatch('settings'); return; }
     if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); dispatch(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }

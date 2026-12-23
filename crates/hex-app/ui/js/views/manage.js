@@ -18,6 +18,7 @@ import { openCopies, copyNames } from './copies.js';
 import { setBackdrop } from '../media.js';
 import { openSaves } from './saves.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
+import { ownRows, forgetNote } from '../usernote.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
 export const openManage = (id) => set({ manageId: id, overlay: 'manage' });
@@ -111,6 +112,7 @@ export function mountManage(root) {
       if (!own(g)) head('game', t('cg.sec'));
       rows.push({ key: 'backdrop', kind: 'action', label: t('md.resetBg'), run: () => setBackdrop(g.id, null) });
     }
+    if (!g.addon) { if (!rows.length) head('game', t('cg.sec')); rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); })); }
     if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
       head('launch', t('mg.launch'));
       if (info) {
@@ -179,6 +181,7 @@ export function mountManage(root) {
       root.hidden = !on;
       if (on && game()) {
         rl.fi = 0; rl.reset();
+        forgetNote();
         loadInfo(game());
         loadPanels(game());
 
