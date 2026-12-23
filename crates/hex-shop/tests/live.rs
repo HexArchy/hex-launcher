@@ -31,3 +31,18 @@ fn live_smoke() {
     println!("gog page: official gog {:?}", g.official[0].offer.as_ref().map(|o| (o.price.rub, &o.url)));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// What the "similar" and "same makers" rows of the store page look like for games of different kinds.
+#[test]
+#[ignore]
+fn live_related() {
+    let d = std::env::temp_dir().join(format!("hex-shop-related-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let s = ShopService::open(&Paths::new(&d));
+    for id in [1245620, 413150, 1091500, 730, 292030, 105600, 367520, 227300, 620, 1174180, 1086940, 1145360] {
+        let r = s.related(&format!("steam:{id}"), "en", &Owned::default()).unwrap();
+        let row = |v: &[CatalogItem]| v.iter().map(|c| format!("{} ({})", c.item.title, c.score.unwrap_or(0))).collect::<Vec<_>>().join(" | ");
+        println!("{id}\n  similar: {}\n  {:?}: {}", row(&r.similar), r.developer, row(&r.by_developer));
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
