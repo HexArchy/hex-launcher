@@ -6,6 +6,7 @@
 //! client is then asked through its own local API (`launch_via_client`), the same request its Play button sends.
 
 use crate::reg;
+use crate::report;
 use crate::util::{program_data, read_text, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
@@ -174,6 +175,7 @@ pub fn split_settings_name(file: &str) -> Option<(String, String)> {
 pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(meta) else { return out };
+    let (mut all, mut bad) = (0, 0);
     for d in rd.flatten().filter(|d| d.path().is_dir()) {
         let Ok(files) = std::fs::read_dir(d.path()) else { continue };
         for f in files.flatten() {
@@ -182,8 +184,11 @@ pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
             if product.starts_with("riot_client") {
                 continue;
             }
-            let Ok(text) = read_text(&f.path()) else { continue };
-            let Some(path) = yaml_top_level(&text, "product_install_full_path") else { continue };
+            all += 1;
+            let Some(path) = read_text(&f.path()).ok().and_then(|t| yaml_top_level(&t, "product_install_full_path")) else {
+                bad += 1;
+                continue;
+            };
             let dir = win_path(&path);
             if !dir.is_dir() {
                 continue;
@@ -199,20 +204,9 @@ pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
             out.push(g);
         }
     }
+    report::not_understood("Metadata/*/*.product_settings.yaml", bad, all);
     out.sort_by(|a, b| a.native_id.cmp(&b.native_id));
     out
-}
-
-/// Bytes of the files under `p` (links are never followed).
-pub(crate) fn dir_size(p: &Path) -> u64 {
-    let Ok(rd) = std::fs::read_dir(p) else { return 0 };
-    rd.flatten()
-        .map(|e| match e.file_type() {
-            Ok(t) if t.is_dir() => dir_size(&e.path()),
-            Ok(t) if t.is_file() => e.metadata().map(|m| m.len()).unwrap_or(0),
-            _ => 0,
-        })
-        .sum()
 }
 
 fn mtime_secs(p: &Path) -> Option<i64> {
@@ -322,10 +316,19 @@ impl LibrarySource for RiotSource {
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut games = self.dir().map(|d| scan_metadata(&d.join("Metadata"))).unwrap_or_default();
+        report::read(games.len());
         // The metadata files can be missing or stale (moved game, other drive, cleaned ProgramData). The client's own list of
         // game folders and the "Apps & features" entries Riot writes per game fill in the gaps.
         let mut extra: Vec<(String, PathBuf)> = Vec::new();
-        if let Some(json) = self.dir().and_then(|d| read_text(&d.join("RiotClientInstalls.json")).ok()) {
+        const INSTALLS: &str = "RiotClientInstalls.json";
+        let installs = self.dir().filter(|d| d.is_dir()).map(|d| read_text(&d.join(INSTALLS)));
+        if let Some(Err(e)) = &installs {
+            report::unreadable(INSTALLS, e);
+        }
+        if let Some(Ok(json)) = installs {
+            if parse_client_installs(&json).is_none() {
+                report::problem(INSTALLS, "unknown format");
+            }
             extra.extend(associated_folders(&json).into_iter().filter_map(|f| native_from_folder(&f).map(|n| (n, win_path(f.trim_end_matches(['/', '\\']))))));
         }
         let un = reg::uninstall_entries();
@@ -352,11 +355,8 @@ impl LibrarySource for RiotSource {
         for g in &mut games {
             let product = g.native_id.split('.').next().unwrap_or("");
             g.last_played = last_played(product, g.install_dir.as_deref(), local.as_deref());
-            // Measure the game folder: Riot's EstimatedSize in the uninstall entry is stale (seen: 72 MB for a 35 GB VALORANT),
-            // so it is only the fallback when the folder cannot be read.
-            let key = format!("Riot Game {}", g.native_id);
-            let measured = g.install_dir.as_deref().map(dir_size).filter(|b| *b > 0);
-            g.size_bytes = measured.or_else(|| un.iter().find(|u| u.key == key).and_then(|u| u.size_kb).map(|k| k * 1024));
+            // no size: Riot's EstimatedSize in the uninstall entry is stale (seen: 72 MB for a 35 GB VALORANT), so the app measures the
+            // folder when no game runs (`hex_store::diskuse`)
         }
         Ok(games)
     }

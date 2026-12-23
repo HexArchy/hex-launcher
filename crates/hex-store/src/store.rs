@@ -203,6 +203,10 @@ impl Paths {
     pub fn settings(&self) -> PathBuf {
         self.root.join("settings.json")
     }
+    /// Measured sizes of games whose launcher states none (see `diskuse`).
+    pub fn disk_sizes(&self) -> PathBuf {
+        self.root.join("disk-sizes.json")
+    }
     /// Cached stand-in verdicts of Steam covers.
     fn cover_checks(&self) -> PathBuf {
         self.root.join("cover-checks.json")
@@ -418,6 +422,8 @@ pub struct Store {
     warnings: Vec<String>,
     /// Steam stand-in cover verdicts, filled by the background check (not persisted); unknown means "not a stand-in".
     cover_checks: HashMap<PathBuf, CoverCheck>,
+    /// See [`Store::set_measured_sizes`].
+    measured: BTreeMap<String, u64>,
     /// Bumped whenever the set of games or titles changes (cache key for derived title maps).
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
@@ -446,6 +452,7 @@ impl Store {
         }
         let images = Arc::new(ImageIndex::new(&paths));
         images.rebuild(&lib);
+        let measured = crate::diskuse::SizeCache::load(&paths.disk_sizes()).games;
         Ok(Store {
             paths,
             lib,
@@ -454,6 +461,7 @@ impl Store {
             errors: HashMap::new(),
             warnings: w1.into_iter().chain(w2).collect(),
             cover_checks: checks.checks.into_iter().filter(|c| c.1.header.is_some()).collect(),
+            measured,
             rev: 0,
             dirty: AtomicBool::new(false),
             unused_art: AtomicBool::new(false),
@@ -728,6 +736,23 @@ impl Store {
         Some(g)
     }
 
+    /// [`Self::merged`] as it is shown: an installed game whose launcher states no size has the measured one.
+    fn sized(&self, id: &str) -> Option<Game> {
+        let mut g = self.merged(id)?;
+        if g.installed && g.size_bytes.is_none() {
+            g.size_bytes = self.measured.get(id).copied();
+        }
+        Some(g)
+    }
+
+    /// Sizes Hex measured itself (game id -> bytes). [`Store::game`] leaves them out: it answers with what the launcher states.
+    /// True: something changed.
+    pub fn set_measured_sizes(&mut self, sizes: BTreeMap<String, u64>) -> bool {
+        let changed = self.measured != sizes;
+        self.measured = sizes;
+        changed
+    }
+
     /// Leftovers of the Playnite import that are not real games (betas, test servers, extras).
     fn is_junk_import(title: &str) -> bool {
         let n = title.to_ascii_lowercase();
@@ -770,7 +795,7 @@ impl Store {
 
     /// Copies of enabled launchers (what the library shows).
     fn all_copies(&self) -> Vec<Game> {
-        self.shown_ids().filter_map(|id| self.merged(id)).collect()
+        self.shown_ids().filter_map(|id| self.sized(id)).collect()
     }
 
     /// `(games, installed)` per launcher, hidden games excluded, INCLUDING switched-off launchers (for the setup wizard).
@@ -813,17 +838,17 @@ impl Store {
             // only the titles a split or join can tie to this one; the rest of the library is not merged for it
             let start = self.title_key(id)?;
             let keys = self.lib.copy_rules.linked_keys(start, |i| self.title_key(i));
-            let near = self.shown_ids().filter(|i| self.title_key(i).is_some_and(|k| keys.contains(&k))).filter_map(|i| self.merged(i));
+            let near = self.shown_ids().filter(|i| self.title_key(i).is_some_and(|k| keys.contains(&k))).filter_map(|i| self.sized(i));
             if let Some(g) = self.fold(near).into_iter().find(|g| g.iter().any(|c| c.id == id)) {
                 return Some(g);
             }
         }
         let key = normalize_title(&self.strongest(id)?.title);
         if key.is_empty() {
-            return self.merged(id).map(|g| vec![g]);
+            return self.sized(id).map(|g| vec![g]);
         }
         let mut v: Vec<Game> =
-            self.shown_ids().filter(|i| self.strongest(i).is_some_and(|g| normalize_title(&g.title) == key)).filter_map(|i| self.merged(i)).collect();
+            self.shown_ids().filter(|i| self.strongest(i).is_some_and(|g| normalize_title(&g.title) == key)).filter_map(|i| self.sized(i)).collect();
         v.sort_by(pref_cmp);
         self.lib.copy_rules.put_front(&mut v);
         Some(v)
@@ -1656,6 +1681,28 @@ mod tests {
 
     fn report(src: Source, games: Result<Vec<ScannedGame>, SourceError>) -> ScanReport {
         ScanReport { source: src, info: LauncherInfo { installed: true, exe: None }, result: games }
+    }
+
+    #[test]
+    fn a_measured_size_fills_only_what_the_launcher_leaves_open() {
+        let d = tmp("measured");
+        std::fs::create_dir_all(&d).unwrap();
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let mut stated = ScannedGame::new(Source::Riot, "a", "A", true);
+        stated.size_bytes = Some(1);
+        let games = vec![stated, ScannedGame::new(Source::Riot, "b", "B", true), ScannedGame::new(Source::Riot, "c", "C", false)];
+        st.apply_scan(vec![report(Source::Riot, Ok(games))]).unwrap();
+        let sizes: BTreeMap<String, u64> = ["a", "b", "c"].iter().map(|i| (format!("riot:{i}"), 7)).collect();
+        let mut cache = crate::diskuse::SizeCache::default();
+        cache.games = sizes.clone();
+        cache.save(&st.paths().disk_sizes()).unwrap();
+        assert!(st.set_measured_sizes(sizes.clone()) && !st.set_measured_sizes(sizes));
+        // now and after a start
+        for st in [&st, &Store::open(Paths::new(&d)).unwrap()] {
+            assert_eq!(st.shown_games().iter().map(|g| g.size_bytes).collect::<Vec<_>>(), [Some(1), Some(7), None]);
+            assert_eq!((st.copies("riot:b")[0].size_bytes, st.game("riot:b").unwrap().size_bytes), (Some(7), None));
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

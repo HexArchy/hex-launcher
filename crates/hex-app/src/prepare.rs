@@ -77,6 +77,8 @@ fn run(app: &AppHandle) {
         return;
     }
 
+    crate::storage::measure_quietly(app);
+
     // 2. Art from the Steam image CDN (opt-out), then the enhancer.
     let mut offline = false;
     if settings.download_art && std::env::var("HEX_NO_ART").as_deref() != Ok("1") && !crate::state::ART_STARTED.swap(true, Ordering::SeqCst) {
