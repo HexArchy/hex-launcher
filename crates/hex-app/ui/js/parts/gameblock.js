@@ -15,7 +15,7 @@ export function playLabel(game) {
   if (r === 'launching') {
     const ph = launchPhase(game.id);
     if (ph === 'stuck') return t('play.stuck');
-    if (ph === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
+    if (ph === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
     return t('play.launching');
   }
   if (r === 'running') return t('play.running');

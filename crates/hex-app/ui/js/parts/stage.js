@@ -106,7 +106,7 @@ function statusText(game, phase) {
   // a pre-launcher or Steam's launch-arguments question is above the screen and waits for the user
   if (st && st.id === game.id && st.pre) return st.pre === 'steam' ? t('stage.preSteam') : st.pre === 'game' ? t('stage.preGame') : promptTitle(st.pre === 'store' ? 'window' : st.pre, game.source);
   if (phase === 'stuck') return t('play.stuck');
-  if (phase === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
+  if (phase === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
   return t('play.launching');
 }
 

@@ -4,7 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById, leavePage } from '../state.js';
 import { play, quitGame } from '../actions.js';
 import { api } from '../ipc.js';
-import { sourceName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
+import { originName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t, locale } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
@@ -33,13 +33,14 @@ export function mountPage(root) {
   const colLast = col(t('info.last'), v.last);
   const colHltb = col(t('info.hltb'), v.hltb);
   colHltb.hidden = true;
+  const colSize = col(t('info.size'), v.size), colFrom = col(t('info.launcher'), v.launcher), colFolder = col(t('info.folder'), v.folder, 'wide');
   const ownName = h('b'), ownNote = h('em', { hidden: true });
   const colOwner = h('div', { class: 'k own', hidden: true }, h('span', null, t('info.account')), ownName, ownNote);
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
   const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
     h('div', { class: 'cols' },
-      colTime, colLast, col(t('info.size'), v.size), colHltb,
-      col(t('info.launcher'), v.launcher), colOwner, col(t('info.folder'), v.folder, 'wide')));
+      colTime, colLast, colSize, colHltb,
+      colFrom, colOwner, colFolder));
   // one compact trophy line: cup, "23/50 · 46%" and a thin bar; hidden when the account has no trophies for the game
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
@@ -203,7 +204,9 @@ export function mountPage(root) {
     v.last.textContent = fmtLast(g);
     colLast.hidden = !v.last.textContent;
     fillSize(g);
-    v.launcher.textContent = sourceName(g.source);
+    colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');
+    v.launcher.textContent = originName(g);
+    colSize.hidden = colFolder.hidden = !!g.system;   // the files belong to the emulator's own folders
     v.folder.textContent = g.installDir || t('info.notInstalled');
     fillTro(g);
     fillOwner(g);

@@ -10,6 +10,7 @@ import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
+import * as emulators from './i18nemulators.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -1283,6 +1284,7 @@ Object.assign(ru, places.ru); Object.assign(en, places.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);
+Object.assign(ru, emulators.ru); Object.assign(en, emulators.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

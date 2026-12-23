@@ -92,6 +92,7 @@ export const api = {
   itchGames: () => call('itch_games'),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
+  emulatorsInfo: () => call('emulators_info'),
   thirdPartyGroups: () => call('third_party_groups'),
   thirdPartyOpen: (group, launcher) => call('third_party_open', { group, launcher }),
   thirdPartyPlay: (group, launcher) => call('third_party_play', { group, launcher }),

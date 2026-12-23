@@ -1,7 +1,7 @@
 // Library filters: genre (from Steam appdetails that are already cached), play status, collection, title text.
 // One sheet (parts/filtersheet.js with a custom spec), one short summary on the screen, one reset. No DOM here except the sheet spec.
 import { api } from './ipc.js';
-import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames } from './state.js';
+import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, knownSystems, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames } from './state.js';
 import { sourceShort } from './util.js';
 import { lang, t, plural } from './i18n.js';
 import { toast } from './parts/toast.js';
@@ -82,6 +82,7 @@ function parts(r) {
   const out = [];
   if (r.text) out.push('«' + r.text + '»');   // the query first: it is what gets cut last
   if (r.source) out.push(sourceShort(r.source));
+  if (r.system) out.push(r.system);
   if (r.genre != null) out.push(genreName(r.genre));
   if (r.status) out.push(statusLabel(r.status));
   if (r.rating) out.push(ratingText(r.rating));
@@ -110,11 +111,13 @@ const options = (list, cur) => [null, ...list, ...(cur != null && !list.some((x)
 
 /** The rows of the library's sheet. `edit`: the conditions of a smart collection instead of the library's own filter. */
 function sheetRows(draft, choice, edit) {
+  const systems = knownSystems();
   const row = (id, label, list, text, any = 'lf.any') => choice(id, t(label), options(list, draft[id]), () => draft[id], (v) => { draft[id] = v; }, (v) => (v == null ? t(any) : text(v)));
   // the collection row lists ordinary and smart ones together
   const coll = [null, ...state.collections.map((name) => ({ name })), ...(edit ? [] : state.smart.map((s) => ({ smart: s.id })))];
   return [
     row('launcher', 'lib.source', tabLaunchers().map((l) => l.source), sourceShort, 'lib.allLaunchers'),
+    ...(systems.length || draft.system ? [row('system', 'emu.system', systems, (v) => v)] : []),
     ...(edit ? [row('installed', 'lf.installed', [true, false], (v) => t(v ? 'lf.instYes' : 'lf.instNo'), 'lf.anyI')] : []),
     row('genre', 'lf.genre', knownGenres().map((g) => g.id), genreName),
     row('status', 'lf.status', ['open', ...STATUSES], statusLabel),

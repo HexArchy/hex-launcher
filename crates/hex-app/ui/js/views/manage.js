@@ -103,7 +103,7 @@ export function mountManage(root) {
       if (g.source === 'custom') rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
     }
     if (!g.addon) rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }));
-    if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
+    if (g.installed && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
@@ -134,9 +134,9 @@ export function mountManage(root) {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
-    if (g.source !== 'thirdparty' || g.installDir) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
+    if ((g.source !== 'thirdparty' && !g.system) || g.installDir) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
     if (g.installDir) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
-    if (g.source !== 'thirdparty') {
+    if (g.source !== 'thirdparty' && !g.system) {
       rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });

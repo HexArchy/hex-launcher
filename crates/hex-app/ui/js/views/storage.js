@@ -4,7 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { api, onStorageChanged } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t, plural } from '../i18n.js';
-import { fmtSize, fmtLast, neverKnown, sourceName, sourceApp } from '../util.js';
+import { fmtSize, fmtLast, neverKnown, originName, sourceApp } from '../util.js';
 import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
@@ -132,7 +132,7 @@ export function mountStorage(root) {
 
   function gameRow(g, i, max) {
     const d = driveOf(g);
-    const facts = [sourceName(g.source), d && !only ? (d.name === '/' ? t('dsk.system') : d.name) : null].filter(Boolean).join('  ·  ');
+    const facts = [originName(g), d && !only ? (d.name === '/' ? t('dsk.system') : d.name) : null].filter(Boolean).join('  ·  ');
     const extra = g.removing ? t('dsk.waiting', { app: sourceApp(g.source) }) : d && !d.ready ? t('dsk.offline') : g.sharedWith ? t('dsk.shared', { t: short(g.sharedWith, 30) }) : '';
     const el = h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', onclick: () => { focus('games', i, false); gameMenu(g, el); }, onpointerenter: () => focus('games', i, false) },
       h('span', { class: 'dsk-gn' }, gameIcon(gameById(g.id)), g.title),

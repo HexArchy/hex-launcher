@@ -14,7 +14,7 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
 
   const driveOf = (g) => (USB.has(g.id) ? 'F:\\' : ON_C.has(g.source) ? 'C:\\' : 'D:\\');
   const hexItch = (g) => flag('itch') && g.source === 'itch';
-  const rows = () => games.filter((g) => g.installed && g.source !== 'thirdparty' && !flag('dskempty')).map((g) => {
+  const rows = () => games.filter((g) => g.installed && g.source !== 'thirdparty' && !g.system && !flag('dskempty')).map((g) => {
     const own = g.id in MEASURED;
     return {
       id: g.id, title: g.title, source: g.source, drive: driveOf(g), sizeBytes: own ? measured.get(g.id) ?? null : g.sizeBytes, partial: false, pending: own && !measured.has(g.id),

@@ -42,7 +42,7 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
 }
 /** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
-export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source) && !launcherMissing(g.source);
+export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra', 'emulators'].includes(g.source) && !launcherMissing(g.source);
 const launcherMissing = (source) => { const l = launcherInfo(source); return !!l && l.installed === false; };
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.

@@ -19,6 +19,8 @@ const LOGO = {
   minecraft: { d: 'M12 1.6 20.4 6.3 12 11 3.6 6.3zM3 7.6l8.4 4.7v10.2L3 17.8zm18 0v10.2l-8.4 4.7V12.3z' },
   thirdparty: { d: 'M5 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM15 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM17 2h2v4h4v2h-4v4h-2V8h-4V6h4z' },
 };
+// our own drawing: a cross and two buttons
+LOGO.emulators = { d: 'M7 6h10a6 6 0 0 1 0 12c-1.9 0-3-1.5-4.2-1.5h-1.6C10 16.5 8.9 18 7 18A6 6 0 0 1 7 6zm-.8 3.2v2H4.2v1.6h2v2h1.6v-2h2v-1.6h-2v-2zM17.500 9.300a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400zm-2.300 2.700a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400z', rule: 'evenodd' };
 const MONO = { custom: '+', hydra: 'H', heroic: 'He', lutris: 'Lu', crossover: 'Cx' };
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -31,6 +33,7 @@ export function launcherMark(source, cls = '') {
     const path = document.createElementNS(NS, 'path');
     path.setAttribute('d', logo.d);
     path.setAttribute('fill', 'currentColor');
+    if (logo.rule) path.setAttribute('fill-rule', logo.rule);
     svg.appendChild(path);
     el.appendChild(svg);
     return el;
@@ -50,6 +53,7 @@ export function launcherGlyph(source, cls = '') {
   const path = document.createElementNS(NS, 'path');
   path.setAttribute('d', logo.d);
   path.setAttribute('fill', 'currentColor');
+  if (logo.rule) path.setAttribute('fill-rule', logo.rule);
   svg.appendChild(path);
   return svg;
 }

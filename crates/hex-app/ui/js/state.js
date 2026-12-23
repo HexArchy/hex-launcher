@@ -331,7 +331,7 @@ export function recentlyPlayed(n = 8) {
 
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
 export const filtersActive = (f = state.libFilter) => !!f.smart || Object.keys(rulesOf(f)).length > 0;
-export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null });
+export const NO_FILTER = () => ({ genre: null, system: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null });
 /** The library list depends on genres or hours, which load after the games. */
 export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsData((smartById(f.smart) || {}).rules);
 
@@ -360,6 +360,9 @@ export function knownGenres() {
   for (const l of Object.values(state.genres)) for (const x of l) if (!m.has(x.id)) m.set(x.id, x.name);
   return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
+
+/** Consoles of the emulated games in the library, by name. */
+export const knownSystems = () => [...new Set(state.games.filter((g) => g.system && launcherOn(g.source)).map((g) => g.system))].sort((a, b) => a.localeCompare(b));
 
 export const warmSearch = () => warmTitles(state.games);
 export const searchGames = (query) => searchTitles(query, state.games.filter(shown), cmpRecent);
