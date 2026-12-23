@@ -11,6 +11,7 @@ pub mod epic;
 pub mod error;
 pub mod friends;
 pub mod gog;
+pub mod handover;
 pub mod hosts;
 pub mod http;
 pub mod nav;

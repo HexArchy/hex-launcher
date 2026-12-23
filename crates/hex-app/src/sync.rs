@@ -313,6 +313,38 @@ fn offers(clouds: &dyn CloudFolders) -> Vec<Offer> {
     v
 }
 
+/// The folder of the library sync, on or off: the sign-in transfer (`signins.rs`) starts with it.
+pub(crate) fn folder_of(root: &Path) -> Option<PathBuf> {
+    load_config(root).folder
+}
+
+/// Names of the other PCs that left a library in `folder`. Only looks: makes no folder and asks no cloud for files.
+pub(crate) fn others_in(root: &Path, folder: &Path) -> Vec<String> {
+    let clouds = crate::platform::get().clouds();
+    // the system would ask the user for permission
+    if !clouds.may_look() {
+        return Vec::new();
+    }
+    let me = load_config(root).device;
+    let files = syncfolder::sync_files(folder, &format!("{me}.json"), clouds).unwrap_or_default();
+    let mut v: Vec<Found> = files.here.iter().filter_map(|p| sealed::read_limited(p).ok().and_then(|b| parse(p, &b).ok())).collect();
+    v.retain(|f| f.device != me);
+    v.sort_by_key(|f| std::cmp::Reverse(f.at));
+    let mut names = Vec::new();
+    v.into_iter().map(|f| f.label).for_each(|l| {
+        if !names.contains(&l) {
+            names.push(l);
+        }
+    });
+    names
+}
+
+pub(crate) fn suggestions() -> Vec<PathBuf> {
+    let clouds = crate::platform::get().clouds();
+    let found = clouds.find().into_iter();
+    found.filter(|c| !matches!(c.kind, CloudKind::Mount | CloudKind::Network)).map(|c| c.path).collect()
+}
+
 fn status(app: &AppHandle) -> CmdResult<Status> {
     let root = root_of(app)?;
     let c = load_config(&root);
@@ -327,7 +359,7 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
     Ok(s)
 }
 
-fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
+pub(crate) fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.paths().root.clone())
 }
 
@@ -446,12 +478,12 @@ pub fn on_exit(app: &AppHandle) {
 
 // ---- commands
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
 /// Another profile on this PC, or Hex's own data folder, must not share the folder.
-fn check_folder(base: &Path, root: &Path, folder: &Path) -> CmdResult<()> {
+pub(crate) fn check_folder(base: &Path, root: &Path, folder: &Path) -> CmdResult<()> {
     let os = crate::platform::get().os();
     let norm = |p: &Path| path_key(os, &std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()));
     if !folder.is_absolute() || !folder.is_dir() {

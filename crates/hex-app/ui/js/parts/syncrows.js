@@ -8,6 +8,9 @@ import { dateText } from './backuprows.js';
 const ERRORS = ['noFolder', 'noWrite', 'safety', 'inHex', 'otherProfile', 'failed'];
 const errorText = (e) => { const k = String((e && e.message) || e); return t('sync.e.' + (ERRORS.includes(k) ? k : 'failed')); };
 
+/** iCloud Drive's folder has a name nobody knows; the other clouds of a Mac lie side by side in one folder. */
+export const folderText = (p) => String(p).replace(/^.*\/com~apple~CloudDocs/, 'iCloud Drive').replace(/^.*\/Library\/CloudStorage\//, '');
+
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createSyncPage({ rl, show, isPage, rerender }) {
   let s = null, busy = false;
