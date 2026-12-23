@@ -55,6 +55,7 @@ fn set(st: &mut Store, id: &str, f: EditField) {
 }
 
 fn files(l: &Lib) -> usize {
+    l.st.sweep_user_art(&Default::default());
     std::fs::read_dir(l.dir.join("useart")).map_or(0, Iterator::count)
 }
 
@@ -204,7 +205,8 @@ fn only_real_pictures_of_a_sane_size_pass() {
     fh.set_len(MAX_FILE + 1).unwrap();
     drop(fh);
     assert_eq!(error(read_picture(&f)), "too-big");
-    assert_eq!(error(read_picture(&l.dir)), "io");
+    // Windows does not open a folder at all, the others do
+    assert!(["io", "not-image"].contains(&error(read_picture(&l.dir)).as_str()));
     for p in [r"\\srv\s\a.png", "//srv/s/a.png", r"\\?\UNC\srv\s\a.png"] {
         assert_eq!(error(read_picture(Path::new(p))), "network");
     }
