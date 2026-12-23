@@ -52,7 +52,7 @@
       "../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     },
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "webviewInstallMode": { "type": "skip" },
       "nsis": {
         "installMode": "perMachine",
         "startMenuFolder": "Hex Launcher",

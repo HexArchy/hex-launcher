@@ -279,7 +279,7 @@ entry (and what the installer does).
 
 `cargo tauri build --bundles nsis` (tauri-cli installed with `cargo install tauri-cli --root target/tools`), config `crates/hex-app/tauri.conf.json` + `crates/hex-app/installer/`:
 per-machine NSIS (`installMode: perMachine`: `C:\Program Files\Hex Launcher`, the installer and every update ask for administrator rights; an old per-user copy in `%LOCALAPPDATA%\Hex Launcher` is removed after install, its shortcuts re-pointed on update), languages Russian + English, start-menu shortcut always, desktop shortcut optional (MUI finish-page checkbox), WebView2 bootstrapper
-download when missing, upgrade in place over an older version, uninstaller asks whether to remove user data (default: keep; asks only about `%USERPROFILE%\.hex-launcher`, deletes nothing else).
+on every first install (`hooks.nsh`: over HTTPS, run only when Microsoft signed it; Tauri's own section is off because NSIS downloads over plain HTTP), upgrade in place over an older version, uninstaller asks whether to remove user data (default: keep; asks only about `%USERPROFILE%\.hex-launcher`, deletes nothing else; administrator rights never follow a junction in a user's folder).
 `tools\export-playnite.ps1` and `THIRD-PARTY-NOTICES.txt` are installed next to the exe. Output: `dist\HexLauncher-<version>-windows-x64-plain.exe` (this NSIS file: updater, winget, scripts) and
 `dist\HexLauncher-Setup-<version>.exe` (`crates/hex-setup` with the same file inside: what people download). Neither has an Authenticode signature (README says so).
 
@@ -847,7 +847,8 @@ Rules that must stay true:
   where it is missing, only the version and a button to the page of the release.
   **When something goes wrong:** the installer checks the room first and renames the old program (`hex-launcher.<tick>.old`) until the new one is written, so another user of the computer may go on
   using it. On a failure `.onInstFailed` puts it back and starts it; after success Tauri's template starts the new one. Nothing else starts Hex. NSIS waits for its button after a failure and its window
-  is invisible, so the picture presses it (`crates/hex-setup/src/follow.rs`), leaves when the installer is gone, and ends itself when its own frames stop for 5 s. Without the picture the NSIS window shows itself.
+  is invisible, so the picture presses it (`crates/hex-setup/src/follow.rs`), leaves when the installer is gone, and ends itself when its own frames stop for 5 s. Without the picture the NSIS window shows itself; when the picture is ended by force during the copying and NSIS then has to stop,
+  a second copy of the same program without a window (`hex-setup-keep.exe`, `follow::Keep`) presses the button.
   `<data>/update.json` keeps version, notes and place for the next start, which reads it once. The question appears only while the main window is visible and not minimised and no game runs (otherwise retried every 10 minutes);
   the notification centre always gets the new version first, and opening that note asks again. A refused permission or a failure leaves the old version running and says so; the check goes on in 6 hours.
 * **Settings are a patch.** `set_settings` takes a JSON object with only the changed fields (`commands::merge_settings`; unknown keys ignored, `null` clears

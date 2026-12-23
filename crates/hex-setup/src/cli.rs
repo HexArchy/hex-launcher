@@ -12,6 +12,8 @@ pub enum Mode {
     },
     /// The picture of an update, started by the NSIS installer (installer/hooks.nsh).
     Update(Update),
+    /// Stands by for that picture, without a window (crate::follow::Keep).
+    Keep(Update),
     /// Is the installer inside whole? Unpacks it, compares, removes it and starts nothing (release workflow).
     Check,
     /// Hand the rest of the command line to the NSIS installer.
@@ -51,8 +53,9 @@ impl Update {
 
 pub fn parse(args: &[String]) -> Mode {
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
-    if args.iter().any(|a| a == "--update-view") {
-        return Mode::Update(Update {
+    let keep = args.iter().any(|a| a == "--update-keep");
+    if keep || args.iter().any(|a| a == "--update-view") {
+        let u = Update {
             dir: value("--dir").unwrap_or_default().into(),
             kb: value("--kb").and_then(|v| v.parse().ok()).unwrap_or(0),
             version: value("--version").unwrap_or_default(),
@@ -61,7 +64,8 @@ pub fn parse(args: &[String]) -> Mode {
             at: value("--at").and_then(|v| rect(&v)),
             at_file: value("--at").and_then(|v| place_file(&v)),
             parent: value("--parent").and_then(|v| v.parse().ok()).unwrap_or(0),
-        });
+        };
+        return if keep { Mode::Keep(u) } else { Mode::Update(u) };
     }
     if args.iter().any(|a| a == "--preview") {
         return Mode::Preview { sounds: value("--sounds").map(PathBuf::from) };
@@ -162,6 +166,8 @@ mod tests {
         ]));
         let Mode::Update(u) = m else { panic!() };
         assert_eq!((u.kb, u.version.as_str(), u.token.as_str(), u.restart, u.at), (24000, "0.5.1", "77", true, Some([-1920, 0, 1920, 1080])));
+        let Mode::Keep(k) = parse(&v(&["--update-keep", "--token", "u77", "--parent", "4242"])) else { panic!() };
+        assert_eq!((k.token.as_str(), k.parent), ("u77", 4242));
         // nonsense is ignored, not obeyed
         assert_eq!(rect("0,0,10,10"), None);
         assert_eq!(rect("a,b"), None);
