@@ -13,6 +13,7 @@
 
 pub mod autostart;
 pub mod caps;
+pub mod clientwin;
 pub mod clouds;
 pub mod couch;
 #[cfg(target_os = "linux")]
@@ -59,6 +60,7 @@ pub mod windows;
 mod platform;
 
 pub use caps::*;
+pub use clientwin::ClientWindows;
 pub use clouds::{CloudFolder, CloudFolders, CloudKind, FileState};
 pub use couch::{AudioControl, PowerControl, SystemStatus};
 pub use desk::{Clipboard, Dialogs};

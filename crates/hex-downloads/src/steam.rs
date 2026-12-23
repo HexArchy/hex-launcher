@@ -172,7 +172,10 @@ impl SteamBackend {
             return Err(bad);
         }
         let mut folders = vec![(from.join("common").join(dir), to.join("common").join(dir))];
-        if !folders[0].0.is_dir() {
+        // several games can live in one folder (Half-Life and its expansions, the two halves of a Call of Duty): moving it for one
+        // would take it from the others
+        let shared = self.manifests().iter().any(|o| o.m.appid != id && o.library == f.library && o.m.install_dir.to_lowercase() == dir.to_lowercase());
+        if shared || !folders[0].0.is_dir() {
             return Err(bad);
         }
         // Linux: the Proton prefix, with the saves of games that have no cloud. Left behind, the game would start anew without them
@@ -193,6 +196,10 @@ impl SteamBackend {
         }
         edits.push(FileEdit { path: to.join(format!("appmanifest_{id}.acf")), before: None, after: Some(text.clone().into_bytes()) });
         edits.push(FileEdit { path: f.path, before: Some(text.into_bytes()), after: None });
+        // a leftover in the other library: known now, not after hours of copying
+        if edits.iter().any(|e| e.before.is_none() && e.path.exists()) {
+            return Err(bad);
+        }
         Ok(BackendStep::Relocate { folders, edits })
     }
 }
@@ -516,6 +523,13 @@ pub(crate) mod tests {
         assert!(folders.iter().any(|(_, t)| *t == d.0.join("lib2").join("steamapps").join("compatdata").join("1")), "the Proton prefix goes along");
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("steam")), ..r.clone() }).is_err(), "same library");
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("x")), ..r.clone() }).is_err(), "not a library");
+        d.put("lib2/steamapps/workshop/appworkshop_1.acf", "left behind");
+        assert!(b.step(&r).is_err());
+        std::fs::remove_file(d.0.join("lib2/steamapps/workshop/appworkshop_1.acf")).unwrap();
+        d.put("steam/steamapps/appmanifest_5.acf", &manifest(5, 4, "ONE"));
+        assert!(b.step(&r).is_err(), "another game lives in the same folder");
+        std::fs::remove_file(d.0.join("steam/steamapps/appmanifest_5.acf")).unwrap();
+        assert!(b.step(&r).is_ok());
         for flags in [1030, 68, 1026] {
             d.put("steam/steamapps/appmanifest_1.acf", &manifest(1, flags, "One"));
             assert!(b.step(&r).is_err(), "{flags}");
