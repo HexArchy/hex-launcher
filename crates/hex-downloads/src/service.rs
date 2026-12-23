@@ -719,7 +719,7 @@ impl DownloadService {
             // the move itself is complete; the client is started by the user
         }
         switched?;
-        Ok(j.folders.iter().all(|(from, _)| relocate::delete_tree(from).is_ok()))
+        Ok(j.folders.iter().all(|(from, to)| relocate::retire(from, to).is_ok()))
     }
 
     /// The client is closed: check, rename the copies, change the files.
@@ -731,6 +731,17 @@ impl DownloadService {
         }
         if !j.folders.iter().zip(lists).all(|((f, t), l)| relocate::complete(f, t, l)) {
             return Err(DownloadIssue::MoveFailed);
+        }
+        // the client took its time to leave: a game or the client may have been started since
+        if self.host.game_running() || j.folders.iter().zip(lists).any(|((f, _), l)| relocate::in_use(f, l)) {
+            return Err(DownloadIssue::MoveFailed);
+        }
+        if self.host.client_running(b.source()) {
+            return Err(DownloadIssue::ClientDidNotClose);
+        }
+        // the store's file for workshop items may be the first of its kind in that library
+        for p in j.edits.iter().filter(|e| e.before.is_none()).filter_map(|e| e.path.parent()) {
+            std::fs::create_dir_all(p).map_err(|_| DownloadIssue::WriteFailed)?;
         }
         j.stage = Stage::Switching;
         safe::save_journal(&self.journal(), j)?;
@@ -929,6 +940,17 @@ mod tests {
         s.run_next();
         assert_eq!((f.calls().as_str(), s.view().recent[0].issue), ("exit,start", Some(DownloadIssue::MoveFailed)));
         stayed(&d);
+        // a game was started while the client was closing
+        let d = Dir::new("svc");
+        let f = Arc::new(Fake::new());
+        let s = DownloadService::new(f.clone(), vec![Box::new(setup(&d))], d.0.join("hex"));
+        let f2 = f.clone();
+        *f.on_exit.lock().unwrap() = Some(Box::new(move || f2.game.store(true, Ordering::SeqCst)));
+        s.request(game(&d)).unwrap();
+        s.run_next();
+        assert_eq!(s.view().recent[0].issue, Some(DownloadIssue::MoveFailed));
+        stayed(&d);
+        *f.on_exit.lock().unwrap() = None;
         // the manifest cannot be written (a folder is in its way): the renamed copy goes away again
         let d = Dir::new("svc");
         let (f, s) = service(&d, Fake::new());

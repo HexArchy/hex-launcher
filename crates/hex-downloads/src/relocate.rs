@@ -2,10 +2,11 @@
 //! taken for a game. The original is only read here, and deleted last by [`delete_tree`].
 
 use hex_core::DownloadIssue;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 const SUFFIX: &str = ".hex-moving";
 const CHUNK: usize = 1 << 20;
@@ -75,8 +76,20 @@ pub fn copy(from: &Path, to: &Path, files: &[Listed], progress: &mut dyn FnMut(u
     r.map_err(|e| if e.kind() == io::ErrorKind::StorageFull { DownloadIssue::NoSpace } else { DownloadIssue::MoveFailed })
 }
 
-fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMut(u64) -> bool) -> io::Result<bool> {
+/// The same folders, also the empty ones: a game that expects its `saves` folder to be there may not make it again.
+fn copy_folders(from: &Path, tmp: &Path) -> io::Result<()> {
     fs::create_dir_all(tmp)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        if e.file_type()?.is_dir() {
+            copy_folders(&e.path(), &tmp.join(e.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMut(u64) -> bool) -> io::Result<bool> {
+    copy_folders(from, tmp)?;
     let mut buf = vec![0u8; CHUNK];
     for f in files {
         let dst = tmp.join(&f.rel);
@@ -104,6 +117,9 @@ fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMu
             let _ = w.set_modified(t);
         }
         w.sync_data()?;
+        // a program without its executable bit does not start
+        #[cfg(unix)]
+        fs::set_permissions(&dst, r.metadata()?.permissions())?;
     }
     Ok(true)
 }
@@ -112,6 +128,14 @@ fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMu
 pub fn complete(from: &Path, to: &Path, files: &[Listed]) -> bool {
     let same = |a: &[Listed], b: &[Listed]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.rel == y.rel && x.len == y.len);
     list(from).is_ok_and(|now| now == files) && list(&temp_name(to)).is_ok_and(|c| same(&c, files))
+}
+
+/// Some program holds a file of the folder open, so the game (or an editor, a mod tool) is running from it.
+/// Only this program's own open is tried; nothing is written.
+pub fn in_use(root: &Path, files: &[Listed]) -> bool {
+    // sharing or lock violation; on Unix "text file busy" (a running program)
+    let held: &[i32] = if cfg!(windows) { &[32, 33] } else { &[26] };
+    files.iter().any(|f| fs::OpenOptions::new().write(true).open(root.join(&f.rel)).is_err_and(|e| e.raw_os_error().is_some_and(|c| held.contains(&c))))
 }
 
 /// Gives the copy its real name.
@@ -131,10 +155,47 @@ pub fn delete_tree(p: &Path) -> io::Result<()> {
     }
 }
 
-/// Undo: removes Hex's copy. With `settled` the copy may already have its real name; it only goes when the original is still there.
+/// Deletes the old folder after a move, unless something in it is newer than in the new one (a game that was started from it
+/// meanwhile wrote a save): then it stays, and nothing is lost.
+pub fn retire(from: &Path, to: &Path) -> io::Result<()> {
+    /// FAT keeps times in steps of two seconds.
+    const STEP: Duration = Duration::from_secs(2);
+    let old = match list(from) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        r => r?,
+    };
+    let new = by_name(list(to)?);
+    let moved = |f: &Listed| {
+        new.get(&f.rel).is_some_and(|n| match (f.modified, n.modified) {
+            (Some(a), Some(b)) => b + STEP >= a,
+            _ => f.len == n.len,
+        })
+    };
+    if old.iter().all(moved) {
+        fs::remove_dir_all(from)
+    } else {
+        Ok(())
+    }
+}
+
+fn by_name(files: Vec<Listed>) -> HashMap<PathBuf, Listed> {
+    files.into_iter().map(|f| (f.rel.clone(), f)).collect()
+}
+
+/// `dir` holds nothing that `original` does not have too.
+fn only_copies(dir: &Path, original: &Path) -> bool {
+    let (Ok(d), Ok(o)) = (list(dir), list(original)) else { return false };
+    let o = by_name(o);
+    !o.is_empty() && d.iter().all(|f| o.get(&f.rel).is_some_and(|x| x.len == f.len))
+}
+
+/// Undo: removes Hex's copy. With `settled` the copy may already have its real name. While the temporary name still exists it has
+/// not, so what is at the real name is somebody else's; and it only goes when the original still has every file of it.
 pub fn discard_copy(from: &Path, to: &Path, settled: bool) -> io::Result<()> {
-    delete_tree(&temp_name(to))?;
-    if settled && to.is_dir() && !empty_or_missing(from) {
+    let tmp = temp_name(to);
+    let renamed = !tmp.exists();
+    delete_tree(&tmp)?;
+    if settled && renamed && to.is_dir() && only_copies(to, from) {
         delete_tree(to)?;
     }
     Ok(())
@@ -212,5 +273,65 @@ mod tests {
         std::fs::rename(&from, &to).unwrap();
         discard_copy(&from, &to, true).unwrap();
         assert!(to.join("game.exe").exists());
+    }
+
+    #[test]
+    fn undo_leaves_a_folder_that_is_not_the_copy() {
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
+        // while Hex copied, somebody put a folder of the same name there: the copy cannot get its name
+        d.put("b/G/my.save", "x");
+        assert!(settle(&to).is_err());
+        discard_copy(&from, &to, true).unwrap();
+        assert!(d.0.join("b/G/my.save").exists() && !temp_name(&to).exists());
+        // the same after a crash, when the temporary copy is gone already
+        discard_copy(&from, &to, true).unwrap();
+        assert!(d.0.join("b/G/my.save").exists());
+    }
+
+    #[test]
+    fn a_save_written_to_the_old_folder_keeps_it() {
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
+        settle(&to).unwrap();
+        d.put("a/G/new.save", "x");
+        retire(&from, &to).unwrap();
+        assert!(from.join("new.save").exists() && from.join("game.exe").exists());
+        std::fs::remove_file(from.join("new.save")).unwrap();
+        // the same file, played on in the old folder
+        let later = SystemTime::now() + Duration::from_secs(60);
+        std::fs::File::options().write(true).open(from.join("data/1.pak")).unwrap().set_modified(later).unwrap();
+        retire(&from, &to).unwrap();
+        assert!(from.join("data/1.pak").exists());
+        std::fs::File::options().write(true).open(to.join("data/1.pak")).unwrap().set_modified(later).unwrap();
+        retire(&from, &to).unwrap();
+        assert!(!from.exists() && to.join("data/1.pak").exists());
+        retire(&from, &to).unwrap();
+    }
+
+    #[test]
+    fn empty_folders_move_too() {
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        std::fs::create_dir_all(from.join("saves/slot1")).unwrap();
+        copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
+        settle(&to).unwrap();
+        assert!(to.join("saves/slot1").is_dir());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_by_a_program_is_noticed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = Dir::new("rel");
+        let (from, _) = game(&d);
+        let files = list(&from).unwrap();
+        assert!(!in_use(&from, &files));
+        let hold = std::fs::File::options().read(true).share_mode(1).open(from.join("data/1.pak")).unwrap();
+        assert!(in_use(&from, &files));
+        drop(hold);
+        assert!(!in_use(&from, &files));
     }
 }
