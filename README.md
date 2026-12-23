@@ -195,7 +195,7 @@ Another folder: set `HEX_DATA`, or put a `data` folder next to the program (port
 
 <details><summary><b>What does it send over the network?</b></summary>
 
-- **Game number only:** Steam artwork and store data, PCGamingWiki, ProtonDB summaries on macOS and Linux.
+- **Game number only:** Steam artwork and store data, PCGamingWiki, ProtonDB summaries on macOS.
 - **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices of games; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself).
 - **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time.
 - **Nothing about you:** exchange rates from cbr.ru, itch.io covers, update checks against this repository's releases and, only if you choose, Real-ESRGAN (about 45 MB) and WebView2 downloads.
