@@ -18,6 +18,7 @@ pub mod persist;
 pub mod playnite;
 pub mod procs;
 pub mod quit;
+pub mod saves;
 pub mod squareart;
 pub mod steamart;
 mod store;
