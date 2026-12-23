@@ -115,6 +115,26 @@ impl ShopService {
         w.save(&self.wl_path);
     }
 
+    /// [`ShopService::save`] for callers that must know whether it worked.
+    pub(crate) fn try_save(&self, w: &Wishlist) -> Result<(), String> {
+        if w.read_only {
+            return Err("the wishlist file could not be read at start".into());
+        }
+        hex_store::persist::write_json_atomic(&self.wl_path, w).map_err(|e| e.to_string())
+    }
+
+    /// Reads the wishlist again (a failed restore has put the old file back).
+    pub fn reload(&self) -> Result<(), String> {
+        let new = Wishlist::load(&self.wl_path);
+        let ok = !new.read_only;
+        *self.lock() = new;
+        if ok {
+            Ok(())
+        } else {
+            Err("the wishlist file cannot be read".into())
+        }
+    }
+
     pub(crate) fn with_ctx<R>(&self, network: bool, f: impl FnOnce(&Ctx) -> R) -> R {
         let settings = self.settings();
         let now = self.now();

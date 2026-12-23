@@ -120,6 +120,7 @@ impl AppState {
     pub fn init(app: AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
         // the active profile's folder (the default profile is the data root itself)
         let base = Paths::default_root();
+        crate::backup::recover_at_start(&crate::profiles::active_root(&base));
         let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
         start_library_flusher(&store);
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone() });

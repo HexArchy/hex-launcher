@@ -43,6 +43,30 @@ pub struct Resolved {
     pub name_hint: String,
 }
 
+/// Whether a definition from a file (backup, sync) follows the rules of [`resolve_file`]. The game's file need not exist: it may be
+/// on another drive or another PC.
+pub fn is_valid_def(def: &serde_json::Value) -> bool {
+    let Ok(d) = serde_json::from_value::<CustomDef>(def.clone()) else { return false };
+    let text = |s: &str| s.len() <= 4096 && !s.chars().any(char::is_control);
+    if !text(&d.target) || !d.cwd.as_deref().is_none_or(text) || !d.args.iter().all(|a| text(a)) || d.args.len() > 200 {
+        return false;
+    }
+    match d.kind.as_str() {
+        "exe" => {
+            let low = d.target.to_ascii_lowercase();
+            let rooted = d.target.starts_with('/') || d.target.get(1..3).is_some_and(|s| s == ":\\" || s == ":/");
+            let net = |s: &str| crate::is_unc(Path::new(s));
+            rooted
+                && !net(&d.target)
+                && !d.cwd.as_deref().is_some_and(net)
+                && (low.ends_with(".exe") || low.ends_with(".app"))
+                && !is_interpreter(Path::new(&d.target))
+        }
+        "uri" => parse_url_file(&format!("URL={}", d.target)).is_some_and(|u| u == d.target),
+        _ => false,
+    }
+}
+
 fn stem(p: &Path) -> String {
     p.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned())
 }

@@ -1,0 +1,698 @@
+//! Backup and restore of everything the user made in Hex (not game saves: that is `saves`). One file per backup in
+//! `<data>\backups`, for the active profile. See "Library backup and sync" in docs/ARCHITECTURE.md.
+//!
+//! A new kind of data joins with one line in [`SECTIONS`]; a new key of `library.json` with one line in `hex_store::libdata`.
+
+use crate::display::{self, Pref};
+use crate::launchopts::{self, Opts};
+use crate::state::AppState;
+use crate::sysmod::{base_root, open_dir, stamp, sync_tray};
+use hex_core::Settings;
+use hex_shop::{ShopBackup, ShopService};
+use hex_store::libdata::{self, Contents, Effect, Here};
+use hex_store::{sealed, undo, Store};
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use tauri::{AppHandle, Emitter, Manager};
+
+type CmdResult<T> = Result<T, String>;
+
+/// Version of the file this build writes. Files before 2 had only settings, wishlist and display choices, and no checksum.
+const FORMAT: u64 = 2;
+const AUTO: &str = "hex-backup-auto-";
+const KEEP_AUTO: usize = 10;
+const LIST_MAX: usize = 60;
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    let s = e.to_string();
+    eprintln!("[hex] backup: {s}");
+    s
+}
+
+/// One restore or one sync at a time.
+pub fn exclusive() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The places user data lives in.
+pub struct Data<'a> {
+    pub root: PathBuf,
+    pub store: &'a Mutex<Store>,
+    pub shop: &'a ShopService,
+    pub display: &'a display::Prefs,
+    pub launch: &'a launchopts::Prefs,
+}
+
+impl<'a> Data<'a> {
+    pub fn of(st: &'a AppState) -> CmdResult<Data<'a>> {
+        let root = st.store.lock().map_err(err)?.paths().root.clone();
+        Ok(Data { root, store: &st.store, shop: &st.shop, display: &st.display_prefs, launch: &st.launch_opts })
+    }
+    fn lib(&self) -> CmdResult<MutexGuard<'a, Store>> {
+        self.store.lock().map_err(err)
+    }
+}
+
+struct Section {
+    /// Key in the file.
+    key: &'static str,
+    /// The switch in the restore screen that covers it: `library`, `settings`, `wishlist` or `options`.
+    part: &'static str,
+    /// The file it is kept in, below the profile's folder: put back when a restore fails.
+    file: &'static str,
+    export: fn(&Data) -> CmdResult<Value>,
+    /// Applies and saves. `bool`: replace, else merge.
+    restore: fn(&Data, &Value, bool) -> CmdResult<()>,
+    /// Reads the file again after it was put back.
+    reload: fn(&Data) -> CmdResult<()>,
+}
+
+const SECTIONS: &[Section] = &[
+    Section { key: "library", part: "library", file: "library.json", export: export_library, restore: restore_library, reload: reload_store },
+    Section { key: "settings", part: "settings", file: "settings.json", export: export_settings, restore: restore_settings, reload: reload_store },
+    Section { key: "shop", part: "wishlist", file: "shop/wishlist.json", export: export_shop, restore: restore_shop, reload: |d| d.shop.reload() },
+    Section {
+        key: "display",
+        part: "options",
+        file: "display-prefs.json",
+        export: |d| to_value(&d.display.all()),
+        restore: restore_display,
+        reload: |d| d.display.reload(),
+    },
+    Section { key: "launch", part: "options", file: "launch-options.json", export: export_launch, restore: restore_launch, reload: |d| d.launch.reload() },
+];
+
+/// Keys of the envelope: everything else that is no section comes from a newer version.
+const ENVELOPE: [&str; 7] = ["app", "version", "createdAt", "format", "minFormat", "profile", "auto"];
+
+fn to_value<T: Serialize>(v: &T) -> CmdResult<Value> {
+    serde_json::to_value(v).map_err(err)
+}
+
+pub fn home() -> String {
+    crate::platform::get().paths().home_dir().map(|h| h.display().to_string()).unwrap_or_default()
+}
+
+fn on_this_pc(p: &str) -> bool {
+    Path::new(p).exists()
+}
+
+fn here() -> Here<'static> {
+    Here { home: home(), exists: &on_this_pc }
+}
+
+// ---- sections
+
+fn reload_store(d: &Data) -> CmdResult<()> {
+    d.lib()?.reload().map_err(err)
+}
+
+fn export_library(d: &Data) -> CmdResult<Value> {
+    Ok(libdata::export(&d.lib()?.library_value().map_err(err)?, &here()))
+}
+
+fn restore_library(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
+    let h = here();
+    let mut st = d.lib()?;
+    let mut lib = st.library_value().map_err(err)?;
+    libdata::restore(&mut lib, v, replace, &h);
+    st.replace_library(lib).map_err(err)
+}
+
+/// Machine-specific parts of the settings are not carried over: the autostart entry and the wallpaper path.
+fn portable_settings(mut s: Settings) -> Settings {
+    s.wallpaper = None;
+    s.autostart = false;
+    s
+}
+
+fn export_settings(d: &Data) -> CmdResult<Value> {
+    let mut v = to_value(&portable_settings(d.lib()?.settings()))?;
+    libdata::scrub(&mut v);
+    Ok(v)
+}
+
+/// The file's settings over the current ones, one by one: a value this version cannot read (a newer sort order, a new launcher)
+/// leaves that one setting as it is. The machine-specific parts and the "wizard done" flag stay as they are.
+fn merge_settings(cur: &Settings, imported: &Value) -> Settings {
+    let Ok(Value::Object(mut all)) = serde_json::to_value(cur) else { return cur.clone() };
+    for (k, v) in imported.as_object().into_iter().flatten() {
+        let old = all.insert(k.clone(), v.clone());
+        if serde_json::from_value::<Settings>(Value::Object(all.clone())).is_err() {
+            match old {
+                Some(o) => drop(all.insert(k.clone(), o)),
+                None => drop(all.remove(k)),
+            }
+        }
+    }
+    let mut s = serde_json::from_value::<Settings>(Value::Object(all)).unwrap_or_else(|_| cur.clone()).clamped();
+    s.autostart = cur.autostart;
+    s.wallpaper = cur.wallpaper.clone();
+    s.setup_done = cur.setup_done;
+    s
+}
+
+fn restore_settings(d: &Data, v: &Value, _: bool) -> CmdResult<()> {
+    let mut st = d.lib()?;
+    let s = merge_settings(&st.settings(), v);
+    st.set_settings(s).map_err(err).map(drop)
+}
+
+fn export_shop(d: &Data) -> CmdResult<Value> {
+    to_value(&d.shop.export_backup())
+}
+
+fn restore_shop(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
+    let b: ShopBackup = serde_json::from_value(v.clone()).map_err(err)?;
+    d.shop.import_backup(&b, replace).map_err(err).map(drop)
+}
+
+fn restore_display(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
+    let mut all = if replace { BTreeMap::new() } else { d.display.all() };
+    for (id, p) in v.as_object().into_iter().flatten() {
+        if let Ok(p) = serde_json::from_value::<Pref>(p.clone()) {
+            all.entry(id.clone()).or_insert(p);
+        }
+    }
+    d.display.replace(all)
+}
+
+/// Arguments that look like a sign-in code or a password stay on this PC.
+fn export_launch(d: &Data) -> CmdResult<Value> {
+    let mut all = d.launch.all();
+    all.retain(|_, o| !libdata::secret_text(&o.args));
+    to_value(&all)
+}
+
+fn restore_launch(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
+    let mut all = if replace { BTreeMap::new() } else { d.launch.all() };
+    for (id, o) in v.as_object().into_iter().flatten() {
+        let Ok(o) = serde_json::from_value::<Opts>(o.clone()) else { continue };
+        // the exe is only a path inside the game's folder; `launchopts::resolve_exe` checks it again before every start
+        if launchopts::clean_args(&o.args).is_ok() && o.exe.as_deref().is_none_or(launchopts::is_plain_exe) {
+            all.entry(id.clone()).or_insert(o);
+        }
+    }
+    d.launch.replace(all)
+}
+
+// ---- the file
+
+fn backups_dir() -> PathBuf {
+    base_root().join("backups")
+}
+
+/// A plain file name of ours inside the backups folder: no folders, no tricks.
+fn valid_name(n: &str) -> bool {
+    n.len() <= 80 && n.starts_with("hex-backup-") && n.ends_with(".json") && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
+}
+
+/// Name of the active profile; the main one has none.
+fn profile_name() -> String {
+    crate::profiles::view(&base_root()).into_iter().find(|p| p.active).map(|p| p.name).unwrap_or_default()
+}
+
+fn collect(d: &Data, now: i64, profile: &str, auto: bool) -> CmdResult<Vec<u8>> {
+    let mut o = Map::new();
+    o.insert("version".into(), env!("CARGO_PKG_VERSION").into());
+    o.insert("createdAt".into(), now.into());
+    o.insert("format".into(), FORMAT.into());
+    // the oldest format number a reader must know; raised only when an old reader would do harm
+    o.insert("minFormat".into(), 1.into());
+    o.insert("profile".into(), profile.into());
+    o.insert("auto".into(), auto.into());
+    for s in SECTIONS {
+        o.insert(s.key.into(), (s.export)(d)?);
+    }
+    sealed::seal(o).map_err(err)
+}
+
+fn write_backup(d: &Data, dir: &Path, now: i64, profile: &str, auto: bool) -> CmdResult<PathBuf> {
+    let bytes = collect(d, now, profile, auto)?;
+    // what cannot be read back is not a backup
+    parse(&bytes)?;
+    std::fs::create_dir_all(dir).map_err(err)?;
+    let base = format!("{}{}", if auto { AUTO } else { "hex-backup-" }, stamp(now));
+    let mut path = dir.join(format!("{base}.json"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{base}-{n}.json"));
+        n += 1;
+    }
+    sealed::write_atomic(&path, &bytes).map_err(err)?;
+    Ok(path)
+}
+
+/// The backup Hex makes by itself before it changes a lot. The newest [`KEEP_AUTO`] are kept.
+pub fn safety_backup(d: &Data) -> CmdResult<String> {
+    let dir = backups_dir();
+    let path = write_backup(d, &dir, hex_store::now_unix(), &profile_name(), true)?;
+    let mut autos: Vec<String> = list_in(&dir).into_iter().filter(|b| b.auto).map(|b| b.name).collect();
+    autos.sort();
+    autos.reverse();
+    for old in autos.iter().skip(KEEP_AUTO) {
+        let _ = std::fs::remove_file(dir.join(old));
+    }
+    Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
+/// Reads a backup of any version. The error is a code the UI has a text for.
+fn parse(bytes: &[u8]) -> CmdResult<Map<String, Value>> {
+    let (o, sealed_ok) = sealed::unseal(bytes).map_err(|e| e.code().to_string())?;
+    if o.get("app").and_then(Value::as_str).is_some_and(|a| a != "hex-launcher") || o.get("kind").is_some() {
+        return Err("notOurs".into());
+    }
+    if !SECTIONS.iter().any(|s| o.contains_key(s.key)) {
+        return Err("notOurs".into());
+    }
+    let num = |k: &str| o.get(k).and_then(Value::as_u64).unwrap_or(1);
+    if num("minFormat") > FORMAT {
+        return Err("newer".into());
+    }
+    if num("format") >= 2 && !sealed_ok {
+        return Err("damaged".into());
+    }
+    Ok(o)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupEntry {
+    pub name: String,
+    pub at: i64,
+    pub size: u64,
+    /// Made by Hex itself before a restore or a sync.
+    pub auto: bool,
+}
+
+fn list_in(dir: &Path) -> Vec<BackupEntry> {
+    let mut v: Vec<BackupEntry> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let m = e.metadata().ok()?;
+            (valid_name(&name) && m.is_file()).then(|| BackupEntry {
+                at: m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0),
+                size: m.len(),
+                auto: name.starts_with(AUTO),
+                name,
+            })
+        })
+        .collect();
+    v.sort_by(|a, b| b.at.cmp(&a.at).then(b.name.cmp(&a.name)));
+    v.truncate(LIST_MAX);
+    v
+}
+
+// ---- preview and restore
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub at: i64,
+    pub version: String,
+    pub profile: String,
+    /// Which switches the file has something for: `library`, `settings`, `wishlist`, `options`.
+    pub parts: Vec<&'static str>,
+    pub library: Option<Contents>,
+    /// Entries of the library part this version cannot use.
+    pub skipped: usize,
+    pub wishlist: usize,
+    pub options: usize,
+    /// Parts written by a newer version that this one leaves alone.
+    pub unknown: usize,
+    pub merge: Effect,
+    pub replace: Effect,
+    /// Wishlist games that replacing takes away.
+    pub wishlist_removed: usize,
+    /// Sync is on: the changes reach the other PCs.
+    pub sync: bool,
+}
+
+fn preview(d: &Data, file: &Map<String, Value>) -> CmdResult<Preview> {
+    let mut p = Preview {
+        at: file.get("createdAt").and_then(Value::as_i64).unwrap_or(0),
+        version: file.get("version").and_then(Value::as_str).unwrap_or_default().chars().take(20).collect(),
+        profile: file.get("profile").and_then(Value::as_str).unwrap_or_default().chars().take(40).collect(),
+        unknown: file.keys().filter(|k| !ENVELOPE.contains(&k.as_str()) && !SECTIONS.iter().any(|s| s.key == *k)).count(),
+        ..Default::default()
+    };
+    for s in SECTIONS {
+        let has = file.get(s.key).is_some_and(|v| v.as_object().is_some_and(|o| !o.is_empty()));
+        if has && !p.parts.contains(&s.part) {
+            p.parts.push(s.part);
+        }
+    }
+    let count = |k: &str| file.get(k).and_then(Value::as_object).map_or(0, Map::len);
+    p.options = count("display") + count("launch");
+    if let Some(shop) = file.get("shop").and_then(|v| serde_json::from_value::<ShopBackup>(v.clone()).ok()) {
+        p.wishlist = shop.items.len();
+        p.wishlist_removed = d.shop.export_backup().items.iter().filter(|i| !shop.items.iter().any(|x| x.key == i.key)).count();
+    }
+    if let Some(part) = file.get("library") {
+        let h = here();
+        let now = d.lib()?.library_value().map_err(err)?;
+        p.library = Some(libdata::contents(part, &h));
+        let mut merged = now.clone();
+        p.skipped = libdata::restore(&mut merged, part, false, &h);
+        p.merge = libdata::effect(&now, &merged);
+        let mut replaced = now.clone();
+        libdata::restore(&mut replaced, part, true, &h);
+        p.replace = libdata::effect(&now, &replaced);
+    }
+    Ok(p)
+}
+
+/// Applies the chosen parts: all of them, or none when one fails.
+fn apply(d: &Data, file: &Map<String, Value>, parts: &[String], replace: bool) -> CmdResult<()> {
+    let todo: Vec<(&Section, Value)> = SECTIONS
+        .iter()
+        .filter(|s| parts.iter().any(|p| p == s.part))
+        .filter_map(|s| {
+            let mut v = file.get(s.key)?.clone();
+            // the store's own settings (region, notices) are settings, not wishlist
+            if s.key == "shop" && !parts.iter().any(|p| p == "settings") {
+                v.as_object_mut()?.remove("settings");
+            }
+            Some((s, v))
+        })
+        .collect();
+    // clicks not written yet belong to the state that would be put back
+    d.lib()?.flush().map_err(err)?;
+    let mut files: Vec<&str> = todo.iter().map(|(s, _)| s.file).collect();
+    files.dedup();
+    let undo = undo::begin(&d.root, &files).map_err(err)?;
+    let failed = todo.iter().find_map(|(s, v)| (s.restore)(d, v, replace).err());
+    let Some(e) = failed else {
+        return undo.commit().map_err(err);
+    };
+    let back = undo.roll_back().map_err(err);
+    for (s, _) in &todo {
+        if let Err(e) = (s.reload)(d) {
+            crate::diag::step(&format!("restore: {} could not be read again: {e}", s.key));
+        }
+    }
+    back?;
+    Err(e)
+}
+
+/// Before the data is opened: undoes a restore that a crash interrupted.
+pub fn recover_at_start(root: &Path) {
+    match undo::recover(root) {
+        Ok(true) => crate::diag::step("an interrupted restore was undone"),
+        Ok(false) => {}
+        Err(e) => crate::diag::step(&format!("an interrupted restore could not be undone: {e}")),
+    }
+}
+
+// ---- commands
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(err)?
+}
+
+fn read_named(name: &str) -> CmdResult<Map<String, Value>> {
+    if !valid_name(name) {
+        return Err("notOurs".into());
+    }
+    parse(&sealed::read_limited(&backups_dir().join(name)).map_err(|e| e.code().to_string())?)
+}
+
+/// Writes a backup and returns its file name.
+#[tauri::command]
+pub async fn backup_create(app: AppHandle) -> CmdResult<String> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let path = write_backup(&Data::of(&state)?, &backups_dir(), hex_store::now_unix(), &profile_name(), false)?;
+        Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+    })
+    .await
+}
+
+#[tauri::command(async)]
+pub fn backup_list() -> Vec<BackupEntry> {
+    list_in(&backups_dir())
+}
+
+#[tauri::command(async)]
+pub fn backup_open_folder() {
+    open_dir(&backups_dir());
+}
+
+/// What a backup holds and what restoring it would change. Changes nothing.
+#[tauri::command]
+pub async fn backup_preview(app: AppHandle, name: String) -> CmdResult<Preview> {
+    blocking(move || {
+        let file = read_named(&name)?;
+        let state = app.state::<AppState>();
+        preview(&Data::of(&state)?, &file)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Restored {
+    pub settings: Settings,
+    /// The backup of the state before.
+    pub safety: String,
+}
+
+/// Restores the chosen parts, after a safety backup. An error means nothing was changed.
+#[tauri::command]
+pub async fn backup_restore(app: AppHandle, name: String, parts: Vec<String>, replace: bool) -> CmdResult<Restored> {
+    blocking(move || {
+        let file = read_named(&name)?;
+        let state = app.state::<AppState>();
+        let d = Data::of(&state)?;
+        let _one = exclusive();
+        let safety = safety_backup(&d).map_err(|_| "safety".to_string())?;
+        apply(&d, &file, &parts, replace).map_err(|_| "failed".to_string())?;
+        let mut settings = d.lib()?.settings();
+        settings.autostart = crate::setup::autostart_enabled();
+        crate::haptics::configure(&settings);
+        let (a, on) = (app.clone(), settings.tray);
+        let _ = app.run_on_main_thread(move || sync_tray(&a, on));
+        let _ = app.emit("shop-changed", json!({ "what": "wishlist" }));
+        let _ = crate::commands::emit_library_changed(&app);
+        Ok(Restored { settings, safety })
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_core::{ScannedGame, Session, Source};
+    use hex_store::{custom, Paths};
+
+    struct Pc {
+        root: PathBuf,
+        store: Mutex<Store>,
+        shop: ShopService,
+        display: display::Prefs,
+        launch: launchopts::Prefs,
+    }
+
+    impl Pc {
+        fn new(name: &str) -> Pc {
+            let root = std::env::temp_dir().join(format!("hex-test-backup-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            Pc::open(root)
+        }
+        fn open(root: PathBuf) -> Pc {
+            Pc {
+                store: Mutex::new(Store::open(Paths::new(&root)).unwrap()),
+                shop: ShopService::open(&Paths::new(&root)),
+                display: display::Prefs::open(&root),
+                launch: launchopts::Prefs::open(&root),
+                root,
+            }
+        }
+        fn data(&self) -> Data<'_> {
+            Data { root: self.root.clone(), store: &self.store, shop: &self.shop, display: &self.display, launch: &self.launch }
+        }
+        fn filled(name: &str) -> Pc {
+            let pc = Pc::new(name);
+            {
+                let mut s = pc.store.lock().unwrap();
+                let game = |i: &str| ScannedGame::new(Source::Steam, i, format!("Game {i}"), true);
+                let info = hex_core::LauncherInfo { installed: true, exe: None };
+                s.apply_scan(vec![hex_sources::ScanReport { source: Source::Steam, info, result: Ok(vec![game("1"), game("2")]) }]).unwrap();
+                s.set_favorite("steam:1", true).unwrap();
+                s.set_status("steam:2", Some("done")).unwrap();
+                s.create_collection("Co-op").unwrap();
+                s.set_in_collection("steam:1", "Co-op", true).unwrap();
+                s.record_session("steam:1", Session { start: 1000, secs: 3600 }).unwrap();
+                let def = custom::CustomDef { kind: "exe".into(), target: "D:\\g\\mine.exe".into(), ..Default::default() };
+                s.add_custom(&custom::Resolved { def, name_hint: "Mine".into() }, "Mine").unwrap();
+                let cfg = Settings { theme: "black".into(), setup_done: true, ..s.settings() };
+                s.set_settings(cfg).unwrap();
+            }
+            let wish: ShopBackup = serde_json::from_value(json!({ "items": [{ "key": "steam:10", "title": "W", "addedAt": 5 }] })).unwrap();
+            pc.shop.import_backup(&wish, false).unwrap();
+            pc.display.set("steam:1", Some(Pref { hdr: true, mode: None })).unwrap();
+            pc.launch.set("steam:1", Opts { args: "-windowed".into(), ..Default::default() }).unwrap();
+            pc.launch.set("steam:2", Opts { args: "-password=hunter2".into(), ..Default::default() }).unwrap();
+            pc
+        }
+        fn files(&self) -> Vec<Vec<u8>> {
+            SECTIONS.iter().map(|s| std::fs::read(self.root.join(s.file)).unwrap_or_default()).collect()
+        }
+    }
+    impl Drop for Pc {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn all_parts() -> Vec<String> {
+        ["library", "settings", "wishlist", "options"].map(String::from).to_vec()
+    }
+
+    #[test]
+    fn everything_reaches_a_new_pc_and_survives_a_reopen() {
+        let a = Pc::filled("full-a");
+        let bytes = collect(&a.data(), 7, "", false).unwrap();
+        assert!(!String::from_utf8(bytes.clone()).unwrap().contains("hunter2"));
+        let file = parse(&bytes).unwrap();
+        for replace in [false, true] {
+            let mut b = Pc::new(if replace { "full-r" } else { "full-m" });
+            let p = preview(&b.data(), &file).unwrap();
+            assert_eq!(p.parts, ["library", "settings", "wishlist", "options"]);
+            let c = p.library.unwrap();
+            assert_eq!((c.games, c.favorites, c.statuses, c.collections, c.play_secs, c.custom, c.custom_missing), (2, 1, 1, 1, 3600, 1, 1));
+            assert_eq!((p.wishlist, p.options, p.unknown, p.skipped), (1, 2, 0, 0));
+            assert!(b.store.lock().unwrap().collections().is_empty(), "a preview changes nothing");
+            apply(&b.data(), &file, &all_parts(), replace).unwrap();
+            for _ in 0..2 {
+                {
+                    let s = b.store.lock().unwrap();
+                    assert_eq!((s.collections(), s.settings().theme.as_str()), (&["Co-op".to_string()][..], "black"));
+                    let v = s.library_value().unwrap();
+                    assert_eq!((&v["user"]["steam:1"]["favorite"], &v["user"]["steam:1"]["playtimeSecs"]), (&json!(true), &json!(3600)));
+                    assert_eq!(v["user"]["steam:2"]["status"], "done");
+                    let mine = s.games().into_iter().find(|g| g.title == "Mine").unwrap();
+                    assert!(!mine.installed, "its file is not on this PC");
+                }
+                assert_eq!(b.shop.export_backup().items.len(), 1);
+                assert!(b.display.get("steam:1").unwrap().hdr);
+                assert_eq!(b.launch.get("steam:1").unwrap().args, "-windowed");
+                let root = b.root.clone();
+                let again = Pc::open(root.clone());
+                b.root = PathBuf::from("Z:\\none"); // keep the folder for the reopened one
+                b = again;
+            }
+        }
+    }
+
+    #[test]
+    fn a_failure_in_any_section_changes_nothing_at_all() {
+        let a = Pc::filled("fail-a");
+        let good = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        // the wishlist part has the wrong shape: library and settings are applied before it
+        let mut bad = good.clone();
+        bad.insert("shop".into(), json!({ "items": "no" }));
+        let b = Pc::filled("fail-b");
+        b.store.lock().unwrap().set_favorite("steam:2", true).unwrap(); // not flushed yet
+        assert!(apply(&b.data(), &bad, &all_parts(), true).is_err());
+        let s = b.store.lock().unwrap();
+        assert!(s.game("steam:2").unwrap().favorite && s.game("steam:1").unwrap().favorite);
+        assert!(!b.root.join("restore-undo").exists());
+        drop(s);
+        // a file that cannot be written: the same
+        let before = b.files();
+        std::fs::remove_file(b.root.join("launch-options.json")).unwrap();
+        std::fs::create_dir(b.root.join("launch-options.json")).unwrap();
+        assert!(apply(&b.data(), &good, &all_parts(), true).is_err());
+        assert_eq!(b.files()[..4], before[..4]);
+    }
+
+    #[test]
+    fn only_the_chosen_parts_are_touched() {
+        let a = Pc::filled("parts-a");
+        let file = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
+        let b = Pc::new("parts-b");
+        apply(&b.data(), &file, &["wishlist".to_string()], true).unwrap();
+        assert_eq!(b.shop.export_backup().items.len(), 1);
+        let s = b.store.lock().unwrap();
+        assert!(s.collections().is_empty() && s.settings().theme == "dark" && b.launch.all().is_empty());
+    }
+
+    #[test]
+    fn files_of_older_and_newer_versions() {
+        // 0.4.9 wrote this: no format, no checksum, no library
+        let old = json!({ "app": "hex-launcher", "version": "0.4.9", "createdAt": 5, "settings": { "theme": "black", "language": "en" },
+            "shop": { "items": [{ "key": "steam:10", "title": "W" }], "ignored": [] }, "display": { "steam:1": { "hdr": true, "mode": null } } });
+        let file = parse(serde_json::to_string_pretty(&old).unwrap().as_bytes()).unwrap();
+        let b = Pc::filled("old");
+        let p = preview(&b.data(), &file).unwrap();
+        assert_eq!((p.parts.clone(), p.library.is_none()), (vec!["settings", "wishlist", "options"], true));
+        apply(&b.data(), &file, &all_parts(), true).unwrap();
+        assert!(b.store.lock().unwrap().game("steam:1").unwrap().favorite, "no library in the file: the library stays");
+
+        // a newer version: unknown parts and values are left alone
+        let mut new = parse(&collect(&b.data(), 7, "", false).unwrap()).unwrap();
+        new.insert("format".into(), 9.into());
+        new.insert("dreams".into(), json!({ "x": 1 }));
+        new["settings"]["sort"] = "byMood".into();
+        new["settings"]["accent"] = "grey".into();
+        let file = parse(&sealed::seal(new.clone()).unwrap()).unwrap();
+        assert_eq!(preview(&b.data(), &file).unwrap().unknown, 1);
+        apply(&b.data(), &file, &all_parts(), false).unwrap();
+        assert_eq!(b.store.lock().unwrap().settings().accent, "grey");
+        new.insert("minFormat".into(), 9.into());
+        assert_eq!(parse(&sealed::seal(new).unwrap()).unwrap_err(), "newer");
+    }
+
+    #[test]
+    fn damaged_and_foreign_files_are_refused() {
+        let a = Pc::filled("damage");
+        let bytes = collect(&a.data(), 7, "", false).unwrap();
+        for n in [0, 1, bytes.len() / 2, bytes.len() - 1] {
+            assert_eq!(parse(&bytes[..n]).unwrap_err(), "damaged");
+        }
+        let text = String::from_utf8(bytes).unwrap();
+        assert_eq!(parse(text.replace("3600", "9600").as_bytes()).unwrap_err(), "damaged");
+        let no_sum = text[..text.rfind(",\"sha256\"").unwrap()].to_string() + "}";
+        assert_eq!(parse(no_sum.as_bytes()).unwrap_err(), "damaged", "a file of this version always has a checksum");
+        for foreign in [r#"{"app":"other","settings":{}}"#, "{}", "[]", r#"{"app":"hex-launcher","kind":"hex-sync","library":{}}"#] {
+            assert_eq!(parse(foreign.as_bytes()).unwrap_err(), "notOurs");
+        }
+    }
+
+    #[test]
+    fn names_and_list() {
+        assert!(valid_name("hex-backup-20261212-101500.json") && valid_name("hex-backup-auto-20261212-101500.json"));
+        for bad in ["../hex-backup-1.json", "hex-backup-1.json\\..\\x", "other.json", "hex-backup-1.txt", "hex-backup-/x.json", "C:\\hex-backup-1.json", ""] {
+            assert!(!valid_name(bad), "{bad}");
+        }
+        let a = Pc::filled("list");
+        let dir = a.root.join("b");
+        let one = write_backup(&a.data(), &dir, 5, "", false).unwrap();
+        let two = write_backup(&a.data(), &dir, 5, "", false).unwrap();
+        write_backup(&a.data(), &dir, 5, "", true).unwrap();
+        assert_ne!(one, two, "a backup never overwrites another");
+        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        let l = list_in(&dir);
+        assert_eq!((l.len(), l.iter().filter(|b| b.auto).count()), (3, 1));
+    }
+
+    #[test]
+    fn machine_specific_settings_stay() {
+        let cur = Settings { autostart: true, wallpaper: Some("C:\\w\\a.png".into()), setup_done: true, ..Default::default() };
+        let theirs = Settings { theme: "black".into(), ui_scale: 120, wallpaper: Some("D:\\x.png".into()), ..Default::default() };
+        let m = merge_settings(&cur, &serde_json::to_value(portable_settings(theirs)).unwrap());
+        assert_eq!((m.theme.as_str(), m.ui_scale, m.autostart, m.setup_done), ("black", 120, true, true));
+        assert_eq!(m.wallpaper.as_deref(), Some("C:\\w\\a.png"));
+        let bogus = merge_settings(&cur, &json!({ "theme": "x", "uiScale": 9999, "language": 5 }));
+        assert_eq!((bogus.theme.as_str(), bogus.ui_scale, bogus.language.as_str()), ("dark", Settings::UI_SCALE_MAX, "auto"));
+    }
+}

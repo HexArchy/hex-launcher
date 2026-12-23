@@ -501,6 +501,27 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   changing that. Only the file write itself may ask for UAC (`--vibepollo add|remove` re-run through `runas` when `apps.json` is not writable): that helper edits
   `apps.json` and nothing else. Users who run the host as a service with "Run as administrator" forced for all apps should install Hex Launcher to
   `Program Files` (admin-writable only) before adding the entry.
+## Library backup and sync
+
+`hex-app/src/backup.rs` (commands, sections, transaction), `hex-store`: `libdata` (what of `library.json` is the user's and how it merges), `sealed` (checksum), `undo` (all or nothing).
+Game saves are another feature; the two are named apart in the UI.
+
+- One file, `<data>/backups/hex-backup-<UTC time>.json`; `hex-backup-auto-*` are the ones Hex makes before a restore (last 10 kept). It covers the active profile.
+- Shape: `{ app, version, createdAt, format: 2, minFormat, profile, auto, library, settings, shop, display, launch, sha256 }`. `sha256` is the last member and covers every byte before it.
+  Format 1 (up to 0.4.9: settings, shop, display, no checksum) is still read. A reader refuses `minFormat` above its own and ignores sections and keys it does not know.
+- New data joins with one line: a section (own file, own service) in `backup::SECTIONS`, a key of `library.json` in `libdata::KEYS`. New fields of `UserState` travel by themselves.
+- Never in it: accounts, tokens, API keys, add-ons and their settings, the MCP config, the Steam profile id, wallpapers, caches. Fields and launch arguments that look like secrets are dropped even if a later version puts them in one of the parts.
+- Restore: preview (changes nothing), safety backup, copies of the files into `<profile>/restore-undo`, apply, remove the copies. A failed step puts them back; after a crash `recover_at_start` does, before the store is opened.
+- "Add" keeps what is here and fills in what is missing. Play time: a session is known by its start, so nothing counts twice; the total never falls below either side. "Make it like the backup" sets every key the file knows. Settings are always replaced, one by one, without autostart, wallpaper and the wizard flag.
+
+| Command | Args | Returns |
+|---|---|---|
+| `backup_create` | none | file name |
+| `backup_list` | none | `{name, at, size, auto}[]`, newest first |
+| `backup_preview` | `name` | what is inside, `merge` and `replace` effects; rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
+| `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
+| `backup_open_folder` | none | opens the folder |
+
 ## Add-ons
 
 See [addons.md](addons.md) (developer guide, API reference, permission model, registry index). Code: crate `hex-addons` (manifest, permissions, the `AddonHost::call` gate, storage, package checks, registry / signatures; pure and tested), `crates/hex-app/src/addons.rs` (Tauri commands, the `hexaddon://` protocol that serves the sandbox frame, fetch, launch), `ui/js/addons.js` (sandbox frames, timeouts, content), `ui/addon-runtime/frame.js` (the frame / worker relay). Samples: `examples/addons/`.

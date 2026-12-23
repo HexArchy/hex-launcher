@@ -82,6 +82,21 @@ impl Prefs {
     fn lock(&self) -> std::sync::MutexGuard<'_, File> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
+    /// For backups.
+    pub fn all(&self) -> BTreeMap<String, Opts> {
+        self.lock().games.clone()
+    }
+    /// For backups: replace everything.
+    pub fn replace(&self, games: BTreeMap<String, Opts>) -> Result<(), String> {
+        let mut f = self.lock();
+        f.games = games.into_iter().filter(|(k, o)| !k.is_empty() && k.len() <= 200 && !o.is_empty()).take(5000).collect();
+        persist::write_json_atomic(&self.path, &*f).map_err(|e| e.to_string())
+    }
+    /// Reads the file again (a failed restore has put the old one back).
+    pub fn reload(&self) -> Result<(), String> {
+        *self.lock() = persist::read_json::<File>(&self.path).map_err(|e| e.to_string())?.unwrap_or_default();
+        Ok(())
+    }
     pub fn get(&self, id: &str) -> Option<Opts> {
         self.lock().games.get(id).cloned()
     }
@@ -192,16 +207,18 @@ pub fn list_exes(dir: &Path) -> Vec<String> {
     out
 }
 
+/// A relative `.exe` path that cannot leave the folder it is joined to.
+pub fn is_plain_exe(rel: &str) -> bool {
+    let r = Path::new(rel);
+    !rel.is_empty() && !r.is_absolute() && rel.to_ascii_lowercase().ends_with(".exe") && r.components().all(|c| matches!(c, Component::Normal(_)))
+}
+
 /// The chosen exe as a path inside `dir`, only when it is a plain relative `.exe` path to an existing file.
 pub fn resolve_exe(dir: &Path, rel: &str) -> Option<PathBuf> {
-    let r = Path::new(rel);
-    if rel.is_empty() || r.is_absolute() || !rel.to_ascii_lowercase().ends_with(".exe") {
+    if !is_plain_exe(rel) {
         return None;
     }
-    if r.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return None;
-    }
-    let p = dir.join(r);
+    let p = dir.join(rel);
     p.is_file().then_some(p)
 }
 

@@ -4,6 +4,7 @@
 mod accounts;
 mod addons;
 mod background;
+mod backup;
 mod commands;
 mod customgames;
 mod details;
@@ -495,10 +496,11 @@ fn main() {
             sysmod::clear_cache,
             sysmod::export_diagnostics,
             sysmod::send_bug_report,
-            sysmod::export_settings,
-            sysmod::import_settings,
-            sysmod::list_backups,
-            sysmod::open_backups_folder,
+            backup::backup_create,
+            backup::backup_list,
+            backup::backup_open_folder,
+            backup::backup_preview,
+            backup::backup_restore,
             sysmod::list_wallpapers,
             sysmod::open_wallpapers_folder,
             sysmod::notes_list,
