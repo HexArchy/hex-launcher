@@ -129,8 +129,8 @@ export function playCopy(id, copy) {
   if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
-/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. */
-export async function play(id, via = null, copy = null) {
+/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. */
+export async function play(id, via = null, copy = null, start = null) {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
   const tile = gameById(id), g = copy || tile;
   if (!tile) return;
@@ -152,7 +152,7 @@ export async function play(id, via = null, copy = null) {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;
     const hooks = !!ad && ad.hasLaunchHooks();
     if (hooks) await ad.runLaunchHooks('before', g);
-    await (via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(g.id));
+    await (start ? start() : via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(g.id));
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
     // still starting in the backend (the launcher may be busy after "Stop waiting"): keep showing that
@@ -161,6 +161,7 @@ export async function play(id, via = null, copy = null) {
     const r = { ...state.running }; delete r[id]; set({ running: r });
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
+    if (e && e.said) { toast(e.said, 6000); return; }
     launchHelp(id, true, e, copy);
   }
 }

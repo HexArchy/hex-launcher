@@ -4,6 +4,7 @@ import { isMenuOpen } from './menu.js';
 import { isSheetOpen, isSheetTags } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
 import { isOskOpen } from './osk.js';
+import { isJoinFocused } from './joincard.js';
 import { isCouchOpen, couchHints } from './couch.js';
 import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
@@ -16,6 +17,7 @@ export function currentHints() {
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
+  if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
   if (state.overlay === 'copies') return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
@@ -29,6 +31,7 @@ export function currentHints() {
   if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'media') return mediaHints();
   if (state.overlay === 'gametro') return [['accept', 'hint.open'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+  if (state.overlay === 'friends' && document.querySelector('#friends .fr-panel.sub')) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.actions'], ['back', 'hint.close']];
   switch (state.screen) {
     case 'home':

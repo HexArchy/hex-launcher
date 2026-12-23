@@ -1,6 +1,7 @@
 // Mock of the friends commands (see crates/hex-app/src/friends.rs; the merge mirrors hex-accounts/src/friends.rs).
 // Design-time: #...&nofriends (switched off), #...&nofacc (nothing connected), #...&fempty (no friends),
-// #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmock (use this mock inside the real app).
+// #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmock (use this mock inside the real app),
+// #...&social (invitations are on), &joincard (a friend can be joined), &privgames (Steam hides the friend's games), &joingone (the session is over).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -58,13 +59,17 @@ const RAW = [
   ['ea', '1000412915', 'Dmitry R', 'offline', null],
 ];
 
+const JOINABLE = { key: 'steam:76561198000000013', name: 'neon_fox', title: "Baldur's Gate 3", platform: 'steam', gameId: 'steam:1086940' };
+
 const rank = { online: 3, away: 2, offline: 1, unknown: 0 };
 const norm = (s) => s.toLowerCase().replace(/ё/g, 'е').split(/\s+/).filter(Boolean).join(' ');
 const prio = (p) => { const i = PLATFORMS.indexOf(p); return i < 0 ? PLATFORMS.length : i; };
 const CHAT = { steam: true };
 const PROFILE = { steam: true, xbox: true, epic: true };
 
-export function makeFriendsCommands({ emit }) {
+export function makeFriendsCommands({ emit, games = () => [] }) {
+  const social = { on: flag('social'), announce: true, muted: [] };
+  if (flag('joincard')) setTimeout(() => emit('social-joinable', JOINABLE), 1500);
   const cfg = { enabled: !flag('nofriends') && (flag('fmock') || flag('friends') || flag('fempty') || flag('ferr') || flag('floading') || flag('nofacc') || flag('fon')), off: [], links: [], apart: [] };
   const connected = { steam: !flag('nofacc') && !flag('nosteam') && !flag('viakey'), epic: !flag('nofacc') && !flag('noepic'), ea: !flag('nofacc') && !flag('noea'), xbox: !flag('nofacc') && !flag('noxbox') };
   const viaKey = () => flag('viakey') && !flag('nofacc') && !connected.steam;   // not signed in, but the Web API key sees the list
@@ -101,7 +106,8 @@ export function makeFriendsCommands({ emit }) {
         key: key(g[0]), name: g[0].name, avatar: g.find((f) => f.avatar)?.avatar || null,
         state: g.map((f) => f.state).sort((a, b) => rank[b] - rank[a])[0],
         game: shown ? shown.game : null, gamePlatform: shown ? shown.platform : null,
-        accounts: g.map((f) => ({ platform: f.platform, id: f.id, name: f.name, canChat: !!CHAT[f.platform], canProfile: !!PROFILE[f.platform] })),
+        accounts: g.map((f) => ({ platform: f.platform, id: f.id, name: f.name, canChat: !!CHAT[f.platform], canProfile: !!PROFILE[f.platform], canClient: social.on && (f.platform === 'epic' || f.platform === 'ea') })),
+        join: social.on && g.some((f) => `${f.platform}:${f.id}` === JOINABLE.key) ? JOINABLE.key : null,
       };
     });
     const tier = (p) => (p.game ? 0 : ['online', 'away'].includes(p.state) ? 1 : 2);
@@ -116,12 +122,12 @@ export function makeFriendsCommands({ emit }) {
   }));
 
   const view = () => {
-    if (!cfg.enabled) return { enabled: false, people: [], platforms: [], inGame: 0, online: 0, updatedAt: 0 };
+    if (!cfg.enabled) return { enabled: false, social: false, muted: [], people: [], platforms: [], inGame: 0, online: 0, updatedAt: 0 };
     const all = friends();
     const people = merge(all);
     const st = status();
     return {
-      enabled: true, people,
+      enabled: true, social: social.on, muted: people.filter((p) => p.accounts.some((a) => social.muted.includes(`${a.platform}:${a.id}`))).map((p) => p.key), people,
       platforms: PLATFORMS.filter((p) => st[p]).map((p) => ({ platform: p, state: st[p].state, note: st[p].note, count: all.filter((f) => f.platform === p).length })),
       inGame: people.filter((p) => p.game).length, online: people.filter((p) => ['online', 'away'].includes(p.state)).length,
       updatedAt: Math.floor(Date.now() / 1000) - 95,
@@ -131,7 +137,7 @@ export function makeFriendsCommands({ emit }) {
   const cfgView = () => ({
     enabled: cfg.enabled,
     platforms: PLATFORMS.map((p) => ({ platform: p, on: !cfg.off.includes(p), connected: live(p), name: p === 'xbox' ? xboxName : null, beta: p === 'ea', viaKey: p === 'steam' && viaKey() })),
-    linked: cfg.links.length, xboxBusy: busyXbox,
+    linked: cfg.links.length, xboxBusy: busyXbox, social: social.on, announce: social.announce, muted: social.muted.length,
   });
   const changed = () => emit('friends-changed', count());
 
@@ -162,8 +168,42 @@ export function makeFriendsCommands({ emit }) {
     },
     friends_open: async ({ platform, id, action }) => {
       const f = RAW.find((r) => r[0] === platform && r[1] === id); if (!f) throw 'unknown friend';
-      if (!(action === 'chat' ? CHAT : PROFILE)[platform]) throw 'no such link';
+      if (!(action === 'chat' ? CHAT : action === 'client' ? { epic: true, ea: true } : PROFILE)[platform]) throw 'no such link';
     },
+    social_set: async ({ on, announce, unmute }) => {
+      if (on != null) social.on = !!on;
+      if (announce != null) social.announce = !!announce;
+      if (unmute) social.muted = [];
+      changed(); return cfgView();
+    },
+    social_mute: async ({ key, on }) => {
+      const p = view().people.find((x) => x.key === key || x.accounts.some((a) => `${a.platform}:${a.id}` === key)); if (!p) throw 'unknown person';
+      const keys = p.accounts.map((a) => `${a.platform}:${a.id}`);
+      social.muted = social.muted.filter((k) => !keys.includes(k)); if (on) social.muted.push(...keys);
+      changed();
+    },
+    social_games: async ({ key }) => {
+      await sleep(400);
+      const p = view().people.find((x) => x.key === key); if (!p || !social.on) throw 'off';
+      const st = p.accounts.some((a) => a.platform === 'steam');
+      const theirs = !st ? 'unknown' : flag('privgames') ? 'private' : 'shown';
+      const rows = games().filter((g) => !g.hidden && g.owned !== false && !['custom', 'itch', 'hydra', 'thirdparty'].includes(g.source))
+        .map((g) => ({ id: g.id, title: g.title, both: theirs === 'shown' && g.source === 'steam' && hashOf(g.id + key) % 3 === 0 }));
+      return { theirs, rows: rows.sort((a, b) => b.both - a.both) };
+    },
+    // the verdicts take turns, so that every wording can be looked at: #...&verdict=<kind> fixes one
+    social_check: async ({ key, id }) => {
+      await sleep(500);
+      const p = view().people.find((x) => x.key === key), g = games().find((x) => x.id === id); if (!p || !g) throw 'unknown game';
+      const a = p.accounts.find((x) => x.platform === g.source) || p.accounts[0], same = a.platform === g.source;
+      const want = /[&#]verdict=(\w+)/.exec(H);
+      const kind = want ? want[1] : same ? 'together' : ['together', 'unknown', 'limited', 'sameStore'][hashOf(id) % 4];
+      const verdict = { kind, store: kind === 'sameStore' ? 'steam' : null, account: kind === 'together' && !same ? 'Epic Games' : null, note: kind === 'limited' ? 'Dedicated servers only.' : null };
+      return { title: g.title, verdict, copy: g.id, mine: g.source, installed: g.installed, friend: a.platform, friendId: a.id, better: flag('better'), has: same && a.platform === 'steam' ? true : null,
+        url: kind === 'unknown' ? null : 'https://www.pcgamingwiki.com/wiki/X', link: g.source === 'steam' ? 'https://store.steampowered.com/app/' + g.id.split(':')[1] : null };
+    },
+    social_session: async ({ id }) => { await sleep(400); return flag('mysession') ? `steam://joinlobby/${id.split(':')[1]}/109775241000000001/76561198000000001` : null; },
+    social_join: async () => { await sleep(900); if (flag('joingone')) throw 'gone'; },
     friends_xbox_sign_in: async () => {
       busyXbox = true; await sleep(flag('slowsign') ? 60000 : 1800); busyXbox = false;
       if (flag('signfail')) return cfgView();

@@ -3,6 +3,7 @@
 
 import * as media from './i18nmedia.js';
 import * as places from './i18nplaces.js';
+import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 const ru = {
@@ -445,7 +446,7 @@ const ru = {
   'fr.line.keyPrivate': '{p}: список друзей скрыт, ключ его не видит', 'fr.line.noPresence': '{p}: статус в сети недоступен', 'fr.line.local': '{p}: имена из клиента, без статуса',
   'fr.write': 'Написать', 'fr.profile': 'Профиль', 'fr.openGame': 'Открыть игру', 'fr.same': 'Это тот же человек…', 'fr.same.title': '{name} — это тот же человек, что…', 'fr.apart': 'Это разные люди',
   'fr.linked': '{a} и {b} теперь один человек', 'fr.noOthers': 'Других друзей нет', 'fr.openFail': 'Не удалось открыть',
-  'wz.f.title': 'Друзья', 'wz.f.text': 'Один список друзей со всех ваших аккаунтов: кто в сети и во что играет. Чата здесь нет: «Написать» открывает приложение платформы друга.',
+  'wz.f.title': 'Друзья', 'wz.f.text': 'Один список друзей со всех ваших аккаунтов: кто в сети и во что играет. Чата внутри Hex нет: переписка открывается в приложении платформы.',
   'wz.f.local': 'Читается с аккаунтов, в которые вы вошли. Хранится только на этом ПК и больше никуда не отправляется. Выключить можно в любой момент.',
   'wz.f.master': 'Показывать друзей', 'wz.f.masterHint': 'Значок наверху и панель справа',
   'wz.f.xboxBusy': 'Жду вход в окне Microsoft...', 'wz.f.xboxCancel': 'Отмена',
@@ -1048,7 +1049,7 @@ const en = {
   'fr.line.keyPrivate': '{p}: the friend list is hidden, the key cannot see it', 'fr.line.noPresence': '{p}: online status is not available', 'fr.line.local': '{p}: names from the client, no status',
   'fr.write': 'Message', 'fr.profile': 'Profile', 'fr.openGame': 'Open game', 'fr.same': 'This is the same person…', 'fr.same.title': '{name} is the same person as…', 'fr.apart': 'These are different people',
   'fr.linked': '{a} and {b} are now one person', 'fr.noOthers': 'There are no other friends', 'fr.openFail': 'Could not open it',
-  'wz.f.title': 'Friends', 'wz.f.text': 'One friends list from all your accounts: who is online and what they play. There is no chat here: "Message" opens the friend’s own platform app.',
+  'wz.f.title': 'Friends', 'wz.f.text': 'One friends list from all your accounts: who is online and what they play. There is no chat inside Hex: conversations open in the platform’s own app.',
   'wz.f.local': 'Read from the accounts you signed in with. Kept only on this PC and never sent anywhere else. You can turn it off at any time.',
   'wz.f.master': 'Show friends', 'wz.f.masterHint': 'An icon at the top and a panel on the right',
   'wz.f.xboxBusy': 'Waiting for the Microsoft window...', 'wz.f.xboxCancel': 'Cancel',
@@ -1257,6 +1258,7 @@ if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
+Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }

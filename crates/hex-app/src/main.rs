@@ -40,6 +40,7 @@ mod riotinfo;
 mod saves;
 mod setup;
 mod shop;
+mod social;
 mod stage;
 mod state;
 mod stats;
@@ -684,6 +685,12 @@ fn main() {
             friends::friends_xbox_sign_in,
             friends::friends_xbox_cancel,
             friends::friends_xbox_sign_out,
+            social::social_games,
+            social::social_check,
+            social::social_session,
+            social::social_join,
+            social::social_mute,
+            social::social_set,
             haptics::haptic,
             haptics::haptic_status,
             vibepollo::vibepollo_status,

@@ -291,7 +291,7 @@ const commands = {
   ...makePlayCommands({ games, find, NOW }),
   ...makeAddonCommands(),
   ...makeDownloadCommands({ find, emit, NOW }),
-  ...makeFriendsCommands({ emit }),
+  ...makeFriendsCommands({ emit, games: () => library().games }),
   ...makeMcpCommands({ emit, NOW }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),

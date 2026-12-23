@@ -57,9 +57,20 @@ pub struct Friend {
     pub avatar: Option<String>,
     pub state: Presence,
     pub game: Option<FriendGame>,
+    /// Steam lobby the friend is in and lets friends join. Good for minutes only: never written to the disk or sent to the page.
+    #[serde(skip)]
+    pub lobby: Option<u64>,
 }
 
 impl Friend {
+    /// Link that starts the friend's game and joins them, the one behind Steam's own "Join game" button.
+    pub fn join_link(&self) -> Option<String> {
+        if self.platform != "steam" || !is_digits(&self.id) {
+            return None;
+        }
+        lobby_link(self.game.as_ref()?.appid?, self.lobby?, &self.id)
+    }
+
     pub fn key(&self) -> String {
         account_key(&self.platform, &self.id)
     }
@@ -67,6 +78,11 @@ impl Friend {
 
 pub fn account_key(platform: &str, id: &str) -> String {
     format!("{platform}:{id}")
+}
+
+/// `steam://joinlobby/<appid>/<lobby>/<steamid of a member>`.
+pub fn lobby_link(appid: u32, lobby: u64, steamid: &str) -> Option<String> {
+    (is_digits(steamid) && appid != 0 && lobby != 0).then(|| format!("steam://joinlobby/{appid}/{lobby}/{steamid}"))
 }
 
 fn is_digits(s: &str) -> bool {
@@ -168,6 +184,7 @@ pub fn parse_steam_summaries(json: &str) -> Result<Vec<Friend>> {
                 name: if name.is_empty() { "Steam".into() } else { name },
                 avatar: clean_avatar(p.get("avatarfull").or_else(|| p.get("avatarmedium")).and_then(|a| a.as_str())),
                 state,
+                lobby: game.as_ref().and(appid).and_then(|_| p.get("lobbysteamid")?.as_str()?.parse::<u64>().ok()).filter(|l| *l != 0),
                 game,
             })
         })
@@ -232,6 +249,43 @@ fn fetch_steam_with(http: &dyn Http, param: &str, token: &str, me: &str) -> Resu
     Ok(out)
 }
 
+/// One player right now (a friend about to be joined, or the user's own session): one request.
+pub fn fetch_steam_one(http: &dyn Http, param: &str, token: &str, steamid: &str) -> Result<Option<Friend>> {
+    if !is_digits(steamid) {
+        return Ok(None);
+    }
+    let r = get_retry(http, &format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?{param}={}&steamids={steamid}", urlencode(token)))?;
+    if r.status != 200 {
+        return Err(steam_refused(r.status));
+    }
+    Ok(parse_steam_summaries(&r.body)?.into_iter().find(|f| f.id == steamid))
+}
+
+/// Games Steam shows of this friend. `None`: the friend keeps them private (Steam then answers with an empty object).
+pub fn fetch_steam_games(http: &dyn Http, param: &str, token: &str, steamid: &str) -> Result<Option<Vec<u32>>> {
+    if !is_digits(steamid) {
+        return Ok(None);
+    }
+    let r = get_retry(
+        http,
+        &format!(
+            "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?{param}={}&steamid={steamid}&include_played_free_games=true&include_appinfo=false",
+            urlencode(token)
+        ),
+    )?;
+    if r.status != 200 {
+        return Err(steam_refused(r.status));
+    }
+    parse_steam_games(&r.body)
+}
+
+pub fn parse_steam_games(json: &str) -> Result<Option<Vec<u32>>> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| AccError::Parse("steam games: not json".into()))?;
+    let r = v.get("response").ok_or_else(|| AccError::Parse("steam games: no response".into()))?;
+    let list = r.get("games").and_then(|g| g.as_array());
+    Ok(list.map(|l| l.iter().filter_map(|g| u32::try_from(g.get("appid")?.as_u64()?).ok()).collect()))
+}
+
 /// `<Steam>\userdata\<id32>\config\localconfig.vdf` of a steamid64.
 pub fn steam_localconfig_path(steam_root: &std::path::Path, steamid64: &str) -> Option<std::path::PathBuf> {
     let id32 = steamid64.parse::<u64>().ok()?.checked_sub(STEAM64_BASE)?;
@@ -255,7 +309,7 @@ pub fn parse_local_steam_friends(text: &str) -> Vec<Friend> {
                 .get_str("avatar")
                 .filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit()))
                 .map(|h| format!("https://avatars.steamstatic.com/{}_full.jpg", h.to_ascii_lowercase()));
-            Some(Friend { platform: "steam".into(), id: (STEAM64_BASE + id32).to_string(), name, avatar, state: Presence::Unknown, game: None })
+            Some(Friend { platform: "steam".into(), id: (STEAM64_BASE + id32).to_string(), name, avatar, state: Presence::Unknown, game: None, lobby: None })
         })
         .collect()
 }
@@ -312,7 +366,7 @@ pub fn fetch_epic(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
         .into_iter()
         .map(|(id, alias)| {
             let name = names.get(&id).cloned().or(alias.clone()).unwrap_or_else(|| "Epic".to_string());
-            Friend { platform: "epic".into(), id, name, avatar: None, state: Presence::Unknown, game: None }
+            Friend { platform: "epic".into(), id, name, avatar: None, state: Presence::Unknown, game: None, lobby: None }
         })
         .collect())
 }
@@ -360,6 +414,7 @@ pub fn parse_ea_friends(json: &str) -> Result<Vec<Friend>> {
                 avatar: clean_avatar(ea_text(it, &["/player/avatar/medium/path", "/player/avatar/large/path", "/avatar/medium/path", "/avatar"])),
                 state,
                 game,
+                lobby: None,
             })
         })
         .collect())
@@ -394,6 +449,9 @@ pub struct Person {
     /// Platform the shown game was seen on.
     pub game_platform: Option<String>,
     pub accounts: Vec<PersonAccount>,
+    /// Account key of the friend whose session can be joined right now.
+    #[serde(default)]
+    pub join: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -404,6 +462,9 @@ pub struct PersonAccount {
     pub name: String,
     pub can_chat: bool,
     pub can_profile: bool,
+    /// No link to the chat, but the platform's client is on this PC and has one inside. Filled in by the app.
+    #[serde(default)]
+    pub can_client: bool,
 }
 
 fn norm(name: &str) -> String {
@@ -489,6 +550,7 @@ fn person_of(mut g: Vec<&Friend>) -> Person {
         state,
         game: shown.and_then(|f| f.game.clone()),
         game_platform: shown.map(|f| f.platform.clone()),
+        join: g.iter().find(|f| f.join_link().is_some()).map(|f| f.key()),
         accounts: g
             .iter()
             .map(|f| PersonAccount {
@@ -497,6 +559,7 @@ fn person_of(mut g: Vec<&Friend>) -> Person {
                 name: f.name.clone(),
                 can_chat: can_link(&f.platform, "chat"),
                 can_profile: can_link(&f.platform, "profile"),
+                can_client: false,
             })
             .collect(),
     }
@@ -549,6 +612,7 @@ mod tests {
             avatar: None,
             state,
             game: game.map(|t| FriendGame { title: t.into(), appid: None }),
+            lobby: None,
         }
     }
 
@@ -567,6 +631,42 @@ mod tests {
         assert!(p.iter().find(|x| x.id == "76561198000000004").unwrap().avatar.is_none());
         assert!(parse_steam_summaries("<html>").is_err());
         assert!(parse_steam_friend_ids(r#"{"x":1}"#).is_err());
+    }
+
+    #[test]
+    fn a_joinable_lobby_becomes_a_link_and_never_leaves_the_backend() {
+        let one = |extra: &str| {
+            let j = format!(r#"{{"response":{{"players":[{{"steamid":"76561198000000002","personaname":"Anna","personastate":1{extra}}}]}}}}"#);
+            parse_steam_summaries(&j).unwrap().remove(0)
+        };
+        let a = one(r#","gameid":"548430","gameextrainfo":"Deep Rock Galactic","lobbysteamid":"109775241005993000""#);
+        assert_eq!(a.join_link().as_deref(), Some("steam://joinlobby/548430/109775241005993000/76561198000000002"));
+        assert!(!serde_json::to_string(&a).unwrap().contains("109775241005993000"));
+        let p = merge(std::slice::from_ref(&a), &[], &[]).remove(0);
+        assert_eq!(p.join.as_deref(), Some("steam:76561198000000002"));
+        assert!(!serde_json::to_string(&p).unwrap().contains("109775241005993000"));
+        for bad in [
+            r#","gameid":"548430","gameextrainfo":"X""#,
+            r#","lobbysteamid":"109775241005993000""#,
+            r#","gameid":"548430","lobbysteamid":"0""#,
+            r#","gameid":"548430","lobbysteamid":"1/../run""#,
+            r#","gameid":"0","gameextrainfo":"A mod","lobbysteamid":"5""#,
+        ] {
+            assert_eq!(one(bad).join_link(), None, "{bad}");
+        }
+        assert_eq!(lobby_link(1, 2, "3/x"), None);
+    }
+
+    #[test]
+    fn games_of_a_friend_visible_and_private() {
+        assert_eq!(parse_steam_games(r#"{"response":{"game_count":2,"games":[{"appid":570},{"appid":730}]}}"#).unwrap(), Some(vec![570, 730]));
+        assert_eq!(parse_steam_games(r#"{"response":{}}"#).unwrap(), None);
+        assert!(parse_steam_games("<html>").is_err());
+        let http = MockHttp::default();
+        http.on("https://api.steampowered.com/IPlayerService/GetOwnedGames/", 401, "");
+        assert!(matches!(fetch_steam_games(&http, "key", "K", "76561198000000002"), Err(AccError::NeedsSession)));
+        assert_eq!(fetch_steam_games(&http, "key", "K", "x&key=1").unwrap(), None);
+        assert_eq!(http.full_urls.lock().unwrap().len(), 1, "an odd id asks nothing");
     }
 
     #[test]

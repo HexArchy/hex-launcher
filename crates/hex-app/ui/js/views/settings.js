@@ -19,6 +19,7 @@ import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from 
 import { UI_SCALES, TEXT_SIZES } from '../scale.js';
 import { openArrange } from './arrange.js';
 import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
+import { setSocial } from '../social.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
@@ -212,6 +213,12 @@ export function mountSettings(root) {
       const rows = [{ key: 'intro', kind: 'info', label: t('wz.f.local') }];
       if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('wz.f.master'), desc: t('wz.f.masterHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) });
+      if (c.enabled) {
+        rows.push({ key: 'social', kind: 'toggle', label: t('soc.set'), desc: t('soc.setHint'), on: c.social, run: () => setSocial({ on: !c.social }) });
+        if (c.social) rows.push({ key: 'social-card', kind: 'toggle', label: t('soc.setCard'), desc: t('soc.setCardHint'), on: c.announce, run: () => setSocial({ announce: !c.announce }) });
+        if (c.social && c.muted) rows.push({ key: 'social-muted', kind: 'action', label: t('soc.setMuted'), desc: t('soc.setMutedHint', { n: c.muted }), run: () => setSocial({ unmute: true }) });
+        if (c.social) rows.push({ key: 'social-note', kind: 'info', quiet: true, label: t('soc.setNote') });
+      }
       for (const m of friendPlatforms(c)) {
         // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
         if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', lead: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.act });
