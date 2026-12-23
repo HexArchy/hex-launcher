@@ -29,7 +29,10 @@ pub fn fatal_error(detail: &str, data_dir: &Path) {
         }
     }
     #[cfg(not(windows))]
-    eprintln!("{title}: {body}");
+    {
+        eprintln!("{title}: {body}");
+        crate::platform::get().system().error_box(&body);
+    }
 }
 
 /// Microsoft's page with the WebView2 Runtime installer (Evergreen bootstrapper).
@@ -48,6 +51,7 @@ fn message_box(body: &str, flags: u32) -> i32 {
     #[cfg(not(windows))]
     {
         eprintln!("{body}");
+        crate::platform::get().system().error_box(body);
         let _ = flags;
         0
     }
@@ -73,6 +77,15 @@ pub fn show_error(body: &str) {
 #[allow(unsafe_code, reason = "Win32 MessageBox")]
 pub fn webview_error(detail: &str) {
     let ru = system_language() == "ru";
+    if crate::platform::get().os() == hex_platform::Os::Linux {
+        let log = crate::diag::log_dir().join("startup.log");
+        show_error(&if ru {
+            format!("Hex Launcher не смог открыть окно: не запустился компонент WebKitGTK.\n\n{detail}\n\nЧто помогает:\n1. Установить обновления системы (пакет webkit2gtk-4.1).\n2. Запустить с переменной WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nЖурнал: {}", log.display())
+        } else {
+            format!("Hex Launcher could not open its window: the WebKitGTK component did not start.\n\n{detail}\n\nWhat helps:\n1. Install the system updates (package webkit2gtk-4.1).\n2. Start it with the variable WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nLog: {}", log.display())
+        });
+        return;
+    }
     let log = crate::diag::log_dir().join("startup.log");
     let av = crate::diag::third_party_antivirus();
     if !av.is_empty() {
@@ -159,11 +172,12 @@ fn vulkan_candidates() -> Vec<PathBuf> {
 }
 
 pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
-    let portable = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == data_dir);
+    let portable = hex_platform::app_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == data_dir);
     Environment {
         version: env!("CARGO_PKG_VERSION").to_string(),
         system_language: system_language().to_string(),
         text_scale: crate::platform::get().system().text_scale(),
+        high_contrast: crate::platform::get().system().high_contrast(),
         vulkan: vulkan_present(),
         data_dir: data_dir.to_string_lossy().into_owned(),
         portable,
@@ -190,7 +204,7 @@ pub fn set_autostart(on: bool) -> bool {
         DRY_AUTOSTART.store(on, std::sync::atomic::Ordering::SeqCst);
         return on;
     }
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = hex_platform::app_exe() {
         let _ = crate::platform::get().autostart().set_enabled(on, &exe);
     }
     autostart_enabled()
@@ -208,7 +222,7 @@ pub fn heal_autostart() {
     if !autostart_enabled() {
         return;
     }
-    let Ok(current) = std::env::current_exe() else { return };
+    let Ok(current) = hex_platform::app_exe() else { return };
     if let Ok(Some(stored)) = crate::platform::get().autostart().stored_exe() {
         if needs_heal(&stored, &current, |p| p.is_file()) {
             set_autostart(true);

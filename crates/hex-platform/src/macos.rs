@@ -42,6 +42,7 @@ pub fn parts() -> Parts {
         power: Arc::new(crate::couch_macos::MacPower),
         status: Arc::new(crate::couch_macos::MacStatus),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
+        steam: Arc::new(crate::steam_macos::MacSteam),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
         tray: Support::Full,
     }

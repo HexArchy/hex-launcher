@@ -179,10 +179,12 @@ pub fn parse_mountinfo(text: &str) -> Vec<Mount> {
         .filter_map(|l| {
             let (left, right) = l.split_once(" - ")?;
             let point = unescape(left.split(' ').nth(4)?);
+            // the system of SteamOS and other image-based distributions, disc images: nothing can be installed there
+            let read_only = left.split(' ').nth(5)?.split(',').any(|o| o == "ro");
             let mut r = right.split(' ');
             let (fs, source) = (r.next()?.to_string(), unescape(r.next()?));
             let network = NET.contains(&fs.as_str());
-            let keep = (network || DISK.contains(&fs.as_str())) && !SKIP.iter().any(|s| key_within(&point, s));
+            let keep = !read_only && (network || DISK.contains(&fs.as_str())) && !SKIP.iter().any(|s| key_within(&point, s));
             keep.then_some(Mount { point: point.into(), fs, source, network })
         })
         .collect()
@@ -239,9 +241,14 @@ pub(crate) mod linux {
         let groups = group_mounts(parse_mountinfo(&std::fs::read_to_string("/proc/self/mountinfo")?));
         let roots: Vec<PathBuf> = groups.iter().map(|g| g[0].point.clone()).collect();
         let space = spaces(&roots, |p| crate::unix::space(p).ok());
+        // small partitions beside the real ones (/var of SteamOS, 256 MB) are no place for games
+        let tiny = |g: &[Mount], s: &Option<(u64, u64)>| {
+            g[0].point != Path::new("/") && !g[0].network && !removable(&g[0]) && s.is_some_and(|(total, _)| total < 2 << 30)
+        };
         Ok(groups
             .into_iter()
             .zip(space)
+            .filter(|(g, s)| !tiny(g, s))
             .map(|(g, s)| {
                 let first = &g[0];
                 DriveInfo {
@@ -486,7 +493,8 @@ mod tests {
                  31 29 259:1 / /boot/efi rw - vfat /dev/nvme0n1p1 rw\n\
                  32 29 8:17 / /run/media/deck/My\\040Card rw - ext4 /dev/sdb1 rw\n\
                  33 29 0:50 / /mnt/nas rw - nfs4 nas:/games rw\n\
-                 34 29 7:1 / /snap/core/1 ro - squashfs /dev/loop1 ro\n";
+                 34 29 7:1 / /snap/core/1 ro - squashfs /dev/loop1 ro\n\
+                 35 29 259:9 / /mnt/image ro,relatime - ext4 /dev/loop3 ro\n";
         let g = group_mounts(parse_mountinfo(t));
         let points: Vec<Vec<String>> = g.iter().map(|g| g.iter().map(|m| m.point.to_string_lossy().into_owned()).collect()).collect();
         assert_eq!(points, vec![vec!["/", "/home"], vec!["/mnt/nas"], vec!["/run/media/deck/My Card"]]);

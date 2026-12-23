@@ -52,6 +52,7 @@ pub struct Parts {
     pub audio: Arc<dyn AudioControl>,
     pub power: Arc<dyn PowerControl>,
     pub status: Arc<dyn SystemStatus>,
+    pub steam: Arc<dyn crate::steam::SteamClient>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
     pub tray: Support,
@@ -132,6 +133,10 @@ impl Platform {
     }
     pub fn status(&self) -> &dyn SystemStatus {
         &*self.p.status
+    }
+    /// The Steam client as a program: running, what it runs, close, start.
+    pub fn steam(&self) -> &dyn crate::steam::SteamClient {
+        &*self.p.steam
     }
     pub fn stores(&self) -> &[Arc<dyn StoreLocator>] {
         &self.p.stores
@@ -302,6 +307,7 @@ mod tests {
             audio: Arc::new(crate::couch::DryRun::default()),
             power: Arc::new(Unsupported(Reason::NotImplemented)),
             status: Arc::new(NoStatus),
+            steam: Arc::new(crate::steam::FakeSteam::default()),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),
         })

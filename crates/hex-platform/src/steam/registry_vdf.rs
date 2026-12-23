@@ -2,7 +2,7 @@
 //!
 //! The account switcher needs the same few values on every OS: `AutoLoginUser`, `RememberPassword` (written while Steam is shut
 //! down), and `ActiveProcess\{pid,ActiveUser}` + `RunningAppID` (read while it runs). Pure text in, text out; the file IO and the
-//! process side are in hex-app (`steamswitch.rs`).
+//! process side are in the OS adapters.
 //!
 //! ```text
 //! "Registry"
@@ -20,7 +20,7 @@
 //!                     "ActiveProcess"     { "pid" "4242"  "ActiveUser" "1039" }
 //! ```
 
-use hex_sources::vdf;
+use crate::vdf;
 use std::path::{Path, PathBuf};
 
 /// The values of the Steam key that the switcher reads.

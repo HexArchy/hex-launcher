@@ -25,7 +25,7 @@ pub mod steam;
 pub mod thirdparty;
 pub mod ubisoft;
 pub mod util;
-pub mod vdf;
+pub use hex_platform::vdf;
 pub mod xbox;
 
 pub use util::normalize_title;

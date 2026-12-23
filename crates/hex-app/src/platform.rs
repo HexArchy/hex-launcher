@@ -44,8 +44,10 @@ pub struct Features {
     pub windows_games: bool,
     /// The store accounts sign in through the app's own windows (all OSes).
     pub accounts: bool,
-    /// Steam account switching.
+    /// Steam account switching. Not where Steam runs the session (Game Mode) or started Hex: it cannot be closed there.
     pub steam_switch: bool,
+    /// Big-screen mode when a controller is connected.
+    pub pad_watch: bool,
 }
 
 /// Pure: the answer for a platform value (tests build it from fakes).
@@ -57,14 +59,15 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
         display: usable(Capability::DisplayControl),
         haptics: usable(Capability::Gamepad),
         notifications: usable(Capability::Notifier),
-        tray: usable(Capability::Tray),
+        tray: usable(Capability::Tray) && p.system().tray_ready(),
         streaming: usable(Capability::StreamingHost),
         mcp: windows,
         playnite: windows,
         webview_repair: windows,
         windows_games: windows,
         accounts: usable(Capability::SecretStore),
-        steam_switch: true,
+        steam_switch: !p.steam().is_our_host(),
+        pad_watch: p.gamepad().plugged().is_some(),
     };
     let mut caps = caps;
     if windows {
@@ -102,6 +105,9 @@ mod tests {
                     && i.features.mcp
                     && i.features.playnite
                     && i.features.webview_repair
+                    && i.features.steam_switch
+                    && i.features.pad_watch
+                    && i.features.tray
             );
         } else {
             assert!(!i.features.mcp && !i.features.playnite && !i.features.webview_repair && !i.features.windows_games);
