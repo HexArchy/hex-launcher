@@ -210,23 +210,34 @@ pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
 /// The Windows "Open" dialog for a game file. `None` when the user cancels.
 #[tauri::command]
 pub async fn pick_game_file(app: AppHandle, title: String, filter: String) -> CmdResult<Option<String>> {
-    #[cfg(windows)]
-    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
-    #[cfg(not(windows))]
-    let hwnd = {
-        let _ = &app;
-        0isize
-    };
-    let picked = tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter)).await.map_err(err)?;
+    let picked = pick_file(&app, title, filter, Files::Games).await?;
     if let Some(p) = &picked {
         grant(p);
     }
     Ok(picked)
 }
 
+/// What the system dialog offers.
+#[derive(Clone, Copy)]
+pub(crate) enum Files {
+    Games,
+    Pictures,
+}
+
+pub(crate) async fn pick_file(app: &AppHandle, title: String, filter: String, files: Files) -> CmdResult<Option<String>> {
+    #[cfg(windows)]
+    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    #[cfg(not(windows))]
+    let hwnd = {
+        let _ = app;
+        0isize
+    };
+    tauri::async_runtime::spawn_blocking(move || open_dialog(hwnd, &title, &filter, files)).await.map_err(err)
+}
+
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Win32 Open dialog")]
-fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
+fn open_dialog(hwnd: isize, title: &str, filter: &str, files: Files) -> Option<String> {
     use windows_sys::Win32::UI::Controls::Dialogs::{
         GetOpenFileNameW, OFN_DONTADDTORECENT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NODEREFERENCELINKS, OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
@@ -234,7 +245,11 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
     // "label\0*.exe;*.lnk;*.url\0All files\0*.*\0\0"
     let mut f: Vec<u16> = Vec::new();
     let lbl = clean(filter);
-    for part in [lbl.as_str(), "*.exe;*.lnk;*.url", "All files (*.*)", "*.*"] {
+    let kinds = match files {
+        Files::Games => "*.exe;*.lnk;*.url",
+        Files::Pictures => "*.png;*.jpg;*.jpeg",
+    };
+    for part in [lbl.as_str(), kinds, "All files (*.*)", "*.*"] {
         f.extend(part.encode_utf16());
         f.push(0);
     }
@@ -262,19 +277,13 @@ fn open_dialog(hwnd: isize, title: &str, filter: &str) -> Option<String> {
 /// macOS: the system Open panel through AppleScript (`choose file`), starting in /Applications. The title goes in as
 /// `argv`, never into the script source. Cancel makes osascript fail: `None`.
 #[cfg(target_os = "macos")]
-fn open_dialog(_: isize, title: &str, _: &str) -> Option<String> {
+fn open_dialog(_: isize, title: &str, _: &str, files: Files) -> Option<String> {
+    let choose = match files {
+        Files::Games => "set f to choose file with prompt (item 1 of argv) default location (POSIX file \"/Applications\") of type {\"com.apple.application-bundle\", \"public.unix-executable\", \"com.microsoft.windows-executable\", \"public.item\"}",
+        Files::Pictures => "set f to choose file with prompt (item 1 of argv) of type {\"public.png\", \"public.jpeg\"}",
+    };
     let out = std::process::Command::new("/usr/bin/osascript")
-        .args([
-            "-e",
-            "on run argv",
-            "-e",
-            "set f to choose file with prompt (item 1 of argv) default location (POSIX file \"/Applications\") of type {\"com.apple.application-bundle\", \"public.unix-executable\", \"com.microsoft.windows-executable\", \"public.item\"}",
-            "-e",
-            "return POSIX path of f",
-            "-e",
-            "end run",
-            &title.replace('\0', " "),
-        ])
+        .args(["-e", "on run argv", "-e", choose, "-e", "return POSIX path of f", "-e", "end run", &title.replace('\0', " ")])
         .output()
         .ok()?;
     if !out.status.success() {
@@ -284,7 +293,7 @@ fn open_dialog(_: isize, title: &str, _: &str) -> Option<String> {
     (!p.is_empty()).then_some(p)
 }
 #[cfg(not(any(windows, target_os = "macos")))]
-fn open_dialog(_: isize, _: &str, _: &str) -> Option<String> {
+fn open_dialog(_: isize, _: &str, _: &str, _: Files) -> Option<String> {
     None
 }
 

@@ -3,6 +3,7 @@
 
 mod accounts;
 mod addons;
+mod artedit;
 mod background;
 mod commands;
 mod copies;
@@ -589,13 +590,16 @@ fn main() {
             customgames::get_custom_info,
             customgames::art_candidates,
             customgames::set_art_link,
+            artedit::set_user_title,
+            artedit::pick_user_art,
+            artedit::set_user_art_from_steam,
+            artedit::reset_user_edit,
             extras::get_pcgw,
             media::media_list,
             media::media_game,
             media::media_reveal,
             media::media_copy,
             media::media_poster,
-            media::media_backdrops,
             media::media_set_backdrop,
             extras::get_hltb,
             extras::library_hltb,

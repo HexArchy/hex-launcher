@@ -318,6 +318,18 @@ fn fetch_any_host(f: &dyn Fetcher, appid: u32, file: &str) -> Result<Vec<u8>, Fe
     Err(last)
 }
 
+/// One picture of a Steam app for the user's own choice, the largest the CDN has. There is no icon there: it is cut from the cover.
+pub fn picture_of(f: &dyn Fetcher, field: crate::EditField, appid: u32) -> Result<Vec<u8>, FetchError> {
+    let name = if field == crate::EditField::Icon { "cover" } else { field.as_str() };
+    for file in KINDS.iter().filter(|k| k.name == name).flat_map(|k| k.remote) {
+        match fetch_any_host(f, appid, file) {
+            Err(FetchError::NotFound) => {}
+            r => return r,
+        }
+    }
+    Err(FetchError::NotFound)
+}
+
 /// Width and extension of a jpg / png of at least 16x16, else `None`.
 fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
     let r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;

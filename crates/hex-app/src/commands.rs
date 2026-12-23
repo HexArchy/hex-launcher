@@ -88,7 +88,7 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         let mut st = state.store.lock().map_err(err)?;
         let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
-        let found = crate::notify::new_games(&before, &st.games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect::<Vec<_>>());
+        let found = crate::notify::new_games(&before, &st.shown_games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect::<Vec<_>>());
         // a game that appeared after the start (any store) gets the title lookup and the art passes now, not at the next start
         let fresh = st.copy_ids().iter().any(|id| !before.contains(id));
         Ok::<_, String>((st.library(), found, fresh))

@@ -196,7 +196,18 @@ pub fn prepare_picture(field: EditField, bytes: &[u8]) -> Result<Prepared, Store
     if bytes.len() as u64 > MAX_FILE {
         return Err(code("too-big"));
     }
-    let mut img = decode(bytes)?;
+    encode(field, decode(bytes)?, (mw, mh))
+}
+
+/// A square out of the upper part of a portrait cover, where the art is.
+pub fn prepare_icon_from_cover(bytes: &[u8]) -> Result<Prepared, StoreError> {
+    let img = decode(bytes)?;
+    let side = img.width().min(img.height());
+    let img = img.crop_imm((img.width() - side) / 2, (img.height() - side) * 3 / 10, side, side);
+    encode(EditField::Icon, img, EditField::Icon.max_size())
+}
+
+fn encode(field: EditField, mut img: DynamicImage, (mw, mh): (u32, u32)) -> Result<Prepared, StoreError> {
     if img.width() < MIN_SIDE || img.height() < MIN_SIDE {
         return Err(code("too-small"));
     }
@@ -323,7 +334,7 @@ impl Store {
                 if let Some(slot) = e.slot(field) {
                     *slot = Some(p);
                 }
-            })
+            });
         });
         if r.is_err() {
             let _ = std::fs::remove_file(file);
@@ -456,7 +467,7 @@ impl Store {
 
     /// The name to look a game up by. For a game added by hand the user's name is the better one: its own is guessed from a file.
     pub(super) fn lookup_title(&self, g: &Game) -> Option<String> {
-        (g.source == Source::Custom && self.lib.user_edits.contains_key(&g.id)).then(|| self.edit_of(&[g.id.clone()]).title)?
+        (g.source == Source::Custom && self.lib.user_edits.contains_key(&g.id)).then(|| self.edit_of(std::slice::from_ref(&g.id)).title)?
     }
 
     /// A copy that joins others of the same title takes over their edit, so it stays when the older ones leave.
