@@ -9,13 +9,16 @@ const FOLDERS = {
   linux: [['syncthing', 'Syncthing: Games', '/home/you/Sync'], ['nextcloud', 'Nextcloud', '/home/you/Nextcloud'], ['network', 'nas', '/mnt/nas']],
 };
 
+export const mockOs = () => (flag('macos') ? 'macos' : flag('linux') ? 'linux' : 'win');
+export const mockOffers = () => FOLDERS[mockOs()].map(([kind, name, path], i) => ({ kind, name, path, inUse: flag('syncused') && i === 0 }));
+
 export function makeSyncCommands({ emit, NOW }) {
   const on = flag('syncon') || flag('syncfail') || flag('syncwait');
-  const os = flag('macos') ? 'macos' : flag('linux') ? 'linux' : 'win';
+  const os = mockOs();
   const here = { label: 'GAMING-PC', at: NOW - 60, here: true };
   const other = { label: 'LAPTOP', at: NOW - 5 * 3600, here: false };
   const none = flag('syncnone');
-  const suggestions = none ? [] : FOLDERS[os].map(([kind, name, path], i) => ({ kind, name, path, inUse: flag('syncused') && i === 0 }));
+  const suggestions = none ? [] : mockOffers();
   let s = {
     enabled: on, folder: on ? FOLDERS[os][0][2] : null, backups: false, running: false, lastOk: on ? NOW - 60 : 0, error: flag('syncfail') ? 'noFolder' : null,
     devices: on ? [here, other] : [], waiting: flag('syncwait') ? 1 : 0, away: flag('syncwait') ? 1 : 0, newer: 0, suggestions,

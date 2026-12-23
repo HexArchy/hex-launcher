@@ -11,6 +11,7 @@ use hex_accounts::http::{Http, UreqHttp};
 use hex_accounts::xbox::{API_HOSTS, VAULT_KEY as XBOX};
 use hex_accounts::{AccError, Accounts};
 use hex_core::{AccountState, Source};
+use hex_platform::clouds::{stub_target, FileState};
 use hex_store::{now_unix, persist};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -131,7 +132,8 @@ pub struct Status {
     enabled: bool,
     busy: bool,
     folder: Option<PathBuf>,
-    suggestions: Vec<PathBuf>,
+    /// The same as on the page of the library sync.
+    suggestions: Vec<sync::Offer>,
     offer: Vec<Offer>,
     asks: Vec<handover::AskView>,
     pending: Option<Pending>,
@@ -154,7 +156,7 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
         busy: BUSY.load(Ordering::SeqCst),
         asks: folder.as_deref().filter(|_| c.enabled).map(|f| handover::asks(&acc, f, now_unix())).unwrap_or_default(),
         folder,
-        suggestions: sync::suggestions(),
+        suggestions: sync::offers(crate::platform::get().clouds()),
         pending: h.waiting.as_ref().map(|w| Pending { code: w.code(), until: w.at + handover::TTL }),
         todo: h.todo.into_iter().filter(|t| !signed_in(t)).collect(),
         links: h
@@ -169,10 +171,14 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
 
 /// Looks into the folder once. `ONE` is held by the caller.
 fn run(app: &AppHandle, dir: &Path) {
-    // macOS before 14 hides a file that is only in iCloud behind another name
-    for e in std::fs::read_dir(dir.join(handover::DIR)).into_iter().flatten().flatten().take(200) {
-        if let Some(real) = hex_platform::clouds::stub_target(&e.file_name().to_string_lossy()) {
-            crate::platform::get().clouds().request(&dir.join(handover::DIR).join(real));
+    // `handover` passes over a file that is only in the cloud; here it is asked for, and the next look finds it
+    let (clouds, own) = (crate::platform::get().clouds(), dir.join(handover::DIR));
+    for e in std::fs::read_dir(&own).into_iter().flatten().flatten().take(200) {
+        let name = e.file_name().to_string_lossy().into_owned();
+        // macOS before 14 hides such a file behind another name
+        let real = own.join(stub_target(&name).unwrap_or(&name));
+        if clouds.state(&real) == FileState::CloudOnly {
+            clouds.request(&real);
         }
     }
     let acc = accounts(app);
@@ -294,11 +300,11 @@ pub async fn signin_share_enable(app: AppHandle, on: bool) -> CmdResult<Status> 
 pub async fn signin_share_folder(app: AppHandle, path: Option<String>, title: String) -> CmdResult<Status> {
     sync::blocking(move || {
         let root = sync::root_of(&app)?;
-        let known = || sync::suggestions().into_iter().chain(sync::folder_of(&root));
+        let known = || sync::offers(crate::platform::get().clouds()).into_iter().map(|o| o.folder.path).chain(sync::folder_of(&root));
         let dir = match path {
             Some(p) => known().find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,
             None => match pick_folder(&app, &title) {
-                Some(p) => p,
+                Some(p) => crate::syncfolder::base_of(&p),
                 None => return status(&app),
             },
         };
@@ -320,6 +326,8 @@ pub async fn signin_share_folder(app: AppHandle, path: Option<String>, title: St
 #[derive(Debug, Serialize)]
 pub struct Other {
     folder: PathBuf,
+    /// What the cloud is called.
+    name: String,
     devices: Vec<String>,
 }
 
@@ -328,10 +336,8 @@ pub struct Other {
 pub async fn signin_share_find(app: AppHandle) -> CmdResult<Option<Other>> {
     sync::blocking(move || {
         let root = sync::root_of(&app)?;
-        Ok(sync::suggestions().into_iter().find_map(|folder| {
-            let devices = sync::others_in(&root, &folder);
-            (!devices.is_empty()).then_some(Other { folder, devices })
-        }))
+        let found = sync::other_library(&root, crate::platform::get().clouds());
+        Ok(found.map(|(f, devices)| Other { folder: f.path, name: f.name, devices }))
     })
     .await
 }

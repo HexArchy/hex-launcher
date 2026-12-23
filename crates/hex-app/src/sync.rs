@@ -302,7 +302,7 @@ fn live(f: impl FnOnce(&mut Status)) {
 }
 
 /// The folders of this computer, one that already holds a library first.
-fn offers(clouds: &dyn CloudFolders) -> Vec<Offer> {
+pub(crate) fn offers(clouds: &dyn CloudFolders) -> Vec<Offer> {
     let found = clouds.find();
     // a mounted drive may be asleep
     let look = |c: &CloudFolder| clouds.may_look() && !matches!(c.kind, CloudKind::Mount | CloudKind::Network);
@@ -318,28 +318,28 @@ pub(crate) fn folder_of(root: &Path) -> Option<PathBuf> {
     load_config(root).folder
 }
 
-/// Names of the other PCs that left a library in `folder`.
-pub(crate) fn others_in(root: &Path, folder: &Path) -> Vec<String> {
-    let me = load_config(root).device;
-    let clouds = crate::platform::get().clouds();
-    let dir = folder.to_path_buf();
-    // only looks: a folder that is just on offer gets nothing written into it
-    let files = within(3, move || syncfolder::sync_files(&dir, "", clouds).unwrap_or_default()).unwrap_or_default();
-    files.away.iter().for_each(|p| clouds.request(p));
-    let mut v: Vec<Found> = files.here.iter().filter_map(|p| parse(p, &sealed::read_limited(p).ok()?).ok()).collect();
-    v.retain(|f| f.device != me);
-    v.sort_by_key(|f| std::cmp::Reverse(f.at));
-    let mut names = Vec::new();
-    v.into_iter().map(|f| f.label).for_each(|l| {
-        if !names.contains(&l) {
-            names.push(l);
+/// A cloud folder with the library of another computer in it, and the names of those computers (none while the cloud still brings their
+/// files). Only looks, and only where `offers` may: a folder that is just on offer gets nothing written into it.
+pub(crate) fn other_library(root: &Path, clouds: &'static dyn CloudFolders) -> Option<(CloudFolder, Vec<String>)> {
+    let c = load_config(root);
+    let (me, mine) = (c.device.clone(), file_name(&c));
+    offers(clouds).into_iter().filter(|o| o.in_use).find_map(|o| {
+        let (dir, me, mine) = (o.folder.path.clone(), me.clone(), mine.clone());
+        let (mut found, away) = within(5, move || {
+            let files = syncfolder::sync_files(&dir, &mine, clouds).unwrap_or_default();
+            files.away.iter().for_each(|p| clouds.request(p));
+            let found = files.here.iter().filter_map(|p| parse(p, &sealed::read_limited(p).ok()?).ok()).filter(|f| f.device != me);
+            (found.map(|f| (f.at, f.label)).collect::<Vec<_>>(), !files.away.is_empty())
+        })?;
+        found.sort_by_key(|f| std::cmp::Reverse(f.0));
+        let mut names: Vec<String> = Vec::new();
+        for (_, l) in found {
+            if !names.contains(&l) {
+                names.push(l);
+            }
         }
-    });
-    names
-}
-
-pub(crate) fn suggestions() -> Vec<PathBuf> {
-    offers(crate::platform::get().clouds()).into_iter().map(|o| o.folder.path).collect()
+        (away || !names.is_empty()).then_some((o.folder, names))
+    })
 }
 
 fn status(app: &AppHandle) -> CmdResult<Status> {
@@ -757,6 +757,25 @@ mod tests {
         assert_eq!(names, [("Dropbox", true), ("OneDrive", false), ("nas", false)], "a share is not looked at");
         let json = serde_json::to_value(&o[0]).unwrap();
         assert!(json["path"].is_string() && json["kind"] == "dropbox" && json["inUse"] == true);
+    }
+
+    #[test]
+    fn the_library_of_another_computer_is_found_without_a_trace() {
+        let t = Tmp::new("other");
+        let mut b = t.pc("b");
+        let cloud = |n: &str| CloudFolder { kind: CloudKind::OneDrive, name: n.into(), path: t.0.join(n) };
+        std::fs::create_dir_all(t.0.join("empty")).unwrap();
+        let clouds: &'static FixedClouds = Box::leak(Box::new(FixedClouds(vec![cloud("empty"), cloud("cloud")])));
+        let me = t.0.join("me");
+        std::fs::create_dir_all(&me).unwrap();
+        assert!(other_library(&me, clouds).is_none());
+        assert_eq!(std::fs::read_dir(t.0.join("empty")).unwrap().count(), 0, "only looked at");
+        b.sync(T).unwrap();
+        let (f, names) = other_library(&me, clouds).unwrap();
+        assert_eq!((f.name.as_str(), names.len()), ("cloud", 1));
+        // iCloud has the file, this Mac does not yet
+        std::fs::rename(b.file(), b.file().with_file_name(format!(".{}.icloud", file_name(&b.c)))).unwrap();
+        assert_eq!(other_library(&me, clouds).unwrap().1.len(), 0);
     }
 
     #[test]

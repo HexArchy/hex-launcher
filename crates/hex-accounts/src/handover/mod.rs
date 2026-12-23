@@ -173,8 +173,9 @@ fn read(dir: &Path) -> Folder {
     let mut out = Folder::default();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten().take(MAX_FILES) {
         let path = e.path();
-        let fits =
-            path.extension().is_some_and(|x| x.eq_ignore_ascii_case("json")) && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
+        // a file that is only in the cloud waits until the caller has had it brought: opening it could hang without a network
+        let fits = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))
+            && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE && !hex_platform::files::is_offline(&m));
         if !fits {
             continue;
         }

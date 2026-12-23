@@ -353,6 +353,7 @@ impl DownloadBackend for SteamBackend {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::relocate;
     use crate::testdir::Dir;
 
     pub fn manifest(id: u32, flags: u32, dir: &str) -> String {
@@ -522,6 +523,14 @@ pub(crate) mod tests {
         d.put("steam/steamapps/compatdata/1/pfx/drive_c/save", "x");
         let BackendStep::Relocate { folders, .. } = b.step(&r).unwrap() else { panic!() };
         assert!(folders.iter().any(|(_, t)| *t == d.0.join("lib2").join("steamapps").join("compatdata").join("1")), "the Proton prefix goes along");
+        // left behind, the save of a game without a cloud would be lost to it
+        for (from, to) in &folders {
+            let files = relocate::list(from).unwrap();
+            relocate::copy(from, to, &files, &mut |_| true).unwrap();
+            relocate::settle(to).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(d.0.join("lib2/steamapps/compatdata/1/pfx/drive_c/save")).unwrap(), "x");
+        folders.iter().for_each(|(_, to)| relocate::delete_tree(to).unwrap());
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("steam")), ..r.clone() }).is_err(), "same library");
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("x")), ..r.clone() }).is_err(), "not a library");
         d.put("lib2/steamapps/workshop/appworkshop_1.acf", "left behind");

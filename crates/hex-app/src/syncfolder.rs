@@ -12,6 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const HOME: &str = "Hex Launcher";
+/// See `hex_accounts::handover::DIR`.
+const SIGN_IN: &str = "Sign-in";
 const SYNC: &str = "Sync";
 const BACKUPS: &str = "Backups";
 const MAX_FILES: usize = 200;
@@ -59,7 +61,7 @@ fn is(p: &Path, name: &str) -> bool {
 /// The folder the user means: somebody who picks "Hex Launcher" or its "Sync" on the second computer wants the folder around it.
 pub fn base_of(picked: &Path) -> PathBuf {
     let up = |p: &Path| p.parent().map(Path::to_path_buf);
-    let home = if (is(picked, SYNC) || is(picked, BACKUPS)) && picked.parent().is_some_and(|p| is(p, HOME)) { up(picked) } else { None };
+    let home = if [SYNC, BACKUPS, SIGN_IN].iter().any(|n| is(picked, n)) && picked.parent().is_some_and(|p| is(p, HOME)) { up(picked) } else { None };
     let home = home.as_deref().unwrap_or(picked);
     if is(home, HOME) { up(home) } else { None }.unwrap_or_else(|| picked.to_path_buf())
 }
