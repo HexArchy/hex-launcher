@@ -11,9 +11,15 @@ pub fn download_url(s: Source) -> Option<&'static str> {
         Source::Ubisoft => "https://www.ubisoft.com/en-us/ubisoft-connect",
         Source::BattleNet => "https://download.battle.net",
         Source::Riot => "https://playvalorant.com",
-        Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Amazon | Source::Itch | Source::Crossover => {
-            return None
-        }
+        Source::Custom
+        | Source::Hydra
+        | Source::Thirdparty
+        | Source::Heroic
+        | Source::Lutris
+        | Source::Rockstar
+        | Source::Amazon
+        | Source::Itch
+        | Source::Crossover => return None,
     })
 }
 
@@ -53,7 +59,15 @@ mod tests {
         for s in Source::ALL.iter().filter(|s| {
             !matches!(
                 **s,
-                Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Amazon | Source::Itch | Source::Crossover
+                Source::Custom
+                    | Source::Hydra
+                    | Source::Thirdparty
+                    | Source::Heroic
+                    | Source::Lutris
+                    | Source::Rockstar
+                    | Source::Amazon
+                    | Source::Itch
+                    | Source::Crossover
             )
         }) {
             assert!(download_url(*s).unwrap().starts_with("https://"), "{s:?}");

@@ -17,10 +17,10 @@ const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', itch: 'itch.io', amazon: 'Amazon Games', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'itch', 'amazon', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, amazon: true, itch: true, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'itch', 'amazon', 'rockstar', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, rockstar: true, amazon: true, itch: true, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -72,6 +72,7 @@ const RAW = [
   ['battlenet', 'wow', 'World of Warcraft: The War Within With A Very Long Title For Layout Tests', true, 100, 1500, 12, false, false, false],
   ['itch', '1001', 'Moss Garden', true, 1, 6, 3, false, false, true],
   ['amazon', 'amzn1.adg.product.demo', 'Stone Keep', true, 12, 4, 40, false, false, true],
+  ['rockstar', 'rdr2', 'Red Dead Redemption 2', true, 120, 88, 15, false, false, true],
   ['hydra', 'steam:367520', 'Hollow Knight', true, 9, 41, 9, false, false, true],
   ['hydra', 'steam:1145360', 'Hades', true, 15, 63, 21, false, false, true],
   ['custom', 'c1', 'Minecraft (TLauncher)', true, 1, 320, 4, false, false, false],
@@ -181,7 +182,7 @@ function library() {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
-  }).filter((l) => !['custom', 'amazon', 'itch', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
+  }).filter((l) => !['custom', 'rockstar', 'amazon', 'itch', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
   return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 

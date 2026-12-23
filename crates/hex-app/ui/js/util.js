@@ -4,11 +4,11 @@ export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // Brand names are not translated; only "custom" and "thirdparty" are.
 const BRAND = {
-  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', itch: 'itch.io', amazon: 'Amazon Games', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', xbox: 'Xbox',
+  steam: 'Steam', epic: 'Epic Games', ea: 'EA', riot: 'Riot', gog: 'GOG', ubisoft: 'Ubisoft', battlenet: 'Battle.net', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', xbox: 'Xbox',
 };
 const BRAND_SHORT = { epic: 'Epic' };
 const APP = {
-  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', itch: 'itch app', amazon: 'Amazon Games', hydra: 'Hydra', heroic: 'Heroic Games Launcher', lutris: 'Lutris', crossover: 'CrossOver',
+  steam: 'Steam', epic: 'Epic Games Launcher', ea: 'EA app', riot: 'Riot Client', gog: 'GOG Galaxy', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net', itch: 'itch app', amazon: 'Amazon Games', rockstar: 'Rockstar Games Launcher', hydra: 'Hydra', heroic: 'Heroic Games Launcher', lutris: 'Lutris', crossover: 'CrossOver',
 };
 export const sourceName = (s) => BRAND[s] || (s === 'custom' ? t('src.custom') : s === 'thirdparty' ? t('src.thirdparty') : s);
 export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s === 'thirdparty' ? t('src.thirdpartyShort') : s);
@@ -93,9 +93,9 @@ export function fmtDur(secs) {
 }
 
 /** The one launcher order for every list (launcher bar, Settings > Launchers, Accounts, the wizard). */
-export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'itch', 'amazon', 'hydra'];
+export const LAUNCHER_ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'itch', 'amazon', 'rockstar', 'hydra'];
 /** Launchers that are only mentioned when they are on this PC (never in a "not found" list). */
-export const OPTIONAL_LAUNCHERS = ['hydra', 'amazon', 'itch'];
+export const OPTIONAL_LAUNCHERS = ['hydra', 'rockstar', 'amazon', 'itch'];
 /** Sources that are not a store of their own (custom, third-party tile, Heroic, Lutris and CrossOver / Whisky libraries): no toggle in Settings > Launchers, no "open launcher" row. */
 export const NOT_A_STORE = ['custom', 'thirdparty', 'heroic', 'lutris', 'crossover'];
 const orderOf = (s) => { const i = LAUNCHER_ORDER.indexOf(s); return i < 0 ? LAUNCHER_ORDER.length : i; };

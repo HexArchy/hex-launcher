@@ -22,7 +22,15 @@ pub fn card_sources() -> Vec<Source> {
         .filter(|s| {
             !matches!(
                 s,
-                Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Amazon | Source::Itch | Source::Crossover
+                Source::Custom
+                    | Source::Hydra
+                    | Source::Thirdparty
+                    | Source::Heroic
+                    | Source::Lutris
+                    | Source::Rockstar
+                    | Source::Amazon
+                    | Source::Itch
+                    | Source::Crossover
             )
         })
         .collect()

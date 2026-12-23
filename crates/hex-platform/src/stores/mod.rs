@@ -44,7 +44,7 @@ impl StoreId {
             Source::Hydra => StoreId::Hydra,
             Source::Heroic => StoreId::Heroic,
             Source::Lutris => StoreId::Lutris,
-            Source::Thirdparty | Source::Custom | Source::Crossover | Source::Amazon | Source::Itch => return None,
+            Source::Thirdparty | Source::Custom | Source::Crossover | Source::Rockstar | Source::Amazon | Source::Itch => return None,
         })
     }
 }
