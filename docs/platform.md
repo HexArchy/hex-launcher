@@ -92,7 +92,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 | Admin prompt | ✓ UAC (Vibepollo in Program Files, WebView2 IFEO fix) | not needed | — | not needed |
 | WebView runtime repair | ✓ WebView2 ladder | — (WebKitGTK from the distro / AppImage) | — | — (WKWebView is part of macOS) |
 | AI upscaler (Real-ESRGAN, Vulkan) | ✓ | ✓ | ✓ | ✓ (MoltenVK) |
-| Updater | ✓ NSIS passive | ✓ AppImage (deb/rpm: package manager) | ✓ AppImage | ✓ `.app.tar.gz` |
+| Updater | ✓ NSIS passive, behind the picture of `hex-setup` | ✓ AppImage (deb/rpm: package manager) | ✓ AppImage | ✓ `.app.tar.gz` |
 | Trailers (HLS/mp4 in the WebView) | ✓ WebView2 | ◐ GStreamer plugins (bundled in the AppImage) | ◐ same | ✓ WKWebView |
 
 **Steam Deck:** Game Mode runs Hex under gamescope; add it with "Add a Non-Steam Game" and open it in big-screen mode. Hex sees the Deck's controls as
@@ -171,10 +171,10 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 
 | Overlay | Targets | Notes |
 |---|---|---|
-| `tauri.linux.conf.json` | AppImage (GStreamer bundled for trailers), deb and rpm (WebKitGTK 4.1, appindicator; codecs, portal, `pactl`, `notify-send` and fonts are recommended) | PNG icons; drops the Playnite PowerShell resource |
-| `tauri.macos.conf.json` | `app` + `dmg` | macOS 11+, hardened runtime, dmg layout; the bundler builds `.icns` from `icon.png` |
+| `tauri.linux.conf.json` | AppImage (GStreamer bundled for trailers), deb and rpm (WebKitGTK 4.1, appindicator; codecs, portal, `pactl`, `notify-send` and fonts are recommended) | PNG icons, AppStream metainfo and desktop entry in `linux/`; drops the Playnite PowerShell resource |
+| `tauri.macos.conf.json` | `app` + `dmg` | macOS 11+, hardened runtime, dmg layout and background (`installer/dmg.tiff`, 1x and 2x); the bundler builds `.icns` from `icon.png` |
 
-- `release.yml` runs on a `v*` tag: Windows NSIS always; macOS dmg signed and notarized when the `APPLE_*` secrets exist (otherwise an unsigned
+- `release.yml` runs on a `v*` tag: Windows always, as two files (the setup program with the NSIS installer inside, and the NSIS installer alone for the updater and winget); macOS dmg signed and notarized when the `APPLE_*` secrets exist (otherwise an unsigned
   arm64 dmg that `latest.json` never lists); Linux AppImage / deb / rpm only when the repository variable `BUILD_LINUX` is `true`.
 - One `latest.json` lists every platform that was built (`windows-x86_64`, `darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`, and
   `linux-x86_64-deb` / `-rpm` when the bundler signed them). The same updater key (`TAURI_SIGNING_PRIVATE_KEY`) signs every platform.
