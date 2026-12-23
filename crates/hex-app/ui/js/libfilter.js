@@ -117,7 +117,7 @@ function sheetRows(draft, choice, edit) {
   const coll = [null, ...state.collections.map((name) => ({ name })), ...(edit ? [] : state.smart.map((s) => ({ smart: s.id })))];
   return [
     row('launcher', 'lib.source', tabLaunchers().map((l) => l.source), sourceShort, 'lib.allLaunchers'),
-    ...(systems.length || draft.system ? [row('system', 'emu.system', systems, (v) => v)] : []),
+    ...(systems.length || draft.system ? [row('system', 'emu.system', systems, (v) => v, 'lf.anyF')] : []),
     ...(edit ? [row('installed', 'lf.installed', [true, false], (v) => t(v ? 'lf.instYes' : 'lf.instNo'), 'lf.anyI')] : []),
     row('genre', 'lf.genre', knownGenres().map((g) => g.id), genreName),
     row('status', 'lf.status', ['open', ...STATUSES], statusLabel),
