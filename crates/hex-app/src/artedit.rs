@@ -4,8 +4,9 @@
 //! gallery's own index (`media_set_backdrop`). Errors are codes the UI words (`ed.e.*`).
 
 use crate::commands::{emit_library_changed, CmdResult};
-use crate::customgames::{pick_file, Files};
+use crate::customgames::pick_file;
 use crate::state::AppState;
+use hex_platform::desk::Files;
 use hex_store::steamart::{self, FetchError, HttpFetcher};
 use hex_store::{prepare_icon_from_cover, prepare_picture, read_picture, EditField, Store, StoreError};
 use std::path::Path;

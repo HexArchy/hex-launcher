@@ -534,6 +534,37 @@ fn a_missing_folder_and_a_lost_request_are_survived() {
     assert!(new.tick(&l, T).arrived);
 }
 
+/// The answer is there, but only as a name: the cloud has not brought its content.
+#[cfg(windows)]
+#[test]
+fn an_answer_that_is_only_in_the_cloud_is_waited_for() {
+    let l = Lab::new("offline");
+    let (old, new) = (l.full("old"), l.pc("new"));
+    let (id, code) = new.ask(&l, T);
+    l.give(&old, &id, &code, T).unwrap();
+    let mark = |how: &str| l.files().iter().for_each(|f| assert!(std::process::Command::new("attrib").arg(how).arg(f).status().unwrap().success()));
+    mark("+O");
+    let t = new.tick(&l, T);
+    assert!(!t.arrived && !t.damaged && !t.expired);
+    mark("-O");
+    assert!(new.tick(&l, T).arrived);
+}
+
+/// Two new computers made "Hex Launcher" at the same moment and the cloud kept both.
+#[test]
+fn a_request_in_a_doubled_folder_is_seen_and_removed() {
+    let l = Lab::new("double");
+    let (old, new) = (l.full("old"), l.pc("new"));
+    let (id, code) = new.ask(&l, T);
+    let double = l.cloud.join("Hex Launcher 2");
+    std::fs::rename(l.cloud.join("Hex Launcher"), &double).unwrap();
+    assert_eq!(asks(&old.acc, &l.cloud, T).len(), 1);
+    l.give(&old, &id, &code, T).unwrap();
+    assert!(new.tick(&l, T).arrived);
+    let left = std::fs::read_dir(double.join("Sign-in")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("ask-")).count();
+    assert_eq!(left, 0);
+}
+
 /// Without protected storage there is nowhere to put a key: nothing starts.
 #[test]
 fn a_system_without_a_secret_store_says_so_before_anything_is_sent() {

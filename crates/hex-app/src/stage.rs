@@ -137,33 +137,13 @@ pub fn game_window_class(helper: bool, geometry: Option<Geometry>) -> Fg {
     }
 }
 
-/// Games' own pre-launchers, the windows with a Play button that come before the game: Bethesda (Fallout 3, New Vegas, 4,
-/// Skyrim, Skyrim Special / Anniversary Edition, Oblivion, Morrowind), CD Projekt RED (REDprelauncher of Cyberpunk 2077 and
-/// The Witcher 3 4.0+, the older REDlauncher), Larian (Baldur's Gate 3), Paradox (launcher v2 "dowser").
-const PRELAUNCHERS: &[&str] = &[
-    "fallout4launcher.exe",
-    "falloutlauncher.exe",
-    "falloutlaunchersteam.exe",
-    "falloutnvlauncher.exe",
-    "skyrimlauncher.exe",
-    "skyrimselauncher.exe",
-    "oblivionlauncher.exe",
-    "morrowind launcher.exe",
-    "redprelauncher.exe",
-    "redlauncher.exe",
-    "larilauncher.exe",
-    "dowser.exe",
-    "paradox launcher.exe",
-];
-
-pub fn is_prelauncher_exe(name: &str) -> bool {
-    PRELAUNCHERS.contains(&name.to_ascii_lowercase().as_str())
-}
+/// Games' own pre-launchers, the windows with a Play button that come before the game (the launch service knows the same list).
+pub use hex_store::prelaunch::is_prelauncher_exe;
 
 /// A window that wants the user before the game can start: it is put above the launch screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreKind {
-    /// One of `PRELAUNCHERS`.
+    /// One of `prelaunch::PRELAUNCHERS`.
     Known,
     /// Another launcher-like window of the game's processes (a `...Launcher.exe` of the game's folder, a settings dialog
     /// with a title bar) that stays in front.
@@ -204,11 +184,15 @@ impl PreKind {
 pub fn prelauncher_kind(in_game: bool, name: Option<&str>, geometry: Option<Geometry>, dialog: bool) -> Option<PreKind> {
     let name = name?;
     let (w, h, cover) = geometry?;
-    if cover >= 0.5 || w < 300 || h < if name.eq_ignore_ascii_case(hex_store::quit::XBOX_HELPER) { 120 } else { 200 } {
+    if w < 300 || h < if name.eq_ignore_ascii_case(hex_store::quit::XBOX_HELPER) { 120 } else { 200 } {
         return None;
     }
+    // known by name at any size: REDlauncher covers most of a small or scaled screen
     if is_prelauncher_exe(name) {
         return Some(PreKind::Known);
+    }
+    if cover >= 0.5 {
+        return None;
     }
     // the box of a packaged game that cannot start: the subscription ran out, the licence is on another account
     if in_game && name.eq_ignore_ascii_case(hex_store::quit::XBOX_HELPER) {
@@ -800,7 +784,7 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                 tracked = launch.game_tracked(&id);
             }
             let (fg, owner) = win::foreground(&app);
-            let steam_on = steam.is_some_and(|a| win::steam_running_appid() == Some(a));
+            let steam_on = steam.is_some_and(|a| crate::platform::get().steam().running_app() == Some(a));
             let running_hint = !pids.is_empty() || steam_on;
             let kind = classify(fg, owner, ours, me, &pids, tracked, running_hint, &mut name_of);
             if last_kind != Some((kind, owner)) {
@@ -826,7 +810,10 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                 // also look for a pre-launcher up under the launch screen and for a game window that came up minimised
                 known_last = None;
                 if !pre.is_up() {
-                    for (w, pid) in win::windows_of(&pids) {
+                    // REDlauncher and Paradox's launcher run from a folder of their own
+                    let mut all = launch.prelauncher_pids(&id);
+                    all.extend(&pids);
+                    for (w, pid) in win::windows_of(&all) {
                         let name = name_of(pid);
                         // only a known or a `*launcher*` exe counts here, so a splash screen does not
                         if let Some(k) = prelauncher_kind(true, name.as_deref(), win::geometry(w), false) {
@@ -1020,14 +1007,15 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                 }
             }
             let steam_alive = steam.map(|a| {
-                let r = win::steam_running_appid() == Some(a);
+                let r = crate::platform::get().steam().running_app() == Some(a);
                 steam_seen |= r;
                 r
             });
             // Steam: RunningAppID once it has been seen; others: the game's processes (by folder), else its exe
             let alive = match steam_alive {
                 Some(r) if steam_seen => r,
-                _ if tracked => !pids.is_empty(),
+                // a pre-launcher or crash box left open is not the game
+                _ if tracked => pids.iter().any(|&p| !name_of(p).is_some_and(|n| is_prelauncher_exe(&n) || hex_store::prelaunch::is_crash_box(&n))),
                 _ => game_exe.is_some() && exe_alive || game_exe.is_none() && launch.is_active(&id),
             };
             let (fg, owner) = win::foreground(&app);
@@ -1155,7 +1143,6 @@ pub fn classify_window(in_game: bool, name: Option<&str>, geometry: Option<Geome
 mod win {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
@@ -1421,19 +1408,6 @@ mod win {
         // SAFETY: plain queries; a stale handle just answers false.
         Some(unsafe { IsWindow(w as HWND) != 0 && IsWindowVisible(w as HWND) != 0 })
     }
-
-    /// `HKCU\Software\Valve\Steam\RunningAppID` (0 = nothing running). None without Steam.
-    pub fn steam_running_appid() -> Option<u32> {
-        let key: Vec<u16> = "Software\\Valve\\Steam\0".encode_utf16().collect();
-        let val: Vec<u16> = "RunningAppID\0".encode_utf16().collect();
-        let mut data = 0u32;
-        let mut size = std::mem::size_of::<u32>() as u32;
-        // SAFETY: null-terminated UTF-16 strings; `data` / `size` are locals of the declared size.
-        let r = unsafe {
-            RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), val.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), &mut data as *mut u32 as *mut _, &mut size)
-        };
-        (r == 0).then_some(data)
-    }
 }
 
 /// Linux and macOS: the window is put on top through Tauri (always on top, full screen); which program is in front comes
@@ -1523,19 +1497,6 @@ mod win {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn steam_running_appid() -> Option<u32> {
-        Some(crate::steamswitch::mac::running_app())
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    pub fn steam_running_appid() -> Option<u32> {
-        let home = std::env::var_os("HOME")?;
-        let home = std::path::Path::new(&home);
-        let files = [home.join(".steam/registry.vdf"), home.join(".var/app/com.valvesoftware.Steam/.steam/registry.vdf")];
-        files.iter().find_map(|p| std::fs::read_to_string(p).ok()).and_then(|t| super::running_appid_in_vdf(&t))
-    }
-
-    #[cfg(target_os = "macos")]
     mod mac {
         /// pid of the frontmost application (NSWorkspace; read-only).
         pub fn frontmost_pid() -> Option<u32> {
@@ -1544,16 +1505,6 @@ mod win {
             u32::try_from(app.processIdentifier()).ok()
         }
     }
-}
-
-/// `"RunningAppID"  "1282100"` in Steam's `registry.vdf` (Linux). 0 = nothing runs.
-#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
-fn running_appid_in_vdf(text: &str) -> Option<u32> {
-    let i = text.find("\"RunningAppID\"")? + "\"RunningAppID\"".len();
-    let rest = &text[i..];
-    let a = rest.find('"')? + 1;
-    let b = rest[a..].find('"')? + a;
-    rest[a..b].trim().parse().ok()
 }
 
 #[cfg(test)]
@@ -1750,7 +1701,9 @@ mod tests {
         for n in ["REDprelauncher.exe", "SkyrimSELauncher.exe", "LariLauncher.exe", "Morrowind Launcher.exe", "dowser.exe"] {
             assert_eq!(prelauncher_kind(true, Some(n), Some((1280, 720, 0.11)), false), Some(PreKind::Known), "{n}");
         }
-        // Paradox's launcher lives outside the game folder: known by name all the same
+        // REDlauncher on a small or scaled screen covers most of it, and lives outside the game folder like Paradox's
+        assert_eq!(prelauncher_kind(false, Some("REDlauncher.exe"), Some((1280, 760, 0.93)), false), Some(PreKind::Known));
+        assert_eq!(classify_window(true, Some("REDprelauncher.exe"), Some((1280, 760, 0.93))), Fg::Helper, "never the game window");
         assert_eq!(prelauncher_kind(false, Some("dowser.exe"), Some((1280, 720, 0.11)), true), Some(PreKind::Known));
         let mut p = Pre::new();
         let w = 7;
@@ -1877,13 +1830,5 @@ mod tests {
         // macOS / Linux names
         assert!(is_store_or_shell("steam_osx"));
         assert!(is_store_or_shell("Finder"));
-    }
-
-    #[test]
-    fn steam_running_game_from_registry_vdf() {
-        let vdf = "\"Registry\"\n{\n\t\"HKCU\"\n\t{\n\t\t\"Software\"\n\t\t{\n\t\t\t\"Valve\"\n\t\t\t{\n\t\t\t\t\"Steam\"\n\t\t\t\t{\n\t\t\t\t\t\"RunningAppID\"\t\t\"1282100\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
-        assert_eq!(running_appid_in_vdf(vdf), Some(1_282_100));
-        assert_eq!(running_appid_in_vdf(&vdf.replace("1282100", "0")), Some(0));
-        assert_eq!(running_appid_in_vdf("\"Registry\" { }"), None);
     }
 }

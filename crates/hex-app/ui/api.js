@@ -184,6 +184,7 @@ export const api = {
   syncChoose: (path, title) => call('sync_choose', { path, title }),
   syncEnable: (on) => call('sync_enable', { on }),
   syncNow: () => call('sync_now'),
+  syncBackups: (on) => call('sync_backups', { on }),
   signinShareStatus: () => call('signin_share_status'),
   signinShareEnable: (on) => call('signin_share_enable', { on }),
   signinShareFolder: (path, title) => call('signin_share_folder', { path, title }),
@@ -289,6 +290,8 @@ export const api = {
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
   folderList: () => call('folder_list'),
   folderForget: (path) => call('folder_forget', { path }),
+  pathList: (dir) => call('path_list', { dir }),
+  pathPicked: (path) => call('path_picked', { path }),
   folderPick: (title) => call('folder_pick', { title }),
   folderScanStart: (path) => call('folder_scan_start', { path }),
   folderScanState: () => call('folder_scan_state'),
@@ -477,6 +480,11 @@ export async function onSteamAccountsChanged(fn) {
 /** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
 export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+}
+
+/** Subscribe to `pick-path` (payload: { title, folder }): the system has no dialog, the page shows its own list and answers with `path_picked`. */
+export async function onPickPath(fn) {
+  return (await getBackend()).listen('pick-path', (e) => fn(e.payload));
 }
 
 /** Subscribe to `folder-scan` (payload: { phase, done, total }): progress of the folder search; any phase but `scan` means "ask for the state again". */

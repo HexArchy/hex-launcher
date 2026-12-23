@@ -103,11 +103,17 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (y + (m <= 2) as i64, m, d)
 }
 
+/// How a report writes the home folder.
+const HOME_NAME: &str = match hex_platform::Os::current() {
+    hex_platform::Os::Windows => "%USERPROFILE%",
+    _ => "~",
+};
+
 /// Hides the user's name in paths and text of a report.
 pub fn redact(s: &str, home: &str, user: &str) -> String {
     let mut out = s.to_string();
     if !home.is_empty() {
-        out = out.replace(home, "%USERPROFILE%").replace(&home.replace('\\', "/"), "%USERPROFILE%");
+        out = out.replace(home, HOME_NAME).replace(&home.replace('\\', "/"), HOME_NAME);
     }
     if user.len() >= 3 {
         out = out.replace(user, "<user>");
@@ -254,6 +260,30 @@ pub fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
+/// Started with the desktop, Hex may be up before its panel: look again for a minute, once per run.
+fn wait_for_tray(app: &AppHandle) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    if hex_platform::host::game_mode() {
+        return;
+    }
+    let app = app.clone();
+    ONCE.call_once(|| {
+        std::thread::spawn(move || {
+            for _ in 0..20 {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if crate::platform::get().system().tray_ready() {
+                    let a = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        let on = a.state::<AppState>().store.lock().is_ok_and(|s| s.settings().tray);
+                        sync_tray(&a, on);
+                    });
+                    return;
+                }
+            }
+        });
+    });
+}
+
 pub fn sync_tray(app: &AppHandle, on: bool) {
     TRAY_ON.store(on, Ordering::SeqCst);
     if !on {
@@ -265,6 +295,12 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         return;
     }
     if app.tray_by_id(TRAY_ID).is_some() {
+        return;
+    }
+    if !crate::platform::get().system().tray_ready() {
+        // building an icon would "work" and show nothing: the window must not hide
+        TRAY_ON.store(false, Ordering::SeqCst);
+        wait_for_tray(app);
         return;
     }
     let ru = ui_ru(app);
@@ -728,7 +764,7 @@ mod tests {
         assert_eq!(stamp(1_797_076_800), "20261212-120000");
         let s = redact("C:\\Users\\Ivan\\.hex-launcher\\x and C:/Users/Ivan/y; Ivan", "C:\\Users\\Ivan", "Ivan");
         assert!(!s.contains("Ivan"), "{s}");
-        assert!(s.contains("%USERPROFILE%"));
+        assert!(s.contains(HOME_NAME));
         assert_eq!(redact("ab", "", "ab"), "ab", "short names are not blanked out of ordinary words");
     }
 

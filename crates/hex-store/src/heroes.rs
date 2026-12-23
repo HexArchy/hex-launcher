@@ -46,7 +46,7 @@ fn file_names(dir: &Path) -> Vec<String> {
 
 fn find_file(dir: &Path, names: &[String], stem: &str) -> Option<PathBuf> {
     // as the file system would answer: Windows and macOS ignore the case
-    let same = |a: &str, b: &str| if cfg!(any(windows, target_os = "macos")) { a.eq_ignore_ascii_case(b) } else { a == b };
+    let same = |a: &str, b: &str| a == b || hex_platform::files::ignores_case(hex_platform::Os::current()) && a.eq_ignore_ascii_case(b);
     ["jpg", "jpeg", "png"].iter().map(|e| format!("{stem}.{e}")).find(|f| names.iter().any(|n| same(n, f))).map(|f| dir.join(f))
 }
 

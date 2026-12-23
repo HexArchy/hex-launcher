@@ -154,11 +154,11 @@ pub fn read_picture(path: &Path) -> Result<Vec<u8>, StoreError> {
     if crate::is_unc(path) {
         return Err(code("network"));
     }
-    let f = std::fs::File::open(path).map_err(|_| code("io"))?;
-    let meta = f.metadata().map_err(|_| code("io"))?;
-    if !meta.is_file() {
+    // before opening: Windows refuses to open a folder, the others do it, and a pipe would never answer
+    if !std::fs::metadata(path).map_err(|_| code("io"))?.is_file() {
         return Err(code("not-image"));
     }
+    let f = std::fs::File::open(path).map_err(|_| code("io"))?;
     let mut b = Vec::new();
     f.take(MAX_FILE + 1).read_to_end(&mut b).map_err(|_| code("io"))?;
     if b.len() as u64 > MAX_FILE {

@@ -111,6 +111,16 @@ fn run_hidden(exe: &str, args: &[&str]) -> String {
 /// Facts about this PC that are known to stop WebView2 (written once, when the window cannot be created).
 pub fn environment_report() -> String {
     let mut out = Vec::new();
+    if crate::platform::get().os() != hex_platform::Os::Windows {
+        let var = |k: &str| std::env::var(k).unwrap_or_default();
+        out.push(format!("system: {}", crate::platform::get().system().os_line()));
+        out.push(format!("session: {} {}", var("XDG_SESSION_TYPE"), var("XDG_CURRENT_DESKTOP")));
+        out.push(format!("exe: {:?}", std::env::current_exe().ok()));
+        for l in &out {
+            append(&format!("env {l}"));
+        }
+        return out.join("\n");
+    }
     let user = run_hidden("whoami.exe", &["/user", "/fo", "csv", "/nh"]);
     let sid = user.trim().rsplit(',').next().unwrap_or("").trim_matches('"').to_string();
     let builtin_admin = sid.ends_with("-500");

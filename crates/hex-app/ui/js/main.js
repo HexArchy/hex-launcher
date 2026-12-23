@@ -22,6 +22,7 @@ import { mountPrompts } from './parts/prompt.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountCustomDrop } from './custom.js';
+import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
@@ -86,6 +87,7 @@ async function boot() {
   const artedit = lazyView('overlay', 'artedit', () => import('./views/artedit.js'), 'mountArtEdit');
   const copies = lazyView('overlay', 'copies', () => import('./views/copies.js'), 'mountCopies');
   mountCustomDrop();
+  mountPathPicker();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
   mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');

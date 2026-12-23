@@ -107,12 +107,8 @@ fn data_url(p: &Path) -> Option<String> {
 
 /// `appid -> steamid64` of the account that owns each installed game (`LastOwner` of its manifest).
 pub fn game_owners(root: &Path) -> BTreeMap<u32, String> {
-    let mut libs = vec![root.to_path_buf()];
-    if let Ok(t) = std::fs::read_to_string(root.join("steamapps").join("libraryfolders.vdf")) {
-        libs.extend(hex_sources::steam::parse_library_folders(&t));
-    }
     let mut out = BTreeMap::new();
-    for lib in libs {
+    for lib in hex_sources::steam::libraries(root) {
         let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().to_string();

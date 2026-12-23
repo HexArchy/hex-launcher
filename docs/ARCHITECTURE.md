@@ -68,7 +68,7 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `open_folder` | `{id}` | `null` (Explorer on `installDir`) |
 | `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first (disk space screen, `storage.rs`) |
 | `storage_measure` / `storage_cancel` | `{force}` / none | `null` (measures game folders whose manifest has no size: one idle-priority thread, waits while a game runs, cached in `disk-sizes.json`) |
-| `storage_remove` | `{id}` | `"direct" \| "page" \| "launcher"`: how the game's own launcher was asked; Hex deletes nothing, it watches for the game to go and rescans |
+| `storage_remove` | `{id}` | `"direct" \| "page" \| "setup" \| "launcher"`: how the game's own launcher was asked (`setup`: a GOG game without Galaxy, its own `unins000.exe`); Hex deletes nothing, it watches for the game to go and rescans |
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
@@ -307,7 +307,7 @@ Gives up (`back`) after 75 s without a game window, 25 s of a foreign window in 
 
 Playing: back when our window gets the focus (reason `exit` when the game's window is gone, else `focus`), or the game is gone: a Steam game when `RunningAppID` is back to 0 for 1.2 s, others when no game process (or, untracked, no process with the game window's exe name) is left for 6 s. A closed window alone is never an exit. Within 45 s of the hand-off (3 times at most), our window getting the focus because the window handed to closed while the game still runs is a bootstrap making way: the window goes topmost again and `stage{cover}` brings the launch screen back until the real game window is in front. The page answers Windows activating it only if the backend has not said why within 260 ms; on `exit` the game's running state becomes `closing` (the Play button already says Play; pressing it waits for `stopped`).
 
-Pre-launchers (`Pre`): a game's own launcher window with a Play button (known exes: Bethesda's `Fallout4Launcher` / `FalloutLauncher(Steam)` / `FalloutNVLauncher` / `SkyrimLauncher` / `SkyrimSELauncher` / `OblivionLauncher` / `Morrowind Launcher`, CD Projekt RED's `REDprelauncher` / `REDlauncher`, Larian's `LariLauncher`, Paradox's `dowser` / `Paradox Launcher`; visible anywhere in the z-order for 0.4 s), another launcher-like window of the game's processes for 2 s (a `*launcher*` exe of the game's folder anywhere in the z-order, or a fixed dialog (title bar, no minimise / maximise box, no sizing border) smaller than a windowed game in front; never an anti-cheat, crash-report, installer or overlay exe (`is_guard_exe`), never a splash without a title bar or a box under 480x300), or, for a Steam game started with arguments (`steam://run`, which Steam always asks the user to confirm), a Steam window in front for 2 s before the game runs (once per launch): our window goes right below it (`stage{launcher}`: the page keeps the backdrop and says "press Play in the game's launcher" / "confirm in Steam"), the pre-launcher gets the foreground once, and no timeout runs while it is up (the stop of the launch still ends it). It stays above us (re-placed every 0.5 s) until it closes or a big game window is up; then the launch screen covers again (`stage{launcher, gone}`) until the game's window is in front. At most 4 per launch.
+Pre-launchers (`Pre`): a game's own launcher window with a Play button (known exes: Bethesda's `Fallout4Launcher` / `FalloutLauncher(Steam)` / `FalloutNVLauncher` / `SkyrimLauncher` / `SkyrimSELauncher` / `OblivionLauncher` / `Morrowind Launcher`, CD Projekt RED's `REDprelauncher` / `REDlauncher`, Larian's `LariLauncher`, Paradox's `dowser` / `Paradox Launcher`; visible anywhere in the z-order for 0.4 s), another launcher-like window of the game's processes for 2 s (a `*launcher*` exe of the game's folder anywhere in the z-order, or a fixed dialog (title bar, no minimise / maximise box, no sizing border) smaller than a windowed game in front; never an anti-cheat, crash-report, installer or overlay exe (`is_guard_exe`), never a splash without a title bar or a box under 480x300), or, for a Steam game started with arguments (`steam://run`, which Steam always asks the user to confirm), a Steam window in front for 2 s before the game runs (once per launch): our window goes right below it (`stage{launcher}`: the page keeps the backdrop and says "press Play in the game's launcher" / "confirm in Steam"), the pre-launcher gets the foreground once, and no timeout runs while it is up (the stop of the launch still ends it). It stays above us (re-placed every 0.5 s) until it closes or a big game window is up; then the launch screen covers again (`stage{launcher, gone}`) until the game's window is in front. At most 4 per launch. The list is `hex-store/src/prelaunch.rs`, which the launch service uses too: a pre-launcher is not the game (no play time), and while one of this launch is up the game stays `launching`; `REDlauncher` and Paradox's launcher run outside the game folder and are found by name (`LaunchService::prelauncher_pids`; one that was open before the launch counts only after a pre-launcher of the game's folder ran). 60 s after it closed without a game the launch is over.
 
 ### Questions of the stores (`hex-app/src/prompts/`, `ui/js/prompts.js`, `ui/js/parts/prompt.js`)
 
@@ -375,6 +375,7 @@ itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` 
   other place for it, and the owner accepted this on 2026-12-23 as the one exception to "tokens live only in the OS secret store". What Hex does
   about it: the folder is closed to other users (`Paths::close_to_others`), the key is wiped from the file after sign-out (butler deletes only the
   row), and the README and the Accounts page say so. Nothing in this folder joins a backup, sync, the diagnostics, an addon or MCP. The itch app's database is only read; a game known to both is shown once.
+* **Sign-out** discards unfinished downloads. With no installed game left, `<profile>/itch` and the tool are deleted (also after the last uninstall, or a first sign-in that was given up); it never downloads the tool and works offline.
 * **Pause**: butler has none for a single download. Hex stops its queue and starts it again without the held ones.
 * **Not possible**: games that ask for a licence before the install, and browser games.
 
@@ -490,7 +491,7 @@ Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<ap
   window title come from the real current URL. Captures (page-helper bridge, GOG redirect) are https-only and carry a per-window nonce (`n=`; GOG: `state`, which must come back unchanged), so a script of another page on an allowed host cannot hand Hex a foreign code. (GOG's `state` is in the sign-in URL, so a script on a GOG page that carries it could read it; the store's own pages are trusted that far, as the Epic and EA helper pages are.)
 * Sign-out generation (`Accounts::epoch`): `sign_out_keys` bumps it under the vault lock; a running sync or sign-in window stores nothing afterwards (`Cancelled`). One sync per store (`sync_lock`); sign-out waits for it, then clears the owned layer and removes the profile. If the profile folder cannot be removed the card says so and the next sign-in refuses to start on it (`purge_stale_profile`, also run at start). Epic's access token is also ended on the server (best effort).
 * Sign-in transfer to the user's other computer (`handover`, `signins.rs`, off by default; design and limits in `docs/SIGNIN-TRANSFER.md`): a key is never
-  copied, the other device gets a second session of its own or a note to sign in by hand. Files in `<folder>/hex-signin/`, state in `accounts.dat`, switch and folder in
+  copied, the other device gets a second session of its own or a note to sign in by hand. Files in `<folder>/Hex Launcher/Sign-in/`, state in `accounts.dat`, switch and folder in
   `signin-share.json`. Commands `signin_share_status|enable|folder|find|ask|cancel|give|ignore|unlink|skip`, event `signin-share-changed`. No answer holds a key; `status` holds the code of the open request, for this window only.
 * Degraded fetches (`Owned.complete == false`: Steam userdata fallback, failed Epic catalog chunks, GOG lookups, EA paging cut, empty list) are merged with `Store::merge_owned` (add/update only), never `set_owned`. Layer merge takes the larger playtime / last_played.
 * Card errors are short codes (`AccError::code`: network, rate-limited, ea-site-changed, sync-failed, sync-partial, session-expired, profile-locked, ...); the UI shows them on every state. Steam/EA `NeedsSession` only marks the account expired when the store was reachable and the profile has no session; offline is a soft `network` note.
@@ -760,7 +761,7 @@ Game saves are another feature; the two are named apart in the UI.
 | Command | Args | Returns |
 |---|---|---|
 | `backup_create` | none | file name |
-| `backup_list` | none | `{name, at, size, auto}[]`, newest first |
+| `backup_list` | none | `{name, at, size, auto, shared}[]`, newest first |
 | `backup_preview` | `name` | what is inside, `merge` and `replace` effects (`own`: the own games that are new or would start something else, each with program and arguments, shown before the restore button); rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
 | `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
 | `backup_open_folder` | none | opens the folder |
@@ -769,8 +770,13 @@ Game saves are another feature; the two are named apart in the UI.
 
 Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pure functions (and a simulation of three PCs), `hex-app/src/sync.rs` the files and the timing.
 
-- `<chosen folder>/hex-sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
-  are left out until the next run; conflicted copies merge without effect.
+- The folders on offer come from `platform::get().clouds()`, the cloud of the system first (iCloud Drive on a Mac, OneDrive on Windows; Linux has none of its own). Hex signs in nowhere: the cloud's own program moves the files.
+- `<chosen folder>/Hex Launcher/Sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
+  are left out until the next run; conflicted copies merge without effect,
+  also those in a doubled folder (`Hex Launcher 2`). A file that is still in the cloud (cloud-only on Windows, dataless or an `.icloud` stub on a Mac) is requested, counted as `away` and never read as empty. `syncfolder.rs` reads on a
+  thread of its own with a time limit: a hanging drive holds up nothing.
+- With `sync_backups` on, backups are copied to `<chosen folder>/Hex Launcher/Backups` (each PC a weekly one, its last five kept). `backup_list` shows them with `shared: true`. Copies of game saves do not go there.
+- Names are compared in NFC, because a Mac may hand them out decomposed.
 - `<profile>/sync.json` is this PC's config (`enabled, folder, device, ...`), `<profile>/library-sync.json` the replica: the merged state plus what the library looked like after the last run.
   A difference from that is an edit of the user. `syncRev` in `library.json` tells whether the library belongs to the replica; an older or reset library only gets filled, it deletes nothing.
 - Values are registers `[ms, device, value]`, the last change wins and is always stamped after the value it replaces; deletions are kept as `null`. Play time = union of sessions + the larger time without sessions.
@@ -781,10 +787,11 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 
 | Command | Args | Returns |
 |---|---|---|
-| `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, newer, suggestions}` |
+| `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, away, newer, suggestions, backups, turnOn, noCloud}` |
 | `sync_choose` | `path` (one of `suggestions`) or null for the system dialog, `title` | the status; turns sync on |
 | `sync_enable` | `on` | the status |
 | `sync_now` | none | the status |
+| `sync_backups` | `on` | the status; keeps backups in the folder too |
 
 Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Event `sync-changed` (no payload): a run started or ended.
 

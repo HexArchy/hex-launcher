@@ -3,7 +3,7 @@
 //! Off by default and separate from the library sync, whose folder it uses unless the user chose another one.
 //! Nothing here writes a code or a key into a log.
 
-use crate::folderpick::pick_folder;
+use crate::dialogs::pick_folder;
 use crate::state::AppState;
 use crate::sync;
 use hex_accounts::handover::{self, Fail, Item};
@@ -11,7 +11,7 @@ use hex_accounts::http::{Http, UreqHttp};
 use hex_accounts::xbox::{API_HOSTS, VAULT_KEY as XBOX};
 use hex_accounts::{AccError, Accounts};
 use hex_core::{AccountState, Source};
-use hex_platform::clouds::computer_name;
+use hex_platform::clouds::{stub_target, FileState};
 use hex_store::{now_unix, persist};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -132,7 +132,8 @@ pub struct Status {
     enabled: bool,
     busy: bool,
     folder: Option<PathBuf>,
-    suggestions: Vec<PathBuf>,
+    /// The same as on the page of the library sync.
+    suggestions: Vec<sync::Offer>,
     offer: Vec<Offer>,
     asks: Vec<handover::AskView>,
     pending: Option<Pending>,
@@ -155,7 +156,7 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
         busy: BUSY.load(Ordering::SeqCst),
         asks: folder.as_deref().filter(|_| c.enabled).map(|f| handover::asks(&acc, f, now_unix())).unwrap_or_default(),
         folder,
-        suggestions: sync::suggestions(),
+        suggestions: sync::offers(crate::platform::get().clouds()),
         pending: h.waiting.as_ref().map(|w| Pending { code: w.code(), until: w.at + handover::TTL }),
         todo: h.todo.into_iter().filter(|t| !signed_in(t)).collect(),
         links: h
@@ -170,6 +171,23 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
 
 /// Looks into the folder once. `ONE` is held by the caller.
 fn run(app: &AppHandle, dir: &Path) {
+    // `handover` passes over a file that is only in the cloud; here it is asked for, and the next look finds it
+    let clouds = crate::platform::get().clouds();
+    for own in handover::places(dir) {
+        for e in std::fs::read_dir(&own).into_iter().flatten().flatten().take(200) {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // macOS before 14 hides such a file behind another name
+            let name = stub_target(&name).unwrap_or(&name);
+            let real = own.join(name);
+            // others can write here too: nothing that cannot be a file of the transfer is brought to this disk
+            let fits = !name.starts_with('.')
+                && name.to_ascii_lowercase().ends_with(".json")
+                && std::fs::metadata(&real).map_or(true, |m| m.len() <= handover::MAX_FILE);
+            if fits && clouds.state(&real) == FileState::CloudOnly {
+                clouds.request(&real);
+            }
+        }
+    }
     let acc = accounts(app);
     let t = match handover::tick(&acc, dir, now_unix()) {
         Ok(t) => t,
@@ -287,14 +305,13 @@ pub async fn signin_share_enable(app: AppHandle, on: bool) -> CmdResult<Status> 
 /// Chooses the folder: a suggestion, or (without `path`) the system dialog with `title`.
 #[tauri::command]
 pub async fn signin_share_folder(app: AppHandle, path: Option<String>, title: String) -> CmdResult<Status> {
-    let hwnd = crate::folderpick::owner(&app);
     sync::blocking(move || {
         let root = sync::root_of(&app)?;
-        let known = || sync::suggestions().into_iter().chain(sync::folder_of(&root));
+        let known = || sync::offers(crate::platform::get().clouds()).into_iter().map(|o| o.folder.path).chain(sync::folder_of(&root));
         let dir = match path {
             Some(p) => known().find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,
-            None => match pick_folder(hwnd, &title) {
-                Some(p) => p,
+            None => match pick_folder(&app, &title) {
+                Some(p) => crate::syncfolder::base_of(&p),
                 None => return status(&app),
             },
         };
@@ -316,6 +333,8 @@ pub async fn signin_share_folder(app: AppHandle, path: Option<String>, title: St
 #[derive(Debug, Serialize)]
 pub struct Other {
     folder: PathBuf,
+    /// What the cloud is called.
+    name: String,
     devices: Vec<String>,
 }
 
@@ -324,10 +343,8 @@ pub struct Other {
 pub async fn signin_share_find(app: AppHandle) -> CmdResult<Option<Other>> {
     sync::blocking(move || {
         let root = sync::root_of(&app)?;
-        Ok(sync::suggestions().into_iter().find_map(|folder| {
-            let devices = sync::others_in(&root, &folder);
-            (!devices.is_empty()).then_some(Other { folder, devices })
-        }))
+        let found = sync::other_library(&root, crate::platform::get().clouds());
+        Ok(found.map(|(f, devices)| Other { folder: f.path, name: f.name, devices }))
     })
     .await
 }
@@ -336,7 +353,7 @@ pub async fn signin_share_find(app: AppHandle) -> CmdResult<Option<Other>> {
 #[tauri::command]
 pub async fn signin_share_ask(app: AppHandle) -> CmdResult<Status> {
     note(None);
-    step(app, |_, acc, dir| handover::ask(acc, dir, &computer_name(), now_unix())).await
+    step(app, |_, acc, dir| handover::ask(acc, dir, &crate::platform::get().system().computer_name(), now_unix())).await
 }
 
 #[tauri::command]
@@ -359,7 +376,7 @@ pub async fn signin_share_give(app: AppHandle, id: String, code: String) -> CmdR
     let out = Arc::new(Mutex::new(Vec::new()));
     let o2 = out.clone();
     let status = step(app, move |app, acc, dir| {
-        let given = handover::give(acc, dir, &id, &code, &computer_name(), now_unix(), &Web(app))?;
+        let given = handover::give(acc, dir, &id, &code, &crate::platform::get().system().computer_name(), now_unix(), &Web(app))?;
         *o2.lock().unwrap_or_else(|e| e.into_inner()) = given;
         Ok(())
     })
