@@ -44,9 +44,10 @@ h1, h2, p { margin: 0; font-weight: 300; }
 /* light parallax (js/parts/parallax.js): at most 0.6% of the window, inside the 1.5% margin the scale(1.03) leaves */
 .bg-layer img.hero { translate: var(--bgpx, 0px) var(--bgpy, 0px); transition: translate 1400ms var(--ease); }
 .reduce-motion .bg-layer img.hero, html.lite .bg-layer img.hero { translate: none; transition: none; }
-/* rotation on one game: a long dissolve in place and a very slow push-in */
+/* rotation on one game: a long dissolve in place and a very slow push-in. It runs for as long as Home stands still, so it moves in 30 steps a
+   second (under 0.1 px each, not visible) instead of drawing a full window on every refresh */
 .bg-layer.dissolve, .bg-layer.dissolve.in { transform: scale(1.03); transition: opacity 2000ms cubic-bezier(.45, 0, .25, 1); }
-.bg-layer.dissolve img.hero { animation: bg-push 28s linear both; }
+.bg-layer.dissolve img.hero { animation: bg-push 28s steps(840) both; }
 .bg-layer img.hero { width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; display: block;
   transform-origin: 55% 45%; animation: bg-settle 18s var(--ease) both; }
 .bg-layer.plain { background: #121821; }
