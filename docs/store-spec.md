@@ -58,6 +58,8 @@ Modules:
 - Inflated discount: with at least 30 known days in the last 120, a "sale" price that held 60 % of the time is the usual price; a crossed-out price more than 10 % above anything Hex saw undiscounted counts from the seen one, and under 10 % left is not a discount. Such games are not in Deals, and their tile and page show the plain price with "the usual price".
 - Deals (`deals.rs`, `deals_service.rs`): wishlist games on sale, Steam's specials and one filtered catalogue page (20 %+ off, 75 %+ positive, kept 6 h, not shown when older than 2 days). Dropped: owned, "not interested", adult, add-ons, under 100 reviews or 65 % (wishlist games stay). Order: target and wishlist first, then reviews, likeness to the tags of the 30 most played Steam games and the newest 10 wishes (`taste.json`, one GetItems request a week, kept on this PC), then the checked discount.
 - Wishlist giveaway: a wishlist title that Epic gives away now (exact normalised title), or a 100 % discount on Steam, sets `freeNow`; it is announced once per giveaway. System notifications (`notifyToast`, off by default) stay silent while a game runs.
+- Release of a wished game: a game seen as not yet out is remembered (`awaited`) and announced once when it comes out (notice kind `release`), at most 14 days late and never for an owned game. The wishlist can be sorted by release while something on it is still to come.
+- Similar games are ranked by shared tags (very broad tags count for nothing), without other parts of the same product; the makers' games stand only in their own row, best known first. A row with fewer than 4 games is not shown.
 - `StoreHome.failed` lists the stores that did not answer the last pass; `offline` = all of them; `updatedAt` = age of the shown data.
 - Wishlist history (drives "got cheaper"): `history[region] = [{at, minor}]` per wishlist item, one point per price change (dedupe equal consecutive, prune > 400 days). `low = min(minor over last 365 d)`; verdict `goodPrice` when `current <= low * 1.05` and at least 2 points exist and the span of the history >= 14 days (otherwise `unknown`); `atLow` when `current <= low`. History is recorded only for games on the wishlist and only from the day they were added (and the first check after add records the first point).
 
@@ -77,7 +79,8 @@ type Offer = {                       // one row in the page's price list
   hidden?: false };                  // risky rows are not sent unless includeHidden
 type StoreItem = { key: string; title: string; image: string|null; hero: string|null;   // https image urls (allow-listed CDNs)
                    steamAppId: number|null; price: Price|null; free: boolean;
-                   ownership: Ownership; inWishlist: boolean };
+                   ownership: Ownership; inWishlist: boolean;
+                   comingSoon?: boolean; releaseAt?: number|null; releaseBy?: 'day'|'month'|'quarter'|'year'|null };   // how exact the date is
 type Ownership = { owned: boolean; gameId: string|null; installed: boolean };
 type WishItem = StoreItem & { addedAt: number; priceNow: Price|null; low: Money|null; verdict: Verdict;
                               freeNow: { key: string; url: string; endsAt: number|null }|null; inflated: boolean;
@@ -108,7 +111,7 @@ type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: bo
 // wishlist prices, deals and game facts are built on Steam and stay). Epic's price is found by
 // title through the unofficial store graphql (exact normalised title, cached 6 h, quietly "noData" on failure).
 // First start: the region is the system's country (Windows location / locale, macOS AppleLocale, LC_ALL / LANG), else US.
-type DropReport = { drops: Array<{ key: string; title: string; from: Money; to: Money }>; wishFree: same as drops, to = 0; newFree: string[] /*keys*/; badge: boolean };
+type DropReport = { drops: Array<{ key: string; title: string; from: Money; to: Money }>; wishFree: same as drops, to = 0; newFree: string[] /*keys*/; released: Array<[key: string, title: string]>; badge: boolean };
 ```
 Block 2 (`best`) = lowest `price.rub` among `buyable` offers (Steam in region, GOG in region, plati key/gift whose regions cover the user's). The UI labels it with `offer.type` ("ключ" / "гифт" / "официально").
 

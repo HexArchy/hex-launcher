@@ -10,6 +10,7 @@ export const SPECIAL_LIB = '#lib';
 export const state = {
   games: [],
   launchers: [],
+  streaming: null,     // other PCs to play from and the host program here (js/stream.js)
   thirdParty: [],      // launcher groups on this PC (Minecraft and its launchers): [{ id, name, launchers, current, chosen }]
   libVer: 0,           // bumped whenever games change
   settings: {
@@ -17,7 +18,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
-    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, idleShots: false,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: 'auto', padDeadZone: 15, padMouse: true, lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, idleShots: false,
     homeRows: [], homePins: [],
   },
   components: {},      // id -> ComponentInfo
@@ -65,7 +66,7 @@ export const state = {
   maximized: false,
   fullscreen: false,
   launchBig: false,    // started with --big-screen: Back on Home offers to leave the mode
-  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | artedit | saves | copies | folderscan | downloads
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | patchnotes | manage | artpick | artedit | saves | copies | folderscan | downloads
   downloads: { active: [], recent: [], speedBps: 0 },   // downloads_view / downloads-changed
   dlRead: 'wait',      // the first downloads_view: wait | ok | lost
   dlStores: [],        // downloads_stores: what each store supports here
@@ -80,6 +81,8 @@ export const state = {
   env: null,           // get_environment
   scanFailed: false,
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
+  padSwap: false,      // "yes" is the right button on the pad in use
+  padMouse: false,     // the pad works as a mouse in a store's window (js/pads.js)
   padKind: 'xbox',     // controller family of the active pad: ps | xbox | switch | generic (button glyphs)
   accounts: [],
   accLost: null,       // true: the account list could not be read and there is none to show; null: not asked yet
@@ -100,6 +103,7 @@ export const state = {
   addonVer: 0,         // bumped whenever the addon list changes
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
   addonBroken: [],     // addons_broken: folders in the addons folder that Hex cannot use ({ folder, message })
+  addonUpdates: { on: true, catalog: false, ready: [], trials: [] },   // addons_updates (js/addonupdates.js)
   addonDev: false,     // developer mode for addons (js/addondev.js)
   hexItch: [],         // ids of the itch.io games Hex installed itself (it can uninstall them)
   addonDownloads: [],  // downloads of addon stores, shaped like DownloadItem (js/addonstores.js)
@@ -331,7 +335,7 @@ export function recentlyPlayed(n = 8) {
 
 export const STATUSES = ['playing', 'done', 'planned', 'dropped'];
 export const filtersActive = (f = state.libFilter) => !!f.smart || Object.keys(rulesOf(f)).length > 0;
-export const NO_FILTER = () => ({ genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null });
+export const NO_FILTER = () => ({ genre: null, system: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null });
 /** The library list depends on genres or hours, which load after the games. */
 export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsData((smartById(f.smart) || {}).rules);
 
@@ -360,6 +364,9 @@ export function knownGenres() {
   for (const l of Object.values(state.genres)) for (const x of l) if (!m.has(x.id)) m.set(x.id, x.name);
   return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
+
+/** Consoles of the emulated games in the library, by name. */
+export const knownSystems = () => [...new Set(state.games.filter((g) => g.system && launcherOn(g.source)).map((g) => g.system))].sort((a, b) => a.localeCompare(b));
 
 export const warmSearch = () => warmTitles(state.games);
 export const searchGames = (query) => searchTitles(query, state.games.filter(shown), cmpRecent);

@@ -239,6 +239,15 @@ fn run_rule(p: &dyn Probe, r: &Rule) -> Option<Hit> {
             let f = expand(p, t)?;
             p.is_file(&f).then(|| file_cmd(p, &f))
         }
+        Rule::With(t, args) => {
+            let f = expand(p, t).filter(|f| p.is_file(f))?;
+            let cwd = f.parent().map(s);
+            Some(Ok(LaunchCmd::Exe { exe: s(&f), args: args.iter().map(|a| a.to_string()).collect(), cwd }))
+        }
+        Rule::Handler { scheme, exe } => {
+            let f = p.handler(scheme).filter(|f| p.os() == Os::Windows && p.is_file(f))?;
+            s(&f).rsplit(['\\', '/']).next().is_some_and(|n| n.eq_ignore_ascii_case(exe)).then(|| file_cmd(p, &f))
+        }
         Rule::Glob(t) => {
             let (dir, pat) = t.rsplit_once('/')?;
             let dir = expand(p, dir)?;
@@ -329,6 +338,12 @@ pub fn detect() -> Vec<Detected> {
     detect_in(&RealProbe, GROUPS)
 }
 
+/// How one launcher of a group starts, when it is here.
+pub fn launcher_cmd(group: &str, launcher: &str) -> Option<LaunchCmd> {
+    let d = GROUPS.iter().find(|g| g.id == group)?.launchers.iter().find(|l| l.id == launcher)?;
+    find(&RealProbe, d)?.cmd
+}
+
 // ---- the user's choice -----------------------------------------------------------------------------------------------------------
 
 /// Which launcher the user picked last per group (`thirdparty-choice.json`: `{ "minecraft": "prism" }`).
@@ -400,6 +415,22 @@ pub fn launch_cmd_for(found: &[Detected], group: &str, launcher: Option<&str>, c
     }
     let (l, _) = pick(d, choices.get(group).as_deref());
     l.cmd.clone().ok_or_else(|| SourceError::Other("the launchers found need Java, which is not installed".into()))
+}
+
+/// `cmd` with more arguments for the launcher itself. An app of macOS gets them only in a new process; a launcher that is open already
+/// takes them over from there.
+pub fn with_args(cmd: LaunchCmd, more: Vec<String>) -> LaunchCmd {
+    match cmd {
+        LaunchCmd::Exe { exe, mut args, cwd } => {
+            if exe == "open" {
+                args.insert(0, "-n".into());
+                args.push("--args".into());
+            }
+            args.extend(more);
+            LaunchCmd::Exe { exe, args, cwd }
+        }
+        uri => uri,
+    }
 }
 
 // ---- the library source ----------------------------------------------------------------------------------------------------------

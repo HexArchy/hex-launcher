@@ -1,0 +1,87 @@
+//! Hex on the phone: a page for the home network and the server behind it. The design, the threats and what is not promised: docs/phone.md.
+//!
+//! [`Phone`] is the whole server. It knows nothing about Tauri: what Hex shows and does comes through [`Backend`].
+
+pub mod command;
+pub mod crypto;
+pub mod devices;
+mod files;
+mod http;
+pub mod pairing;
+pub mod policy;
+mod server;
+mod session;
+
+pub use command::{Action, Command, Refusal, Step};
+pub use policy::{Field, Ui, Zone};
+pub use server::{Limits, Phone, View};
+
+use serde::Serialize;
+
+/// The port Hex asks for first. Kept in `phone.json` afterwards: the browser of the phone knows the page by its address and port.
+pub const DEFAULT_PORT: u16 = 47815;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Playing {
+    /// Empty for a hidden game: it is said that something runs, not what.
+    pub id: String,
+    pub title: String,
+    /// Not running yet.
+    pub starting: bool,
+    pub secs: u64,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameCard {
+    pub id: String,
+    pub title: String,
+    pub installed: bool,
+    pub favorite: bool,
+    pub minutes: u64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Volume {
+    pub level: u8,
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct PowerCan {
+    pub sleep: bool,
+    pub shutdown: bool,
+}
+
+/// What the app answers. Every list and every id lookup leaves hidden games out; the server checks who asks and when.
+pub trait Backend: Send + Sync {
+    fn ui(&self) -> Ui;
+    /// "ru" or "en".
+    fn lang(&self) -> String;
+    /// A game is starting or running.
+    fn game_active(&self) -> bool;
+    fn playing(&self) -> Vec<Playing>;
+    /// (how many fit, the asked part of them)
+    fn games(&self, text: &str, installed: bool, from: usize, count: usize) -> (usize, Vec<GameCard>);
+    fn game(&self, id: &str) -> Option<GameCard>;
+    /// (MIME type, picture)
+    fn picture(&self, id: &str, wide: bool) -> Option<(&'static str, Vec<u8>)>;
+    fn volume(&self) -> Option<Volume>;
+    fn power(&self) -> PowerCan;
+
+    /// `at`: the screen the step was allowed on. It is dropped when another one is open by the time it arrives.
+    fn step(&self, step: Step, at: &Ui);
+    fn text(&self, field: u64, text: &str, done: bool);
+    fn play(&self, id: &str) -> bool;
+    fn set_volume(&self, level: u8) -> bool;
+    fn set_muted(&self, muted: bool) -> bool;
+    fn run_power(&self, action: Action, with_game: bool) -> bool;
+
+    /// The list of phones or the code changed. `paired`: the name of a phone that has just been let in.
+    fn changed(&self, paired: Option<&str>);
+    fn now(&self) -> i64;
+}

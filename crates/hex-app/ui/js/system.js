@@ -2,7 +2,7 @@
 import { api, onNotesChanged, onBigScreen, onLibrarySave, onBackendEvent } from './ipc.js';
 import { isStageOpen } from './parts/stage.js';
 import { closeMenu } from './parts/menu.js';
-import { state, set, screenFromOverlay } from './state.js';
+import { state, set, screenFromOverlay, gameById } from './state.js';
 import { toast } from './parts/toast.js';
 import { openStorePage } from './shop.js';
 import { fmtLastPlayed } from './util.js';
@@ -19,6 +19,7 @@ export function noteText(n) {
   switch (n.kind) {
     case 'price': return t('note.price', { title: n.title, price: n.body });
     case 'free': return t('note.free', { title: n.title });
+    case 'release': return t('note.release', { title: n.title });
     case 'found': return n.body ? t('note.foundMore', { title: n.title, n: n.body }) : t('note.found', { title: n.title });
     case 'folder': return n.body ? t('note.folderMore', { title: n.title, n: n.body }) : t('note.folder', { title: n.title });
     case 'update': return t('note.update', { v: n.title });
@@ -44,14 +45,23 @@ export function bindSystemEvents() {
 // ---- big-screen mode (started by Vibepollo with --big-screen, or a pad was plugged in)
 
 export function bindBigScreen() {
-  api.getLaunchMode().then((m) => { if (m && m.bigScreen) set({ launchBig: true, fullscreen: true }); }).catch(() => {});
+  api.getLaunchMode().then((m) => { if (m && m.bigScreen) set({ launchBig: true, fullscreen: true }); if (m && m.play) playAsked(m.play); }).catch(() => {});
   // the window came up fullscreen: Home, nothing open on top (the first-run wizard is left alone)
   onBigScreen((p) => {
     closeMenu();
     set({ fullscreen: true, screen: 'home', overlay: state.overlay === 'wizard' ? 'wizard' : null, ...(p && p.launch ? { launchBig: true } : {}) });
+    if (p && p.play) playAsked(p.play);
   });
   // a pad the page sees (the backend also watches XInput while the window is hidden); the backend checks the option
   window.addEventListener('gamepadconnected', () => { if (state.settings.bigScreenOnPad && !state.fullscreen) api.enterBigScreen().catch(() => {}); });
+}
+
+/** The start came from a game's own entry in Moonlight on another screen (hex-app/src/stream/host.rs). */
+function playAsked(id) {
+  const g = gameById(id);
+  if (!g || state.overlay === 'wizard') return;
+  set({ focusId: g.id, lastGameId: g.id });
+  setTimeout(() => import('./actions.js').then((m) => m.play(g.id)), 600);   // Home is in place, so the launch screen has something to grow from
 }
 
 /** Mark read and go where the note points. From the list of notes Back returns to the note, wherever it led. */
@@ -59,7 +69,7 @@ export async function openNote(n) {
   if (!n.read) api.notesRead(n.id).then(loadNotes).catch(() => {});
   const at = state.overlay === 'settings' ? { page: 'notifications', key: 'note-' + n.id } : null;
   const tab = (patch) => (at ? screenFromOverlay(patch, at) : set({ ...patch, overlay: null }));
-  if (n.kind === 'price' && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title, null, at);
+  if ((n.kind === 'price' || n.kind === 'release') && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title, null, at);
   else if (n.kind === 'free') tab({ screen: 'store', storeTab: 'free' });
   else if (n.kind === 'found') tab({ screen: 'home', homeJump: 'recent' });
   else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan(null, at && { overlay: 'settings', at }));

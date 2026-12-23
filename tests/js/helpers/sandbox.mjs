@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker as Thread } from 'node:worker_threads';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const FRAME = fs.readFileSync(path.join(ROOT, 'crates/hex-app/ui/addon-runtime/frame.js'), 'utf8');
+const FRAME = fs.readFileSync(process.env.HEX_FRAME || path.join(ROOT, 'crates/hex-app/ui/addon-runtime/frame.js'), 'utf8');   // HEX_FRAME: `hex-addon test`
 
 // one line, so that line numbers stay those of the frame's own script
 const PRELUDE = `{ const { parentPort: p } = require('node:worker_threads'), proc = process; globalThis.self = globalThis; self.postMessage = (m) => p.postMessage(m);

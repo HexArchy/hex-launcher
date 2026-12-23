@@ -8,6 +8,7 @@ import { play } from '../actions.js';
 import { fillStoreFace, ownedText } from '../parts/storecard.js';
 import { priceHistory } from '../parts/pricehistory.js';
 import { priceLine, plainPrice, moneyText, ageText, dateYearText, dateText } from '../parts/priceline.js';
+import { releaseWords } from '../parts/release.js';
 import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey } from '../shop.js';
 import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
@@ -237,10 +238,10 @@ export function mountStorePage(root) {
       return bits.filter(Boolean).map((x) => h('p', { class: 'spfact' }, h('span', { class: 'nb' }, nb(x))));
     };
     // always show a release line: the date, the studio's own wording ("Q4 2026"), or "not announced"
-    const future = i.releaseAt && i.releaseAt * 1000 > Date.now();
+    const words = releaseWords(i), future = !!words;
     const date = i.releaseAt && !i.comingSoon && !future ? t('sp.released', { date: dateYearText(i.releaseAt) })
       : i.releaseAt && !future ? (i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.soon'))
-      : i.releaseAt ? t('sp.soonOn', { date: dateYearText(i.releaseAt) })
+      : words ? t('sp.soonOn', { date: words })
       : i.releaseText ? t('sp.soonOn', { date: i.releaseText }) : t('sp.noDate');
     const nf = new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US');
     const score = i.score != null ? t('sp.score', { label: i.scoreLabel || t('det.reviews'), p: i.score, n: nf.format(i.scoreCount) }) : i.comingSoon ? null : t('sp.noScore');

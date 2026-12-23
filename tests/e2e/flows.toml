@@ -278,6 +278,24 @@ steps = [
 ]
 
 [[flow]]
+name = "year-in-games-pages"
+route = "stats&year=2026"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = ".yr .yr-page" },
+  { key = "ArrowRight" },
+  { expect = ".yr .yr-big.name" },
+  { check = true },
+  { key = "End" },
+  { wait = ".yr .yr-canvas" },
+  { expect = ".yr .yr-act.focus" },
+  { check = true },
+  { key = "Escape" },
+  { gone = ".yr" },
+  { expect = "#stats .stt-sum" },
+]
+
+[[flow]]
 name = "stats-history-to-game"
 route = "stats&histp"
 variants = ["&kbd", "&pad"]

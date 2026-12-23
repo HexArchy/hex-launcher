@@ -1,20 +1,9 @@
 // Button glyphs for the hint bar and the on-screen keyboard. Pad glyphs are SVG so the letters sit exactly in the middle; key caps are HTML.
 import { h, ico } from '../dom.js';
 import { t, IS_MAC } from '../i18n.js';
+import { state } from '../state.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-
-/** 'ps' | 'xbox' | 'switch' | 'generic' from a Gamepad API id (Firefox: "054c-0ce6-...", Chromium: "... Vendor: 054c Product: 0ce6)") and a Rust HID kind hint. */
-export function padKindOf(id, hid) {
-  const s = String(id || '').toLowerCase();
-  const vid = (/vendor:\s*([0-9a-f]{4})/.exec(s) || /^([0-9a-f]{4})-[0-9a-f]{4}/.exec(s) || [])[1];
-  if (vid === '054c' || /dualsense|dualshock|playstation|ps[345] controller|sony/.test(s)) return 'ps';
-  if (vid === '045e' || /xbox|xinput|microsoft/.test(s)) return 'xbox';
-  if (vid === '057e' || /nintendo|switch|joy-?con|pro controller/.test(s)) return 'switch';
-  if (/^dual/.test(hid || '')) return 'ps';
-  if (hid === 'xbox') return 'xbox';
-  return 'generic';
-}
 
 // pad labels per kind; face buttons go by position (standard mapping: 0 bottom, 1 right, 2 left, 3 top)
 const FACE = {
@@ -64,7 +53,27 @@ function padCap(x) {
   return svg(w, [el('rect', { x: 1.25, y: 1.25, width: w - 2.5, height: 37.5, rx: 14, class: 'gl-ring' }), label(txt, w / 2)], 'gl-p');
 }
 
+/** The mark on the face button that does `id` with "yes" at the bottom, around (x, y): for the drawing of a pad. */
+export function faceSign(kind, id, x, y) {
+  const txt = FACE[kind][id];
+  if (!SHAPES[txt]) return el('text', { x, y: y + 1 }, txt);
+  const s = SHAPES[txt]();
+  s.setAttribute('class', 'sign');
+  s.setAttribute('transform', `translate(${x - 20} ${y - 20})`);
+  return s;
+}
+
+const IN_TEXT = { cross: '✕', circle: '○', square: '□', triangle: '△' };
+/** The same mark inside a sentence, for the pad in use. */
+export function faceName(id) {
+  if (state.padSwap) id = { accept: 'back', back: 'accept' }[id] || id;
+  const txt = FACE[state.padKind][id];
+  return IN_TEXT[txt] || txt;
+}
+
 function padCaps(id, kind) {
+  // "yes" is on the right of this pad: the two buttons trade places, and their marks with them
+  if (state.padSwap) id = { accept: 'back', back: 'accept' }[id] || id;
   if (FACE[kind][id]) return [{ txt: FACE[kind][id] }];
   if (id === 'card') id = 'undo';   // L3 goes to the card about a friend (parts/joincard.js) when there is nothing to undo
   if (SHOULDER[kind][id]) return SHOULDER[kind][id].map((txt) => ({ txt }));

@@ -104,6 +104,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | GOG Galaxy | ✅ | ✅ through Heroic | ✅ through Heroic |
 | Battle.net | ✅ | 🧪 not tried yet | |
 | EA app · Riot · Ubisoft Connect · Amazon Games · Rockstar Games Launcher | ✅ | | |
+| VK Play · Wargaming · Lesta · HoYoPlay · Humble App · IndieGala · Game Jolt · Legacy Games | 🧪 not tried yet | | |
 | Xbox app · PC Game Pass · Microsoft Store games | ✅ | | |
 | itch.io | ✅ | ✅ | ✅ |
 | Hydra | ✅ | | 🧪 not tried yet |
@@ -234,7 +235,7 @@ Caches and logs (`logs`) are in the same folder. Another folder: set `HEX_DATA`,
 - **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time. If you move sign-ins to your other computer, a sealed file passes through the folder you chose.
 - **Bug report:** only when you press Send, and you see everything first. Your text and the diagnostics go to the developer: version, system, settings, number of games per launcher and the last 300 lines of the log, with game titles, folders, names and keys replaced.
 - **Nothing about you:** exchange rates from cbr.ru, itch.io covers, Riot's game pages, update checks against this repository's releases, and downloads of butler, Real-ESRGAN (about 45 MB) and WebView2 when they are needed.
-- **Add-ons:** only the sites an add-on names, and only after you allow it.
+- **Add-ons:** only the sites an add-on names, and only after you allow it. For a signed add-on Hex also asks its update address for a new version, at most once a day; you can switch that off.
 
 Every host by name: [docs/privacy.md](docs/privacy.md). Offline Hex works with what is already on your computer.
 

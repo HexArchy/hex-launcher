@@ -20,6 +20,7 @@ pub enum Capability {
     SystemInfo,
     StoreLocator,
     StreamingHost,
+    StreamClient,
     Audio,
     Power,
     SystemStatus,
@@ -28,10 +29,13 @@ pub enum Capability {
     Dialogs,
     Clipboard,
     ClientWindows,
+    PadReader,
+    Pointer,
+    Lan,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 20] = [
+    pub const ALL: [Capability; 24] = [
         Capability::SecretStore,
         Capability::Paths,
         Capability::ProcessLauncher,
@@ -44,6 +48,7 @@ impl Capability {
         Capability::SystemInfo,
         Capability::StoreLocator,
         Capability::StreamingHost,
+        Capability::StreamClient,
         Capability::Audio,
         Capability::Power,
         Capability::SystemStatus,
@@ -52,6 +57,9 @@ impl Capability {
         Capability::Dialogs,
         Capability::Clipboard,
         Capability::ClientWindows,
+        Capability::PadReader,
+        Capability::Pointer,
+        Capability::Lan,
     ];
 }
 
