@@ -24,6 +24,23 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
     if let Value::Object(m) = &mut v {
         m.insert("schemaVersion".into(), SCHEMA_VERSION.into());
     }
+    write_bytes_atomic(path, &serde_json::to_vec_pretty(&v)?)
+}
+
+/// [`write_json_atomic`] for a big struct: written straight from the value, without building a JSON tree of it first.
+/// `value` must be a struct or map that does not hold a `schemaVersion` of its own.
+pub fn write_big_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
+    #[derive(Serialize)]
+    struct Versioned<'a, T> {
+        #[serde(rename = "schemaVersion")]
+        schema_version: u32,
+        #[serde(flatten)]
+        value: &'a T,
+    }
+    write_bytes_atomic(path, &serde_json::to_vec_pretty(&Versioned { schema_version: SCHEMA_VERSION, value })?)
+}
+
+fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -32,7 +49,7 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
     let tmp = path.with_extension(format!("json.{}.{n}.tmp", std::process::id()));
     {
         let mut f = fs::File::create(&tmp)?;
-        f.write_all(&serde_json::to_vec_pretty(&v)?)?;
+        f.write_all(bytes)?;
         f.sync_all()?;
     }
     // on Windows antivirus or the indexer may hold the target for a moment
@@ -84,6 +101,18 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreErr
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
     };
+    // The usual case: the right version and shape, read straight into the type. Anything odd (newer schema, damage, a key
+    // written twice) takes the way below, which decides what it is.
+    #[derive(serde::Deserialize)]
+    struct Head {
+        #[serde(default, rename = "schemaVersion")]
+        schema_version: Value,
+    }
+    if serde_json::from_slice::<Head>(&bytes).is_ok_and(|h| h.schema_version.as_u64().unwrap_or(1) as u32 <= SCHEMA_VERSION) {
+        if let Ok(v) = serde_json::from_slice(&bytes) {
+            return Ok(Some(v));
+        }
+    }
     let v: Value = serde_json::from_slice(&bytes)?;
     let found = v.get("schemaVersion").and_then(Value::as_u64).unwrap_or(1) as u32;
     if found > SCHEMA_VERSION {
