@@ -24,6 +24,10 @@ const EXIT_POLL: Duration = Duration::from_millis(500);
 const SETTLE: Duration = Duration::from_secs(1);
 /// A client that leaves this many seconds after Hex gave up waiting still leaves because of Hex.
 const EXIT_LATE: i64 = 600;
+/// A client that Hex started has this many seconds to come up, and this many after that to take up its work. Until then a download it
+/// was given is being prepared: its files still say "stopped", and offering to resume it would ask for the same thing again.
+const COMES_UP: i64 = 120;
+const TAKES_UP: i64 = 20;
 /// Free space left on the drive after a move.
 const SPARE: u64 = 512 << 20;
 
@@ -85,6 +89,8 @@ struct State {
     saved_key: String,
     /// Clients that were asked to exit and did not in time, and when.
     asked: HashMap<Source, i64>,
+    /// Downloads given to a client that Hex just started: id -> until when it may take, and whether the client is up.
+    starting: HashMap<String, (i64, bool)>,
 }
 
 pub struct DownloadService {
@@ -471,6 +477,13 @@ impl DownloadService {
         let mut s = self.lock();
         s.waits = waits;
         s.saved.held.retain(|id| !up.iter().any(|u| id.split(':').next() == Some(u.as_str())));
+        let now = self.host.now();
+        for (id, (until, is_up)) in &mut s.starting {
+            if !*is_up && up.iter().any(|u| id.split(':').next() == Some(u.as_str())) {
+                (*until, *is_up) = ((*until).min(now + TAKES_UP), true);
+            }
+        }
+        s.starting.retain(|_, (until, _)| (0..=COMES_UP).contains(&(*until - now)));
         self.publish(&mut s, Some(seen));
     }
 
@@ -478,6 +491,13 @@ impl DownloadService {
         let id = format!("{}:{}", source.as_str(), o.native_id);
         if o.state == DownloadState::Queued && s.saved.held.contains(&id) {
             o.state = DownloadState::Paused;
+        }
+        if s.starting.contains_key(&id) {
+            if matches!(o.state, DownloadState::Paused | DownloadState::Queued) {
+                o.state = DownloadState::Preparing;
+            } else {
+                s.starting.remove(&id);
+            }
         }
         let known = s.saved.known.get(&id).map(|k| (k.item.started_at, k.item.external, k.item.title.clone()));
         let (started_at, external, old_title) = known.unwrap_or((self.host.now(), true, String::new()));
@@ -635,7 +655,9 @@ impl DownloadService {
         }
         let b = self.backend(s)?;
         if !self.host.client_running(s) {
-            return None;
+            // it is on its way up and reads its files right now
+            let starts = self.lock().starting.iter().any(|(id, (_, up))| !up && id.split(':').next() == Some(s.as_str()));
+            return starts.then_some(DownloadWait::OtherDownload);
         }
         if self.host.question(s).is_some() {
             return Some(DownloadWait::YourAnswer);
@@ -708,6 +730,7 @@ impl DownloadService {
                 Ok(()) => {
                     item.external = false;
                     item.actions.clear();
+                    s.starting.insert(q.id.clone(), (self.host.now() + COMES_UP, false));
                     s.saved.known.insert(q.id.clone(), Known { item, busy: false });
                 }
                 Err(Stop::Failed(i)) => {
@@ -959,6 +982,8 @@ mod tests {
         outside: AtomicBool,
         asks: Mutex<Option<String>>,
         stuck: bool,
+        /// The client takes its time to come up.
+        slow: AtomicBool,
         free: u64,
         polls: AtomicU32,
         calls: Mutex<Vec<String>>,
@@ -974,6 +999,7 @@ mod tests {
                 outside: false.into(),
                 asks: Mutex::default(),
                 stuck: false,
+                slow: false.into(),
                 free: 1 << 40,
                 polls: 0.into(),
                 calls: Mutex::default(),
@@ -1012,7 +1038,7 @@ mod tests {
         }
         fn start_quiet(&self, _: Source) -> io::Result<()> {
             self.log("start");
-            self.running.store(true, Ordering::SeqCst);
+            self.running.store(!self.slow.load(Ordering::SeqCst), Ordering::SeqCst);
             Ok(())
         }
         fn open(&self, cmd: &LaunchCmd) -> Result<(), String> {
@@ -1089,6 +1115,51 @@ mod tests {
         s.tick();
         let v = s.view();
         assert!(v.active.len() == 2 && v.active.iter().all(|i| !i.external) && v.recent.is_empty(), "{v:?}");
+    }
+
+    /// Seen with the real Steam: 20 seconds of "paused" with a "resume" while it was starting.
+    #[test]
+    fn a_client_that_comes_up_late_is_no_pause() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake { slow: true.into(), ..Fake::new() });
+        d.put("lib2/steamapps/appmanifest_4.acf", &manifest(4, 518, "Four"));
+        s.request(req(77, DownloadAction::Install, Some(d.0.join("lib2")))).unwrap();
+        s.request(req(4, DownloadAction::Resume, None)).unwrap();
+        s.run_next();
+        let states = || {
+            s.tick();
+            let v = s.view().active;
+            assert_eq!(v.len(), 2);
+            let offers = v.iter().any(|i| i.actions.iter().any(|a| matches!(a.action, DownloadAction::Resume | DownloadAction::Update)));
+            (v[0].state, v[1].state, offers)
+        };
+        let preparing = (DownloadState::Preparing, DownloadState::Preparing, false);
+        assert_eq!(states(), preparing);
+        // its files are left alone while it reads them
+        s.request(req(4, DownloadAction::Update, None)).unwrap();
+        s.run_next();
+        assert_eq!(f.calls(), "exit,start");
+        s.request(req(4, DownloadAction::Cancel, None)).unwrap();
+        f.clock.fetch_add(60, Ordering::SeqCst);
+        assert_eq!(states(), preparing);
+        // up, and nothing in its log yet
+        f.running.store(true, Ordering::SeqCst);
+        assert_eq!(states(), preparing);
+        f.clock.fetch_add(TAKES_UP + 1, Ordering::SeqCst);
+        assert_eq!(states(), (DownloadState::Queued, DownloadState::Queued, true), "what the client says counts again");
+
+        // it never comes up: the user can try again
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake { slow: true.into(), ..Fake::new() });
+        d.put("lib2/steamapps/appmanifest_4.acf", &manifest(4, 518, "Four"));
+        s.request(req(4, DownloadAction::Resume, None)).unwrap();
+        s.run_next();
+        s.tick();
+        assert_eq!(s.view().active[0].state, DownloadState::Preparing);
+        f.clock.fetch_add(COMES_UP + 1, Ordering::SeqCst);
+        s.tick();
+        let i = s.view().active[0].clone();
+        assert_eq!((i.state, i.actions[0].action), (DownloadState::Paused, DownloadAction::Resume));
     }
 
     #[test]
