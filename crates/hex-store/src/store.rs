@@ -325,7 +325,7 @@ impl LibraryFile {
         Some(f)
     }
 
-    fn from_disk(mut self) -> LibraryFile {
+    fn with_later(mut self) -> LibraryFile {
         let Some(l) = self.extra.remove(LATER).and_then(|v| serde_json::from_value::<Later>(v).ok()) else { return self };
         for (to, from) in [(&mut self.scanned, l.scanned), (&mut self.imported, l.imported), (&mut self.owned, l.owned)] {
             for (id, g) in from {
@@ -432,7 +432,7 @@ impl Store {
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
         let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
-        let lib = lib.unwrap_or_default().from_disk();
+        let lib = lib.unwrap_or_default().with_later();
         let checks = persist::read_json::<CoverCheckFile>(&paths.cover_checks()).ok().flatten().unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
         let mut settings = settings.map(|f| settings_from_disk(f.settings).clamped());
@@ -1398,7 +1398,7 @@ impl Store {
 
     /// Reads both files again (a restore that failed half way has put the old ones back).
     pub fn reload(&mut self) -> Result<(), StoreError> {
-        let mut lib = persist::read_json::<LibraryFile>(&self.paths.library())?.unwrap_or_default().from_disk();
+        let mut lib = persist::read_json::<LibraryFile>(&self.paths.library())?.unwrap_or_default().with_later();
         lib.extra.remove("schemaVersion");
         let settings = persist::read_json::<SettingsFile>(&self.paths.settings())?.unwrap_or_default();
         self.lib = lib;
