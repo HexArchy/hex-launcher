@@ -65,7 +65,7 @@ impl CopyRules {
     /// Copies with the same key are together without any join.
     fn key(&self, id: &str, title: &str) -> String {
         let n = normalize_title(title);
-        if n.is_empty() || self.split.contains(id) {
+        if n.is_empty() || self.split.contains(id) || crate::group::own_tile(id) {
             own_key(id)
         } else {
             n
@@ -192,7 +192,12 @@ impl CopyRules {
         let joined = self.joined.iter().any(|j| touches(j, a) || touches(j, b));
         let title = normalize_title(&all[0].title);
         // a split taken back: the titles do the rest
-        if !joined && !title.is_empty() && all.iter().all(|g| normalize_title(&g.title) == title) && all.iter().any(|g| !self.split.contains(&g.id)) {
+        if !joined
+            && !title.is_empty()
+            && !all.iter().any(|g| crate::group::own_tile(&g.id))
+            && all.iter().all(|g| normalize_title(&g.title) == title)
+            && all.iter().any(|g| !self.split.contains(&g.id))
+        {
             all.iter().for_each(|g| {
                 self.split.remove(&g.id);
             });
