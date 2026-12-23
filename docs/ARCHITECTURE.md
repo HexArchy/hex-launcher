@@ -277,7 +277,7 @@ entry (and what the installer does).
 
 ### Installer
 
-`cargo tauri build --bundles nsis` (tauri-cli installed with `cargo install tauri-cli --root target/tools`), config `crates/hex-app/tauri.conf.json` + `crates/hex-app/installer/`:
+`cargo tauri build --bundles nsis` (tauri-cli installed with `cargo install tauri-cli --version "2.13.1" --locked --root target/tools`; this version, because `hooks.nsh` uses variables of its NSIS template), config `crates/hex-app/tauri.conf.json` + `crates/hex-app/installer/`:
 per-machine NSIS (`installMode: perMachine`: `C:\Program Files\Hex Launcher`, the installer and every update ask for administrator rights; an old per-user copy in `%LOCALAPPDATA%\Hex Launcher` is removed after install, its shortcuts re-pointed on update), languages Russian + English, start-menu shortcut always, desktop shortcut optional (MUI finish-page checkbox), WebView2 bootstrapper
 on every first install (`hooks.nsh`: over HTTPS, run only when Microsoft signed it; Tauri's own section is off because NSIS downloads over plain HTTP), upgrade in place over an older version, uninstaller asks whether to remove user data (default: keep; asks only about `%USERPROFILE%\.hex-launcher`, deletes nothing else; administrator rights never follow a junction in a user's folder).
 `tools\export-playnite.ps1` and `THIRD-PARTY-NOTICES.txt` are installed next to the exe. Output: `dist\HexLauncher-<version>-windows-x64-plain.exe` (this NSIS file: updater, winget, scripts) and

@@ -2,7 +2,7 @@
  Hex Launcher for Windows, two files in dist\, both for all users (Windows asks for administrator rights) and unsigned:
    HexLauncher-Setup-<version>.exe              what people download: crates\hex-setup with the NSIS installer inside
    HexLauncher-<version>-windows-x64-plain.exe  the NSIS installer itself: the updater, winget and scripts use it
- Needs: cargo on PATH, tauri-cli in target\tools (cargo install tauri-cli --root target\tools --locked).
+ Needs: cargo on PATH, tauri-cli in target\tools (cargo install tauri-cli --version "2.13.1" --root target\tools --locked).
  Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1
 #>
 $ErrorActionPreference = 'Stop'
