@@ -109,6 +109,9 @@ third column has been seen on a screen yet.
 | Disk space | `/Volumes` parsing, volumes of one APFS container count once | names of real external drives on the screen |
 | Save copies | folder rules; `~/Library`, `~/Movies`, iCloud Drive and bottles are never copied as a whole | permission question for Documents |
 | Library sync | iCloud Drive is offered first, then what lies in `~/Library/CloudStorage`; each Mac goes by its name from System Settings (`clouds.rs`; iCloud's folder was seen in its place on that Mac) | a run through iCloud between two computers; a file iCloud took off the disk is downloaded by reading it |
+| Questions of store clients | the window list was read on that Mac without any permission; which windows count and the password prompt are tested (`clientwin_macos.rs`) | bringing a client forward, also out of a full-screen Hex; the password prompt with a real one |
+| "Open folder" | tested: only a plain folder is opened, an app, a package or a script is shown in the Finder and never started | the Finder window itself |
+| Hex's own folders closed to other users | tested on that Mac in a test folder | |
 | Gallery | Steam's folders only; files iCloud took off the disk are skipped | copying through the clipboard, video in WKWebView (mp4 and mov play; webm depends on the macOS version) |
 | Folder of games | `.app` bundles, ticked only when the app calls itself a game | |
 | Open and folder panels | compiles (`macos_desk.rs`: `NSOpenPanel` in Hex's own process) | the panel itself |
