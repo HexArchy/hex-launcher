@@ -777,6 +777,36 @@ impl Store {
 
     /// Add (or find) a custom game for a resolved file. Returns `(id, already_there)`. The game counts as installed.
     pub fn add_custom(&mut self, r: &crate::custom::Resolved, title: &str) -> Result<(String, bool), StoreError> {
+        let out = self.insert_custom(r, title)?;
+        if !out.1 {
+            self.note_seen(&[]);
+            self.save_library()?;
+        }
+        Ok(out)
+    }
+
+    /// Add many games with one write of the library: `(file, title)`. A bad title leaves that game out.
+    pub fn add_custom_many(&mut self, items: &[(crate::custom::Resolved, String)]) -> Result<Vec<Option<(String, bool)>>, StoreError> {
+        let mut out = Vec::with_capacity(items.len());
+        for (r, title) in items {
+            out.push(self.insert_custom(r, title).ok());
+        }
+        self.note_seen(&[]);
+        self.save_library()?;
+        Ok(out)
+    }
+
+    /// Programs of the custom games.
+    pub fn custom_targets(&self) -> Vec<PathBuf> {
+        self.lib.custom.values().filter(|d| d.is_exe()).map(|d| PathBuf::from(&d.target)).collect()
+    }
+
+    /// Install folders the launchers reported (custom games not included).
+    pub fn store_install_dirs(&self) -> Vec<PathBuf> {
+        self.lib.scanned.values().filter(|g| g.source != Source::Custom).filter_map(|g| g.install_dir.clone()).collect()
+    }
+
+    fn insert_custom(&mut self, r: &crate::custom::Resolved, title: &str) -> Result<(String, bool), StoreError> {
         let title = custom_title(title)?;
         let key = r.def.target.to_lowercase();
         if let Some((id, _)) = self.lib.custom.iter().find(|(_, d)| d.target.to_lowercase() == key) {
@@ -798,8 +828,6 @@ impl Store {
         self.rev += 1;
         self.lib.scanned.insert(id.clone(), g);
         self.lib.custom.insert(id.clone(), r.def.clone());
-        self.note_seen(&[]);
-        self.save_library()?;
         Ok((id, false))
     }
 
@@ -830,18 +858,33 @@ impl Store {
 
     /// Remove a custom game with everything the launcher keeps about it (the file itself is never touched).
     pub fn remove_custom(&mut self, id: &str) -> Result<(), StoreError> {
-        if self.lib.custom.remove(id).is_none() {
-            return Err(StoreError::UnknownGame(id.to_string()));
+        match self.remove_custom_many(&[id.to_string()])? {
+            0 => Err(StoreError::UnknownGame(id.to_string())),
+            _ => Ok(()),
         }
-        self.rev += 1;
-        self.lib.scanned.remove(id);
-        self.lib.user.remove(id);
-        self.lib.art.remove(id);
-        self.lib.first_seen.remove(id);
-        self.lib.art_links.remove(id);
-        self.lib.link_tried.remove(id);
-        self.lib.copy_rules.forget(id);
-        self.save_library()
+    }
+
+    /// Remove several custom games with one write; ids that are not custom games are left alone. Returns how many went.
+    pub fn remove_custom_many(&mut self, ids: &[String]) -> Result<usize, StoreError> {
+        let mut n = 0;
+        for id in ids {
+            if self.lib.custom.remove(id).is_none() {
+                continue;
+            }
+            n += 1;
+            self.rev += 1;
+            self.lib.scanned.remove(id);
+            self.lib.user.remove(id);
+            self.lib.art.remove(id);
+            self.lib.first_seen.remove(id);
+            self.lib.art_links.remove(id);
+            self.lib.link_tried.remove(id);
+            self.lib.copy_rules.forget(id);
+        }
+        if n > 0 {
+            self.save_library()?;
+        }
+        Ok(n)
     }
 
     pub fn custom_def(&self, id: &str) -> Option<&crate::custom::CustomDef> {
@@ -1308,6 +1351,48 @@ mod tests {
         assert_eq!(v["newTopLevel"]["x"][1], 2);
         assert_eq!(v["user"]["steam:1"]["newPerGame"], "keep me");
         assert_eq!(v["user"]["steam:1"]["favorite"], true);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Adding a folder of games next to joined, split and chosen copies, then taking it back: the user's own rules stay.
+    #[test]
+    fn a_batch_of_custom_games_and_its_undo_leave_joins_alone() {
+        use crate::custom::{CustomDef, Resolved};
+        let d = tmp("custom-batch");
+        std::fs::create_dir_all(&d).unwrap();
+        let file = |n: &str| {
+            let f = d.join(format!("{n}.exe"));
+            std::fs::write(&f, b"x").unwrap();
+            let p = f.to_string_lossy().to_string();
+            Resolved { def: CustomDef { kind: "exe".into(), target: p.clone(), cwd: None, args: vec![], source_file: p }, name_hint: n.into() }
+        };
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let (old, _) = st.add_custom(&file("old"), "Gothic").unwrap();
+        let (ext, _) = st.add_custom(&file("ext"), "Gothic Playable Teaser").unwrap();
+        st.join_games(&old, &ext).unwrap();
+        st.set_preferred_copy(&ext, true).unwrap();
+        let ids = |st: &Store, id: &str| {
+            let mut v: Vec<String> = st.copies(id).into_iter().map(|g| g.id).collect();
+            v.sort();
+            v
+        };
+        let before = (ids(&st, &old), st.tile(&old).unwrap().id, st.games().len());
+        assert_eq!((before.0.len(), before.1.as_str(), before.2), (2, ext.as_str(), 1));
+
+        let added = st
+            .add_custom_many(&[(file("new"), "Gothic".into()), (file("solo"), "Risen".into()), (file("old"), "Again".into()), (file("bad"), " ".into())])
+            .unwrap();
+        let new: Vec<String> = added.iter().flatten().filter(|x| !x.1).map(|x| x.0.clone()).collect();
+        assert_eq!((new.len(), added[2].clone(), added[3].clone()), (2, Some((old.clone(), true)), None));
+        assert_eq!(ids(&st, &old).len(), 3, "the same title joins the joined game");
+        assert_eq!(st.tile(&new[0]).unwrap().id, ext, "the chosen copy still starts");
+
+        assert_eq!(st.remove_custom_many(&new).unwrap(), 2);
+        assert_eq!((ids(&st, &old), st.tile(&old).unwrap().id, st.games().len()), before);
+        drop(st);
+        let st = Store::open(Paths::new(&d)).unwrap();
+        assert_eq!((ids(&st, &old), st.tile(&old).unwrap().id, st.games().len()), before, "and on disk");
+        drop(st);
         let _ = std::fs::remove_dir_all(&d);
     }
 

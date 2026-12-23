@@ -10,6 +10,7 @@ pub mod custom;
 pub mod diskuse;
 pub mod enhance;
 mod error;
+pub mod folderscan;
 pub mod group;
 pub mod heroes;
 pub mod images;

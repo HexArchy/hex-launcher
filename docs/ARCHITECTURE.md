@@ -549,6 +549,15 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   library "…" menu (Win32 file picker) or by dropping files on the window (`custom-drop` event). Ids are `custom:<hash of the target>`. The title
   comes from the exe's version info, else the folder. Args reuse `launch_opts`. Commands: `pick_game_file`, `add_custom_game`,
   `update_custom_game`, `remove_custom_game`, `get_custom_info`, `art_candidates`, `set_art_link`. The mock has the same set (`mockcustom.js`).
+* **Folder of games** (`hex-store/src/folderscan.rs` finds, `hex-app/src/folderscan.rs` runs, `ui/js/views/folderscan.js`): one proposal per subfolder
+  with title, program and `sure` (`high | medium | low`, plus `why`). Nothing is run or followed (links, junctions); caps: 2,000 folders, 500 rows,
+  60 s, 4 levels. Folders of a store (install dirs, store marker files) and of existing custom games are left out. The list stays in the backend:
+  `folder_pick`, `folder_scan_start(path)` (picked, dropped or remembered paths only), `folder_scan_state`, `folder_scan_cancel`,
+  `folder_scan_edit(id, title?, program?, path?)`, `folder_scan_add(ids)`, `folder_scan_undo`; `folder_list` / `folder_forget` for the remembered
+  folders (`gamefolders.json` per profile, with what was already offered). Events: `folder-scan` `{phase, done, total}` (any phase but `scan`: ask for
+  the state again), `folder-drop` (path). 45 s after the start remembered folders are checked once; new games only give a note (kind `folder`).
+  Nothing is looked up online for the review list (names in the folder can be private): pictures come from the normal pass after a game is added.
+  A missing folder or drive never changes the library. A GOG start line with arguments is never ticked until the user has seen it.
 * **Pictures by title** (`hex-store/src/artlink.rs`): a game without a Steam id is searched on `store.steampowered.com/api/storesearch`. An exact
   normalised-title match is linked automatically (`art_links`, key `\u{1}<appid>` in the title map); otherwise the "Картинки игры" screen offers
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.

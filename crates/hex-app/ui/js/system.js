@@ -19,6 +19,7 @@ export function noteText(n) {
     case 'price': return t('note.price', { title: n.title, price: n.body });
     case 'free': return t('note.free', { title: n.title });
     case 'found': return n.body ? t('note.foundMore', { title: n.title, n: n.body }) : t('note.found', { title: n.title });
+    case 'folder': return n.body ? t('note.folderMore', { title: n.title, n: n.body }) : t('note.folder', { title: n.title });
     case 'update': return t('note.update', { v: n.title });
     default: return n.title;
   }
@@ -56,6 +57,7 @@ export async function openNote(n) {
   if (n.kind === 'price' && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title);
   else if (n.kind === 'free') set({ overlay: null, screen: 'store', storeTab: 'free' });
   else if (n.kind === 'found') set({ overlay: null, screen: 'home', homeJump: 'recent' });
+  else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan());
   else if (n.kind === 'update') toast(t('note.updateHint'));
 }
 

@@ -15,6 +15,7 @@ import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
 import { makeSavesCommands } from './mocksaves.js';
+import { makeFolderCommands } from './mockfolders.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
 import { makeDownloadCommands } from './mockdownloads.js';
@@ -291,6 +292,7 @@ const commands = {
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
+  ...makeFolderCommands({ games, emit, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

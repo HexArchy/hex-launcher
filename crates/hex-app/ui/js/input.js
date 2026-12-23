@@ -39,6 +39,7 @@ const SPACE_ACCEPTS = new Set([
   'settings',
   'friends',
   'manage',
+  'folderscan',
   'artpick',
   'arrange',
   'storage',
@@ -145,6 +146,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'arrange') return v.arrange.command(cmd);
     if (state.overlay === 'storage') return v.storage.command(cmd);
     if (state.overlay === 'saves') return v.saves.command(cmd);
+    if (state.overlay === 'folderscan') return v.folderscan.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;
     if (cmd === 'settings') return set({ overlay: 'settings' }), true;
