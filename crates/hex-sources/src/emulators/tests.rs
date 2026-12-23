@@ -105,6 +105,7 @@ fn nothing_without_an_emulator() {
     assert!(r.games.is_empty() && r.names.is_empty() && r.waiting == 0);
 }
 
+#[cfg(windows)] // its files hold Windows paths
 #[test]
 fn retroarch_playlists() {
     let pc = Pc::new(Os::Windows);
@@ -177,6 +178,7 @@ fn retroarch_old_playlist_flatpak_and_own_emulator() {
     assert_eq!(exe(&g[1].1), (pc.s("usr/bin/duckstation-qt").as_str(), vec!["-batch", "-fullscreen", "--", &pc.s("roms/B (Disc 1).chd")]));
 }
 
+#[cfg(windows)] // its files hold Windows paths
 #[test]
 fn pcsx2_and_duckstation() {
     let pc = Pc::new(Os::Windows);
@@ -232,6 +234,9 @@ fn dolphin_on_three_systems() {
             "home/Library/Application Support/Dolphin/Cache",
         ),
     ] {
+        if os == Os::Windows && !cfg!(windows) {
+            continue; // its files hold Windows paths
+        }
         let pc = Pc::new(os);
         pc.put(program, "")
             .put(
@@ -287,6 +292,7 @@ fn ppsspp_recent_games_and_memory_stick() {
     assert_eq!(exe(&g[1].1).1, ["--fullscreen", &pc.s("psp/Lumines (USA).cso")]);
 }
 
+#[cfg(windows)] // its files hold Windows paths
 #[test]
 fn rpcs3_discs_and_installed_games() {
     let pc = Pc::new(Os::Windows);
