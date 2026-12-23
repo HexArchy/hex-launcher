@@ -45,7 +45,8 @@ export function filtersActive(q = cat.query) {
 
 export async function loadFront(force = false) {
   if (cat.frontLoading || (cat.front && !force && !cat.front.offline)) return;
-  cat.frontLoading = true; cat.frontFailed = false;
+  cat.frontLoading = true;
+  if (force) cat.frontFailed = false;   // a try nobody asked for leaves the text and its button where they are
   bump();
   try { cat.front = await api.shopFront(lang()); cat.frontFailed = !!(cat.front && cat.front.offline); }
   catch (e) { console.error(e); cat.frontFailed = true; }

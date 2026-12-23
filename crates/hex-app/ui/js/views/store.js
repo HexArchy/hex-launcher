@@ -138,19 +138,10 @@ export function mountStore(root) {
   function skeletons(n) { return Array.from({ length: n }, () => h('span', { class: 'scard skel', 'aria-hidden': 'true' }, h('span', { class: 'sfwrap' }, h('span', { class: 'sface' })), h('span', { class: 'sname' }), h('span', { class: 'smeta' }))); }
 
   function renderFront() {
-    const f = cat.front;
-    if (!f) {
-      if (cat.frontFailed) {
-        const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
-        list.append(e.el); cells = [e.row];
-      } else {
-        list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.topSellers')), h('div', { class: 'crow-items' }, skeletons(4))));
-      }
-      return;
-    }
+    const f = cat.front || {}, waiting = !cat.front && !cat.frontFailed;   // what other sources have sent shows meanwhile
     const sections = [['cat.topSellers', f.topSellers, { sort: 'popular' }], ['cat.new', f.newReleases, { sort: 'new' }], ['cat.soon', f.comingSoon, { comingSoon: true, releasedOnly: false }]];
     // the catalogue itself is empty: say so first, the rows below it (viewed lately, other stores) stay usable
-    if (!sections.some(([, items]) => items && items.length) && !(f.genres || []).length) {
+    if (!waiting && !sections.some(([, items]) => items && items.length) && !(f.genres || []).length) {
       const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
       list.append(e.el); cells.push(e.row);
     }
@@ -159,6 +150,7 @@ export function mountStore(root) {
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.recent')), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }
+    if (waiting) list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.topSellers')), h('div', { class: 'crow-items' }, skeletons(4))));
     for (const [title, items, patch] of sections) {
       if (!items || !items.length) continue;
       const row = uniq(items).map(catCell);
@@ -320,12 +312,12 @@ export function mountStore(root) {
     let changed = false;
     if (tab === 'catalog' && due('cat', 45)) {
       const s = state.shopSettings || {};
+      const show = () => { if (state.storeTab === tab && cat.mode === 'front' && state.screen === 'store') render(); };   // each row as it comes: one of them may take long
       await Promise.all([
-        api.shopRecent().then((r) => { recent = r || []; }).catch(() => {}),
-        s.gogCatalog !== false && (s.sources || {}).gog !== false ? api.shopCatalogExtra('gog').then((r) => { extras.gog = r || []; }).catch(() => {}) : (extras.gog = []),
-        s.epicCatalog && (s.sources || {}).epic !== false ? api.shopCatalogExtra('epic').then((r) => { extras.epic = r || []; }).catch(() => {}) : (extras.epic = []),
+        api.shopRecent().then((r) => { recent = r || []; show(); }).catch(() => {}),
+        s.gogCatalog !== false && (s.sources || {}).gog !== false ? api.shopCatalogExtra('gog').then((r) => { extras.gog = r || []; show(); }).catch(() => {}) : (extras.gog = []),
+        s.epicCatalog && (s.sources || {}).epic !== false ? api.shopCatalogExtra('epic').then((r) => { extras.epic = r || []; show(); }).catch(() => {}) : (extras.epic = []),
       ]);
-      changed = true;
     } else if (tab === 'free' && due('free', 120)) {
       try {
         const q = { ...defaultQuery(), freeToPlay: true, hideOwned: true, sort: 'popular' };
