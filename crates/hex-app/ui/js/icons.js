@@ -19,6 +19,7 @@ const ICONS = {
   bell: '<path d="M6 17.2V11a6 6 0 0 1 12 0v6.2l1.6 1.6H4.4L6 17.2Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M10 21a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
   bag: '<rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.4 9.4h17.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 13.2l4 2.4-4 2.4Z" fill="currentColor"/>',
   grid: '<g fill="currentColor"><rect x="3" y="3" width="7.2" height="7.2" rx="1.8"/><rect x="13.8" y="3" width="7.2" height="7.2" rx="1.8"/><rect x="3" y="13.8" width="7.2" height="7.2" rx="1.8"/><rect x="13.8" y="13.8" width="7.2" height="7.2" rx="1.8"/></g>',
+  pin: '<path d="M8 3.5h8l-1.2 6.3 3.4 3.7v1.7H5.8v-1.7l3.4-3.7L8 3.5Z" fill="currentColor"/><path d="M12 15v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
   dots: '<g fill="currentColor"><circle cx="4.5" cy="12" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="19.5" cy="12" r="2.3"/></g>',
   download: '<path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   chevron: '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',

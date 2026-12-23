@@ -16,7 +16,7 @@ export const state = {
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true,
     autostart: false, disabledSources: [], uiScale: 100,
     tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null,
-    homeRows: [],
+    homeRows: [], homePins: [],
   },
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
@@ -44,9 +44,10 @@ export const state = {
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
+  homeRowsReady: false,// a Home row is on and has games: Home can open the list of rows
+  homeMove: null,      // a pinned tile is being moved on Home: { id, pins } (js/homeprefs.js)
   homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
   pageInfo: false,     // the game page opens straight on its second screen (Down on Home); Up from its top goes back where it came from
-  recsVer: 0,          // bumped when the store recommendations for the Home row arrive
   running: {},         // id -> launching | running
   stage: null,         // launch screen (parts/stage.js): null | 'cover' (the game is starting) | 'play' (the game is in front) | 'return' (coming back)
   loading: true,
@@ -143,8 +144,6 @@ export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
-const cmpAdded = (a, b) => (b.addedAt || 0) - (a.addedAt || 0) || cmpName(a, b);
-const NEW_DAYS = 60;
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');
 /** CrossOver or Whisky is on this Mac (its source was detected). */
 export const hasCrossover = () => (state.launchers || []).some((l) => l.source === 'crossover' && l.installed);
@@ -175,9 +174,13 @@ const liveGames = () => {
   return here.length ? here : all;
 };
 
-/** Home rows under the hero. Built-in ids; every user collection adds `col:<name>`. */
-export const HOME_ROWS = ['continue', 'favorites', 'recent', 'notInstalled', 'recs'];
-const ROW_ON = { continue: true, favorites: true, recent: true, notInstalled: false, recs: false };
+/** Home is one tile row. Under it the user may turn on rows of their own: `col:<name>` for a collection, `addon:<id>:<section>` for an add-on, and what other
+ *  features register. All are off by default; the built-in lists of 0.4.0 (`continue`, `favorites`, ...) are gone, their saved entries are ignored. */
+const extraRows = [];
+/** Adds rows to Home and to "Arrange Home". `list()` answers [{ id, label, games: () => Game[], hint?, on? }] and is asked each time, so rows may come and go. */
+export function registerHomeRows(list) { extraRows.push(list); }
+const extraDefs = () => extraRows.flatMap((f) => { try { return f() || []; } catch (e) { console.error(e); return []; } });
+export const extraRow = (id) => extraDefs().find((r) => r.id === id) || null;
 export const isColRow = (id) => id.startsWith('col:');
 /** An addon's home section (`addon:<id>:<section>`); its store deals live in the same map but are not Home rows. */
 export const isAddonRow = (id) => id.startsWith('addon:') && !id.includes(':store:');
@@ -185,22 +188,18 @@ const addonRowIds = () => Object.keys(state.addonSections).filter(isAddonRow);
 
 export function homeRowGames(id) {
   if (isAddonRow(id)) return ((state.addonSections[id] || {}).items || []).slice();   // an addon's own row
-  const list = liveGames();
-  if (id === 'favorites') return list.filter((g) => g.favorite).sort(cmpRecent);
-  if (id === 'recent') {
-    const since = Date.now() / 1000 - NEW_DAYS * 86400;
-    return list.filter((g) => g.addedAt && g.addedAt > since).sort(cmpAdded).slice(0, 30);
-  }
-  if (id === 'notInstalled') return list.filter((g) => !g.installed && g.owned !== false).sort((a, b) => b.playtimeSecs - a.playtimeSecs || cmpName(a, b)).slice(0, 60);
-  if (id === 'continue') return list.filter((g) => g.installed && g.lastPlayed).sort(cmpRecent).slice(0, 24);
-  if (isColRow(id)) { const c = id.slice(4); return list.filter((g) => (g.collections || []).includes(c)).sort(cmpRecent).slice(0, 60); }
+  const extra = extraRow(id);
+  if (extra) return extra.games();
+  if (isColRow(id)) { const c = id.slice(4); return liveGames().filter((g) => (g.collections || []).includes(c)).sort(cmpRecent).slice(0, 60); }
   return [];
 }
 
-/** Every row the user can switch on / off, in their order: [{ id, on }]. Saved choices first (rows that vanished, like a deleted collection, are dropped);
+/** Every row the user can switch on / off, in their order: [{ id, on }]. Saved choices first (rows that can not be shown, like a deleted collection, are left
+ *  out here and stay in the settings, see homeprefs.js);
  *  rows the user has not seen yet (a new collection) slot in after the row that precedes them by default, with their default switch. */
 export function homeRowConfig() {
-  const dflt = ['continue', 'favorites', 'recent', ...state.collections.map((c) => 'col:' + c), 'notInstalled', 'recs', ...addonRowIds()];
+  const extra = extraDefs(), extraOn = new Map(extra.map((r) => [r.id, !!r.on]));
+  const dflt = [...new Set([...state.collections.map((c) => 'col:' + c), ...extra.map((r) => r.id), ...addonRowIds()])];
   const known = new Set(dflt);
   const saved = Array.isArray(state.settings.homeRows) ? state.settings.homeRows : [];
   const out = [], seen = new Set();
@@ -209,20 +208,37 @@ export function homeRowConfig() {
     if (seen.has(id)) return;
     seen.add(id);
     const at = out.reduce((a, r, i) => (dflt.indexOf(r.id) < k ? i + 1 : a), 0);
-    out.splice(at, 0, { id, on: ROW_ON[id] ?? true });
+    out.splice(at, 0, { id, on: extraOn.get(id) ?? false });
   });
   return out;
 }
 
-/** The rows that are on and have something to show. `recs` has no library games: it is filled from the store (see recs.js) and is listed when there is a genre to go on. */
-export function homeRows(recsReady = false) {
-  return homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id) })).filter((r) => (r.id === 'recs' ? recsReady : r.games.length));
+/** The rows that are on and have something to show. */
+export function homeRows() {
+  return homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id) })).filter((r) => r.games.length);
 }
 
-/** Home top row: installed games, last played first (all games when nothing is installed). */
+const HOME_TILES = 40;   // the tile row ends with the Library: past this it is quicker there
+const FRESH_DAYS = 14;
+/** The user's pinned games that can be shown, in their order (also ones that are not installed). `move` is the unsaved order while a tile is being moved. */
+export function pinnedGames(move = state.homeMove) {
+  const ids = move ? move.pins : state.settings.homePins;
+  if (!Array.isArray(ids) || !ids.length) return [];
+  const all = new Map(liveAll().map((g) => [g.id, g]));
+  return ids.map((id) => all.get(id)).filter(Boolean);
+}
+
+/** Home top row: pinned games, then the installed ones (all games when nothing is installed). The last played comes first, right after it games that
+ *  arrived in the last two weeks and were never started, then by last played. Never played ones go by the launcher's playtime, then by name. */
 export function homeGames() {
+  const pins = pinnedGames(), pinned = new Set(pins.map((g) => g.id));
   const list = liveGames(), inst = list.filter((g) => g.installed);
-  return (inst.length ? inst : list).sort(cmpRecent);
+  const since = Date.now() / 1000 - FRESH_DAYS * 86400;
+  const at = (g) => g.lastPlayed || (g.addedAt > since ? g.addedAt : 0);
+  const rest = (inst.length ? inst : list).filter((g) => !pinned.has(g.id)).sort((a, b) => at(b) - at(a) || b.playtimeSecs - a.playtimeSecs || cmpName(a, b));
+  const last = rest.findIndex((g) => g.lastPlayed);
+  if (last > 0) rest.unshift(...rest.splice(last, 1));
+  return [...pins, ...rest.slice(0, Math.max(0, HOME_TILES - pins.length))];
 }
 
 /** Games played most recently (independent of the chosen Home section); falls back to the default Home list when nothing was played. */

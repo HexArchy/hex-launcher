@@ -81,7 +81,8 @@ interface Game { id:string; source:Source; title:string; installed:boolean; owne
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"; sort:"recent"|"name"|"time"|"size";
-  launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/ }
+  launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
+  homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows*/; homePins:string[] /*game ids at the front of Home*/ /*both keep ids the UI does not know*/ }
 ```
 
 `LibraryPayload.launchers`: one entry per source in `Source::ALL` order that has a detected launcher or games (`custom` only with games).

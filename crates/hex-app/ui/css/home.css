@@ -149,6 +149,17 @@ html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none;
 .wt-t { font-size: calc(34 * var(--u)); font-weight: 600; line-height: 1.25; }
 .wt-h { margin-top: calc(2 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; line-height: 1.25; color: var(--text-dim); }
 .wt-h[hidden] { display: none; }
+/* pinned games: a mark in the title line; while one is being moved only the tile row and its hint stay */
+.titleline .pinmark { flex: none; width: calc(34 * var(--u)); height: calc(34 * var(--u)); opacity: .8; }
+.titleline .pinmark[hidden] { display: none; }
+.home.moving .gblock, .home.moving .card, .home.moving .peek, .home.moving .hr-open { opacity: 0; pointer-events: none; }
+.home.moving .gblock > * { pointer-events: none; }
+/* the way to the rows for the mouse (Down on the library tile and View / F2 do the same), there only while a row is on */
+.hr-open { position: absolute; right: calc(120 * var(--u)); bottom: calc(40 * var(--u)); display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u));
+  font-size: calc(32 * var(--u)); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); transition: opacity 220ms ease; }
+.hr-open[hidden], html.kbd .hr-open { display: none; }
+.hr-open .ico { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.home.rows .hr-open { opacity: 0; pointer-events: none; }
 /* the way back to the hero for the mouse (Up from the first row and Back do the same) */
 .hr-up { position: absolute; right: calc(120 * var(--u)); top: calc(186 * var(--u)); z-index: 3; display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(40 * var(--u));
   font-size: calc(32 * var(--u)); background: rgba(10, 13, 18, .5); text-shadow: var(--shadow-text); }
