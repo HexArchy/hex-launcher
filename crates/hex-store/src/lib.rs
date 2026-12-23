@@ -15,6 +15,7 @@ pub mod launch;
 pub mod logo;
 pub mod overrides;
 pub mod persist;
+pub mod playlog;
 pub mod playnite;
 pub mod procs;
 pub mod quit;

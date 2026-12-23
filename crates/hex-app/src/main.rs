@@ -524,6 +524,8 @@ fn main() {
             launchopts::game_verify,
             launchopts::game_uninstall,
             stats::get_stats,
+            stats::play_history,
+            stats::game_sessions,
             customgames::add_custom_game,
             customgames::preview_custom_game,
             customgames::pick_game_file,
