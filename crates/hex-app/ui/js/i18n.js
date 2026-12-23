@@ -4,6 +4,7 @@
 import * as media from './i18nmedia.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
+import * as linux from './i18nlinux.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -238,7 +239,7 @@ const ru = {
   // store extras (0.3)
   'store.importLink': 'Импорт по ссылке', 'store.importLinkTitle': 'Импорт списка желаемого по ссылке', 'store.importLinkHint': 'Вставьте ссылку на профиль Steam, SteamID или имя из адреса профиля. Список должен быть открыт для всех. Входить в аккаунт не нужно.', 'store.importDo': 'Импортировать',
   'store.importBadLink': 'Не удалось распознать профиль: проверьте ссылку',
-  'ask.ok': 'Готово', 'ask.cancel': 'Отмена',
+  'ask.ok': 'Готово', 'ask.cancel': 'Отмена', 'pick.here': 'Выбрать эту папку', 'pick.up': 'На папку выше',
   'store.targetTitle': 'Ждать цену не выше', 'store.targetSet0': 'Ждать цену ниже…', 'store.targetChange': 'Цель: {price}. Изменить…', 'store.targetNote': 'Ждать ≤ {price}',
   'store.targetCut': '{price}  (−{n}%)', 'store.targetClear': 'Убрать цель', 'store.targetNoPrice': 'У игры пока нет цены, поставить цель нельзя',
   'store.targetSet': 'Скажу, когда цена будет не выше {price}', 'store.targetCleared': 'Цель убрана', 'store.targetReached': 'Цель достигнута', 'store.targetHint': 'Придёт уведомление, когда цена опустится до цели',
@@ -289,7 +290,7 @@ const ru = {
   'theme.dark': 'Тёмная', 'theme.graphite': 'Графит', 'theme.black': 'Чёрная',
   'accent.white': 'Белый', 'accent.silver': 'Серебро', 'accent.grey': 'Серый',
   'set.w.tray': 'Работать в трее', 'set.w.trayHint': 'Кнопка «закрыть» прячет окно в трей; выйти можно из меню значка',
-  'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)',
+  'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)', 'set.w.miniHintBar': 'Окно не появится при старте, только на панели задач',
   'set.w.big': 'Открывать в режиме большого экрана', 'set.w.bigHint': 'При каждом запуске, как на консоли; вместе с автозапуском — сразу после входа в систему',
   'set.w.bigPad': 'Большой экран при подключении геймпада', 'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно спрятано в трей',
   'set.cat.gamepad': 'Геймпад', 'set.cat.gamepadHint': 'Вибрация и подсветка',
@@ -326,7 +327,7 @@ const ru = {
   'sync.away': 'Файлов, которые облако ещё не скачало на этот ПК: {n}. Я попросил их скачать и учту, когда они появятся.', 'sync.inUse': 'здесь уже есть библиотека Hex',
   'sync.turnOn': 'Проще всего включить {name} в системе: после этого папка появится здесь сама. Подойдёт и любая другая общая папка.',
   'sync.noCloud': 'Общую папку удобно держать в Syncthing или Nextcloud: оба бесплатны и работают на Windows, macOS и Linux. Подойдёт и сетевой диск.',
-  'sync.noDialog': 'Здесь нет окна выбора папки. Настройте Syncthing или Nextcloud, и папка появится в этом списке', 'sync.backups': 'Хранить в этой папке и резервные копии',
+  'sync.backups': 'Хранить в этой папке и резервные копии',
   'sync.backupsHint': 'Каждая копия, которую вы делаете, и ещё одна раз в неделю. Пригодятся, если этот диск сломается',
   'sync.note': 'Настройки, желаемое, сохранения игр, пароли и ключи не синхронизируются. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
   'sync.e.noFolder': 'Папка сейчас недоступна. Данные здесь целы, попробую позже', 'sync.e.noWrite': 'Не получается записать в папку. Проверьте права и свободное место', 'sync.e.safety': 'Не удалось сделать резервную копию, поэтому синхронизация не началась', 'sync.e.inHex': 'Это папка самого Hex. Выберите другую', 'sync.e.otherProfile': 'Эту папку уже использует другой профиль. Выберите другую', 'sync.e.failed': 'Не получилось. Данные здесь целы, попробую позже',
@@ -434,7 +435,7 @@ const ru = {
   'set.x.keyAsk': 'Ключ Steam Web API', 'set.x.keyAskHint': '32 символа, берётся на странице steamcommunity.com/dev/apikey', 'set.x.keySet': 'Задан', 'set.x.keyNone': 'Не задан',
   'set.x.keyWhere': 'Для друзей без входа в Steam. Задаётся на странице «Друзья»',
   'set.x.keyClear': 'Удалить ключ', 'set.x.keyBad': 'Это не похоже на ключ Steam Web API', 'set.x.profileClear': 'Сбросить профиль',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Неофициальный сервис времени прохождения',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Время прохождения. На этот неофициальный сайт уходят названия ваших игр',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Друзья', 'top.friendsIn': 'Друзья, в игре: {n}',
   'fr.title': 'Друзья', 'fr.more': 'Ещё', 'fr.updated': 'Обновлено: {when}', 'fr.loading': 'Загружаю друзей...', 'fr.failed': 'Не удалось загрузить друзей',
@@ -477,16 +478,22 @@ const ru = {
   'dl.clear': 'Очистить недавние', 'dl.none': 'Загрузок нет. Здесь появится всё, что скачивают Hex и магазины.', 'dl.top': 'Загрузки: {p}%',
   'dl.s.preparing': 'Подготовка', 'dl.s.downloading': 'Скачивается', 'dl.s.paused': 'На паузе', 'dl.s.verifying': 'Проверка файлов', 'dl.s.installing': 'Установка', 'dl.s.moving': 'Копируется',
   'dl.done.install': 'Установлено', 'dl.done.update': 'Обновлено', 'dl.done.move': 'Перенесено',
-  'dl.of': '{a} из {b}', 'dl.ofAbout': 'примерно {a} из {b}', 'dl.speed': '{s}/с', 'dl.left': 'осталось {t}', 'dl.free': 'свободно {s}', 'dl.tooSmall': 'мало места',
+  'dl.of': '{a} из {b}', 'dl.ofAbout': 'примерно {a} из {b}', 'dl.speed': '{s}/с', 'dl.left': 'осталось {t}', 'dl.free': 'свободно {s}', 'dl.tooSmall': 'не хватит места',
   'dl.wait.next': 'Скоро начнётся', 'dl.wait.gameRunning': 'Начнётся, когда вы закроете игру', 'dl.wait.otherDownload': 'Начнётся, когда {app} закончит текущую загрузку',
-  'dl.wait.closeClient': 'Закройте {app}, чтобы продолжить', 'dl.wait.storeQueue': '{app} запланировал сам',
+  'dl.wait.closeClient': 'Закройте {app}, чтобы продолжить', 'dl.wait.storeQueue': '{app} запланировал сам', 'dl.wait.closingClient': '{app} закрывается',
   'dl.a.install': 'Установить', 'dl.a.update': 'Обновить сейчас', 'dl.a.pause': 'Пауза', 'dl.a.resume': 'Продолжить', 'dl.a.cancel': 'Отменить', 'dl.a.cancelIn': 'Отменить в {app}', 'dl.a.move': 'Перенести', 'dl.a.openClient': 'Открыть {app}',
+  'dl.which': 'Что установить?', 'dl.t.asking': 'Узнаю у {app}, что можно установить...', 'dl.t.held': '{t}: на паузе', 'dl.t.resumed': '{t}: продолжаю',
+  'dl.issue.upToDate': 'Новой версии нет', 'dl.issue.signIn': 'Войдите в {app} заново', 'dl.issue.toolFailed': 'Не удалось получить или запустить butler, инструмент itch.io. Проверьте интернет и попробуйте ещё раз',
+  'acc.signingInWeb': 'Жду вход в браузере...', 'acc.itchNote': 'Вход откроется в браузере, на сайте itch.io. Для установки игр Hex один раз скачает butler, инструмент самого itch.io (около 10 МБ).',
+  'acc.itchKey': 'Игры ставит butler, инструмент itch.io. Ключ доступа хранит он сам, в папке данных Hex.', 'acc.err.butler': 'Не удалось скачать или запустить butler. Проверьте интернет и попробуйте ещё раз',
+  'uninstall.askHex': 'Удалить «{t}» с диска? Файлы игры не вернуть.', 'mg.uninstallHex': 'Hex удалит файлы игры сам',
   'dl.retry': 'Повторить', 'dl.where': 'Куда установить?', 'dl.inClient': 'Установить через окно {app}', 'dl.restartNote': '{app} на несколько секунд закроется и вернётся в трей.', 'dl.closeNote': '{app} нужно будет закрыть.',
+  'dl.pauseNote': 'На паузе {app} закрыт. Он вернётся в трей, когда вы продолжите загрузку.', 'dl.noPause': 'Сейчас пауза есть только в окне {app}: идёт игра или он занят чем-то ещё.',
   'dl.move': 'Перенести на другой диск', 'dl.moveHint': 'Игра останется установленной, сохранения не изменятся', 'dl.moveWhere': 'Куда перенести?', 'dl.noTargets': 'У {app} нет папки на другом диске. Добавьте её в настройках {app}',
-  'dl.t.window': 'Продолжите в окне {app}', 'dl.t.cancelled': 'Отменено', 'dl.t.queued': '{t}: добавлено в загрузки', 'dl.t.closed': '{t}: начнём, когда вы закроете {app}',
+  'dl.t.window': 'Продолжите в окне {app}', 'dl.t.cancelled': 'Отменено', 'dl.t.paused': '{t}: на паузе, {app} закрыт', 'dl.t.queued': '{t}: добавлено в загрузки', 'dl.t.closed': '{t}: начнём, когда вы закроете {app}',
   'dl.issue.clientMissing': '{app} не найден на этом ПК', 'dl.issue.clientDidNotClose': '{app} не закрылся вовремя. Ничего не изменено', 'dl.issue.unknownFormat': 'Hex не узнал файлы {app} и ничего не менял. Сделайте это в {app}',
   'dl.issue.noSpace': 'Не хватает места на диске', 'dl.issue.folderTaken': 'В этой папке уже есть файлы. Ничего не изменено', 'dl.issue.writeFailed': 'Не удалось записать файлы {app}. Прежние возвращены на место',
-  'dl.issue.moveFailed': 'Перенос не удался. Игра осталась на прежнем месте', 'dl.issue.interrupted': 'Hex закрылся во время работы. Игра осталась на прежнем месте', 'dl.issue.storeError': '{app} сообщает об ошибке', 'dl.issue.startFailed': 'Не удалось запустить {app}',
+  'dl.issue.moveFailed': 'Перенос не удался. Игра осталась на прежнем месте', 'dl.issue.interrupted': 'Hex закрылся во время работы. Игра осталась на прежнем месте', 'dl.issue.storeError': '{app} сообщает об ошибке', 'dl.issue.startFailed': 'Не удалось запустить {app}', 'dl.issue.notNow': 'Сейчас {app} закрывать нельзя: идёт игра или другая загрузка. Ничего не изменено',
   // game menu (short) and "Управление игрой"
   'menu.statusColl': 'Статус и коллекции', 'menu.manage': 'Управление игрой…',
   'mg.title': 'Управление игрой', 'mg.launch': 'Запуск', 'mg.args': 'Аргументы запуска', 'mg.argsHint': 'Например -windowed. Передаются игре при каждом запуске из Hex',
@@ -840,7 +847,7 @@ const en = {
   // store extras (0.3)
   'store.importLink': 'Import by link', 'store.importLinkTitle': 'Import a wishlist by link', 'store.importLinkHint': 'Paste a Steam profile link, a SteamID or the name from the profile address. The list must be public. No sign-in needed.', 'store.importDo': 'Import',
   'store.importBadLink': 'Could not recognise that profile: check the link',
-  'ask.ok': 'Done', 'ask.cancel': 'Cancel',
+  'ask.ok': 'Done', 'ask.cancel': 'Cancel', 'pick.here': 'Choose this folder', 'pick.up': 'One folder up',
   'store.targetTitle': 'Wait for a price of', 'store.targetSet0': 'Wait for a lower price…', 'store.targetChange': 'Target: {price}. Change…', 'store.targetNote': 'Wait for ≤ {price}',
   'store.targetCut': '{price}  (−{n}%)', 'store.targetClear': 'Remove the target', 'store.targetNoPrice': 'The game has no price yet, so no target can be set',
   'store.targetSet': 'I will tell you when the price is {price} or lower', 'store.targetCleared': 'Target removed', 'store.targetReached': 'Target reached', 'store.targetHint': 'You get a notification when the price drops to the target',
@@ -891,7 +898,7 @@ const en = {
   'theme.dark': 'Dark', 'theme.graphite': 'Graphite', 'theme.black': 'Black',
   'accent.white': 'White', 'accent.silver': 'Silver', 'accent.grey': 'Grey',
   'set.w.tray': 'Run in the tray', 'set.w.trayHint': 'The close button hides the window to the tray; quit from the icon menu',
-  'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)',
+  'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)', 'set.w.miniHintBar': 'No window at start, only on the taskbar',
   'set.w.big': 'Open in big-screen mode', 'set.w.bigHint': 'At every start, like a console; with autostart, right after you sign in',
   'set.w.bigPad': 'Big screen when a controller connects', 'set.w.bigPadHint': 'The window opens full screen, even from the tray',
   'set.cat.gamepad': 'Gamepad', 'set.cat.gamepadHint': 'Vibration and light',
@@ -928,7 +935,7 @@ const en = {
   'sync.away': 'Files the cloud has not downloaded to this PC yet: {n}. Hex asked for them and takes them in when they arrive.', 'sync.inUse': 'has a Hex library already',
   'sync.turnOn': 'The easiest way: turn on {name} in the system, then its folder shows up here by itself. Any other shared folder works too.',
   'sync.noCloud': 'Syncthing or Nextcloud are good for a shared folder: both are free and work on Windows, macOS and Linux. A network drive works too.',
-  'sync.noDialog': 'There is no window to choose a folder here. Set up Syncthing or Nextcloud, and the folder shows up in this list', 'sync.backups': 'Keep backups in this folder too',
+  'sync.backups': 'Keep backups in this folder too',
   'sync.backupsHint': 'Every backup you make, and one more each week. They help when this disk fails',
   'sync.note': 'Settings, wishlist, game saves, passwords and keys are not synced. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
   'sync.e.noFolder': 'The folder is not available now. Your data here is fine, Hex tries again later', 'sync.e.noWrite': 'Cannot write to the folder. Check the permissions and the free space', 'sync.e.safety': 'Could not make a backup, so sync did not start', 'sync.e.inHex': 'This is the folder of Hex itself. Choose another one', 'sync.e.otherProfile': 'Another profile already uses this folder. Choose another one', 'sync.e.failed': 'It did not work. Your data here is fine, Hex tries again later',
@@ -1036,7 +1043,7 @@ const en = {
   'set.x.keyAsk': 'Steam Web API key', 'set.x.keyAskHint': '32 characters, from steamcommunity.com/dev/apikey', 'set.x.keySet': 'Set', 'set.x.keyNone': 'Not set',
   'set.x.keyWhere': 'For friends without a Steam sign-in. Set on the Friends page',
   'set.x.keyClear': 'Remove the key', 'set.x.keyBad': 'That does not look like a Steam Web API key', 'set.x.profileClear': 'Reset the profile',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'An unofficial time-to-beat service',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Time to beat. The names of your games are sent to this unofficial site',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Friends', 'top.friendsIn': 'Friends, in game: {n}',
   'fr.title': 'Friends', 'fr.more': 'More', 'fr.updated': 'Updated: {when}', 'fr.loading': 'Loading friends...', 'fr.failed': 'Could not load friends',
@@ -1083,14 +1090,20 @@ const en = {
   'dl.done.install': 'Installed', 'dl.done.update': 'Updated', 'dl.done.move': 'Moved',
   'dl.of': '{a} of {b}', 'dl.ofAbout': 'about {a} of {b}', 'dl.speed': '{s}/s', 'dl.left': '{t} left', 'dl.free': '{s} free', 'dl.tooSmall': 'not enough space',
   'dl.wait.next': 'Starting soon', 'dl.wait.gameRunning': 'Starts when you close the game', 'dl.wait.otherDownload': 'Starts when {app} finishes its current download',
-  'dl.wait.closeClient': 'Quit {app} to continue', 'dl.wait.storeQueue': 'Planned by {app}',
+  'dl.wait.closeClient': 'Quit {app} to continue', 'dl.wait.storeQueue': 'Planned by {app}', 'dl.wait.closingClient': '{app} is closing',
   'dl.a.install': 'Install', 'dl.a.update': 'Update now', 'dl.a.pause': 'Pause', 'dl.a.resume': 'Resume', 'dl.a.cancel': 'Cancel', 'dl.a.cancelIn': 'Cancel in {app}', 'dl.a.move': 'Move', 'dl.a.openClient': 'Open {app}',
+  'dl.which': 'What to install?', 'dl.t.asking': 'Asking {app} what can be installed...', 'dl.t.held': '{t}: paused', 'dl.t.resumed': '{t}: resuming',
+  'dl.issue.upToDate': 'There is no newer version', 'dl.issue.signIn': 'Sign in to {app} again', 'dl.issue.toolFailed': 'Could not get or start butler, the itch.io tool. Check the internet connection and try again',
+  'acc.signingInWeb': 'Waiting for sign-in in the browser...', 'acc.itchNote': 'Sign-in opens in your browser, on the itch.io website. To install games, Hex downloads butler once, itch.io\'s own tool (about 10 MB).',
+  'acc.itchKey': 'butler, the itch.io tool, installs the games. It keeps the access key itself, in the Hex data folder.', 'acc.err.butler': 'Could not download or start butler. Check the internet connection and try again',
+  'uninstall.askHex': 'Delete "{t}" from the drive? The game files cannot be restored.', 'mg.uninstallHex': 'Hex deletes the game files itself',
   'dl.retry': 'Try again', 'dl.where': 'Where to install?', 'dl.inClient': 'Install in the {app} window', 'dl.restartNote': '{app} will close for a few seconds and come back in the tray.', 'dl.closeNote': 'You will need to quit {app}.',
+  'dl.pauseNote': '{app} stays closed while paused. It comes back in the tray when you resume.', 'dl.noPause': 'Only the {app} window can pause it now: a game is running or {app} is busy.',
   'dl.move': 'Move to another drive', 'dl.moveHint': 'The game stays installed, saves are not touched', 'dl.moveWhere': 'Where to move it?', 'dl.noTargets': '{app} has no folder on another drive. Add one in the {app} settings',
-  'dl.t.window': 'Continue in the {app} window', 'dl.t.cancelled': 'Cancelled', 'dl.t.queued': '{t}: added to downloads', 'dl.t.closed': '{t}: starts when you quit {app}',
+  'dl.t.window': 'Continue in the {app} window', 'dl.t.cancelled': 'Cancelled', 'dl.t.paused': '{t}: paused, {app} is closed', 'dl.t.queued': '{t}: added to downloads', 'dl.t.closed': '{t}: starts when you quit {app}',
   'dl.issue.clientMissing': '{app} was not found on this PC', 'dl.issue.clientDidNotClose': '{app} did not close in time. Nothing was changed', 'dl.issue.unknownFormat': 'Hex does not recognise the files of {app} and changed nothing. Please do this in {app}',
   'dl.issue.noSpace': 'Not enough space on the drive', 'dl.issue.folderTaken': 'That folder already has files in it. Nothing was changed', 'dl.issue.writeFailed': 'The files of {app} could not be written. The previous ones were put back',
-  'dl.issue.moveFailed': 'The move failed. The game is where it was', 'dl.issue.interrupted': 'Hex closed in the middle. The game is where it was', 'dl.issue.storeError': '{app} reports an error', 'dl.issue.startFailed': '{app} could not be started',
+  'dl.issue.moveFailed': 'The move failed. The game is where it was', 'dl.issue.interrupted': 'Hex closed in the middle. The game is where it was', 'dl.issue.storeError': '{app} reports an error', 'dl.issue.startFailed': '{app} could not be started', 'dl.issue.notNow': '{app} must not be closed now: a game or another download is running. Nothing was changed',
   'mg.title': 'Manage game', 'mg.launch': 'Launch', 'mg.args': 'Launch arguments', 'mg.argsHint': 'For example -windowed. Passed to the game on every start from Hex',
   'mg.exe': 'Launch file', 'mg.exeHint': 'Which file in the game folder to start',
   'mg.skip': 'Skip the game’s launcher', 'mg.skipHint': 'The game starts at once, without its own window with a Play button ({arg})',
@@ -1237,24 +1250,13 @@ const OS_TEXT = {
       'set.n.toast': 'macOS notifications', 'cg.err.kind': 'pick an application (.app) or a game link (.url)', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the macOS Keychain',
     },
   },
-  linux: {
-    ru: {
-      'set.lang.auto': 'Как в системе', 'set.w.autostart': 'Запускать вместе с системой', 'wz.win.auto': 'Запускать вместе с системой',
-      'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа в хранилище секретов системы на этом ПК.',
-      'set.n.toast': 'Системные уведомления', 'set.mcp.note': 'MCP {v} · только этот компьютер · ключ в хранилище секретов системы',
-    },
-    en: {
-      'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
-      'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, in the system secret store on this PC.',
-      'set.n.toast': 'System notifications', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the system secret store',
-    },
-  },
 };
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
+if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };
 let current = 'ru';

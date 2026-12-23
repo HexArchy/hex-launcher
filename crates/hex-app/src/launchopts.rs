@@ -37,7 +37,7 @@ impl Opts {
 /// True when the game starts through `steam://run/<id>//<args>`. Steam asks the user to confirm that launch every time,
 /// and that question cannot be turned off.
 pub fn asks_steam(game: &Game, o: &Opts) -> bool {
-    o.exe.is_none() && !args_text(game, o).is_empty()
+    (o.exe.is_none() || !PICKS_EXE) && !args_text(game, o).is_empty()
 }
 
 /// The argument that makes a game's own pre-launcher start the game at once, when the folder has one. That is
@@ -178,6 +178,10 @@ fn is_noise(name: &str) -> bool {
     .any(|p| n.contains(p))
 }
 
+/// Only Windows starts an `.exe` by itself. Elsewhere Steam, Heroic or Lutris start the game, and a choice that came with a library
+/// from another computer is not used.
+const PICKS_EXE: bool = matches!(hex_platform::Os::current(), hex_platform::Os::Windows);
+
 /// `.exe` files inside the install folder (two levels deep at most), relative paths with `/`, shortest first.
 pub fn list_exes(dir: &Path) -> Vec<String> {
     fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<String>) {
@@ -241,7 +245,7 @@ pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
     if game.source == Source::Xbox {
         return cmd;
     }
-    if let (Some(rel), Some(dir)) = (o.exe.as_deref(), game.install_dir.as_deref()) {
+    if let (Some(rel), Some(dir)) = (o.exe.as_deref().filter(|_| PICKS_EXE), game.install_dir.as_deref()) {
         if let Some(exe) = resolve_exe(dir, rel) {
             let cwd = exe.parent().map(|p| p.to_string_lossy().into_owned());
             return LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: split_args(&o.args), cwd };
@@ -253,6 +257,8 @@ pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
         return cmd;
     }
     match cmd {
+        // itch.io's tool starts the game: these arguments would reach the tool
+        LaunchCmd::Exe { args: ref base, .. } if game.source == Source::Itch && base.iter().any(|a| a == "launch") => cmd,
         LaunchCmd::Exe { exe, args: mut base, cwd } => {
             base.extend(args);
             LaunchCmd::Exe { exe, args: base, cwd }
@@ -329,7 +335,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         // These start from their own file: no other exe to pick, no folder scan.
         let own_file =
             matches!(g.source, Source::Custom | Source::Xbox | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover);
-        let exes = g.install_dir.as_deref().filter(|d| d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
+        let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = g.source == Source::Steam
             || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))
             // the Rockstar launcher gets the folder and Explorer the app id, not arguments for the game
@@ -345,7 +351,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             exes,
             args_direct: direct,
             can_verify: g.installed && manage_uri(g.source, g.native_id(), Manage::Verify).is_some(),
-            can_uninstall: g.installed && uninstall,
+            can_uninstall: g.installed && (uninstall || crate::itch::has(&app, &id)),
             manage_opens_page: g.source != Source::Steam,
         })
     })
@@ -385,9 +391,13 @@ pub fn game_verify(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     manage(&state, &id, Manage::Verify)
 }
 
-/// Asks the game's launcher to uninstall the game. The launcher confirms with the user.
+/// Asks the game's launcher to uninstall the game. The launcher confirms with the user. An itch.io game Hex installed is deleted
+/// here, with butler; the UI has asked before.
 #[tauri::command(async)]
-pub fn game_uninstall(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+pub fn game_uninstall(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    if crate::itch::has(&app, &id) {
+        return crate::itch::uninstall(&app, &id);
+    }
     manage(&state, &id, Manage::Uninstall)
 }
 
@@ -456,6 +466,11 @@ mod tests {
         assert!(resolve_exe(&d, "readme.txt").is_none());
         assert!(resolve_exe(&d, "bin/missing.exe").is_none());
         let g = game(Source::Steam, "5", Some(&d));
+        if !PICKS_EXE {
+            let o = Opts { exe: Some("bin/Game64.exe".into()), ..Default::default() };
+            assert_eq!(apply(LaunchCmd::uri("steam://rungameid/5"), &g, &o), LaunchCmd::uri("steam://rungameid/5"));
+            return;
+        }
         let o = Opts { args: "-dx11".into(), exe: Some("bin/Game64.exe".into()), ..Default::default() };
         match apply(LaunchCmd::uri("steam://rungameid/5"), &g, &o) {
             LaunchCmd::Exe { exe, args, cwd } => {

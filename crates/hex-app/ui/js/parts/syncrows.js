@@ -1,7 +1,6 @@
 // Settings > Data and backup > Sync between PCs: the switch, the folder, the state and the PCs that share it.
 import { t } from '../i18n.js';
 import { api, onSyncChanged } from '../ipc.js';
-import { feature } from '../state.js';
 import { openMenu } from './menu.js';
 import { toast } from './toast.js';
 import { dateText } from './backuprows.js';
@@ -40,9 +39,8 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
   const choose = (path) => act(() => api.syncChoose(path, t('sync.pick')));
   function chooseMenu(key) {
     const list = offers().map((o) => ({ label: offerText(o), check: o.path === s.folder, run: () => choose(o.path) }));
-    const other = !feature('dialogs') ? [] : [{ label: t('sync.other'), run: () => choose(null) }];
-    if (!list.length) return other.length ? choose(null) : toast(t('sync.noDialog'), 7000);
-    openMenu(rl.el(key), [...list, ...other], { title: t('sync.pick') });
+    if (!list.length) return choose(null);
+    openMenu(rl.el(key), [...list, { label: t('sync.other'), run: () => choose(null) }], { title: t('sync.pick') });
   }
   const flip = () => (s.enabled ? act(() => api.syncEnable(false)) : s.folder ? act(() => api.syncEnable(true)) : chooseMenu('on'));
 

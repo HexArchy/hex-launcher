@@ -69,6 +69,10 @@ pub fn unseal(bytes: &[u8]) -> Result<(Map<String, Value>, bool), BadFile> {
 
 /// Reads a file with a size limit that also holds when the file grows meanwhile.
 pub fn read_limited(path: &Path) -> Result<Vec<u8>, BadFile> {
+    // asked before opening: opening a pipe would wait for ever
+    if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
+        return Err(BadFile::Unreadable);
+    }
     let f = std::fs::File::open(path).map_err(|_| BadFile::Unreadable)?;
     if !f.metadata().is_ok_and(|m| m.is_file()) {
         return Err(BadFile::Unreadable);
@@ -86,7 +90,9 @@ pub fn read_limited(path: &Path) -> Result<Vec<u8>, BadFile> {
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     let r = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
+        // never through a link that somebody else left under this name in a shared folder
+        let _ = std::fs::remove_file(&tmp);
+        let mut f = std::fs::File::create_new(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
@@ -112,6 +118,18 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_link_left_in_the_folder_is_not_written_through() {
+        let d = std::env::temp_dir().join(format!("hex-sealed-link-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (mine, to) = (d.join("mine.txt"), d.join("a.json"));
+        std::fs::write(&mine, "mine").unwrap();
+        std::fs::hard_link(&mine, to.with_extension(format!("{}.tmp", std::process::id()))).unwrap();
+        write_atomic(&to, b"new").unwrap();
+        assert_eq!((std::fs::read(&mine).unwrap(), std::fs::read(&to).unwrap()), (b"mine".to_vec(), b"new".to_vec()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn seals_and_finds_every_kind_of_damage() {

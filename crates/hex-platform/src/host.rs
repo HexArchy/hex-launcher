@@ -50,6 +50,15 @@ pub fn app_exe() -> std::io::Result<PathBuf> {
     image.map_or_else(std::env::current_exe, Ok)
 }
 
+/// What has to be decided before the window system starts: call it first in `main`, while there is one thread.
+/// WebKitGTK shows a blank window with NVIDIA's own driver unless it shares pictures through memory. A value set by the user wins.
+pub fn prepare() {
+    const DMABUF: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if cfg!(target_os = "linux") && std::env::var_os(DMABUF).is_none() && std::path::Path::new("/proc/driver/nvidia/version").exists() {
+        std::env::set_var(DMABUF, "1");
+    }
+}
+
 /// SteamOS Game Mode or another gamescope session: one window at a time, no tray, no notifications, no desktop.
 pub fn game_mode() -> bool {
     let is = |k: &str, v: &str| std::env::var(k).is_ok_and(|x| x.eq_ignore_ascii_case(v));

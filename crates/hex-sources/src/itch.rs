@@ -8,11 +8,123 @@ use crate::report;
 use crate::sqlite::{Db, Value};
 use crate::util::{exe_from_command, unix_config_dir, unix_home, unix_seconds, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Default, Clone)]
-pub struct ItchSource;
+pub struct ItchSource {
+    /// `<profile>/itch/library.json`: what Hex itself installed with butler and what the signed-in account owns.
+    hex: Option<PathBuf>,
+}
+
+impl ItchSource {
+    pub fn with_hex_library(p: PathBuf) -> ItchSource {
+        ItchSource { hex: Some(p) }
+    }
+    fn hex(&self) -> HexLibrary {
+        self.hex.as_deref().map(HexLibrary::read).unwrap_or_default()
+    }
+}
+
+/// Hex's own itch.io library, written by `hex-downloads::butler`. It has nothing to do with the itch app's database. No tokens.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HexLibrary {
+    /// Signed in: butler can start games (it needs an account for that).
+    pub signed_in: bool,
+    pub butler: Option<PathBuf>,
+    pub db: Option<PathBuf>,
+    pub owned: Vec<HexOwned>,
+    pub caves: Vec<HexCave>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HexOwned {
+    pub game_id: i64,
+    pub title: String,
+    pub cover: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HexCave {
+    pub id: String,
+    pub game_id: i64,
+    pub title: String,
+    pub cover: Option<String>,
+    pub dir: PathBuf,
+    pub size: Option<u64>,
+    pub secs: u64,
+    pub touched: Option<i64>,
+    /// The program butler would start. `None` with `looked`: nothing Hex can start (a game for the browser).
+    pub exe: Option<PathBuf>,
+    pub looked: bool,
+}
+
+impl HexLibrary {
+    pub fn read(p: &Path) -> HexLibrary {
+        std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    pub fn cave(&self, game_id: &str) -> Option<&HexCave> {
+        self.caves.iter().find(|c| c.game_id.to_string() == game_id && c.dir.is_dir())
+    }
+    pub fn covers(&self) -> BTreeMap<String, String> {
+        let owned = self.owned.iter().map(|o| (o.game_id, &o.cover));
+        owned.chain(self.caves.iter().map(|c| (c.game_id, &c.cover))).filter_map(|(id, u)| Some((id.to_string(), u.clone()?))).collect()
+    }
+    /// Through butler (`butler launch`: installs what the game needs first, counts the time), or directly without an account.
+    pub fn launch(&self, c: &HexCave) -> Option<LaunchCmd> {
+        let s = |p: &Path| p.to_string_lossy().into_owned();
+        if c.looked && c.exe.is_none() {
+            return None;
+        }
+        if let (true, Some(b), Some(db)) = (self.signed_in, &self.butler, &self.db) {
+            let prereqs = db.with_file_name("prereqs");
+            let args = ["--json", "--dbpath", &s(db), "launch", "--cave", &c.id, "--prereqs-dir", &s(&prereqs)].map(String::from).to_vec();
+            return Some(LaunchCmd::exe(s(b), args));
+        }
+        self.direct(c)
+    }
+    pub fn direct(&self, c: &HexCave) -> Option<LaunchCmd> {
+        let exe = c.exe.as_deref().filter(|e| e.starts_with(&c.dir))?;
+        let cwd = exe.parent().map(|p| p.to_string_lossy().into_owned());
+        Some(LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: vec![], cwd })
+    }
+    /// Is this the command `launch` made with butler?
+    pub fn is_butler(&self, cmd: &LaunchCmd) -> bool {
+        matches!((cmd, &self.butler), (LaunchCmd::Exe { exe, .. }, Some(b)) if Path::new(exe) == b)
+    }
+}
+
+/// Every game once: Hex's own copy goes before the itch app's copy of the same game, an owned game shows only when it is not installed.
+fn merge(app: Vec<ScannedGame>, hex: &HexLibrary, dir_exists: impl Fn(&Path) -> bool) -> Vec<ScannedGame> {
+    let caves = hex.caves.iter().map(|c| Cave {
+        id: c.id.clone(),
+        game_id: c.game_id,
+        title: c.title.clone(),
+        kind: String::new(),
+        dir: c.dir.clone(),
+        size: c.size,
+        secs: c.secs,
+        touched: c.touched,
+    });
+    let mut out = games(caves.collect(), dir_exists);
+    for g in app {
+        if out.iter().all(|x| x.native_id != g.native_id) {
+            out.push(g);
+        }
+    }
+    for o in &hex.owned {
+        let id = o.game_id.to_string();
+        if out.iter().all(|x| x.native_id != id) {
+            out.push(ScannedGame::new(Source::Itch, id, o.title.clone(), false));
+        }
+    }
+    out.sort_by_key(|g| g.title.to_lowercase());
+    out
+}
 
 /// One installed upload of a game.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -177,24 +289,22 @@ impl LibrarySource for ItchSource {
     }
     fn detect(&self) -> LauncherInfo {
         let exe = client();
-        LauncherInfo { installed: exe.is_some(), exe }
+        let hex = self.hex();
+        LauncherInfo { installed: exe.is_some() || hex.signed_in || !hex.caves.is_empty(), exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        let mut found = false;
-        for p in db_files() {
-            found |= report::path("database", &p);
+        let hex = self.hex();
+        match self.scan_app() {
+            Ok(v) => Ok(merge(v, &hex, |p| p.is_dir())),
+            Err(_) if !hex.caves.is_empty() => Ok(merge(Vec::new(), &hex, |p| p.is_dir())),
+            Err(e) => Err(e),
         }
-        if !found {
-            return Ok(Vec::new());
-        }
-        if client().is_none() {
-            report::note("the itch app is not installed any more: its games are left out");
-            return Ok(Vec::new());
-        }
-        let Some(db) = open_db() else { return Ok(Vec::new()) };
-        Ok(games(read_caves(&db?)?, |p| p.is_dir()))
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        let hex = self.hex();
+        if let Some(c) = hex.cave(game.native_id()) {
+            return hex.launch(c).ok_or_else(|| SourceError::Unsupported("this itch.io game has no program to start".into()));
+        }
         let db = open_db().ok_or(SourceError::NotInstalled)??;
         playable(read_caves(&db)?, |p| p.is_dir())
             .iter()
@@ -211,6 +321,25 @@ impl LibrarySource for ItchSource {
         let exe = client().ok_or(SourceError::NotInstalled)?;
         // an app bundle or a Flatpak folder is no program to start: the link opens the app there
         Ok(if cfg!(windows) { LaunchCmd::exe(exe.to_string_lossy(), vec![]) } else { LaunchCmd::uri("itch://library") })
+    }
+}
+
+impl ItchSource {
+    /// The itch app's own database. Read only.
+    fn scan_app(&self) -> Result<Vec<ScannedGame>, SourceError> {
+        let mut found = false;
+        for p in db_files() {
+            found |= report::path("database", &p);
+        }
+        if !found {
+            return Ok(Vec::new());
+        }
+        if client().is_none() {
+            report::note("the itch app is not installed any more: its games are left out");
+            return Ok(Vec::new());
+        }
+        let Some(db) = open_db() else { return Ok(Vec::new()) };
+        Ok(games(read_caves(&db?)?, |p| p.is_dir()))
     }
 }
 
@@ -239,6 +368,37 @@ mod tests {
         assert_eq!(c["1001"], "https://img.itch.zone/still.png");
         assert_eq!(c["1004"], "https://img.itch.zone/late.png");
         assert!(!c.contains_key("1005"), "not installed");
+    }
+
+    #[test]
+    fn each_game_once_and_the_copy_of_hex_first() {
+        let cave =
+            |id: i64| HexCave { id: format!("c-{id}"), game_id: id, title: format!("G{id}"), dir: PathBuf::from(format!("D:/g/{id}")), ..Default::default() };
+        let own = |id: i64| HexOwned { game_id: id, title: format!("G{id}"), cover: Some("https://img.itch.zone/x.png".into()) };
+        let hex = HexLibrary { signed_in: true, caves: vec![cave(1)], owned: vec![own(1), own(2), own(3)], ..Default::default() };
+        let mut app = ScannedGame::new(Source::Itch, "1", "G1", true);
+        app.install_dir = Some("E:/app/1".into());
+        let v = merge(vec![app, ScannedGame::new(Source::Itch, "2", "G2", true)], &hex, |_| true);
+        let short: Vec<_> = v.iter().map(|g| (g.native_id.as_str(), g.installed)).collect();
+        assert_eq!(short, [("1", true), ("2", true), ("3", false)]);
+        assert_eq!(v[0].install_dir, Some(PathBuf::from("D:/g/1")));
+        assert_eq!(hex.covers().len(), 3);
+    }
+
+    #[test]
+    fn hex_copies_start_through_butler_or_directly() {
+        let mut c = HexCave { id: "ab-1".into(), game_id: 1, dir: "D:/g/1".into(), exe: Some("D:/g/1/x.exe".into()), looked: true, ..Default::default() };
+        let mut hex = HexLibrary { signed_in: true, butler: Some("D:/t/butler.exe".into()), db: Some("D:/p/itch/butler.db".into()), ..Default::default() };
+        let cmd = hex.launch(&c).unwrap();
+        assert!(hex.is_butler(&cmd));
+        assert!(matches!(&cmd, LaunchCmd::Exe { args, .. } if args[3..6] == ["launch", "--cave", "ab-1"]), "{cmd:?}");
+        hex.signed_in = false;
+        assert!(matches!(hex.launch(&c).unwrap(), LaunchCmd::Exe { exe, .. } if exe == "D:/g/1/x.exe"));
+        c.exe = Some("D:/other/x.exe".into());
+        assert_eq!(hex.launch(&c), None, "only a program of the game's own folder");
+        c.exe = None;
+        hex.signed_in = true;
+        assert_eq!(hex.launch(&c), None, "a browser game");
     }
 
     #[test]

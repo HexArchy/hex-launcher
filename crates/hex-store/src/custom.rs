@@ -1,8 +1,10 @@
-//! Custom games: a game the user adds by hand from an `.exe`, a `.lnk` shortcut or a `.url` Internet shortcut.
+//! Custom games: a game the user adds by hand from an `.exe`, a `.lnk` shortcut or a `.url` Internet shortcut; on Linux from a
+//! program, a start script, an AppImage or a `.desktop` entry.
 //! Nothing is executed here: a `.lnk` is only parsed, and a `.url` must hold a known game protocol link, never a web page
 //! or a file path. The store keeps the result (`Store::add_custom`).
 
 use hex_core::LaunchCmd;
+use hex_platform::gamefiles::{find_program, parse_desktop, runnable};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -67,10 +69,21 @@ pub fn is_valid_def(def: &serde_json::Value) -> bool {
                 // what starts a game on another system may have any name; here it is only shown until the user picks the own file
                 && (away || low.ends_with(".exe") || low.ends_with(".app"))
                 && !is_interpreter(Path::new(&d.target))
+                && (d.args.is_empty() || !is_system_program(&d.target))
         }
         "uri" => parse_url_file(&format!("URL={}", d.target)).is_some_and(|u| u == d.target),
         _ => false,
     }
+}
+
+/// A program of the system itself. Many of them can run other programs, so one with arguments nobody has seen is refused. A path
+/// that is not written plainly counts as one: it could lead there.
+fn is_system_program(target: &str) -> bool {
+    let low = target.to_lowercase().replace('\\', "/");
+    let mut dirs = low.split('/').skip(1).filter(|s| !s.is_empty());
+    let short = |s: &str| s.split('~').skip(1).any(|t| t.starts_with(|c: char| c.is_ascii_digit()));
+    let odd = low.split('/').any(|s| s.ends_with([' ', '.']) || short(s));
+    odd || matches!(dirs.next(), Some("windows" | "system" | "usr" | "bin" | "sbin"))
 }
 
 fn stem(p: &Path) -> String {
@@ -104,10 +117,33 @@ pub fn is_interpreter(path: &Path) -> bool {
         "pythonw.exe",
         "node.exe",
         "java.exe",
+        "sh",
+        "bash",
+        "dash",
+        "zsh",
+        "fish",
+        "env",
+        "python",
+        "python3",
+        "perl",
+        "ruby",
+        "node",
+        "java",
+        "sudo",
+        "pkexec",
+        "curl",
+        "wget",
     ];
     // split by string, so a Windows path from a shortcut still works on other systems
     let name = path.to_string_lossy().rsplit(['/', '\\']).next().unwrap_or("").to_ascii_lowercase();
     BAD.contains(&name.as_str())
+}
+
+/// A start script: its process is the shell, so the game has to be known by its folder.
+pub(crate) fn is_script(p: &Path) -> bool {
+    use std::io::Read;
+    let mut b = [0u8; 2];
+    std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut b)).is_ok() && &b == b"#!"
 }
 
 /// Reads the picked file. `exe_exists` is injected for tests.
@@ -118,7 +154,31 @@ pub fn resolve_file(path: &Path, exe_exists: impl Fn(&Path) -> bool) -> Result<R
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let source_file = path.to_string_lossy().into_owned();
     let folder = || path.parent().map(|p| p.to_string_lossy().into_owned());
+    let kinds = hex_platform::gamefiles::game_kinds();
     let def = match ext.as_str() {
+        "desktop" if kinds.contains(&"desktop") => {
+            let text = std::fs::read(path).map_err(|e| e.to_string())?;
+            let d = parse_desktop(&String::from_utf8_lossy(&text)).ok_or("the shortcut has no program")?;
+            // Steam's own shortcuts: `steam steam://rungameid/1145360`
+            let link = d.args.iter().find(|a| a.split_once("://").is_some_and(|(s, _)| GAME_SCHEMES.contains(&s.to_ascii_lowercase().as_str())));
+            let def = if let Some(uri) = link {
+                CustomDef { kind: "uri".into(), target: uri.clone(), source_file, ..CustomDef::default() }
+            } else {
+                let exe = find_program(&d.program).ok_or("the shortcut's program was not found")?;
+                if is_interpreter(&exe) {
+                    return Err("this shortcut starts a command interpreter, not a game".into());
+                }
+                CustomDef { kind: "exe".into(), target: exe.to_string_lossy().into_owned(), cwd: d.folder, args: d.args, source_file }
+            };
+            return Ok(Resolved { def, name_hint: d.name.unwrap_or_else(|| stem(path)) });
+        }
+        _ if runnable(path) => {
+            if is_interpreter(path) {
+                return Err("this program is not a game".into());
+            }
+            CustomDef { kind: "exe".into(), target: source_file.clone(), cwd: folder(), args: vec![], source_file }
+        }
+        "exe" | "lnk" if !kinds.contains(&ext.as_str()) => return Err("pick an executable file or a shortcut of this system".into()),
         "exe" => {
             if !exe_exists(path) {
                 return Err("file not found".into());
@@ -449,6 +509,23 @@ mod tests {
     }
 
     #[test]
+    fn a_game_from_a_file_is_no_system_program_with_arguments() {
+        let ok = |t: &str, args: &[&str]| is_valid_def(&serde_json::json!({ "kind": "exe", "target": t, "args": args, "sourceFile": "" }));
+        for t in [
+            r"C:\Windows\System32\pcalua.exe",
+            "c:/WINDOWS/System32/wbem/WMIC.exe",
+            r"C:\Games\..\Windows\System32\pcalua.exe",
+            r"C:\WINDOW~1\System32\pcalua.exe",
+            r"C:\Windows.\System32\pcalua.exe",
+            "/System/Applications/Utilities/Terminal.app",
+        ] {
+            assert!(!ok(t, &["-a", r"D:\x.exe"]), "{t}");
+        }
+        assert!(ok(r"C:\Windows\System32\sol.exe", &[]));
+        assert!(ok(r"D:\Games\Windows\S.T.A.L.K.E.R\xr.exe", &["-nointro"]));
+    }
+
+    #[test]
     fn interpreters_and_network_paths_are_refused() {
         for path in ["C:\\Windows\\System32\\cmd.exe", "d:\\x\\PowerShell.EXE", "C:\\a\\mshta.exe"] {
             assert!(is_interpreter(Path::new(path)), "{path}");
@@ -539,12 +616,46 @@ mod tests {
     }
 
     #[test]
+    fn shells_are_no_games() {
+        assert!(is_interpreter(Path::new("/usr/bin/env")) && !is_interpreter(Path::new("/opt/x/env.x86_64")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_programs_scripts_and_shortcuts() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("hex-custom-linux-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let put = |name: &str, text: &str, mode: u32| {
+            let p = dir.join(name);
+            std::fs::write(&p, text).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+            p
+        };
+        let sh = put("start.sh", "#!/bin/sh\n", 0o755);
+        assert!(is_script(&sh) && resolve_file(&sh, Path::is_file).unwrap().def.is_exe());
+        assert!(resolve_file(&put("notes", "x", 0o644), Path::is_file).is_err());
+        let steam = put("Hades.desktop", "[Desktop Entry]\nName=Hades\nExec=steam steam://rungameid/1145360\n", 0o644);
+        assert_eq!(resolve_file(&steam, Path::is_file).unwrap().def.target, "steam://rungameid/1145360");
+        let own = put("Own.desktop", &format!("[Desktop Entry]\nName=Own\nExec={} -w\n", sh.display()), 0o644);
+        let r = resolve_file(&own, Path::is_file).unwrap();
+        assert_eq!((r.name_hint.as_str(), r.def.args.as_slice()), ("Own", &["-w".to_string()][..]));
+        assert!(resolve_file(&put("Bad.desktop", "[Desktop Entry]\nExec=sh -c x\n", 0o644), Path::is_file).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn resolving_files() {
         let dir = std::env::temp_dir().join(format!("hex-custom-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("game.exe");
         std::fs::write(&exe, b"MZ").unwrap();
+        if !hex_platform::gamefiles::game_kinds().contains(&"exe") {
+            assert!(resolve_file(&exe, Path::is_file).is_err());
+            return;
+        }
         let r = resolve_file(&exe, Path::is_file).unwrap();
         assert!(r.def.is_exe() && r.def.cwd.as_deref() == Some(dir.to_string_lossy().as_ref()));
         assert!(matches!(r.def.launch_cmd(), LaunchCmd::Exe { .. }));

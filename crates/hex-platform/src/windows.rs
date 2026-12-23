@@ -9,6 +9,7 @@
 
 #![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
 pub mod audio;
+pub mod clientwin;
 pub mod desk;
 pub mod display;
 pub mod elevation;
@@ -58,6 +59,7 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(desk::WinDialogs),
         clipboard: Arc::new(desk::WinClipboard),
         steam: Arc::new(steam::WinSteam),
+        windows: Arc::new(clientwin::WinClientWindows),
         stores: Vec::new(),
         tray: Support::Full,
     }
@@ -239,6 +241,10 @@ impl ProcessLauncher for WinLauncher {
     fn reveal(&self, path: &Path) -> Result<()> {
         std::process::Command::new(sysdir::explorer()).arg(format!("/select,{}", path.display())).spawn()?;
         Ok(())
+    }
+    fn spawn_tool(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<std::process::Child> {
+        // a console program opens a console window otherwise
+        Ok(crate::caps::tool_command(exe, args, cwd).creation_flags(CREATE_NO_WINDOW).spawn()?)
     }
     fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
         // an absolute program starts without the "app starting" cursor (see quiet.rs); a bare name is looked up by std

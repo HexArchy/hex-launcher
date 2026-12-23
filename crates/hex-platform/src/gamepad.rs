@@ -113,6 +113,16 @@ pub(crate) mod hidraw {
     }
 
     impl GamepadIo for Hidraw {
+        /// `/dev/input/js*`. Steam adds virtual pads of its own for every game: those are no news (a real Bluetooth pad is "virtual"
+        /// too, but under `misc/uhid`). Game Mode shows one window anyway.
+        fn plugged(&self) -> Option<u32> {
+            if crate::host::game_mode() {
+                return None;
+            }
+            let real = |n: &str| std::fs::canonicalize(format!("/sys/class/input/{n}")).is_ok_and(|p| !p.starts_with("/sys/devices/virtual/input"));
+            let names = std::fs::read_dir("/dev/input").into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok());
+            Some(names.filter_map(|n| n.strip_prefix("js")?.parse::<u32>().ok().filter(|i| *i < 32 && real(&n))).fold(0, |mask, i| mask | 1 << i))
+        }
         fn support(&self) -> Support {
             Support::Partial("Sony pads over hidraw (needs udev access); Xbox rumble not yet")
         }

@@ -37,6 +37,7 @@ import { mountArrange } from './views/arrange.js';
 import { mountStorage } from './views/storage.js';
 import { mountSaves } from './views/saves.js';
 import { mountCustomDrop } from './custom.js';
+import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
@@ -97,6 +98,7 @@ async function boot() {
   const artedit = mountArtEdit($('artedit'));
   const copies = mountCopies($('copies'));
   mountCustomDrop();
+  mountPathPicker();
   const arrange = mountArrange($('arrange'));
   mountAnnounce($('app'));
   const storage = mountStorage($('storage'));

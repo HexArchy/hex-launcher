@@ -38,6 +38,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
@@ -57,6 +58,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Threading",
+    "Win32_UI_HiDpi",
     "Win32_UI_Input_XboxController",
     "Win32_UI_Controls",
     "Win32_UI_Controls_Dialogs",
@@ -73,6 +75,8 @@ libc = "0.2"
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "crypto-rust", "async-io"] }
 # Desktop portals (folder dialog, text size, contrast), tray check, logind. Already built for tauri-plugin-single-instance.
 zbus = "5.9"
+# Windows of store clients under X11. Pure Rust; libX11 (which GTK loads) ends the process when a window closes at the wrong moment.
+x11rb = { version = "0.13", features = ["randr", "res", "resource_manager"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # the ordinary "quit" for apps, the open panel and the clipboard (same objc2 family Tauri already pulls in)

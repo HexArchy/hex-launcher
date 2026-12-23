@@ -72,8 +72,9 @@ export const api = {
   // downloads (src/downloads.rs)
   downloadsView: () => call('downloads_view'),
   downloadsStores: () => call('downloads_stores'),
-  downloadsPlan: (id, action) => call('downloads_plan', { id, action }),
-  downloadsRequest: (id, action, target) => call('downloads_request', { id, action, target }),
+  downloadsPlan: (id, action, size = null, variant = null) => call('downloads_plan', { id, action, size, variant }),
+  downloadsRequest: (id, action, target, size = null, variant = null) => call('downloads_request', { id, action, target, size, variant }),
+  itchGames: () => call('itch_games'),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
   thirdPartyGroups: () => call('third_party_groups'),
@@ -262,6 +263,8 @@ export const api = {
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
   folderList: () => call('folder_list'),
   folderForget: (path) => call('folder_forget', { path }),
+  pathList: (dir) => call('path_list', { dir }),
+  pathPicked: (path) => call('path_picked', { path }),
   folderPick: (title) => call('folder_pick', { title }),
   folderScanStart: (path) => call('folder_scan_start', { path }),
   folderScanState: () => call('folder_scan_state'),
@@ -440,6 +443,11 @@ export async function onSteamAccountsChanged(fn) {
 /** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
 export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+}
+
+/** Subscribe to `pick-path` (payload: { title, folder }): the system has no dialog, the page shows its own list and answers with `path_picked`. */
+export async function onPickPath(fn) {
+  return (await getBackend()).listen('pick-path', (e) => fn(e.payload));
 }
 
 /** Subscribe to `folder-scan` (payload: { phase, done, total }): progress of the folder search; any phase but `scan` means "ask for the state again". */

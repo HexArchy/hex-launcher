@@ -276,7 +276,7 @@ fn start_exe(exe: &str, args: &[String], roots: &[String]) -> Result<(), String>
     if !inside || !hex_addons::content::valid_exe_path(&real) {
         return Err("the program is outside the folders chosen for this addon".into());
     }
-    let mut c = std::process::Command::new(&real);
+    let mut c = hex_platform::host_command(&real);
     c.args(args);
     if let Some(d) = std::path::Path::new(&real).parent() {
         c.current_dir(d);

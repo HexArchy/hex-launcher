@@ -60,6 +60,8 @@ pub trait Paths: Send + Sync {
     /// Throw-away caches (store pages, art downloads).
     fn cache_dir(&self) -> PathBuf;
     fn log_dir(&self) -> PathBuf;
+    /// Makes Hex's own folders and closes them to other users of this PC. Windows profiles are private already.
+    fn keep_private(&self) {}
 }
 
 // ---- processes --------------------------------------------------------------------------------------------------------------------
@@ -72,6 +74,16 @@ pub struct ProcInfo {
     pub name: String,
     /// Full executable path when the OS tells it without opening the process.
     pub image: Option<PathBuf>,
+}
+
+pub(crate) fn tool_command(exe: &Path, args: &[String], cwd: Option<&Path>) -> std::process::Command {
+    use std::process::Stdio;
+    let mut c = std::process::Command::new(exe);
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    if let Some(d) = cwd {
+        c.current_dir(d);
+    }
+    c
 }
 
 /// Starting things and watching processes. Implementations never open a handle to a game process (anti-cheat safety,
@@ -88,6 +100,10 @@ pub trait ProcessLauncher: Send + Sync {
     fn reveal(&self, path: &Path) -> Result<()>;
     /// Starts a program detached, without a console window. Returns its pid.
     fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32>;
+    /// Starts a command-line tool of Hex's own that Hex keeps and ends itself: never a window, its output can be read, no input.
+    fn spawn_tool(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<std::process::Child> {
+        Ok(tool_command(exe, args, cwd).spawn()?)
+    }
     fn processes(&self) -> Result<Vec<ProcInfo>>;
     /// Polite close (WM_CLOSE / SIGTERM). Returns how many were asked.
     fn close_gracefully(&self, pids: &[u32]) -> Result<usize>;
@@ -138,6 +154,10 @@ pub trait GamepadIo: Send + Sync {
     fn support(&self) -> Support;
     fn enumerate(&self) -> Result<Vec<PadDevice>>;
     fn open(&self, pad: &PadDevice) -> Result<Box<dyn PadWriter>>;
+    /// One bit per game pad that is plugged in now, cheap enough to ask every second. `None`: not known here.
+    fn plugged(&self) -> Option<u32> {
+        None
+    }
 }
 
 // ---- notifications, autostart, elevation ------------------------------------------------------------------------------------------
@@ -181,6 +201,22 @@ pub trait SystemInfo: Send + Sync {
     }
     /// The user asked the OS for more contrast. `false` where the page finds out by itself (Windows, macOS).
     fn high_contrast(&self) -> bool {
+        false
+    }
+    /// A box with an error text while Hex has no window of its own. `false`: nothing here can show one.
+    fn error_box(&self, _text: &str) -> bool {
+        false
+    }
+    /// Does a window learn where it is and may it choose its place? Not on Wayland.
+    fn window_positions(&self) -> bool {
+        true
+    }
+    /// Does something on this desktop show tray icons right now? Started with the desktop, Hex may be earlier than the panel.
+    fn tray_ready(&self) -> bool {
+        true
+    }
+    /// Another Hex with this identifier runs already (Linux: it owns a name on the session bus).
+    fn instance_running(&self, _identifier: &str) -> bool {
         false
     }
     /// The name the user knows this computer by; never empty.

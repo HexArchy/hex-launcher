@@ -1,6 +1,7 @@
 //! The facade: one value holding one implementation per capability.
 
 use crate::caps::*;
+use crate::clientwin::ClientWindows;
 use crate::clouds::CloudFolders;
 use crate::couch::{AudioControl, PowerControl, SystemStatus};
 use crate::desk::{Clipboard, Dialogs};
@@ -60,6 +61,7 @@ pub struct Parts {
     pub dialogs: Arc<dyn Dialogs>,
     pub clipboard: Arc<dyn Clipboard>,
     pub steam: Arc<dyn crate::steam::SteamClient>,
+    pub windows: Arc<dyn ClientWindows>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
     pub tray: Support,
@@ -159,6 +161,10 @@ impl Platform {
     pub fn steam(&self) -> &dyn crate::steam::SteamClient {
         &*self.p.steam
     }
+    /// Windows of the store clients (questions a store asks the user).
+    pub fn client_windows(&self) -> &dyn ClientWindows {
+        &*self.p.windows
+    }
     pub fn stores(&self) -> &[Arc<dyn StoreLocator>] {
         &self.p.stores
     }
@@ -225,6 +231,7 @@ impl Platform {
                     Capability::CloudFolders => self.p.clouds.support(),
                     Capability::Dialogs => self.p.dialogs.support(),
                     Capability::Clipboard => self.p.clipboard.support(),
+                    Capability::ClientWindows => self.p.windows.support(),
                 },
             })
             .collect()
@@ -337,6 +344,7 @@ mod tests {
             dialogs: Arc::new(crate::desk::FixedAnswer(Some("/games".into()))),
             clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
             steam: Arc::new(crate::steam::FakeSteam::default()),
+            windows: Arc::new(crate::clientwin::FakeWindows::default()),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),
         })

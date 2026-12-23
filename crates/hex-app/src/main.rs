@@ -24,6 +24,7 @@ mod gamelookup;
 mod haptics;
 mod hardware;
 mod images;
+mod itch;
 mod launchopts;
 mod macpads;
 mod mcp;
@@ -295,6 +296,11 @@ fn main() {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
         std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or("")));
     }
+    hex_platform::host::prepare();
+    if hex_platform::host::game_mode() {
+        // one full-screen window and a controller
+        vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     let context = tauri::generate_context!();
     devenv::init(&context.config().identifier);
     webview_policy::init(&context.config().identifier);
@@ -329,6 +335,7 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
         .register_asynchronous_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
+            platform::get().paths().keep_private();
             diag::init();
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {
@@ -441,6 +448,7 @@ fn main() {
             downloads::downloads_plan,
             downloads::downloads_request,
             downloads::downloads_clear,
+            itch::itch_games,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,
@@ -624,6 +632,8 @@ fn main() {
             customgames::add_custom_game,
             customgames::preview_custom_game,
             customgames::pick_game_file,
+            dialogs::path_list,
+            dialogs::path_picked,
             customgames::update_custom_game,
             customgames::remove_custom_game,
             customgames::get_custom_info,
@@ -701,6 +711,7 @@ fn main() {
         app.run(|app, event| {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
+                itch::shutdown();
                 sysmod::shutdown_cleanup(app);
             }
             // a click on the Dock icon (or opening the app again) while the window is hidden

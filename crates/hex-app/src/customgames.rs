@@ -135,14 +135,15 @@ pub(crate) fn version_strings(_: &Path) -> (Option<String>, Option<String>) {
 }
 
 fn is_game_file(p: &Path) -> bool {
-    p.extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .is_some_and(|e| matches!(e.as_str(), "exe" | "lnk" | "url") || (cfg!(target_os = "macos") && e == "app"))
+    p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).is_some_and(|e| hex_platform::gamefiles::game_kinds().contains(&e.as_str()))
+        || hex_platform::gamefiles::runnable(p)
 }
 
 fn title_for(r: &Resolved) -> String {
     let exe = Path::new(&r.def.target);
+    if r.def.source_file.ends_with(".desktop") {
+        return r.name_hint.clone(); // its `Name`
+    }
     let (product, desc) = if r.def.is_exe() { version_strings(exe) } else { (None, None) };
     custom::guess_title(product.as_deref(), desc.as_deref(), if r.def.is_exe() { exe } else { Path::new(&r.name_hint) }, &r.name_hint)
 }
@@ -198,7 +199,7 @@ pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
         let mut out = DropResult { added: Vec::new(), rejected: 0, confirm: Vec::new() };
         for p in paths.iter().take(50) {
             // a shortcut with arguments waits for the user to see them
-            if is_game_file(p) && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+            if is_game_file(p) && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk") || e == "desktop") {
                 if let Ok(pv) = preview_of(p) {
                     if !pv.args.trim().is_empty() {
                         grant(&pv.path);

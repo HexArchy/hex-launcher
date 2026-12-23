@@ -323,12 +323,13 @@ while something moves, up to 60 s when idle or while a game runs.
 |---|---|
 | `downloads_view` | `DownloadsView {active, recent, speedBps}`, also the payload of the event `downloads-changed` |
 | `downloads_stores` | `BackendInfo[]`: level, actions with their route, drive choice |
-| `downloads_plan {id, action}` | `DownloadPlan {route, targets, sizeBytes}`; changes nothing |
-| `downloads_request {id, action, target}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
+| `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the first drive to offer, a target has `fits` |
+| `downloads_request {id, action, target, size, variant}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
 | `downloads_clear` | forgets the finished ones |
+| `itch_games` | ids of the itch.io games Hex installed itself; only these can be deleted from Hex |
 
 `route` tells the UI what will be seen: `quiet`, `clientRestart` (closed by its own exit, back in the tray), `clientClosed` (the user quits
-it), `clientWindow` (the store's own window).
+it), `clientStops` (closed by its own exit, stays closed until resume), `clientWindow` (the store's own window).
 
 Rules for writing to a launcher:
 * Only through `safe.rs`: check format and version, journal, backup in `<profile>/launcher-backups/<store>/`, atomic write, read back;
@@ -336,10 +337,25 @@ Rules for writing to a launcher:
 * Only the game's own record: Steam `appmanifest_<id>.acf` (and the workshop record on a move), Epic's classic `.item` and
   `LauncherInstalled.dat`. Anything unfamiliar: write nothing, answer `unknownFormat`, offer the store's window.
 * The client must be closed. Steam is asked to exit with `-shutdown` and is never killed; not while a game runs or something downloads.
+  The one exception is Pause: Steam is asked to exit when this is its only active download and no game runs, checked again right before asking.
 * Never to get past ownership, a licence agreement, DRM, anti-cheat or payment. Unowned, unreleased or EULA games go to the store's window.
 * A move copies to `<name>.hex-moving`, checks it, switches the record, and only then deletes the old folder. Links are refused.
 
 Steam gives no live byte count, so progress is its logged rate multiplied by time and marked `estimated`.
+
+### itch.io through butler (`hex-downloads/src/butler`, `hex-app/src/itch.rs`)
+
+itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` does the work and `keep()` runs every tick.
+* **Tool** (`tool.rs`): butler 15.32.0 from broth.itch.zone, in the shared tools folder, chosen by OS and CPU (`spec(os, arch)`). SHA-256 of the archive
+  and of each file is fixed in the source; the files are hashed again before every start. A new version needs new sums there. The process goes
+  through `ProcessLauncher::spawn_tool` (no console window) and talks JSON-RPC on a loopback port only (`rpc.rs`).
+* **Lifetime**: started on demand, stopped after 45 s without work and when Hex exits; `--destiny-pid` ends it if Hex crashes.
+* **Sign-in** (`signin.rs`): OAuth with PKCE on itch.io's page in the user's browser, answer on `http://127.0.0.1:<port>/callback`. The client id
+  is public and stands in `hex-app/src/itch.rs`; `HEX_ITCH_CLIENT_ID` at build time replaces it, and an empty one removes the itch.io card.
+* **Data**: `<profile>/itch/{butler.db, library.json, queue.json}`. The access key is only in butler's own `butler.db`, not encrypted. Nothing in this
+  folder joins a backup, sync, an addon or MCP. The itch app's database is only read; a game known to both is shown once.
+* **Pause**: butler has none for a single download. Hex stops its queue and starts it again without the held ones.
+* **Not possible**: games that ask for a licence before the install, and browser games.
 
 ## Design rules (UI)
 

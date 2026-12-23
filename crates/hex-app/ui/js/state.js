@@ -92,6 +92,7 @@ export const state = {
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
   addonBroken: [],     // addons_broken: folders in the addons folder that Hex cannot use ({ folder, message })
   addonDev: false,     // developer mode for addons (js/addondev.js)
+  hexItch: [],         // ids of the itch.io games Hex installed itself (it can uninstall them)
   addonDownloads: [],  // downloads of addon stores, shaped like DownloadItem (js/addonstores.js)
   addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
   baseGames: [],       // the library as the backend sent it (built-in integrations)
@@ -172,8 +173,6 @@ export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
-/** Can this system do it? Until it has answered: yes. */
-export const feature = (name) => !(state.platform && state.platform.features && state.platform.features[name] === false);
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');
 /** CrossOver or Whisky is on this Mac (its source was detected). */
 export const hasCrossover = () => (state.launchers || []).some((l) => l.source === 'crossover' && l.installed);
@@ -203,6 +202,11 @@ const liveGames = () => {
   const here = all.filter(runsHere);
   return here.length ? here : all;
 };
+
+/** What this system can do (`features` of platform_capabilities); everything until it is known. */
+export const feature = (k) => !state.platform || state.platform.features[k] !== false;
+/** The user wants a tray icon and this desktop shows one. */
+export const inTray = () => !!state.settings.tray && feature('tray');
 
 /** Home is one tile row. Under it the user may turn on rows of their own: `col:<name>` for a collection, `addon:<id>:<section>` for an add-on (js/addons.js registers them), and what other
  *  features register. All are off by default; the built-in lists of 0.4.0 (`continue`, `favorites`, ...) are gone, their saved entries are ignored. */

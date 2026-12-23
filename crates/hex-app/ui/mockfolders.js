@@ -44,10 +44,21 @@ export function makeFolderCommands({ games, emit, library, NOW }) {
     job.phase = 'review'; tick();
   }
 
+  // the page's own list of folders, for places without a system dialog (#linux&deck)
+  const TREE = { '/home/deck': ['Desktop', 'Documents', 'Downloads', 'Games', 'Nextcloud'], '/home/deck/Games': ['Celeste', 'Hollow Knight'], '/run/media/deck/SD': ['Emulation', 'Games', 'steamapps'] };
+  let answer = null;
+  const ask = (title, folder) => new Promise((r) => { if (answer) answer(null); answer = r; emit('pick-path', { title, folder }); });
+
   return {
+    path_list: async ({ dir }) => {
+      const at = (p) => ({ name: p.split('/').pop() || p, path: p });
+      if (!dir) return { path: null, parent: null, folders: [at('/home/deck'), at('/run/media/deck/SD'), at('/')], files: [] };
+      return { path: dir, parent: dir.replace(/\/[^/]*$/, '') || null, folders: (TREE[dir] || []).map((n) => at(dir + '/' + n)), files: [] };
+    },
+    path_picked: async ({ path }) => { if (answer) answer(path); answer = null; },
     folder_list: async () => structuredClone(folders),
     folder_forget: async ({ path }) => { folders = folders.filter((f) => f.path !== path); },
-    folder_pick: async () => 'D:\\Games',
+    folder_pick: async ({ title }) => (H.includes('deck') ? ask(title, true) : 'D:\\Games'),
     folder_scan_start: async ({ path }) => {
       if (folders.some((f) => f.path === path && f.missing)) throw 'missing';
       job = { ...idle(), phase: 'scan', root: path };

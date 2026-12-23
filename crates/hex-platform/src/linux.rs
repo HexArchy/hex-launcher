@@ -51,16 +51,17 @@ pub fn parts() -> Parts {
         clouds: Arc::new(LinuxClouds),
         dialogs: Arc::new(LinuxDialogs),
         clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
+        windows: Arc::new(crate::clientwin_linux::X11Windows),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)
             .iter()
             .map(|&s| Arc::new(FsLocator::new(s, Os::Linux, home.clone(), xdg_config.clone())) as Arc<dyn StoreLocator>)
             .collect(),
-        tray: if crate::desktop::has_tray() {
-            Support::Partial("needs libayatana-appindicator3; GNOME needs the AppIndicator extension")
+        tray: if crate::host::game_mode() {
+            Support::Unsupported(Reason::NotOnThisOs)
         } else {
-            Support::Unsupported(Reason::MissingDependency)
+            Support::Partial("needs libayatana-appindicator3; GNOME needs the AppIndicator extension")
         },
     }
 }
@@ -97,7 +98,7 @@ pub struct LinuxDialogs;
 
 impl Dialogs for LinuxDialogs {
     fn support(&self) -> Support {
-        if crate::desktop::can_pick_folder() {
+        if crate::desktop::can_pick() {
             Support::Full
         } else {
             Support::Unsupported(Reason::MissingDependency)
@@ -106,8 +107,12 @@ impl Dialogs for LinuxDialogs {
     fn pick_folder(&self, _: &Window, title: &str) -> Result<Option<PathBuf>> {
         Ok(crate::desktop::pick_folder(title))
     }
-    /// GNOME's or KDE's dialog helper.
+    /// The portal, else GNOME's or KDE's dialog helper.
     fn pick_file(&self, _: &Window, title: &str, filter: &str, files: Files) -> Result<Option<PathBuf>> {
+        // the portal shows every file: what a game starts from has no common ending here, and the app checks the choice
+        if let Some(answer) = crate::desktop::portal_file(title) {
+            return Ok(answer);
+        }
         let clean = |s: &str| s.replace(['\0', '|'], " ");
         let kinds = match files {
             Files::Games => "*",
@@ -400,6 +405,20 @@ impl SystemInfo for LinuxSystem {
     }
     fn high_contrast(&self) -> bool {
         crate::desktop::high_contrast()
+    }
+    fn error_box(&self, text: &str) -> bool {
+        crate::desktop::error_box(text)
+    }
+    fn window_positions(&self) -> bool {
+        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        !wayland || std::env::var("GDK_BACKEND").as_deref() == Ok("x11")
+    }
+    fn tray_ready(&self) -> bool {
+        crate::desktop::has_tray()
+    }
+    fn instance_running(&self, identifier: &str) -> bool {
+        // the name tauri-plugin-single-instance takes
+        crate::desktop::name_taken(&format!("{identifier}.SingleInstance"))
     }
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)

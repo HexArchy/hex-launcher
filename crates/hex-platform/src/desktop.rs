@@ -79,22 +79,33 @@ pub fn has_tray() -> bool {
 
 // ---- dialogs -------------------------------------------------------------------------------------------------------------------------
 
-/// Is there anything that can show a folder dialog?
-pub fn can_pick_folder() -> bool {
-    portal_picks_folders() || ["zenity", "kdialog"].iter().any(|p| crate::linux::which(p).is_some())
+/// Is there anything that can show a file or folder dialog? In Game Mode a window of another program may never come in front, and
+/// needs a mouse.
+pub fn can_pick() -> bool {
+    !crate::host::game_mode() && has_dialog()
 }
 
-/// Choosing a folder came with version 3 of the interface.
-fn portal_picks_folders() -> bool {
-    let Ok(c) = session() else { return false };
-    has_name(&c, PORTAL, true) && Proxy::new(&c, PORTAL, PORTAL_PATH, FILES).is_ok_and(|p| p.get_property::<u32>("version").is_ok_and(|v| v >= 3))
+fn has_dialog() -> bool {
+    portal_version().is_some_and(|v| v >= 3) || ["zenity", "kdialog"].iter().any(|p| crate::linux::which(p).is_some())
 }
 
-/// The desktop's folder dialog: the portal, else zenity or kdialog. `None`: cancelled, or no dialog here ([`can_pick_folder`]).
+/// Version of the portal's file dialog; choosing folders came with 3.
+fn portal_version() -> Option<u32> {
+    let c = session().ok().filter(|c| has_name(c, PORTAL, true))?;
+    Proxy::new(&c, PORTAL, PORTAL_PATH, FILES).ok()?.get_property("version").ok()
+}
+
+/// A file through the portal. Outer `None`: there is no portal.
+pub fn portal_file(title: &str) -> Option<Option<PathBuf>> {
+    portal_version()?;
+    portal_pick(&title.replace('\0', " "), false).ok()
+}
+
+/// The desktop's folder dialog: the portal, else zenity or kdialog. `None`: cancelled, or no dialog here ([`can_pick`]).
 pub fn pick_folder(title: &str) -> Option<PathBuf> {
     let title = title.replace('\0', " ");
-    if portal_picks_folders() {
-        if let Ok(answer) = portal_folder(&title) {
+    if portal_version().is_some_and(|v| v >= 3) {
+        if let Ok(answer) = portal_pick(&title, true) {
             return answer;
         }
     }
@@ -111,7 +122,7 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
     run(crate::host::host_command("kdialog").args(["--title", &title, "--getexistingdirectory"]))
 }
 
-fn portal_folder(title: &str) -> zbus::Result<Option<PathBuf>> {
+fn portal_pick(title: &str, folder: bool) -> zbus::Result<Option<PathBuf>> {
     let c = session()?;
     let token = format!("hex{}_{}", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.subsec_nanos()));
     let me = c.unique_name().map(|n| n.trim_start_matches(':').replace('.', "_")).unwrap_or_default();
@@ -119,7 +130,7 @@ fn portal_folder(title: &str) -> zbus::Result<Option<PathBuf>> {
     let expected = format!("{PORTAL_PATH}/request/{me}/{token}");
     let request = Proxy::new(&c, PORTAL, expected.as_str(), "org.freedesktop.portal.Request")?;
     let mut answers = request.receive_signal("Response")?;
-    let options: HashMap<&str, Value<'_>> = HashMap::from([("handle_token", Value::from(token.as_str())), ("directory", Value::from(true))]);
+    let options: HashMap<&str, Value<'_>> = HashMap::from([("handle_token", Value::from(token.as_str())), ("directory", Value::from(folder))]);
     let handle: OwnedObjectPath = Proxy::new(&c, PORTAL, PORTAL_PATH, FILES)?.call("OpenFile", &("", title, options))?;
     if handle.as_str() != expected {
         return Err(zbus::Error::Failure("the portal is too old".into()));
@@ -141,6 +152,19 @@ fn path_of_uri(uri: &str) -> Option<PathBuf> {
         i += if hex.is_some() { 3 } else { 1 };
     }
     (out.first() == Some(&b'/')).then(|| PathBuf::from(std::ffi::OsString::from_vec(out)))
+}
+
+/// A start-up failure while there is no window yet: a box of the desktop, else a notification.
+pub fn error_box(text: &str) -> bool {
+    let run = |p: &str, args: &[&str]| crate::linux::which(p).is_some() && crate::host::host_command(p).args(args).status().is_ok_and(|s| s.code().is_some());
+    run("zenity", &["--error", "--no-markup", "--title=Hex Launcher", &format!("--text={text}")])
+        || run("kdialog", &["--title", "Hex Launcher", "--error", text])
+        || run("notify-send", &["--app-name=Hex Launcher", "--", "Hex Launcher", text])
+}
+
+/// Does another process own this name on the session bus?
+pub fn name_taken(name: &str) -> bool {
+    session().is_ok_and(|c| has_name(&c, name, false))
 }
 
 // ---- logind (systemd and elogind) ----------------------------------------------------------------------------------------------------
@@ -182,7 +206,7 @@ mod tests {
     #[test]
     fn a_computer_without_a_desktop_answers_quickly() {
         let t = std::time::Instant::now();
-        let _ = (text_scale(), high_contrast(), has_tray(), can_pick_folder());
+        let _ = (text_scale(), high_contrast(), has_tray(), can_pick());
         assert!(t.elapsed() < Duration::from_secs(40));
     }
 }
