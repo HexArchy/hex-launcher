@@ -8,9 +8,12 @@
 //! - display, HID / XInput pads, toasts, UAC and the Vibepollo / Apollo / Sunshine lookup: the submodules below
 
 #![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
+pub mod audio;
 pub mod display;
 pub mod elevation;
 pub mod gamepad;
+mod padbattery;
+pub mod power;
 pub mod procs;
 pub mod quiet;
 pub mod quit;
@@ -44,6 +47,9 @@ pub fn parts() -> Parts {
         elevation: Arc::new(elevation::WinElevation),
         system: Arc::new(WinSystem),
         streaming: Arc::new(streaming::WinStreaming),
+        audio: Arc::new(audio::WinAudio),
+        power: Arc::new(power::WinPower),
+        status: Arc::new(power::WinStatus),
         stores: Vec::new(),
         tray: Support::Full,
     }
@@ -261,6 +267,21 @@ pub struct RunKey;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "Hex Launcher";
+/// Where Task Manager and Settings > Apps > Startup note that the user switched an entry off (first byte odd). The Run value stays.
+const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+/// Absent or an even first byte: the entry runs.
+fn startup_approved(value: Option<&[u8]>) -> bool {
+    value.and_then(|v| v.first()).is_none_or(|b| b & 1 == 0)
+}
+
+fn delete_value(hkcu: &winreg::RegKey, key: &str) -> Result<()> {
+    let Ok(key) = hkcu.open_subkey_with_flags(key, winreg::enums::KEY_SET_VALUE) else { return Ok(()) };
+    match key.delete_value(RUN_VALUE) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
 
 pub fn run_command(exe: &Path) -> String {
     format!("\"{}\" {}", exe.display(), crate::autostart::AUTOSTART_ARG)
@@ -269,10 +290,10 @@ pub fn run_command(exe: &Path) -> String {
 impl Autostart for RunKey {
     fn is_enabled(&self) -> Result<bool> {
         use winreg::{enums::*, RegKey};
-        Ok(RegKey::predef(HKEY_CURRENT_USER)
-            .open_subkey_with_flags(RUN_KEY, KEY_READ)
-            .and_then(|k| k.get_value::<String, _>(RUN_VALUE))
-            .is_ok_and(|v| !v.trim().is_empty()))
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let present = hkcu.open_subkey_with_flags(RUN_KEY, KEY_READ).and_then(|k| k.get_value::<String, _>(RUN_VALUE)).is_ok_and(|v| !v.trim().is_empty());
+        let mark = hkcu.open_subkey_with_flags(APPROVED_KEY, KEY_READ).and_then(|k| k.get_raw_value(RUN_VALUE)).ok();
+        Ok(present && startup_approved(mark.as_ref().map(|v| &v.bytes[..])))
     }
     fn stored_exe(&self) -> Result<Option<PathBuf>> {
         use winreg::{enums::*, RegKey};
@@ -285,13 +306,11 @@ impl Autostart for RunKey {
         if on {
             let (key, _) = hkcu.create_subkey(RUN_KEY)?;
             key.set_value(RUN_VALUE, &run_command(exe))?;
-        } else if let Ok(key) = hkcu.open_subkey_with_flags(RUN_KEY, KEY_SET_VALUE) {
-            match key.delete_value(RUN_VALUE) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            }
+        } else {
+            delete_value(&hkcu, RUN_KEY)?;
         }
-        Ok(())
+        // an old "switched off" mark would keep the new entry from running; without an entry it is litter
+        delete_value(&hkcu, APPROVED_KEY)
     }
 }
 
@@ -408,6 +427,13 @@ mod tests {
     #[test]
     fn run_value_matches_setup_rs() {
         assert_eq!(run_command(Path::new(r"C:\Program Files\Hex\hex-launcher.exe")), r#""C:\Program Files\Hex\hex-launcher.exe" --autostart"#);
+    }
+
+    #[test]
+    fn an_entry_switched_off_in_task_manager_is_off() {
+        assert!(startup_approved(None));
+        assert!(startup_approved(Some(&[2, 0, 0, 0])) && startup_approved(Some(&[6, 0])) && startup_approved(Some(&[])));
+        assert!(!startup_approved(Some(&[3, 0, 0, 0, 1])) && !startup_approved(Some(&[7])));
     }
 
     #[test]

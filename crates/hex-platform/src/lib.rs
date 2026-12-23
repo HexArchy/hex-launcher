@@ -14,6 +14,11 @@
 pub mod autostart;
 pub mod caps;
 pub mod drives;
+pub mod couch;
+#[cfg(target_os = "linux")]
+pub mod couch_linux;
+#[cfg(target_os = "macos")]
+pub mod couch_macos;
 pub mod error;
 pub mod gamepad;
 pub mod packages;
@@ -38,6 +43,7 @@ mod platform;
 
 pub use caps::*;
 pub use drives::{DriveInfo, DriveKind};
+pub use couch::{AudioControl, PowerControl, SystemStatus};
 pub use error::{Capability, PlatformError, Reason, Result};
 pub use platform::{CapabilityStatus, Os, Parts, Platform};
 pub use stores::{ExternalGame, StoreId, StoreInstall};

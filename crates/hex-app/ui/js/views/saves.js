@@ -1,0 +1,167 @@
+// "Сохранения": where a game keeps its saves, a backup with one button, the switch for a backup after playing, and the kept
+// versions with restore. Opened from "Управление игрой". The backend is src/saves.rs; it is never sent a path, only the key of a place.
+import { h, ico } from '../dom.js';
+import { api, onSavesChanged } from '../ipc.js';
+import { state, set, subscribe, gameById } from '../state.js';
+import { t, plural, locale } from '../i18n.js';
+import { fmtSize } from '../util.js';
+import { createRows } from '../parts/rows.js';
+import { openMenu } from '../parts/menu.js';
+import { toast } from '../parts/toast.js';
+
+export const openSaves = (id) => set({ manageId: id, overlay: 'saves' });
+
+const KEEP = [3, 5, 10, 20];
+const CODES = ['broad', 'path', 'network', 'link', 'empty', 'locked', 'full', 'toobig', 'changed', 'damaged', 'running', 'unfinished', 'busy'];
+const errText = (e) => { const c = String((e && e.message) || e); return t('sv.e.' + (CODES.includes(c) ? c : 'io')); };
+const size = (b) => (b >= 1024 ** 2 ? fmtSize(b) : `${Math.max(1, Math.round(b / 1024))} ${t('sv.kb')}`);
+const amount = (x) => `${x.files} ${plural('u.file', x.files)} · ${size(x.bytes)}`;
+/** The end of a path says which game it is, so a long one loses its middle. */
+const shortPath = (p, n = 64) => (p.length <= n ? p : p.slice(0, 18) + '…' + p.slice(-(n - 19)));
+
+/** `inline`: inside a sentence. */
+const whenIn = (at) => { const s = when(at); return s.charAt(0).toLowerCase() + s.slice(1); };
+
+function when(at) {
+  const d = new Date(at * 1000), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const time = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  const ago = Math.round((day(new Date()) - day(d)) / 86400000);
+  if (ago === 0) return t('sv.today', { time });
+  if (ago === 1) return t('sv.yesterday', { time });
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: ago > 300 ? 'numeric' : undefined }) + ', ' + time;
+}
+
+export function mountSaves(root) {
+  const leave = () => set({ overlay: 'manage' });
+  const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: leave }, ico('back'));
+  const sub = h('p', { class: 'st-sub' });
+  const list = h('div', { class: 'st-list', role: 'list' });
+  root.append(back, h('h1', { class: 'st-title' }, t('sv.title')), sub, list);
+  const rl = createRows(list);
+
+  let first = false;
+  let info = null, failed = false, busy = '', seq = 0;
+  const game = () => gameById(state.manageId);
+  const shown = () => state.overlay === 'saves';
+
+  async function load() {
+    const my = ++seq, id = state.manageId;
+    let r = null;
+    try { r = await api.savesInfo(id); } catch (e) { console.error(e); }
+    if (my !== seq || id !== state.manageId) return;
+    failed = !r;
+    if (r && !info && rl.fi === 0) first = true;   // the first answer puts the main action on top: focus it
+    if (r) info = r;
+    if (shown()) render();
+  }
+
+  /** One backend call at a time. The answer is told even if the screen was left meanwhile. */
+  async function act(what, fn) {
+    if (busy || (info && info.busy)) { toast(t('sv.e.busy')); return; }
+    busy = what; render();
+    try { await fn(); } catch (e) { console.error(e); toast(errText(e), 5000); }
+    busy = '';
+    await load();
+    if (shown()) render();
+  }
+  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label, run }, { label: t('ask.cancel'), run: () => {} }], { title });
+
+  const backup = (id, large = false) => act('backup', async () => {
+    const r = await api.savesBackup(id, large);
+    if (r.status === 'large') setTimeout(() => shown() && ask('now', t('sv.largeAsk', { size: size(r.bytes) }), t('sv.largeYes'), () => backup(id, true)));
+    else toast(r.status === 'unchanged' ? t('sv.unchanged') : t('sv.done', { what: amount(r) }));
+  });
+
+  async function restoreAsk(id, b) {
+    if (info.running) await load();   // it may have been closed since
+    if (!shown() || !info) return;
+    if (info.running) { toast(t('sv.e.running'), 5000); return; }
+    const c = info.cloud;
+    ask('b-' + b.id, t('sv.restoreAsk', { when: whenIn(b.at) }) + (c && c.sure ? ' ' + t('sv.cloudAsk', { name: c.name }) : ''), t('sv.restoreYes'), () => act('restore', async () => {
+      const kept = await api.savesRestore(id, b.id);
+      toast(t(kept ? 'sv.restored' : 'sv.restoredNew'), 6000);
+    }));
+  }
+  const backupMenu = (id, b) => openMenu(rl.el('b-' + b.id), [
+    { label: t('sv.restore'), run: () => restoreAsk(id, b) },
+    { label: t('sv.delete'), run: () => ask('b-' + b.id, t('sv.deleteAsk', { when: whenIn(b.at) }), t('sv.deleteYes'), () => act('delete', () => api.savesDelete(id, b.id))) },
+  ], { title: when(b.at) });
+
+  function placeMenu(id, p) {
+    const items = [{ label: t('sv.open'), run: () => api.savesPlace(id, p.key, 'open').catch((e) => { console.error(e); toast(t('sv.e.io')); }) }];
+    if (p.by === 'user') items.push({ label: t('sv.forget'), run: () => act('place', () => api.savesPlace(id, p.key, 'remove')) });
+    else items.push({ label: t(p.excluded ? 'sv.include' : 'sv.exclude'), run: () => act('place', () => api.savesPlace(id, p.key, p.excluded ? 'include' : 'exclude')) });
+    openMenu(rl.el('p-' + p.key), items, { title: shortPath(p.key, 48) });
+  }
+  const pick = (id) => act('pick', async () => { if (await api.savesPickFolder(id, t('sv.pickTitle'))) toast(t('sv.added')); });
+
+  function placeDesc(p) {
+    if (p.excluded) return t('sv.excluded');
+    if (p.error) return t('sv.e.' + (CODES.includes(p.error) ? p.error : 'io'));
+    return (p.files ? amount(p) : t('sv.noFiles')) + ' · ' + t('sv.by.' + p.by);
+  }
+
+  function rowsOf(g) {
+    const rows = [], id = g.id;
+    const add = { key: 'add', kind: 'action', chev: true, label: t('sv.add'), desc: t('sv.addHint'), run: () => pick(id) };
+    if (!info) {
+      if (failed) return [{ key: 'fail', kind: 'info', label: t('sv.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => { failed = false; render(); load(); } }];
+      return [{ key: 'wait', kind: 'info', quiet: true, label: t('sv.searching') }, add];
+    }
+    const work = busy || info.busy, last = info.backups.find((b) => b.kind !== 'safety');
+    if (info.interrupted) rows.push({ key: 'half', kind: 'info', label: t('sv.interrupted') });
+    if (info.places.some((p) => !p.excluded && p.files)) {
+      rows.push({ key: 'now', kind: 'action', label: t('sv.now'), desc: last ? t('sv.last', { when: whenIn(last.at) }) : t('sv.never'),
+        value: work === 'backup' ? t('sv.copying') : work === 'restore' ? t('sv.restoring') : '', run: () => backup(id) });
+    }
+    if (info.places.length) {
+      rows.push({ key: 'auto', kind: 'toggle', label: t('sv.auto'), on: info.auto,
+        desc: info.lastError ? t('sv.autoFail', { why: errText(info.lastError.code) }) : t('sv.autoHint'),
+        run: async () => { info.auto = !info.auto; render(); try { await api.savesSet({ id, auto: info.auto }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } });
+    }
+    rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });
+    for (const p of info.places) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: shortPath(p.key), desc: placeDesc(p), run: () => placeMenu(id, p) });
+    if (!info.places.length) rows.push({ key: 'none', kind: 'info', label: info.expected ? t('sv.noneExpected', { path: info.expected }) : t('sv.none') });
+    rows.push(add);
+    if (info.registry) rows.push({ key: 'reg', kind: 'info', quiet: true, label: t('sv.registry') });
+    if (info.backups.length) {
+      rows.push({ key: 'h-copies', kind: 'head', label: t('sv.copies') });
+      for (const b of info.backups) rows.push({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b), run: () => backupMenu(id, b) });
+      if (info.cloud) rows.push({ key: 'cloud', kind: 'info', quiet: true, label: t(info.cloud.sure ? 'sv.cloud' : 'sv.cloudMaybe', { name: info.cloud.name }) });
+      rows.push({ key: 'keep', kind: 'action', chev: true, label: t('sv.keep'), desc: t('sv.keepHint'), value: String(info.keep), run: () => openMenu(rl.el('keep'),
+        KEEP.map((k) => ({ label: String(k), check: k === info.keep, run: async () => { info.keep = k; render(); try { await api.savesSet({ keep: k }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } })), { title: t('sv.keep') }) });
+      rows.push({ key: 'dir', kind: 'action', label: t('sv.openCopies'), run: () => api.savesOpenBackups(id).catch((e) => { console.error(e); toast(t('sv.e.io')); }) });
+    }
+    return rows;
+  }
+
+  function render(animate = false) {
+    const g = game();
+    if (!g) return;
+    const cur = rl.current();
+    sub.textContent = g.title;
+    rl.render(rowsOf(g), { scope: g.id, animate });
+    if (first) first = false;
+    else if (cur && !animate) rl.focusKey(cur.key);   // rows appear and go above the focus
+  }
+
+  subscribe((keys) => {
+    if (keys.has('overlay')) {
+      root.hidden = !shown();
+      if (shown() && game()) {
+        rl.fi = 0; rl.reset(); info = null; failed = false;
+        render(true); load();
+        requestAnimationFrame(() => root.classList.add('shown'));
+      } else root.classList.remove('shown');
+    } else if (shown() && !game()) set({ overlay: null });
+  });
+  onSavesChanged((e) => { if (shown() && !busy && e && e.id === state.manageId) load(); });
+
+  return {
+    command(cmd) {
+      if (rl.command(cmd)) return true;
+      if (cmd === 'back' || cmd === 'settings') leave();
+      return true;
+    },
+  };
+}

@@ -494,12 +494,45 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
 * **Stats**: `get_stats(tzOffsetMin, month?)` returns `monthly` (a `MonthView` for `YYYY-MM`, default the current month) and `months` (months
   with data plus the current one, newest first). The year-in-review parts are gone.
 
+## Game saves (backup and restore)
+
+Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex-app/src/saves.rs`. Screen: `ui/js/views/saves.js`, opened from Manage game; mock route `#page/<i>&saves` with `&savesnone`, `&saveslarge`, `&savesrun`, `&savesfail`.
+
+| Command | Args | Returns |
+|---|---|---|
+| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, auto, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted }` |
+| `saves_backup` | `id, allowLarge` | `{ status: "done" / "unchanged" / "large", bytes, files }`; on `large` ask, then call again with `allowLarge` |
+| `saves_restore` | `id, backup` | bool: true when the current saves were kept as a safety backup, false when there were none |
+| `saves_delete` | `id, backup` | - |
+| `saves_set` | `id?, auto?, autoAll?, keep?` | - |
+| `saves_settings` | - | `{ autoAll }` |
+| `saves_place` | `id, key, what: "open" / "exclude" / "include" / "remove"` | - |
+| `saves_open_backups` | `id` | - |
+| `saves_pick_folder` | `id, title` | bool, false when cancelled |
+
+Errors are codes the UI words (`sv.e.*`): `broad path network link empty locked full large toobig changed damaged running unfinished io`. Event `saves-changed { id }`: a backup or restore ended, also an automatic one. `Pcgw.saveRows: [{ os, path }]` holds the save paths of the PCGamingWiki page the app already caches.
+
+Storage: `<default data root>/save-backups/<game>/<unix ms>-<manual|auto|safety>/{manifest.json,data/}`, `config.json` and `journal/` next to it; shared by all profiles. The number of backups kept is counted per kind, so automatic ones never push out manual ones.
+
+Rules that must stay true:
+- A backup only reads the originals. It is written under a temporary name, checked by SHA-256, then renamed.
+- A restore checks the backup, makes a safety backup, stages the files next to the saves, checks again that nothing changed and the game is not running, writes the journal, then swaps by rename. A failure is undone at once, a crash on the next start; files written since the crash are never overwritten.
+- Paths go through `Guard`: absolute, no `..`, no network paths, no links out of the folder, never a drive root, home, Documents, AppData or another shared folder as a whole.
+- "Running" is decided from the process list, Hex's own launches and Steam's `RunningAppID`; no process is ever opened. While a restore runs, Play is refused.
+- Registry saves are not copied, and the screen says so.
+
 ## State, exit and security rules (audit 2026-12-12)
 
 * **Exit.** Every way the process ends (tray Quit, `--close`, main window closed without tray, profile switch, updater, `RunEvent::Exit`) goes through
   `sysmod::shutdown_cleanup`: `LaunchService::shutdown_and_wait(2 s)` stops the trackers (a running game is recorded as a session and `Stopped` is emitted),
   then the display is restored and the pad released. It runs once; a second caller waits for the first. The updater passes it as `on_before_exit`. New `play`
   calls are refused once shutdown began. Closing the launcher while a game runs restores the display anyway (a log line says so).
+* **System menu** (`hex-app/src/couch.rs`, `ui/js/parts/couch.js`; F10, right stick click, the clock). `couch_status() -> { audio: {volume, muted, outputs: [{id, name, current}]} | null,
+  battery: {percent, charging} | null, network: {kind: wifi|wired|other|offline, internet} | null, pads: [{name, percent, level, charging}], power: {sleep, restart, shutdown} }`;
+  what is null, false or empty is not drawn. `couch_volume({volume?, muted?})`, `couch_output({id}) -> audio`, `couch_power({action: sleep|restart|shutdown, withGame})`.
+  The UI asks first (Cancel has the focus, a held key or a press within 0.7 s never answers); the backend refuses while a game runs unless `withGame` is set, and a second
+  request within 5 s. Restart and shut down never force programs to close and then leave through `sysmod::quit`. `HEX_DRY_RUN` replaces sound and power with `hex_platform::couch::DryRun`
+  and keeps the autostart entry in memory.
 * **Updates.** The "update now?" box appears only while the main window is visible and not minimised and no game runs (otherwise retried every 10 minutes);
   the notification centre always gets the new version first. A failed install shows an error and the check goes on in 6 hours.
 * **Settings are a patch.** `set_settings` takes a JSON object with only the changed fields (`commands::merge_settings`; unknown keys ignored, `null` clears
