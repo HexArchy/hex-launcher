@@ -7,7 +7,7 @@ import { t, lang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
-import { state, subscribe, gameById } from '../state.js';
+import { state, subscribe, gameById, isChild } from '../state.js';
 import { createViewer } from '../parts/viewer.js';
 import { openMedia, mediaCard } from '../media.js';
 import { trophiesOf, forgetTrophies, trophyIcon, trophyName, rarityText, cup, platinumBadge, lineText } from '../trophies.js';
@@ -361,7 +361,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (my !== token) return;
     if (!d || !d.hasData) {
       // a store page has nothing to manage: there the line stays alone
-      if (gameById(game.id)) setNote(t('det.noData'), t('det.noDataHint'), { label: t('mg.title'), run: () => openManage(game.id) }); else setNote(t('det.noData'));
+      if (gameById(game.id) && !isChild()) setNote(t('det.noData'), t('det.noDataHint'), { label: t('mg.title'), run: () => openManage(game.id) }); else setNote(t('det.noData'));
       refocus();
     }
     else {
@@ -370,8 +370,8 @@ export function createDetails({ onUp, onOpenItem = null }) {
       refocus();
       enter([by.about.el, by.trailers.el, by.shots.el], 0);
       const steam = game.source === 'steam' || /^steam:/.test(game.id);
-      if (steam) skeleton(by.reviews, 'det.reviews');
-      once('r', game.id, api.getGameReviews).then((r) => {
+      if (steam && !isChild()) skeleton(by.reviews, 'det.reviews');
+      if (!isChild()) once('r', game.id, api.getGameReviews).then((r) => {
         if (my !== token) return;
         fillReviews(r);
         refocus();
@@ -383,13 +383,14 @@ export function createDetails({ onUp, onOpenItem = null }) {
   // PCGamingWiki, time to beat, own screenshots, trophies, friends: asked after the page is up; a failure stays silent
   function loadOptional(game, my) {
     const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
-    if (game.source === 'steam' || /^steam:/.test(game.id)) skeleton(by.pcgw, 'det.pcgw');
+    const child = isChild();   // only what belongs to the game and this player: no reviews, forums, screenshots of the computer or friends
+    if (!child && (game.source === 'steam' || /^steam:/.test(game.id))) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my);
-    run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
-    run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
-    run('mine', api.mediaGame, fillMine);
+    if (!child) run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
+    if (!child) run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
+    if (!child) run('mine', api.mediaGame, fillMine);
     trophiesOf(game.id).then((r) => { if (my !== token) return; fillTrophies(r); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
-    run('friends', api.getFriends, fillFriends);
+    if (!child) run('friends', api.getFriends, fillFriends);
   }
 
   function open(game) {

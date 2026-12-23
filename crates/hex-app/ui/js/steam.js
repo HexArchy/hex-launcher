@@ -2,7 +2,7 @@
 // Steam with another one. No password is handled here: if Steam needs one it shows its own window. Text goes in via textContent only.
 import { h } from './dom.js';
 import { api, onSteamAccountsChanged } from './ipc.js';
-import { state, set, gameById, feature } from './state.js';
+import { state, set, gameById, feature, isChild } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
@@ -97,7 +97,7 @@ export const forgetOwners = () => owners.clear();
  * (the game is not another account's, or the user chose to play here), false when the switch took over or the user cancelled.
  */
 export async function steamPlayGate(g, anchor) {
-  if (g.source !== 'steam' || !g.installed) return true;
+  if (g.source !== 'steam' || !g.installed || isChild()) return true;
   if (state.steamBusy) { toast(t('sw.err.busy')); return false; }
   await loadSteamAccounts(true);   // fresh: the user may have switched inside Steam itself
   if (!canSwitchSteam()) return true;

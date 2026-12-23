@@ -1,7 +1,7 @@
 // Game page: small tile and title on top, logo, Play, details. Down from the buttons opens the second screen
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, gameById, leavePage } from '../state.js';
+import { state, set, subscribe, gameById, leavePage, isChild } from '../state.js';
 import { play, quitGame } from '../actions.js';
 import { api } from '../ipc.js';
 import { sourceName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
@@ -105,7 +105,7 @@ export function mountPage(root) {
   function fillSize(g) {
     fillRoom(g);
     v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
-    if (g.sizeBytes != null || g.installed || storeSize.has(g.id)) return;
+    if (g.sizeBytes != null || g.installed || storeSize.has(g.id) || isChild()) return;
     storeSize.set(g.id, null);
     api.getStoreSize(g.id, storeLang()).then((b) => {
       storeSize.set(g.id, b || null);
@@ -133,7 +133,7 @@ export function mountPage(root) {
   function fillHltb(g) {
     if (hltbFor !== g.id) colHltb.hidden = true;
     hltbFor = g.id;
-    if (g.addon) return;
+    if (g.addon || isChild()) return;
     api.getHltb(g.id, g.title).then((r) => {
       if (hltbFor !== g.id || !r) return;
       const nf = (n) => new Intl.NumberFormat(locale()).format(n);
@@ -170,7 +170,7 @@ export function mountPage(root) {
   function fillOwner(g) {
     if (ownFor !== g.id) colOwner.hidden = true;
     ownFor = g.id;
-    if (g.source !== 'steam' || !g.installed) { colOwner.hidden = true; return; }
+    if (g.source !== 'steam' || !g.installed || isChild()) { colOwner.hidden = true; return; }
     (steamList().length ? Promise.resolve() : loadSteamAccounts()).then(() => (steamList().length > 1 ? ownerOf(g.id) : null)).then((o) => {
       if (ownFor !== g.id) return;
       const acc = o ? steamList().find((a) => a.steamId === o.steamId) : null;

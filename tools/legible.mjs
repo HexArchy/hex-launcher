@@ -16,6 +16,7 @@ const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.s
 const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 
 const ROUTES = [
+  'home/0&locked', 'home/0&pinbroken', 'home/0&child', 'home/0&childnone', 'settings&child', 'settings/profiles&child', 'settings/profiles&kids&pinreset', 'profile/default&pinned', 'profile/p2&kidparent', 'profile/p2&kids', 'kidgames&kidparent&keys=ArrowRight.ArrowRight.ArrowRight.ArrowRight',
   'home/0', 'home/3', 'home/lib', 'home/0&rows&colls', 'home/0&pad', 'home/0&newuser', 'home/0&keys=Menu', 'home/0&manage', 'page/0', 'page/0&keys=ArrowDown.ArrowDown', 'page/0&tmock&keys=ArrowDown.ArrowDown.ArrowDown',
   'library/all', 'library/all&sheet', 'library/hidden', 'library/all/0&artpick', 'page/8&artedit&edited', 'search', 'search/an', 'search&pad&keys=Enter', 'arrange&colls',
   'store/wishlist', 'store/wishlist/ask', 'store/free', 'store/deals', 'store/catalog', 'store/catalog/grid', 'store/catalog/sheet', 'storepage/steam:1245620', 'storepage/steam:1245620&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown',

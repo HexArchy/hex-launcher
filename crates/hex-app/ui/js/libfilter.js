@@ -1,7 +1,7 @@
 // Library filters: genre (from Steam appdetails that are already cached), play status, collection, title text.
 // One sheet (parts/filtersheet.js with a custom spec), one short summary on the screen, one reset. No DOM here except the sheet spec.
 import { api } from './ipc.js';
-import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames } from './state.js';
+import { state, set, NO_FILTER, filtersActive, filterNeedsData, knownGenres, STATUSES, tabLaunchers, persistView, onMac, smartById, libraryGames, isChild } from './state.js';
 import { sourceShort } from './util.js';
 import { lang, t, plural } from './i18n.js';
 import { toast } from './parts/toast.js';
@@ -46,6 +46,7 @@ const homeNeedsData = () => state.smart.some((x) => needsData(x.rules));
 
 /** Hours to beat that are on disk; `warm` also looks a few missing ones up in the background (only with the switch on). */
 export async function loadHours(warm = false) {
+  if (isChild()) return;
   try {
     const r = await api.libraryHltb(warm);
     const same = JSON.stringify(r.hours) === JSON.stringify(state.hours);

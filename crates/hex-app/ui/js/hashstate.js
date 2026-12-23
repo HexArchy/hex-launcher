@@ -1,6 +1,7 @@
 // Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), &saves (its "Сохранения" screen, flags in mocksaves.js), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #arrange, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #folders[/review] (flags in mockfolders.js), #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>], #storage.
 // #wizard&opening[=<ms>]: the opening before the first screen, playing or held at that moment. &upd[=<phase>]: the program's own update (mockupdate.js)
 // #settings/signins&sgon, #wizard/bring&otherhex: the sign-in transfer (flags in mocksignin.js)
+// #settings/profiles&kidparent, #home/0&child, #home/0&locked, #library/all&hidlock, #kidgames&kidparent: PINs and child profiles (flags in mockfamily.js)
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: system[=output|sleep|restart|shutdown] (the system menu over any screen; gamerun: with a game running), rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
@@ -79,6 +80,8 @@ export function applyHash() {
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
   else if (view === 'downloads') set({ overlay: 'downloads' });   // #downloads (flags: dlnone, dlquiet, dlclosed)
   else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null });   // #media[/<index of a game>] (flags: media10k, medianone, mediafail, mediascan)
+  else if (view === 'kidgames') import('./views/kidgames.js').then((m) => m.openKidGames({ profile: 'p2', name: 'Маша', rules: state.family.children.p2.rules }));   // #kidgames&kidparent
+  else if (view === 'profile') setTimeout(() => { set({ overlay: 'settings', settingsPage: 'profiles' }); setTimeout(() => { const b = document.querySelector(`#settings .st-row[data-key="pf-${a || 'default'}"]`); b && b.click(); }, 500); }, 300);   // #profile/p2&kidparent: the page of one profile
   else if (view === 'storage') openStorage();   // #storage (mock flags: dskempty, dskfail, dskpaused; &room on game pages)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null, wizardMore: flag('more') != null });   // #wizard/<step>, &more: the steps offered later (add &done, or it is a first start), &offer on #settings
   else if (view === 'folders') setTimeout(() => import('./views/folderscan.js').then((m) => m.openFolderScan(a ? 'D:\\Games' : null)), 300);   // #folders, #folders/review

@@ -7,6 +7,7 @@ import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.j
 import { bindBackendEvents, refresh, loadComponents, loadThirdParty } from './actions.js';
 import { toast } from './parts/toast.js';
 import { setLang, setSystemLang, t } from './i18n.js';
+import { bindFamily, showLock } from './family.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
 import { offerAtStart } from './parts/places.js';
@@ -41,7 +42,11 @@ import { bootAddons } from './addons.js';
 const $ = (id) => document.getElementById(id);
 
 async function boot() {
-  const [settings, lib, env, platform] = await Promise.all([api.getSettings(), api.getLibrary(), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null)]);
+  let refused = null;   // a locked profile gives out no library
+  const [settings, lib, env, platform, family] = await Promise.all([api.getSettings(), api.getLibrary().catch((e) => { refused = e; }), api.getEnvironment().catch(() => null), api.platformCapabilities().catch(() => null), api.familyState().catch(() => null)]);
+  const locked = !!family && family.mode === 'locked', child = !!family && family.child;
+  if (refused && !locked) throw refused;
+  state.family = family;
   if (platform) state.platform = platform;
   if (env) { state.env = env; setSystemLang(env.systemLanguage); }
   const hl = /[&#]lang=(en|ru)/.exec(location.hash);   // design-time: #home/0&lang=en
@@ -55,8 +60,15 @@ async function boot() {
   syncText();
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
+  if (locked) {
+    mountInput({}); mountHints($('hints')); mountWinctl($('winctl'));
+    bindFamily();
+    await showLock();
+    if (window.__hexReady) window.__hexReady();
+    return;
+  }
   // the very first start: the setup is the first picture, so its background covers the window until its file is there
-  const firstStart = !isOnboarded(settings) && isTauri && location.hash.length <= 1;
+  const firstStart = !child && !isOnboarded(settings) && isTauri && location.hash.length <= 1;
   if (firstStart) { $('wizard').classList.add('at-once'); $('wizard').hidden = false; }
   setLibrary(lib);
   const returned = await loadUpdate();   // after an update: back to where it was started from
@@ -94,8 +106,9 @@ async function boot() {
   mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
+  const kidgames = lazyView('overlay', 'kidgames', () => import('./views/kidgames.js'), 'mountKidGames');
   const folderscan = mountFolderScan($('folderscan'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames });
   mountHints($('hints'));
   mountQuiet();
 
@@ -140,17 +153,20 @@ async function boot() {
   mountPrompts();
   bindPrompts();
   mountUpdate();
-  loadSteamAccounts();
+  bindFamily();
+  if (!child) loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
   // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)
   loadGenres({ warm: onMac() });
-  loadComponents();
-  loadShopSettings();
   loadNotes();
   bindSystemEvents();
-  loadDisplay();
-  bootAddons();
-  loadStore();   // not awaited: the Store tab fills in later
+  if (!child) {
+    loadComponents();
+    loadShopSettings();
+    loadDisplay();
+    bootAddons();
+    loadStore();   // not awaited: the Store tab fills in later
+  }
 
   let typed = null;
   try {
