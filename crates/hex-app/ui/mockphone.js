@@ -1,0 +1,26 @@
+// Mock of the phone commands (same names / shapes as crates/hex-app/src/phone.rs).
+// Flags in the hash: #...&phon (on, two phones), &phqr (on, none yet: the code shows), &phpublic / &phnone / &phbusy (on, but not reachable), &phonepair (a phone comes in after a moment).
+
+const H = location.hash;
+const flag = (f) => new RegExp('&' + f + '(&|=|$)').test(H);
+
+export function makePhoneCommands({ emit, NOW }) {
+  const net = flag('phpublic') ? 'public' : flag('phnone') ? 'none' : flag('phbusy') ? 'busy' : 'on';
+  let enabled = net !== 'on' || flag('phon') || flag('phqr') || flag('phonepair');
+  let code = null;
+  let devices = flag('phon') ? [{ id: 'a1', name: 'iPhone', seen: NOW - 60, here: true }, { id: 'b2', name: 'Pixel 8', seen: NOW - 3 * 86400, here: false }] : [];
+  const win = !/&(macos|linux|deck)/.test(H);
+  const status = () => ({
+    enabled, active: false, net: enabled ? net : 'off', knowsPublic: win, networkSettings: win,
+    ...(enabled ? { addresses: net === 'on' ? ['192.168.1.20:47815'] : [], code: code && { code, left: 170 }, devices, full: devices.length >= 8 } : {}),
+  });
+  if (flag('phonepair')) setTimeout(() => { code = null; devices = [{ id: 'c3', name: 'iPhone', seen: NOW, here: true }]; emit('phone-changed', { active: true, paired: 'iPhone' }); }, 2500);
+  return {
+    phone_status: status,
+    phone_set_enabled: ({ enabled: on }) => { enabled = on; code = null; return status(); },
+    phone_code: ({ show }) => { code = show && enabled ? 'K7M2XQ4D' : null; return status(); },
+    phone_remove: ({ id }) => { devices = devices.filter((d) => d.id !== id); return status(); },
+    phone_report: () => null,
+    phone_network_settings: () => null,
+  };
+}

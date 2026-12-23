@@ -16,6 +16,7 @@ This document holds the contracts between the crates, the backend and the UI. Bu
 | `hex-addons` | addon manifest, permissions, `AddonHost::call` gate, registry (`docs/addons.md`) | none |
 | `hex-platform` | OS capability traits and adapters (`docs/platform.md`) | core |
 | `hex-mcp` | MCP server for AI assistants (`docs/mcp.md`); the app plugs its data in through a trait | none |
+| `hex-phone` | Hex on the phone: page, home-network server, pairing, fixed command list (`docs/phone.md`); the app plugs its data in through a trait | platform |
 | `hex-app` | Tauri shell: thin commands, events, `heximg` and `hexaddon` protocols, `ui/` | all of the above |
 | `hex-mcp-dev`, `hex-e2e`, `hex-perf` | development tools: dev MCP server, UI tests, performance harness (`docs/testing.md`) | none |
 
@@ -171,6 +172,11 @@ MCP server settings (`src/mcp.rs`, `docs/mcp.md`): `mcp_get`, `mcp_set_enabled {
 `{enabled, running, error, protocol, exe, claudeDesktop, claudeCode, generic, trusted[]}`; `mcp_audit {limit?}` returns `{at, client, tool, outcome, note}[]`, `mcp_audit_clear` empties it;
 `mcp_answer {id, decision: "once"|"always"|"deny"}` answers an `mcp-confirm` question.
 
+Hex on the phone (`src/phone.rs`, `docs/phone.md`): `phone_status`, `phone_set_enabled {enabled}`, `phone_code {show}` (a new pairing code, or none) and `phone_remove {id}` return
+`{enabled, active, net: "off"|"on"|"public"|"none"|"busy", knowsPublic, networkSettings, addresses[], code: {code, left}|null, devices: {id, name, seen, here}[], full}` (the last four only while on).
+`phone_report {report: {front, screen, overlay, layer, hidden, field: {id, label, value, max, lines}|null}, lang}` tells what is on screen, only while a phone is connected (`ui/js/phone.js`);
+`phone_network_settings` opens the network page of Windows. The phone's own requests are not commands of this list: they end in the `phone-*` events below.
+
 ```ts
 type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot"|"storehero"|"user" }
@@ -212,6 +218,8 @@ Events (Tauri `listen`):
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
+| `phone-changed` | `{active, paired}`: the state of Settings > Phone; `paired` = the name of a phone just let in |
+| `phone-step` / `phone-text` / `phone-play` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id: what an allowed phone asked for (main window only) |
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
 Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
@@ -339,7 +347,8 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `tools/` (`realesrgan`, butler, `webview2`) | `components.rs`, `butler/tool.rs`, `webview_rt.rs` |
 | | `addons/` (packages, `state.json`, `.data/<id>.json`) | `hex-addons` |
 | | `mcp.json`, `mcp-token.bin`, `mcp-audit.jsonl`; `secrets/` (Windows) | `mcp.rs`; `hex-platform` |
-| profile | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
+| profile | `phone.json`, `phone.bin` (paired phones, sealed) | `phone.rs`, `hex-phone` |
+| | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
 | | `display-prefs.json`, `launch-options.json`, `notifications.json`, `extras.json` | `hex-app` |
 | | `accounts.dat` (sealed), `accounts-cache.json`, `signin-share.json` | `hex-accounts`, `signins.rs` |
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |

@@ -32,6 +32,7 @@ mod mcp;
 mod media;
 mod news;
 mod notify;
+mod phone;
 mod platform;
 mod prepare;
 mod profiles;
@@ -441,6 +442,7 @@ fn main() {
             haptics::configure(&boot_settings);
             updater::start(app.handle());
             mcp::start_if_enabled(app.handle());
+            phone::start_if_enabled(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
             Ok(())
@@ -734,6 +736,12 @@ fn main() {
             saves::saves_place,
             saves::saves_open_backups,
             saves::saves_pick_folder,
+            phone::phone_status,
+            phone::phone_set_enabled,
+            phone::phone_code,
+            phone::phone_remove,
+            phone::phone_report,
+            phone::phone_network_settings,
         ])
         .build(context);
     let result = result.map(|app| {

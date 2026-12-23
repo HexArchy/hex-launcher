@@ -108,7 +108,7 @@ impl Drop for Slot {
 static MADE: AtomicUsize = AtomicUsize::new(0);
 
 /// The file to send: a cached display-size copy when `w` asks for one and the original is clearly bigger, else the original.
-fn pick_file(state: &AppState, path: PathBuf, w: Option<u32>) -> PathBuf {
+pub(crate) fn pick_file(state: &AppState, path: PathBuf, w: Option<u32>) -> PathBuf {
     let Some(w) = w else { return path };
     let dir = state.images.thumbs_dir();
     // a copy that exists (almost every request) must not queue behind the ones being made, nor drop its thread's priority

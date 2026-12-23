@@ -1,13 +1,13 @@
 // The PS5-style row list shared by Settings and the game "Управление игрой" screen: keyed rows that are patched in place
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
-// kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | head (section title, not focusable).
+// kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | head (section title, not focusable) | block (an element of the page's own, `node`, always the same one; not focusable).
 import { h, ico, enter } from '../dom.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
 import { reveal } from '../nav.js';
 
 const COLS = 4;   // tiles in a row (css/settings.css .st-list.tiled)
-const focusable = (r) => r.kind !== 'info' && r.kind !== 'status' && r.kind !== 'head';
+const focusable = (r) => r.kind !== 'block' && r.kind !== 'info' && r.kind !== 'status' && r.kind !== 'head';
 
 let filter = null;
 /** Rows left out everywhere. The public demo uses it for what a web page cannot do (site/demo/demo/pc.js). */
@@ -86,6 +86,7 @@ export function createRows(list) {
       sig = nsig;
       const nodes = rows.map((r) => {
         let el = same ? els.get(r.key) : null;
+        if (r.kind === 'block') { r.node.dataset.key = r.key; return [r.key, r.node]; }
         if (!el) el = r.kind === 'info' ? h('p', { class: 'st-info' }) : r.kind === 'head' ? h('h2', { class: 'st-head' }) : build();
         if (r.kind === 'info' || r.kind === 'head') { el.textContent = r.label; el.classList.toggle('quiet', !!r.quiet); el.classList.toggle('sub', !!r.sub); el.dataset.key = r.key; } else fill(el, r);
         return [r.key, el];

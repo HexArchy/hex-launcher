@@ -8,6 +8,7 @@ import { makeExtraCommands } from './mockextras.js';
 import { makePlayCommands } from './mockplay.js';
 import { makeFriendsCommands } from './mockfriends.js';
 import { makeMcpCommands } from './mockmcp.js';
+import { makePhoneCommands } from './mockphone.js';
 import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeMediaCommands } from './mockmedia.js';
@@ -298,6 +299,7 @@ const commands = {
   ...makePromptCommands({ find, emit }),
   ...makeUpdateCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
+  ...makePhoneCommands({ emit, NOW }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero }),

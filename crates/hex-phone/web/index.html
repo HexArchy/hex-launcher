@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="format-detection" content="telephone=no">
+<title>Hex</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<img id="art" alt="" hidden>
+<div id="shade"></div>
+
+<main id="wait" class="center"><p data-t="connecting"></p></main>
+
+<main id="pair" class="center" hidden>
+  <form id="pairForm">
+    <h1 data-t="pairTitle"></h1>
+    <p data-t="pairText"></p>
+    <input id="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="11" placeholder="XXXX-XXXX" enterkeyhint="go">
+    <p id="pairError" class="error" role="alert"></p>
+    <button class="main" data-t="connect"></button>
+  </form>
+</main>
+
+<main id="off" class="center" hidden>
+  <div>
+    <h1 data-t="offTitle"></h1>
+    <p data-t="offText"></p>
+    <button class="main" id="retry" data-t="retry"></button>
+  </div>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <nav>
+      <button id="tabRemote" data-t="remote"></button>
+      <button id="tabGames" data-t="games"></button>
+    </nav>
+    <button id="powerButton" class="icon" data-label="power"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.5 6.8a8 8 0 1 0 11 0"/></svg></button>
+  </header>
+
+  <main id="remote">
+    <form id="field" hidden>
+      <label id="fieldLabel" for="fieldText"></label>
+      <textarea id="fieldText" rows="1"></textarea>
+    </form>
+    <section id="pad" tabindex="0"><i id="dot"></i><p id="padText"></p></section>
+    <section id="playing" hidden>
+      <small id="playState"></small>
+      <h1 id="playTitle"></h1>
+      <p id="playTime"></p>
+      <div id="playNote"><small data-t="note"></small><p></p></div>
+    </section>
+    <footer>
+      <button id="back" class="icon big" data-label="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div id="volume">
+        <button id="mute" class="icon" data-label="mute"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="muted" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+        <input id="level" type="range" min="0" max="100" step="2" data-label="volume">
+      </div>
+    </footer>
+  </main>
+
+  <main id="games" hidden>
+    <div id="find">
+      <input id="query" type="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="80" enterkeyhint="search" data-hint="search">
+      <button id="which"></button>
+    </div>
+    <div id="grid"></div>
+    <p id="empty" data-t="noGames" hidden></p>
+    <div id="more"></div>
+  </main>
+</div>
+
+<div id="sheet" hidden><div id="sheetBack"></div><section id="sheetBody" role="dialog" aria-modal="true"></section></div>
+<p id="toast" role="status"></p>
+</body>
+</html>
