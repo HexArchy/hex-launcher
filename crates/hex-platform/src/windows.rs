@@ -8,6 +8,7 @@
 //! - display, HID / XInput pads, toasts, UAC and the Vibepollo / Apollo / Sunshine lookup: the submodules below
 
 #![allow(unsafe_code, reason = "Win32 adapter: every unsafe block has a SAFETY note")]
+mod acl;
 pub mod audio;
 pub mod clientwin;
 pub mod display;
@@ -189,6 +190,13 @@ impl Paths for WinPaths {
     }
     fn log_dir(&self) -> PathBuf {
         self.data.join("logs")
+    }
+    fn close_to_others(&self, dir: &Path) -> Result<()> {
+        // a user profile is closed already; a portable folder on another drive is open to everybody
+        if self.home_dir().is_some_and(|h| dir.starts_with(h)) {
+            return Ok(());
+        }
+        acl::close_to_others(dir)
     }
 }
 

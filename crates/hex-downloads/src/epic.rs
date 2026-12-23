@@ -129,6 +129,10 @@ impl EpicBackend {
         if !from.is_dir() || to == from || to.starts_with(&from) {
             return Err(bad);
         }
+        // the folder is copied and then deleted, and only this file says which one it is
+        if !crate::place::one_game(&from) || !has_mark(&from, &req.native_id) {
+            return Err(bad);
+        }
         let new = to.to_string_lossy().into_owned();
 
         // every add-on has a file of its own that names the same folder: they move together
@@ -173,6 +177,12 @@ impl EpicBackend {
         }
         Ok(BackendStep::Relocate { folders: vec![(from, to)], edits })
     }
+}
+
+/// The launcher leaves a note with the game's name in every folder it installs to: `.egstore/<install id>.mancpn`.
+fn has_mark(dir: &Path, app: &str) -> bool {
+    let notes = std::fs::read_dir(dir.join(".egstore")).into_iter().flatten().flatten().map(|e| e.path());
+    notes.filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mancpn"))).any(|p| json(&p).is_some_and(|(_, v)| text(&v, "AppName") == Some(app)))
 }
 
 fn seen(id: &str, title: Option<&str>, kind: DownloadKind, state: DownloadState, dir: Option<&str>) -> ObservedDownload {
@@ -258,6 +268,17 @@ impl DownloadBackend for EpicBackend {
         }
     }
 
+    fn may_recover(&self, native_id: &str, files: &[&Path], folders: &[(PathBuf, PathBuf)]) -> bool {
+        let item = |p: &Path| {
+            let own = p.parent().zip(self.manifests.as_deref()).is_some_and(|(d, m)| crate::place::same(d, m));
+            own && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("item"))
+        };
+        let dat = |p: &Path| self.installed_dat.as_deref().is_some_and(|d| crate::place::same(p, d));
+        // of the two folders one is whole at any moment
+        let game = |f: &Path, t: &Path| f.file_name() == t.file_name() && (has_mark(f, native_id) || has_mark(t, native_id));
+        files.iter().all(|p| item(p) || dat(p)) && folders.iter().all(|(f, t)| game(f, t))
+    }
+
     fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
         match req.action {
             DownloadAction::Move => self.relocate(req),
@@ -284,6 +305,7 @@ mod tests {
         let games = d.0.join("Games");
         let sugar = games.join("Sugar");
         d.put("Games/Sugar/g.exe", "x");
+        d.put("Games/Sugar/.egstore/0A.mancpn", "{\"FormatVersion\":0,\"AppName\":\"Sugar\"}");
         std::fs::create_dir_all(d.0.join("Other")).unwrap();
         d.put("m/a.item", &item("Sugar", &sugar, false));
         d.put("m/b.item", &item("Half", &games.join("Half"), true));
@@ -372,6 +394,37 @@ mod tests {
         assert!(b.step(&mv(&d)).is_err(), "an add-on is still loading");
         d.put("m/dlc.item", &item("Nested", &sugar.join("Nested"), false));
         assert!(b.step(&mv(&d)).is_err());
+    }
+
+    #[test]
+    fn a_folder_that_is_not_the_games_is_never_moved() {
+        let d = Dir::new("epic");
+        let b = setup(&d);
+        assert!(b.step(&mv(&d)).is_ok());
+        let photo = d.put("Photos/2020/a.jpg", "mine");
+        d.put("Other/.egstore/1.mancpn", "{\"AppName\":\"Else\"}");
+        let home = hex_platform::Platform::shared().paths().home_dir().unwrap();
+        for dir in [photo.parent().unwrap().to_path_buf(), d.0.join("Games"), d.0.join("Other"), home, d.0.ancestors().last().unwrap().into()] {
+            d.put("m/a.item", &item("Sugar", &dir, false));
+            d.put("LauncherInstalled.dat", &dat(&[("Sugar", &dir)]));
+            assert_eq!(b.step(&mv(&d)), Err(DownloadIssue::UnknownFormat), "{}", dir.display());
+        }
+    }
+
+    #[test]
+    fn a_journal_is_believed_only_about_this_game() {
+        let d = Dir::new("epic");
+        let b = setup(&d);
+        let BackendStep::Relocate { folders, edits } = b.step(&mv(&d)).unwrap() else { panic!() };
+        let files: Vec<&Path> = edits.iter().map(|e| e.path.as_path()).collect();
+        assert!(b.may_recover("Sugar", &files, &folders));
+        // the old folder is already half deleted
+        std::fs::rename(&folders[0].0, &folders[0].1).unwrap();
+        assert!(b.may_recover("Sugar", &files, &folders));
+        assert!(!b.may_recover("Half", &files, &folders));
+        assert!(!b.may_recover("Sugar", &[&d.0.join("m/a.txt")], &folders));
+        d.put("Photos/a.jpg", "mine");
+        assert!(!b.may_recover("Sugar", &files, &[(d.0.join("Photos"), folders[0].1.clone())]));
     }
 
     #[test]

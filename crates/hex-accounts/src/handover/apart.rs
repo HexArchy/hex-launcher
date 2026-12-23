@@ -41,8 +41,15 @@ fn second(key: &str, http: &dyn Http, own: &Credential, stores: &dyn Stores) -> 
             None => return Ok(None),
         },
     };
-    // the browser window may be signed in as somebody else by now
-    let same_user = c.user_id.is_none() || own.user_id.is_none() || c.user_id == own.user_id;
+    // the browser window may be signed in as somebody else by now; an account nobody can name is not sent either
+    let mut me = own.user_id.clone();
+    if key == xbox::VAULT_KEY {
+        // Microsoft's answer has no name in it: Xbox knows whose token it is
+        let who = |c: &Credential| xbox::xsts_from_ms(http, c.access_token.as_deref().unwrap_or_default()).map(|x| x.xuid);
+        c.user_id = who(&c)?;
+        me = who(own)?;
+    }
+    let same_user = c.user_id.is_some() && c.user_id == me;
     let new = c.refresh_token.is_some() && c.refresh_token != own.refresh_token;
     c.user_id = c.user_id.or_else(|| own.user_id.clone());
     c.display_name = own.display_name.clone().or(c.display_name);

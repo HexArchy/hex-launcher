@@ -25,6 +25,8 @@ struct Sessions {
     no_page: bool,
     down: bool,
     stranger: bool,
+    /// Microsoft access tokens of somebody else.
+    foreign: Vec<String>,
 }
 
 impl World {
@@ -113,6 +115,9 @@ impl World {
             s.codes.remove(code).filter(|k| k == key).map(|_| s.start(key))
         };
         let stranger = s.stranger;
+        if stranger && !form.contains_key("refresh_token") {
+            s.foreign.extend(c.iter().filter_map(|c| c.access_token.clone()));
+        }
         drop(s);
         let mut r = answer(key, c)?;
         if stranger && !form.contains_key("refresh_token") {
@@ -142,8 +147,13 @@ impl Http for World {
         let form = form.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         self.token(if url.contains("epicgames") { "epic" } else { "xbox" }, &form)
     }
-    fn post_json(&self, _: &str, _: &[(&str, &str)], _: &str) -> crate::Result<Resp> {
-        unreachable!()
+    /// Xbox: whose Microsoft token is it?
+    fn post_json(&self, url: &str, _: &[(&str, &str)], body: &str) -> crate::Result<Resp> {
+        let v: serde_json::Value = serde_json::from_str(body).unwrap();
+        let ticket = v.pointer(if url.contains("xsts") { "/Properties/UserTokens/0" } else { "/Properties/RpsTicket" }).unwrap().as_str().unwrap();
+        let foreign = self.s.lock().unwrap().foreign.iter().any(|t| ticket.ends_with(t.as_str()));
+        let xid = if foreign { "xbox-somebody-else" } else { "xbox-user" };
+        Ok(Resp { status: 200, body: serde_json::json!({ "Token": ticket, "DisplayClaims": { "xui": [{ "uhs": "1", "xid": xid }] } }).to_string() })
     }
     fn delete(&self, _: &str, _: &[(&str, &str)]) -> crate::Result<Resp> {
         unreachable!()
@@ -448,6 +458,26 @@ fn a_store_with_one_session_per_account_is_never_shared() {
 }
 
 #[test]
+fn a_planted_request_cannot_bring_its_own_code_or_break_the_clock() {
+    let l = Lab::new("planted");
+    let (old, thief) = (l.full("old"), l.pc("thief"));
+    // the name is the only text a stranger can put on the screen: it must not carry the code
+    let w = seal::ask_as(|code| format!("PC, code {}", code.to_lowercase()), T).unwrap();
+    std::fs::create_dir_all(l.cloud.join(DIR)).unwrap();
+    let p = l.cloud.join(DIR).join("ask-x.json");
+    std::fs::write(&p, w.ask_file()).unwrap();
+    assert_eq!(l.give(&old, &w.id, &w.code(), T), Err(Fail::WrongCode));
+    assert!(old.acc.handover().is_empty());
+    // a time no clock has: not offered, and cleaned up
+    let mut v: serde_json::Value = serde_json::from_slice(w.ask_file()).unwrap();
+    v["at"] = i64::MIN.into();
+    std::fs::write(&p, v.to_string()).unwrap();
+    assert!(asks(&old.acc, &l.cloud, T).is_empty());
+    thief.tick(&l, T);
+    assert!(l.files().is_empty());
+}
+
+#[test]
 fn what_cannot_be_split_is_left_to_the_user() {
     let l = Lab::new("byhand");
     l.world.set(|s| s.no_page = true);
@@ -460,6 +490,7 @@ fn what_cannot_be_split_is_left_to_the_user() {
     let (id, code) = new.ask(&l, T);
     let g = l.give(&old, &id, &code, T).unwrap();
     assert!(g.contains(&("gog".into(), false)) && l.world.works(&old.acc, "gog"));
+    assert!(g.contains(&("xbox".into(), false)) && l.world.works(&old.acc, "xbox"), "another Microsoft account is not sent under this name");
     // offline: nothing is sent, nothing is lost, and the same request can be answered later
     let (id, code) = new.ask(&l, T);
     l.world.set(|s| (s.down, s.stranger) = (true, false));

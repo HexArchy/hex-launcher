@@ -225,7 +225,7 @@ fn remove(files: &[Found], id: &str, steps: &[Step]) {
 fn age(at: i64, now: i64) -> Res<()> {
     if at > now + DAY {
         Err(Fail::Clock)
-    } else if now - at > TTL {
+    } else if now.saturating_sub(at) > TTL {
         Err(Fail::Expired)
     } else {
         Ok(())
@@ -464,7 +464,7 @@ pub fn tick(acc: &Accounts, folder: &Path, now: i64) -> Res<Tick> {
     // what everybody forgot. Its keys are gone or its time is over, so it opens nothing for anybody.
     for f in &files {
         let life = if matches!(f.file.step, Step::Ask | Step::Give) { TTL + DAY } else { BYE_TTL + DAY };
-        if now - f.file.at > life {
+        if now.saturating_sub(f.file.at) > life {
             let _ = std::fs::remove_file(&f.path);
         }
     }

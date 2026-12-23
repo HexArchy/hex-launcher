@@ -15,6 +15,7 @@ pub mod battlenet;
 pub mod butler;
 pub mod epic;
 pub mod official;
+pub mod place;
 pub mod relocate;
 pub mod riot;
 pub mod safe;

@@ -62,6 +62,8 @@ pub trait Paths: Send + Sync {
     fn log_dir(&self) -> PathBuf;
     /// Makes Hex's own folders and closes them to other users of this PC. Windows profiles are private already.
     fn keep_private(&self) {}
+    /// Closes one folder of Hex's, wherever it lies, to other users of this PC (a file in it holds a secret).
+    fn close_to_others(&self, dir: &Path) -> Result<()>;
 }
 
 // ---- processes --------------------------------------------------------------------------------------------------------------------

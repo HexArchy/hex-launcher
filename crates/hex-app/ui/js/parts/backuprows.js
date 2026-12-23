@@ -79,6 +79,16 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     return out.filter(Boolean).join(' · ') || t('bk.ef.same');
   }
 
+  /** The own games the chosen way brings in, with what each would start: a backup from somebody else can name any program. */
+  function ownRows() {
+    const own = chosen.has('library') ? (replace ? info.replace : info.merge).own : [];
+    if (!own.length) return [];
+    const cut = (s, max) => (s.length > max ? s.slice(0, max) + t('bk.own.more', { n: s.length - max }) : s);
+    const cmd = (g) => [g.program, ...g.args].map((a) => (/\s/.test(a) || !a ? `"${a}"` : a)).join(' ');
+    return [{ key: 'h-own', kind: 'head', label: t('bk.own') }, { key: 'own-hint', kind: 'info', quiet: true, label: t('bk.own.hint') },
+      ...own.map((g, i) => ({ key: 'own-' + i, kind: 'item', label: cut(g.title || t('bk.own.noName'), 120), desc: cut(cmd(g), 900) }))];
+  }
+
   const toggle = (p) => { if (chosen.has(p)) chosen.delete(p); else chosen.add(p); rerender(); };
   const pick = (v) => { replace = v; rerender(); };
 
@@ -108,6 +118,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
           { key: 'merge', kind: 'radio', label: t('bk.merge'), desc: effectText(false), on: !replace, run: () => pick(false) },
           { key: 'replace', kind: 'radio', label: t('bk.replace'), desc: effectText(true), on: replace, run: () => pick(true) },
         );
+        rows.push(...ownRows());
         if (chosen.size) rows.push({ key: 'do', kind: 'action', label: t('bk.do'), desc: t('bk.doHint'), value: busy === 'restore' ? t('set.d.working') : '', run: ask });
         const notes = [info.unknown + info.skipped > 0 && t('bk.unknown'), info.sync && t('bk.syncNote')].filter(Boolean);
         if (notes.length) rows.push({ key: 'notes', kind: 'info', quiet: true, label: notes.join(' ') });

@@ -4,6 +4,7 @@
 //! is the one thing Steam works on and no game runs.
 
 use crate::acf;
+use crate::place::same;
 use crate::steamlog::Log;
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
@@ -325,6 +326,20 @@ impl DownloadBackend for SteamBackend {
             DownloadAction::Pause => self.one(id).map(|_| ActionRoute::ClientStops)?,
             _ => ActionRoute::ClientWindow,
         })
+    }
+
+    fn may_recover(&self, native_id: &str, files: &[&Path], folders: &[(PathBuf, PathBuf)]) -> bool {
+        let Ok(id) = native_id.parse::<u32>() else { return false };
+        let apps: Vec<PathBuf> = self.libraries().iter().map(|l| l.join("steamapps")).collect();
+        let file = |p: &Path| {
+            let names = [format!("appmanifest_{id}.acf"), format!("workshop/appworkshop_{id}.acf")];
+            apps.iter().any(|a| names.iter().any(|n| same(p, &a.join(n))))
+        };
+        let folder = |p: &Path| {
+            let common = p.parent().is_some_and(|d| apps.iter().any(|a| same(d, &a.join("common"))));
+            common || apps.iter().any(|a| same(p, &a.join("workshop/content").join(id.to_string())))
+        };
+        files.iter().all(|p| file(p)) && folders.iter().all(|(f, t)| folder(f) && folder(t))
     }
 
     fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
