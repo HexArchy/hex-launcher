@@ -9,38 +9,22 @@ import { toast } from './parts/toast.js';
 import { setLang, setSystemLang, t } from './i18n.js';
 import { mountBackground } from './views/background.js';
 import { mountTopbar } from './parts/topbar.js';
+import { offerAtStart } from './parts/places.js';
 import { mountWinctl } from './parts/winctl.js';
 import { mountHome } from './views/home.js';
 import { mountPage } from './views/page.js';
 import { mountLibrary } from './views/library.js';
 import { mountSearch } from './views/search.js';
-import { mountStore } from './views/store.js';
-import { mountStorePage } from './views/storepage.js';
 import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
-import { mountSettings } from './views/settings.js';
-import { mountStats } from './views/stats.js';
-import { mountWhatPlay } from './views/whatplay.js';
-import { mountTrophies } from './views/trophies.js';
-import { mountMedia } from './views/media.js';
-import { mountGameTrophies } from './views/gametro.js';
-import { mountDownloads } from './views/downloads.js';
 import { bindDownloads } from './downloads.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
-import { mountWizard } from './views/wizard.js';
-import { mountFriends } from './views/friends.js';
-import { mountManage } from './views/manage.js';
-import { mountArtPick } from './views/artpick.js';
-import { mountArtEdit } from './views/artedit.js';
-import { mountCopies } from './views/copies.js';
-import { mountArrange } from './views/arrange.js';
-import { mountStorage } from './views/storage.js';
-import { mountSaves } from './views/saves.js';
 import { mountCustomDrop } from './custom.js';
 import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
+import { lazyView } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountHints } from './parts/hints.js';
 import { mountAnnounce } from './parts/announce.js';
@@ -80,42 +64,43 @@ async function boot() {
   mountParallax($('bg'));
   const home = mountHome($('home'));
   const page = mountPage($('page'));
-  const store = mountStore($('store'));
-  const storepage = mountStorePage($('storepage'));
+  const store = lazyView('screen', 'store', () => import('./views/store.js'), 'mountStore');
+  const storepage = lazyView('screen', 'storepage', () => import('./views/storepage.js'), 'mountStorePage');
   const library = mountLibrary($('library'));
   const search = mountSearch($('search'));
-  const settingsView = mountSettings($('settings'));
-  const stats = mountStats($('stats'));
-  const whatplay = mountWhatPlay($('whatplay'));
-  const trophies = mountTrophies($('trophies'));
-  const media = mountMedia($('media'));
-  const gametro = mountGameTrophies($('gametro'));
-  const downloads = mountDownloads($('downloads'));
-  const wizard = mountWizard($('wizard'));
-  const friends = mountFriends($('friends'));
-  const manage = mountManage($('manage'));
-  const artpick = mountArtPick($('artpick'));
-  const artedit = mountArtEdit($('artedit'));
-  const copies = mountCopies($('copies'));
+  const settingsView = lazyView('overlay', 'settings', () => import('./views/settings.js'), 'mountSettings');
+  const stats = lazyView('overlay', 'stats', () => import('./views/stats.js'), 'mountStats');
+  const whatplay = lazyView('overlay', 'whatplay', () => import('./views/whatplay.js'), 'mountWhatPlay');
+  const trophies = lazyView('overlay', 'trophies', () => import('./views/trophies.js'), 'mountTrophies');
+  const media = lazyView('overlay', 'media', () => import('./views/media.js'), 'mountMedia');
+  const gametro = lazyView('overlay', 'gametro', () => import('./views/gametro.js'), 'mountGameTrophies');
+  const downloads = lazyView('overlay', 'downloads', () => import('./views/downloads.js'), 'mountDownloads');
+  const wizard = lazyView('overlay', 'wizard', () => import('./views/wizard.js'), 'mountWizard');
+  const friends = lazyView('overlay', 'friends', () => import('./views/friends.js'), 'mountFriends');
+  const manage = lazyView('overlay', 'manage', () => import('./views/manage.js'), 'mountManage');
+  const artpick = lazyView('overlay', 'artpick', () => import('./views/artpick.js'), 'mountArtPick');
+  const artedit = lazyView('overlay', 'artedit', () => import('./views/artedit.js'), 'mountArtEdit');
+  const copies = lazyView('overlay', 'copies', () => import('./views/copies.js'), 'mountCopies');
   mountCustomDrop();
   mountPathPicker();
-  const arrange = mountArrange($('arrange'));
+  const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
   mountAnnounce($('app'));
-  const storage = mountStorage($('storage'));
-  const saves = mountSaves($('saves'));
+  const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
+  const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const folderscan = mountFolderScan($('folderscan'));
   mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 
   const screens = { home: $('home'), page: $('page'), library: $('library'), store: $('store'), storepage: $('storepage') };
+  const lazyScreens = { store, storepage };
   const syncScreen = () => {
     app.dataset.screen = state.screen;
     const was = Object.entries(screens).find(([, el]) => el.classList.contains('active'));
     for (const [k, el] of Object.entries(screens)) { el.classList.toggle('active', k === state.screen); el.inert = k !== state.screen; }
     renderTop();
     // tiles stagger in after the content is rendered, but not when Back returns from a game / store page
-    if (!was || (was[0] !== state.screen && !['page', 'storepage'].includes(was[0]))) { const el = screens[state.screen]; requestAnimationFrame(() => staggerIn(el)); }
+    if (!was || (was[0] !== state.screen && !['page', 'storepage'].includes(was[0]))) { const el = screens[state.screen]; Promise.resolve(lazyScreens[state.screen]?.ready()).then(() => requestAnimationFrame(() => staggerIn(el))); }
   };
   const osReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const syncMotion = () => document.documentElement.classList.toggle('reduce-motion', !!state.settings.reduceMotion || osReduce.matches || location.hash.includes('static'));
@@ -124,7 +109,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('addonDownloads')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('addonDownloads') || keys.has('settings')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
@@ -155,13 +140,14 @@ async function boot() {
     const hs = await import('./hashstate.js');
     typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
   } else if (settings.view === 'library') set({ screen: 'library' });
+  offerAtStart(); renderTop();
   if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
   } finally {
   bg.start();   // library, route and focus are in place: the first frame already has the hero
   }
-  startPreload();
+  startPreload(library.prepare);
   if (window.__hexReady) window.__hexReady();
 }
 
