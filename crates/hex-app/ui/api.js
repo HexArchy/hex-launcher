@@ -165,6 +165,10 @@ export const api = {
   displayInfo: () => call('display_info'),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   quitApp: () => call('quit_app'),
+  couchStatus: () => call('couch_status'),
+  couchVolume: ({ volume = null, muted = null }) => call('couch_volume', { volume, muted }),
+  couchOutput: (id) => call('couch_output', { id }),
+  couchPower: (action, withGame) => call('couch_power', { action, withGame }),
   // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
   platformCapabilities: () => call('platform_capabilities'),
   getLaunchMode: () => call('get_launch_mode'),
