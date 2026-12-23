@@ -17,8 +17,5 @@ native-tls = "0.2"
 # Pure-Rust LevelDB, file-compatible with the classic-level databases Hydra keeps (same crate Hydra itself uses)
 rusty-leveldb = "4"
 
-[target.'cfg(windows)'.dependencies]
-winreg = "0.56"
-
 [lints]
 workspace = true

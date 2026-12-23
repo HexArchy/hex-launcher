@@ -737,7 +737,7 @@ Game saves are another feature; the two are named apart in the UI.
 | Command | Args | Returns |
 |---|---|---|
 | `backup_create` | none | file name |
-| `backup_list` | none | `{name, at, size, auto}[]`, newest first |
+| `backup_list` | none | `{name, at, size, auto, shared}[]`, newest first |
 | `backup_preview` | `name` | what is inside, `merge` and `replace` effects; rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
 | `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
 | `backup_open_folder` | none | opens the folder |
@@ -746,8 +746,13 @@ Game saves are another feature; the two are named apart in the UI.
 
 Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pure functions (and a simulation of three PCs), `hex-app/src/sync.rs` the files and the timing.
 
-- `<chosen folder>/hex-sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
-  are left out until the next run; conflicted copies merge without effect.
+- The folders on offer come from `platform::get().clouds()`, the cloud of the system first (iCloud Drive on a Mac, OneDrive on Windows; Linux has none of its own). Hex signs in nowhere: the cloud's own program moves the files.
+- `<chosen folder>/Hex Launcher/Sync/<device id>.json`, one sealed file per PC with the full merged state. A PC writes only its own file, reads all `*.json`, and never deletes one. Damaged, half-copied or locked files
+  are left out until the next run; conflicted copies merge without effect,
+  also those in a doubled folder (`Hex Launcher 2`). A file that is still in the cloud (cloud-only on Windows, dataless or an `.icloud` stub on a Mac) is requested, counted as `away` and never read as empty. `syncfolder.rs` reads on a
+  thread of its own with a time limit: a hanging drive holds up nothing.
+- With `sync_backups` on, backups are copied to `<chosen folder>/Hex Launcher/Backups` (each PC a weekly one, its last five kept). `backup_list` shows them with `shared: true`. Copies of game saves do not go there.
+- Names are compared in NFC, because a Mac may hand them out decomposed.
 - `<profile>/sync.json` is this PC's config (`enabled, folder, device, ...`), `<profile>/library-sync.json` the replica: the merged state plus what the library looked like after the last run.
   A difference from that is an edit of the user. `syncRev` in `library.json` tells whether the library belongs to the replica; an older or reset library only gets filled, it deletes nothing.
 - Values are registers `[ms, device, value]`, the last change wins and is always stamped after the value it replaces; deletions are kept as `null`. Play time = union of sessions + the larger time without sessions.
@@ -758,10 +763,11 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 
 | Command | Args | Returns |
 |---|---|---|
-| `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, newer, suggestions}` |
+| `sync_status` | none | `{enabled, folder, running, lastOk, error, devices: {label, at, here}[], waiting, away, newer, suggestions, backups, turnOn, noCloud}` |
 | `sync_choose` | `path` (one of `suggestions`) or null for the system dialog, `title` | the status; turns sync on |
 | `sync_enable` | `on` | the status |
 | `sync_now` | none | the status |
+| `sync_backups` | `on` | the status; keeps backups in the folder too |
 
 Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Event `sync-changed` (no payload): a run started or ended.
 

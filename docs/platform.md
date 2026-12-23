@@ -22,12 +22,16 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 - **Capability traits**: `SecretStore` (named secrets), `Sealer` (whole-blob encryption for `accounts.dat`), `Paths`, `ProcessLauncher`
   (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl`, `GamepadIo` (find pads, write output reports; the report
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
-  (Vibepollo / Apollo / Sunshine `apps.json`), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu). The tray is Tauri's own and is reported only as a support level.
+  (Vibepollo / Apollo / Sunshine `apps.json`), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
+  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`). The tray is Tauri's own and is reported only as a support level.
 - **Typed "not here".** Every trait has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
   `PlatformError::Unsupported { capability, reason }` with `Reason` = `NotOnThisOs`, `NotImplemented` or `MissingDependency`.
   `Platform::capabilities()` serialises to camelCase JSON for the UI without IO.
 - **Facade.** `Platform::native()` picks the adapter, `Platform::from_parts(Parts{..})` builds one from fakes for tests, and `with_display /
   with_gamepad / with_notifier / with_elevation / with_stores / with_streaming` swap single parts.
+- **The rule: code that differs between systems lives here.** Other crates ask a capability, or call a pure function that takes `Os` and folders
+  (`files.rs`: names, busy and cloud-only files, links; `prefixes.rs`: the Wine prefixes of a game). `crates/hex-platform/tests/os_branches.rs` counts
+  what the other crates still do by themselves and fails when a file gets more; `os_branches.txt` beside it says why each one stays.
 - **Dependencies.** hex-platform depends only on hex-core; hex-sources, hex-store and hex-accounts depend on it.
 - **Pure logic is OS-neutral and tested on every OS**: path rules, autostart file formats, Heroic / Lutris readers, store locations, Sony pad ids and
   the hidraw sysfs scan, `/proc` parsing with Wine/Proton exe resolution, `ps` parsing, URI checks, sealing.
@@ -74,6 +78,9 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
 | Tray / start minimised | ✓ | ◐ needs libayatana-appindicator; GNOME needs the AppIndicator extension | — in Game Mode | ✓ menu bar |
+| Library sync and backups through a cloud folder | ✓ OneDrive first; iCloud for Windows, Dropbox, Google Drive, Nextcloud, Syncthing | ✓ Nextcloud / ownCloud, Syncthing, Dropbox, OneDrive client, mounted drives; no cloud of the system's own | ◐ same, set up in Desktop Mode | ✓ iCloud Drive first; the others in `~/Library/CloudStorage` |
+| Save copies: where games write | ✓ redirected folders from the system | ✓ XDG folders and every Wine / Proton prefix of the game (Steam, Heroic, Lutris), home of a Flatpak or Snap Steam | ✓ | ✓ `~/Library`, bottles |
+| Folder and file dialogs | ✓ | ✓ portal, else a list in the page | ✓ list in the page (Game Mode) | ✓ |
 | Start with the system | ✓ Run key | ✓ `~/.config/autostart/hex-launcher.desktop` | ◐ Desktop Mode | ✓ LaunchAgent `local.hex.launcher` |
 | Moonlight host entry | ✓ Vibepollo / Apollo / Sunshine | ✓ Sunshine (native / AppImage / Flatpak) | ◐ Sunshine if installed | ✓ Sunshine |
 | System menu: volume, output | ✓ Core Audio (output switch: the undocumented `IPolicyConfig`) | ✓ `pactl` | ◐ same, untested | ◐ `osascript`, no output switch |
