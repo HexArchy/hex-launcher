@@ -4,6 +4,7 @@
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
+  'a11y.on': 'включено', 'a11y.off': 'выключено',
   'top.launchers': 'Лаунчеры', 'win.min': 'Свернуть', 'win.max': 'Развернуть', 'win.restore': 'Восстановить', 'win.close': 'Закрыть',
   // home
   'home.games': 'Игры', 'tile.launcher': 'Лаунчер', 'tile.library': 'Библиотека', 'home.libraryTitle': 'Библиотека игр', 'home.libLine': '{n} {w} · открыть библиотеку',
@@ -455,6 +456,7 @@ const ru = {
 
 const en = {
   'tab.all': 'All', 'top.search': 'Search', 'top.settings': 'Settings', 'top.fullscreen': 'Full screen', 'top.window': 'Windowed',
+  'a11y.on': 'on', 'a11y.off': 'off',
   'top.launchers': 'Launchers', 'win.min': 'Minimise', 'win.max': 'Maximise', 'win.restore': 'Restore', 'win.close': 'Close',
   'home.games': 'Games', 'tile.launcher': 'Launcher', 'tile.library': 'Library', 'home.libraryTitle': 'Game Library', 'home.libLine': '{n} {w} · open the library',
   'home.launchers': 'Launchers', 'home.openApp': 'Open {app}', 'home.gamesCount': '{n} {games}', 'home.more': 'More',
