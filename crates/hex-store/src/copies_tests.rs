@@ -255,6 +255,33 @@ fn an_account_sign_out_and_a_switched_off_launcher_keep_the_rules() {
     assert_eq!(tiles(&l.st), with);
 }
 
+/// `group_of` looks only at the titles near a game; it must find what folding the whole library finds.
+#[test]
+fn one_tile_is_the_same_as_in_the_whole_library() {
+    let mut l = lib("near");
+    let check = |st: &Store| {
+        let all = st.groups();
+        for id in st.copy_ids() {
+            let want = all.iter().find(|g| g.iter().any(|c| c.id == id)).unwrap();
+            assert_eq!(serde_json::to_string(&st.copies(&id)).unwrap(), serde_json::to_string(want).unwrap(), "{id}");
+        }
+    };
+    scan(&mut l.st, Source::Ea, vec![game(Source::Ea, "q", "Quake", false), game(Source::Ea, "z", "Zork", true), game(Source::Ea, "n", "!!!", true)]);
+    check(&l.st);
+    l.st.join_games("ea:z", "gog:x").unwrap();
+    l.st.join_games("steam:2", "steam:1").unwrap();
+    check(&l.st);
+    l.st.separate_copy("epic:d").unwrap();
+    check(&l.st);
+    l.st.join_games("ea:n", "epic:d").unwrap();
+    l.st.join_games("ea:z", "ea:q").unwrap();
+    l.st.set_preferred_copy("gog:x", true).unwrap();
+    check(&l.st);
+    // a join chained through a copy that is away
+    scan(&mut l.st, Source::Steam, vec![game(Source::Steam, "2", "Quake", true)]);
+    check(&l.st);
+}
+
 #[test]
 fn three_games_joined_come_apart_one_by_one() {
     let mut l = lib("three");

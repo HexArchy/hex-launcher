@@ -304,7 +304,7 @@ fn run(app: &AppHandle) -> CmdResult<()> {
         Ok(r) => {
             SEEN.store(d.store.lock().map(|s| s.change_count()).unwrap_or(u64::MAX), Ordering::SeqCst);
             if r.changed {
-                let _ = crate::commands::emit_library_changed(app);
+                crate::commands::emit_library_if_changed(app);
             }
             live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.newer) = (now_unix(), None, r.devices, r.waiting, r.newer));
             Ok(())
@@ -466,7 +466,6 @@ mod tests {
         shop: hex_shop::ShopService,
         display: crate::display::Prefs,
         launch: crate::launchopts::Prefs,
-        media: crate::media::Media,
         c: Config,
     }
     impl Pc {
@@ -480,7 +479,6 @@ mod tests {
                 shop: hex_shop::ShopService::open(&Paths::new(&root)),
                 display: crate::display::Prefs::open(&root),
                 launch: crate::launchopts::Prefs::open(&root),
-                media: crate::media::Media::open_at(root.clone()),
                 root,
                 c,
             }
@@ -495,15 +493,8 @@ mod tests {
             self.store.lock().unwrap()
         }
         fn sync(&mut self, now: i64) -> CmdResult<Report> {
-            let d = Data {
-                root: self.root.clone(),
-                store: &self.store,
-                shop: &self.shop,
-                display: &self.display,
-                launch: &self.launch,
-                media: &self.media,
-                room: Default::default(),
-            };
+            let d =
+                Data { root: self.root.clone(), store: &self.store, shop: &self.shop, display: &self.display, launch: &self.launch, room: Default::default() };
             run_once(&d, &mut self.c, now, &|| Ok(()))
         }
         fn file(&self) -> PathBuf {
@@ -633,15 +624,7 @@ mod tests {
         b.sync(T).unwrap();
         let made = std::cell::Cell::new(0);
         let go = |a: &mut Pc, now: i64, ok: bool| {
-            let d = Data {
-                root: a.root.clone(),
-                store: &a.store,
-                shop: &a.shop,
-                display: &a.display,
-                launch: &a.launch,
-                media: &a.media,
-                room: Default::default(),
-            };
+            let d = Data { root: a.root.clone(), store: &a.store, shop: &a.shop, display: &a.display, launch: &a.launch, room: Default::default() };
             run_once(&d, &mut a.c, now, &|| {
                 made.set(made.get() + 1);
                 if ok {

@@ -162,7 +162,7 @@ The macOS app is signed with an Apple Developer ID and notarized by Apple. Smart
 
 <details><summary><b>Does it change my other launchers?</b></summary>
 
-No. It reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
+Only when you ask it to install, update, pause or move a game (see [Privacy](#-privacy)). Otherwise it reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
 
 </details>
 

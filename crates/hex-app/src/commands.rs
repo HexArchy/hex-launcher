@@ -15,15 +15,67 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     s
 }
 
+/// Checksum of the library the page got last. Held while a library is read and sent, so an older one never arrives after a newer one.
+static SENT: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
+/// Library events sent so far.
+static EVENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The page subscribes to events only after it has the library and has built its screens. An event sent in between is lost, and
+/// nothing would send that library again, so whatever was sent early is repeated once the page surely listens.
+fn repeat_early_events(app: &AppHandle, seen: u64) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for wait in [5, 15] {
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            if EVENTS.load(std::sync::atomic::Ordering::SeqCst) != seen {
+                let _ = send_library(&app, true);
+            }
+        }
+    });
+}
+
+fn checksum(json: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    json.hash(&mut h);
+    h.finish()
+}
+
+fn library_json(app: &AppHandle) -> CmdResult<String> {
+    let lib = app.state::<AppState>().store.lock().map_err(err)?.library();
+    serde_json::to_string(&lib).map_err(err)
+}
+
+fn send_library(app: &AppHandle, always: bool) -> CmdResult<()> {
+    let mut sent = SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let json = library_json(app)?;
+    let sum = checksum(&json);
+    if !always && *sent == Some(sum) {
+        return Ok(());
+    }
+    app.emit_str(EVENT_LIBRARY_CHANGED, json).map_err(err)?;
+    EVENTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    *sent = Some(sum);
+    Ok(())
+}
+
+/// Sends the library to the page after something the user did.
 pub fn emit_library_changed(app: &AppHandle) -> CmdResult<()> {
-    let state = app.state::<AppState>();
-    let payload = state.store.lock().map_err(err)?.library();
-    let r = app.emit(EVENT_LIBRARY_CHANGED, payload).map_err(err);
+    let r = send_library(app, true);
     spawn_cover_checks(app);
     r
 }
 
+/// For background work (art passes, checks): sends the library only when it differs from what the page already has. The page parses
+/// and draws a few megabytes for every event of a big library.
+pub fn emit_library_if_changed(app: &AppHandle) {
+    let _ = send_library(app, false);
+    spawn_cover_checks(app);
+}
+
 static COVER_CHECK_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Counts the requests for a check, so one that comes in while the worker is finishing is not lost.
+static COVER_CHECK_ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Resets [`COVER_CHECK_RUNNING`] when dropped, also while unwinding from a panic in the worker.
 struct CoverCheckGuard;
@@ -34,43 +86,47 @@ impl Drop for CoverCheckGuard {
 }
 
 /// Steam stand-in cover verdicts are computed here, off the store lock and the UI thread; until a verdict is in, a cover
-/// counts as real. Sends the library again when a verdict changed what is shown.
+/// counts as real. Sends the library again when a verdict changed what is shown. Costs the caller nothing: even looking for work
+/// (a `stat` per picture) is done by the worker.
 pub fn spawn_cover_checks(app: &AppHandle) {
     use std::sync::atomic::Ordering;
-    let store = app.state::<AppState>().store.clone();
-    if !store.lock().map(|s| s.has_pending_checks()).unwrap_or(false) || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
+    COVER_CHECK_ASKED.fetch_add(1, Ordering::SeqCst);
+    if COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
+        let store = app.state::<AppState>().store.clone();
         let mut changed = false;
         loop {
+            let seen = COVER_CHECK_ASKED.load(Ordering::SeqCst);
             {
                 let _guard = CoverCheckGuard;
                 changed |= std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hex_store::run_pending_cover_checks(&store))).unwrap_or(false);
             }
-            // lost wake-up: a caller may have seen the flag set and returned after our last look at the jobs
-            let more = store.lock().map(|s| s.has_pending_checks()).unwrap_or(false);
-            if !more || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
+            if COVER_CHECK_ASKED.load(Ordering::SeqCst) == seen || COVER_CHECK_RUNNING.swap(true, Ordering::SeqCst) {
                 break;
             }
         }
         if changed {
-            let payload = store.lock().ok().map(|s| s.library());
-            if let Some(p) = payload {
-                let _ = app.emit(EVENT_LIBRARY_CHANGED, p);
-            }
+            let _ = send_library(&app, false);
         }
     });
 }
 
 #[tauri::command]
-pub async fn get_library(app: AppHandle) -> CmdResult<LibraryPayload> {
-    spawn_cover_checks(&app);
+pub async fn get_library(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
+    // the answer is a `LibraryPayload`, serialised here once
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let lib = state.store.lock().map_err(err)?.library();
-        Ok::<_, String>(lib)
+        let json = {
+            let mut sent = SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let json = library_json(&app)?;
+            *sent = Some(checksum(&json));
+            repeat_early_events(&app, EVENTS.load(std::sync::atomic::Ordering::SeqCst));
+            json
+        };
+        spawn_cover_checks(&app);
+        Ok::<_, String>(tauri::ipc::Response::new(json))
     })
     .await
     .map_err(err)?
@@ -83,15 +139,17 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
         let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
-        let reports: Vec<_> = state.sources.iter().filter(|s| !disabled.contains(&s.id())).map(|s| hex_sources::scan_one(s.as_ref())).collect();
+        let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
+        let reports = hex_sources::scan_each(&enabled, |_| {});
         crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
         let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
-        let found = crate::notify::new_games(&before, &st.games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect::<Vec<_>>());
+        let lib = st.library();
+        let found = crate::notify::new_games(&before, &lib.games.iter().map(|g| (g.id.clone(), g.title.clone(), g.added_at.is_some())).collect::<Vec<_>>());
         // a game that appeared after the start (any store) gets the title lookup and the art passes now, not at the next start
         let fresh = st.copy_ids().iter().any(|id| !before.contains(id));
-        Ok::<_, String>((st.library(), found, fresh))
+        Ok::<_, String>((lib, found, fresh))
     })
     .await
     .map_err(err)?
@@ -99,7 +157,8 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         if fresh {
             crate::state::rerun_art_passes(&app);
         }
-        let _ = app.emit(EVENT_LIBRARY_CHANGED, lib.clone());
+        // the caller gets the library as the answer; the event is for everything else that listens
+        let _ = send_library(&app, false);
         if let Some(first) = found.first() {
             let more = found.len() - 1;
             crate::sysmod::announce(&app, "found", &found.join("|"), first, &if more > 0 { more.to_string() } else { String::new() });
@@ -473,7 +532,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     let handle = app.clone();
     let out = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
-        let reports: Vec<_> = state.sources.iter().map(|s| hex_sources::scan_one(s.as_ref())).collect();
+        let reports = hex_sources::scan_all(&state.sources);
         crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
         let facts: Vec<(Source, bool, Option<String>)> = reports
@@ -520,9 +579,7 @@ pub async fn detection_report(app: AppHandle) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
         if hex_sources::report::is_empty() {
             let state = app.state::<AppState>();
-            for s in state.sources.iter() {
-                let _ = hex_sources::scan_one(s.as_ref());
-            }
+            let _ = hex_sources::scan_all(&state.sources);
         }
         crate::diag::detection_report()
     })

@@ -7,7 +7,6 @@
 use crate::display::{self, Pref};
 use crate::folderscan;
 use crate::launchopts::{self, Opts};
-use crate::media::Media;
 use crate::state::AppState;
 use crate::sysmod::{base_root, open_dir, stamp, sync_tray};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
@@ -19,7 +18,7 @@ use hex_store::{sealed, undo, Store};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager};
@@ -33,7 +32,6 @@ const KEEP_AUTO: usize = 10;
 const LIST_MAX: usize = 60;
 /// Pictures in one backup, in bytes. What does not fit is only named: it comes back on this PC, not on another.
 const PICTURES_MAX: usize = 30 * 1024 * 1024;
-const PICTURE_SIDES: (u32, u32) = (3840, 2160);
 
 fn err<E: std::fmt::Display>(e: E) -> String {
     let s = e.to_string();
@@ -54,7 +52,6 @@ pub struct Data<'a> {
     pub shop: &'a ShopService,
     pub display: &'a display::Prefs,
     pub launch: &'a launchopts::Prefs,
-    pub media: &'a Media,
     /// Bytes of pictures the backup being made still has room for.
     pub room: Cell<usize>,
 }
@@ -63,15 +60,7 @@ impl<'a> Data<'a> {
     pub fn of(app: &'a AppHandle) -> CmdResult<Data<'a>> {
         let st = app.state::<AppState>().inner();
         let root = st.store.lock().map_err(err)?.paths().root.clone();
-        Ok(Data {
-            root,
-            store: &st.store,
-            shop: &st.shop,
-            display: &st.display_prefs,
-            launch: &st.launch_opts,
-            media: app.state::<Media>().inner(),
-            room: Cell::new(0),
-        })
+        Ok(Data { root, store: &st.store, shop: &st.shop, display: &st.display_prefs, launch: &st.launch_opts, room: Cell::new(0) })
     }
     fn lib(&self) -> CmdResult<MutexGuard<'a, Store>> {
         self.store.lock().map_err(err)
@@ -94,6 +83,8 @@ struct Section {
 
 const SECTIONS: &[Section] = &[
     Section { key: "library", part: "library", file: "library.json", export: export_library, restore: restore_library, reload: reload_store },
+    // names and pictures the user gave games: in library.json too, their files in useart/
+    Section { key: "looks", part: "library", file: "library.json", export: export_looks, restore: restore_looks, reload: reload_store },
     Section { key: "settings", part: "settings", file: "settings.json", export: export_settings, restore: restore_settings, reload: reload_store },
     Section { key: "shop", part: "wishlist", file: "shop/wishlist.json", export: export_shop, restore: restore_shop, reload: |d| d.shop.reload() },
     Section {
@@ -105,17 +96,6 @@ const SECTIONS: &[Section] = &[
         reload: |d| d.display.reload(),
     },
     Section { key: "launch", part: "options", file: "launch-options.json", export: export_launch, restore: restore_launch, reload: |d| d.launch.reload() },
-    Section {
-        key: "backgrounds",
-        part: "library",
-        file: "media.json",
-        export: export_backgrounds,
-        restore: restore_backgrounds,
-        reload: |d| {
-            d.media.reload();
-            Ok(())
-        },
-    },
     // read from the disk every time it is needed: nothing to reload
     Section { key: "folders", part: "library", file: "gamefolders.json", export: export_folders, restore: restore_folders, reload: |_| Ok(()) },
 ];
@@ -237,9 +217,9 @@ fn restore_launch(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
     d.launch.replace(all)
 }
 
-/// A picture the user chose, as `{ file, data? }`: the name in Hex's own folder, and the picture itself while there is room.
-fn pack_picture(d: &Data, path: &Path) -> Option<Value> {
-    let mut o = json!({ "file": path.file_name()?.to_str()? });
+/// A picture the user chose, as it is carried: `{ data? }`, the picture itself while there is room.
+fn pack_picture(d: &Data, path: &Path) -> Value {
+    let mut o = json!({});
     if d.room.get() > 0 {
         let bytes = std::fs::read(path).ok().and_then(hex_store::images::compact).filter(|b| b.len() <= d.room.get());
         if let Some(b) = bytes {
@@ -247,46 +227,35 @@ fn pack_picture(d: &Data, path: &Path) -> Option<Value> {
             o["data"] = B64.encode(b).into();
         }
     }
-    Some(o)
+    o
 }
 
-/// The picture a backup names, when it is still in `dir`.
-fn picture_here(p: &Value, dir: &Path) -> Option<PathBuf> {
-    let name = p["file"].as_str().filter(|n| !n.starts_with('.') && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)))?;
-    Some(dir.join(name)).filter(|f| f.is_file())
-}
-
-/// The other way round: the file in `dir`, written there from the backup when it is missing. Only real pictures of a sane size.
-fn unpack_picture(p: &Value, dir: &Path, id: &str) -> Option<PathBuf> {
-    if let Some(f) = picture_here(p, dir) {
-        return Some(f);
+/// `{ games: { id: edit }, pictures: { file: { data? } } }`; empty without edits.
+fn export_looks(d: &Data) -> CmdResult<Value> {
+    let (games, files) = d.lib()?.export_edits().map_err(err)?;
+    if files.is_empty() && games.as_object().is_none_or(Map::is_empty) {
+        return Ok(json!({}));
     }
-    let bytes = B64.decode(p["data"].as_str()?).ok()?;
-    let ext = hex_store::images::picture_ext(&bytes, PICTURE_SIDES)?;
-    let stem: String = hex_store::images::dir_name(id).chars().take(80).collect();
-    std::fs::create_dir_all(dir).ok()?;
-    let now = hex_store::now_unix();
-    let to = (0..1000).map(|n| dir.join(format!("{stem}-{now}-{n}.{ext}"))).find(|f| !f.exists())?;
-    sealed::write_atomic(&to, &bytes).ok()?;
-    Some(to)
+    let pictures: Map<String, Value> = files.into_iter().map(|(name, path)| (name, pack_picture(d, &path))).collect();
+    Ok(json!({ "games": games, "pictures": pictures }))
 }
 
-fn export_backgrounds(d: &Data) -> CmdResult<Value> {
-    Ok(Value::Object(d.media.chosen().into_iter().filter(|(_, p)| p.is_file()).filter_map(|(id, p)| Some((id, pack_picture(d, &p)?))).collect()))
+fn restore_looks(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
+    let data = |file: &str| B64.decode(v["pictures"][file]["data"].as_str()?).ok();
+    d.lib()?.restore_edits(&v["games"], replace, &data).map_err(err)
 }
 
-/// A picture that cannot be brought here leaves the game's present background alone.
-fn restore_backgrounds(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
-    let old = d.media.chosen();
-    let mut all = if replace { BTreeMap::new() } else { old.clone() };
-    for (id, p) in v.as_object().into_iter().flatten() {
-        if libdata::good_id(id) && !all.contains_key(id) {
-            if let Some(f) = unpack_picture(p, &d.media.backdrops(), id).or_else(|| old.get(id).cloned()) {
-                all.insert(id.clone(), f);
-            }
-        }
+/// Pictures nobody names go; those an automatic backup counts on stay.
+fn sweep_pictures(d: &Data, dir: &Path) {
+    let mut keep = BTreeSet::new();
+    for b in list_in(dir).into_iter().filter(|b| b.auto) {
+        // a backup that cannot be read may count on any of them
+        let Some(file) = sealed::read_limited(&dir.join(&b.name)).ok().and_then(|x| parse(&x).ok()) else { return };
+        keep.extend(file.get("looks").and_then(|l| l["pictures"].as_object()).into_iter().flatten().map(|(k, _)| k.clone()));
     }
-    d.media.replace_chosen(all)
+    if let Ok(st) = d.lib() {
+        st.sweep_user_art(&keep);
+    }
 }
 
 fn folders_file(d: &Data) -> CmdResult<Value> {
@@ -450,9 +419,9 @@ pub struct Preview {
     pub library: Option<Contents>,
     /// Entries of the library part this version cannot use.
     pub skipped: usize,
-    /// Backgrounds chosen for games, and how many of them can neither be found here nor taken from the file.
-    pub backgrounds: usize,
-    pub backgrounds_missing: usize,
+    /// Games with a name or pictures of the user's, and how many pictures can neither be found here nor taken from the file.
+    pub looks: usize,
+    pub looks_missing: usize,
     pub wishlist: usize,
     pub options: usize,
     /// Parts written by a newer version that this one leaves alone.
@@ -481,9 +450,12 @@ fn preview(d: &Data, file: &Map<String, Value>) -> CmdResult<Preview> {
     }
     let count = |k: &str| file.get(k).and_then(Value::as_object).map_or(0, Map::len);
     p.options = count("display") + count("launch");
-    p.backgrounds = count("backgrounds");
-    let lost = |b: &&Value| !b["data"].is_string() && picture_here(b, &d.media.backdrops()).is_none();
-    p.backgrounds_missing = file.get("backgrounds").and_then(Value::as_object).map_or(0, |o| o.values().filter(lost).count());
+    if let Some(l) = file.get("looks") {
+        // copies of one game share an edit and its number
+        p.looks = l["games"].as_object().into_iter().flatten().map(|(_, e)| e["n"].as_u64()).collect::<BTreeSet<_>>().len();
+        let st = d.lib()?;
+        p.looks_missing = l["pictures"].as_object().into_iter().flatten().filter(|(f, p)| !p["data"].is_string() && !st.has_user_picture(f)).count();
+    }
     if let Some(shop) = file.get("shop").and_then(|v| serde_json::from_value::<ShopBackup>(v.clone()).ok()) {
         p.wishlist = shop.items.len();
         p.wishlist_removed = d.shop.export_backup().items.iter().filter(|i| !shop.items.iter().any(|x| x.key == i.key)).count();
@@ -605,6 +577,7 @@ pub async fn backup_restore(app: AppHandle, name: String, parts: Vec<String>, re
         let _one = exclusive();
         let safety = safety_backup(&d).map_err(|_| "safety".to_string())?;
         apply(&d, &file, &parts, replace).map_err(|_| "failed".to_string())?;
+        sweep_pictures(&d, &backups_dir());
         let mut settings = d.lib()?.settings();
         settings.autostart = crate::setup::autostart_enabled();
         crate::haptics::configure(&settings);
@@ -621,7 +594,7 @@ pub async fn backup_restore(app: AppHandle, name: String, parts: Vec<String>, re
 mod tests {
     use super::*;
     use hex_core::{ScannedGame, Session, Source};
-    use hex_store::{custom, Paths};
+    use hex_store::{custom, EditField, Paths};
 
     struct Pc {
         root: PathBuf,
@@ -629,7 +602,6 @@ mod tests {
         shop: ShopService,
         display: display::Prefs,
         launch: launchopts::Prefs,
-        media: Media,
     }
 
     impl Pc {
@@ -645,20 +617,11 @@ mod tests {
                 shop: ShopService::open(&Paths::new(&root)),
                 display: display::Prefs::open(&root),
                 launch: launchopts::Prefs::open(&root),
-                media: Media::open_at(root.clone()),
                 root,
             }
         }
         fn data(&self) -> Data<'_> {
-            Data {
-                root: self.root.clone(),
-                store: &self.store,
-                shop: &self.shop,
-                display: &self.display,
-                launch: &self.launch,
-                media: &self.media,
-                room: Cell::new(0),
-            }
+            Data { root: self.root.clone(), store: &self.store, shop: &self.shop, display: &self.display, launch: &self.launch, room: Cell::new(0) }
         }
         fn filled(name: &str) -> Pc {
             let pc = Pc::new(name);
@@ -768,48 +731,73 @@ mod tests {
 
     fn png(w: u32) -> Vec<u8> {
         let mut out = Vec::new();
-        let mut e = png::Encoder::new(&mut out, w, 1);
+        let mut e = png::Encoder::new(&mut out, w, 20);
         e.set_color(png::ColorType::Grayscale);
-        e.write_header().unwrap().write_image_data(&vec![7u8; w as usize]).unwrap();
+        e.write_header().unwrap().write_image_data(&vec![7u8; w as usize * 20]).unwrap();
         out
     }
 
+    fn look(pc: &Pc, id: &str) -> hex_core::Game {
+        pc.store.lock().unwrap().library().games.into_iter().find(|g| g.id == id).unwrap()
+    }
+
     #[test]
-    fn chosen_backgrounds_travel_as_pictures_and_never_as_paths() {
-        let a = Pc::filled("bg-a");
-        std::fs::create_dir_all(a.media.backdrops()).unwrap();
-        let pic = a.media.backdrops().join("steam_1-5.png");
-        std::fs::write(&pic, png(3)).unwrap();
-        a.media.replace_chosen(BTreeMap::from([("steam:1".to_string(), pic.clone())])).unwrap();
+    fn names_and_pictures_travel_as_pictures_and_never_as_paths() {
+        let set = |pc: &Pc, id: &str, f: EditField, w: u32| {
+            pc.store.lock().unwrap().set_user_picture(id, f, &hex_store::prepare_picture(f, &png(w)).unwrap()).unwrap();
+        };
+        let a = Pc::filled("look-a");
+        a.store.lock().unwrap().set_user_title("steam:1", Some("First")).unwrap();
+        set(&a, "steam:1", EditField::Hero, 30);
+        set(&a, "steam:1", EditField::Logo, 40);
         let bytes = collect(&a.data(), 7, "", false).unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
-        assert!(!text.contains("backdrops") && !text.contains("hex-test-backup"), "{text}");
+        assert!(!text.contains("useart") && !text.contains("hex-test-backup"), "{text}");
         let mut file = parse(&bytes).unwrap();
         // no picture at all, too large, a name that leads out of the folder
-        file["backgrounds"]["steam:7"] = json!({ "file": "x.png", "data": B64.encode("<html>") });
-        file["backgrounds"]["steam:8"] = json!({ "file": "x.png", "data": B64.encode(png(4000)) });
-        file["backgrounds"]["steam:9"] = json!({ "file": "..\\library.json" });
-        for replace in [false, true] {
-            let b = Pc::filled(if replace { "bg-r" } else { "bg-m" });
-            let own = b.root.join("backdrops").join("own.png");
-            std::fs::create_dir_all(b.media.backdrops()).unwrap();
-            std::fs::write(&own, png(2)).unwrap();
-            b.media.replace_chosen(["steam:2", "steam:7"].map(|i| (i.to_string(), own.clone())).into()).unwrap();
-            let p = preview(&b.data(), &file).unwrap();
-            assert_eq!((p.backgrounds, p.backgrounds_missing), (4, 1));
-            apply(&b.data(), &file, &all_parts(), replace).unwrap();
-            let c = Media::open_at(b.root.clone()).chosen();
-            assert_eq!(std::fs::read(&c["steam:1"]).unwrap(), png(3));
-            assert!(c["steam:1"].starts_with(b.media.backdrops()));
-            assert_eq!(c.contains_key("steam:2"), !replace);
-            assert_eq!((c.get("steam:7"), c.contains_key("steam:8"), c.contains_key("steam:9")), (Some(&own), false, false));
+        for (id, name, data) in [("steam:7", "x.png", Some(b"<html>".to_vec())), ("steam:8", "y.png", Some(png(17_000))), ("steam:9", "..\\library.json", None)]
+        {
+            file["looks"]["games"][id] = json!({ "hero": { "file": name }, "n": 90 });
+            file["looks"]["pictures"][name] = json!({ "data": data.map(|d| B64.encode(d)) });
         }
-        // an automatic one only names the picture: on this PC that is enough
-        let auto = parse(&collect(&a.data(), 7, "", true).unwrap()).unwrap();
-        assert_eq!(auto["backgrounds"], json!({ "steam:1": { "file": "steam_1-5.png" } }));
-        a.media.replace_chosen(BTreeMap::new()).unwrap();
+        for replace in [false, true] {
+            let b = Pc::filled(if replace { "look-r" } else { "look-m" });
+            b.store.lock().unwrap().set_user_title("steam:1", Some("Mine")).unwrap();
+            b.store.lock().unwrap().set_user_title("steam:2", Some("Second")).unwrap();
+            let p = preview(&b.data(), &file).unwrap();
+            assert_eq!((p.looks, p.looks_missing), (2, 1));
+            apply(&b.data(), &file, &all_parts(), replace).unwrap();
+            for _ in 0..2 {
+                let (one, two) = (look(&b, "steam:1"), look(&b, "steam:2"));
+                assert_eq!((one.title.as_str(), two.title.as_str()), if replace { ("First", "Game 2") } else { ("Mine", "Second") });
+                assert_eq!(one.edited, ["title", "hero", "logo"]);
+                assert!(one.hero.unwrap().starts_with(b.root.join("useart")));
+                assert_eq!(std::fs::read_dir(b.root.join("useart")).unwrap().count(), 2, "nothing from the bad ones");
+                b.store.lock().unwrap().reload().unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn an_automatic_backup_counts_on_the_pictures_a_restore_took_away() {
+        let a = Pc::filled("look-auto");
+        a.store.lock().unwrap().set_user_picture("steam:1", EditField::Cover, &hex_store::prepare_picture(EditField::Cover, &png(30)).unwrap()).unwrap();
+        let dir = a.root.join("b");
+        let path = write_backup(&a.data(), &dir, 7, "", true).unwrap();
+        let auto = parse(&std::fs::read(&path).unwrap()).unwrap();
+        assert!(!auto["looks"].to_string().contains("data"));
+        let mut empty = auto.clone();
+        empty["looks"] = json!({});
+        apply(&a.data(), &empty, &all_parts(), true).unwrap();
+        sweep_pictures(&a.data(), &dir);
+        assert!(look(&a, "steam:1").edited.is_empty());
+        assert_eq!(preview(&a.data(), &auto).unwrap().looks_missing, 0);
         apply(&a.data(), &auto, &all_parts(), true).unwrap();
-        assert_eq!(a.media.chosen()["steam:1"], pic);
+        assert_eq!(look(&a, "steam:1").edited, ["cover"]);
+        apply(&a.data(), &empty, &all_parts(), true).unwrap();
+        std::fs::remove_file(path).unwrap();
+        sweep_pictures(&a.data(), &dir);
+        assert_eq!(std::fs::read_dir(a.root.join("useart")).unwrap().count(), 0);
     }
 
     #[test]

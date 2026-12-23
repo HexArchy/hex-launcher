@@ -189,7 +189,7 @@ impl AppBackend {
         self.app.state::<AppState>()
     }
     fn games(&self) -> Result<Vec<hex_core::Game>, String> {
-        let st = self.state().store.lock().map_err(|_| "library is busy".to_string())?.games();
+        let st = self.state().store.lock().map_err(|_| "library is busy".to_string())?.shown_games();
         Ok(st.into_iter().filter(|g| !g.hidden).collect())
     }
     fn owned(&self) -> hex_shop::Owned {
@@ -217,7 +217,7 @@ impl Backend for AppBackend {
             .filter(|g| q.source.as_deref().is_none_or(|s| g.source.as_str() == s))
             .filter(|g| q.status.is_none_or(|s| g.status.as_deref() == Some(s.as_str())))
             .filter(|g| q.collection.as_deref().is_none_or(|c| g.collections.iter().any(|x| x.eq_ignore_ascii_case(c))))
-            .filter(|g| text.as_deref().is_none_or(|t| g.title.to_lowercase().contains(t)))
+            .filter(|g| text.as_deref().is_none_or(|t| [Some(&g.title), g.original_title.as_ref()].into_iter().flatten().any(|x| x.to_lowercase().contains(t))))
             .collect();
         use hex_mcp::args::Sort;
         match q.sort.unwrap_or(Sort::Title) {
@@ -239,6 +239,7 @@ impl Backend for AppBackend {
         let mut sessions: Vec<_> = st.all_sessions().into_iter().filter(|(i, _, _)| ids.contains(i)).map(|(_, _, s)| s).collect();
         sessions.sort_by_key(|s| std::cmp::Reverse(s.start));
         let mut v = game_json(&tile);
+        v["title"] = json!(st.shown_title(id));
         v["addedAt"] = json!(tile.added_at);
         v["sizeBytes"] = json!(tile.size_bytes);
         v["otherLaunchers"] = json!(st.alternatives(id).iter().map(|g| g.source.as_str()).collect::<Vec<_>>());
@@ -352,7 +353,8 @@ impl Backend for AppBackend {
     fn game_title(&self, id: &str) -> Option<String> {
         let state = self.state();
         let st = state.store.lock().ok()?;
-        st.game(id).filter(|g| !g.hidden && g.installed).map(|g| g.title)
+        st.game(id).filter(|g| !g.hidden && g.installed)?;
+        st.shown_title(id)
     }
 
     fn client_trusted(&self, client: &str) -> bool {
