@@ -36,6 +36,8 @@ const START: f32 = 6.0;
 const LONGEST: f32 = 180.0;
 /// So long a state has to last before it is believed: the installer's pages change in between.
 const SURE: f32 = 0.6;
+/// Longer than the picture needs to press the button itself.
+const ALONE: f32 = 2.0;
 
 pub struct Follow<E> {
     about: Update,
@@ -101,6 +103,41 @@ impl<E: Eyes> Job for Follow<E> {
         let now = self.eyes.now();
         r.outcome = self.judge(now);
         r
+    }
+}
+
+/// A second copy of this program without a window. The picture can be ended by force while the installer is copying; when the installer
+/// then has to stop, nobody would see it and nobody would press its button. This one waits for just that and is gone with the installer.
+pub struct Keep<E> {
+    token: String,
+    eyes: E,
+    begun: bool,
+    alone_since: Option<f32>,
+    pressed: bool,
+}
+
+impl<E: Eyes> Keep<E> {
+    pub fn new(token: &str, eyes: E) -> Self {
+        Keep { token: token.into(), eyes, begun: false, alone_since: None, pressed: false }
+    }
+
+    /// `alone`: there is no picture and the installer's own window is still unseen. False: nothing is left to do.
+    pub fn look(&mut self, alone: bool) -> bool {
+        let state = self.eyes.installer();
+        if matches!(state, Installer::Gone | Installer::Unknown) {
+            return false;
+        }
+        self.begun |= stage_of(&self.eyes.word(), &self.token).is_some();
+        if !(alone && self.begun && state == Installer::Stopped) {
+            self.alone_since = None;
+            return true;
+        }
+        let now = self.eyes.now();
+        if now - *self.alone_since.get_or_insert(now) >= ALONE && !self.pressed {
+            self.pressed = true;
+            self.eyes.go_on();
+        }
+        true
     }
 }
 
@@ -233,6 +270,38 @@ mod tests {
     }
 
     #[test]
+    fn an_installer_nobody_sees_is_not_left_behind() {
+        let (_, pc) = begin();
+        let mut k = Keep::new("u7", Fake(pc.clone()));
+        let mut wait = |secs: f32, alone: bool| {
+            let end = pc.borrow().now + secs;
+            let mut stay = true;
+            while pc.borrow().now < end {
+                pc.borrow_mut().now += 0.1;
+                stay &= k.look(alone);
+            }
+            stay
+        };
+        // before the work begins the button means "cancel"
+        pc.borrow_mut().installer = Installer::Stopped;
+        assert!(wait(5.0, true));
+        (pc.borrow_mut().word, pc.borrow_mut().installer) = ("u7 files", Installer::Works);
+        assert!(wait(60.0, true));
+        // with a picture, or with its own window on the screen, this is not our business
+        pc.borrow_mut().installer = Installer::Stopped;
+        assert!(wait(30.0, false));
+        assert_eq!(pc.borrow().pressed, 0);
+        // another user's update may have written over the word meanwhile
+        pc.borrow_mut().word = "u9 done";
+        assert!(wait(1.5, true));
+        assert_eq!(pc.borrow().pressed, 0);
+        assert!(wait(5.0, true));
+        assert_eq!(pc.borrow().pressed, 1, "once, and only once");
+        pc.borrow_mut().installer = Installer::Gone;
+        assert!(!wait(0.1, true));
+    }
+
+    #[test]
     fn a_picture_that_stands_still_ends() {
         assert!(!hangs(Some(0.3), 60.0) && hangs(Some(5.1), 60.0));
         assert!(!hangs(None, 9.0) && hangs(None, 16.0));
@@ -247,5 +316,23 @@ mod tests {
         let failed = s.split("Function .onInstFailed").nth(1).unwrap().split("FunctionEnd").next().unwrap();
         let back = failed.find("Rename \"$HexOld\"").unwrap();
         assert!(back < failed.find("RunAsUser").unwrap());
+    }
+
+    /// The installer has administrator rights, and NSIS's own `RMDir /r` goes through junctions a user made in their folders.
+    /// Its download plugin knows plain HTTP only.
+    #[test]
+    fn the_installer_trusts_no_folder_of_a_user_and_no_plain_download() {
+        let s = include_str!("../../hex-app/installer/hooks.nsh");
+        let code: Vec<&str> = s.lines().map(str::trim).filter(|l| !l.starts_with(';')).collect();
+        for bad in ["RMDir /r", "NSISdl::", "$TEMP"] {
+            assert!(!code.iter().any(|l| l.contains(bad)), "{bad}");
+        }
+        let get = code.iter().position(|l| l.contains("Get-AuthenticodeSignature")).unwrap();
+        let run = code.iter().position(|l| l.starts_with("ExecWait") && l.contains("WebView2Setup.exe")).unwrap();
+        assert!(get < run);
+        // NSIS cuts longer text off
+        assert!(code.iter().all(|l| l.len() < 1000));
+        // Tauri's own section would fetch it the old way
+        assert!(include_str!("../../hex-app/tauri.conf.json").contains(r#""webviewInstallMode": { "type": "skip" }"#));
     }
 }

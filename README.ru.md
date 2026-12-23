@@ -277,13 +277,13 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 
 ```powershell
 # Windows: установщик в dist\
-cargo install tauri-cli --version "^2" --locked --root target\tools
+cargo install tauri-cli --version "2.13.1" --locked --root target\tools
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-installer.ps1
 ```
 
 ```bash
 # macOS / Linux: пакеты в target/release/bundle/
-cargo install tauri-cli --version "^2" --locked
+cargo install tauri-cli --version "2.13.1" --locked
 tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}'
 cd crates/hex-app && cargo tauri build --config ../../target/ci-config.json   # --bundles app,dmg  или  appimage,deb,rpm
 ```

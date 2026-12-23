@@ -37,6 +37,7 @@ fn main() {
         Mode::Check => i32::from(system::unpack(system::embedded(), &hex_setup::payload::SHA256, &std::env::temp_dir()).is_err()),
         Mode::Pass => system::pass(cli::tail(&line)),
         Mode::Update(u) => window::run(window::Start::Update(u), lang).unwrap_or(3),
+        Mode::Keep(u) => system::keep(&u),
         Mode::Preview { sounds } => window::run(window::Start::Preview(sounds), lang).unwrap_or(3),
         // a build without the installer inside can only show itself
         Mode::Show if !real => window::run(window::Start::Preview(None), lang).unwrap_or(3),

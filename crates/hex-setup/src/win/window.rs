@@ -678,6 +678,12 @@ pub fn other() -> bool {
     }
 }
 
+/// The picture of an update stands.
+pub fn update_picture() -> bool {
+    // SAFETY: a static name.
+    unsafe { FindWindowW(UPDATE_CLASS, None) }.is_ok()
+}
+
 /// The installer has something to say (a file it cannot write): its message must not be hidden by the picture.
 pub fn stay_behind(message: HWND, installer: HWND) {
     // SAFETY: calls that take any handle value; only our own window is moved, and only in the order of windows.

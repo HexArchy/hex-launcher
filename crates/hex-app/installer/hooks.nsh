@@ -67,6 +67,10 @@ Var HexOldVersion
           IntOp $R0 $R0 & 0xFFFBFFFF
           System::Call "user32::SetWindowLong(p $HWNDPARENT, i -20, i R0)"
           System::Call "user32::SetLayeredWindowAttributes(p $HWNDPARENT, i 0, i 0, i 2)"
+          ; the same program again, without a window and under another name: when the picture is ended by force and this installer then
+          ; has to stop, it presses the button nobody can see
+          File "/oname=$PLUGINSDIR\hex-setup-keep.exe" "${TAURIDIR}\..\..\target\installer\hex-setup-view.exe"
+          Exec '"$PLUGINSDIR\hex-setup-keep.exe" --update-keep --token $HexToken --parent $HWNDPARENT'
         ${EndIf}
         ClearErrors
       ${EndIf}
@@ -121,7 +125,7 @@ Var HexOldVersion
         Sleep 100
         IntOp $R0 $R0 + 1
       ${Loop}
-      Sleep 200
+      Sleep 400
       DeleteRegValue HKLM "${MANUPRODUCTKEY}" "SetupStage"
     ${EndIf}
   FunctionEnd
@@ -209,7 +213,23 @@ Var HexOldVersion
   ${EndIf}
 !macroend
 
+; Not NSIS's own `RMDir`: with administrator rights that goes through a junction and empties whatever is behind it. cmd removes the
+; junction itself (/d: without what the user has cmd run at every start).
+!macro HexRemoveFolder DIR
+  System::Call 'kernel32::SetEnvironmentVariable(t "HEX_FOLDER", t "${DIR}")'
+  nsExec::Exec '"$SYSDIR\cmd.exe" /d /c rmdir /s /q "%HEX_FOLDER%"'
+  Pop $R0
+!macroend
+
 !macro NSIS_HOOK_PREUNINSTALL
+  ; the template empties these two later, in NSIS's way: nothing is left for it then
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode <> 1
+    SetShellVarContext current
+    !insertmacro HexRemoveFolder "$APPDATA\${BUNDLEID}"
+    !insertmacro HexRemoveFolder "$LOCALAPPDATA\${BUNDLEID}"
+    SetShellVarContext all
+  ${EndIf}
   Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.*.old"
 !macroend
 
@@ -218,7 +238,7 @@ Var HexOldVersion
   ${AndIf} $UpdateMode <> 1
   ${AndIf} $PROFILE != ""
     SetShellVarContext current
-    RMDir /r "$PROFILE\.hex-launcher"
+    !insertmacro HexRemoveFolder "$PROFILE\.hex-launcher"
   ${EndIf}
   SetShellVarContext all
   DeleteRegValue HKLM "${MANUPRODUCTKEY}" "SetupStage"
@@ -227,6 +247,9 @@ Var HexOldVersion
 ; Dependencies: always fetch Microsoft's WebView2 bootstrapper and run it, even when a runtime is registered, so a
 ; runtime that is outdated or damaged gets updated/repaired (seen: 0x80080005 on start). Failures are not fatal here:
 ; the app itself explains WebView2 problems on start.
+; This is the only place that does it ("webviewInstallMode": "skip"): Tauri's section and NSIS's download plugin fetch over plain HTTP into
+; the user's TEMP and run the file with administrator rights. Here it comes over HTTPS into $PLUGINSDIR, where only administrators can
+; write, and runs only when Microsoft signed it (the same rule as signature_ok in src/webview_rt.rs).
 !macro NSIS_HOOK_POSTINSTALL
   !insertmacro HexNeedsView
   ; "ignore" in the message about a file that cannot be written comes here without a program
@@ -245,19 +268,22 @@ Var HexOldVersion
   ${If} $UpdateMode <> 1
     !insertmacro HexStage "webview"
     DetailPrint "WebView2: download / проверка..."
-    Delete "$TEMP\HexWebView2Setup.exe"
-    NSISdl::download "https://go.microsoft.com/fwlink/p/?LinkId=2124703" "$TEMP\HexWebView2Setup.exe"
+    InitPluginsDir
+    ; by environment, so no character of a user's name can end the text; and only Windows' own modules
+    System::Call 'kernel32::SetEnvironmentVariable(t "HEX_WEBVIEW", t "$PLUGINSDIR\HexWebView2Setup.exe")'
+    System::Call 'kernel32::SetEnvironmentVariable(t "PSModulePath", t "$SYSDIR\WindowsPowerShell\v1.0\Modules")'
+    nsExec::Exec /TIMEOUT=300000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$$ErrorActionPreference = 'Stop'; [Net.ServicePointManager]::SecurityProtocol = 3072; $$f = $$env:HEX_WEBVIEW; (New-Object Net.WebClient).DownloadFile('https://go.microsoft.com/fwlink/p/?LinkId=2124703', $$f); $$s = Get-AuthenticodeSignature -LiteralPath $$f; if ($$s.Status -eq 'Valid' -and $$s.SignerCertificate.Subject -ceq 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US') { exit 0 }; exit 9"`
     Pop $R0
-    ${If} $R0 == "success"
+    ${If} $R0 == "0"
       DetailPrint "WebView2: install / установка..."
-      ExecWait '"$TEMP\HexWebView2Setup.exe" /silent /install' $R1
+      ExecWait '"$PLUGINSDIR\HexWebView2Setup.exe" /silent /install' $R1
       DetailPrint "WebView2: exit code $R1"
       ${If} $R1 <> 0
         StrCpy $R8 "done-webview-failed"
       ${EndIf}
-      Delete "$TEMP\HexWebView2Setup.exe"
+      Delete "$PLUGINSDIR\HexWebView2Setup.exe"
     ${Else}
-      DetailPrint "WebView2: download failed ($R0)"
+      DetailPrint "WebView2: download failed or not signed by Microsoft ($R0)"
       StrCpy $R8 "done-webview-failed"
     ${EndIf}
   ${EndIf}
@@ -272,7 +298,10 @@ Var HexOldVersion
 !macro HexMovePerUserInstall
   SetShellVarContext current
   StrCpy $R7 "$LOCALAPPDATA\${PRODUCTNAME}"
+  System::Call "kernel32::GetFileAttributes(t R7) i .R0"
+  IntOp $R0 $R0 & 0x400
   ${If} $R7 != $INSTDIR
+  ${AndIf} $R0 = 0 ; not a link, which could lead to the program just installed
   ${AndIf} ${FileExists} "$R7\${MAINBINARYNAME}.exe"
     DetailPrint "Old per-user copy found ($R7): removing it"
     !insertmacro HexMoveShortcut "$DESKTOP\${PRODUCTNAME}.lnk"
@@ -280,7 +309,18 @@ Var HexOldVersion
     !insertmacro HexMoveShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk"
     RMDir "$SMPROGRAMS\${PRODUCTNAME}"
     ; the old program has just quit (the updater ends it before this installer runs): anything still locked goes at the next restart
-    RMDir /r /REBOOTOK "$R7"
+    ; by name, because this folder belongs to the user: behind a link there could be any other folder
+    Delete /REBOOTOK "$R7\${MAINBINARYNAME}.exe"
+    Delete /REBOOTOK "$R7\uninstall.exe"
+    Delete /REBOOTOK "$R7\THIRD-PARTY-NOTICES.txt"
+    Delete /REBOOTOK "$R7\tools\export-playnite.ps1"
+    ${If} ${RebootFlag}
+      RMDir /REBOOTOK "$R7\tools"
+      RMDir /REBOOTOK "$R7"
+    ${Else}
+      RMDir "$R7\tools"
+      RMDir "$R7"
+    ${EndIf}
     DeleteRegKey HKCU "${UNINSTKEY}"
     DeleteRegValue HKCU "${MANUPRODUCTKEY}" ""
   ${EndIf}

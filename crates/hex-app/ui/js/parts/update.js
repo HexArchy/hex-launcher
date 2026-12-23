@@ -16,7 +16,9 @@ import { toast } from './toast.js';
 
 let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
 let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
-let full = null, bar = null, line = null, pieces = [], away = false, retry = false;
+let full = null, bar = null, line = null, pieces = [], away = false, retry = 0;
+/** "Try again" is a yes to the next question, but not to one that comes hours later because this check found no network. */
+const AGAIN = 120000;
 
 export const isUpdateOpen = () => !!card || !!(full && !full.hidden && !away);
 export const updateHints = () => (card ? [['accept', 'hint.select'], ['back', 'hint.close']] : [['back', 'hint.close']]);
@@ -77,7 +79,7 @@ function badCard() {
   const refused = upd.phase === 'refused';
   openCard('upd-' + upd.phase, t(refused ? 'upd.refused' : 'upd.failed'),
     [h('p', null, t(refused ? 'upd.refusedText' : 'upd.failedText', { v: upd.version, c: upd.current })), !refused && upd.error ? h('p', { class: 'upd-why' }, t('upd.why', { e: upd.error })) : null],
-    [button(t('upd.again'), () => { close(); retry = true; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
+    [button(t('upd.again'), () => { close(); retry = Date.now() + AGAIN; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
 }
 function newsCard() {
   const n = news;
@@ -85,7 +87,7 @@ function newsCard() {
   const title = n.ok ? t('upd.done', { v: n.version }) : t('upd.failed');
   const [body, link] = n.ok ? changes(newsList(n.notes)) : [h('p', null, t('upd.undone')), []];
   openCard('upd-news', title, [body],
-    n.ok ? [button(t('upd.ok'), close), ...link] : [button(t('upd.again'), () => { close(); retry = true; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
+    n.ok ? [button(t('upd.ok'), close), ...link] : [button(t('upd.again'), () => { close(); retry = Date.now() + AGAIN; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
 }
 
 /** The download is the first three of the five pieces, the installer goes on with the other two (DOWNLOAD in crates/hex-setup/src/show.rs). */
@@ -111,7 +113,7 @@ function picture() {
   bar.style.transform = `scaleX(${(got ?? 0) * SHARE})`;
   pieces.forEach((p, i) => { if (i) p.style.opacity = Math.min(1, Math.max(0, (got ?? 0) * LIT - i + 1)); });
   if (phase === 'install') away = false;   // the program is about to close: say why
-  if (away || !full.hidden) return;
+  if (away || full.classList.contains('shown')) return;
   full.hidden = false;
   void full.offsetWidth;
   full.classList.add('shown');
@@ -161,9 +163,11 @@ function take(s) {
   upd = s;
   if (s && s.phase === 'ask') {
     answer('taken');   // seen, even if a dialog has to be closed first: the backend must not open its own box
-    if (retry) { retry = false; away = false; answer('yes', place()); return; }
+    const again = Date.now() < retry;
+    retry = 0;
+    if (again) { away = false; answer('yes', place()); return; }
   }
-  if (s && s.phase === 'wait' && !away) { away = true; toast(t('upd.wait', { v: s.version }), 6000); }   // it can take hours: out of the way
+  if (s && s.phase === 'wait' && !away) { away = true; closePicture(); toast(t('upd.wait', { v: s.version }), 6000); }   // it can take hours: out of the way
   sync();
 }
 

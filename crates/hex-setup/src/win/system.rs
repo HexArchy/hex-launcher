@@ -27,7 +27,10 @@ use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-use windows::Win32::UI::WindowsAndMessaging::{GetDlgItem, GetLastActivePopup, IsWindow, PostMessageW, SW_HIDE, SW_SHOWNORMAL, WM_COMMAND};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetDlgItem, GetLastActivePopup, GetLayeredWindowAttributes, IsWindow, PostMessageW, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, SW_HIDE, SW_SHOWNORMAL,
+    WM_COMMAND,
+};
 
 const PRODUCT: &str = "Hex Launcher";
 const EXE: &str = "hex-launcher.exe";
@@ -625,6 +628,24 @@ impl Eyes for RealEyes {
     fn hex_is_back(&self) -> bool {
         super::window::hex_is_back()
     }
+}
+
+/// Stands by until the installer has ended (crate::follow::Keep). Quick to leave: this file lies in the folder the installer removes last.
+pub fn keep(about: &cli::Update) -> i32 {
+    let mut k = crate::follow::Keep::new(&about.token, RealEyes::new(about));
+    while k.look(!super::window::update_picture() && unseen(about.parent)) {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    0
+}
+
+/// The installer made its window invisible for the picture (HexGuiInit) and has not shown it again (HexShowSelf).
+fn unseen(window: isize) -> bool {
+    let mut alpha = 255u8;
+    let mut how = LAYERED_WINDOW_ATTRIBUTES_FLAGS::default();
+    // SAFETY: takes any handle value and writes two live variables.
+    let known = unsafe { GetLayeredWindowAttributes(HWND(window as *mut c_void), None, Some(&mut alpha), Some(&mut how)) }.is_ok();
+    known && how.contains(LWA_ALPHA) && alpha == 0
 }
 
 #[cfg(test)]
