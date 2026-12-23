@@ -10,19 +10,21 @@
 .st-row { position: relative; display: flex; align-items: center; gap: calc(28 * var(--u)); min-height: calc(104 * var(--u)); padding: calc(14 * var(--u)) calc(40 * var(--u)); border-radius: calc(26 * var(--u));
   font-size: calc(38 * var(--u)); font-weight: 300; transition: background-color 140ms ease, transform var(--dur-fast) var(--ease-spring); flex: none; }
 .st-row.on { background: rgba(255, 255, 255, .13); }
-.st-row::after { display: none; }
+/* keyboard and gamepad: the fill alone is too faint on a TV, so the focused row also gets the white ring, inside its edge (the list clips) */
+.st-row::after { inset: 0; opacity: 0 !important; }
+html.kbd .st-row.on::after { opacity: .9 !important; }
 .st-row:active { transform: scale(.992); }
 .st-lead .lmark { width: calc(68 * var(--u)); height: calc(68 * var(--u)); font-size: calc(32 * var(--u)); }
 .st-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
 .st-l { font-size: calc(38 * var(--u)); font-weight: 500; letter-spacing: -.005em; }
-.st-d { font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, .6); }
+.st-d { font-size: calc(28 * var(--u)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, .72); }
 .st-v { font-size: calc(32 * var(--u)); font-weight: 400; color: var(--text-dim); white-space: nowrap; }
 .st-ck .ico, .st-go .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); display: block; }
 .st-go .ico { transform: rotate(-90deg); opacity: .7; }
 .st-bar { position: absolute; left: calc(40 * var(--u)); right: calc(40 * var(--u)); bottom: calc(10 * var(--u)); height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, .16); overflow: hidden; }
 .st-bar i { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 0; transition: transform 300ms linear; }
-.st-info { margin: calc(6 * var(--u)) calc(40 * var(--u)) calc(14 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 300; line-height: 1.45; color: rgba(255, 255, 255, .72); max-width: calc(1300 * var(--u)); }
-.st-info.quiet { margin-top: calc(18 * var(--u)); font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .5); }
+.st-info { margin: calc(6 * var(--u)) calc(40 * var(--u)) calc(14 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; line-height: 1.45; color: rgba(255, 255, 255, .78); max-width: calc(1300 * var(--u)); }
+.st-info.quiet { margin-top: calc(18 * var(--u)); font-size: calc(28 * var(--u)); color: rgba(255, 255, 255, .66); }
 .settings .sw { flex: none; width: calc(100 * var(--u)); height: calc(56 * var(--u)); border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .22); position: relative; transition: background-color 200ms ease; }
 .st-row[data-kind="status"] { pointer-events: none; }
 
@@ -37,5 +39,5 @@
 .addon-frame { position: fixed; left: 0; top: 0; width: 0; height: 0; border: 0; visibility: hidden; pointer-events: none; }
 
 /* section heads inside a settings page: quiet small capitals that group the rows */
-.settings .st-head { margin: calc(40 * var(--u)) calc(40 * var(--u)) calc(8 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .5); }
+.settings .st-head { margin: calc(40 * var(--u)) calc(40 * var(--u)) calc(8 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .66); }
 .settings .st-head:first-child { margin-top: calc(6 * var(--u)); }

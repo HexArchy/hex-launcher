@@ -302,7 +302,9 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         let exes = g.install_dir.as_deref().filter(|d| d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = g.source == Source::Steam
             || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))
-            || matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. }));
+            // the Rockstar launcher gets the folder, not arguments for the game
+            || (g.source != Source::Rockstar
+                && matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. })));
         let uninstall = manage_uri(g.source, g.native_id(), Manage::Uninstall).is_some();
         let skip = g.install_dir.as_deref().filter(|_| direct && !own_file).and_then(skip_arg).map(str::to_string);
         Ok(LaunchInfo {

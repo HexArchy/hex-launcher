@@ -5,6 +5,9 @@
 //! processes, because anti-cheats flag that. The first hit emits `running`. After `exit_grace` without a match it
 //! records a `Session` and emits `stopped`; the grace bridges bootstrap-exe to real-exe hand-offs.
 //!
+//! Time the computer slept is not play time: a gap of a minute or more between two polls is left out, one of half an hour
+//! or more also ends the session, and a new one starts after it. A corrected system clock moves the start with it.
+//!
 //! Without an install dir an `Exe` is tracked under its own folder. A `Uri` cannot be tracked: it emits `stopped`
 //! after `untracked_stop_after`, with no session.
 
@@ -29,6 +32,9 @@ pub enum LaunchError {
 pub trait LaunchSink: Send + Sync + 'static {
     fn state(&self, event: GameStateEvent);
     fn session(&self, game_id: &str, session: Session);
+    /// How far a running game has got, so a crash of the launcher does not lose the session. `None`: nothing is open any
+    /// more (called after `session`).
+    fn checkpoint(&self, _game_id: &str, _open: Option<Session>) {}
 }
 
 /// Tunables. `dry_run` only validates commands and still tracks, so tests with a fake `ProcessSource` run the
@@ -44,6 +50,8 @@ pub struct LaunchOptions {
     /// Sessions shorter than this are discarded (crash on start, launcher hiccup).
     pub min_session_secs: u64,
     pub untracked_stop_after: Duration,
+    /// A running game is noted this often (`LaunchSink::checkpoint`).
+    pub checkpoint: Duration,
 }
 
 impl Default for LaunchOptions {
@@ -55,6 +63,7 @@ impl Default for LaunchOptions {
             exit_grace: Duration::from_secs(8),
             min_session_secs: 5,
             untracked_stop_after: Duration::from_secs(15),
+            checkpoint: Duration::from_secs(60),
         }
     }
 }
@@ -416,6 +425,9 @@ pub enum Tick {
     Idle,
     /// First matching process seen.
     Started,
+    /// The computer slept for long and the game is still there: the part before is a session of its own (`Some` when long
+    /// enough to keep).
+    Split(Option<Session>),
     /// Finished. `Some` when a session long enough to keep was played.
     Stopped(Option<Session>),
 }
@@ -425,29 +437,79 @@ pub struct Tracker {
     opts: LaunchOptions,
     t0: Instant,
     running: Option<Running>,
+    /// The previous poll: monotonic and wall clock.
+    prev: Option<(Instant, i64)>,
 }
 
 struct Running {
     start_unix: i64,
-    started: Instant,
+    /// Time played up to `last_seen`, without sleep.
+    played: Duration,
     last_seen: Instant,
 }
 
+/// Polls come every few seconds, so a longer gap means the computer slept.
+const SLEEP_GAP: Duration = Duration::from_secs(60);
+/// After a sleep this long (a night, not a break) playing on is a new session.
+const SPLIT_GAP: Duration = Duration::from_secs(30 * 60);
+/// A wall clock step smaller than this (seconds) is ordinary drift.
+const CLOCK_STEP: i64 = 120;
+/// Windows' monotonic clock keeps running during sleep; the Unix ones stop, so there only the wall clock shows it.
+const MONOTONIC_SLEEPS: bool = cfg!(not(windows));
+
 impl Tracker {
     pub fn new(opts: LaunchOptions, now: Instant) -> Tracker {
-        Tracker { opts, t0: now, running: None }
+        Tracker { opts, t0: now, running: None, prev: None }
     }
 
     pub fn is_running(&self) -> bool {
         self.running.is_some()
     }
 
-    /// Feed one observation. `now_unix` is only used to stamp the session start.
+    /// The session so far, while the game runs.
+    pub fn open_session(&self) -> Option<Session> {
+        self.running.as_ref().map(|r| Session { start: r.start_unix, secs: r.played.as_secs() })
+    }
+
+    /// How long the computer slept since the previous poll; a corrected wall clock moves the start of an open session.
+    fn slept(&mut self, now: Instant, now_unix: i64) -> Duration {
+        let Some((at, unix)) = self.prev.replace((now, now_unix)) else { return Duration::ZERO };
+        let gap = now.duration_since(at);
+        let step = now_unix.saturating_sub(unix).saturating_sub(gap.as_secs() as i64);
+        if MONOTONIC_SLEEPS && step >= SLEEP_GAP.as_secs() as i64 {
+            return gap + Duration::from_secs(step as u64);
+        }
+        if step.abs() >= CLOCK_STEP {
+            if let Some(r) = &mut self.running {
+                r.start_unix = r.start_unix.saturating_add(step);
+            }
+        }
+        if gap < SLEEP_GAP {
+            return Duration::ZERO;
+        }
+        // the gap is not waiting for the game to appear or to come back either
+        self.t0 += gap;
+        if let Some(r) = &mut self.running {
+            r.last_seen += gap;
+        }
+        gap
+    }
+
+    /// Feed one observation. `now_unix` stamps the session start and shows sleep and clock changes.
     pub fn tick(&mut self, now: Instant, now_unix: i64, found: bool) -> Tick {
+        let slept = self.slept(now, now_unix);
+        if slept >= SPLIT_GAP && self.running.is_some() {
+            let before = self.finish();
+            if !found {
+                return Tick::Stopped(before);
+            }
+            self.running = Some(Running { start_unix: now_unix, played: Duration::ZERO, last_seen: now });
+            return Tick::Split(before);
+        }
         match &mut self.running {
             None => {
                 if found {
-                    self.running = Some(Running { start_unix: now_unix, started: now, last_seen: now });
+                    self.running = Some(Running { start_unix: now_unix, played: Duration::ZERO, last_seen: now });
                     Tick::Started
                 } else if now.duration_since(self.t0) >= self.opts.start_timeout {
                     Tick::Stopped(None)
@@ -457,6 +519,7 @@ impl Tracker {
             }
             Some(r) => {
                 if found {
+                    r.played += now.duration_since(r.last_seen);
                     r.last_seen = now;
                     Tick::Idle
                 } else if now.duration_since(r.last_seen) >= self.opts.exit_grace {
@@ -475,7 +538,7 @@ impl Tracker {
 
     fn finish(&mut self) -> Option<Session> {
         let r = self.running.take()?;
-        let secs = r.last_seen.duration_since(r.started).as_secs();
+        let secs = r.played.as_secs();
         (secs >= self.opts.min_session_secs).then_some(Session { start: r.start_unix, secs })
     }
 }
@@ -502,6 +565,7 @@ impl Job {
         if let Some(s) = session {
             self.sink.session(&self.id, s);
         }
+        self.sink.checkpoint(&self.id, None);
         self.emit(GameRunState::Stopped);
     }
 
@@ -524,12 +588,26 @@ impl Job {
         }
         let me = std::process::id();
         let mut tr = Tracker::new(self.opts.clone(), Instant::now());
+        let mut noted = Instant::now();
         loop {
             let found = self.procs.snapshot().iter().any(|p| p.pid != me && self.matcher.matches(p));
             match tr.tick(Instant::now(), now_unix(), found) {
                 Tick::Idle => {}
-                Tick::Started => self.emit(GameRunState::Running),
+                Tick::Started => {
+                    self.sink.checkpoint(&self.id, tr.open_session());
+                    self.emit(GameRunState::Running);
+                }
+                Tick::Split(s) => {
+                    if let Some(s) = s {
+                        self.sink.session(&self.id, s);
+                    }
+                    self.sink.checkpoint(&self.id, tr.open_session());
+                }
                 Tick::Stopped(s) => return self.finish(s),
+            }
+            if tr.is_running() && noted.elapsed() >= self.opts.checkpoint {
+                noted = Instant::now();
+                self.sink.checkpoint(&self.id, tr.open_session());
             }
             if !self.nap(self.opts.poll) {
                 let s = tr.abort();
@@ -724,6 +802,43 @@ mod tests {
         assert_eq!(t.abort(), None);
     }
 
+    #[test]
+    fn sleep_is_not_play_time_and_a_night_starts_a_new_session() {
+        let t0 = Instant::now();
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        // on Unix the monotonic clock stands still during sleep
+        let sleep = |s: u64| if MONOTONIC_SLEEPS { 0 } else { s };
+        assert_eq!(t.tick(at(t0, 0), 1000, true), Tick::Started);
+        assert_eq!(t.tick(at(t0, 50), 1050, true), Tick::Idle);
+        // ten minutes of sleep: the same session goes on
+        let m = 50 + sleep(600);
+        assert_eq!(t.tick(at(t0, m), 1650, true), Tick::Idle);
+        assert_eq!(t.tick(at(t0, m + 40), 1690, true), Tick::Idle);
+        assert_eq!(t.open_session(), Some(Session { start: 1000, secs: 90 }));
+        // eight hours: the evening is one session, the morning another
+        let m = m + 40 + sleep(28_800);
+        assert_eq!(t.tick(at(t0, m), 30_490, true), Tick::Split(Some(Session { start: 1000, secs: 90 })));
+        assert_eq!(t.tick(at(t0, m + 30), 30_520, true), Tick::Idle);
+        assert_eq!(t.abort(), Some(Session { start: 30_490, secs: 30 }));
+        // the game did not survive the night
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        t.tick(at(t0, 0), 1000, true);
+        t.tick(at(t0, 20), 1020, true);
+        assert_eq!(t.tick(at(t0, 20 + sleep(28_800)), 29_820, false), Tick::Stopped(Some(Session { start: 1000, secs: 20 })));
+    }
+
+    #[test]
+    fn a_corrected_clock_moves_the_start_not_the_length() {
+        let t0 = Instant::now();
+        let mut t = Tracker::new(LaunchOptions::default(), t0);
+        t.tick(at(t0, 0), 10_000, true);
+        t.tick(at(t0, 30), 10_030, true);
+        // set back by an hour
+        t.tick(at(t0, 32), 6432, true);
+        t.tick(at(t0, 60), 6460, true);
+        assert_eq!(t.abort(), Some(Session { start: 6400, secs: 60 }));
+    }
+
     // Service with a fake process list: nothing is executed.
 
     #[derive(Default)]
@@ -756,6 +871,7 @@ mod tests {
             exit_grace: Duration::from_millis(60),
             min_session_secs: 0,
             untracked_stop_after: Duration::from_millis(50),
+            checkpoint: Duration::from_millis(10),
         }
     }
 

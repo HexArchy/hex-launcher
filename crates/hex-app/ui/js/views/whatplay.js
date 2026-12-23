@@ -1,0 +1,239 @@
+// "What to play" (overlay): three games you own with one plain reason each, Play and "another one". Two answers narrow it:
+// how much time there is, and whether to go on with something or start something new. The picking is in the backend (hex-store/src/suggest.rs).
+import { h, ico, enter } from '../dom.js';
+import { api, imgUrl } from '../ipc.js';
+import { state, set, subscribe, gameById } from '../state.js';
+import { t, lang, locale } from '../i18n.js';
+import { play, install } from '../actions.js';
+import { openMenu } from '../parts/menu.js';
+import { fillFace, heroSrc, devW } from '../parts/art.js';
+import { fmtDur, fmtLastPlayed } from '../util.js';
+
+const SHOWN = 3;
+const TIMES = [null, 30, 120, 240], MODES = ['any', 'continue', 'new'];
+
+export const openWhatPlay = () => set({ overlay: 'whatplay' });
+
+const about = (hours) => (hours < 1 ? t('fmt.min', { n: 30 }) : t('fmt.h', { h: Math.round(hours).toLocaleString(locale()) }));
+
+/** One plain sentence for a pick. */
+function why(p) {
+  const r = p.reason;
+  const text = {
+    left: () => t('wp.why.left', { h: about(r.hours) }),
+    usual: () => t('wp.why.usual', { n: r.minutes >= 60 ? fmtDur(Math.round(r.minutes / 10) * 600) : t('fmt.min', { n: Math.max(5, Math.round(r.minutes / 5) * 5) }) }),
+    lastPlayed: () => t('wp.why.last', { when: fmtLastPlayed(r.at).toLowerCase() }),
+    played: () => t(r.viaHex ? 'wp.why.playedHex' : 'wp.why.played', { h: fmtDur(r.secs) }),
+    playing: () => t('wp.why.playing'),
+    story: () => t('wp.why.story', { h: about(r.hours) }),
+    planned: () => t('wp.why.planned'),
+    likeGame: () => t('wp.why.like', { g: r.genre, t: r.title }),
+    neverStarted: () => t(!r.sure ? 'wp.why.neverHex' : p.installed ? 'wp.why.neverInst' : 'wp.why.never'),
+  }[r.kind];
+  const s = text ? text() : '';
+  return p.installed ? s : s + ' · ' + t('wp.notInstalled');
+}
+
+export function mountWhatPlay(root) {
+  const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
+  const bg = h('div', { class: 'wp-bg', 'aria-hidden': 'true' });
+  const title = h('h1', { class: 'st-title' });
+  const asks = h('div', { class: 'wp-asks' });
+  const row = h('div', { class: 'wp-row' });
+  root.append(bg, h('i', { class: 'wp-scrim' }), back, title, asks, row);
+
+  let data = null, failed = false, seq = 0;
+  let shown = [];                        // the picks on screen
+  const gone = new Set();                // turned down since the screen was opened
+  let zone = 'card', k = 0, b = 0;       // zone: ask | card | btn (Play / another one) | empty
+  let askEls = [], cards = [], emptyBtn = null, bgSrc = null;
+
+  const leave = () => set({ overlay: null });
+  const usable = (p) => { const g = gameById(p.id); return !!g && !g.hidden && !gone.has(p.id); };
+
+  async function load(ask = null) {
+    const my = ++seq;
+    failed = false;
+    let d = null;
+    try { d = await api.suggestGames(ask, lang() === 'ru' ? 'russian' : 'english'); } catch (e) { console.error(e); failed = true; }
+    if (my !== seq || state.overlay !== 'whatplay') return;
+    data = d;
+    shown = d ? d.picks.filter(usable).slice(0, SHOWN) : [];
+    k = 0; b = 0;
+    if (zone !== 'ask') zone = 'card';
+    render(true);
+  }
+
+  function choose(patch) {
+    const ask = { minutes: data ? data.minutes : null, mode: data ? data.mode : 'any', ...patch };
+    if (data) { data.minutes = ask.minutes; data.mode = ask.mode; paintAsks(); }
+    load(ask);
+  }
+
+  function askMenu(i, el) {
+    const list = i === 0
+      ? TIMES.map((m) => ({ label: t('wp.time.' + (m || 'any')), check: data.minutes === m, run: () => choose({ minutes: m }) }))
+      : MODES.map((m) => ({ label: t('wp.mode.' + m), check: data.mode === m, run: () => choose({ mode: m }) }));
+    openMenu(el, list);
+  }
+
+  function start(p) {
+    const g = gameById(p.id);
+    if (!g) return;
+    if (!g.installed) { install(g.id); return; }
+    set({ overlay: null, screen: 'home', focusId: g.id, lastGameId: g.id });   // the launch screen grows out of the game's own backdrop
+    play(g.id);
+  }
+
+  /** Swaps one card for the next best game at once; the backend remembers the refusal for a few days. */
+  async function another(i) {
+    const p = shown[i];
+    if (!p) return;
+    gone.add(p.id);
+    const next = data.picks.find((x) => usable(x) && !shown.includes(x));
+    if (next) shown[i] = next; else shown.splice(i, 1);
+    k = Math.max(0, Math.min(i, shown.length - 1));
+    render();
+    if (next && cards[k]) enter([cards[k].el], 0);
+    const my = seq;
+    try {
+      await api.suggestRefuse(p.id);
+      const d = await api.suggestGames(null, lang() === 'ru' ? 'russian' : 'english');
+      if (my !== seq || state.overlay !== 'whatplay') return;
+      data = d;   // more games to swap in; the cards on screen stay
+      if (shown.length < SHOWN) {
+        const more = d.picks.filter((x) => usable(x) && !shown.some((s) => s.id === x.id)).slice(0, SHOWN - shown.length);
+        if (more.length || !shown.length) { shown.push(...more); render(); }
+      }
+    } catch (e) { console.error(e); }
+  }
+
+  async function forget() {
+    try { await api.suggestReset(); } catch (e) { console.error(e); }
+    gone.clear();
+    load();
+  }
+
+  // ---- pieces
+  function paintAsks() {
+    const mk = (i, label, value) => {
+      const el = h('button', { class: 'wp-ask', type: 'button', 'aria-haspopup': 'menu', onclick: () => { zone = 'ask'; k = i; paint(); askMenu(i, el); } }, h('span', null, label), h('b', null, value), ico('chevron'));
+      return el;
+    };
+    askEls = data ? [mk(0, t('wp.time'), t('wp.time.' + (TIMES.includes(data.minutes) && data.minutes || 'any'))), mk(1, t('wp.mode'), t('wp.mode.' + data.mode))] : [];
+    asks.replaceChildren(...askEls);
+  }
+
+  function card(p, i) {
+    const g = gameById(p.id);
+    const face = h('span', { class: 'face' });
+    const art = h('button', { class: 'wp-art', type: 'button', 'aria-label': `${g.title}. ${why(p)}`, onclick: () => start(p) }, face, h('span', { class: 'wp-ring' }));
+    fillFace(face, g, { lazy: false });
+    const go = h('button', { class: 'play ringable', type: 'button', onclick: () => start(p) }, h('span', { class: 'plbl' }, t(g.installed ? 'play.play' : 'play.install')));
+    const no = h('button', { class: 'wp-no ringable', type: 'button', onclick: () => another(shown.indexOf(p)) }, t('wp.another'));
+    const el = h('div', { class: 'wp-card' }, art, h('div', { class: 'wp-t' }, g.title), h('div', { class: 'wp-w' }, why(p)), h('div', { class: 'wp-btns' }, go, no));
+    el.addEventListener('pointerenter', () => { if (state.input !== 'mouse') return; zone = 'card'; k = i; paint(); });
+    return { el, art, btns: [go, no], game: g };
+  }
+
+  /** Why there is nothing to show, with the one thing to do about it. */
+  function empty() {
+    const library = () => set({ overlay: null, screen: 'library' });
+    if (failed) return [t('wp.fail'), t('cat.retry'), () => load()];
+    if (!data.library) return [t('wp.noLibrary'), t('stats.openGames'), library];
+    if (data.refused || gone.size) return [t('wp.allRefused'), t('wp.showAgain'), forget];
+    if (data.mode !== 'any') return [t('wp.none.' + data.mode), t('wp.showAny'), () => choose({ mode: 'any' })];
+    return [t('wp.none.any'), t('stats.openGames'), library];
+  }
+
+  function render(animate = false) {
+    title.textContent = t('wp.title');
+    paintAsks();
+    cards = shown.map(card);
+    emptyBtn = null;
+    if (cards.length) {
+      row.replaceChildren(...cards.map((c) => c.el));
+      if (zone === 'empty') zone = 'card';
+    } else if (data || failed) {
+      const [text, label, run] = empty();
+      emptyBtn = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: run }, label);
+      row.replaceChildren(h('div', { class: 'wp-empty' }, h('p', null, text), emptyBtn));
+      if (zone !== 'ask') zone = 'empty';
+    } else row.replaceChildren(h('p', { class: 'wp-wait' }, t('det.loading')));
+    paint();
+    if (animate) enter(cards.map((c) => c.el), 0);
+  }
+
+  function backdrop(g) {
+    const src = g ? heroSrc(g) || imgUrl(g.square || g.cover, devW()) : null;
+    if (src === bgSrc) return;
+    bgSrc = src;
+    const old = [...bg.children];
+    if (src) {
+      const img = h('img', { alt: '', draggable: 'false' });
+      img.onload = () => { if (bgSrc !== src) { img.remove(); return; } img.classList.add('in'); old.forEach((o) => o.classList.remove('in')); setTimeout(() => old.forEach((o) => o.remove()), 700); };
+      img.onerror = () => img.remove();
+      img.src = src;
+      bg.append(img);
+    } else old.forEach((o) => o.remove());
+  }
+
+  function paint() {
+    askEls.forEach((e, i) => e.classList.toggle('on', zone === 'ask' && i === k));
+    if (zone !== 'ask') paint.cur = k;
+    const cur = Math.max(0, Math.min(cards.length - 1, zone === 'ask' ? paint.cur || 0 : k));
+    cards.forEach((c, i) => {
+      c.el.classList.toggle('cur', i === cur);
+      c.art.classList.toggle('focus', zone === 'card' && i === cur);
+      c.btns.forEach((x, j) => x.classList.toggle('is-focus', zone === 'btn' && i === cur && j === b));
+    });
+    if (emptyBtn) emptyBtn.classList.toggle('on', zone === 'empty');
+    backdrop(cards[cur] && cards[cur].game);
+  }
+
+  subscribe((keys) => {
+    if (keys.has('overlay')) {
+      const on = state.overlay === 'whatplay';
+      if (on === !root.hidden) return;
+      root.hidden = !on;
+      if (on) {
+        data = null; shown = []; gone.clear(); zone = 'card'; k = 0; b = 0;
+        render(); load();
+        requestAnimationFrame(() => root.classList.add('shown'));
+      } else { root.classList.remove('shown'); seq++; }
+    } else if (keys.has('libVer') && state.overlay === 'whatplay' && data) {   // installed, hidden or marked done meanwhile
+      const left = shown.filter(usable);
+      left.forEach((p) => { p.installed = gameById(p.id).installed; });
+      shown = left;
+      if (zone !== 'ask') k = Math.max(0, Math.min(k, shown.length - 1));
+      render();
+    }
+  });
+
+  const go = (z, i) => { zone = z; k = i; paint(); return true; };
+  return {
+    command(cmd) {
+      const last = cards.length - 1;
+      switch (cmd) {
+        case 'left': if (zone === 'btn' && b > 0) { b = 0; paint(); } else if (zone === 'btn' && k > 0) { b = 1; go('btn', k - 1); } else if (zone !== 'btn' && k > 0) go(zone, k - 1); return true;
+        case 'right': if (zone === 'btn' && b === 0) { b = 1; paint(); } else if (zone === 'btn' && k < last) { b = 0; go('btn', k + 1); } else if (zone !== 'btn' && k < (zone === 'ask' ? askEls.length - 1 : last)) go(zone, k + 1); return true;
+        case 'up':
+          if (zone === 'btn') return go('card', k);
+          if (zone !== 'ask' && askEls.length) return go('ask', 0);
+          return true;
+        case 'down':
+          if (zone === 'ask') return cards.length ? go('card', Math.min(last, paint.cur || 0)) : go('empty', 0);
+          if (zone === 'card' && cards.length) { b = 0; return go('btn', k); }
+          return true;
+        case 'accept':
+          if (zone === 'ask') askMenu(k, askEls[k]);
+          else if (zone === 'empty') emptyBtn && emptyBtn.click();
+          else if (shown[k]) { if (zone === 'btn' && b === 1) another(k); else start(shown[k]); }
+          return true;
+        case 'menu': if (zone === 'card' || zone === 'btn') another(k); return true;
+        case 'back': case 'filters': case 'settings': leave(); return true;
+        default: return true;
+      }
+    },
+  };
+}

@@ -231,6 +231,9 @@ pub struct Pcgw {
     pub url: String,
     /// Windows save locations, readable (`%APPDATA%\Game`).
     pub saves: Vec<String>,
+    /// Every save location of the page with its "system" column, for the save backup (`saves.rs`). Empty in older cache entries.
+    #[serde(default)]
+    pub save_rows: Vec<SaveRow>,
     /// Cloud sync services that hold the saves; None = the wiki does not say.
     pub cloud: Option<Vec<String>>,
     /// true | false | hackable | limited (None = unknown).
@@ -238,6 +241,13 @@ pub struct Pcgw {
     pub ultrawide: Option<String>,
     /// full | yes | limited | hackable | no.
     pub controller: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveRow {
+    /// Lower case: `windows`, `steam`, `os x`, ...
+    pub os: String,
+    pub path: String,
 }
 
 fn norm_key(k: &str) -> String {
@@ -371,6 +381,16 @@ fn readable_path(raw: &str) -> String {
 pub fn parse_pcgw(title: &str, wt: &str) -> Pcgw {
     let f = fields(wt);
     let mut saves: Vec<String> = Vec::new();
+    let mut save_rows: Vec<SaveRow> = Vec::new();
+    for t in templates(wt, "Game data/saves") {
+        let parts = split_top(t);
+        let os = parts.get(1).map(|s| s.trim().to_lowercase()).unwrap_or_default();
+        for path in parts.iter().skip(2).map(|p| readable_path(p)).filter(|p| !p.is_empty() && p.len() < 260) {
+            if save_rows.len() < 24 {
+                save_rows.push(SaveRow { os: os.clone(), path });
+            }
+        }
+    }
     for t in templates(wt, "Game data/saves") {
         let parts = split_top(t);
         let os = parts.get(1).map(|s| s.trim().to_lowercase()).unwrap_or_default();
@@ -410,6 +430,7 @@ pub fn parse_pcgw(title: &str, wt: &str) -> Pcgw {
         title: title.to_string(),
         url: format!("https://www.pcgamingwiki.com/wiki/{}", enc(&title.replace(' ', "_")).replace("%2F", "/")),
         saves,
+        save_rows,
         cloud,
         hdr: state_of(f.get("hdr")),
         ultrawide: state_of(f.get("ultrawidescreen")),
@@ -456,7 +477,10 @@ fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
 }
 
 fn pcgw_blocking(app: &AppHandle, id: &str) -> Option<Pcgw> {
-    let appid = resolve_appid(app, id)?;
+    pcgw_for(app, resolve_appid(app, id)?)
+}
+
+pub(crate) fn pcgw_for(app: &AppHandle, appid: u32) -> Option<Pcgw> {
     let path = cache_dir(app)?.join(format!("pcgw-{appid}.json"));
     cached(&path, PCGW_TTL, "pcgw", || {
         let h = http().ok_or(())?;
@@ -467,72 +491,6 @@ fn pcgw_blocking(app: &AppHandle, id: &str) -> Option<Pcgw> {
 #[tauri::command]
 pub async fn get_pcgw(app: AppHandle, id: String) -> CmdResult<Option<Pcgw>> {
     tauri::async_runtime::spawn_blocking(move || pcgw_blocking(&app, &id)).await.map_err(|e| e.to_string())
-}
-
-// ------------------------------------------------------------------ local Steam screenshots
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Shot {
-    pub path: String,
-    pub taken_at: i64,
-}
-
-static SHOT_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
-
-fn is_image(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png"))
-}
-
-/// `<steam>/userdata/<account>/760/remote/<appid>/screenshots/*.jpg`, newest first.
-pub fn local_screenshots(steam_root: &Path, appid: u32, limit: usize) -> Vec<Shot> {
-    let mut out: Vec<Shot> = Vec::new();
-    let Ok(users) = std::fs::read_dir(steam_root.join("userdata")) else { return out };
-    for u in users.flatten().take(20) {
-        let dir = u.path().join("760").join("remote").join(appid.to_string()).join("screenshots");
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
-        for e in rd.flatten().take(500) {
-            let p = e.path();
-            if !p.is_file() || !is_image(&p) {
-                continue;
-            }
-            let at = e
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            out.push(Shot { path: p.to_string_lossy().into_owned(), taken_at: at });
-        }
-    }
-    out.sort_by(|a, b| b.taken_at.cmp(&a.taken_at).then(a.path.cmp(&b.path)));
-    out.truncate(limit);
-    out
-}
-
-/// May the image protocol serve this file? Only screenshot images under the Steam `userdata` folder that was listed.
-pub fn screenshot_allowed(path: &Path) -> bool {
-    let root = SHOT_ROOT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let Some(root) = root else { return false };
-    let ok_shape = path.components().any(|c| c.as_os_str() == "screenshots") && !path.components().any(|c| c.as_os_str() == "..");
-    ok_shape && is_image(path) && path.starts_with(root.join("userdata"))
-}
-
-#[tauri::command]
-pub async fn get_local_screenshots(app: AppHandle, id: String) -> CmdResult<Vec<Shot>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(appid) = resolve_appid(&app, &id) else { return Ok(Vec::new()) };
-        let state = app.state::<AppState>();
-        let Some(root) = hex_store::steamart::steam_root_from(&state.sources) else { return Ok(Vec::new()) };
-        let shots = local_screenshots(&root, appid, 40);
-        if !shots.is_empty() {
-            *SHOT_ROOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(root);
-        }
-        Ok(shots)
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 // ------------------------------------------------------------------ HowLongToBeat (feature flag, unofficial, quiet)
@@ -607,6 +565,20 @@ fn fetch_hltb(http: &dyn Http, title: &str) -> Result<Option<Hltb>, ()> {
     Ok(parse_hltb(&v, title))
 }
 
+fn hltb_file(dir: &Path, title: &str) -> PathBuf {
+    dir.join(format!("hltb-{}.json", fold(title).chars().take(60).collect::<String>()))
+}
+
+/// Where cached times to beat are; `None` while the user has HowLongToBeat switched off.
+pub(crate) fn hltb_dir(app: &AppHandle) -> Option<PathBuf> {
+    app.state::<AppState>().extras.view().hltb.then(|| cache_dir(app)).flatten()
+}
+
+/// Hours of the main story from the cache (any age), never from the network.
+pub(crate) fn hltb_cached_main(dir: &Path, title: &str) -> Option<f32> {
+    serde_json::from_value::<Option<Hltb>>(read_cache(&hltb_file(dir, title.trim()), 0, true)?).ok()??.main
+}
+
 fn hltb_blocking(app: &AppHandle, id: &str, title: &str) -> Option<Hltb> {
     let state = app.state::<AppState>();
     if !state.extras.view().hltb {
@@ -617,7 +589,7 @@ fn hltb_blocking(app: &AppHandle, id: &str, title: &str) -> Option<Hltb> {
     if title.is_empty() || title.len() > 120 {
         return None;
     }
-    let path = cache_dir(app)?.join(format!("hltb-{}.json", fold(&title).chars().take(60).collect::<String>()));
+    let path = hltb_file(&cache_dir(app)?, &title);
     cached(&path, HLTB_TTL, "hltb", || {
         let h = http().ok_or(())?;
         fetch_hltb(&Gated { http: h, gate: gate("hltb") }, &title)
@@ -964,28 +936,6 @@ mod tests {
         assert_eq!(fetch_pcgw(&other, 1245620).unwrap(), None, "a page that lists another appid is not used");
         let down = FakeHttp::new();
         assert_eq!(fetch_pcgw(&down, 1), Ok(None), "NotFound is no page, not an outage");
-    }
-
-    #[test]
-    fn screenshots_are_listed_newest_first_and_gated() {
-        let d = std::env::temp_dir().join(format!("hex-test-shots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        let dir = d.join("userdata").join("12345").join("760").join("remote").join("77").join("screenshots");
-        std::fs::create_dir_all(dir.join("thumbnails")).unwrap();
-        std::fs::write(dir.join("a.jpg"), b"x").unwrap();
-        std::fs::write(dir.join("notes.txt"), b"x").unwrap();
-        std::fs::write(dir.join("thumbnails").join("a.jpg"), b"x").unwrap();
-        let shots = local_screenshots(&d, 77, 10);
-        assert_eq!(shots.len(), 1);
-        assert!(shots[0].path.ends_with("a.jpg"));
-        assert!(local_screenshots(&d, 78, 10).is_empty());
-        *SHOT_ROOT.lock().unwrap() = Some(d.clone());
-        assert!(screenshot_allowed(&dir.join("a.jpg")));
-        assert!(!screenshot_allowed(&dir.join("notes.txt")));
-        assert!(!screenshot_allowed(&d.join("userdata").join("secret.jpg")));
-        assert!(!screenshot_allowed(&dir.join("..").join("a.jpg")));
-        assert!(!screenshot_allowed(Path::new("C:\\Windows\\screenshots\\a.jpg")));
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

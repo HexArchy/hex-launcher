@@ -224,7 +224,7 @@ fn ui_ru(app: &AppHandle) -> bool {
     }
 }
 
-/// Adds a note to the centre, tells the UI, and shows a toast if enabled and the window is not in front.
+/// Adds a note to the centre, tells the UI, and shows a toast if enabled, the window is not in front and no game runs.
 pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str) {
     let st = app.state::<AppState>();
     let Some(note) = st.notes.push(kind, key, title, body, hex_store::now_unix()) else { return };
@@ -234,7 +234,8 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
         .get_webview_window("main")
         .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
         .unwrap_or(false);
-    if toast_on && !in_front {
+    // a running game is never interrupted; the note waits in the centre
+    if toast_on && !in_front && !st.launch.any_active() {
         let (t, b) = toast_text(ui_ru(app), &note.kind, &note.title, &note.body);
         let _ = crate::platform::get().notifier().notify(&t, &b);
     }
@@ -284,6 +285,7 @@ pub fn shutdown_cleanup(app: &AppHandle) {
         return;
     }
     *done = true;
+    crate::saves::wait_for_restore(std::time::Duration::from_secs(20));
     if let Some(st) = app.try_state::<AppState>() {
         if st.launch.any_active() {
             crate::diag::step("closing while a game is running: its session is recorded, the display is given back");

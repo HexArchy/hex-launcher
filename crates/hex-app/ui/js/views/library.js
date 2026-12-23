@@ -5,6 +5,7 @@ import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
+import { openStorage } from './storage.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
@@ -39,6 +40,7 @@ export function mountLibrary(root) {
   const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId });
   let list = [];
   let emptyAct = null;
+  let lastIdx = 0;   // where the focus was, for when its game disappears
 
   function resetAll() { resetLibraryFilters(); persistView(); }
 
@@ -48,7 +50,7 @@ export function mountLibrary(root) {
 
   // the "…" of the library: things that are not about the list itself
   function openMore(anchor) {
-    openMenu(anchor, [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }, { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
+    openMenu(anchor, [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => openFolderScan() }, { label: t('lib.rescan'), run: () => refresh() }, { label: t('dsk.title'), run: () => openStorage() }], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);
@@ -75,11 +77,14 @@ export function mountLibrary(root) {
     list = libraryGames();
     vg.setList(list, { top });
     drawEmpty();
-    if (list.length && idx() < 0) set({ libFocusId: list[0].id });
+    // the focused game left the list (hidden, removed): its place goes to the next one; a new list (no id) starts at the top
+    if (list.length && idx() < 0) set({ libFocusId: list[state.libFocusId ? Math.min(lastIdx, list.length - 1) : 0].id });
+    lastIdx = Math.max(0, idx());
     vg.paintFocus(state.libFocusId);
   }
   function paintFocus(scrollTo) {
     if (scrollTo) vg.reveal(idx());
+    lastIdx = Math.max(0, idx());
     vg.paintFocus(state.libFocusId);
   }
   function paintHead() {

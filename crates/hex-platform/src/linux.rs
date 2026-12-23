@@ -41,6 +41,9 @@ pub fn parts() -> Parts {
         autostart: Arc::new(FileAutostart { flavor: Flavor::XdgDesktop, file: file_for(Flavor::XdgDesktop, &home, xdg_config.as_deref()) }),
         elevation: Arc::new(Pkexec),
         system: Arc::new(LinuxSystem),
+        audio: Arc::new(crate::couch_linux::Pactl),
+        power: Arc::new(crate::couch_linux::Logind),
+        status: Arc::new(crate::couch_linux::SysfsStatus),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         stores: stores_for(Os::Linux)
             .iter()
@@ -231,6 +234,19 @@ impl SystemInfo for LinuxSystem {
     }
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)
+    }
+    fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
+        crate::drives::linux::list()
+    }
+    #[allow(unsafe_code, reason = "libc syscalls")]
+    fn idle_this_thread(&self) {
+        const WHO_PROCESS: libc::c_int = 1;
+        const IDLE_CLASS: libc::c_int = 3 << 13;
+        // SAFETY: plain syscalls; id 0 is the calling thread, no memory is passed.
+        unsafe {
+            libc::setpriority(libc::PRIO_PROCESS as _, 0, 19);
+            libc::syscall(libc::SYS_ioprio_set, WHO_PROCESS, 0, IDLE_CLASS);
+        }
     }
     fn total_ram_bytes(&self) -> Result<u64> {
         let t = std::fs::read_to_string("/proc/meminfo")?;
