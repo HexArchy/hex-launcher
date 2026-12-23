@@ -66,6 +66,16 @@ fn quit_app(pid: u32) -> bool {
     i32::try_from(pid).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier).is_some_and(|a| a.terminate())
 }
 
+/// `open` shows a plain folder, but starts an app, runs a script and hands a package to its program. Those are only shown in
+/// their folder: "Open folder" of a game must never start it.
+fn is_plain_folder(path: &Path) -> bool {
+    const PACKAGES: [&str; 10] = ["app", "appex", "bundle", "pkg", "mpkg", "prefpane", "workflow", "action", "saver", "plugin"];
+    // a link is judged by what it leads to
+    let Ok(real) = path.canonicalize() else { return false };
+    let named = |p: &Path| p.extension().and_then(|e| e.to_str()).is_some_and(|e| PACKAGES.contains(&e.to_ascii_lowercase().as_str()));
+    real.is_dir() && !named(path) && !named(&real) && !real.join("Contents/Info.plist").exists()
+}
+
 /// `ps -axww -o pid=,comm=` lines: `  412 /Applications/Steam.app/Contents/MacOS/steam_osx`.
 pub fn parse_ps(text: &str) -> Vec<ProcInfo> {
     text.lines()
@@ -90,6 +100,9 @@ impl ProcessLauncher for OpenLauncher {
         unix::run_detached("/usr/bin/open", &[OsStr::new(uri)])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
+        if !is_plain_folder(path) {
+            return self.reveal(path);
+        }
         unix::run_detached("/usr/bin/open", &[path.as_os_str()])
     }
     fn reveal(&self, path: &Path) -> Result<()> {
@@ -282,6 +295,23 @@ mod hid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_plain_folders_are_opened() {
+        let d = std::env::temp_dir().join(format!("hex-open-{}", std::process::id()));
+        for sub in ["Portal 2.0", "Game.app/Contents", "GAME.APP", "Renamed/Contents", "Game.app/Contents/Data"] {
+            std::fs::create_dir_all(d.join(sub)).unwrap();
+        }
+        std::fs::write(d.join("Renamed/Contents/Info.plist"), "").unwrap();
+        std::fs::write(d.join("run.command"), "").unwrap();
+        std::os::unix::fs::symlink(d.join("Game.app"), d.join("link")).unwrap();
+        let ok = |s: &str| is_plain_folder(&d.join(s));
+        assert!(ok("Portal 2.0") && ok("Game.app/Contents/Data"));
+        for bad in ["Game.app", "Game.app/", "GAME.APP", "Renamed", "run.command", "link", "gone"] {
+            assert!(!ok(bad), "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn ps_output_is_parsed() {
