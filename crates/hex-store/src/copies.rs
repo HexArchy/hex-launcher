@@ -134,6 +134,12 @@ impl CopyRules {
         self.joined.retain(|j| j.len() > 1);
     }
 
+    /// The sides of the joins that touch these copies, main game first, with copies that are away.
+    pub(super) fn sides_of(&self, ids: &[String]) -> Vec<Vec<String>> {
+        let hit = |j: &&Sides| j.iter().any(|s| ids.iter().any(|i| s.contains(i)));
+        self.joined.iter().filter(hit).flatten().map(|s| s.iter().cloned().collect()).collect()
+    }
+
     pub(super) fn forget(&mut self, id: &str) {
         self.preferred.remove(id);
         self.split.remove(id);
@@ -251,6 +257,7 @@ impl Store {
         let undone = self.lib.copy_rules.unjoin(id, &tile) && self.group_ids(id)?.len() < tile.len();
         if !undone {
             self.keep_tile_state(id, &tile);
+            self.split_edit(id, &tile);
             self.lib.copy_rules.unlink(id);
             self.lib.copy_rules.split.insert(id.to_string());
         }
@@ -265,6 +272,9 @@ impl Store {
             return Ok(());
         }
         self.lib.copy_rules.join(&a, &b);
+        if self.lib.copy_rules.sides_of(&[id.to_string()]).is_empty() {
+            self.merge_edits(&a, &b);
+        }
         self.rules_changed()
     }
 
@@ -282,6 +292,7 @@ impl Store {
             rules.absorb(all.iter().map(|(i, t)| (i.as_str(), t.as_str())));
         }
         self.lib.copy_rules = rules;
+        self.spread_edits();
     }
 
     /// A tile shows a favourite, status or collection even when only one copy carries it (the others were bought later). Before copies

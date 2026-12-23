@@ -1,0 +1,502 @@
+//! The name and the pictures a user gave a game, kept beside what the launchers report.
+//!
+//! An edit belongs to the tile and is written on its copies: it stays when another copy starts, when one leaves, and it follows a
+//! copy that is shown on its own. In a joined tile the game the join was started from decides, and a field it leaves alone comes
+//! from the other games; those keep edits of their own, so undoing the join brings them back.
+//!
+//! Grouping, lookups and art passes keep working with the launchers' titles; an edit is laid over a tile only where it is shown
+//! ([`Store::library`], [`Store::shown_titles`]). Pictures are copied into `useart/`; the records hold file names, so a backup can
+//! be restored on another PC. Nothing here writes to a launcher's files.
+
+use super::{custom_title, make_tile, now_unix, Store};
+use crate::images::{dir_name, Limited};
+use crate::StoreError;
+use hex_core::{Game, HeroArt, Source};
+use image::{imageops::FilterType, DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::io::{Cursor, Read};
+use std::path::{Path, PathBuf};
+
+/// The largest picture file read.
+pub const MAX_FILE: u64 = 40 * 1024 * 1024;
+/// The most `useart/` may hold.
+const MAX_TOTAL: u64 = 1024 * 1024 * 1024;
+const MIN_SIDE: u32 = 16;
+pub const KIND_USER: &str = "user";
+
+/// What of a game can be edited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EditField {
+    Title,
+    Cover,
+    Hero,
+    Logo,
+    Icon,
+}
+
+impl EditField {
+    pub const ALL: [EditField; 5] = [EditField::Title, EditField::Cover, EditField::Hero, EditField::Logo, EditField::Icon];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EditField::Title => "title",
+            EditField::Cover => "cover",
+            EditField::Hero => "hero",
+            EditField::Logo => "logo",
+            EditField::Icon => "icon",
+        }
+    }
+
+    fn max_size(self) -> (u32, u32) {
+        match self {
+            EditField::Title => (0, 0),
+            EditField::Cover => (1200, 1800),
+            EditField::Hero => (3840, 2160),
+            EditField::Logo => (1600, 900),
+            EditField::Icon => (256, 256),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Picture {
+    /// A name inside `useart/`.
+    file: String,
+    #[serde(default)]
+    width: u32,
+    #[serde(default)]
+    height: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(super) struct UserEdit {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover: Option<Picture>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hero: Option<Picture>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    logo: Option<Picture>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<Picture>,
+    /// Copies with the same number carry the same edit; among the copies of one title the highest is shown.
+    n: u64,
+}
+
+pub(super) type UserEdits = BTreeMap<String, UserEdit>;
+
+impl UserEdit {
+    fn slot(&mut self, f: EditField) -> Option<&mut Option<Picture>> {
+        match f {
+            EditField::Title => None,
+            EditField::Cover => Some(&mut self.cover),
+            EditField::Hero => Some(&mut self.hero),
+            EditField::Logo => Some(&mut self.logo),
+            EditField::Icon => Some(&mut self.icon),
+        }
+    }
+
+    fn pictures(&self) -> impl Iterator<Item = &Picture> {
+        [&self.cover, &self.hero, &self.logo, &self.icon].into_iter().flatten()
+    }
+
+    fn is_blank(&self) -> bool {
+        self.title.is_none() && self.pictures().next().is_none()
+    }
+
+    fn clear(&mut self, f: EditField) {
+        match self.slot(f) {
+            Some(s) => *s = None,
+            None => self.title = None,
+        }
+    }
+
+    fn fill_from(&mut self, o: &UserEdit) {
+        self.title = self.title.take().or_else(|| o.title.clone());
+        self.cover = self.cover.take().or_else(|| o.cover.clone());
+        self.hero = self.hero.take().or_else(|| o.hero.clone());
+        self.logo = self.logo.take().or_else(|| o.logo.clone());
+        self.icon = self.icon.take().or_else(|| o.icon.clone());
+    }
+}
+
+/// Only a bare file name: a record can never point outside `useart/`.
+fn is_bare(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// A damaged entry costs only itself.
+pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<UserEdits, D::Error> {
+    let raw = serde_json::Value::deserialize(d)?;
+    let serde_json::Value::Object(m) = raw else { return Ok(UserEdits::new()) };
+    Ok(m.into_iter()
+        .filter_map(|(k, v)| Some((k, serde_json::from_value::<UserEdit>(v).ok()?)))
+        .filter(|(_, e)| !e.is_blank() && e.pictures().all(|p| is_bare(&p.file)))
+        .collect())
+}
+
+/// A checked picture, decoded, scaled down and encoded again: nothing of the picked file but its pixels is kept.
+#[derive(Debug)]
+pub struct Prepared {
+    bytes: Vec<u8>,
+    ext: &'static str,
+    width: u32,
+    height: u32,
+}
+
+/// Reads a picture file the user picked. Errors are codes the UI words: `network`, `too-big`, `not-image`, `too-small`, `io`.
+pub fn read_picture(path: &Path) -> Result<Vec<u8>, StoreError> {
+    if crate::is_unc(path) {
+        return Err(code("network"));
+    }
+    let f = std::fs::File::open(path).map_err(|_| code("io"))?;
+    let meta = f.metadata().map_err(|_| code("io"))?;
+    if !meta.is_file() {
+        return Err(code("not-image"));
+    }
+    let mut b = Vec::new();
+    f.take(MAX_FILE + 1).read_to_end(&mut b).map_err(|_| code("io"))?;
+    if b.len() as u64 > MAX_FILE {
+        return Err(code("too-big"));
+    }
+    Ok(b)
+}
+
+fn code(c: &str) -> StoreError {
+    StoreError::Other(c.into())
+}
+
+fn decode(bytes: &[u8]) -> Result<DynamicImage, StoreError> {
+    let r = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| code("not-image"))?;
+    if !matches!(r.format(), Some(ImageFormat::Png | ImageFormat::Jpeg)) {
+        return Err(code("not-image"));
+    }
+    let bad = |e: image::ImageError| code(if matches!(e, image::ImageError::Limits(_)) { "too-big" } else { "not-image" });
+    let mut dec = r.lim().into_decoder().map_err(bad)?;
+    let mut limits = crate::images::limits();
+    limits.check_dimensions(dec.dimensions().0, dec.dimensions().1).map_err(bad)?;
+    limits.reserve(dec.total_bytes()).map_err(bad)?;
+    dec.set_limits(limits).map_err(bad)?;
+    let turn = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(dec).map_err(bad)?;
+    img.apply_orientation(turn);
+    Ok(img)
+}
+
+/// Checks and shrinks a picture for one use. Slow for a big one: call it without the store lock.
+pub fn prepare_picture(field: EditField, bytes: &[u8]) -> Result<Prepared, StoreError> {
+    let (mw, mh) = field.max_size();
+    if mw == 0 {
+        return Err(code("not-image"));
+    }
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(code("too-big"));
+    }
+    let mut img = decode(bytes)?;
+    if img.width() < MIN_SIDE || img.height() < MIN_SIDE {
+        return Err(code("too-small"));
+    }
+    if img.width() > mw || img.height() > mh {
+        img = img.resize(mw, mh, FilterType::CatmullRom);
+    }
+    let (width, height) = (img.width(), img.height());
+    let mut out = Vec::new();
+    let png = matches!(field, EditField::Logo | EditField::Icon);
+    if png {
+        DynamicImage::ImageRgba8(img.into_rgba8()).write_to(Cursor::new(&mut out), ImageFormat::Png)
+    } else {
+        // a cover or background is opaque: see-through parts become the dark of the page
+        let rgb = if img.color().has_alpha() {
+            let src = img.into_rgba8();
+            image::RgbImage::from_fn(width, height, |x, y| {
+                let [r, g, b, a] = src.get_pixel(x, y).0;
+                image::Rgb([r, g, b].map(|c| ((u32::from(c) * u32::from(a) + 16 * (255 - u32::from(a))) / 255) as u8))
+            })
+        } else {
+            img.into_rgb8()
+        };
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92).encode_image(&rgb)
+    }
+    .map_err(|_| code("io"))?;
+    Ok(Prepared { bytes: out, ext: if png { "png" } else { "jpg" }, width, height })
+}
+
+impl Store {
+    fn user_art(&self) -> PathBuf {
+        self.paths.user_art()
+    }
+
+    /// The copies of the tile `id` is in as sets that share an edit, the deciding one first.
+    fn edit_sets(&self, ids: &[String]) -> Vec<Vec<String>> {
+        let mut sets = self.lib.copy_rules.sides_of(ids);
+        let rest: Vec<String> = ids.iter().filter(|i| !sets.iter().any(|s| s.contains(i))).cloned().collect();
+        if !rest.is_empty() {
+            sets.push(rest);
+        }
+        sets
+    }
+
+    fn top_edit(&self, set: &[String]) -> Option<&UserEdit> {
+        set.iter().filter_map(|i| self.lib.user_edits.get(i)).max_by_key(|e| e.n)
+    }
+
+    fn edit_of(&self, ids: &[String]) -> UserEdit {
+        let mut out = UserEdit::default();
+        for s in self.edit_sets(ids) {
+            if let Some(e) = self.top_edit(&s) {
+                out.fill_from(e);
+            }
+        }
+        out
+    }
+
+    fn put_edit(&mut self, ids: impl IntoIterator<Item = String>, mut e: UserEdit) {
+        e.n = self.lib.user_edits.values().map(|e| e.n).max().unwrap_or(0) + 1;
+        for i in ids {
+            if e.is_blank() {
+                self.lib.user_edits.remove(&i);
+            } else {
+                self.lib.user_edits.insert(i, e.clone());
+            }
+        }
+    }
+
+    /// Changes the edit of one set, on absent copies that carry the same one too: they must not bring the old one back.
+    fn change_set(&mut self, set: &[String], f: impl FnOnce(&mut UserEdit)) {
+        let mut e = self.top_edit(set).cloned().unwrap_or_default();
+        let mut ids: BTreeSet<String> = set.iter().cloned().collect();
+        ids.extend(self.lib.user_edits.iter().filter(|(_, o)| o.n == e.n).map(|(i, _)| i.clone()));
+        f(&mut e);
+        self.put_edit(ids, e);
+    }
+
+    fn tile_ids(&self, id: &str) -> Result<Vec<String>, StoreError> {
+        let ids = self.group_ids(id)?;
+        Ok(if ids.iter().any(|i| i == id) { ids } else { vec![id.to_string()] })
+    }
+
+    /// Runs a change and saves it; a failed save leaves everything as it was. Files no edit names any more are removed.
+    fn edit_and_save(&mut self, f: impl FnOnce(&mut Self)) -> Result<(), StoreError> {
+        let before = self.lib.user_edits.clone();
+        f(self);
+        if let Err(e) = self.save_library() {
+            self.lib.user_edits = before;
+            return Err(e);
+        }
+        self.drop_unused(&before);
+        Ok(())
+    }
+
+    pub(super) fn drop_unused(&self, before: &UserEdits) {
+        let used: BTreeSet<&String> = self.lib.user_edits.values().flat_map(UserEdit::pictures).map(|p| &p.file).collect();
+        let gone: BTreeSet<&String> = before.values().flat_map(UserEdit::pictures).map(|p| &p.file).filter(|f| !used.contains(f)).collect();
+        for f in gone {
+            let _ = std::fs::remove_file(self.user_art().join(f));
+        }
+    }
+
+    /// Shows the game `id` is in under another name; `None`, an empty name or the launcher's own one brings the original back.
+    pub fn set_user_title(&mut self, id: &str, title: Option<&str>) -> Result<(), StoreError> {
+        let ids = self.tile_ids(id)?;
+        let title = title.filter(|t| !t.trim().is_empty()).map(custom_title).transpose()?;
+        let own = self.title_of(&ids[0]);
+        let Some(title) = title.filter(|t| Some(t) != own.as_ref()) else { return self.reset_user_edit(id, Some(EditField::Title)) };
+        let sets = self.edit_sets(&ids);
+        self.edit_and_save(|s| s.change_set(&sets[0], |e| e.title = Some(title)))
+    }
+
+    /// Shows this picture for the game `id` is in.
+    pub fn set_user_picture(&mut self, id: &str, field: EditField, pic: &Prepared) -> Result<(), StoreError> {
+        let ids = self.tile_ids(id)?;
+        let p = self.write_picture(id, field, &pic.bytes, pic.ext, (pic.width, pic.height))?;
+        self.use_picture(&ids, field, p)
+    }
+
+    fn use_picture(&mut self, ids: &[String], field: EditField, p: Picture) -> Result<(), StoreError> {
+        let (file, sets) = (self.user_art().join(&p.file), self.edit_sets(ids));
+        let r = self.edit_and_save(|s| {
+            s.change_set(&sets[0], |e| {
+                if let Some(slot) = e.slot(field) {
+                    *slot = Some(p);
+                }
+            })
+        });
+        if r.is_err() {
+            let _ = std::fs::remove_file(file);
+        }
+        r
+    }
+
+    fn write_picture(&self, id: &str, field: EditField, bytes: &[u8], ext: &str, (width, height): (u32, u32)) -> Result<Picture, StoreError> {
+        let dir = self.user_art();
+        std::fs::create_dir_all(&dir)?;
+        let used: u64 = std::fs::read_dir(&dir)?.flatten().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
+        if used + bytes.len() as u64 > MAX_TOTAL {
+            return Err(code("full"));
+        }
+        let stem: String = dir_name(id).chars().take(60).collect();
+        // a new name every time: the page caches pictures by address
+        let mut n = now_unix();
+        let file = loop {
+            let f = format!("{stem}-{}-{n:x}.{ext}", field.as_str());
+            if !dir.join(&f).exists() {
+                break f;
+            }
+            n += 1;
+        };
+        let dest = dir.join(&file);
+        if let Err(e) = std::fs::write(&dest, bytes) {
+            let _ = std::fs::remove_file(&dest);
+            return Err(e.into());
+        }
+        Ok(Picture { file, width, height })
+    }
+
+    /// Brings back what the launchers say: one field, or all of them (`None`). In a joined tile this clears every game of it, else
+    /// the edit of another one would show up instead of the original.
+    pub fn reset_user_edit(&mut self, id: &str, field: Option<EditField>) -> Result<(), StoreError> {
+        let ids = self.tile_ids(id)?;
+        let sets: Vec<Vec<String>> = self.edit_sets(&ids).into_iter().filter(|s| self.top_edit(s).is_some()).collect();
+        if sets.is_empty() {
+            return Ok(());
+        }
+        self.edit_and_save(|s| {
+            for set in &sets {
+                s.change_set(set, |e| match field {
+                    Some(f) => e.clear(f),
+                    None => EditField::ALL.into_iter().for_each(|f| e.clear(f)),
+                });
+            }
+        })
+    }
+
+    /// Takes over a background picture chosen before backgrounds were part of the edits. The file is copied as it is.
+    pub fn adopt_background(&mut self, id: &str, file: &Path) -> Result<(), StoreError> {
+        let ids = self.tile_ids(id).unwrap_or_else(|_| vec![id.to_string()]);
+        if self.edit_of(&ids).hero.is_some() {
+            return Ok(());
+        }
+        let bytes = read_picture(file)?;
+        let r = ImageReader::new(Cursor::new(&bytes)).with_guessed_format()?;
+        let ext = match r.format() {
+            Some(ImageFormat::Png) => "png",
+            Some(ImageFormat::Jpeg) => "jpg",
+            _ => return Err(code("not-image")),
+        };
+        let size = r.into_dimensions().map_err(|_| code("not-image"))?;
+        let p = self.write_picture(id, EditField::Hero, &bytes, ext, size)?;
+        self.use_picture(&ids, EditField::Hero, p)
+    }
+
+    /// The tile as it is shown: [`make_tile`] with the user's name and pictures over it.
+    pub(super) fn shown_tile(&self, members: &[Game]) -> Game {
+        let mut g = make_tile(members);
+        if self.lib.user_edits.is_empty() {
+            return g;
+        }
+        let ids: Vec<String> = members.iter().map(|m| m.id.clone()).collect();
+        let e = self.edit_of(&ids);
+        let dir = self.user_art();
+        // a picture that is gone (deleted by hand, a backup without pictures) gives way to the original
+        let find = |p: &Option<Picture>| p.as_ref().map(|p| (dir.join(&p.file), p.width, p.height)).filter(|(f, _, _)| f.is_file());
+        let mut mark = |f: EditField| g.edited.push(f.as_str().to_string());
+        if let Some(t) = e.title.filter(|t| *t != g.title) {
+            g.original_title = Some(std::mem::replace(&mut g.title, t));
+            mark(EditField::Title);
+        }
+        if let Some((f, _, _)) = find(&e.cover) {
+            g.cover = Some(f);
+            g.square = None;
+            mark(EditField::Cover);
+        }
+        if let Some((f, width, height)) = find(&e.hero) {
+            g.heroes = vec![HeroArt { path: f.clone(), width, height, kind: KIND_USER.into() }];
+            g.hero = Some(f);
+            mark(EditField::Hero);
+        }
+        if let Some((f, _, _)) = find(&e.logo) {
+            g.logo = Some(f);
+            mark(EditField::Logo);
+        }
+        if let Some((f, _, _)) = find(&e.icon) {
+            g.icon = Some(f);
+            mark(EditField::Icon);
+        }
+        g
+    }
+
+    /// The names the user gave, by the id of every copy they apply to. Copies without one are left out.
+    pub fn shown_titles(&self) -> HashMap<String, String> {
+        let mut out: HashMap<String, String> = HashMap::new();
+        if self.lib.user_edits.values().all(|e| e.title.is_none()) {
+            return out;
+        }
+        out.extend(self.lib.user_edits.iter().filter_map(|(i, e)| Some((i.clone(), e.title.clone()?))));
+        for m in self.groups() {
+            let ids: Vec<String> = m.iter().map(|g| g.id.clone()).collect();
+            let t = self.edit_of(&ids).title;
+            for i in ids {
+                match &t {
+                    Some(t) => drop(out.insert(i, t.clone())),
+                    None => drop(out.remove(&i)),
+                }
+            }
+        }
+        out
+    }
+
+    /// The name a copy is shown under.
+    pub fn shown_title(&self, id: &str) -> Option<String> {
+        self.shown_titles().remove(id).or_else(|| self.title_of(id))
+    }
+
+    /// The name to look a game up by. For a game added by hand the user's name is the better one: its own is guessed from a file.
+    pub(super) fn lookup_title(&self, g: &Game) -> Option<String> {
+        (g.source == Source::Custom && self.lib.user_edits.contains_key(&g.id)).then(|| self.edit_of(&[g.id.clone()]).title)?
+    }
+
+    /// A copy that joins others of the same title takes over their edit, so it stays when the older ones leave.
+    pub(super) fn spread_edits(&mut self) {
+        if self.lib.user_edits.is_empty() {
+            return;
+        }
+        for m in self.groups() {
+            let ids: Vec<String> = m.into_iter().map(|g| g.id).collect();
+            for set in self.edit_sets(&ids) {
+                let Some(e) = self.top_edit(&set).cloned() else { continue };
+                for i in set {
+                    self.lib.user_edits.entry(i).or_insert_with(|| e.clone());
+                }
+            }
+        }
+    }
+
+    /// Before `id` leaves the copies it shares a title with: both parts keep the look, each as an edit of its own from now on.
+    pub(super) fn split_edit(&mut self, id: &str, tile: &[Game]) {
+        let ids: Vec<String> = tile.iter().map(|g| g.id.clone()).collect();
+        let Some(set) = self.edit_sets(&ids).into_iter().find(|s| s.iter().any(|i| i == id)) else { return };
+        if let Some(e) = self.top_edit(&set).cloned() {
+            self.change_set(&set, |_| ());
+            self.put_edit([id.to_string()], e);
+        }
+    }
+
+    /// Two games became one because a split was taken back: the first one's edits win, what it lacks comes from the other.
+    pub(super) fn merge_edits(&mut self, a: &[Game], b: &[Game]) {
+        let ids = |g: &[Game]| g.iter().map(|g| g.id.clone()).collect::<Vec<_>>();
+        let (a, b) = (ids(a), ids(b));
+        let mut e = self.edit_of(&a);
+        e.fill_from(&self.edit_of(&b));
+        if !e.is_blank() {
+            self.put_edit(a.into_iter().chain(b), e);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "useredits_tests.rs"]
+mod tests;
