@@ -4,6 +4,7 @@ import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } fro
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo } from './state.js';
 import { toast } from './parts/toast.js';
+import { offerUndo } from './undo.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
@@ -395,7 +396,14 @@ async function forceQuit(id) {
 export async function setStatus(id, status) {
   const g = gameById(id);
   if (!g) return;
-  try { await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title })); }
+  try {
+    if (g.playNext != null && (status === 'done' || status === 'dropped')) {   // finished: it leaves "Play next" by itself, and one step brings both back
+      const r = await api.updateGames([id], { kind: 'status', status });
+      offerUndo(t('nx.over', { t: g.title, s: t('st.' + status) }), { token: r.token });
+      return;
+    }
+    await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title }));
+  }
   catch (e) { console.error(e); toast(t('toast.collFail')); }
 }
 

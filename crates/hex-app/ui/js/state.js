@@ -18,7 +18,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
-    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: 'auto', padDeadZone: 15, padMouse: true, lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: 'auto', padDeadZone: 15, padMouse: true, lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, idleShots: false,
     homeRows: [], homePins: [],
   },
   components: {},      // id -> ComponentInfo
@@ -47,7 +47,7 @@ export const state = {
   libFocusId: null,
   libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null },
   sel: null,           // library multi-select (js/select.js): null = off, else the Set of chosen game ids
-  undo: null,          // the last multi-select change, while it can be undone: { token }
+  undo: null,          // the last change, while it can be undone (js/undo.js)
   collections: [],
   smart: [],           // smart collections (saved filters): [{ id, name, rules }], see rules.js
   hours: {},           // game id -> hours for the main story, as far as they are cached

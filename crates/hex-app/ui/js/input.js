@@ -17,6 +17,7 @@ import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
 import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
+import { idleInput } from './parts/idle.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -344,7 +345,7 @@ export function mountInput(v) {   // v: the mounted views by name
 // ---- Gamepad API: A accept, B back, X menu, Y search, LB/RB tabs, LT/RT page, View filters, Start settings, right stick scroll.
 // What the buttons and sticks of each pad mean is decided in padlogic.js; here is only when they count.
 function mountGamepad(dispatch, root, stick) {
-  let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, hidKind = null;
+  let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, stickWoke = false, hidKind = null;
   let heldMask = 0;                       // one bit per standard button; the left stick sets the d-pad bits
   const dueAt = new Array(17).fill(0);    // when a held button fires again
   const downAt = new Array(17).fill(0);
@@ -392,14 +393,14 @@ function mountGamepad(dispatch, root, stick) {
     for (let i = 0; mask >> i; i++) {
       const bit = 1 << i;
       if (!(mask & bit) || !MAP[i]) continue;
-      if (!(heldMask & bit)) { heldMask |= bit; downAt[i] = t; dueAt[i] = t + FIRST_REPEAT; if (act) noteActive(act); fire(MAP[i]); }
+      if (!(heldMask & bit)) { heldMask |= bit; downAt[i] = t; if (act) noteActive(act); dueAt[i] = fire(MAP[i]) ? t + FIRST_REPEAT : Infinity; }
       else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i]); }
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
     // The right stick takes over only when it is really pushed, then keeps scrolling nearly down to the dead zone, so idle drift never counts.
-    if (stickOn ? mag < 0.06 : mag < (state.input === 'pad' ? 0.18 : 0.4)) stickOn = false; else if (!stickOn) { stickOn = true; setMode('pad', true); }
-    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; stick(sy, dt); }
+    if (stickOn ? mag < 0.06 : mag < (state.input === 'pad' ? 0.18 : 0.4)) stickOn = false; else if (!stickOn) { stickOn = true; stickWoke = idleInput(); setMode('pad', true); }
+    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; if (!stickWoke) stick(sy, dt); }
     if (act) noteActive(act);
     if (mask || stickOn) activeUntil = t + ACTIVE_MS;
     schedule(t);
@@ -420,10 +421,14 @@ function mountGamepad(dispatch, root, stick) {
     if (state.padKind !== k || state.padSwap !== swap) set({ padKind: k, padSwap: swap });
   }
   // a throwing command must not end the polling loop: the pad would stay dead until the window is hidden and shown
+  // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
   function fire(cmd) {
-    if (state.overlay === 'padtest' && !['accept', 'back'].includes(cmd)) return;   // there every other button only lights
-    lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd');
+    lastPadAt = performance.now();
+    if (idleInput(cmd === 'accept')) return false;
+    if (state.overlay === 'padtest' && !['accept', 'back'].includes(cmd)) return true;   // there every other button only lights
+    setMode('pad', true); root.classList.add('kbd');
     try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
+    return true;
   }
   const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
