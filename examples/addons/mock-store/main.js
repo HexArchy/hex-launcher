@@ -11,7 +11,7 @@ const SPEED = 120e6;   // bytes per second
 
 // What survives a restart of the add-on: { [game]: { version, drive } }.
 let installed = await hex.storage.get('installed', { harbour: { version: '1.0', drive: null } });
-const jobs = new Map();   // game id -> { state, done, total, at, finish }
+const jobs = new Map();   // game id -> { kind, state, done, total, at, finish }
 
 const find = (id) => {
   const g = GAMES.find((x) => x.id === id);
@@ -35,8 +35,8 @@ async function advance(job) {
   job.at = now;
 }
 
-function begin(id, total, finish) {
-  jobs.set(id, { state: 'downloading', done: 0, total, at: Date.now(), finish });
+function begin(id, kind, total, finish) {
+  jobs.set(id, { kind, state: 'downloading', done: 0, total, at: Date.now(), finish });
 }
 
 hex.on('store.library', async () => GAMES.map((g) => ({
@@ -47,18 +47,18 @@ hex.on('store.library', async () => GAMES.map((g) => ({
 })));
 
 // Answer at once; how it goes is told by store.downloads.
-hex.on('store.install', async ({ game, drive }) => {
+hex.on('store.install', async ({ game, target }) => {
   const g = find(game);
-  begin(game, g.sizeBytes, () => { installed[game] = { version: g.version, drive: drive ? drive.id : null }; });
+  begin(game, 'install', g.sizeBytes, () => { installed[game] = { version: g.version, drive: target ? target.drive : null }; });
 });
 
 hex.on('store.update', async ({ game }) => {
   const g = find(game);
-  begin(game, g.sizeBytes / 10, () => { installed[game] = { ...installed[game], version: g.version }; });
+  begin(game, 'update', g.sizeBytes / 10, () => { installed[game] = { ...installed[game], version: g.version }; });
 });
 
-hex.on('store.move', async ({ game, drive }) => {
-  begin(game, find(game).sizeBytes / 4, () => { installed[game] = { ...installed[game], drive: drive.id }; });
+hex.on('store.move', async ({ game, target }) => {
+  begin(game, 'move', find(game).sizeBytes / 4, () => { installed[game] = { ...installed[game], drive: target.drive }; });
 });
 
 hex.on('store.pause', async ({ game }) => {
@@ -89,9 +89,10 @@ hex.on('store.downloads', async () => {
   return [...jobs].map(([game, j]) => ({
     game,
     title: find(game).title,
+    kind: j.kind,
     state: j.state,
-    doneBytes: Math.round(j.done),
-    totalBytes: j.total,
+    bytesDone: Math.round(j.done),
+    bytesTotal: j.total,
     speedBps: j.state === 'downloading' ? SPEED : 0,
   }));
 });

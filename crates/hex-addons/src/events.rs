@@ -41,13 +41,16 @@ fn payload(name: &str, data: &Value, titles: bool) -> Option<Value> {
         "game.stopped" => Some(json!({ "game": game(data.get("game"), titles)?, "seconds": count(data.get("seconds")) })),
         "download.changed" => {
             // the same reduction as an addon's own answer, so every listener sees one shape whoever the download belongs to
-            let d = crate::store::sanitize_downloads(&json!([data])).into_iter().next()?;
-            let mut v = serde_json::to_value(&d).ok()?;
+            let from = data.as_object()?;
+            let id = from.get("id")?.as_str().filter(|s| !s.is_empty() && s.len() <= 200 && !s.chars().any(char::is_control))?;
+            let mut v = serde_json::to_value(crate::store::sanitize_download(from, id)?).ok()?;
             let o = v.as_object_mut()?;
+            o.remove("game");
+            o.insert("id".into(), json!(id));
             if !titles {
                 o.remove("title");
             }
-            o.insert("store".into(), json!(data.get("store").and_then(Value::as_str).filter(|s| valid_item_key(s))));
+            o.insert("source".into(), json!(from.get("source").and_then(Value::as_str).filter(|s| valid_item_key(s))));
             Some(v)
         }
         _ => None,

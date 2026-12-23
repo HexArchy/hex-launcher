@@ -168,23 +168,31 @@ interface HexStoreGame {
   art?: HexImage | HexArt;
 }
 
-type HexDownloadState = 'queued' | 'preparing' | 'downloading' | 'installing' | 'paused' | 'done' | 'failed';
+type HexDownloadState = 'queued' | 'preparing' | 'downloading' | 'paused' | 'verifying' | 'installing' | 'done' | 'failed';
+type HexDownloadKind = 'install' | 'update' | 'move';
+/** Reasons Hex has its own words for. */
+type HexDownloadIssue =
+  | 'clientMissing' | 'clientDidNotClose' | 'unknownFormat' | 'noSpace' | 'folderTaken' | 'writeFailed' | 'moveFailed' | 'interrupted' | 'storeError' | 'startFailed';
 
 interface HexStoreDownload {
   /** Id of your game. */
   game: string;
   title?: string;
+  /** `install` when left out. */
+  kind?: HexDownloadKind;
   state: HexDownloadState;
-  doneBytes?: number;
-  totalBytes?: number;
+  bytesDone?: number;
+  bytesTotal?: number;
   /** Bytes per second. Hex works out the time left. */
   speedBps?: number;
-  /** Why it failed, in words for the user. */
+  /** Why it failed. */
+  issue?: HexDownloadIssue;
+  /** Why it failed, in your own words for the user. */
   error?: string;
 }
 
-/** A drive the user chose in Hex: its name and free space, nothing about what is on it. */
-interface HexDrive { id: string; freeBytes: number | null }
+/** The drive the user chose in Hex (`D:`): its name and free space, nothing about what is on it. */
+interface HexTarget { drive: string; freeBytes: number | null }
 
 type HexStoreRequest = { store: string; game: string; lang: string };
 
@@ -221,14 +229,14 @@ interface HexHandlers {
   // A store of your own: `contributes.stores` (API 2). Implement the handlers of the capabilities you declared.
   'store.library': { request: { store: string; lang: string }; answer: HexList<HexStoreGame> };
   'store.launch': { request: HexStoreRequest; answer: HexAction };
-  /** Start the install and answer at once; report how it goes from `store.downloads`. `drive` comes with `driveChoice`. */
-  'store.install': { request: HexStoreRequest & { drive?: HexDrive }; answer: HexAction };
+  /** Start the install and answer at once; report how it goes from `store.downloads`. `target` comes with `driveChoice`. */
+  'store.install': { request: HexStoreRequest & { target?: HexTarget }; answer: HexAction };
   'store.update': { request: HexStoreRequest; answer: HexAction };
   'store.uninstall': { request: HexStoreRequest; answer: HexAction };
   'store.pause': { request: HexStoreRequest; answer: HexAction };
   'store.resume': { request: HexStoreRequest; answer: HexAction };
   'store.cancel': { request: HexStoreRequest; answer: HexAction };
-  'store.move': { request: HexStoreRequest & { drive: HexDrive }; answer: HexAction };
+  'store.move': { request: HexStoreRequest & { target: HexTarget }; answer: HexAction };
   /** Asked about once a second while something is active. */
   'store.downloads': { request: { store: string; lang: string }; answer: HexList<HexStoreDownload> };
 
@@ -247,17 +255,19 @@ interface HexEvents {
   'game.stopped': { game: HexGameRef; seconds: number };
   /** Needs `events.downloads`. On every change of state, and at most every 2 s while bytes arrive. */
   'download.changed': {
-    store: string | null;
-    game: string;
-    title?: string;
+    /** Id of the library game. */
+    id: string;
+    /** `steam`, `epic` ..., `custom` for a store of an add-on. */
+    source: string | null;
+    /** Only with `games.read`. */
+    title?: string | null;
+    kind: HexDownloadKind;
     state: HexDownloadState;
-    active: boolean;
-    doneBytes: number | null;
-    totalBytes: number | null;
+    issue: HexDownloadIssue | null;
+    error: string | null;
+    bytesDone: number | null;
+    bytesTotal: number | null;
     speedBps: number | null;
     etaSecs: number | null;
-    /** 0 to 1. */
-    progress: number | null;
-    error: string | null;
   };
 }

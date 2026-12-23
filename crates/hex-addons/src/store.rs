@@ -66,17 +66,23 @@ pub struct StoreGame {
     pub art: ArtSet,
 }
 
+/// States, kinds and issues carry the wire names of `hex_core::downloads`, so the Downloads screen and addons speak one language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DownloadState {
     Queued,
     Preparing,
     Downloading,
-    Installing,
     Paused,
+    Verifying,
+    Installing,
     Done,
     Failed,
 }
+
+pub const KINDS: [&str; 3] = ["install", "update", "move"];
+pub const ISSUES: [&str; 10] =
+    ["clientMissing", "clientDidNotClose", "unknownFormat", "noSpace", "folderTaken", "writeFailed", "moveFailed", "interrupted", "storeError", "startFailed"];
 
 impl DownloadState {
     fn parse(s: &str) -> Option<DownloadState> {
@@ -85,17 +91,13 @@ impl DownloadState {
             "queued" => Queued,
             "preparing" => Preparing,
             "downloading" => Downloading,
+            "verifying" => Verifying,
             "installing" => Installing,
             "paused" => Paused,
             "done" => Done,
             "failed" => Failed,
             _ => return None,
         })
-    }
-
-    /// Still moving: worth asking about again soon.
-    pub fn is_active(self) -> bool {
-        matches!(self, DownloadState::Queued | DownloadState::Preparing | DownloadState::Downloading | DownloadState::Installing)
     }
 }
 
@@ -105,16 +107,16 @@ pub struct StoreDownload {
     /// Id of the store's game.
     pub game: String,
     pub title: Option<String>,
+    pub kind: &'static str,
     pub state: DownloadState,
-    pub active: bool,
-    pub done_bytes: Option<u64>,
-    pub total_bytes: Option<u64>,
+    pub issue: Option<&'static str>,
+    /// The addon's own words about a failure.
+    pub error: Option<String>,
+    pub bytes_done: Option<u64>,
+    pub bytes_total: Option<u64>,
     pub speed_bps: Option<u64>,
     /// Computed here from the numbers above, never taken from the addon.
     pub eta_secs: Option<u64>,
-    /// 0..=1, computed here.
-    pub progress: Option<f64>,
-    pub error: Option<String>,
 }
 
 fn bytes(v: Option<&Value>) -> Option<u64> {
@@ -154,40 +156,43 @@ pub fn sanitize_library(v: &Value) -> Vec<StoreGame> {
     out
 }
 
-/// `store.downloads`: `{ items: [{ game, title?, state, doneBytes?, totalBytes?, speedBps?, error? }] }` or a bare array.
+/// One download without its id: bounded numbers, known words, plain text. `None` without a known state.
+pub(crate) fn sanitize_download(o: &serde_json::Map<String, Value>, game: &str) -> Option<StoreDownload> {
+    let state = o.get("state").and_then(Value::as_str).and_then(DownloadState::parse)?;
+    let word = |k: &str, known: &'static [&'static str]| o.get(k).and_then(Value::as_str).and_then(|s| known.iter().copied().find(|x| *x == s));
+    let failed = state == DownloadState::Failed;
+    let total = bytes(o.get("bytesTotal")).filter(|t| *t > 0);
+    let done = if state == DownloadState::Done && total.is_some() { total } else { bytes(o.get("bytesDone")).map(|d| total.map_or(d, |t| d.min(t))) };
+    let speed = bytes(o.get("speedBps")).filter(|_| state == DownloadState::Downloading);
+    let eta = match (total, done, speed) {
+        (Some(t), Some(d), Some(s)) if s > 0 => Some((t - d).div_ceil(s)).filter(|e| *e <= 30 * 86_400),
+        _ => None,
+    };
+    Some(StoreDownload {
+        game: game.to_string(),
+        title: o.get("title").and_then(|t| clean_text(t, crate::content::MAX_TITLE)),
+        kind: word("kind", &KINDS).unwrap_or("install"),
+        state,
+        issue: word("issue", &ISSUES).filter(|_| failed),
+        error: o.get("error").and_then(|t| clean_text(t, 160)).filter(|_| failed),
+        bytes_done: done,
+        bytes_total: total,
+        speed_bps: speed,
+        eta_secs: eta,
+    })
+}
+
+/// `store.downloads`: `{ items: [{ game, title?, kind?, state, bytesDone?, bytesTotal?, speedBps?, issue?, error? }] }` or a bare array.
 pub fn sanitize_downloads(v: &Value) -> Vec<StoreDownload> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for o in items_of(v).iter().take(MAX_DOWNLOADS * 2).filter_map(Value::as_object) {
         let Some(game) = o.get("game").and_then(Value::as_str).filter(|s| valid_item_key(s)) else { continue };
-        let Some(state) = o.get("state").and_then(Value::as_str).and_then(DownloadState::parse) else { continue };
+        let Some(d) = sanitize_download(o, game) else { continue };
         if !seen.insert(game.to_string()) {
             continue;
         }
-        let total = bytes(o.get("totalBytes")).filter(|t| *t > 0);
-        let done = bytes(o.get("doneBytes")).map(|d| total.map_or(d, |t| d.min(t)));
-        let speed = bytes(o.get("speedBps")).filter(|_| state == DownloadState::Downloading);
-        let eta = match (total, done, speed) {
-            (Some(t), Some(d), Some(s)) if s > 0 => Some((t - d).div_ceil(s)).filter(|e| *e <= 30 * 86_400),
-            _ => None,
-        };
-        let progress = match (state, total, done) {
-            (DownloadState::Done, ..) => Some(1.0),
-            (_, Some(t), Some(d)) => Some(d as f64 / t as f64),
-            _ => None,
-        };
-        out.push(StoreDownload {
-            game: game.to_string(),
-            title: o.get("title").and_then(|t| clean_text(t, crate::content::MAX_TITLE)),
-            state,
-            active: state.is_active(),
-            done_bytes: done,
-            total_bytes: total,
-            speed_bps: speed,
-            eta_secs: eta,
-            progress,
-            error: o.get("error").and_then(|t| clean_text(t, 160)).filter(|_| state == DownloadState::Failed),
-        });
+        out.push(d);
         if out.len() >= MAX_DOWNLOADS {
             break;
         }
@@ -263,21 +268,21 @@ mod tests {
     #[test]
     fn hostile_downloads_are_tamed() {
         let v = json!([
-            { "game": "a", "state": "downloading", "doneBytes": 900, "totalBytes": 100, "speedBps": 10, "etaSecs": -5, "progress": 7 },
-            { "game": "b", "state": "downloading", "doneBytes": -1, "totalBytes": 1e300, "speedBps": "fast" },
+            { "game": "a", "state": "downloading", "bytesDone": 900, "bytesTotal": 100, "speedBps": 10, "etaSecs": -5, "kind": "format", "issue": "noSpace" },
+            { "game": "b", "state": "downloading", "bytesDone": -1, "bytesTotal": 1e300, "speedBps": "fast" },
             { "game": "c", "state": "exploded" },
             { "game": "../c", "state": "done" },
             { "game": "d", "state": "paused", "error": "x", "speedBps": 5, "title": "<b>T</b>\u{0}" },
             { "game": "a", "state": "done" },
-            { "game": "e", "state": "failed", "error": "no space\n\u{7}" },
+            { "game": "e", "state": "failed", "error": "no space\n\u{7}", "issue": "noSpace", "kind": "move" },
             "nonsense", null
         ]);
         let d = sanitize_downloads(&v);
         assert_eq!(d.iter().map(|x| x.game.as_str()).collect::<Vec<_>>(), ["a", "b", "d", "e"]);
-        assert_eq!((d[0].done_bytes, d[0].progress, d[0].eta_secs), (Some(100), Some(1.0), Some(0)));
-        assert_eq!((d[1].done_bytes, d[1].total_bytes, d[1].speed_bps), (None, None, None));
+        assert_eq!((d[0].bytes_done, d[0].eta_secs, d[0].kind, d[0].issue), (Some(100), Some(0), "install", None));
+        assert_eq!((d[1].bytes_done, d[1].bytes_total, d[1].speed_bps), (None, None, None));
         assert!(d[2].error.is_none() && d[2].speed_bps.is_none() && d[2].title.as_deref() == Some("<b>T</b>"));
-        assert_eq!(d[3].error.as_deref(), Some("no space"));
+        assert_eq!((d[3].error.as_deref(), d[3].issue, d[3].kind), (Some("no space"), Some("noSpace"), "move"));
         let many: Vec<_> = (0..500).map(|i| json!({ "game": format!("g{i}"), "state": "queued" })).collect();
         assert_eq!(sanitize_downloads(&json!(many)).len(), MAX_DOWNLOADS);
         assert!(sanitize_downloads(&json!({ "items": "x" })).is_empty());

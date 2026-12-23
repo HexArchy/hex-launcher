@@ -78,6 +78,9 @@ export const state = {
   addons: [],          // addons_list (js/addons.js)
   addonVer: 0,         // bumped whenever the addon list changes
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
+  addonBroken: [],     // addons_broken: folders in the addons folder that Hex cannot use ({ folder, message })
+  addonDev: false,     // developer mode for addons (js/addondev.js)
+  addonDownloads: [],  // downloads of addon stores, shaped like DownloadItem (js/addonstores.js)
   addonGames: [],      // games provided by addon library sources (Game-shaped, `addon` set)
   baseGames: [],       // the library as the backend sent it (built-in integrations)
   providers: [],       // addons_providers: who answers for Steam / EA / ... (built-in code or an addon)

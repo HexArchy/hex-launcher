@@ -3,6 +3,7 @@
 
 mod accounts;
 mod addons;
+mod addons_dev;
 mod background;
 mod commands;
 mod customgames;
@@ -418,6 +419,21 @@ fn main() {
             addons::addons_wallpaper_apply,
             addons::addons_check_updates,
             addons::addons_update,
+            addons_dev::addons_broken,
+            addons_dev::addons_event,
+            addons_dev::addons_store_answer,
+            addons_dev::addons_drives,
+            addons_dev::addons_dev_get,
+            addons_dev::addons_dev_set,
+            addons_dev::addons_dev_link,
+            addons_dev::addons_dev_create,
+            addons_dev::addons_dev_reload,
+            addons_dev::addons_dev_poll,
+            addons_dev::addons_dev_check,
+            addons_dev::addons_dev_pack,
+            addons_dev::addons_dev_log,
+            addons_dev::addons_dev_log_clear,
+            addons_dev::addons_dev_note,
             commands::get_library,
             commands::refresh,
             commands::play,

@@ -7,6 +7,7 @@ import { openManage } from '../views/manage.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, openFolder, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
+import { storeMenuItems } from '../addonstores.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -146,6 +147,7 @@ function statusAndCollections(g) {
 
 /** The short "…" menu of one game. Launch options, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
 export function gameMenuItems(g, { page, onPage } = {}) {
+  if (g.addon && g.addon.kind === 'store') return storeMenuItems(g);
   if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
