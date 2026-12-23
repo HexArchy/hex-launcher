@@ -101,7 +101,7 @@ struct Progress {
 #[derive(Default)]
 struct News {
     changed: bool,
-    cleaned: bool,
+    cleaned: usize,
     current: Option<String>,
     progress: HashMap<String, Progress>,
 }
@@ -131,7 +131,7 @@ impl Events for Inbox {
                 n.changed = true;
             }
             "Discarded" => {
-                n.cleaned = true;
+                n.cleaned += 1;
                 n.changed = true;
             }
             _ => {}
@@ -509,7 +509,7 @@ impl Itch {
             (s.game, s.queue.clean, s.queue.rows.clone())
         };
         if clean && !game {
-            self.clean()?;
+            self.clean(1)?;
         }
         let mut open = rows.iter().filter(|r| r.failed.is_none());
         let Some(next) = open.clone().find(|r| !r.held).filter(|_| !game) else {
@@ -528,12 +528,12 @@ impl Itch {
     }
 
     /// Butler deletes the files of cancelled downloads only while its queue runs.
-    fn clean(&self) -> Result<(), DownloadIssue> {
+    fn clean(&self, n: usize) -> Result<(), DownloadIssue> {
         let l = self.live()?;
-        lock(&self.inbox.0).cleaned = false;
+        lock(&self.inbox.0).cleaned = 0;
         self.drive(&l)?;
         let until = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < until && !lock(&self.inbox.0).cleaned && l.rpc.alive() {
+        while Instant::now() < until && lock(&self.inbox.0).cleaned < n && l.rpc.alive() {
             std::thread::sleep(Duration::from_millis(30));
         }
         self.edit(|s| s.queue.clean = false);
@@ -556,6 +556,9 @@ impl Itch {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let code = ticket.wait(Duration::from_secs(300), page, cancelled);
         self.calls.fetch_sub(1, Ordering::SeqCst);
+        if code.is_err() {
+            self.clear(); // no account after all: nothing stays behind
+        }
         let code = code.map_err(|e| match e {
             signin::NoCode::Cancelled => "cancelled",
             signin::NoCode::Timeout => "sign-in-timeout",
@@ -621,24 +624,73 @@ impl Itch {
         Ok(())
     }
 
-    /// Butler deletes the key. Installed games stay and start without butler; downloads are paused.
+    /// Downloads that are not finished go with the account, installed games stay and start without butler. With none installed
+    /// everything butler had on this PC goes, and Hex is as it was before the first sign-in.
     pub fn sign_out(&self) -> Result<(), DownloadIssue> {
         let Some(a) = self.account() else { return Ok(()) };
-        self.edit(|s| s.queue.rows.iter_mut().for_each(|r| r.held = true));
-        self.steer()?;
-        let l = self.live()?;
-        self.forget(&l, self.keys(), Some(a.id), None)?;
+        self.edit(|s| {
+            s.queue.clean = false;
+            s.queue.rows.iter_mut().for_each(|r| r.held = true);
+        });
+        // only what is here: signing out does not download the tool, and works offline
+        match self.tool.exe().and_then(|_| self.live().ok()) {
+            Some(l) => {
+                self.halt(&l);
+                self.discard_all(&l);
+                self.forget(&l, self.keys(), Some(a.id), None)?;
+                self.leave();
+                self.stop();
+                // butler may leave its log behind; a second start works it into the file
+                if !lock(&self.gone).is_empty() && self.live().is_ok() {
+                    self.stop();
+                }
+            }
+            None => {
+                let log = std::fs::metadata(self.dir.join("butler.db-wal")).is_ok_and(|m| m.len() > 0);
+                let alone = lock(&self.state).lib.caves.is_empty();
+                let db = self.dir.join("butler.db");
+                if !alone && (log || db.is_file() && blank(&db, &self.keys()).is_err()) {
+                    return Err(DownloadIssue::ToolFailed);
+                }
+                self.leave();
+            }
+        }
+        self.clear();
+        Ok(())
+    }
+
+    fn leave(&self) {
         self.edit(|s| {
             (s.queue.account, s.lib.signed_in) = (None, false);
             s.lib.owned.clear();
+            s.queue.rows.clear();
             s.queue.updates.clear();
         });
-        self.stop();
-        // butler may leave its log behind; a second start works it into the file
-        if !lock(&self.gone).is_empty() && self.live().is_ok() {
-            self.stop();
+    }
+
+    /// Butler deletes the half-loaded files. What it does not manage stays in the library's `downloads` folder.
+    fn discard_all(&self, l: &Live) {
+        let rows = lock(&self.state).queue.rows.clone();
+        let n = rows.iter().filter(|r| self.call(l, "Downloads.Discard", json!({ "downloadId": r.id }), SHORT).is_ok()).count();
+        self.edit(|s| s.queue.rows.clear());
+        if n > 0 {
+            let _ = self.clean(n);
+            self.halt(l);
         }
-        Ok(())
+    }
+
+    /// Nobody is signed in and nothing is installed: butler's database, Hex's lists and the tool itself go.
+    fn clear(&self) {
+        let nothing = |s: &State| s.queue.account.is_none() && s.lib.caves.is_empty();
+        if !nothing(&lock(&self.state)) {
+            return;
+        }
+        self.stop();
+        self.edit(|s| (s.lib, s.queue) = Default::default());
+        let _ = blank(&self.dir.join("butler.db"), &self.keys());
+        lock(&self.gone).clear();
+        let _ = std::fs::remove_dir_all(&self.dir);
+        self.tool.remove();
     }
 
     // ---- games
@@ -719,7 +771,10 @@ impl Itch {
         let l = self.live()?;
         self.call(&l, "Uninstall.Perform", json!({ "caveId": cave.id }), Duration::from_secs(900)).map_err(issue)?;
         self.edit(|s| s.queue.updates.retain(|g| *g != cave.game_id));
-        self.reload_games(&l, &[])
+        self.reload_games(&l, &[])?;
+        // the last one of somebody who has signed out
+        self.clear();
+        Ok(())
     }
 
     fn row(&self, native_id: &str) -> Option<Row> {

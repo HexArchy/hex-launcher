@@ -20,6 +20,9 @@ struct World {
     fail: Option<i64>,
     ended: u32,
     two_uploads: bool,
+    removed: u32,
+    /// The tool is not on this PC.
+    no_tool: bool,
 }
 
 #[derive(Clone)]
@@ -213,7 +216,10 @@ impl Fake {
 
 impl Tool for Fake {
     fn exe(&self) -> Option<PathBuf> {
-        Some(self.root.join("butler.exe"))
+        (!lock(&self.w).no_tool).then(|| self.root.join("butler.exe"))
+    }
+    fn remove(&self) {
+        lock(&self.w).removed += 1;
     }
     fn fetch(&self) -> Result<(), String> {
         Ok(())
@@ -420,6 +426,43 @@ fn an_old_key_asks_for_a_new_sign_in_and_signing_out_forgets() {
     assert_eq!(i.info().level, ControlLevel::WatchOnly);
 }
 
+/// Out again: as if itch.io had never been there.
+#[test]
+fn signing_out_takes_downloads_and_butlers_data_along() {
+    let d = Dir::new("itch");
+    let f = Fake::new(&d);
+    let i = itch(&d, &f);
+    i.sync(1).unwrap();
+    i.act(&req(1, A::Install)).unwrap();
+    i.act(&req(2, A::Install)).unwrap();
+    d.put("itch/butler.db", "x");
+    i.sign_out().unwrap();
+    assert!(lock(&f.w).downloads.is_empty() && lock(&f.w).discarded.is_empty(), "the half-loaded files are gone");
+    assert!(i.watch(true).unwrap().is_empty() && !i.has_work());
+    assert!(!d.0.join("itch").exists() && lock(&f.w).removed == 1 && i.running().is_none());
+    let n = f.log().len();
+    i.keep(false);
+    assert_eq!(f.log().len(), n, "nothing starts any more");
+}
+
+#[test]
+fn signing_out_works_without_the_tool_and_the_last_game_takes_the_rest_along() {
+    let d = Dir::new("itch");
+    let f = Fake::new(&d);
+    lock(&f.w).caves = vec![2];
+    let i = itch(&d, &f);
+    i.sync(1).unwrap();
+    i.stop();
+    lock(&f.w).no_tool = true;
+    let n = f.count("start");
+    i.sign_out().unwrap();
+    assert_eq!(f.count("start"), n, "nothing is fetched or started for it");
+    assert!(i.account().is_none() && i.has("2") && lock(&f.w).removed == 0);
+    lock(&f.w).no_tool = false;
+    i.uninstall("2").unwrap();
+    assert!(!d.0.join("itch").exists() && lock(&f.w).removed == 1);
+}
+
 #[test]
 fn signs_in_through_the_browser_and_keeps_no_secret() {
     let d = Dir::new("itch");
@@ -450,6 +493,7 @@ fn signs_in_through_the_browser_and_keeps_no_secret() {
 fn a_forgotten_key_is_wiped_from_the_file() {
     let d = Dir::new("itch");
     let f = Fake::new(&d);
+    lock(&f.w).caves = vec![2]; // a game stays, so the file does too
     let i = itch(&d, &f);
     i.sync(1).unwrap();
     // what butler's file looks like after its row was deleted
