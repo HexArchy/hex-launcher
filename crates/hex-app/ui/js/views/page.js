@@ -11,10 +11,9 @@ import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
-import { openGameTrophies } from './gametro.js';
+import { openGameTrophies, openStorage } from '../open.js';
 import { ownedGameFor } from '../friends.js';
 import { checkRoom, shortageText } from '../room.js';
-import { openStorage } from './storage.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts } from '../steam.js';
 
 export function mountPage(root) {

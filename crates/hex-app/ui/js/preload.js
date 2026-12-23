@@ -2,7 +2,7 @@
 // to open next, so Store, Home and a game page open with their art already there.
 // Bounded (counts per stage, memory cap in parts/artcache.js), paced and quiet: nothing runs while a game is running or
 // the window is hidden, and remote pictures are skipped with "download art" off.
-import { state, subscribe, homeRows, recentlyPlayed } from './state.js';
+import { state, subscribe, homeRows, recentlyPlayed, warmSearch } from './state.js';
 import { imgUrl } from './ipc.js';
 import { warm, wireArtCache, stats } from './parts/artcache.js';
 import { isQuiet } from './parts/quiet.js';
@@ -10,8 +10,10 @@ import { itemArt, storeArtUrls } from './parts/storecard.js';
 import { tileSrc, heroSrc } from './parts/art.js';
 import { cat, loadFront } from './catalog.js';
 import { loadStore } from './shop.js';
+import { warmScreens } from './lazy.js';
 
 const START_DELAY = 3500;   // the first screen gets the CPU and the network first
+const LOCAL_DELAY = 1500;
 const LIMITS = { deals: 24, free: 10, wish: 16, front: 8, home: 14, heroes: 3 };
 
 const idle = (fn, timeout = 1500) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, 60));
@@ -68,11 +70,13 @@ export function warmHome(prio = 0) {
 let started = false, timer = 0;
 const debounced = (fn, ms) => () => { clearTimeout(timer); timer = setTimeout(() => idle(fn), ms); };
 
-/** Call once, when the first screen is up. */
-export function startPreload() {
+/** Call once, when the first screen is up. `prepare` draws what the first screen left out. */
+export function startPreload(prepare = () => {}) {
   if (started) return;
   started = true;
   wireArtCache();
+  // the user's own computer, no network and no pictures: the library list, the files of the other screens, the search index
+  setTimeout(() => idle(() => { prepare(); warmScreens(idle); idle(warmSearch, 4000); }, 4000), LOCAL_DELAY);
   const run = async () => {
     if (!ok()) { setTimeout(run, 5000); return; }
     try { await loadStore(); } catch (e) { /* offline: the cached answer is what it is */ }

@@ -8,6 +8,11 @@ import { openMenu } from './parts/menu.js';
 import { isQuiet } from './parts/quiet.js';
 import { edit, isEdited, resetEdit } from './edits.js';
 
+let hints = [];
+/** What the hint bar shows for the gallery right now (views/media.js sets it). */
+export const mediaHints = () => hints;
+export const setMediaHints = (list) => { hints = list; };
+
 /** Opens the gallery. `game`: only that game's files; `path`: straight in the viewer, whose Back returns to where it was opened. */
 export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay === 'media' ? null : state.overlay, ...opts }, overlay: 'media' });
 
