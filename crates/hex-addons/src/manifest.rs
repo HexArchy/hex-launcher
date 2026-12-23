@@ -95,7 +95,15 @@ pub struct Manifest {
     pub overrides: Vec<String>,
     #[serde(default)]
     pub contributes: Contributes,
+    /// Where Hex may look for new versions: the https address of the update file (API 2, see docs/addons.md, "Updates").
+    #[serde(default)]
+    pub update_url: Option<String>,
+    /// What this version brings, in a few sentences (API 2).
+    #[serde(default = "empty_text")]
+    pub whats_new: Text,
 }
+
+pub const MAX_WHATS_NEW: usize = 400;
 
 fn empty_text() -> Text {
     Text::Plain(String::new())
@@ -318,6 +326,23 @@ impl Manifest {
                 return bad("entry", "a .js file inside the package");
             }
         }
+        self.whats_new.check("whatsNew", MAX_WHATS_NEW, false)?;
+        if let Some(u) = &self.update_url {
+            if let Err(e) = crate::registry::web_host(u) {
+                return bad("updateUrl", &e);
+            }
+            let name = u.rsplit('/').next().unwrap_or("");
+            if !name.ends_with(".json") || !safe_rel_path(name) {
+                return bad("updateUrl", "ends with the name of a .json file, like https://you.github.io/my-addon/update.json");
+            }
+        }
+        if self.api_version < 2 {
+            for (used, field) in [(self.update_url.is_some(), "updateUrl"), (!self.whats_new.strings().iter().all(|s| s.is_empty()), "whatsNew")] {
+                if used {
+                    return bad(field, "needs \"apiVersion\": 2");
+                }
+            }
+        }
         if self.permissions.len() > 16 {
             return bad("permissions", "at most 16");
         }
@@ -500,6 +525,11 @@ impl Manifest {
     }
 
     /// The declared permissions, parsed (a validated manifest has no unknown ones).
+    /// The host Hex asks for new versions.
+    pub fn update_host(&self) -> Option<String> {
+        self.update_url.as_deref().and_then(|u| crate::registry::web_host(u).ok())
+    }
+
     pub fn declared(&self) -> Vec<Permission> {
         self.permissions.iter().filter_map(|p| Permission::parse(p)).collect()
     }

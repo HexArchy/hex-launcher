@@ -9,7 +9,7 @@ use crate::perms::{method_need, method_since, Need, Permission, Risk};
 use crate::programs;
 use crate::providers::{self, Capability};
 use crate::ratelimit::Limits;
-use crate::registry;
+use crate::sign::{self, Signer};
 use crate::storage::Storage;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -75,7 +75,7 @@ pub enum Outcome {
 #[serde(default)]
 pub(crate) struct AddonState {
     pub(crate) enabled: bool,
-    granted: Vec<String>,
+    pub(crate) granted: Vec<String>,
     /// Folders the user picked for this addon's programs (`launch.exe` works only inside them).
     exe_roots: Vec<String>,
     /// Commands the user has confirmed, each a JSON list of the program and its arguments.
@@ -85,6 +85,15 @@ pub(crate) struct AddonState {
     /// The folder a developer loaded this addon from (developer mode, see `dev.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) dev_path: Option<String>,
+    /// The author's public key, remembered at the first install. Only a package of this author is an update; any other with the same id is
+    /// another addon. `None`: installed unsigned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) key: Option<String>,
+    /// When Hex last looked for an update, seconds since 1970.
+    pub(crate) looked_at: u64,
+    /// An update that did not start here: not offered again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) skip: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -98,6 +107,12 @@ pub(crate) struct StateFile {
     overrides: BTreeMap<String, String>,
     /// built-in integration id -> why the host switched back to the built-in code on its own (shown once in Settings)
     fallbacks: BTreeMap<String, String>,
+    /// updates that have not started yet, see `updates.rs`
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) trials: BTreeMap<String, crate::updates::Trial>,
+    /// the user switched the daily look for updates off
+    pub(crate) no_looks: bool,
+    pub(crate) catalog: crate::updates::CatalogSeen,
 }
 
 pub(crate) struct Inner {
@@ -116,16 +131,29 @@ pub(crate) struct Inner {
     /// problems with the state file or saving it (shown by the app, never fatal)
     warnings: Vec<Warning>,
     /// what the package checks said about each folder, until its files change
-    checked: HashMap<String, (u64, Result<Manifest, String>)>,
+    checked: HashMap<String, (u64, Checked)>,
     /// parsed language files: addon id -> language -> key -> text
     locales: HashMap<String, HashMap<String, BTreeMap<String, String>>>,
     /// last start of a scheduled task `<addon>/<task>`, ms on the app clock
     task_runs: HashMap<String, u64>,
 }
 
+type Checked = Result<(Manifest, Option<Signer>), String>;
+
 pub struct AddonHost {
     root: PathBuf,
     inner: Mutex<Inner>,
+    /// Held while folders are exchanged, so that no look at the folders sees one half of an install. Taken before `inner`, never inside it.
+    disk: Mutex<()>,
+}
+
+/// What the user agreed to before an install (see [`AddonHost::install_path`]).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Yes {
+    /// An older version in the place of a newer one.
+    pub older: bool,
+    /// Another author's addon in the place of the installed one, which goes with its data.
+    pub other_author: bool,
 }
 
 /// A folder in the addons folder that Hex cannot use.
@@ -143,6 +171,16 @@ pub struct PermInfo {
     pub host: Option<String>,
     pub risk: Risk,
     pub granted: bool,
+}
+
+impl PermInfo {
+    pub(crate) fn of(p: &Permission, granted: bool) -> PermInfo {
+        let host = match p {
+            Permission::Net(h) | Permission::Override(h) => Some(h.clone()),
+            _ => None,
+        };
+        PermInfo { name: p.to_string(), key: p.key(), host, risk: p.risk(), granted }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -170,6 +208,11 @@ pub struct AddonInfo {
     pub storage_bytes: usize,
     /// The developer's folder this addon was loaded from.
     pub dev_path: Option<String>,
+    pub whats_new: Text,
+    /// The short form of the author's key; none for an unsigned addon.
+    pub fingerprint: Option<String>,
+    /// The host Hex asks for updates of this addon.
+    pub update_host: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,6 +223,7 @@ pub struct InstallOutcome {
     pub version: String,
     /// The version that was installed before, on an update.
     pub replaced: Option<String>,
+    pub signed: bool,
     /// Declared permissions that are not granted yet (all of them for a new addon): the UI asks before enabling.
     pub needs_grant: Vec<String>,
 }
@@ -198,12 +242,22 @@ pub(crate) fn to_json<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
-fn mime_of(path: &str) -> &'static str {
+pub(crate) fn mime_of(path: &str) -> &'static str {
     match ext_of(path).as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
         _ => "application/octet-stream",
+    }
+}
+
+/// Does a package of `signer` come from the author of the installed addon? An addon installed unsigned has no author Hex could compare, so the
+/// first signed package of its id names one.
+fn same_author(known: Option<&str>, signer: Option<&Signer>, id: &str) -> bool {
+    match (known, signer) {
+        (None, _) => true,
+        (Some(k), Some(s)) => s.continues(k, id),
+        (Some(_), None) => false,
     }
 }
 
@@ -219,6 +273,8 @@ pub enum WarningKind {
     Reset,
     /// The last change could not be written: it will be gone after a restart.
     NotSaved,
+    /// Somebody put another author's addon in the place of an installed one: it starts from nothing.
+    OtherAuthor,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -350,7 +406,9 @@ impl AddonHost {
                 locales: HashMap::new(),
                 task_runs: HashMap::new(),
             }),
+            disk: Mutex::new(()),
         };
+        host.tidy_trials();
         host.rescan();
         host
     }
@@ -367,6 +425,10 @@ impl AddonHost {
     /// Folders in the addons folder that could not be used, and why (found by the last [`AddonHost::rescan`]).
     pub fn broken(&self) -> Vec<Broken> {
         self.lock().broken.clone()
+    }
+
+    pub(crate) fn disk(&self) -> MutexGuard<'_, ()> {
+        self.disk.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -386,10 +448,14 @@ impl AddonHost {
 
     /// Re-reads the folders. An addon dropped into the folder by hand passes the same checks as a package ([`package::read_folder`]) and shows
     /// up disabled, with nothing granted. The checks run again only for a folder whose files changed.
+    ///
+    /// The author's key counts here too: a folder that holds another author's addon under a known id inherits nothing.
     pub fn rescan(&self) {
+        let _disk = self.disk();
         let known = self.lock().checked.clone();
         let mut checked = HashMap::new();
         let mut found = BTreeMap::new();
+        let mut signers: HashMap<String, Option<Signer>> = HashMap::new();
         let mut broken = Vec::new();
         for e in std::fs::read_dir(&self.root).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -404,17 +470,18 @@ impl AddonHost {
                 let sig = crate::dev::signature(&e.path());
                 let answer = match known.get(&name) {
                     Some((old, a)) if *old == sig => a.clone(),
-                    _ => package::read_folder(&e.path()).map(|p| p.manifest).map_err(|e| e.to_string()),
+                    _ => package::read_folder(&e.path()).map(|p| (p.manifest, p.signer)).map_err(|e| e.to_string()),
                 };
                 checked.insert(name.clone(), (sig, answer.clone()));
                 answer
             };
             let why = match answer {
-                Ok(m) if m.id == name => {
+                Ok((m, s)) if m.id == name => {
+                    signers.insert(name.clone(), s);
                     found.insert(name, m);
                     continue;
                 }
-                Ok(m) => format!("the folder must be named {}", m.id),
+                Ok((m, _)) => format!("the folder must be named {}", m.id),
                 Err(e) => e,
             };
             if broken.len() < 20 {
@@ -431,6 +498,19 @@ impl AddonHost {
         for id in &ids {
             if !g.state.addons.contains_key(id) {
                 g.state.addons.insert(id.clone(), Default::default());
+                changed = true;
+            }
+            let signer = signers.get(id).and_then(Option::as_ref);
+            let known = g.state.addons.get(id).and_then(|s| s.key.clone());
+            if !same_author(known.as_deref(), signer, id) {
+                self.forget(&mut g, id);
+                g.state.addons.insert(id.clone(), Default::default());
+                note(&mut g.warnings, WarningKind::OtherAuthor, format!("{id} was replaced by another author's addon: it starts from nothing"));
+                changed = true;
+            }
+            let key = signer.map(|s| s.key.clone());
+            if let Some(st) = g.state.addons.get_mut(id).filter(|s| s.key != key) {
+                st.key = key;
                 changed = true;
             }
         }
@@ -472,20 +552,7 @@ impl AddonHost {
     fn info_of(g: &Inner, id: &str) -> Option<AddonInfo> {
         let m = g.addons.get(id)?;
         let st = g.state.addons.get(id).cloned().unwrap_or_default();
-        let permissions = m
-            .declared()
-            .into_iter()
-            .map(|p| PermInfo {
-                name: p.to_string(),
-                key: p.key(),
-                host: match &p {
-                    Permission::Net(h) | Permission::Override(h) => Some(h.clone()),
-                    _ => None,
-                },
-                risk: p.risk(),
-                granted: st.granted.contains(&p.to_string()),
-            })
-            .collect();
+        let permissions = m.declared().into_iter().map(|p| PermInfo::of(&p, st.granted.contains(&p.to_string()))).collect();
         let mut settings = Map::new();
         for f in &m.contributes.settings {
             let v = st.settings.get(&f.key).and_then(|v| f.coerce(v).ok()).unwrap_or_else(|| f.default_value());
@@ -509,6 +576,9 @@ impl AddonHost {
             settings,
             storage_bytes: g.storages.get(id).map(Storage::used).unwrap_or(0),
             dev_path: st.dev_path.as_deref().map(|p| p.strip_prefix(r"\\?\").unwrap_or(p).to_string()),
+            whats_new: m.whats_new.clone(),
+            fingerprint: st.key.as_deref().map(sign::fingerprint),
+            update_host: m.update_host().filter(|_| st.key.is_some()),
         })
     }
 
@@ -521,15 +591,12 @@ impl AddonHost {
         Self::info_of(&self.lock(), id)
     }
 
-    /// Installed `(id, version)` pairs (for update checks).
-    pub fn versions(&self) -> Vec<(String, String)> {
-        self.lock().addons.values().map(|m| (m.id.clone(), m.version.clone())).collect()
-    }
-
     // ---- install / remove
 
     /// Installs a folder or a `.hexaddon` file. A `<file>.sha256` next to a file is checked when it exists.
-    pub fn install_path(&self, path: &Path) -> Result<InstallOutcome, String> {
+    ///
+    /// Two things need the user's word first, and are refused with `ask:other_author:<id>` or `ask:older:<id>:<installed version>` until `yes` has it.
+    pub fn install_path(&self, path: &Path, yes: Yes) -> Result<InstallOutcome, String> {
         let pkg = if path.is_dir() {
             package::read_folder(path)
         } else {
@@ -537,35 +604,47 @@ impl AddonHost {
             let mut side = path.as_os_str().to_owned();
             side.push(".sha256");
             if let Ok(text) = std::fs::read_to_string(PathBuf::from(side)) {
-                registry::verify_sidecar(&bytes, &text).map_err(|e| e.to_string())?;
+                sign::verify_sidecar(&bytes, &text)?;
             }
             package::read_zip(&bytes)
         }
         .map_err(|e| e.to_string())?;
-        self.install_package(pkg, None)
-    }
-
-    /// Installs a registry archive that the caller already verified. The signature covers the id and version from the index, so the
-    /// archive's own manifest must say the same, and an installed addon is only ever replaced by a newer version.
-    pub fn install_registry(&self, bytes: &[u8], id: &str, version: &str) -> Result<InstallOutcome, String> {
-        let pkg = package::read_zip(bytes).map_err(|e| e.to_string())?;
-        if pkg.manifest.id != id || pkg.manifest.version != version {
-            return Err("the archive does not match the registry entry".into());
-        }
-        if let Some(old) = self.lock().addons.get(id).map(|m| m.version.clone()) {
-            if !crate::semver::newer(version, &old) {
-                return Err("not newer than the installed version".into());
-            }
-        }
-        self.install_package(pkg, None)
+        self.install_package(pkg, None, yes)
     }
 
     /// `dev_path`: the developer's folder it comes from; an ordinary install over a linked addon ends the link.
-    pub(crate) fn install_package(&self, pkg: package::Package, dev_path: Option<String>) -> Result<InstallOutcome, String> {
+    pub(crate) fn install_package(&self, pkg: package::Package, dev_path: Option<String>, yes: Yes) -> Result<InstallOutcome, String> {
+        let _disk = self.disk();
+        let done = self.put_in_place(pkg, dev_path, yes, false)?;
+        // the user chose this version: an update that waits or is being tried is history
+        self.end_trial(&done.id);
+        self.drop_waiting(&done.id);
+        Ok(done)
+    }
+
+    /// Exchanges the files and brings the state in line. The caller holds [`AddonHost::disk`]. `keep`: the old version stays on the disk.
+    pub(crate) fn put_in_place(&self, pkg: package::Package, dev_path: Option<String>, yes: Yes, keep: bool) -> Result<InstallOutcome, String> {
         let id = pkg.manifest.id.clone();
-        let old = self.lock().addons.get(&id).map(|m| m.version.clone());
-        package::install(&self.root, &pkg).map_err(|e| e.to_string())?;
+        let (old, known) = {
+            let g = self.lock();
+            (g.addons.get(&id).map(|m| m.version.clone()), g.state.addons.get(&id).and_then(|s| s.key.clone()))
+        };
+        // the state counts even when the folder could not be read just now: its grants are still there
+        let other = !same_author(known.as_deref(), pkg.signer.as_ref(), &id);
+        if other && dev_path.is_some() {
+            return Err(format!("{id} is installed from its author's package. Remove it in Hex first, or give yours another id"));
+        }
+        if other && !yes.other_author {
+            return Err(format!("ask:other_author:{id}"));
+        }
+        if let Some(have) = old.as_ref().filter(|have| !other && dev_path.is_none() && !yes.older && crate::semver::newer(have, &pkg.manifest.version)) {
+            return Err(format!("ask:older:{id}:{have}"));
+        }
+        package::install_keeping(&self.root, &pkg, keep).map_err(|e| e.to_string())?;
         let mut g = self.lock();
+        if other {
+            self.forget(&mut g, &id);
+        }
         g.addons.insert(id.clone(), pkg.manifest.clone());
         let st = g.state.addons.entry(id.clone()).or_default();
         // an update keeps what the user granted, as far as the new manifest still declares it
@@ -573,7 +652,10 @@ impl AddonHost {
         st.granted.retain(|p| declared.contains(p));
         st.error = None;
         st.dev_path = dev_path;
-        if old.is_none() {
+        st.key = pkg.signer.as_ref().map(|s| s.key.clone());
+        st.skip = None;
+        let replaced = old.filter(|_| !other);
+        if replaced.is_none() {
             st.enabled = false;
             st.granted.clear();
         }
@@ -582,31 +664,48 @@ impl AddonHost {
         g.locales.remove(&id);
         Self::prune_overrides(&mut g, None);
         self.save(&mut g);
-        Ok(InstallOutcome { id, name: pkg.manifest.name, version: pkg.manifest.version, replaced: old, needs_grant })
+        Ok(InstallOutcome { id, name: pkg.manifest.name, version: pkg.manifest.version, replaced, signed: pkg.signer.is_some(), needs_grant })
+    }
+
+    /// Drops what is kept in memory about an addon whose files have changed.
+    pub(crate) fn forget_running(g: &mut Inner, id: &str) {
+        g.storages.remove(id);
+        g.limits.remove(id);
+        g.strikes.remove(id);
+        g.locales.remove(id);
+        g.task_runs.retain(|k, _| !k.starts_with(&format!("{id}/")));
+    }
+
+    /// Drops everything Hex keeps about an addon - choices, grants, data - but not its files and not its place in the list.
+    fn forget(&self, g: &mut Inner, id: &str) {
+        g.state.addons.remove(id);
+        g.state.trials.remove(id);
+        g.dev_sigs.remove(id);
+        g.logs.clear(id);
+        Self::forget_running(g, id);
+        Self::prune_overrides(g, None);
+        Self::drop_theme_of(g, id);
+        for end in ["json", "json.corrupt", "json.prev"] {
+            let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.{end}")));
+        }
     }
 
     pub fn remove(&self, id: &str) -> Result<(), String> {
         if !crate::manifest::valid_id(id) {
             return Err("bad id".into());
         }
+        let _disk = self.disk();
         let mut g = self.lock();
-        if g.addons.remove(id).is_none() {
+        if !g.addons.contains_key(id) {
             return Err("not installed".into());
         }
-        g.state.addons.remove(id);
-        g.storages.remove(id);
-        g.limits.remove(id);
-        g.strikes.remove(id);
-        g.dev_sigs.remove(id);
-        g.logs.clear(id);
-        g.locales.remove(id);
-        g.task_runs.retain(|k, _| !k.starts_with(&format!("{id}/")));
-        Self::prune_overrides(&mut g, None);
-        Self::drop_theme_of(&mut g, id);
+        g.addons.remove(id);
+        self.forget(&mut g, id);
         self.save(&mut g);
+        drop(g);
         let _ = std::fs::remove_dir_all(self.root.join(id));
-        let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.json")));
-        let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.json.corrupt")));
+        let _ = std::fs::remove_dir_all(package::previous(&self.root, id));
+        self.drop_waiting(id);
         Ok(())
     }
 
@@ -663,8 +762,7 @@ impl AddonHost {
         let m = g.addons.get(id).ok_or("not installed")?;
         // "Allow and turn on" never covers the two permissions that reach outside the addon: starting programs and replacing an
         // integration. Those are granted one by one, on purpose.
-        let all: Vec<String> =
-            m.declared().into_iter().filter(|p| !matches!(p, Permission::LaunchExe | Permission::Override(_))).map(|p| p.to_string()).collect();
+        let all: Vec<String> = m.declared().into_iter().filter(|p| !p.alone()).map(|p| p.to_string()).collect();
         let st = g.state.addons.entry(id.to_string()).or_default();
         let keep: Vec<String> = st.granted.iter().filter(|p| p.as_str() == "launch.exe" || p.starts_with("override:")).cloned().collect();
         st.granted = all;
@@ -1447,7 +1545,7 @@ mod tests {
         for (n, c) in files {
             std::fs::write(dir.join(n), c).unwrap();
         }
-        e.host.install_path(&dir).unwrap()
+        e.host.install_path(&dir, Yes::default()).unwrap()
     }
 
     const FULL: &str = r#", "entry": "main.js", "permissions": ["storage", "notifications", "games.read", "net:api.example.com", "home.sections", "library.source"],
@@ -1609,25 +1707,6 @@ mod tests {
     }
 
     #[test]
-    fn registry_install_checks_the_archive_itself() {
-        use crate::package::testkit::zip_of;
-        let e = env("regin");
-        let mk = |id: &str, ver: &str| {
-            let m = manifest(id, "").replace("1.0.0", ver);
-            zip_of(&[("hexaddon.json", m.as_bytes())])
-        };
-        // the archive says another id / version than the signed index entry
-        assert!(e.host.install_registry(&mk("dev.victim.x", "1.0.0"), "dev.p.mine", "1.0.0").is_err());
-        assert!(e.host.install_registry(&mk("dev.p.mine", "1.0.0"), "dev.p.mine", "2.0.0").is_err());
-        assert!(e.host.info("dev.victim.x").is_none());
-        assert!(e.host.install_registry(&mk("dev.p.mine", "1.0.0"), "dev.p.mine", "1.0.0").is_ok());
-        // same version and a downgrade are refused, a newer one goes through
-        assert!(e.host.install_registry(&mk("dev.p.mine", "1.0.0"), "dev.p.mine", "1.0.0").is_err());
-        let _ = e.host.install_registry(&mk("dev.p.mine", "2.0.0"), "dev.p.mine", "2.0.0").unwrap();
-        assert!(e.host.install_registry(&mk("dev.p.mine", "1.5.0"), "dev.p.mine", "1.5.0").is_err());
-    }
-
-    #[test]
     fn rescan_keeps_state_of_an_unreadable_manifest() {
         let e = env("rescan");
         let id = full(&e);
@@ -1755,7 +1834,7 @@ mod tests {
         std::fs::write(dir.join("hexaddon.json"), manifest(id, r#", "entry": "main.js", "permissions": ["storage"]"#)).unwrap();
         std::fs::write(dir.join("main.js"), "1").unwrap();
         std::fs::write(dir.join("img/a.png"), b"\x89PNG....").unwrap();
-        e.host.install_path(&dir).unwrap();
+        e.host.install_path(&dir, Yes::default()).unwrap();
         assert_eq!(e.host.asset(id, "img/a.png").unwrap().1, "image/png");
         for bad in ["main.js", "hexaddon.json", "../a.png", "img/../../x.png", "img/missing.png", "/etc/passwd", "img\\a.png"] {
             assert!(e.host.asset(id, bad).is_none(), "{bad}");
@@ -1787,7 +1866,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("hexaddon.json"), manifest(id, &newer).replace("1.0.0", "1.1.0")).unwrap();
         std::fs::write(dir.join("main.js"), "2").unwrap();
-        let out = e.host.install_path(&dir).unwrap();
+        let out = e.host.install_path(&dir, Yes::default()).unwrap();
         assert_eq!(out.replaced.as_deref(), Some("1.0.0"));
         assert_eq!(out.needs_grant, vec!["theme".to_string()]);
         let info = e.host.info(id).unwrap();
@@ -2235,18 +2314,18 @@ mod tests {
         let dir = e.root.join("src-bad");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("hexaddon.json"), manifest("dev.t.bad", r#", "contributes": {"locales": {"en": "en.json"}}"#)).unwrap();
-        assert!(e.host.install_path(&dir).unwrap_err().contains("language file"));
+        assert!(e.host.install_path(&dir, Yes::default()).unwrap_err().contains("language file"));
         std::fs::write(dir.join("en.json"), "[1,2]").unwrap();
-        assert!(e.host.install_path(&dir).is_err());
+        assert!(e.host.install_path(&dir, Yes::default()).is_err());
         std::fs::write(dir.join("en.json"), r#"{"a":"b"}"#).unwrap();
-        assert!(e.host.install_path(&dir).is_ok());
+        assert!(e.host.install_path(&dir, Yes::default()).is_ok());
         std::fs::write(
             dir.join("hexaddon.json"),
             manifest("dev.t.bad", r#", "permissions": ["wallpapers"], "contributes": {"wallpapers": [{"id":"w","name":"W","image":"nope.png"}]}"#)
                 .replace("1.0.0", "1.0.1"),
         )
         .unwrap();
-        assert!(e.host.install_path(&dir).unwrap_err().contains("wallpaper"));
+        assert!(e.host.install_path(&dir, Yes::default()).unwrap_err().contains("wallpaper"));
     }
 
     // ---- starting programs (launch.exe) is narrow

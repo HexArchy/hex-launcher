@@ -4,6 +4,7 @@
 import * as media from './i18nmedia.js';
 import * as prompts from './i18nprompts.js';
 import * as update from './i18nupdate.js';
+import * as addons from './i18naddons.js';
 import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
 import * as patchnotes from './i18npatchnotes.js';
@@ -12,6 +13,8 @@ import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
 import * as emulators from './i18nemulators.js';
+import * as phone from './i18nphone.js';
+import * as year from './i18nyear.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -214,7 +217,7 @@ const ru = {
   'store.offline': 'Нет связи: показаны сохранённые данные', 'store.loading': 'Загружаю...', 'bk.listFail': 'Не удалось прочитать папку копий', 'store.pageFail': 'Не удалось загрузить страницу игры',
   'store.free0': 'Бесплатно', 'store.discount': '-{n}%', 'store.lowNote': 'Минимум', 'store.sec.reference': 'Справка',
   'store.menu.open': 'Страница игры', 'store.menu.web': 'Открыть в магазине ↗', 'store.menu.epic': 'Забрать в Epic ↗',
- 'store.openFail': 'Не удалось открыть ссылку', 'store.wishAdded': 'Добавлено в желаемое', 'store.wishRemoved': 'Убрано из желаемого',
+  'store.openFail': 'Не удалось открыть ссылку', 'store.wishAdded': 'Добавлено в желаемое', 'store.wishRemoved': 'Убрано из желаемого',
   'search.inLibrary': 'В библиотеке', 'search.inStore': 'В магазине', 'search.storeNone': 'В магазине ничего нет', 'search.storeLoading': 'Ищу в магазине...',
   'set.cat.shop': 'Магазин', 'set.cat.shopHint': 'Регион цен и предложения', 'set.shop.region': 'Регион магазина', 'set.shop.hPrices': 'Цены', 'set.shop.hCatalog': 'Каталог', 'set.shop.currency': 'Показывать цены в', 'set.shop.currencyHint': 'Пересчёт по курсу ЦБ, со знаком ≈', 'set.shop.curAuto': 'Как в Steam ({cur})', 'set.shop.curOffline': 'Курсы валют пока не загрузились: нет сети', 'set.shop.find': 'Найти', 'set.shop.findHint': 'Название или код', 'set.shop.findNone': 'Ничего не нашлось. Искать ещё',
   'set.shop.regionHint': 'Цены и скидки показываются для покупки с аккаунта этого региона.', 'set.shop.risky': 'Скрывать сомнительных продавцов',
@@ -377,8 +380,8 @@ const ru = {
   'uninstall.page': 'Открыл «{t}» в {app}: удаление в меню игры', 'uninstall.fail': 'Не удалось запустить удаление',
   // statistics
   'stats.title': 'Статистика', 'set.cat.stats': 'Статистика', 'set.cat.statsHint': 'Сколько вы играли: день, неделя и каждый месяц отдельно',
-  'stats.today': 'Сегодня', 'stats.week': '7 дней', 'stats.month': '30 дней', 'u.session': 'сессия|сессии|сессий', 'stats.sessions': '{n} {w}',
-  'stats.perDay': 'По дням за 30 дней', 'stats.top': 'Больше всего играли за 30 дней', 'stats.recent': 'Последние сессии',
+  'stats.today': 'Сегодня', 'u.session': 'сессия|сессии|сессий', 'stats.sessions': '{n} {w}',
+  'stats.perDay': 'По дням за 30 дней',
   'stats.empty': 'Статистика появится после первой игры, запущенной из Hex Launcher', 'stats.tabOverview': 'Обзор', 'stats.tabMonths': 'По месяцам',
   'stats.openGames': 'Открыть игры',
   'wp.title': 'Во что поиграть?', 'wp.time': 'Время', 'wp.time.any': 'сколько угодно', 'wp.time.30': 'полчаса', 'wp.time.120': '1–2 часа', 'wp.time.240': 'весь вечер',
@@ -387,8 +390,7 @@ const ru = {
   'wp.why.playing': 'Отмечена как «Играю»', 'wp.why.story': 'Сюжет примерно на {h}', 'wp.why.planned': 'У вас в планах', 'wp.why.like': 'Жанр «{g}», как у {t}', 'wp.why.neverInst': 'Установлена, но ни разу не запускалась', 'wp.why.never': 'Ни разу не запускалась', 'wp.why.neverHex': 'Через Hex Launcher ещё не запускалась',
   'wp.fail': 'Не удалось подобрать игры', 'wp.noLibrary': 'В библиотеке пока нет игр', 'wp.allRefused': 'Вы отложили все подходящие игры', 'wp.showAgain': 'Показать их снова', 'wp.none.continue': 'Начатых игр нет', 'wp.none.new': 'Неначатых игр нет', 'wp.none.any': 'Выбирать не из чего: всё пройдено или брошено', 'wp.showAny': 'Показать любые',
   'stats.tabHistory': 'История', 'hist.night': 'с полуночи', 'hist.more': 'Более ранние дни: на странице «По месяцам»', 'hist.game': 'Последние сессии', 'hist.viaHex': 'Через Hex Launcher',
-  'stats.played': 'Сыграно', 'stats.sessionsL': 'Сессий', 'stats.activeDays': 'Дней с играми', 'stats.games': 'Разных игр',
-  'stats.perDayMonth': 'По дням', 'stats.monthTop': 'Больше всего играли в этом месяце', 'stats.prevMonth': 'Месяц раньше', 'stats.nextMonth': 'Месяц позже',
+  'stats.prevMonth': 'Месяц раньше', 'stats.nextMonth': 'Месяц позже',
   'stats.noMonth': '{m}: игр не было', 'stats.loadFail': 'Не удалось загрузить статистику', 'stats.min': 'мин', 'stats.none': 'не играли',
   // свои игры, картинки по названию
   'cg.add': 'Добавить игру…', 'lib.more': 'Ещё', 'cg.pickTitle': 'Выберите игру', 'cg.pickFilter': 'Игры и ярлыки (*.exe, *.lnk, *.url)',
@@ -995,8 +997,8 @@ const en = {
   'uninstall.page': 'Opened "{t}" in {app}: uninstall is in the game menu', 'uninstall.fail': 'Could not start the uninstall',
   // statistics
   'stats.title': 'Statistics', 'set.cat.stats': 'Statistics', 'set.cat.statsHint': 'How much you played: day, week and every month on its own',
-  'stats.today': 'Today', 'stats.week': '7 days', 'stats.month': '30 days', 'u.session': 'session|sessions|sessions', 'stats.sessions': '{n} {w}',
-  'stats.perDay': 'By day, last 30 days', 'stats.top': 'Most played in 30 days', 'stats.recent': 'Latest sessions',
+  'stats.today': 'Today', 'u.session': 'session|sessions|sessions', 'stats.sessions': '{n} {w}',
+  'stats.perDay': 'By day, last 30 days',
   'stats.empty': 'Statistics appear after the first game started from Hex Launcher', 'stats.tabOverview': 'Overview', 'stats.tabMonths': 'By month',
   'stats.openGames': 'Open games',
   'wp.title': 'What to play?', 'wp.time': 'Time', 'wp.time.any': 'as long as I like', 'wp.time.30': 'half an hour', 'wp.time.120': '1–2 hours', 'wp.time.240': 'all evening',
@@ -1005,8 +1007,7 @@ const en = {
   'wp.why.playing': 'Marked as "Playing"', 'wp.why.story': 'The story takes about {h}', 'wp.why.planned': 'On your planned list', 'wp.why.like': '{g}, like {t}', 'wp.why.neverInst': 'Installed, never started', 'wp.why.never': 'Never started', 'wp.why.neverHex': 'Not started from Hex Launcher yet',
   'wp.fail': 'Could not pick games', 'wp.noLibrary': 'There are no games in the library yet', 'wp.allRefused': 'You have put off every game that fits', 'wp.showAgain': 'Show them again', 'wp.none.continue': 'No games in progress', 'wp.none.new': 'No unstarted games', 'wp.none.any': 'Nothing to pick from: everything is completed or dropped', 'wp.showAny': 'Show anything',
   'stats.tabHistory': 'History', 'hist.night': 'from midnight', 'hist.more': 'Earlier days are on the "By month" page', 'hist.game': 'Latest sessions', 'hist.viaHex': 'Via Hex Launcher',
-  'stats.played': 'Played', 'stats.sessionsL': 'Sessions', 'stats.activeDays': 'Days with games', 'stats.games': 'Different games',
-  'stats.perDayMonth': 'By day', 'stats.monthTop': 'Most played this month', 'stats.prevMonth': 'Earlier month', 'stats.nextMonth': 'Later month',
+  'stats.prevMonth': 'Earlier month', 'stats.nextMonth': 'Later month',
   'stats.noMonth': '{m}: no games played', 'stats.loadFail': 'Could not load the statistics', 'stats.min': 'min', 'stats.none': 'not played',
   // custom games, pictures by title
   'cg.add': 'Add a game…', 'lib.more': 'More', 'cg.pickTitle': 'Choose a game', 'cg.pickFilter': 'Games and shortcuts (*.exe, *.lnk, *.url)',
@@ -1287,7 +1288,10 @@ Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);
 Object.assign(ru, emulators.ru); Object.assign(en, emulators.en);
+Object.assign(ru, phone.ru); Object.assign(en, phone.en);
+Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
+Object.assign(ru, year.ru); Object.assign(en, year.en);
 export const IS_MAC = OS === 'mac';
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }

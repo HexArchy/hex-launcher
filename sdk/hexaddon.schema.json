@@ -85,6 +85,14 @@
    "description": "Built-in integrations this add-on can replace",
    "uniqueItems": true
   },
+  "updateUrl": {
+   "description": "The https address of the update file, where Hex looks for new versions of a signed add-on (API 2)",
+   "type": "string",
+   "maxLength": 300,
+   "pattern": "^https://([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+(?!\\d+/)[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?/([^?#]*/)?[A-Za-z0-9_-][A-Za-z0-9._-]*\\.json$",
+   "not": { "pattern": "^https://[^/]*\\.(localhost|local|localdomain|internal|lan|home|corp|intranet)/" }
+  },
+  "whatsNew": { "$ref": "#/definitions/text400" },
   "contributes": {
    "type": "object",
    "additionalProperties": false,
@@ -336,6 +344,7 @@
   }
  },
  "allOf": [
+  { "if": { "anyOf": [ { "required": [ "updateUrl" ] }, { "required": [ "whatsNew" ] } ] }, "then": { "properties": { "apiVersion": { "const": 2 } } } },
   {
    "if": {
     "required": [ "contributes" ],
@@ -588,6 +597,18 @@
      "maxProperties": 8,
      "propertyNames": { "pattern": "^[A-Za-z-]{2,5}$" },
      "additionalProperties": { "type": "string", "maxLength": 240, "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } }
+    }
+   ]
+  },
+  "text400": {
+   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }. Up to 400 characters",
+   "oneOf": [
+    { "type": "string", "maxLength": 400, "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+    {
+     "type": "object",
+     "maxProperties": 8,
+     "propertyNames": { "pattern": "^[A-Za-z-]{2,5}$" },
+     "additionalProperties": { "type": "string", "maxLength": 400, "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } }
     }
    ]
   },

@@ -4,6 +4,7 @@
 mod accounts;
 mod addons;
 mod addons_dev;
+mod addons_updates;
 mod artedit;
 mod background;
 mod backup;
@@ -32,6 +33,7 @@ mod mcp;
 mod media;
 mod news;
 mod notify;
+mod phone;
 mod platform;
 mod prepare;
 mod profiles;
@@ -60,6 +62,7 @@ mod webview_policy;
 mod webview_rt;
 mod wikiinfo;
 mod winstate;
+mod yearreview;
 
 use state::AppState;
 use tauri::{Manager, WebviewWindowBuilder};
@@ -441,6 +444,7 @@ fn main() {
             haptics::configure(&boot_settings);
             updater::start(app.handle());
             mcp::start_if_enabled(app.handle());
+            phone::start_if_enabled(app.handle());
             #[cfg(debug_assertions)]
             accounts::probe_from_env(app.handle());
             Ok(())
@@ -493,8 +497,16 @@ fn main() {
             addons::addons_tasks_due,
             addons::addons_warnings,
             addons::addons_wallpaper_apply,
-            addons::addons_check_updates,
-            addons::addons_update,
+            addons_updates::addons_updates,
+            addons_updates::addons_look,
+            addons_updates::addons_set_looks,
+            addons_updates::addons_update,
+            addons_updates::addons_update_result,
+            addons_updates::addons_catalog,
+            addons_updates::addons_catalog_open,
+            addons_updates::addons_catalog_install,
+            addons_updates::addons_dev_key,
+            addons_updates::addons_dev_key_create,
             addons_dev::addons_broken,
             addons_dev::addons_event,
             addons_dev::addons_store_answer,
@@ -651,6 +663,12 @@ fn main() {
             stats::get_stats,
             stats::play_history,
             stats::game_sessions,
+            yearreview::year_review,
+            yearreview::year_trophies,
+            yearreview::year_picture_save,
+            yearreview::year_picture_show,
+            yearreview::year_picture_copy,
+            yearreview::year_picture_can_copy,
             suggest::suggest_games,
             suggest::suggest_refuse,
             suggest::suggest_reset,
@@ -735,6 +753,12 @@ fn main() {
             saves::saves_place,
             saves::saves_open_backups,
             saves::saves_pick_folder,
+            phone::phone_status,
+            phone::phone_set_enabled,
+            phone::phone_code,
+            phone::phone_remove,
+            phone::phone_report,
+            phone::phone_network_settings,
         ])
         .build(context);
     let result = result.map(|app| {

@@ -54,6 +54,10 @@ const SPACE_ACCEPTS = new Set([
   'downloads',
 ]);
 
+let remote = () => false;
+/** A step from the phone (js/phone.js): the same as a key or a button. */
+export const remoteCommand = (cmd) => remote(cmd);
+
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
 
@@ -129,6 +133,9 @@ export function mountInput(v) {   // v: the mounted views by name
     if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
   }
+
+  // no key was pressed here, so the mode stays; only the focus must be seen
+  remote = (cmd) => { if (state.input === 'mouse') setMode('kbd', true); root.classList.add('kbd'); return dispatch(cmd); };
 
   function dispatchInner(cmd) {
     if (isStageOpen()) return stageCommand(cmd);
