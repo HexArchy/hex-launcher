@@ -1,0 +1,8 @@
+/* Downloads: the Settings frame with a wider second line; the progress line under the top-bar icon. White / grey only. */
+.downloads .st-d { font-variant-numeric: tabular-nums; }
+.dl-btn .dl-line { position: absolute; left: calc(26 * var(--u)); right: calc(26 * var(--u)); bottom: calc(14 * var(--u)); height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, .24); overflow: hidden; }
+.dl-btn .dl-line[hidden] { display: none; }
+.dl-btn .dl-line i { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 0; transition: transform 300ms linear; }
+.dl-btn .ico { transform: translateY(calc(-5 * var(--u))); }
+/* room for the progress line under the text */
+.downloads .st-row:has(.st-bar:not([hidden])) { padding-bottom: calc(26 * var(--u)); }

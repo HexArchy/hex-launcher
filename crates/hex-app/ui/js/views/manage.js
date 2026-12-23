@@ -12,6 +12,7 @@ import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
 import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher, openFolder } from '../actions.js';
+import { canMove, moveMenu } from '../downloads.js';
 import { openArtPick } from './artpick.js';
 import { openCopies, copyNames } from './copies.js';
 import { setBackdrop } from '../media.js';
@@ -151,6 +152,7 @@ export function mountManage(root) {
       rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
+    if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (canUninstall(g)) {
       head('remove', t('mg.remove'));
@@ -184,7 +186,7 @@ export function mountManage(root) {
         requestAnimationFrame(() => root.classList.add('shown'));
       } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
     } else if (state.overlay === 'manage' && !game()) leave();
-    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer'))) render();
+    else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer') || keys.has('dlStores'))) render();
   });
 
   return {

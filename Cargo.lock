@@ -1705,6 +1705,7 @@ dependencies = [
  "hex-accounts",
  "hex-addons",
  "hex-core",
+ "hex-downloads",
  "hex-mcp",
  "hex-platform",
  "hex-shop",
@@ -1734,6 +1735,18 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "hex-downloads"
+version = "0.4.9"
+dependencies = [
+ "hex-core",
+ "hex-platform",
+ "hex-sources",
+ "hex-store",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
