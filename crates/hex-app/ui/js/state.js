@@ -102,6 +102,7 @@ export const state = {
   addonVer: 0,         // bumped whenever the addon list changes
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
   addonBroken: [],     // addons_broken: folders in the addons folder that Hex cannot use ({ folder, message })
+  addonUpdates: { on: true, catalog: false, ready: [], trials: [] },   // addons_updates (js/addonupdates.js)
   addonDev: false,     // developer mode for addons (js/addondev.js)
   hexItch: [],         // ids of the itch.io games Hex installed itself (it can uninstall them)
   addonDownloads: [],  // downloads of addon stores, shaped like DownloadItem (js/addonstores.js)

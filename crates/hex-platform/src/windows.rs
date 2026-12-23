@@ -16,6 +16,7 @@ pub mod display;
 pub mod elevation;
 pub mod folders;
 pub mod gamepad;
+pub mod lan;
 mod padbattery;
 pub mod padread;
 pub mod pointer;
@@ -65,6 +66,7 @@ pub fn parts() -> Parts {
         windows: Arc::new(clientwin::WinClientWindows),
         pads: Arc::new(padread::WinPads),
         pointer: Arc::new(pointer::WinPointer),
+        lan: Arc::new(lan::WinLan),
         stores: Vec::new(),
         tray: Support::Full,
     }

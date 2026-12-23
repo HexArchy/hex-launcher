@@ -54,6 +54,7 @@ pub fn parts() -> Parts {
         windows: Arc::new(crate::clientwin_linux::X11Windows),
         pads: Arc::new(crate::padread_linux::JoystickPads),
         pointer: Arc::new(crate::pointer_linux::XtestPointer),
+        lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)

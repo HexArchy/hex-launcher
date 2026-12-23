@@ -13,7 +13,8 @@
     ["override",{"permissions":["home.sections","override:ea"],"overrides":["ea"],"contributes":{"provider":{"capabilities":["library"]}}}],
     ["store",{"permissions":["home.sections","store.provider"],"contributes":{"stores":[{"id":"s","name":"S","capabilities":["library","install","progress","driveChoice"]}]}}],
     ["event",{"permissions":["home.sections","events.games"],"contributes":{"events":["game.started"]}}],
-    ["locales",{"contributes":{"locales":{"ru":"l/ru.json"}}}]
+    ["locales",{"contributes":{"locales":{"ru":"l/ru.json"}}}],
+    ["updates",{"updateUrl":"https://me.github.io/my-addon/update.json","whatsNew":{"en":"Faster","ru":"Быстрее"}}]
   ],
   "bad": [
     ["id with a capital",{"id":"Dev.t.base"}],
@@ -70,7 +71,17 @@
     ["unknown event",{"contributes":{"events":["game.paused"]}}],
     ["metadata without games",{"permissions":["home.sections","metadata"],"contributes":{"metadata":[{"id":"m","title":"M"}]}}],
     ["task every minute",{"permissions":["home.sections","background"],"contributes":{"tasks":[{"id":"t","everyMinutes":1}]}}],
-    ["locale file",{"contributes":{"locales":{"ru":"ru.txt"}}}]
+    ["locale file",{"contributes":{"locales":{"ru":"ru.txt"}}}],
+    ["update address without https",{"updateUrl":"http://a.example.com/u.json"}],
+    ["update address with a question",{"updateUrl":"https://a.example.com/u.json?id=1"}],
+    ["update address with a login",{"updateUrl":"https://a:b@a.example.com/u.json"}],
+    ["update address with a port",{"updateUrl":"https://a.example.com:81/u.json"}],
+    ["update address at home",{"updateUrl":"https://nas.local/u.json"}],
+    ["update address of numbers",{"updateUrl":"https://192.168.0.1/u.json"}],
+    ["update address of a page",{"updateUrl":"https://a.example.com/releases"}],
+    ["updates with API 1",{"apiVersion":1,"updateUrl":"https://a.example.com/u.json"}],
+    ["what is new with API 1",{"apiVersion":1,"whatsNew":"Faster"}],
+    ["what is new in two lines",{"whatsNew":"a\nb"}]
   ],
   "hexOnly": [
     ["the same row twice",{"contributes":{"homeSections":[{"id":"a","title":"T"},{"id":"a","title":"U"}]}}],

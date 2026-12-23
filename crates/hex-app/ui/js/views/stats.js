@@ -1,11 +1,12 @@
-// Statistics screen (overlay): today / 7 days / 30 days, a bar per day, most played, latest sessions, the history by day, and a month view.
+// Statistics screen (overlay): the last 30 days, the history by day, and one month at a time. The first and the last look the same: one big number,
+// a bar per day, the games played most. "Your year in games" (yearreview.js) opens from here and nowhere else.
 // Reached from Settings and the notifications page. Left / right (or LB / RB) switch section and month.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, pageFromOverlay, takeOverlayAt } from '../state.js';
+import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t, plural, locale } from '../i18n.js';
 import { fmtDur } from '../util.js';
-import { gameIcon } from '../parts/art.js';
+import { gameIcon, heroSrc } from '../parts/art.js';
 import { reveal } from '../nav.js';
 import { historyDays } from './history.js';
 
@@ -15,11 +16,10 @@ export const openStats = (origin = null) => { from = origin; set({ overlay: 'sta
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const dayText = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }); };
-const when = (ts) => new Date(ts * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const monthName = (ym) => { const [y, m] = ym.split('-').map(Number); return cap(new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long' })) + ' ' + y; };   // "Декабрь 2026" / "December 2026"
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const sess = (n) => t('stats.sessions', { n, w: plural('u.session', n) });
+
 
 export function mountStats(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
@@ -27,7 +27,8 @@ export function mountStats(root) {
   const tabs = h('div', { class: 'stt-tabs', role: 'tablist' });
   const body = h('div', { class: 'stt-body' });
   const scroller = h('div', { class: 'stat-scroll' }, body);
-  root.append(back, title, tabs, scroller);
+  const art = h('div', { class: 'stt-art', 'aria-hidden': 'true' });   // the game played most, far in the back
+  root.append(art, back, title, tabs, scroller);
 
   const PAGES = ['overview', 'history', 'months'];
   let hist = null, histFailed = false;
@@ -35,7 +36,10 @@ export function mountStats(root) {
   let again = 0;      // fi to go back to once the numbers are there
   const resume = () => { if (again && data && (page !== 'history' || hist)) { fi = again; again = 0; } };
   let fi = 0;         // 0..n-1: segment row buttons, then the game rows
-  let segs = [], games = [];   // focusable elements: [{ el, run }]
+  let segs = [], games = [];   // focusable elements: [{ el, run }]; games: rows and, after them, the ways to the year
+  let story = null;   // the open "year in games"
+  let lit = null, days = null;   // the element with the focus; the history list, which grows on the way down
+  let leads = 0;      // how many of `games` at the end are not games
 
   const tabBtn = (label, on, run) => h('button', { class: 'stt-tab' + (on ? ' active' : ''), type: 'button', role: 'tab', 'aria-selected': String(on), onclick: run }, label);
 
@@ -80,13 +84,25 @@ export function mountStats(root) {
     else set({ overlay: null });
   }
 
-  const gameOf = (row) => state.games.find((x) => x.id === row.id) || state.games.find((x) => x.title.toLowerCase() === row.title.toLowerCase());
+  // by id first; a name is looked up only for a game that got another id since (once per library)
+  let named = null, namedOf = null;
+  function gameOf(row) {
+    const g = gameById(row.id);
+    if (g || !row.title) return g;
+    if (namedOf !== state.games) { namedOf = state.games; named = new Map(); for (const x of state.games) if (!named.has(x.title.toLowerCase())) named.set(x.title.toLowerCase(), x); }
+    return named.get(row.title.toLowerCase());
+  }
+  function openYearOf(period) {
+    if (story) return;
+    let left = false;   // the screen was closed while the file was loading
+    story = { command: (cmd) => { if (cmd === 'back') { left = true; story = null; } return true; }, close: () => { left = true; story = null; } };
+    import('./yearreview.js').then((m) => { if (!left) story = m.openYear(root, period, () => { story = null; }); }).catch((e) => { console.error(e); story = null; });
+  }
   function openGame(row) {
     const g = gameOf(row);
     if (!g) return;
     pageFromOverlay(g.id, { page, month, fi });
   }
-
 
   // ---- pieces
   // the one action of an empty / failed screen: a button the keyboard and the pad reach like a game row
@@ -96,10 +112,12 @@ export function mountStats(root) {
     games.push({ el, run });
     return el;
   }
-  const tile = (big, small, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, big), small ? h('span', { class: 'stt-s' }, small) : null);
+  /** "36" large, "ч" small. */
+  const bigTime = (secs) => { const n = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
+    return h('p', { class: 'stt-huge' }, n ? [h('b', null, n.toLocaleString(locale())), h('small', null, t('fmt.h', { h: '' }).trim())] : null, n < 10 && (m || !n) ? [h('b', null, String(m)), h('small', null, t('stats.min'))] : null); };
 
   function dayChart(days) {
-    const W = 1000, H = 300, P = 8, n = days.length, max = Math.max(1, ...days.map((d) => d.secs));
+    const W = 1000, H = 300, P = 8, n = days.length, max = Math.max(3600, ...days.map((d) => d.secs));
     const bw = (W - P * 2) / n;
     const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'stt-svg', role: 'img', 'aria-label': t('stats.perDay') });
     days.forEach((d, i) => {
@@ -112,16 +130,25 @@ export function mountStats(root) {
     return h('div', { class: 'stt-chart' }, s, h('div', { class: 'stt-axis' }, h('span', null, dayText(days[0].date)), h('span', null, dayText(days[Math.floor(n / 2)].date)), h('span', null, dayText(days[n - 1].date))));
   }
 
-  function gameRow(g, max, i) {
+  function gameRow(g, i) {
     const el = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { fi = segs.length + i; paint(); openGame(g); } },
-      h('span', { class: 'stt-gn' }, gameIcon(gameOf(g)), g.title), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)),
-      h('span', { class: 'stt-bar' }, h('i', { style: `width:${Math.max(3, (g.secs / max) * 100)}%` })));
+      gameIcon(gameOf(g)), h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)));
     el.addEventListener('pointerenter', () => { fi = segs.length + i; paint(); });
     games.push({ el, run: () => openGame(g) });
     return el;
   }
 
-  // two rows that both round to "10 ч" but have different bars: show the minutes too
+  /** A quiet way to the year (or month) told page by page. */
+  function lead(label, period) {
+    const i = games.length;
+    const el = h('button', { class: 'stt-lead ringable', type: 'button', onclick: () => { fi = segs.length + i; paint(); openYearOf(period); } }, h('span', null, label), ico('chevron'));
+    el.addEventListener('pointerenter', () => { fi = segs.length + i; paint(); });
+    games.push({ el, run: () => openYearOf(period) });
+    leads++;
+    return el;
+  }
+
+  // two rows that both round to "10 ч" but stand one above the other: show the minutes too
   function withLabels(list) {
     const same = (s) => list.filter((g) => fmtDur(g.secs) === fmtDur(s)).length > 1;
     return list.map((g) => {
@@ -130,49 +157,52 @@ export function mountStats(root) {
     });
   }
 
-  function gamesBlock(raw, heading) {
-    const list = withLabels(raw);
-    const max = Math.max(1, ...list.map((g) => g.secs));
-    return h('section', { class: 'stt-sec' }, h('h2', null, heading), list.length ? h('div', { class: 'stt-games' }, list.map((g, i) => gameRow(g, max, games.length + i))) : h('p', { class: 'stt-none' }, t('stats.none')));
+  /** One stretch of time: { label, secs, line, days, top, ways: [[label, period]] }. */
+  function panel(p) {
+    const list = withLabels(p.top.slice(0, 6));
+    const right = h('div', { class: 'stt-col' }, h('section', { class: 'stt-sec' }, h('h2', null, t('stats.often')),
+      list.length ? h('div', { class: 'stt-games' }, list.map((g, i) => gameRow(g, i))) : h('p', { class: 'stt-none' }, t('stats.none'))));
+    const left = h('div', { class: 'stt-col stt-sum' }, h('p', { class: 'stt-l' }, p.label), bigTime(p.secs), h('p', { class: 'stt-line' }, p.line),
+      dayChart(p.days), p.ways.length ? h('div', { class: 'stt-ways' }, p.ways.map((w) => lead(...w))) : null);
+    const g = list[0] && gameOf(list[0]), src = g ? heroSrc(g) : null;
+    if (art.dataset.src !== (src || '')) { art.dataset.src = src || ''; const img = src ? h('img', { alt: '', decoding: 'async', draggable: 'false' }) : null; if (img) { img.onload = () => img.classList.add('in'); img.src = src; } art.replaceChildren(...(img ? [img] : [])); }
+    return h('div', { class: 'stt-cols' }, left, right);
   }
 
+  const dot = (...parts) => cap(parts.filter(Boolean).join('  ·  '));
   function overview(d) {
-    const left = h('div', { class: 'stt-col' },
-      h('div', { class: 'stt-tiles' }, tile(fmtDur(d.today.secs), sess(d.today.sessions), t('stats.today')), tile(fmtDur(d.week.secs), sess(d.week.sessions), t('stats.week')), tile(fmtDur(d.month.secs), sess(d.month.sessions), t('stats.month'))),
-      h('section', { class: 'stt-sec' }, h('h2', null, t('stats.perDay')), dayChart(d.days)));
-    const recent = h('section', { class: 'stt-sec' }, h('h2', null, t('stats.recent')),
-      h('div', { class: 'stt-recent' }, d.recent.slice(0, 4).map((r) => h('div', { class: 'stt-r' }, h('span', { class: 'stt-rn' }, r.title), h('span', { class: 'stt-rt' }, when(r.start)), h('b', null, fmtDur(r.secs))))));
-    const right = h('div', { class: 'stt-col' }, gamesBlock(d.top.slice(0, 6), t('stats.top')), recent);
-    return [left, right];
+    const now = new Date(), y = now.getFullYear();
+    return panel({ label: t('stats.last30'), secs: d.month.secs, line: dot(t('stats.lineToday', { a: fmtDur(d.today.secs) }), t('stats.lineWeek', { b: fmtDur(d.week.secs) })), days: d.days, top: d.top,
+      ways: now.getMonth() === 11 && (d.years || []).includes(y) ? [[t('yr.title', { y }), String(y)]] : [] });   // in December one line, the rest of the year nothing
   }
 
   function historyView() {
     if (histFailed) return [h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => { histFailed = false; render(); loadHistory(); })];
     if (!hist) return [h('p', { class: 'stt-none big' }, t('store.loading'))];
-    return [historyDays(hist, (el, x) => {
+    days = historyDays(hist, gameOf, (el, x) => {
       const i = games.length, run = () => openGame(x);
       el.addEventListener('click', () => { fi = segs.length + i; paint(); run(); });
       el.addEventListener('pointerenter', () => { fi = segs.length + i; paint(); });
       games.push({ el, run });
       return el;
-    })];
+    });
+    while (fi >= segs.length + games.length && days.more()) { /* back from a game far down */ }
+    return [days.el];
   }
 
   function monthView(d) {
     const m = d.monthly;
     // the picker lives in the top row (see render); here: numbers, days of the month, top games
     if (!m.sessions) return [h('p', { class: 'stt-none big' }, t('stats.noMonth', { m: monthName(m.month) }))];
-    const tiles = h('div', { class: 'stt-tiles four' }, tile(fmtDur(m.secs), '', t('stats.played')), tile(String(m.sessions), '', t('stats.sessionsL')),
-      tile(String(m.activeDays), '', t('stats.activeDays')), tile(String(m.games), '', t('stats.games')));
-    const left = h('div', { class: 'stt-col' }, h('section', { class: 'stt-sec' }, h('h2', null, t('stats.perDayMonth')), dayChart(m.days)));
-    const right = h('div', { class: 'stt-col' }, gamesBlock(m.top.slice(0, 6), t('stats.monthTop')));
-    return [tiles, h('div', { class: 'stt-cols' }, left, right)];
+    const y = +m.month.slice(0, 4);
+    return [panel({ label: monthName(m.month), secs: m.secs, line: dot(t('stats.daysPlayed', { n: m.activeDays, w: plural('u.day', m.activeDays) }), t('stats.gamesPlayed', { n: m.games, w: plural('u.game', m.games) })), days: m.days, top: m.top,
+      ways: [d.monthTold ? [t('yr.seeMonth'), m.month] : null, (d.years || []).includes(y) ? [t('yr.seeYear', { y }), String(y)] : null].filter(Boolean) })];
   }
 
   // ---- render
   function render(animate = false) {
     title.textContent = t('stats.title');
-    segs = []; games = [];
+    segs = []; games = []; lit = null; days = null; leads = 0;
     tabs.replaceChildren();
     const mk = (label, on, run, cls) => { const b = tabBtn(label, on, run); if (cls) b.classList.add(cls); b.addEventListener('pointerenter', () => { fi = segs.findIndex((s) => s.el === b); paint(); }); segs.push({ el: b, run }); tabs.append(b); return b; };
     mk(t('stats.tabOverview'), page === 'overview', () => switchTo('overview'));
@@ -190,9 +220,10 @@ export function mountStats(root) {
     else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
     else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {
-      const parts = page === 'months' ? monthView(data) : page === 'history' ? historyView() : [h('div', { class: 'stt-cols' }, ...overview(data))];
+      const parts = page === 'months' ? monthView(data) : page === 'history' ? historyView() : [overview(data)];
       body.append(...parts);
     }
+    art.classList.toggle('lit', !!body.querySelector('.stt-sum'));
     fi = Math.max(0, Math.min(fi, segs.length + games.length - 1));
     paint();
     if (animate) enter([...body.querySelectorAll('.stt-col, .hist')], 0);
@@ -200,11 +231,14 @@ export function mountStats(root) {
 
   function paint() {
     const all = [...segs, ...games];
-    all.forEach((x, i) => x.el.classList.toggle('on', i === fi));
     const cur = all[fi];
+    if (lit !== (cur && cur.el)) { if (lit) lit.classList.remove('on'); lit = cur ? cur.el : null; if (lit) lit.classList.add('on'); }
+    if (days && fi > all.length - 12) days.more();
     if (cur && cur.el && fi >= segs.length) reveal(cur.el);
     if (fi < segs.length) scroller.scrollTop = 0;
   }
+
+  scroller.addEventListener('scroll', () => { if (days && scroller.scrollTop + scroller.clientHeight * 2 > scroller.scrollHeight) days.more(); }, { passive: true });
 
   function switchTo(p) {
     if (page === p) return;
@@ -225,24 +259,30 @@ export function mountStats(root) {
       page = at ? at.page : 'overview'; month = at ? at.month : null; fi = 0; again = at ? at.fi : 0; data = null; hist = null; histFailed = false;
       if (page === 'history') loadHistory();
       const m = /[?&]month=(\d{4}-\d{2})/.exec(location.hash);   // design-time only: #stats&month=2026-11 opens the month view there
-      if (m) { page = 'months'; month = m[1]; }
+      if (m) { page = 'months'; month = m[1]; fi = 2; }
       if (/[#&]histp\b/.test(location.hash)) { page = 'history'; fi = 1; loadHistory(); }   // design-time only: #stats&histp
       load();
+      const yr = /[&#]year=(\d{4}(?:-\d{2})?)/.exec(location.hash);   // design-time only: #stats&year=2026[&yp=<page>]
+      if (yr) openYearOf(yr[1]);
       requestAnimationFrame(() => root.classList.add('shown'));
-    } else root.classList.remove('shown');
+    } else { root.classList.remove('shown'); if (story) story.close(); }
   });
 
   const isPick = (i) => segs[i] && segs[i].el.classList.contains('stt-pick');
   return {
     command(cmd) {
+      if (story) return story.command(cmd);
+      const firstLead = segs.length + games.length - leads;
       const n = segs.length + games.length;
       switch (cmd) {
         case 'left':
           if (page === 'months' && fi >= segs.length) stepMonth(-1);   // month view: ← / → walk the months from anywhere on the page
+          else if (page === 'overview' && leads && fi >= segs.length) { fi = firstLead; paint(); }
           else if (fi > 0 && fi < segs.length) { fi--; paint(); if (!isPick(fi)) segs[fi].run(); }
           return true;
         case 'right':
           if (page === 'months' && fi >= segs.length) stepMonth(1);
+          else if (page === 'overview' && leads && fi >= firstLead && firstLead > segs.length) { fi = segs.length; paint(); }
           else if (fi < segs.length - 1) { fi++; paint(); if (!isPick(fi)) segs[fi].run(); }
           return true;
         case 'prevTab': if (page === 'months') stepMonth(-1); return true;

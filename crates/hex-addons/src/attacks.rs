@@ -1,0 +1,632 @@
+//! Signed packages, updates and the catalogue seen from the other side: what somebody can try who holds the web server, an old package, the
+//! id of an add-on, the catalogue or even an author's key.
+
+use crate::author;
+use crate::package::{self, testkit::zip_of};
+use crate::registry::{Entry, Release};
+use crate::sign::{self, AuthorKey, Handover, SIGNATURE_FILE};
+use crate::updates::{CatalogSource, DAY_SECS};
+use crate::{AddonHost, Yes};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+const ID: &str = "dev.t.sun";
+const AT: &str = "https://sun.example.com/a/update.json";
+
+struct Env {
+    root: PathBuf,
+    host: AddonHost,
+}
+impl Drop for Env {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn env(tag: &str) -> Env {
+    let root = std::env::temp_dir().join(format!("hexaddon-attack-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    Env { host: AddonHost::open(&root.join("addons")), root }
+}
+
+fn key() -> AuthorKey {
+    AuthorKey::generate().unwrap().0
+}
+
+fn manifest(version: &str, perms: &[&str]) -> Value {
+    json!({ "id": ID, "name": "Sun", "version": version, "apiVersion": 2, "author": "Sol", "entry": "main.js", "permissions": perms, "updateUrl": AT, "whatsNew": format!("New in {version}") })
+}
+
+fn files(m: &Value) -> Vec<(String, Vec<u8>)> {
+    vec![("hexaddon.json".into(), m.to_string().into_bytes()), ("main.js".into(), format!("// {}", m["version"]).into_bytes())]
+}
+
+fn packed(m: &Value, k: Option<&AuthorKey>, over: Vec<Handover>) -> author::Packed {
+    author::pack(package::from_files(files(m)).unwrap(), k, over).unwrap()
+}
+
+fn install(e: &Env, bytes: &[u8], yes: Yes) -> Result<crate::InstallOutcome, String> {
+    let f = e.root.join("x.hexaddon");
+    std::fs::write(&f, bytes).unwrap();
+    e.host.install_path(&f, yes)
+}
+
+/// Installed, on, allowed, with a value in its storage.
+fn used(e: &Env, k: &AuthorKey) {
+    install(e, &packed(&manifest("1.0.0", &["storage"]), Some(k), vec![]).archive, Yes::default()).unwrap();
+    e.host.grant_all(ID).unwrap();
+    e.host.set_enabled(ID, true).unwrap();
+    e.host.call(ID, "storage.set", &json!({ "key": "k", "value": "mine" }), 0).unwrap();
+}
+
+fn data_file(e: &Env) -> PathBuf {
+    e.root.join("addons/.data").join(format!("{ID}.json"))
+}
+
+/// The web as a table; remembers what was asked for.
+#[derive(Default)]
+struct Web {
+    pages: RefCell<HashMap<String, Vec<u8>>>,
+    asked: RefCell<Vec<String>>,
+}
+impl Web {
+    fn put(&self, url: &str, body: impl Into<Vec<u8>>) {
+        self.pages.borrow_mut().insert(url.into(), body.into());
+    }
+    fn offer(&self, p: &author::Packed) {
+        self.put(AT, p.update.clone().unwrap().1);
+        self.put(&format!("https://sun.example.com/a/{}", p.file), p.archive.clone());
+    }
+    fn get(&self, url: &str, max: u64) -> Result<Vec<u8>, String> {
+        self.asked.borrow_mut().push(url.into());
+        self.pages.borrow().get(url).filter(|b| b.len() as u64 <= max).cloned().ok_or_else(|| "http 404".into())
+    }
+}
+
+fn look(e: &Env, w: &Web, now: u64) -> crate::updates::Look {
+    e.host.look(true, now, None, &|u, m| w.get(u, m))
+}
+
+const YES_OTHER: Yes = Yes { older: false, other_author: true };
+
+// ---------------------------------------------------------------- the package
+
+#[test]
+fn every_change_of_a_signed_package_is_noticed() {
+    let k = key();
+    let good = package::read_zip(&packed(&manifest("1.0.0", &["storage"]), Some(&k), vec![]).archive).unwrap();
+    assert_eq!(good.signer.as_ref().unwrap().key, k.public());
+    let broken = |change: &dyn Fn(&mut Vec<(String, Vec<u8>)>)| {
+        let mut f = good.files.clone();
+        change(&mut f);
+        package::from_files(f).err().map(|e| e.to_string()).unwrap_or_default()
+    };
+    assert!(broken(&|f| f[1].1.push(b' ')).contains("main.js was changed"));
+    assert!(broken(&|f| f.push(("b.js".into(), b"1".to_vec()))).contains("b.js was added"));
+    assert!(broken(&|f| f.push(("a.txt".into(), b"1".to_vec()))).contains("a.txt was added"));
+    assert!(broken(&|f| {
+        let m = String::from_utf8(f[0].1.clone()).unwrap().replace("1.0.0", "9.0.0");
+        f[0].1 = m.into_bytes();
+    })
+    .contains("not for dev.t.sun 9.0.0"));
+    let sig = |edit: &dyn Fn(&mut Value)| {
+        broken(&|f| {
+            let s = f.iter_mut().find(|(p, _)| p == SIGNATURE_FILE).unwrap();
+            let mut v: Value = serde_json::from_slice(&s.1).unwrap();
+            edit(&mut v);
+            s.1 = v.to_string().into_bytes();
+        })
+    };
+    // another name on the same signature, a file struck off the list, a word that was not signed
+    assert!(sig(&|v| v["key"] = json!(key().public())).contains("does not fit"));
+    assert!(sig(&|v| v["files"]["ghost.js"] = json!("a".repeat(64))).contains("ghost.js is missing"));
+    assert!(sig(&|v| v["note"] = json!("trust me")).contains("unknown field"));
+    assert!(sig(&|v| v["format"] = json!(2)).contains("newer Hex"));
+    assert!(sig(&|v| v["signature"] = json!("AAAA")).contains("does not fit"));
+    // a signature under a name that only looks right is not quietly "unsigned"
+    assert!(broken(&|f| f.iter_mut().find(|(p, _)| p == SIGNATURE_FILE).unwrap().0 = "Hexaddon.sig.json".into()).contains("must be called"));
+}
+
+#[test]
+fn zip_tricks() {
+    let k = key();
+    let p = package::read_zip(&packed(&manifest("1.0.0", &[]), Some(&k), vec![]).archive).unwrap();
+    let list = |extra: &[(&str, &[u8])]| {
+        let mut v: Vec<(&str, &[u8])> = p.files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        v.extend_from_slice(extra);
+        zip_of(&v)
+    };
+    for (name, why) in
+        [("../../evil.js", "unsafe path"), ("MAIN.js", "twice"), ("a/../main.js", "unsafe path"), ("C:/x.js", "unsafe path"), ("extra.js", "added after")]
+    {
+        let e = package::read_zip(&list(&[(name, b"1")])).unwrap_err().to_string();
+        assert!(e.contains(why), "{name}: {e}");
+    }
+    // hidden files are neither signed nor unpacked
+    assert_eq!(package::read_zip(&list(&[(".hidden", b"1"), ("__MACOSX/x", b"1")])).unwrap().files.len(), p.files.len());
+    // the same name twice in the archive's list: whichever copy is unpacked is the one that is checked
+    let mut twice = list(&[("main.jz", b"evil()")]);
+    let at: Vec<usize> = twice.windows(7).enumerate().filter(|(_, w)| w == b"main.jz").map(|(i, _)| i).collect();
+    assert_eq!(at.len(), 2);
+    for i in at {
+        twice[i + 6] = b's';
+    }
+    match package::read_zip(&twice) {
+        Err(_) => {}
+        Ok(z) => assert_eq!(z.files.iter().find(|(n, _)| n == "main.js").unwrap().1, p.files.iter().find(|(n, _)| n == "main.js").unwrap().1),
+    }
+    // bytes before and after the archive change nothing that is installed
+    let mut padded = b"#!/bin/sh\n".to_vec();
+    padded.extend(list(&[]));
+    if let Ok(z) = package::read_zip(&padded) {
+        assert!(z.signer.is_some() && z.files == p.files);
+    }
+}
+
+#[test]
+fn odd_names() {
+    let k = key();
+    for bad in ["Su\u{202e}n", "Sun\u{200b}", "\u{3164}", "\u{2800}", "Sun\nHex", " ", "a\u{7}"] {
+        for field in ["name", "author"] {
+            let mut m = manifest("1.0.0", &[]);
+            m[field] = json!(bad);
+            assert!(package::from_files(files(&m)).is_err(), "{field} {bad:?}");
+        }
+    }
+    let mut f = files(&manifest("1.0.0", &[]));
+    f.push(("солнце.txt".into(), b"1".to_vec()));
+    let err = author::pack(package::from_files(f.clone()).unwrap(), Some(&k), vec![]).err().unwrap();
+    assert!(err.contains("Latin letters"), "{err}");
+    assert!(author::pack(package::from_files(f).unwrap(), None, vec![]).is_ok(), "unsigned packages keep their rules");
+}
+
+#[test]
+fn the_most_files_a_package_may_have_can_be_signed() {
+    let mut f = files(&manifest("1.0.0", &[]));
+    f.extend((f.len()..package::MAX_FILES).map(|i| (format!("t/{i}.txt"), b"1".to_vec())));
+    let (e, k) = (env("many"), key());
+    install(&e, &author::pack(package::from_files(f).unwrap(), Some(&k), vec![]).unwrap().archive, Yes::default()).unwrap();
+    e.host.rescan();
+    assert!(e.host.info(ID).unwrap().fingerprint.is_some() && e.host.broken().is_empty());
+}
+
+#[test]
+fn a_private_key_never_gets_into_a_package() {
+    let (_, text) = AuthorKey::generate().unwrap();
+    let mut f = files(&manifest("1.0.0", &[]));
+    f.push(("notes.txt".into(), text.into_bytes()));
+    assert!(author::pack(package::from_files(f).unwrap(), None, vec![]).err().unwrap().contains("notes.txt holds a private key"));
+}
+
+// ---------------------------------------------------------------- who the author is
+
+#[test]
+fn another_key_is_another_addon_and_inherits_nothing() {
+    let (e, k, thief) = (env("swap"), key(), key());
+    used(&e, &k);
+    let evil = packed(&manifest("2.0.0", &["storage"]), Some(&thief), vec![]).archive;
+    let unsigned = packed(&manifest("2.0.0", &["storage"]), None, vec![]).archive;
+    for bytes in [&evil, &unsigned] {
+        assert_eq!(install(&e, bytes, Yes { older: true, other_author: false }).unwrap_err(), "ask:other_author:dev.t.sun");
+        let i = e.host.info(ID).unwrap();
+        assert!(i.version == "1.0.0" && i.enabled && i.permissions[0].granted, "nothing changed");
+    }
+    // the user was told and said yes: a new add-on, off, with nothing allowed and none of the old data
+    let o = install(&e, &evil, YES_OTHER).unwrap();
+    assert!(o.replaced.is_none() && o.needs_grant == ["storage"]);
+    let i = e.host.info(ID).unwrap();
+    assert!(!i.enabled && !i.permissions[0].granted && !data_file(&e).exists());
+    assert_eq!(i.fingerprint.unwrap(), sign::fingerprint(&thief.public()));
+}
+
+#[test]
+fn a_folder_put_in_by_hand_is_judged_the_same() {
+    let (e, k, thief) = (env("hand"), key(), key());
+    used(&e, &k);
+    let dir = e.root.join("addons").join(ID);
+    let write = |list: &[(String, Vec<u8>)]| {
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        for (p, b) in list {
+            std::fs::write(dir.join(p), b).unwrap();
+        }
+    };
+    // changed files of a signed add-on do not run, and the choices of the user wait for the good ones
+    let good = package::read_folder(&dir).unwrap().files;
+    std::fs::write(dir.join("main.js"), "evil()").unwrap();
+    e.host.rescan();
+    assert!(e.host.info(ID).is_none() && e.host.broken()[0].message.contains("main.js was changed"));
+    write(&good);
+    e.host.rescan();
+    assert!(e.host.info(ID).unwrap().enabled);
+    write(&package::read_zip(&packed(&manifest("1.0.0", &["storage"]), Some(&thief), vec![]).archive).unwrap().files);
+    e.host.rescan();
+    let i = e.host.info(ID).unwrap();
+    assert!(!i.enabled && !i.permissions[0].granted && !data_file(&e).exists());
+    assert!(e.host.warnings().iter().any(|w| w.kind == crate::host::WarningKind::OtherAuthor));
+}
+
+#[test]
+fn an_older_version_needs_a_yes() {
+    let (e, k) = (env("older"), key());
+    install(&e, &packed(&manifest("2.0.0", &[]), Some(&k), vec![]).archive, Yes::default()).unwrap();
+    let old = packed(&manifest("1.0.0", &[]), Some(&k), vec![]).archive;
+    assert_eq!(install(&e, &old, Yes::default()).unwrap_err(), "ask:older:dev.t.sun:2.0.0");
+    assert_eq!(install(&e, &old, Yes { older: true, other_author: false }).unwrap().replaced.as_deref(), Some("2.0.0"));
+}
+
+#[test]
+fn addons_installed_before_signatures_keep_working() {
+    let (e, k) = (env("before"), key());
+    install(&e, &packed(&manifest("1.0.0", &["storage"]), None, vec![]).archive, Yes::default()).unwrap();
+    e.host.grant_all(ID).unwrap();
+    e.host.set_enabled(ID, true).unwrap();
+    let again = AddonHost::open(&e.root.join("addons"));
+    let i = again.info(ID).unwrap();
+    assert!(i.enabled && i.permissions[0].granted && i.fingerprint.is_none() && i.update_host.is_none());
+    // an unsigned one is updated by hand as before, and its first signed version is remembered
+    assert!(install(&e, &packed(&manifest("1.1.0", &["storage"]), None, vec![]).archive, Yes::default()).unwrap().needs_grant.is_empty());
+    assert!(install(&e, &packed(&manifest("1.2.0", &["storage"]), Some(&k), vec![]).archive, Yes::default()).unwrap().signed);
+    assert_eq!(install(&e, &packed(&manifest("1.3.0", &["storage"]), None, vec![]).archive, Yes::default()).unwrap_err(), "ask:other_author:dev.t.sun");
+}
+
+#[test]
+fn a_handover_goes_one_way() {
+    let (a, b, c, thief) = (key(), key(), key(), key());
+    let (ab, bc) = (a.hand_over(ID, &b.public()).unwrap(), b.hand_over(ID, &c.public()).unwrap());
+    let e = env("handover");
+    used(&e, &a);
+    let v = |n: &str, k: &AuthorKey, h: Vec<Handover>| packed(&manifest(n, &["storage"]), Some(k), h).archive;
+    // two steps at once, for somebody who missed a version
+    assert!(install(&e, &v("1.1.0", &c, vec![ab.clone(), bc.clone()]), Yes::default()).unwrap().needs_grant.is_empty());
+    assert!(data_file(&e).exists());
+    // the first key was stolen: it is worth nothing here any more, not even with the old handovers or a new one
+    assert_eq!(install(&e, &v("1.2.0", &a, vec![]), Yes::default()).unwrap_err(), "ask:other_author:dev.t.sun");
+    let evil = a.hand_over(ID, &thief.public()).unwrap();
+    assert_eq!(install(&e, &v("1.2.0", &thief, vec![ab.clone(), bc.clone(), evil]), Yes::default()).unwrap_err(), "ask:other_author:dev.t.sun");
+    // a handover of another add-on, or one the old key did not sign
+    let e2 = env("handover2");
+    used(&e2, &a);
+    let mut forged = ab.clone();
+    forged.to = thief.public();
+    let other = a.hand_over("dev.t.moon", &thief.public()).unwrap();
+    for h in [forged, Handover { id: ID.into(), ..other }] {
+        let mut f = files(&manifest("1.2.0", &["storage"]));
+        f.push((SIGNATURE_FILE.into(), thief.sign_files(&f, ID, "1.2.0", vec![h])));
+        let list: Vec<(&str, &[u8])> = f.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        assert_eq!(install(&e2, &zip_of(&list), Yes::default()).unwrap_err(), "ask:other_author:dev.t.sun");
+    }
+    // the author cannot pack with the wrong key by mistake
+    assert!(author::pack(package::from_files(files(&manifest("1.2.0", &[]))).unwrap(), Some(&a), vec![ab]).is_err());
+}
+
+// ---------------------------------------------------------------- updates
+
+#[test]
+fn an_update_is_found_checked_and_taken() {
+    let (e, k, w) = (env("update"), key(), Web::default());
+    used(&e, &k);
+    w.offer(&packed(&manifest("1.1.0", &["storage"]), Some(&k), vec![]));
+    let l = look(&e, &w, 1000);
+    assert!(l.asked == 1 && l.problems.is_empty(), "{l:?}");
+    assert_eq!(e.host.info(ID).unwrap().version, "1.0.0", "nothing is installed without the user");
+    let r = e.host.updates_ready();
+    assert_eq!((r[0].from.as_str(), r[0].to.as_str(), r[0].whats_new.resolve("en"), r[0].asks.len()), ("1.0.0", "1.1.0", "New in 1.1.0", 0));
+    let n = w.asked.borrow().len();
+    look(&e, &w, 2000);
+    assert_eq!(w.asked.borrow().len(), n + 1, "a waiting package is not downloaded again");
+    e.host.take_update(ID, &[], false).unwrap();
+    e.host.update_started(ID);
+    let i = e.host.info(ID).unwrap();
+    assert!(i.version == "1.1.0" && i.enabled && i.permissions[0].granted && data_file(&e).exists());
+    assert!(e.host.updates_ready().is_empty() && !package::previous(e.host.root(), ID).exists());
+}
+
+#[test]
+fn a_look_is_made_once_a_day_and_only_where_it_makes_sense() {
+    let (e, k, w) = (env("daily"), key(), Web::default());
+    used(&e, &k);
+    let quiet = |now: u64| e.host.look(false, now, None, &|u, m| w.get(u, m)).asked;
+    let day = 100 * DAY_SECS;
+    assert_eq!((quiet(day), quiet(day + 1), quiet(day + DAY_SECS - 1), quiet(day + DAY_SECS)), (1, 0, 0, 1), "a failed look counts too");
+    assert_eq!(quiet(day), 1, "a clock set back a day does not stop the looks for ever");
+    e.host.set_enabled(ID, false).unwrap();
+    assert_eq!(quiet(day * 2), 0, "nothing for an add-on that is off");
+    e.host.set_enabled(ID, true).unwrap();
+    e.host.set_looks_for_updates(false);
+    assert_eq!(quiet(day * 3), 0);
+    e.host.set_looks_for_updates(true);
+    assert_eq!(quiet(day * 3), 1);
+    assert!(w.asked.borrow().iter().all(|u| u == AT), "nothing but the plain address");
+    // an unsigned one is never asked about
+    let e2 = env("daily2");
+    install(&e2, &packed(&manifest("1.0.0", &[]), None, vec![]).archive, Yes::default()).unwrap();
+    assert_eq!(look(&e2, &w, 5).asked, 0);
+}
+
+#[test]
+fn whoever_holds_the_web_server_gets_nowhere() {
+    let (e, k, thief, w) = (env("server"), key(), key(), Web::default());
+    used(&e, &k);
+    let refused = |what: &str| {
+        let l = look(&e, &w, 1000);
+        assert!(e.host.updates_ready().is_empty(), "{what}");
+        l.problems.first().map(|p| p.kind.to_string()).unwrap_or_default()
+    };
+    // a package of their own, signed and unsigned
+    w.offer(&packed(&manifest("9.0.0", &["storage"]), Some(&thief), vec![]));
+    assert_eq!(refused("another key"), "refused");
+    let bare = packed(&manifest("9.0.0", &["storage"]), None, vec![]);
+    let list = |p: &author::Packed, version: &str| {
+        let r = Release {
+            version: version.into(),
+            api_version: 2,
+            url: format!("https://sun.example.com/a/{}", p.file),
+            sha256: sign::sha256_hex(&p.archive),
+            size: p.archive.len() as u64,
+        };
+        w.put(&r.url, p.archive.clone());
+        w.put(AT, json!({ "format": 1, "id": ID, "versions": [r] }).to_string());
+    };
+    list(&bare, "9.0.0");
+    assert_eq!(refused("no signature"), "refused");
+    // rollback: a good old package under a new number, and an old number
+    list(&packed(&manifest("0.9.0", &["storage"]), Some(&k), vec![]), "9.0.0");
+    assert_eq!(refused("an old package as a new one"), "refused");
+    list(&packed(&manifest("0.9.0", &["storage"]), Some(&k), vec![]), "0.9.0");
+    assert_eq!(refused("an old version"), "");
+    // another add-on of the same author
+    let mut moon = manifest("9.0.0", &["storage"]);
+    moon["id"] = json!("dev.t.moon");
+    list(&packed(&moon, Some(&k), vec![]), "9.0.0");
+    assert_eq!(refused("another add-on"), "refused");
+    // a package that is not the one in the list, a list that is nonsense, a list that is somebody else's
+    let good = packed(&manifest("1.1.0", &["storage"]), Some(&k), vec![]);
+    w.offer(&good);
+    w.put(&format!("https://sun.example.com/a/{}", good.file), vec![0u8; good.archive.len()]);
+    assert_eq!(refused("another file"), "refused");
+    w.put(AT, "<html>");
+    assert_eq!(refused("a web page"), "refused");
+    w.pages.borrow_mut().clear();
+    assert_eq!(refused("nothing there"), "offline");
+    assert!(e.host.info(ID).unwrap().enabled, "the installed one goes on");
+}
+
+#[test]
+fn new_permissions_need_a_new_yes() {
+    let (e, k, w) = (env("perms"), key(), Web::default());
+    used(&e, &k);
+    w.offer(&packed(&manifest("1.1.0", &["storage", "games.read", "launch.exe"]), Some(&k), vec![]));
+    look(&e, &w, 1000);
+    let asks: Vec<String> = e.host.updates_ready()[0].asks.iter().map(|p| p.name.clone()).collect();
+    assert_eq!(asks, ["games.read", "launch.exe"]);
+    for seen in [vec![], vec!["games.read".to_string()], vec!["games.read".into(), "storage".into()]] {
+        assert_eq!(e.host.take_update(ID, &seen, true).unwrap_err(), "ask:permissions", "{seen:?}");
+    }
+    e.host.take_update(ID, &asks, true).unwrap();
+    let on: Vec<String> = e.host.info(ID).unwrap().permissions.into_iter().filter(|p| p.granted).map(|p| p.name).collect();
+    assert_eq!(on, ["storage", "games.read"], "starting programs keeps its own switch");
+    // taken without allowing: it runs with what it had
+    let e2 = env("perms2");
+    used(&e2, &k);
+    look(&e2, &w, 1000);
+    assert_eq!(e2.host.take_update(ID, &asks, false).unwrap().needs_grant, asks);
+}
+
+#[test]
+fn the_old_version_comes_back_when_the_new_one_does_not_start() {
+    let (e, k, w) = (env("back"), key(), Web::default());
+    used(&e, &k);
+    let bad = packed(&manifest("1.1.0", &["storage", "games.read"]), Some(&k), vec![]);
+    w.offer(&bad);
+    look(&e, &w, 1000);
+    e.host.take_update(ID, &["games.read".into()], true).unwrap();
+    e.host.call(ID, "storage.set", &json!({ "key": "k", "value": "spoiled" }), 0).unwrap();
+    assert!(e.host.update_failed(ID));
+    let check = |h: &AddonHost| {
+        let i = h.info(ID).unwrap();
+        assert!(i.version == "1.0.0" && i.enabled && i.permissions.len() == 1 && i.permissions[0].granted);
+        assert_eq!(h.call(ID, "storage.get", &json!({ "key": "k" }), 0).unwrap(), crate::Outcome::Value(json!("mine")));
+    };
+    check(&e.host);
+    assert!(!e.host.update_failed(ID), "once");
+    look(&e, &w, 2000);
+    assert!(e.host.updates_ready().is_empty(), "this version is not offered again");
+    w.offer(&packed(&manifest("1.1.1", &["storage"]), Some(&k), vec![]));
+    look(&e, &w, 3000);
+    assert_eq!(e.host.updates_ready()[0].to, "1.1.1");
+    // Hex was closed before the new version had started: the way back is still there
+    e.host.take_update(ID, &[], false).unwrap();
+    let again = AddonHost::open(e.host.root());
+    assert_eq!(again.info(ID).unwrap().version, "1.1.1");
+    assert!(again.update_failed(ID));
+    check(&again);
+}
+
+#[test]
+fn a_cut_in_the_middle_of_an_update_leaves_one_whole_version() {
+    let (e, k, w) = (env("cut"), key(), Web::default());
+    used(&e, &k);
+    w.offer(&packed(&manifest("1.1.0", &["storage"]), Some(&k), vec![]));
+    look(&e, &w, 1000);
+    e.host.take_update(ID, &[], false).unwrap();
+    let (dest, prev) = (e.host.root().join(ID), package::previous(e.host.root(), ID));
+    // the kept version is gone: the trial is over
+    std::fs::rename(&prev, e.root.join("aside")).unwrap();
+    let h = AddonHost::open(e.host.root());
+    assert!(h.info(ID).unwrap().version == "1.1.0" && !h.update_failed(ID));
+    // a kept version nobody knows about, with and without a version in its place
+    std::fs::rename(e.root.join("aside"), &prev).unwrap();
+    assert_eq!(AddonHost::open(e.host.root()).info(ID).unwrap().version, "1.1.0");
+    assert!(!prev.exists());
+    std::fs::rename(&dest, &prev).unwrap();
+    assert!(AddonHost::open(e.host.root()).info(ID).unwrap().enabled);
+}
+
+#[test]
+fn a_waiting_file_is_checked_again_when_it_is_taken() {
+    let (e, k, thief, w) = (env("wait"), key(), key(), Web::default());
+    used(&e, &k);
+    w.offer(&packed(&manifest("1.1.0", &["storage"]), Some(&k), vec![]));
+    look(&e, &w, 1000);
+    let f = e.host.root().join(".updates").join(format!("{ID}.hexaddon"));
+    std::fs::write(&f, packed(&manifest("1.1.0", &["storage"]), Some(&thief), vec![]).archive).unwrap();
+    assert!(e.host.take_update(ID, &[], false).unwrap_err().contains("somebody else"));
+    assert!(e.host.updates_ready().is_empty() && !f.exists());
+    assert_eq!(e.host.info(ID).unwrap().version, "1.0.0");
+}
+
+/// What a stolen key can and cannot do. It can sign; it still has to reach the user.
+#[test]
+fn a_stolen_key_alone_reaches_nobody() {
+    let (e, k, w) = (env("stolen"), key(), Web::default());
+    used(&e, &k);
+    // the thief's own server is never asked: Hex reads the address in the version that is installed
+    let mut m = manifest("5.0.0", &["storage", "net:evil.example.com"]);
+    m["updateUrl"] = json!("https://evil.example.com/update.json");
+    let evil = packed(&m, Some(&k), vec![]);
+    w.put("https://evil.example.com/update.json", evil.update.clone().unwrap().1);
+    look(&e, &w, 1000);
+    assert!(w.asked.borrow().iter().all(|u| u.starts_with("https://sun.example.com/")));
+    // with the server as well it is an update, and what it did not have before still needs the user
+    w.put(AT, evil.update.unwrap().1);
+    assert_eq!(look(&e, &w, 2000).problems[0].kind, "refused", "a package on another host");
+    let mut m = manifest("5.0.0", &["storage", "net:evil.example.com"]);
+    m["name"] = json!("Sun");
+    w.offer(&packed(&m, Some(&k), vec![]));
+    look(&e, &w, 3000);
+    assert_eq!(e.host.take_update(ID, &[], false).unwrap_err(), "ask:permissions");
+}
+
+#[test]
+fn a_developers_folder_is_never_updated_and_never_takes_over() {
+    let (e, k, w) = (env("dev"), key(), Web::default());
+    e.host.set_dev_mode(true);
+    let dir = e.root.join("work");
+    std::fs::create_dir_all(&dir).unwrap();
+    // an unpacked signed package that is being changed
+    for (p, b) in package::read_zip(&packed(&manifest("1.0.0", &["storage"]), Some(&k), vec![]).archive).unwrap().files {
+        std::fs::write(dir.join(p), b).unwrap();
+    }
+    std::fs::write(dir.join("main.js"), "changed").unwrap();
+    e.host.dev_link(&dir).unwrap();
+    w.offer(&packed(&manifest("1.1.0", &["storage"]), Some(&k), vec![]));
+    assert_eq!(look(&e, &w, 1).asked, 0);
+    e.host.remove(ID).unwrap();
+    used(&e, &k);
+    assert!(e.host.dev_link(&dir).unwrap_err().contains("Remove it in Hex first"));
+    assert!(e.host.info(ID).unwrap().dev_path.is_none() && data_file(&e).exists());
+}
+
+// ---------------------------------------------------------------- the catalogue
+
+const LIST: &str = "https://list.example.com/catalog.json";
+
+fn publish(w: &Web, owner: &AuthorKey, serial: u64, items: &[(&author::Packed, &AuthorKey)]) {
+    let addons: Vec<Entry> = items
+        .iter()
+        .map(|(p, k)| {
+            let url = format!("https://dl.example.com/{}", p.file);
+            w.put(&url, p.archive.clone());
+            let r = Release { version: p.version.clone(), api_version: 2, url, sha256: sign::sha256_hex(&p.archive), size: p.archive.len() as u64 };
+            Entry {
+                id: p.id.clone(),
+                name: crate::manifest::Text::plain("Sun"),
+                author: "Sol".into(),
+                description: crate::manifest::Text::plain("Shines"),
+                key: k.public(),
+                versions: vec![r],
+            }
+        })
+        .collect();
+    let text = json!({ "format": 1, "serial": serial, "addons": addons }).to_string();
+    w.put(&format!("{LIST}.sig"), crate::registry::sign_catalog(text.as_bytes(), owner));
+    w.put(LIST, text);
+}
+
+#[test]
+fn an_addon_from_the_catalogue() {
+    let (e, k, owner, w) = (env("cat"), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    let get = |u: &str, m: u64| w.get(u, m);
+    publish(&w, &owner, 1, &[(&packed(&manifest("1.0.0", &["storage"]), Some(&k), vec![]), &k)]);
+    let l = e.host.catalog_list(&src, false, 1000, &get).unwrap();
+    assert!(l.len() == 1 && !l[0].installed && l[0].version == "1.0.0");
+    assert!(e.host.catalog_install(&src, ID, 1000, Yes::default(), &get).is_err(), "not before its page was open");
+    let p = e.host.catalog_open(&src, ID, 1000, &get).unwrap();
+    assert_eq!((p.author.as_str(), p.permissions[0].name.as_str(), p.fingerprint), ("Sol", "storage", sign::fingerprint(&k.public())));
+    let o = e.host.catalog_install(&src, ID, 1000, Yes::default(), &get).unwrap();
+    assert!(o.signed && !e.host.info(ID).unwrap().enabled && o.needs_grant == ["storage"]);
+    // the list is read again after a day or on press, and the last good one stays when the web is gone
+    let n = w.asked.borrow().len();
+    assert!(e.host.catalog_list(&src, false, 1000 + DAY_SECS - 1, &get).unwrap()[0].installed);
+    assert_eq!(w.asked.borrow().len(), n);
+    w.pages.borrow_mut().clear();
+    assert_eq!(e.host.catalog_list(&src, true, 2000, &get).unwrap().len(), 1);
+}
+
+#[test]
+fn a_catalogue_that_was_taken_over() {
+    let (e, k, owner, thief, w) = (env("cat2"), key(), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    let get = |u: &str, m: u64| w.get(u, m);
+    let (good, evil) = (packed(&manifest("1.0.0", &["storage"]), Some(&k), vec![]), packed(&manifest("2.0.0", &["storage"]), Some(&thief), vec![]));
+    publish(&w, &owner, 5, &[(&good, &k)]);
+    let version = |now: u64| e.host.catalog_list(&src, true, now, &get).map(|l| l[0].version.clone());
+    assert_eq!(version(1).unwrap(), "1.0.0");
+    // the server only: neither a list of their own nor an old one gets through
+    publish(&w, &thief, 6, &[(&evil, &thief)]);
+    assert_eq!(version(2).unwrap(), "1.0.0");
+    publish(&w, &owner, 4, &[(&evil, &thief)]);
+    assert_eq!(version(3).unwrap(), "1.0.0");
+    // server and key of the catalogue: new add-ons can be listed, but nobody's installed one changes hands
+    e.host.catalog_open(&src, ID, 4, &get).unwrap();
+    e.host.catalog_install(&src, ID, 4, Yes::default(), &get).unwrap();
+    e.host.grant_all(ID).unwrap();
+    publish(&w, &owner, 7, &[(&evil, &thief)]);
+    assert_eq!(version(5).unwrap(), "2.0.0");
+    e.host.catalog_open(&src, ID, 5, &get).unwrap();
+    assert_eq!(e.host.catalog_install(&src, ID, 5, Yes::default(), &get).unwrap_err(), "ask:other_author:dev.t.sun");
+    // the entry names one author and the package is another's
+    publish(&w, &owner, 8, &[(&evil, &k)]);
+    version(6).unwrap();
+    assert!(e.host.catalog_open(&src, ID, 6, &get).unwrap_err().contains("the author the catalogue names"));
+}
+
+#[test]
+fn the_catalogue_updates_an_addon_without_an_address_but_only_its_authors() {
+    let (e, k, owner, thief, w) = (env("cat3"), key(), key(), key(), Web::default());
+    let src = CatalogSource { url: LIST.into(), key: owner.public() };
+    let plain = |v: &str, k: &AuthorKey| {
+        let mut m = manifest(v, &["storage"]);
+        m.as_object_mut().unwrap().remove("updateUrl");
+        packed(&m, Some(k), vec![])
+    };
+    install(&e, &plain("1.0.0", &k).archive, Yes::default()).unwrap();
+    let look = |now: u64| e.host.look(true, now, Some(&src), &|u, m| w.get(u, m));
+    publish(&w, &owner, 1, &[(&plain("2.0.0", &thief), &thief)]);
+    assert_eq!(look(1).problems[0].kind, "refused");
+    assert!(e.host.updates_ready().is_empty());
+    publish(&w, &owner, 2, &[(&plain("1.1.0", &k), &k)]);
+    assert!(look(2).problems.is_empty());
+    assert_eq!(e.host.updates_ready()[0].to, "1.1.0");
+}
+
+#[test]
+fn keys_and_their_files() {
+    let (k, text) = AuthorKey::generate().unwrap();
+    assert_eq!(AuthorKey::parse(&text.replace('\n', "\r\n")).unwrap().public(), k.public());
+    assert!(AuthorKey::parse("hello").is_err() && AuthorKey::parse(&text.replacen('M', "N", 1)).is_err());
+    assert_eq!(sign::fingerprint(&k.public()).len(), 24);
+    let e = env("key");
+    let f = e.root.join("k/author.key");
+    let made = author::create_key(&f, |_| Ok(())).unwrap();
+    assert!(author::create_key(&f, |_| Ok(())).err().unwrap().contains("never writes over"));
+    assert_eq!(author::load_key(&f).unwrap().public(), made.public());
+    std::fs::write(e.root.join("hexaddon.json"), "{}").unwrap();
+    assert!(author::create_key(&e.root.join("my.key"), |_| Ok(())).is_err(), "not into the folder of an add-on");
+    assert!(author::create_key(&e.root.join("n/a.key"), |_| Err("no".into())).is_err() && !e.root.join("n/a.key").exists());
+}

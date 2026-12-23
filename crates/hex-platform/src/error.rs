@@ -30,10 +30,11 @@ pub enum Capability {
     ClientWindows,
     PadReader,
     Pointer,
+    Lan,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 22] = [
+    pub const ALL: [Capability; 23] = [
         Capability::SecretStore,
         Capability::Paths,
         Capability::ProcessLauncher,
@@ -56,6 +57,7 @@ impl Capability {
         Capability::ClientWindows,
         Capability::PadReader,
         Capability::Pointer,
+        Capability::Lan,
     ];
 }
 

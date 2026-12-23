@@ -1,4 +1,5 @@
-// Settings > Дополнения: the addon list (a switch and a "…" menu per addon) and the page of one addon.
+// Settings > Дополнения: the addon list (a switch and a "…" menu per addon), the page of one addon and its details, updates, and the catalogue
+// when there is one (js/addonupdates.js).
 // Quiet by design: no promo, no store; install is from a file or folder.
 import { t } from '../i18n.js';
 import { state, gameById } from '../state.js';
@@ -8,20 +9,29 @@ import { fmtSize } from '../util.js';
 import { openMenu } from './menu.js';
 import { askText } from './ask.js';
 import { toast } from './toast.js';
-import { loc, addonById, installFrom, setEnabled, setPermission, grantAndEnable, removeAddon, setSetting, setOverride, clearOverride, runCommand, loadAddons } from '../addons.js';
+import { lostRows } from './lost.js';
+import { readyFor, updatable, lookNow, setLooks, update, updateAll, withYes } from '../addonupdates.js';
+import { loc, addonById, artUrl, installFrom, installed, setEnabled, setPermission, grantAndEnable, removeAddon, setSetting, setOverride, clearOverride, runCommand, loadAddons } from '../addons.js';
 
 const provName = (id) => (state.providers.find((p) => p.id === id) || { name: id }).name;
 const permLabel = (p) => (p.key === 'net' ? t('addon.perm.net', { host: p.host }) : p.key === 'override' ? t('addon.perm.override', { host: provName(p.host) }) : t('addon.perm.' + p.key));
 const permHint = (p) => t('addon.perm.' + p.key + 'Hint');
 // "Allow and turn on" covers everything except the two permissions that must be granted one by one (programs, replacing an integration)
 const explicitOnly = (p) => p.name === 'launch.exe' || p.key === 'override';
+/** The picture of an add-on, or the first letter of its name. */
+const face = (name, picture) => ({ shape: 'addon', ...(picture ? { thumb: picture } : { letter: [...loc(name)][0].toUpperCase() }) });
+const faceOf = (a) => face(a.name, a.icon ? artUrl(a.id, a.icon) : null);
+const card = (a, picture) => ({ key: 'card', kind: 'card', ...(picture === undefined ? faceOf(a) : face(a.name, picture)), label: loc(a.description), desc: t('adu.by', { a: a.author, v: a.version }) });
+const permText = (p, i) => ({ key: 'perm-' + i, kind: 'item', label: permLabel(p), desc: permHint(p), value: p.risk === 'high' ? t('addon.risk.high') : '' });
 const needsGrant = (a) => a.permissions.some((p) => !p.granted && !explicitOnly(p));
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `back()` leaves the current one; `rerender()` redraws it. */
-export function createAddonPages({ rl, show, back, isDetail, rerender, devEntry }) {
+export function createAddonPages({ rl, current, show, openHere, back, isDetail, rerender, devEntry }) {
   let cur = null;   // id of the addon on its own page
+  let looking = false, updating = false;   // a check or an update is on its way
+  let cat = null, catLost = false, one = null, oneLost = false, oneId = null;   // the catalogue, and the entry whose page is open
 
-  const stateText = (a) => (a.devPath && !a.error ? t('addon.dev.from', { p: a.devPath }) : a.error ? t('addon.state.err', { e: a.error }) : loc(a.description) || t(a.enabled ? 'addon.state.on' : 'addon.state.off'));
+  const stateText = (a) => (readyFor(a.id) ? t('adu.has', { v: readyFor(a.id).to }) : a.devPath && !a.error ? t('addon.dev.from', { p: a.devPath }) : a.error ? t('addon.state.err', { e: a.error }) : loc(a.description) || t(a.enabled ? 'addon.state.on' : 'addon.state.off'));
 
   function toggle(a) {
     if (a.enabled) return setEnabled(a.id, false).catch(fail);
@@ -56,13 +66,51 @@ export function createAddonPages({ rl, show, back, isDetail, rerender, devEntry 
     const path = await askText({ title: t('addon.askTitle'), hint: t('addon.askHint'), placeholder: t('addon.askPh'), okLabel: t('addon.askOk'), maxLength: 400 });
     if (!path) return;
     try {
-      const r = await installFrom(path);
+      const r = await withYes((older, other) => installFrom(path, older, other));
+      if (!r) return;
       toast(r.replaced ? t('addon.updated', { n: loc(r.name), v: r.version }) : t('addon.installed', { n: loc(r.name) }), 5000);
       openDetail(r.id);
     } catch (e) {
       console.error(e);
       toast(t('addon.installFail', { e: String(e && e.message ? e.message : e).slice(0, 140) }), 7000);
     }
+  }
+
+  // ---- updates and the catalogue
+  async function look() {
+    if (looking) return;
+    looking = true; rerender();
+    try { await lookNow(); } catch (e) { fail(e); }
+    looking = false; rerender();
+  }
+  async function busy(run) {
+    if (updating) return;
+    updating = true; rerender();
+    try { await run(); } finally { updating = false; rerender(); }
+  }
+  const takeOne = (r) => busy(async () => { await update(r, permLabel); });
+
+  async function readCatalog(pressed) {
+    catLost = false; if (pressed) rerender();
+    try { cat = await api.addonsCatalog(pressed); } catch (e) { console.error(e); catLost = true; }
+    if (current() === 'addoncat') rerender();
+  }
+  async function openEntry(id) {
+    const again = oneId === id && oneLost;
+    oneId = id; one = null; oneLost = false;
+    if (again) rerender(); else show('addonnew');
+    try { const p = await api.addonsCatalogOpen(id); if (oneId === id) one = p; } catch (e) { console.error(e); if (oneId === id) oneLost = true; }
+    if (current() === 'addonnew') rerender();
+  }
+  async function installEntry(p) {
+    try {
+      const r = await withYes((older, other) => api.addonsCatalogInstall(p.id, older, other));
+      if (!r) return;
+      await installed(r);
+      cat = null;
+      toast(t('addon.installed', { n: loc(r.name) }), 5000);
+      openHere(r.id);
+    } catch (e) { console.error(e); toast(t('addon.installFail', { e: String(e && e.message ? e.message : e).slice(0, 140) }), 7000); }
   }
 
   // ---- replacing an integration: the warning is shown every time, and nothing changes without a yes
@@ -127,12 +175,13 @@ export function createAddonPages({ rl, show, back, isDetail, rerender, devEntry 
     list() {
       const rows = [];
       if (!state.addons.length) rows.push({ key: 'none', kind: 'info', label: t('addon.none') + ' ' + t('addon.noneHint') });
-      for (const a of state.addons) rows.push({ key: 'ad-' + a.id, kind: 'toggle', label: loc(a.name), desc: stateText(a), on: a.enabled, run: () => toggle(a), more: () => rowMenu(a) });
+      for (const a of state.addons) rows.push({ key: 'ad-' + a.id, kind: 'toggle', ...faceOf(a), label: loc(a.name), desc: stateText(a), on: a.enabled, run: () => toggle(a), more: () => rowMenu(a) });
+      if (updatable().length) rows.push({ key: 'upd', kind: 'nav', label: t('set.cat.addonupd'), desc: t('adu.rowHint'), value: state.addonUpdates.ready.length ? String(state.addonUpdates.ready.length) : '', run: () => show('addonupd') });
+      if (state.addonUpdates.catalog) rows.push({ key: 'cat', kind: 'nav', label: t('set.cat.addoncat'), desc: t('adu.catHint'), run: () => { show('addoncat'); readCatalog(false); } });
       if (state.addonBroken.length) rows.push({ key: 'h-broken', kind: 'head', label: t('addon.h.broken') });
       for (const b of state.addonBroken) rows.push({ key: 'bad-' + b.folder, kind: 'action', label: b.folder, desc: b.message, run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push(...providerRows());
-      rows.push({ key: 'install', kind: 'action', label: t('addon.install'),
- desc: t('addon.installHint'), run: install });
+      rows.push({ key: 'install', kind: 'action', label: t('addon.install'), desc: t('addon.installHint'), run: install });
       rows.push({ key: 'folder', kind: 'action', label: t('addon.folder'), desc: t('addon.folderHint'), run: () => api.addonsOpenFolder().catch(() => {}) });
       rows.push(devEntry());
       return rows;
@@ -142,9 +191,10 @@ export function createAddonPages({ rl, show, back, isDetail, rerender, devEntry 
       const a = addonById(cur);
       if (!a) return [{ key: 'gone', kind: 'info', label: t('addon.removed') }];
       const rows = [];
-      const d = loc(a.description);
-      if (d) rows.push({ key: 'desc', kind: 'info', label: d });
-      const needs = needsGrant(a);
+      rows.push(card(a));
+      const needs = needsGrant(a), up = readyFor(a.id);
+      if (!a.fingerprint && !a.devPath && !a.enabled && needs) rows.push({ key: 'bare', kind: 'info', label: t('adu.unsignedWarn') });
+      if (up) rows.push({ key: 'up', kind: 'action', label: t('adu.to', { v: up.to }), desc: loc(up.whatsNew), value: updating ? t('adu.working') : up.asks.length ? t('adu.wants') : '', run: () => takeOne(up) });
       if (a.enabled || !needs) rows.push({ key: 'on', kind: 'toggle', label: t('addon.enable'), desc: a.error ? t('addon.state.err', { e: a.error }) : t('addon.enableHint'), on: a.enabled, run: () => setEnabled(a.id, !a.enabled).catch(fail) });
       else rows.push({ key: 'allow', kind: 'action', label: t('addon.allow'), desc: t('addon.allowHint'), run: () => grantAndEnable(a.id).catch(fail) });
       const loads = state.addonDownloads.filter((x) => x.id.startsWith('addon:' + a.id + ':store:'));
@@ -177,17 +227,66 @@ export function createAddonPages({ rl, show, back, isDetail, rerender, devEntry 
         for (const f of a.contributes.settings) rows.push(settingRow(a, f));
       }
       rows.push({ key: 'h-about', kind: 'head', label: t('addon.h.about') });
-      rows.push({ key: 'about-v', kind: 'status', label: t('addon.about.version'), value: a.version });
-      rows.push({ key: 'about-a', kind: 'status', label: t('addon.about.author'), value: a.author });
-      rows.push({ key: 'about-i', kind: 'status', label: t('addon.about.id'), value: a.id });
-      if (a.devPath) rows.push({ key: 'about-d', kind: 'status', label: t('addon.dev.folder'), value: a.devPath });
-      rows.push({ key: 'about-s', kind: 'status', label: t('addon.about.storage'), value: fmtSize(a.storageBytes) });
+      if (loc(a.whatsNew) && !up) rows.push({ key: 'new', kind: 'item', label: t('adu.new'), desc: loc(a.whatsNew) });
+      rows.push({ key: 'more', kind: 'nav', label: t('adu.more'), desc: t('adu.moreHint'), run: () => show('addonmore') });
       rows.push({ key: 'remove', kind: 'action', label: t('addon.remove'), desc: t('addon.removeHint'), run: () => confirmRemove(a) });
       return rows;
     },
 
+    pages: {
+      /** Rows without an action take the focus, so that a page longer than the screen scrolls with the keys and the gamepad. */
+      addonmore() {
+        const a = addonById(cur);
+        if (!a) return [{ key: 'gone', kind: 'info', label: t('addon.removed') }];
+        return [
+          { key: 'v', kind: 'item', label: t('addon.about.version'), value: a.version },
+          { key: 'a', kind: 'item', label: t('addon.about.author'), desc: t('adu.authorHint'), value: a.author },
+          ...(a.devPath ? [] : [{ key: 'k', kind: 'item', label: t('adu.sign'), desc: t(a.fingerprint ? 'adu.signHint' : 'adu.unsignedHint'), value: a.fingerprint || t('adu.unsigned') }]),
+          ...(a.fingerprint ? [{ key: 'u', kind: 'item', label: t('adu.from'), value: a.updateHost || t(state.addonUpdates.catalog ? 'adu.fromCat' : 'adu.fromNone') }] : []),
+          { key: 'i', kind: 'item', label: t('addon.about.id'), value: a.id },
+          ...(a.devPath ? [{ key: 'd', kind: 'item', label: t('addon.dev.folder'), desc: a.devPath }] : []),
+          { key: 's', kind: 'item', label: t('addon.about.storage'), value: fmtSize(a.storageBytes) },
+        ];
+      },
+
+      addonupd() {
+        const { ready, on } = state.addonUpdates, rows = [], easy = ready.filter((r) => !r.asks.length);
+        if (easy.length > 1) rows.push({ key: 'all', kind: 'action', label: t('adu.all'), value: updating ? t('adu.working') : String(easy.length), run: () => busy(updateAll) });
+        for (const r of ready) {
+          const a = addonById(r.id);
+          if (a) rows.push({ key: 'up-' + r.id, kind: 'action', ...faceOf(a), label: loc(r.name) + ' ' + r.to, desc: loc(r.whatsNew), value: updating ? '' : t(r.asks.length ? 'adu.wants' : 'adu.do'), run: () => takeOne(r), more: () => openDetail(r.id) });
+        }
+        if (!ready.length) rows.push({ key: 'none', kind: 'info', label: t('adu.nothing') });
+        rows.push({ key: 'look', kind: 'action', label: t('adu.look'), value: looking ? t('adu.looking') : '', run: look });
+        rows.push({ key: 'daily', kind: 'toggle', label: t('adu.daily'), desc: t('adu.dailyHint'), on, run: () => setLooks(!on).then(rerender).catch(fail) });
+        return rows;
+      },
+
+      addoncat() {
+        if (catLost) return lostRows(t('adu.catLost'), () => readCatalog(true));
+        if (!cat) return [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
+        if (!cat.length) return [{ key: 'none', kind: 'action', label: t('adu.catEmpty'), run: () => readCatalog(true) }];
+        return cat.map((c) => { const a = addonById(c.id); return { key: 'c-' + c.id, kind: 'nav', ...(a ? faceOf(a) : face(c.name)), label: loc(c.name), desc: loc(c.description) || c.author, value: a ? t('adu.catHave') : '', run: () => (a ? openHere(c.id) : openEntry(c.id)) }; });
+      },
+
+      /** An add-on of the catalogue before it is installed: all of this comes from its signed package. */
+      addonnew() {
+        if (oneLost) return lostRows(t('adu.newLost'), () => openEntry(oneId));
+        if (!one) return [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
+        const rows = [card(one, one.picture)];
+        rows.push(one.installed ? { key: 'go', kind: 'action', label: t('adu.openIt'), run: () => openHere(one.id) } : { key: 'go', kind: 'action', label: t('adu.install'), desc: t('adu.installHint'), run: () => installEntry(one) });
+        if (one.permissions.length) rows.push({ key: 'h-perms', kind: 'head', label: t('adu.needs') }, ...one.permissions.map(permText));
+        rows.push({ key: 'h-about', kind: 'head', label: t('addon.h.about') });
+        if (loc(one.whatsNew)) rows.push({ key: 'new', kind: 'item', label: t('adu.new'), desc: loc(one.whatsNew) });
+        rows.push({ key: 'k', kind: 'item', label: t('adu.sign'), desc: t('adu.signHint'), value: one.fingerprint });
+        return rows;
+      },
+    },
+
     openDetail,
-    title() { const a = addonById(cur); return a ? loc(a.name) : t('set.cat.addons'); },
+    title(page) {
+      if (page === 'addonnew') return one ? loc(one.name) : t('set.cat.addoncat');
+      if (page === 'addonupd' || page === 'addoncat') return t('set.cat.' + page); const a = addonById(cur); return a ? loc(a.name) : t('set.cat.addons'); },
     /** The addon page is gone (removed): nothing to show. */
     isGone() { return !addonById(cur); },
     rerender,
