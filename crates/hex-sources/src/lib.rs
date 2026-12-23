@@ -6,6 +6,7 @@
 use hex_core::{LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+pub mod amazon;
 pub mod battlenet;
 pub mod bottles;
 pub mod ea;
@@ -27,6 +28,7 @@ pub mod vdf;
 
 pub use util::normalize_title;
 
+pub use amazon::AmazonSource;
 pub use battlenet::BattleNetSource;
 pub use ea::EaSource;
 pub use epic::EpicSource;
@@ -72,6 +74,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
         Box::new(ItchSource),
+        Box::new(AmazonSource),
         Box::new(HydraSource::new()),
         Box::new(ExternalSource::heroic()),
         Box::new(ExternalSource::lutris()),
@@ -154,6 +157,7 @@ mod tests {
                 Source::BattleNet,
                 Source::Ubisoft,
                 Source::Itch,
+                Source::Amazon,
                 Source::Hydra,
                 Source::Heroic,
                 Source::Lutris,

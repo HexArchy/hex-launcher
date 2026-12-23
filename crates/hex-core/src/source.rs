@@ -14,6 +14,7 @@ pub enum Source {
     Ubisoft,
     BattleNet,
     Itch,
+    Amazon,
     Hydra,
     /// Heroic Games Launcher (Linux, macOS): the games it brings that no store source covers (Amazon, sideloaded).
     Heroic,
@@ -28,7 +29,7 @@ pub enum Source {
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 14] = [
+    pub const ALL: [Source; 15] = [
         Source::Steam,
         Source::Epic,
         Source::Ea,
@@ -37,6 +38,7 @@ impl Source {
         Source::BattleNet,
         Source::Ubisoft,
         Source::Itch,
+        Source::Amazon,
         Source::Hydra,
         Source::Heroic,
         Source::Lutris,
@@ -56,6 +58,7 @@ impl Source {
             Source::Ubisoft => "ubisoft",
             Source::BattleNet => "battlenet",
             Source::Itch => "itch",
+            Source::Amazon => "amazon",
             Source::Hydra => "hydra",
             Source::Heroic => "heroic",
             Source::Lutris => "lutris",
@@ -80,6 +83,7 @@ impl Source {
             Source::Ubisoft => "Ubisoft",
             Source::BattleNet => "Battle.net",
             Source::Itch => "itch.io",
+            Source::Amazon => "Amazon Games",
             Source::Hydra => "Hydra",
             Source::Heroic => "Heroic",
             Source::Lutris => "Lutris",
