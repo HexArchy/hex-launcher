@@ -1,0 +1,40 @@
+// What a library search must find, and must not. Run: npm test (node only, no browser).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { searchTitles } from '../../crates/hex-app/ui/js/searchindex.js';
+
+const TITLES = ['Grand Theft Auto V', 'Grand Theft Auto: San Andreas', 'Grand Theft Auto: Vice City', 'The Witcher 3: Wild Hunt', 'The Witcher 2: Assassins of Kings', 'Counter-Strike 2', 'DOOM Eternal', 'Room 13',
+  'S.T.A.L.K.E.R.: Shadow of Chernobyl', 'Left 4 Dead 2', "Sid Meier's Civilization VI", "Baldur's Gate 3", 'Red Dead Redemption 2', 'Half-Life 2', 'DARK SOULS™ III', 'Final Fantasy VII Remake', 'Final Fantasy X',
+  'Call of Duty: Modern Warfare III', 'Minecraft', 'VALORANT', 'Rocket League', 'Cyberpunk 2077', 'The Elder Scrolls V: Skyrim', 'Fallout 4', 'The Last of Us Part I', 'God of War', 'Pokémon Quest', 'Ведьмак: Старая сказка',
+  'Rust', 'Resist', 'Stardew Valley', 'Fortnite', 'World of Warcraft', 'Dota 2', 'Metal Gear Solid V: The Phantom Pain', 'Assassin’s Creed II', 'Hollow Knight: Silksong', 'Spelunky', 'Tom Clancy’s Rainbow Six Siege'];
+const games = TITLES.map((title) => ({ title }));
+const search = (q) => searchTitles(q, games, (a, b) => a.title.localeCompare(b.title)).map((g) => g.title);
+
+// query -> the first result
+const FIRST = {
+  gta5: 'Grand Theft Auto V', 'gta 5': 'Grand Theft Auto V', 'gta v': 'Grand Theft Auto V', 'grand theft auto 5': 'Grand Theft Auto V', 'gta vice': 'Grand Theft Auto: Vice City', 'гта 5': 'Grand Theft Auto V', гта5: 'Grand Theft Auto V', пефм: 'Grand Theft Auto V', gtasa: 'Grand Theft Auto: San Andreas',
+  ведьмак: 'Ведьмак: Старая сказка', 'ведьмак 3': 'The Witcher 3: Wild Hunt', 'dtlmvfr 3': 'The Witcher 3: Wild Hunt', 'witcher wild': 'The Witcher 3: Wild Hunt', w3wh: 'The Witcher 3: Wild Hunt', 'whitcher 3': 'The Witcher 3: Wild Hunt',
+  cs2: 'Counter-Strike 2', cs: 'Counter-Strike 2', кс: 'Counter-Strike 2', 'контр страйк': 'Counter-Strike 2', 'counter strike': 'Counter-Strike 2', counterstrike: 'Counter-Strike 2',
+  stalker: 'S.T.A.L.K.E.R.: Shadow of Chernobyl', сталкер: 'S.T.A.L.K.E.R.: Shadow of Chernobyl', l4d2: 'Left 4 Dead 2', civ6: "Sid Meier's Civilization VI", 'civilization 6': "Sid Meier's Civilization VI", цива: "Sid Meier's Civilization VI",
+  bg3: "Baldur's Gate 3", 'baldurs gate': "Baldur's Gate 3", rdr2: 'Red Dead Redemption 2', 'рдр 2': 'Red Dead Redemption 2', hl2: 'Half-Life 2', 'халф лайф': 'Half-Life 2', 'dark souls 3': 'DARK SOULS™ III', 'дарк соулс 3': 'DARK SOULS™ III', ds3: 'DARK SOULS™ III',
+  ff7: 'Final Fantasy VII Remake', 'final fantasy 7': 'Final Fantasy VII Remake', 'final fantasy 10': 'Final Fantasy X', mw3: 'Call of Duty: Modern Warfare III', codmw3: 'Call of Duty: Modern Warfare III', mgs5: 'Metal Gear Solid V: The Phantom Pain',
+  minecarft: 'Minecraft', майнкрафт: 'Minecraft', ьштускфае: 'Minecraft', vfqyrhfan: 'Minecraft', валорант: 'VALORANT', rocketleague: 'Rocket League', кщслуе: 'Rocket League', киберпанк: 'Cyberpunk 2077', 'cyberpunk 20': 'Cyberpunk 2077',
+  скайрим: 'The Elder Scrolls V: Skyrim', tes5: 'The Elder Scrolls V: Skyrim', фоллаут: 'Fallout 4', 'одни из нас': 'The Last of Us Part I', tlou: 'The Last of Us Part I', 'бог войны': 'God of War', gow: 'God of War', pokemon: 'Pokémon Quest',
+  дум: 'DOOM Eternal', форнайт: 'Fortnite', wow: 'World of Warcraft', вов: 'World of Warcraft', дота: 'Dota 2', 'assassins creed 2': 'Assassin’s Creed II', ызудгтлн: 'Spelunky', silksong: 'Hollow Knight: Silksong',
+};
+
+test('the first result', () => {
+  const bad = Object.entries(FIRST).filter(([q, want]) => search(q)[0] !== want).map(([q, want]) => `${q}: want ${want}, got ${search(q).slice(0, 3).join(' | ') || 'nothing'}`);
+  assert.deepEqual(bad, []);
+});
+
+test('also finds', () => {
+  assert.deepEqual(search('ведьмак').slice(1, 3), ['The Witcher 2: Assassins of Kings', 'The Witcher 3: Wild Hunt']);
+  assert.ok(search('цшескук').includes('The Witcher 3: Wild Hunt'), 'wrong layout and a typo');
+  assert.equal(search('grand theft').length, 3);
+});
+
+test('does not find', () => {
+  for (const [q, not] of [['doom', 'Room 13'], ['rust', 'Resist'], ['стардью', 'Counter-Strike 2'], ['gta 5', 'Grand Theft Auto: San Andreas'], ['ведьмак 3', 'The Witcher 2: Assassins of Kings'], ['final fantasy 7', 'Final Fantasy X']]) assert.ok(!search(q).includes(not), `${q} -> ${not}`);
+  for (const q of ['', '   ', 'zzzzqq', '---', '(']) assert.deepEqual(search(q), [], q);
+});

@@ -3,11 +3,11 @@
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, searchGames, gameById, recentlyPlayed } from '../state.js';
+import { state, set, subscribe, searchGames, warmSearch, gameById, recentlyPlayed } from '../state.js';
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { debounce } from '../util.js';
-import { renderGrid, setFocusCell, COLS, STORE_COLS } from './grid.js';
+import { renderGrid, repeated, setFocusCell, COLS, STORE_COLS } from './grid.js';
 import { createStoreCard } from '../parts/storecard.js';
 import { openStorePage } from '../shop.js';
 import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
@@ -22,11 +22,12 @@ export function mountSearch(root) {
   const qrow = h('div', { class: 's-qrow', hidden: true });
   const libHead = h('h2', { class: 's-head', hidden: true }, t('search.inLibrary'));
   const grid = h('div', { class: 'lib-grid' });
+  const moreNote = h('p', { class: 's-note', hidden: true });
   const storeHead = h('h2', { class: 's-head', hidden: true }, t('search.inStore'));
   const sgrid = h('div', { class: 'sgrid s-sgrid' });
   const storeNote = h('div', { class: 's-note', hidden: true });
   const note = h('div', { class: 'lib-empty' });
-  const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, qrow, libHead, grid, storeHead, sgrid, storeNote, note);
+  const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, qrow, libHead, grid, moreNote, storeHead, sgrid, storeNote, note);
   root.append(bar, scroll);
   // The native caret sits flush against the last letter; this one is drawn a small gap further (measured on a hidden copy of the text).
   const caret = h('i', { class: 's-caret', 'aria-hidden': 'true' });
@@ -55,7 +56,8 @@ export function mountSearch(root) {
   }
   let qList = [];                  // recent queries shown while nothing is typed
 
-  let libList = [], shopList = [];
+  const LIB_MAX = COLS * 12;       // tiles drawn at once: a letter or two match thousands of games
+  let libList = [], shopList = [], libMore = 0;
   let shopState = 'idle';          // idle | loading | done | hidden (no answer: the section stays out of the way)
   let fi = -1;                     // index into libList ++ shopList; -1: the input has the focus
   let ticket = 0;
@@ -79,7 +81,9 @@ export function mountSearch(root) {
   }
 
   function renderLib() {
-    renderGrid(grid, libList);
+    renderGrid(grid, libList, { sourceFor: repeated(libList) });
+    moreNote.hidden = !libMore;
+    moreNote.textContent = libMore ? t('search.more', { n: libMore }) : '';
     libHead.hidden = !libList.length;
     grid.hidden = !libList.length;
   }
@@ -104,6 +108,8 @@ export function mountSearch(root) {
     const q = input.value;
     const empty = !q.trim();
     libList = empty ? recentlyPlayed(8) : searchGames(q);   // nothing typed yet: the games you played last
+    libMore = Math.max(0, libList.length - LIB_MAX);
+    if (libMore) libList = libList.slice(0, LIB_MAX);
     qList = empty ? loadQ() : [];
     qrow.replaceChildren(...qList.map((x) => h('button', { class: 'cbtn ghost s-q', type: 'button', tabindex: '-1', dataset: { q: x }, onclick: () => useQ(x) }, ico('search'), h('span', null, x))));
     qrow.hidden = !qList.length;
@@ -204,11 +210,11 @@ export function mountSearch(root) {
     if (!keys.has('overlay')) return;
     const on = state.overlay === 'search';
     root.hidden = !on;
-    if (on) { requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
+    if (on) { warmSearch(); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {
       ticket++; closeOsk();
       root.classList.remove('shown'); input.value = ''; input.blur(); libList = []; shopList = []; qList = []; qrow.replaceChildren(); qrow.hidden = true; shopState = 'idle';
-      renderGrid(grid, []); libHead.hidden = true; hint.hidden = false; renderShop();
+      renderGrid(grid, []); libMore = 0; moreNote.hidden = true; libHead.hidden = true; hint.hidden = false; renderShop();
     }
   });
 

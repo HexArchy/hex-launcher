@@ -1,7 +1,7 @@
 // The single store and its selectors. Views subscribe and patch their DOM; nothing here touches it.
 import { api } from './ipc.js';
-import { normalize, debounce } from './util.js';
-import { fuzzyMatch } from './fuzzy.js';
+import { debounce } from './util.js';
+import { searchTitles, warmTitles } from './searchindex.js';
 import { matcher, rulesOf, needsData } from './rules.js';
 
 export const SPECIAL_LIB = '#lib';
@@ -253,8 +253,8 @@ export const NO_FILTER = () => ({ genre: null, status: null, collection: null, t
 export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsData((smartById(f.smart) || {}).rules);
 
 /** Library list for the current segment / launcher / filters / sort. */
-export function libraryGames() {
-  const { segment, launcher, sort, libFilter: f } = state;
+export function libraryGames(f = state.libFilter, launcher = state.launcher) {
+  const { segment, sort } = state;
   const own = matcher(rulesOf(f), ruleCtx());
   const saved = f.smart ? matcher((smartById(f.smart) || {}).rules, ruleCtx()) : null;
   return state.games
@@ -278,14 +278,8 @@ export function knownGenres() {
   return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
 
-export function searchGames(query) {
-  const q = normalize(query.trim());
-  if (!q) return [];
-  const exact = state.games.filter((g) => shown(g) && normalize(g.title).includes(q)).sort(cmpRecent);
-  // then close matches: a typo, a missing letter, a title typed in Cyrillic (fuzzy.js)
-  const have = new Set(exact.map((g) => g.id));
-  return [...exact, ...state.games.filter((g) => shown(g) && !have.has(g.id) && fuzzyMatch(query, g.title)).sort(cmpRecent).slice(0, 6)];
-}
+export const warmSearch = () => warmTitles(state.games);
+export const searchGames = (query) => searchTitles(query, state.games.filter(shown), cmpRecent);
 
 export function launcherInfo(source) { return state.launchers.find((l) => l.source === source) || null; }
 
