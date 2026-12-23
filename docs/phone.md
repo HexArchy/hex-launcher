@@ -1,0 +1,98 @@
+# Hex on the phone
+
+A page that Hex itself serves in the home network. The phone's camera opens it from a QR code; there is no app, no cloud and no account.
+Code: `crates/hex-phone` (server, protocol, page), `crates/hex-app/src/phone.rs` (what the app answers, the Settings commands),
+`crates/hex-platform/src/lan.rs` (addresses and the kind of network), `ui/js/phone.js` and `ui/js/parts/phonerows.js` (the TV side).
+
+## What it does
+
+* Steers Hex: a touch pad (swipe = one step, tap = confirm), Back, volume.
+* Types into the text field that has the focus in Hex.
+* Shows the library with covers, starts an installed game, shows the user's own note of a game.
+* While a game runs: only looking (which game, for how long, the note), volume, and sleep / shut down after a question.
+
+It never sends keys to a game or to any other program: a step from the phone is an event for Hex's own page (`dispatch` in `input.js`), not a
+key press of the system. It never opens, reads or ends a process.
+
+## Who might attack, and what stands in the way
+
+| # | Threat | Answer |
+|---|---|---|
+| 1 | Somebody else in the same Wi-Fi finds the port | The port answers with a page without any data. Everything else needs a paired device: a random 256-bit key per phone, proven with every message. |
+| 2 | They guess the pairing code | A code exists only while Settings > Phone shows it: 3 minutes, one phone, 5 wrong tries, then it is dead and the user has to ask for a new one. 8 characters, 40 random bits. |
+| 3 | They listen to the Wi-Fi | Everything after loading the page is encrypted. The keys come from an X25519 exchange that also needs the code (HPKE in PSK mode, RFC 9180), so a recording does not help even when the short code is learned later. |
+| 4 | Replay of recorded traffic | Every message carries a number and is accepted once. Session keys also depend on 16 random bytes of the PC, so an old greeting gives a session nobody has the keys of. |
+| 5 | A website open in the phone's or the PC's browser sends requests to Hex | `Host` must be the exact address and port the connection came in on, `Origin` must be the same, the body type is one a foreign page may not send without asking, and there is no CORS answer. Without the key nothing would come of it anyway. No cookies exist, so there is nothing a browser would add by itself. |
+| 6 | DNS rebinding (a foreign name that points at the PC) | The `Host` check: names are refused, only the literal address is served. |
+| 7 | The page is shown inside another page | `frame-ancestors 'none'`, `X-Frame-Options`, `Cross-Origin-Resource-Policy`. |
+| 8 | A stolen or lent phone | "Remove" in Settings > Phone ends its session at once and forgets its key. A phone not seen for 90 days is forgotten by itself. What a phone can do is bounded by the list of commands below. |
+| 9 | A public network (hotel, cafe) | Hex does not listen on a network Windows calls public. It listens only on private IPv4 addresses (RFC 1918) of Ethernet and Wi-Fi adapters, never on all addresses, and drops callers from outside the adapter's own subnet. Addresses are looked at again every few seconds. |
+| 10 | Many or slow connections | 32 connections in total, 10 per caller, 8 KB of headers, 16 KB of body, 5 seconds for a whole request, 60 commands a second per phone. The rest of Hex never waits for this server. |
+| 11 | A hostile *paired* phone or a stolen key | The list of commands is fixed and checked in Rust: no command for files, programs, settings, accounts; hidden games are never listed, shown, named or started. |
+
+Off by default. Nothing listens until the switch is on.
+
+## What cannot be promised
+
+Plain HTTP is the only thing a phone opens without a warning when there is no public name and no certificate. The encryption above protects against
+people who *listen*. It does not protect against somebody who can *change* traffic in the home network while the page loads (a taken-over
+router, ARP spoofing): they could send the phone another page and read the code from it. They would then have what a paired phone has, the short
+list of commands, not the PC. A Wi-Fi with a password and no strangers in it is the assumption, and Settings says so.
+
+The address of the PC and the fact that a phone talks to Hex are visible to others in the network. The name of the PC is not on the page before pairing.
+
+The key of the phone lies in the storage of its browser. Someone who can unlock the phone can use the page. Safari forgets the storage of a site
+that was not opened for a week of use; then the phone is paired again. The same is true when the router gives the PC another address.
+
+## Pairing
+
+1. Settings > Phone shows a QR code: `http://<address>:<port>/#k=<code>`. The part after `#` is never sent by a browser. The page takes it out of the
+   address line and the history entry at once; the code is dead after its use anyway. Without a camera the address and the code are typed.
+2. The page asks for the PC's public key (`GET /key`; new with every start of the server) and sends one HPKE message in PSK mode
+   (X25519, HKDF-SHA256, ChaCha20-Poly1305). The pre-shared key is derived from the code. Inside: a name for the list ("iPhone").
+3. Both sides take two secrets out of the HPKE context (`export`): the device key, kept from now on, and the session secret.
+4. Later visits do the same exchange with the device key in place of the code. So a stolen device key does not open old recordings.
+
+Session keys: `HMAC-SHA256(session secret, "c2s" | "s2c" + 16 random bytes of the PC)`. Message: session id (16), number (8, also the nonce),
+ChaCha20-Poly1305 text. The answer uses the other key and the number of its question. Requests are padded to steps of 256 bytes, so the
+length of what is typed does not show.
+
+A new session takes the place of the phone's old one only after its first valid message, so a replayed greeting does not throw anybody out.
+
+Cryptography on the PC: the crates that already carry the sign-in transfer (`hpke`, `chacha20poly1305`) and the MCP handshake (`hmac`, `sha2`). On the phone:
+`crypto.subtle` does not exist on plain HTTP pages, so the page brings the `noble` libraries (MIT, no dependencies; version and how the file is made: `crates/hex-phone/web/vendor/README.md`).
+
+The devices (`phone.bin` in the folder of the profile) are sealed with the OS secret store (`Sealer`), like the store sign-ins. The switch and the port are in `phone.json` beside it.
+No key, code, or typed text is ever logged.
+
+## Commands
+
+| Command | Allowed when |
+|---|---|
+| `wait` state of Hex, held open up to 25 s until something changes | always |
+| `games`, `game`, `cover` | always; hidden games and switched-off stores do not exist here |
+| `nav` up, down, left, right, ok, back | Hex is in front, no game runs, the screen is on the list of open screens; elsewhere only `back` |
+| `text` into the focused field | Hex is in front, no game runs, the field is still the same one |
+| `play` an installed, visible game | no game runs |
+| `volume`, `mute` | always |
+| `power` sleep, shutdown | in two steps: the first answer is a question with a one-time number valid for 20 s, the second sends it back |
+| `leave` | always: the phone forgets itself |
+
+Open screens: Home, the library, a game's page, the store, update notes, search, statistics, trophies, "What to play", filters. On every other screen (settings, accounts,
+"Manage game", questions of stores, menus, updates), and on every screen added later until it is put on the list in
+`crates/hex-phone/src/policy.rs`, the phone can only go back (which answers the assistant's "start this game?" with no; questions of stores and updates do not even take that). There, text may still be typed into a field somebody opened at the PC, because a long key is
+exactly what one does not want to type with a gamepad; the phone does not see what is in such a field and cannot confirm it.
+
+The page of Hex says which screen is open (`phone_report`), Rust decides. The page checks once more when the step arrives.
+
+Profiles: the phone sees what the active profile sees, which is also what the TV shows. Paired phones belong to the profile they were paired in: with
+another profile active they are not let in and are not listed.
+
+## Windows Firewall
+
+The first time a program listens, Windows asks whether to allow it. Settings says so before the switch is used. Hex never adds or changes a
+firewall rule. If the question was answered with "no", the phone cannot reach the page; Settings names the place in Windows where that is changed.
+
+## Systems
+
+The kind of network (private / public) is known on Windows only. macOS and Linux answer "not known", then only the address rules hold and Settings says so.

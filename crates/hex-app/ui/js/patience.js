@@ -10,7 +10,7 @@ const READS = new Map([
     'downloads_view', 'downloads_stores', 'detect_playnite', 'cache_info', 'backup_list', 'backup_preview', 'list_wallpapers', 'notes_list', 'profiles_list', 'display_info',
     'haptic_status', 'mac_pads', 'vibepollo_status', 'storage_overview', 'storage_room', 'saves_settings', 'third_party_groups', 'steam_accounts', 'steam_game_owner',
     'friends_count', 'friends_get_config', 'folder_list', 'media_game', 'shop_get_settings', 'shop_recent', 'suggest_games', 'couch_status',
-    'sync_status', 'signin_share_status', 'mcp_get', 'mcp_audit', 'addons_list', 'addons_broken', 'addons_themes', 'addons_active_theme', 'addons_providers', 'addons_dev_get', 'addons_dev_log']],
+    'sync_status', 'signin_share_status', 'mcp_get', 'mcp_audit', 'phone_status', 'addons_list', 'addons_broken', 'addons_themes', 'addons_active_theme', 'addons_providers', 'addons_dev_get', 'addons_dev_log']],
   // these walk through folders, on a slow disk for a while
   [NET, ['saves_info', 'mods_info', 'mods_names', 'media_list',
     'get_game_details', 'get_game_reviews', 'get_game_news', 'get_store_size', 'get_pcgw', 'get_hltb', 'get_trophies', 'trophies_overview', 'get_friends', 'friends_get',

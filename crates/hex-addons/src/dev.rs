@@ -4,19 +4,16 @@
 //! install and lands in the addons folder as a copy, so developer mode opens no way around them. Grants survive a reload only as far as
 //! the new manifest still declares them; a new permission starts ungranted like anywhere else.
 
+use crate::author::{self, Packed};
 use crate::host::{AddonHost, InstallOutcome};
 use crate::lint::{self, Report};
 use crate::logs::Line;
 use crate::package;
+use crate::sign::AuthorKey;
+use crate::Yes;
 use serde::Serialize;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-
-const TEMPLATE_MANIFEST: &str = include_str!("../../../sdk/template/hexaddon.json");
-const TEMPLATE_MAIN: &str = include_str!("../../../sdk/template/main.js");
-const TEMPLATE_JSCONFIG: &str = include_str!("../../../sdk/template/jsconfig.json");
-const TYPES: &str = include_str!("../../../sdk/hexaddon.d.ts");
-const SCHEMA: &str = include_str!("../../../sdk/hexaddon.schema.json");
 
 /// What a reload did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -97,8 +94,8 @@ impl AddonHost {
             return Err("choose a folder outside Hex's own add-ons folder".into());
         }
         let sig = signature(&dir);
-        let pkg = package::read_folder(&dir).map_err(|e| e.to_string())?;
-        let out = self.install_package(pkg, Some(dir.display().to_string()))?;
+        let pkg = package::read_source(&dir).map_err(|e| e.to_string())?;
+        let out = self.install_package(pkg, Some(dir.display().to_string()), Yes::default())?;
         let mut g = self.lock();
         g.dev_sigs.insert(out.id.clone(), sig);
         g.logs.push(&out.id, "info", "hex", &format!("loaded {} from {}", out.version, plain(&dir)));
@@ -119,11 +116,11 @@ impl AddonHost {
     fn reload_from(&self, id: &str, dir: &Path) -> Reload {
         let sig = signature(dir);
         self.lock().dev_sigs.insert(id.to_string(), sig);
-        let done = package::read_folder(dir).map_err(|e| e.to_string()).and_then(|p| {
+        let done = package::read_source(dir).map_err(|e| e.to_string()).and_then(|p| {
             if p.manifest.id != id {
                 return Err(format!("the id changed to {}: load the folder again", p.manifest.id));
             }
-            self.install_package(p, Some(dir.display().to_string()))
+            self.install_package(p, Some(dir.display().to_string()), Yes::default())
         });
         let mut g = self.lock();
         g.strikes.remove(id);
@@ -162,18 +159,14 @@ impl AddonHost {
         Ok(lint::check_folder(&dir))
     }
 
-    /// Writes `<id>-<version>.hexaddon` and its `.sha256` next to the source folder. Returns the path of the archive.
-    pub fn dev_pack(&self, id: &str) -> Result<PathBuf, String> {
-        use sha2::{Digest, Sha256};
+    /// Packs the add-on, signed when there is a key, into the folder `<source folder>-release` next to it: what lies there can be put on the
+    /// web as it is. Returns the folder and what was made.
+    pub fn dev_pack(&self, id: &str, key: Option<&AuthorKey>) -> Result<(PathBuf, Packed), String> {
         let dir = self.dev_folder(id)?;
-        let pkg = package::read_folder(&dir).map_err(|e| e.to_string())?;
-        let bytes = package::write_zip(&pkg).map_err(|e| e.to_string())?;
-        package::read_zip(&bytes).map_err(|e| e.to_string())?; // what others will install must pass their checks too
-        let out = dir.parent().ok_or("the folder has no parent")?.join(format!("{}-{}.hexaddon", pkg.manifest.id, pkg.manifest.version));
-        let sum: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
-        std::fs::write(&out, &bytes).map_err(|e| e.to_string())?;
-        std::fs::write(format!("{}.sha256", out.display()), sum).map_err(|e| e.to_string())?;
-        Ok(PathBuf::from(plain(&out)))
+        let done = author::pack_folder(&dir, key)?;
+        let out = author::release_folder(&dir)?;
+        done.write(&out)?;
+        Ok((PathBuf::from(plain(&out)), done))
     }
 
     /// A new addon from the template, in a folder that is new or empty.
@@ -182,33 +175,16 @@ impl AddonHost {
         if !dir.is_absolute() {
             return Err("give the full path of the new folder".into());
         }
-        if dir.exists() && std::fs::read_dir(dir).map_err(|e| e.to_string())?.next().is_some() {
-            return Err("the folder is not empty".into());
-        }
         let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
         let name = name.trim();
         if name.is_empty() {
             return Err("the add-on needs a name".into());
         }
-        let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-        let slug = slug.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-");
-        let slug = slug.get(..slug.len().min(32)).unwrap_or("").trim_end_matches('-');
-        let id = format!("dev.example.{}", if slug.is_empty() { "my-addon" } else { slug });
+        let id = author::id_for(name);
         if self.info(&id).is_some() {
             return Err(format!("{id} is already installed: choose another name"));
         }
-        let quoted = serde_json::to_string(name).map_err(|e| e.to_string())?;
-        let manifest = TEMPLATE_MANIFEST.replace("dev.example.my-addon", &id).replace("\"My add-on\"", &quoted);
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        for (file, text) in [
-            ("hexaddon.json", manifest.as_str()),
-            ("main.js", TEMPLATE_MAIN),
-            ("jsconfig.json", TEMPLATE_JSCONFIG),
-            ("hexaddon.d.ts", TYPES),
-            ("hexaddon.schema.json", SCHEMA),
-        ] {
-            std::fs::write(dir.join(file), text).map_err(|e| e.to_string())?;
-        }
+        author::create_project(dir, name, &id, None)?;
         self.dev_link(dir)
     }
 
@@ -335,7 +311,7 @@ mod tests {
         e.host.dev_link(&dir).unwrap();
         assert!(e.host.dev_link(&e.host.root().join(ID)).is_err());
         assert!(e.host.dev_link(&e.root).is_err(), "nor a folder around it");
-        e.host.install_path(&dir).unwrap();
+        e.host.install_path(&dir, Yes::default()).unwrap();
         assert!(e.host.info(ID).unwrap().dev_path.is_none());
         assert!(e.host.dev_reload(ID).is_err());
     }
@@ -351,9 +327,11 @@ mod tests {
         assert!(e.host.dev_check(&o.id).unwrap().problems.is_empty());
         assert!(e.host.dev_create(&dir, "Other").is_err(), "never writes into a folder with files");
         assert!(e.host.dev_create(Path::new("relative"), "Other").is_err());
-        let z = e.host.dev_pack(&o.id).unwrap();
+        let (out, made) = e.host.dev_pack(&o.id, None).unwrap();
+        assert!(made.key.is_none() && made.update.is_none());
         assert!(e.host.dev_poll().is_empty());
-        assert!(e.host.install_path(&z).unwrap().replaced.is_some(), "the packed file installs, checksum included");
+        let done = e.host.install_path(&out.join(&made.file), Yes::default()).unwrap();
+        assert!(done.replaced.is_some() && !done.signed, "the packed file installs, checksum included");
     }
 
     #[test]

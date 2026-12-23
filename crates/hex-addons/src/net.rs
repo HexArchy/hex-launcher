@@ -177,30 +177,47 @@ pub fn execute(req: &crate::host::FetchRequest) -> Result<FetchResponse, String>
     Ok(FetchResponse { status, ok: (200..300).contains(&status), text: String::from_utf8_lossy(&buf).into_owned(), truncated })
 }
 
-/// A small GET for the registry (index and archives): https only, no redirects, at most `max` bytes.
+/// Where a redirect of `from` leads, when Hex follows it: to the same host only, and by the same rules as the address before.
+pub(crate) fn redirect_target(from: &str, location: &str) -> Result<String, String> {
+    let to = Url::parse(from).and_then(|u| u.join(location)).map_err(|_| "a redirect to nowhere".to_string())?.to_string();
+    let host = crate::registry::web_host(from)?;
+    if crate::registry::web_host(&to).as_deref() != Ok(host.as_str()) {
+        return Err("it redirects to another address".into());
+    }
+    Ok(to)
+}
+
+/// Reads an update file, a catalogue or a package: https and public addresses only, at most three redirects and all on the same host, at most
+/// `max` bytes. The request carries nothing but the address: no cookies, no id, no version of anything.
 pub fn http_get(url: &str, max: u64) -> Result<Vec<u8>, String> {
     use std::io::Read;
-    if !url.starts_with("https://") {
-        return Err("only https".into());
-    }
+    crate::registry::web_host(url)?;
     let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
     let agent = ureq::AgentBuilder::new()
         .resolver(PublicOnly)
         .tls_connector(std::sync::Arc::new(tls))
         .redirects(0)
-        .timeout(std::time::Duration::from_secs(20))
-        .user_agent("HexLauncher-Registry/1")
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(if max > 1024 * 1024 { 120 } else { 20 }))
+        .user_agent("HexLauncher")
         .build();
-    let resp = agent.get(url).call().map_err(|e| e.to_string())?;
-    if !(200..300).contains(&resp.status()) {
-        return Err(format!("http {}", resp.status())); // a 3xx comes back as Ok with `redirects(0)`: not the file
+    let mut at = url.to_string();
+    for _ in 0..4 {
+        let resp = agent.get(&at).call().map_err(|e| match e {
+            ureq::Error::Status(code, _) => format!("http {code}"),
+            e => e.to_string().chars().take(160).collect(),
+        })?;
+        match resp.status() {
+            200 => {
+                let mut buf = Vec::new();
+                resp.into_reader().take(max + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+                return if buf.len() as u64 > max { Err("too large".into()) } else { Ok(buf) };
+            }
+            301 | 302 | 303 | 307 | 308 => at = redirect_target(&at, resp.header("location").unwrap_or(""))?,
+            code => return Err(format!("http {code}")),
+        }
     }
-    let mut buf = Vec::new();
-    resp.into_reader().take(max + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
-    if buf.len() as u64 > max {
-        return Err("too large".into());
-    }
-    Ok(buf)
+    Err("too many redirects".into())
 }
 
 #[cfg(test)]
@@ -251,6 +268,18 @@ mod tests {
         assert!(check_url("file:///c:/x", &r).is_err());
         assert!(check_url("https://api.example.com/a b", &r).is_err());
         assert!(check_url(&format!("https://api.example.com/{}", "a".repeat(2000)), &r).is_err());
+    }
+
+    #[test]
+    fn redirects_stay_on_the_host() {
+        let from = "https://a.example.com/x/update.json";
+        assert_eq!(redirect_target(from, "/y/update.json").unwrap(), "https://a.example.com/y/update.json");
+        assert_eq!(redirect_target(from, "v2.json").unwrap(), "https://a.example.com/x/v2.json");
+        for bad in
+            ["https://b.example.com/", "//b.example.com/", "http://a.example.com/", "https://a.example.com:81/", "https://127.0.0.1/", "/u?id=7", "file:///x"]
+        {
+            assert!(redirect_target(from, bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

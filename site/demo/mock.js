@@ -270,6 +270,7 @@ export const own = {
   addons_themes: async () => [],
   addons_broken: async () => [],
   addons_dev_get: async () => null,
+  addons_updates: async () => ({ on: false, catalog: false, ready: [], trials: [] }),
   addons_active_theme: async () => null,
   addons_warnings: async () => [],
   addons_tasks_due: async () => [],
@@ -321,11 +322,14 @@ export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_
 export const HIDDEN = [
   // no game of the demo has mods
   'mods_names', 'mods_choose', 'mods_open', 'mods_seen',
+  // the statistics of the demo cover a few weeks: no year to tell
+  'year_review', 'year_trophies', 'year_picture_save', 'year_picture_copy', 'year_picture_show', 'year_picture_can_copy',
   // the demo does not update itself
   'update_answer',
   // no store ever asks anything here
   'prompt_show', 'prompt_dismiss', 'stage_show', 'itch_licence', 'itch_licence_answer',
   // no add-ons in the demo: no pages, no themes, no stores of their own
+  'addons_look', 'addons_set_looks', 'addons_update', 'addons_update_result', 'addons_catalog', 'addons_catalog_open', 'addons_catalog_install', 'addons_dev_key', 'addons_dev_key_create',
   'addons_add_exe_root', 'addons_call', 'addons_clear_override', 'addons_dev_check', 'addons_dev_create', 'addons_dev_link', 'addons_dev_log', 'addons_dev_log_clear',
   'addons_dev_note', 'addons_dev_pack', 'addons_dev_poll', 'addons_dev_reload', 'addons_dev_set', 'addons_drives', 'addons_entry', 'addons_grant_all', 'addons_install', 'addons_launch', 'addons_open_folder',
   'addons_provider_failed', 'addons_provider_ok', 'addons_provider_sanitize', 'addons_remove', 'addons_remove_exe_root', 'addons_route', 'addons_sanitize', 'addons_sanitize_rich', 'addons_set_enabled', 'addons_set_override',
@@ -339,7 +343,7 @@ export const HIDDEN = [
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'display_set_pref', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'open_store_download', 'third_party_open', 'third_party_play',
+  'mcp_set_enabled', 'phone_status', 'phone_set_enabled', 'phone_code', 'phone_remove', 'phone_report', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'open_store_download', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {
