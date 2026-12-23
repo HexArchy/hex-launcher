@@ -99,7 +99,6 @@ pub fn sync_dir(folder: &Path) -> std::io::Result<PathBuf> {
     own_dir(folder, SYNC)
 }
 
-#[allow(dead_code)]
 pub fn backups_dir(folder: &Path) -> std::io::Result<PathBuf> {
     own_dir(folder, BACKUPS)
 }
@@ -154,7 +153,6 @@ pub fn sync_files(folder: &Path, mine: &str, clouds: &dyn CloudFolders) -> std::
     list(folder, SYNC, mine, clouds)
 }
 
-#[allow(dead_code)]
 pub fn backup_files(folder: &Path, clouds: &dyn CloudFolders) -> std::io::Result<Listing> {
     list(folder, BACKUPS, "", clouds)
 }

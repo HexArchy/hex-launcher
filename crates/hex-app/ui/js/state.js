@@ -172,6 +172,8 @@ export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
+/** Can this system do it? Until it has answered: yes. */
+export const feature = (name) => !(state.platform && state.platform.features && state.platform.features[name] === false);
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');
 /** CrossOver or Whisky is on this Mac (its source was detected). */
 export const hasCrossover = () => (state.launchers || []).some((l) => l.source === 'crossover' && l.installed);

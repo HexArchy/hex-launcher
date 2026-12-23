@@ -46,6 +46,16 @@ pub struct Config {
     machine: String,
     /// When the library was last backed up before changes from elsewhere.
     safety_at: i64,
+    /// Keep backups in the folder too.
+    backups: bool,
+    /// When the last weekly backup went there.
+    weekly_at: i64,
+}
+
+/// The shared folder, when the user wants backups in it.
+pub fn backup_folder(root: &Path) -> Option<PathBuf> {
+    let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v)?;
+    c.folder.filter(|_| c.backups)
 }
 
 fn load_config(root: &Path) -> Config {
@@ -250,6 +260,8 @@ fn differs(a: &Value, b: &Value) -> bool {
 pub struct Status {
     pub enabled: bool,
     pub folder: Option<PathBuf>,
+    /// Backups go to the folder too.
+    pub backups: bool,
     pub running: bool,
     /// Last run that worked, unix time; 0 = none since the start.
     pub last_ok: i64,
@@ -304,7 +316,7 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
     let c = load_config(&root);
     let mut s = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
     s.enabled = c.enabled;
-    s.folder = c.folder;
+    (s.folder, s.backups) = (c.folder, c.backups);
     s.running = RUNNING.load(Ordering::SeqCst);
     let clouds = crate::platform::get().clouds();
     s.suggestions = offers(clouds);
@@ -342,6 +354,7 @@ fn run(app: &AppHandle) -> CmdResult<()> {
             if r.changed {
                 crate::commands::emit_library_if_changed(app);
             }
+            weekly_backup(&d);
             live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.away, s.newer) = (now_unix(), None, r.devices, r.waiting, r.away, r.newer));
             Ok(())
         }
@@ -365,6 +378,21 @@ fn run_with(d: &Data, c: &Config) -> CmdResult<Report> {
         return Err("failed".into()); // switched meanwhile; the next run knows the new state
     }
     run_once(d, &mut now, files, now_unix() * 1000, &|| backup::safety_backup(d).map(drop))
+}
+
+/// Once a week, when the user wants backups in the folder. A failure is tried again a day later.
+fn weekly_backup(d: &Data) {
+    let mut c = load_config(&d.root);
+    let now = now_unix();
+    let Some(folder) = c.folder.clone().filter(|_| c.backups && (c.weekly_at + 7 * DAY <= now || c.weekly_at > now + DAY)) else { return };
+    let done = backup::weekly(d, &folder, &c.device);
+    if let Err(e) = &done {
+        crate::diag::step(&format!("weekly backup: {e}"));
+    }
+    let _one = backup::exclusive();
+    c = load_config(&d.root);
+    c.weekly_at = if done.is_ok() { now } else { now - 6 * DAY };
+    let _ = save_config(&d.root, &c);
 }
 
 /// Soon after the start, then within a minute of a change here or in the folder, and every five minutes. Never while a game runs.
@@ -492,6 +520,25 @@ pub async fn sync_enable(app: AppHandle, on: bool) -> CmdResult<Status> {
             let _one = backup::exclusive();
             c.enabled = false;
             save_config(&root, &c).map_err(|_| "failed")?;
+        }
+        status(&app)
+    })
+    .await
+}
+
+/// Backups in the folder too: a copy of each one the user makes, and one a week. Off leaves the files there.
+#[tauri::command]
+pub async fn sync_backups(app: AppHandle, on: bool) -> CmdResult<Status> {
+    blocking(move || {
+        let root = root_of(&app)?;
+        {
+            let _one = backup::exclusive();
+            let mut c = load_config(&root);
+            (c.backups, c.weekly_at) = (on && c.folder.is_some(), 0);
+            save_config(&root, &c).map_err(|_| "failed")?;
+        }
+        if on {
+            let _ = run(&app);
         }
         status(&app)
     })

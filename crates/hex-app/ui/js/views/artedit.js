@@ -2,7 +2,7 @@
 // Opened from "Управление игрой".
 import { h, ico } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { feature, state, set, subscribe, gameById } from '../state.js';
 import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { askText } from '../parts/ask.js';
@@ -46,7 +46,7 @@ export function mountArtEdit(root) {
   function pictureMenu(g, field) {
     const go = (run) => () => { resume = field; run(); };
     const items = [
-      { label: t('ed.file'), run: () => fromFile(g, field) },
+      ...(feature('dialogs') ? [{ label: t('ed.file'), run: () => fromFile(g, field) }] : []),
       { label: t('ed.steam'), run: go(() => openArtPick(g.id, null, field)) },
     ];
     if (field === 'hero') items.push({ label: t('ed.shots'), run: go(() => openMedia({ game: g.id })) });

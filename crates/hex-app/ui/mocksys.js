@@ -78,7 +78,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
       return {
         os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
         capabilities: [],
-        features: { display: win, haptics: win, notifications: win, tray: true, streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: true },
+        features: { display: win, haptics: win, notifications: win, tray: true, streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: true, dialogs: !location.hash.includes('nodialogs') },
       };
     },
     // design-time: #novp = Vibepollo not installed, #vpon = entry exists, #bigscreen = started with --big-screen
