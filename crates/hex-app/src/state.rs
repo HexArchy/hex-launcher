@@ -124,22 +124,59 @@ impl ProcessSource for NoProcesses {
     }
 }
 
+/// Everything read from the data folder at start, before anything runs (see `upgrade_tests`).
+pub(crate) struct Opened {
+    pub store: Arc<Mutex<Store>>,
+    pub open: hex_store::playlog::OpenSessions,
+    pub accounts: Arc<hex_accounts::Accounts>,
+    pub shop: Arc<hex_shop::ShopService>,
+    pub notes: Arc<crate::notify::Notes>,
+    pub display_prefs: crate::display::Prefs,
+    pub launch_opts: crate::launchopts::Prefs,
+    pub extras: crate::extras::Cfg,
+    pub friends: crate::friends::Friends,
+    pub addons: Arc<hex_addons::AddonHost>,
+    pub mcp: Arc<crate::mcp::Mcp>,
+}
+
+/// `base` is the data root; the active profile's folder is inside it (the default profile is the data root itself).
+pub(crate) fn open_data(base: &std::path::Path, sealer: Arc<dyn hex_platform::Sealer>) -> Result<Opened, Box<dyn std::error::Error>> {
+    let root = crate::profiles::active_root(base);
+    crate::backup::recover_at_start(&root)?;
+    let mut st = Store::open(Paths::new(&root))?;
+    // a crash or a power cut while a game ran left its session in the journal
+    let open = hex_store::playlog::OpenSessions::new(&root);
+    match open.recover(&mut st) {
+        Ok(v) => v.iter().for_each(|(id, s)| crate::diag::note(&format!("game {id}: session {} s recovered after an unclean exit", s.secs))),
+        Err(e) => crate::diag::step(&format!("interrupted play sessions not saved yet: {e}")),
+    }
+    let store = Arc::new(Mutex::new(st));
+    seed_ea_offers(&store, &root.join("ea-offers.json"));
+    let accounts = Arc::new(hex_accounts::Accounts::open_with(&root, sealer));
+    let shop = Arc::new(hex_shop::ShopService::open(&Paths::new(&root)));
+    if shop.is_fresh() {
+        shop.adopt_region(system_country().as_deref());
+    }
+    Ok(Opened {
+        store,
+        open,
+        shop,
+        notes: Arc::new(crate::notify::Notes::open(&root)),
+        display_prefs: crate::display::Prefs::open(&root),
+        launch_opts: crate::launchopts::Prefs::open(&root),
+        extras: crate::extras::Cfg::open(&root, accounts.clone()),
+        accounts,
+        friends: crate::friends::Friends::open(&root),
+        addons: Arc::new(hex_addons::AddonHost::open(&base.join("addons"))),
+        mcp: Arc::new(crate::mcp::Mcp::open(base)),
+    })
+}
+
 impl AppState {
     pub fn init(app: AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
-        // the active profile's folder (the default profile is the data root itself)
         let base = Paths::default_root();
-        crate::backup::recover_at_start(&crate::profiles::active_root(&base))?;
-        let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
-        // a crash or a power cut while a game ran left its session in the journal; before the flusher, which may save the library
-        let open = {
-            let mut st = store.lock().map_err(|_| "store lock")?;
-            let open = hex_store::playlog::OpenSessions::new(&st.paths().root);
-            match open.recover(&mut st) {
-                Ok(v) => v.iter().for_each(|(id, s)| crate::diag::note(&format!("game {id}: session {} s recovered after an unclean exit", s.secs))),
-                Err(e) => crate::diag::step(&format!("interrupted play sessions not saved yet: {e}")),
-            }
-            open
-        };
+        let data = open_data(&base, hex_platform::Platform::shared().sealer_arc())?;
+        let (store, open) = (data.store, data.open);
         start_library_flusher(&app, &store);
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone(), open });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).
@@ -164,7 +201,6 @@ impl AppState {
         );
         let root = store.lock().map_err(|_| "store lock")?.paths().root.clone();
         let offers = root.join("ea-offers.json");
-        seed_ea_offers(&store, &offers);
         let choice_file = root.join("thirdparty-choice.json");
         let sources = all_sources_with(&SourceOptions {
             ea_offer_cache: Some(offers),
@@ -172,7 +208,6 @@ impl AppState {
             itch_library: Some(root.join("itch").join("library.json")),
         });
         let images = store.lock().map_err(|_| "store lock")?.image_index();
-        let accounts = Arc::new(hex_accounts::Accounts::open(&root));
         Ok(AppState {
             store,
             images,
@@ -184,22 +219,16 @@ impl AppState {
             prepare: Mutex::new(PrepareState::idle()),
             prepare_running: AtomicBool::new(false),
             prepare_emit: Mutex::new(Instant::now()),
-            accounts: accounts.clone(),
+            accounts: data.accounts,
             signin: Mutex::new(None),
-            shop: {
-                let s = Arc::new(hex_shop::ShopService::open(&Paths::new(root.clone())));
-                if s.is_fresh() {
-                    s.adopt_region(system_country().as_deref());
-                }
-                s
-            },
-            notes: Arc::new(crate::notify::Notes::open(&root)),
-            display_prefs: crate::display::Prefs::open(&root),
-            launch_opts: crate::launchopts::Prefs::open(&root),
-            extras: crate::extras::Cfg::open(&root, accounts.clone()),
-            friends: crate::friends::Friends::open(&root),
-            addons: Arc::new(hex_addons::AddonHost::open(&base.join("addons"))),
-            mcp: Arc::new(crate::mcp::Mcp::open(&base)),
+            shop: data.shop,
+            notes: data.notes,
+            display_prefs: data.display_prefs,
+            launch_opts: data.launch_opts,
+            extras: data.extras,
+            friends: data.friends,
+            addons: data.addons,
+            mcp: data.mcp,
         })
     }
 }
@@ -396,3 +425,7 @@ mod country_tests {
         assert_eq!(country_of("C.UTF-8", true), None);
     }
 }
+
+#[cfg(test)]
+#[path = "upgrade_tests.rs"]
+mod upgrade_tests;

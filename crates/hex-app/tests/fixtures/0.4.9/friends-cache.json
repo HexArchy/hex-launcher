@@ -1,0 +1,34 @@
+{
+  "at": 1798035359,
+  "friends": [
+    {
+      "avatar": null,
+      "game": null,
+      "id": "1",
+      "name": "Ann",
+      "platform": "steam",
+      "state": "offline"
+    },
+    {
+      "avatar": null,
+      "game": null,
+      "id": "2",
+      "name": "Bob",
+      "platform": "epic",
+      "state": "offline"
+    }
+  ],
+  "schemaVersion": 1,
+  "status": {
+    "epic": {
+      "at": 1798035359,
+      "note": null,
+      "state": "ok"
+    },
+    "steam": {
+      "at": 1798035359,
+      "note": null,
+      "state": "ok"
+    }
+  }
+}

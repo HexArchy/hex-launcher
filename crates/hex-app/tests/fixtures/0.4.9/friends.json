@@ -1,0 +1,14 @@
+{
+  "apart": [],
+  "enabled": true,
+  "links": [
+    [
+      "epic:2",
+      "steam:1"
+    ]
+  ],
+  "off": [
+    "gog"
+  ],
+  "schemaVersion": 1
+}

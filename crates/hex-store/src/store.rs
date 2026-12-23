@@ -260,6 +260,8 @@ struct LibraryFile {
     smart_collections: serde_json::Value,
     /// Unix time a game id was first seen (0 = was there before tracking began or came with a new launcher/account: not "new").
     first_seen: BTreeMap<String, i64>,
+    /// Launcher -> [`SCAN_RULES`] of its last good scan. Only about this PC, so neither synced nor in a backup.
+    scan_rules: BTreeMap<String, u32>,
     /// How each game added by hand starts (`custom:<id>` -> file or link). The game record itself lives in `scanned`.
     custom: BTreeMap<String, crate::custom::CustomDef>,
     /// Game id -> Steam app id whose pictures it borrows (custom and Hydra games; chosen by the user or found by title).
@@ -295,6 +297,10 @@ fn is_later(s: Source) -> bool {
 }
 
 const LATER: &str = "laterLaunchers";
+
+/// Raised when the adapters learn to find games they used to miss. What a launcher's first scan under new rules brings was there all
+/// along: it is not announced as new and does not push the played games off the home screen after an update of Hex.
+const SCAN_RULES: u32 = 1;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -345,8 +351,8 @@ impl LibraryFile {
     }
 }
 
-/// The same for the settings: the launcher filter and the switched-off launchers.
-fn settings_for_disk(mut s: Settings) -> Settings {
+/// The same for the settings, in their file and in a backup: the launcher filter and the switched-off launchers.
+pub fn settings_for_disk(mut s: Settings) -> Settings {
     let filter = s.launcher.filter(|l| is_later(*l));
     let (off, rest): (Vec<Source>, _) = s.disabled_sources.iter().partition(|l| is_later(**l));
     s.extra.remove(LATER);
@@ -358,7 +364,7 @@ fn settings_for_disk(mut s: Settings) -> Settings {
     s
 }
 
-fn settings_from_disk(mut s: Settings) -> Settings {
+pub fn settings_from_disk(mut s: Settings) -> Settings {
     let Some(v) = s.extra.remove(LATER) else { return s };
     let read = |v: &serde_json::Value| Source::deserialize(v).ok();
     s.launcher = s.launcher.or_else(|| read(&v["launcher"]));
@@ -919,12 +925,31 @@ impl Store {
     fn note_seen(&mut self, fresh: &[String]) {
         let baseline = self.lib.first_seen.is_empty();
         let now = now_unix();
-        let ids: Vec<String> = self.all_ids().into_iter().cloned().collect();
-        for id in ids {
+        let new: Vec<String> = self.all_ids().into_iter().filter(|id| !self.lib.first_seen.contains_key(*id)).cloned().collect();
+        if !baseline {
+            self.hide_new_copies(&new.iter().map(String::as_str).collect());
+        }
+        for id in new {
             let old = baseline || fresh.iter().any(|p| id.starts_with(p.as_str()));
-            self.lib.first_seen.entry(id).or_insert(if old { 0 } else { now });
+            self.lib.first_seen.insert(id, if old { 0 } else { now });
         }
         self.absorb_new_copies();
+    }
+
+    /// A copy that turns up of a game the user hid (another store, a launcher Hex did not know before) is hidden like the others:
+    /// a tile is hidden only while all its copies are.
+    fn hide_new_copies(&mut self, new: &HashSet<&str>) {
+        if new.is_empty() || !self.lib.user.values().any(|u| u.hidden) {
+            return;
+        }
+        for tile in self.fold(self.all_copies_raw()) {
+            let (added, known): (Vec<&Game>, Vec<&Game>) = tile.iter().partition(|g| new.contains(g.id.as_str()));
+            if !known.is_empty() && known.iter().all(|g| g.hidden) {
+                for g in added {
+                    self.lib.user.entry(g.id.clone()).or_default().hidden = true;
+                }
+            }
+        }
     }
 
     /// Apply scan results. A source that failed keeps its previous games. Persists.
@@ -938,7 +963,8 @@ impl Store {
                 Ok(games) => {
                     self.errors.remove(&r.source);
                     let prefix = format!("{}:", r.source.as_str());
-                    if !self.lib.scanned.keys().any(|id| id.starts_with(&prefix)) {
+                    let rules = self.lib.scan_rules.insert(r.source.as_str().into(), SCAN_RULES);
+                    if rules != Some(SCAN_RULES) || !self.lib.scanned.keys().any(|id| id.starts_with(&prefix)) {
                         fresh.push(prefix.clone());
                     }
                     self.lib.scanned.retain(|id, _| !id.starts_with(&prefix));
@@ -1778,6 +1804,57 @@ mod tests {
         drop(st);
         let st = Store::open(Paths::new(&d)).unwrap();
         assert_eq!((ids(&st, &old), st.tile(&old).unwrap().id, st.games().len()), before, "and on disk");
+        drop(st);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// `library.json` without what builds after 0.4.9 added to it.
+    fn as_0_4_9_left_it(p: &Paths) {
+        let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(p.library()).unwrap()).unwrap();
+        v.as_object_mut().unwrap().remove("scanRules");
+        std::fs::write(p.library(), v.to_string()).unwrap();
+    }
+
+    #[test]
+    fn a_hidden_game_stays_hidden_when_another_copy_turns_up() {
+        let d = tmp("hidden-copy");
+        let g = |s, id: &str, t: &str| ScannedGame::new(s, id, t, true);
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.apply_scan(vec![report(Source::Epic, Ok(vec![g(Source::Epic, "a", "Secret"), g(Source::Epic, "b", "Shown")]))]).unwrap();
+        st.set_hidden("epic:a", true).unwrap();
+        st.save().unwrap();
+        drop(st);
+        as_0_4_9_left_it(&Paths::new(&d));
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let scan = |st: &mut Store| st.apply_scan(vec![report(Source::Xbox, Ok(vec![g(Source::Xbox, "a", "Secret"), g(Source::Xbox, "b", "Shown")]))]).unwrap();
+        scan(&mut st);
+        assert_eq!((st.tile("xbox:a").unwrap().hidden, st.tile("xbox:b").unwrap().hidden), (true, false));
+        // bought on an account too
+        st.set_owned(Source::Gog, vec![g(Source::Gog, "a", "Secret")]).unwrap();
+        assert!(st.tile("gog:a").unwrap().hidden);
+        // shown again by the user: a scan does not hide it
+        st.set_hidden("epic:a", false).unwrap();
+        scan(&mut st);
+        assert!(!st.tile("epic:a").unwrap().hidden);
+        drop(st);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn games_only_a_newer_scan_finds_are_not_new_after_an_update() {
+        let d = tmp("scan-rules");
+        let games = |n: u32| Ok((1..=n).map(|i| ScannedGame::new(Source::Steam, i.to_string(), format!("G{i}"), false)).collect());
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.apply_scan(vec![report(Source::Steam, games(2))]).unwrap();
+        drop(st);
+        as_0_4_9_left_it(&Paths::new(&d));
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        // a launcher that failed the first time gets its chance later
+        st.apply_scan(vec![report(Source::Steam, Err(SourceError::NotInstalled))]).unwrap();
+        st.apply_scan(vec![report(Source::Steam, games(100))]).unwrap();
+        assert!(st.games().iter().all(|g| g.added_at.is_none()));
+        st.apply_scan(vec![report(Source::Steam, games(101))]).unwrap();
+        assert_eq!(st.games().iter().filter(|g| g.added_at.is_some()).map(|g| g.id.as_str()).collect::<Vec<_>>(), ["steam:101"], "really new");
         drop(st);
         let _ = std::fs::remove_dir_all(&d);
     }
