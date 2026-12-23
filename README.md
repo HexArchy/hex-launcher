@@ -40,7 +40,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
     <td align="center" width="25%">🎮<br><b>One library</b><br><sub>every store in one row, duplicates merged into one tile</sub></td>
     <td align="center" width="25%">🛋️<br><b>Console feel</b><br><sub>gamepad first, haptics, full screen on <kbd>F11</kbd></sub></td>
     <td align="center" width="25%">💻<br><b>Three systems</b><br><sub>Windows, macOS and Linux, signed auto-updates</sub></td>
-    <td align="center" width="25%">🔒<br><b>Private</b><br><sub>no ads, no telemetry, read-only towards other launchers</sub></td>
+    <td align="center" width="25%">🔒<br><b>Private</b><br><sub>no ads, no telemetry, other launchers change only when you ask</sub></td>
   </tr>
 </table>
 
@@ -85,7 +85,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | **AI assistant (MCP)** | Optional, off by default. Your assistant can look at your library; starting a game always needs your yes. |
 | **Playnite import** | Games, play time and favourites move over in one step (Windows). |
 | **Auto-update** | Signed updates from GitHub releases on all three systems. |
-| **Private by design** | Read-only towards other launchers, no telemetry; account keys in Windows DPAPI, the macOS Keychain or the Linux Secret Service. |
+| **Private by design** | No telemetry. Other launchers' files are only read, except when you install, update or move a game from Hex (see [Privacy](#-privacy)); account keys in Windows DPAPI, the macOS Keychain or the Linux Secret Service. |
 
 ### What it finds on each system
 
@@ -146,7 +146,7 @@ Works on desktop distributions and Steam Deck desktop mode; Proton games are mat
 
 ## 🔒 Privacy
 
-No ads. No telemetry. The launcher only reads other launchers' library files, never touches game processes, and keeps account keys in the system's secret store (DPAPI, Keychain, Secret Service).
+No ads. No telemetry. The launcher reads other launchers' library files. It changes them only when you ask it to install, update, resume or move a game: then it edits that game's own record in Steam or Epic Games (and moves the game folder), after a backup, and Steam closes for a few seconds and returns in the tray. Purchases, sign-ins and licence agreements stay in the store's own windows. Hex never touches game processes, and keeps account keys in the system's secret store (DPAPI, Keychain, Secret Service).
 It talks to the network only for artwork, game data (Steam, ProtonDB), the stores you signed in to, and update checks (details in the FAQ below).
 
 ## ❓ FAQ

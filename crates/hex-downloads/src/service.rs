@@ -330,7 +330,7 @@ impl DownloadService {
         self.publish(&mut s, Some(seen));
     }
 
-    fn from_store(&self, s: &mut State, source: Source, o: ObservedDownload) -> DownloadItem {
+    fn store_item(&self, s: &mut State, source: Source, o: ObservedDownload) -> DownloadItem {
         let id = format!("{}:{}", source.as_str(), o.native_id);
         let known = s.saved.known.get(&id).map(|k| (k.item.started_at, k.item.external, k.item.title.clone()));
         let (started_at, external, old_title) = known.unwrap_or((self.host.now(), true, String::new()));
@@ -398,7 +398,7 @@ impl DownloadService {
             let mut fresh = HashMap::new();
             for (source, list) in seen {
                 for o in list {
-                    let item = self.from_store(s, source, o);
+                    let item = self.store_item(s, source, o);
                     let busy = item.state.is_busy() || s.saved.known.get(&item.id).is_some_and(|k| k.busy);
                     fresh.insert(item.id.clone(), Known { item, busy });
                 }
