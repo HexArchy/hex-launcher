@@ -94,8 +94,9 @@ async function boot() {
   mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
+  const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
   const folderscan = mountFolderScan($('folderscan'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, mods, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 

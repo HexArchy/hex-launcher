@@ -30,6 +30,7 @@ mod launchopts;
 mod macpads;
 mod mcp;
 mod media;
+mod mods;
 mod notify;
 mod platform;
 mod prepare;
@@ -731,6 +732,11 @@ fn main() {
             saves::saves_place,
             saves::saves_open_backups,
             saves::saves_pick_folder,
+            mods::mods_info,
+            mods::mods_choose,
+            mods::mods_open,
+            mods::mods_seen,
+            mods::mods_names,
         ])
         .build(context);
     let result = result.map(|app| {

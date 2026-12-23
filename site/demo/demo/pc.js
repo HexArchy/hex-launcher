@@ -52,6 +52,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     couch_power: async () => { say('power'); },
     quit_app: async () => { say('quit'); },
     ...saves,
+    mods_info: async () => ({ waiting: false, groups: [], ways: [], chosen: '', gone: false, warning: null }),   // no mods here, so no row leads to them
     media_list: async () => shots(),
     media_game: async () => ({ items: [], total: 0 }),   // the page already shows these pictures as the game's screenshots
     media_reveal: async () => { say('folder'); },

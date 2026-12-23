@@ -204,17 +204,33 @@ fn restore_display(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
 /// Arguments that look like a sign-in code or a password stay on this PC.
 fn export_launch(d: &Data) -> CmdResult<Value> {
     let mut all = d.launch.all();
-    all.retain(|_, o| !libdata::secret_text(&o.args));
+    all.retain(|_, o| {
+        // mod managers and their profiles belong to this PC
+        o.mods = None;
+        !libdata::secret_text(&o.args) && !o.is_empty()
+    });
     to_value(&all)
 }
 
 fn restore_launch(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
-    let mut all = if replace { BTreeMap::new() } else { d.launch.all() };
+    let mut all = d.launch.all();
+    if replace {
+        all.retain(|_, o| {
+            *o = Opts { mods: o.mods.take(), ..Default::default() };
+            !o.is_empty()
+        });
+    }
     for (id, o) in v.as_object().into_iter().flatten() {
-        let Ok(o) = serde_json::from_value::<Opts>(o.clone()) else { continue };
+        let Ok(mut o) = serde_json::from_value::<Opts>(o.clone()) else { continue };
+        o.mods = None;
         // the exe is only a path inside the game's folder; `launchopts::resolve_exe` checks it again before every start
         if launchopts::clean_args(&o.args).is_ok() && o.exe.as_deref().is_none_or(launchopts::is_plain_exe) {
-            all.entry(id.clone()).or_insert(o);
+            match all.get_mut(id) {
+                // only the choice about mods is there: the rest comes from the file
+                Some(own) if own.mods.is_some() && (Opts { mods: None, ..own.clone() }).is_empty() => *own = Opts { mods: own.mods.take(), ..o },
+                Some(_) => {}
+                None => _ = all.insert(id.clone(), o),
+            }
         }
     }
     d.launch.replace(all)

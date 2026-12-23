@@ -1,0 +1,31 @@
+// Strings of "Моды" of a game (js/views/mods.js); i18n.js adds them to its two dictionaries.
+export const ru = {
+  'mods.title': 'Моды', 'u.mod': 'мод|мода|модов', 'mods.searching': 'Ищу моды...', 'mods.loadFail': 'Не удалось прочитать моды',
+  'mods.paused': 'Идёт игра. Моды появятся здесь, когда вы её закроете', 'mods.nothing': 'Модов у этой игры больше нет',
+  'mods.with': 'С модами', 'mods.without': 'Без модов', 'mods.play': 'Играть с модами', 'mods.playVia': 'Через {name}. Файлы игры не меняются',
+  'mods.start': 'Как запускать', 'mods.startHint': 'Hex запомнит выбор для этой игры. Файлы игры не меняются',
+  'mods.redmodHint': 'REDmod. После установки новых модов один раз запустите игру через её лаунчер',
+  'mods.gone': 'Выбранной сборки модов больше нет. Выберите, как запускать игру', 'mods.goneShort': 'Выбранной сборки больше нет',
+  'mods.always': 'Загружаются при любом запуске: {names}', 'mods.elsewhere': 'С этими модами игра запускается из {name}',
+  'mods.found': 'Установлено', 'mods.workshop': 'Мастерская Steam', 'mods.folderMods': 'В папке игры', 'mods.none': 'Модов пока нет', 'mods.onOf': 'включено: {n}',
+  'mods.openWorkshop': 'Открыть Мастерскую', 'mods.inSteam': 'Откроется в Steam', 'mods.openFolder': 'Открыть папку с модами', 'mods.openFail': 'Не удалось открыть',
+  'mods.item': 'Предмет {n}', 'mods.itemGone': 'Удалён из Мастерской или скрыт автором', 'mods.off': 'выключен', 'mods.more': 'И ещё {n}',
+  'mods.w.anticheat': 'В папке игры есть античит {a}, а также загрузчик модов {l}. В сетевой игре за моды могут заблокировать аккаунт',
+  'mods.w.older': 'Игра обновилась {g}, а {l} не менялся с {o}. Если она не запускается, обновите {l}', 'mods.seen': 'Понятно',
+  'launch.why.mods': 'Выбранных модов нет на месте', 'mods.sizeIn': 'из них моды: {s}',
+};
+export const en = {
+  'mods.title': 'Mods', 'u.mod': 'mod|mods', 'mods.searching': 'Looking for mods...', 'mods.loadFail': 'Could not read the mods',
+  'mods.paused': 'A game is running. The mods appear here once you close it', 'mods.nothing': 'This game has no mods any more',
+  'mods.with': 'With mods', 'mods.without': 'Without mods', 'mods.play': 'Play with mods', 'mods.playVia': 'Through {name}. The game\'s files stay as they are',
+  'mods.start': 'How to start', 'mods.startHint': 'Hex remembers this for the game. The game\'s files stay as they are',
+  'mods.redmodHint': 'REDmod. After installing new mods, start the game once from its own launcher',
+  'mods.gone': 'The mod setup you chose is gone. Choose how to start the game', 'mods.goneShort': 'The setup you chose is gone',
+  'mods.always': 'Loaded on every start: {names}', 'mods.elsewhere': 'With these mods the game starts from {name}',
+  'mods.found': 'Installed', 'mods.workshop': 'Steam Workshop', 'mods.folderMods': 'In the game\'s folder', 'mods.none': 'No mods yet', 'mods.onOf': '{n} on',
+  'mods.openWorkshop': 'Open the Workshop', 'mods.inSteam': 'Opens in Steam', 'mods.openFolder': 'Open the mods folder', 'mods.openFail': 'Could not open it',
+  'mods.item': 'Item {n}', 'mods.itemGone': 'Removed from the Workshop or hidden by its author', 'mods.off': 'off', 'mods.more': 'And {n} more',
+  'mods.w.anticheat': 'The game\'s folder has the anti-cheat {a} and the mod loader {l}. Playing online with mods can get an account banned',
+  'mods.w.older': 'The game was updated on {g}, {l} has not changed since {o}. If the game does not start, update {l}', 'mods.seen': 'Got it',
+  'launch.why.mods': 'The mods you chose are not there', 'mods.sizeIn': 'mods: {s} of it',
+};
