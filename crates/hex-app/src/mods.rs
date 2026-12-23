@@ -59,8 +59,16 @@ pub fn start(state: &AppState, game: &Game, cmd: LaunchCmd, o: Opts) -> CmdResul
         return Ok(Started::With(cmd, o));
     }
     let look = Look::of(state, game);
+    if needless(&id, look.dir.as_deref()) {
+        return Ok(Started::With(cmd, o));
+    }
     let way = mods::way(&look.query(Some(&id), &|| false), &id).ok_or(GONE)?;
     Ok(applied(way.start, cmd, o))
+}
+
+/// "Without mods" was chosen and the loader was removed since: the plain start is without mods.
+fn needless(id: &str, dir: Option<&Path>) -> bool {
+    id == "off" && dir.is_some_and(|d| d.is_dir() && !d.join("BepInEx").exists())
 }
 
 fn applied(start: Option<Start>, cmd: LaunchCmd, o: Opts) -> Started {
@@ -243,7 +251,10 @@ pub async fn mods_info(app: AppHandle, id: String) -> CmdResult<ModsInfo> {
             return Ok(ModsInfo { waiting: true, ..Default::default() });
         }
         let o = state.launch_opts.get(&id).unwrap_or_default();
-        let chosen = chosen(&o, &r.ways);
+        let mut chosen = chosen(&o, &r.ways);
+        if needless(&chosen, g.install_dir.as_deref()) {
+            chosen.clear();
+        }
         let gone = !chosen.is_empty() && !r.ways.iter().any(|w| w.id == chosen) && !another_launcher(&state, &g, &chosen);
         if gone && r.ways.is_empty() {
             r.ways.push(Way { id: String::new(), mods: false, name: String::new(), detail: None, start: None });
@@ -484,7 +495,7 @@ mod tests {
         let exe = std::env::temp_dir().join("StardewModdingAPI.exe");
         match applied(Some(Start::GameExe(exe.clone())), steam(), opts("--no-terminal", None, Some("smapi"))) {
             Started::As(LaunchCmd::Exe { exe: e, args, cwd }) => {
-                assert_eq!((PathBuf::from(e), args, cwd.map(PathBuf::from).as_deref()), (exe.clone(), vec!["--no-terminal".to_string()], exe.parent()))
+                assert_eq!((PathBuf::from(e), args, cwd.map(PathBuf::from).as_deref()), (exe.clone(), vec!["--no-terminal".to_string()], exe.parent()));
             }
             _ => panic!(),
         }
@@ -493,6 +504,17 @@ mod tests {
             Started::As(LaunchCmd::Exe { args, .. }) => assert_eq!(args, ["-n", "-a", "Prism Launcher.app", "--args", "--launch", "Fab"]),
             _ => panic!(),
         }
+    }
+
+    #[test]
+    fn without_mods_needs_no_loader() {
+        let d = std::env::temp_dir().join(format!("hex-test-mods-off-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(needless("off", Some(&d)) && !needless("r2|r2modman|Default", Some(&d)));
+        assert!(!needless("off", Some(&d.join("unplugged"))) && !needless("off", None));
+        std::fs::create_dir_all(d.join("BepInEx")).unwrap();
+        assert!(!needless("off", Some(&d)));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
