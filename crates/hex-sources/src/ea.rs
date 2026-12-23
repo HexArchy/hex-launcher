@@ -461,7 +461,7 @@ impl LibrarySource for EaSource {
     }
     fn detect(&self) -> LauncherInfo {
         let exe = Self::app_exe();
-        LauncherInfo { installed: exe.is_some(), exe }
+        LauncherInfo { installed: exe.is_some() || crate::util::client_app(hex_platform::StoreId::Ea).is_some(), exe }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let mut by_id: BTreeMap<String, ScannedGame> = BTreeMap::new();
@@ -502,6 +502,9 @@ impl LibrarySource for EaSource {
         }
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
+        if let Some(app) = crate::util::client_app(hex_platform::StoreId::Ea) {
+            return Ok(crate::util::open_app(&app));
+        }
         let exe = Self::app_exe().ok_or(SourceError::NotInstalled)?;
         Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![]))
     }

@@ -156,6 +156,10 @@ pub trait GamepadIo: Send + Sync {
     fn support(&self) -> Support;
     fn enumerate(&self) -> Result<Vec<PadDevice>>;
     fn open(&self, pad: &PadDevice) -> Result<Box<dyn PadWriter>>;
+    /// One bit per game pad that is plugged in now, cheap enough to ask every second. `None`: not known here.
+    fn plugged(&self) -> Option<u32> {
+        None
+    }
 }
 
 // ---- notifications, autostart, elevation ------------------------------------------------------------------------------------------
@@ -196,6 +200,31 @@ pub trait SystemInfo: Send + Sync {
     /// Text size the user chose in the OS, in percent; 100 where Hex cannot tell.
     fn text_scale(&self) -> u32 {
         100
+    }
+    /// The user asked the OS for more contrast. `false` where the page finds out by itself (Windows, macOS).
+    fn high_contrast(&self) -> bool {
+        false
+    }
+    /// Does a window learn where it is and may it choose its place? Not on Wayland.
+    fn window_positions(&self) -> bool {
+        true
+    }
+    /// Does something on this desktop show tray icons right now? Started with the desktop, Hex may be earlier than the panel.
+    fn tray_ready(&self) -> bool {
+        true
+    }
+    /// Another Hex with this identifier runs already (Linux: it owns a name on the session bus).
+    fn instance_running(&self, _identifier: &str) -> bool {
+        false
+    }
+    /// The name the user knows this computer by; never empty.
+    fn computer_name(&self) -> String {
+        let name = ["COMPUTERNAME", "HOSTNAME"].iter().find_map(|k| std::env::var(k).ok()).or_else(|| std::fs::read_to_string("/etc/hostname").ok());
+        name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "PC".into())
+    }
+    /// Tells this computer from a copy of its files on another one.
+    fn machine_key(&self) -> String {
+        self.computer_name()
     }
     /// One line for diagnostics ("Windows 11 Pro build 26300", "Ubuntu 24.04 LTS", "macOS 15.2").
     fn os_line(&self) -> String;

@@ -327,10 +327,10 @@ export const HIDDEN = [
   'addons_set_permission', 'addons_set_setting', 'addons_set_theme', 'addons_store_answer', 'addons_strike', 'addons_wallpaper_apply',
   // nobody is signed in and no friends are linked
   'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
-  'friends_xbox_sign_out', 'trophies_overview', 'profile_create', 'profile_delete', 'profile_switch',
+  'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'profile_create', 'profile_delete', 'profile_switch',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
-  'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
+  'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'display_set_pref', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',

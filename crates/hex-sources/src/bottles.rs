@@ -74,7 +74,7 @@ impl LibrarySource for BottlesSource {
 
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
         let app = self.detect().exe.ok_or(SourceError::NotInstalled)?;
-        Ok(LaunchCmd::exe("/usr/bin/open", vec!["-a".into(), app.to_string_lossy().into_owned()]))
+        Ok(crate::util::open_app(&app))
     }
 }
 

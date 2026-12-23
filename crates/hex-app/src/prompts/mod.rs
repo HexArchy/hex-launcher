@@ -35,6 +35,8 @@ pub struct Prompt {
     pub id: Option<String>,
     pub title: Option<String>,
     pub kind: Kind,
+    /// Hex can do something to make it seen. Not where the system's own prompt is above everything already.
+    pub can_show: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,6 +76,10 @@ fn off() -> bool {
 fn source_of(id: &str) -> Option<Source> {
     let (s, _) = id.split_once(':')?;
     Source::ALL.iter().copied().find(|x| x.as_str() == s)
+}
+
+fn can_show(kind: Kind) -> bool {
+    kind != Kind::Admin || !windows().permission_on_top()
 }
 
 /// The windows of the store, front to back, and whether its client is up.
@@ -173,6 +179,8 @@ fn look(app: &AppHandle) -> Option<bool> {
             None => Before::Nothing,
             Some(f) if f.pid == std::process::id() => Before::Hex,
             Some(f) if list.iter().any(|(w, _)| w.pid == f.pid) => Before::Store(f.id),
+            // the store's program is active and shows no window: the user has just closed the last one
+            Some(f) if f.id == 0 && who::roles(ask.source, &procs).contains_key(&f.pid) => Before::Store(0),
             Some(_) => Before::Other,
         };
         let game = game_runs(app, &ask);
@@ -242,7 +250,7 @@ fn to_front(app: &AppHandle) {
 
 /// Hex gets small, so the taskbar with the blinking permission prompt can be reached. [`come_back`] when the prompt is over.
 pub fn make_way(app: &AppHandle) {
-    if off() {
+    if off() || windows().permission_on_top() {
         return;
     }
     if let Some(w) = app.get_webview_window("main") {
@@ -263,7 +271,7 @@ fn publish(app: &AppHandle, signed_out: bool, died: Option<Source>) {
     let (items, changed) = with(|d| {
         let item = |w: &Watch| {
             let kind = w.kind(now, signed_out && w.ask.source == Source::Steam)?;
-            Some(Prompt { source: w.ask.source, id: w.ask.game.clone(), title: w.ask.title.clone(), kind })
+            Some(Prompt { source: w.ask.source, id: w.ask.game.clone(), title: w.ask.title.clone(), kind, can_show: can_show(kind) })
         };
         let items: Vec<Prompt> = d.watches.values().filter_map(item).collect();
         let changed = items != d.shown;

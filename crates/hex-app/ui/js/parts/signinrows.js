@@ -10,7 +10,7 @@ import { askText } from './ask.js';
 import { openMenu } from './menu.js';
 import { toast } from './toast.js';
 import { dateText } from './backuprows.js';
-import { folderText } from './syncrows.js';
+import { folderName, pickCloud } from './cloudpick.js';
 
 const ERRORS = ['noFolder', 'noWrite', 'noVault', 'wrongCode', 'damaged', 'expired', 'clock', 'gone', 'newer', 'nothing', 'network', 'inHex', 'otherProfile', 'failed'];
 const key = (e) => { const k = String((e && e.message) || e); return ERRORS.includes(k) ? k : 'failed'; };
@@ -52,11 +52,7 @@ export function createSigninPage({ rl, show, isPage, rerender }) {
   }
 
   const setFolder = (path, on) => act(async () => { if (on) await api.signinShareEnable(true); return api.signinShareFolder(path, t('sg.pick')); });
-  function chooseFolder(at, on = false) {
-    const list = s.suggestions || [];
-    if (!list.length) return setFolder(null, on);
-    openMenu(rl.el(at), [...list.map((p) => ({ label: folderText(p), check: p === s.folder, run: () => setFolder(p, on) })), { label: t('sync.other'), run: () => setFolder(null, on) }], { title: t('sg.pick') });
-  }
+  const chooseFolder = (at, on = false) => pickCloud({ at: rl.el(at), offers: s.suggestions, folder: s.folder, title: t('sg.pick'), choose: (p) => setFolder(p, on) });
   const flip = () => (s.enabled || s.folder ? act(() => api.signinShareEnable(!s.enabled)) : chooseFolder('on', true));
 
   const auto = () => s.offer.filter((o) => o.byItself), hand = () => s.offer.filter((o) => !o.byItself);
@@ -97,7 +93,7 @@ export function createSigninPage({ rl, show, isPage, rerender }) {
         { key: 'on', kind: 'toggle', label: t('sg.switch'), desc: t('sg.switchHint'), on: s.enabled, run: flip },
       ];
       if (s.enabled) {
-        rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sg.folder'), desc: s.folder ? folderText(s.folder) : t('sg.folderNone'), run: () => chooseFolder('folder') });
+        rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sg.folder'), desc: s.folder ? folderName(s.suggestions, s.folder) : t('sg.folderNone'), run: () => chooseFolder('folder') });
         if (s.note) rows.push({ key: 'note-now', kind: 'info', label: signinError(s.note) });
         if (sending) rows.push({ key: 'sending', kind: 'info', label: t('sg.sending') });
         else s.asks.forEach((a) => rows.push({ key: 'ask-' + a.id, kind: 'action', chev: true, label: t('sg.req', { name: nameOf(a) }), desc: t('sg.reqHint'), run: () => answerMenu(a) }));

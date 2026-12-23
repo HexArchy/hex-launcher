@@ -15,7 +15,7 @@ const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon'];
 const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
-  'stats', 'trophies&tmock', 'friends&fmock', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info',
+  'stats', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
@@ -24,9 +24,9 @@ const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage
 /** Rows that start a game or leave the page for good. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
 /** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
-const OUTSIDE = /^(Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.* (Открыть|Open)$)/;
+const OUTSIDE = /^(Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
-const MOVES = /^(Сохранить как|Save as)/;
+const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as)/;
 /** Errors a route asks for. */
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
 const MAX_ROWS = 45;
@@ -39,7 +39,7 @@ function inPage() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden]') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const words = (e) => (e.getAttribute('aria-label') || e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|На вечер|Русский/;   // names the mock's people and collections have
+  const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|На вечер|Русский|Космические/;   // names the mock's people and collections have
   const LAYERS = ['couch', 'osk', 'ask', 'fsheet', 'menu'];
   const el = (id) => { const e = document.getElementById(id) || document.querySelector('.' + id + '.shown'); return e && !e.hidden && seen(e) ? e : null; };
   function look() {

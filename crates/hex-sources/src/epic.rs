@@ -128,6 +128,11 @@ fn not_a_game(v: &Value, app: &str) -> Option<&'static str> {
     None
 }
 
+/// The folder is there with something in it. An uninstall that stopped half way leaves an empty folder, or only Epic's own `.egstore`.
+fn holds_game(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.any(|e| e.map_or(true, |e| !e.file_name().eq_ignore_ascii_case(".egstore"))))
+}
+
 /// One `.item` manifest -> a game, or why it is not one (DLC, engine, malformed file). A manifest whose folder is missing or
 /// whose install is incomplete is a known, not installed game.
 pub fn classify_item(text: &str) -> Result<ScannedGame, String> {
@@ -148,7 +153,7 @@ pub fn classify_item(text: &str) -> Result<ScannedGame, String> {
         .unwrap_or_else(|| app.clone());
     let mut g = ScannedGame::new(Source::Epic, app, title, false);
     let incomplete = v.get("bIsIncompleteInstall").and_then(Value::as_bool).unwrap_or(false);
-    if let Some(loc) = loc.filter(|l| l.is_dir() && !incomplete) {
+    if let Some(loc) = loc.filter(|l| holds_game(l) && !incomplete) {
         g.installed = true;
         g.install_dir = Some(loc);
         g.size_bytes = v.get("InstallSize").and_then(Value::as_u64).filter(|&n| n > 0);
@@ -309,7 +314,7 @@ pub fn scan_user_data(root: &Path) -> Vec<ScannedGame> {
         let m = meta.remove(&i.app);
         let title = m.as_ref().map(|g| g.title.clone()).unwrap_or_else(|| i.app.clone());
         let mut g = ScannedGame::new(Source::Epic, i.app.clone(), title, false);
-        if dir.is_dir() {
+        if holds_game(&dir) {
             g.installed = true;
             g.install_dir = Some(dir);
             g.size_bytes = m.as_ref().and_then(|g| g.size_bytes);
@@ -423,7 +428,7 @@ pub fn merge_launcher_installed(out: &mut Vec<ScannedGame>, list: &[DatInstall],
     for i in known {
         let dir = win_path(&i.dir);
         if let Some(g) = out.iter_mut().find(|g| g.native_id == i.app) {
-            if !g.installed && dir.is_dir() {
+            if !g.installed && holds_game(&dir) {
                 report::note(format!("installed by LauncherInstalled.dat: {}", g.title));
                 g.installed = true;
                 g.install_dir = Some(dir);
@@ -440,7 +445,7 @@ pub fn merge_launcher_installed(out: &mut Vec<ScannedGame>, list: &[DatInstall],
             report::dropped(&i.app, "not a game by its manifest (LauncherInstalled.dat)");
             continue;
         }
-        if !dir.is_dir() {
+        if !holds_game(&dir) {
             report::dropped(&i.app, "folder from LauncherInstalled.dat missing");
             continue;
         }
@@ -465,6 +470,7 @@ impl LibrarySource for EpicSource {
         let exe = Self::exe();
         // the macOS client is an app bundle, not an exe: its manifests folder is the proof
         let installed = exe.is_some()
+            || crate::util::client_app(hex_platform::StoreId::Epic).is_some()
             || self.user_data().is_some_and(|u| u.join("installations.jsonl").is_file())
             || (!cfg!(windows) && (self.data().is_some_and(|d| d.join("Manifests").is_dir()) || crate::heroic::installed().is_some()));
         LauncherInfo { installed, exe }
@@ -558,6 +564,7 @@ mod tests {
     #[test]
     fn item_installed_and_dlc() {
         let dir = tmp("item");
+        std::fs::write(dir.join("a.exe"), b"x").unwrap();
         let item = format!(
             r#"{{"AppName":"Sugar","DisplayName":"Fortnite","InstallLocation":{:?},"LaunchExecutable":"FortniteGame/Binaries/Win64/FortniteClient.exe","InstallSize":1234,"AppCategories":["public","games","applications"],"MainGameAppName":"Sugar","bIsIncompleteInstall":false}}"#,
             dir.to_string_lossy()
@@ -622,6 +629,7 @@ mod tests {
         let game = root.join("Fortnite");
         std::fs::create_dir_all(user.join("import-scan").join("v1-items")).unwrap();
         std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("a.exe"), b"x").unwrap();
         let dir = serde_json::to_string(&game.to_string_lossy()).unwrap();
         let line = |id: &str, app: &str, complete: bool, dir: &str| {
             format!(
@@ -669,6 +677,7 @@ mod tests {
         let (a, b, c, d) = (root.join("Игры").join("Alpha"), root.join("Beta"), root.join("Gamma"), root.join("Delta"));
         for p in [&a, &b, &c, &d] {
             std::fs::create_dir_all(p).unwrap();
+            std::fs::write(p.join("a.exe"), b"x").unwrap();
         }
         let js = |p: &Path| serde_json::to_string(&p.to_string_lossy()).unwrap();
         // a game without a "games" category (only applications), in a non-ASCII folder, as UTF-16 with a BOM
@@ -708,6 +717,43 @@ mod tests {
         assert_eq!(games.iter().find(|g| g.native_id == "delta").unwrap().title, "Delta");
         assert!(!games.iter().any(|g| ["dlc1", "alpha-dlc", "foo"].contains(&g.native_id.as_str()) || g.native_id.starts_with("UE_")));
         report::finish(Source::Epic, &LauncherInfo::default(), &Ok(games));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `.item` files and LauncherInstalled.dat that disagree: a removal that stopped half way, a game moved by hand, a stale list.
+    #[test]
+    fn manifests_and_the_launchers_list_disagree() {
+        let root = tmp("disagree");
+        let data = root.join("Data");
+        std::fs::create_dir_all(data.join("Manifests")).unwrap();
+        let dir = |n: &str, file: &str| {
+            let d = root.join(n);
+            std::fs::create_dir_all(d.join(".egstore")).unwrap();
+            if !file.is_empty() {
+                std::fs::write(d.join(file), b"x").unwrap();
+            }
+            d.to_string_lossy().into_owned()
+        };
+        let (half, old, new, both) = (dir("Half", ""), dir("Old", ""), dir("New", "g.exe"), dir("Both", "g.exe"));
+        let item = |app: &str, d: &str| {
+            let v = serde_json::json!({"AppName": app, "DisplayName": app.to_uppercase(), "InstallLocation": d, "AppCategories": ["games"], "FutureField": {"x": 1}});
+            std::fs::write(data.join("Manifests").join(format!("{app}.item")), v.to_string()).unwrap();
+        };
+        item("half", &half);
+        item("moved", &old);
+        item("both", &both);
+        let dat = serde_json::json!({"InstallationList": [
+            {"InstallLocation": half, "AppName": "half"}, {"InstallLocation": new, "AppName": "moved"}, {"InstallLocation": old, "AppName": "both"}
+        ]});
+        std::fs::write(data.join("LauncherInstalled.dat"), dat.to_string()).unwrap();
+        let s = EpicSource::with_roots(&data, root.join("none"));
+        let at = |app: &str| s.scan().unwrap().into_iter().find(|g| g.native_id == app).unwrap().install_dir;
+        assert_eq!(at("half"), None, "nothing left but .egstore: not installed, still known");
+        assert_eq!(at("moved").as_deref(), Some(Path::new(&new)));
+        assert_eq!(at("both").as_deref(), Some(Path::new(&both)));
+        // the list is cut off while Epic writes it: the manifests still count
+        std::fs::write(data.join("LauncherInstalled.dat"), &dat.to_string()[..60]).unwrap();
+        assert_eq!(at("both").as_deref(), Some(Path::new(&both)));
         let _ = std::fs::remove_dir_all(root);
     }
 

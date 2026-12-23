@@ -3,7 +3,7 @@
 // The other platforms have one account each, keyed by their account id. Steam passwords are never handled here.
 // This is the model; the view only draws it.
 import { t, plural } from '../i18n.js';
-import { state } from '../state.js';
+import { state, feature } from '../state.js';
 import { sourceName, byLauncherOrder } from '../util.js';
 import { steamList, switchSteam, forgetSteam } from '../steam.js';
 import { accountSignIn, accountCancel, accountSync, accountSignOut, openLauncher, openDownload } from '../actions.js';
@@ -109,7 +109,7 @@ export function accountDetailRows(p, acc, ctl) {
   else rows.push({ key: 'st-store', kind: 'status', label: t('acc.store'), value: storeStatus(acc) });
   if (acc.steam) rows.push({ key: 'st-pc', kind: 'status', label: t('acc.onPc'), value: gamesPc(acc.steam.games || 0) + (acc.steam.remembered ? '' : '  ·  ' + t('sw.needsPw')) });
   if (acc.web && acc.web.error) rows.push({ key: 'st-err', kind: 'info', quiet: true, label: t('acc.err.' + (acc.web.error === 'sync-partial' ? 'partial' : 'sync')) });
-  if (acc.steam && !acc.active) rows.push({ key: 'act-active', kind: 'action', label: t('acc.makeActive'), run: () => switchSteam(acc.steam) });
+  if (acc.steam && !acc.active && feature('steamSwitch')) rows.push({ key: 'act-active', kind: 'action', label: t('acc.makeActive'), run: () => switchSteam(acc.steam) });
   if (p === 'xbox') {
     rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.reLogin'), run: () => xboxSignIn() });
     rows.push({ key: 'act-remove', kind: 'action', label: t('acc.remove'), run: () => confirm(ctl.anchor('act-remove'), t('set.f.xboxOutAsk'), t('acc.remove'), () => { xboxSignOut(); ctl.done(); }) });
@@ -134,7 +134,7 @@ export function accountDetailRows(p, acc, ctl) {
  * Rows of the page. `open` = the expanded platform (or null). `ctl` = { toggle(p), anchor(key), account(p, acc) }.
  */
 export function accountRows(open, ctl) {
-  const itch = state.accounts.some((x) => x.source === 'itch');
+  const itch = state.accounts.some((x) => x.source === 'itch' && signedIn(x));
   const rows = [{ key: 'intro', kind: 'info', label: t('acc.privacy') + (itch ? ' ' + t('acc.itchPlain') : '') }];
   if (!state.accounts.length && !state.friendsCfg) rows.push({ key: 'none', kind: 'info', quiet: true, label: t('acc.none') });
   for (const p of ACC_PLATFORMS) {
@@ -151,7 +151,7 @@ export function accountRows(open, ctl) {
         run: () => ctl.account(p, acc) });
     }
     if (p === 'itch') {
-      rows.push({ key: 'note-itch', kind: 'info', sub: true, quiet: true, label: t(list.length ? 'acc.itchKey' : 'acc.itchNote') });
+      rows.push({ key: 'note-itch', kind: 'info', sub: true, quiet: true, label: list.length ? t('acc.itchKey') : t('acc.itchNote') + ' ' + t('acc.itchPlain') });
       if (a.error && !busy(p)) rows.push({ key: 'err-itch', kind: 'info', sub: true, quiet: true, label: accountError(a.error) });
     }
     if (supported(p)) {

@@ -2,7 +2,7 @@
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
-import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
+import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo } from './state.js';
 import { toast } from './parts/toast.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
@@ -41,7 +41,9 @@ function untrackLaunch(id) {
   if (i) i.timers.forEach(clearTimeout);
   launchInfo.delete(id);
 }
-const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source);
+/** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
+export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source) && !launcherMissing(g.source);
+const launcherMissing = (source) => { const l = launcherInfo(source); return !!l && l.installed === false; };
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
 const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPromptOpen();
@@ -131,8 +133,8 @@ export function playCopy(id, copy) {
   if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
-/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. */
-export async function play(id, via = null, copy = null) {
+/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. */
+export async function play(id, via = null, copy = null, start = null) {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
   const tile = gameById(id), g = copy || tile;
   if (!tile) return;
@@ -157,7 +159,7 @@ export async function play(id, via = null, copy = null) {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;
     const hooks = !!ad && ad.hasLaunchHooks();
     if (hooks) await ad.runLaunchHooks('before', g);
-    await (via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(g.id));
+    await (start ? start() : via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(g.id));
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
     // still starting in the backend (the launcher may be busy after "Stop waiting"): keep showing that
@@ -166,6 +168,7 @@ export async function play(id, via = null, copy = null) {
     const r = { ...state.running }; delete r[id]; set({ running: r });
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
+    if (e && e.said) { toast(e.said, 6000); return; }
     launchHelp(id, true, e, copy);
   }
 }
@@ -186,7 +189,11 @@ export async function install(id, { anyway = false } = {}) {
     return;
   }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
-  catch (e) { console.error(e); errorHelp(t('toast.installFail', { t: g.title }), retry(() => install(id, { anyway: true }))); }
+  catch (e) {
+    console.error(e);
+    const app = sourceApp(g.source);
+    errorHelp(t('toast.installFail', { t: g.title }), launcherMissing(g.source) ? { label: t('err.getApp', { app }), run: () => openDownload(g.source) } : retry(() => install(id, { anyway: true })));
+  }
 }
 
 export async function openLauncher(source) {
@@ -429,15 +436,16 @@ export async function verifyGame(id) {
   catch (e) { console.error(e); toast(t('verify.fail')); }
 }
 
-export function uninstallGame(id, anchor) {
+/** `setup`: the game's own uninstaller does it. */
+export function uninstallGame(id, anchor, setup = false) {
   const g = gameById(id);
   if (!g) return;
-  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g) }], { title: t(isHexItch(g) ? 'uninstall.askHex' : g.source === 'xbox' ? 'uninstall.askWin' : 'uninstall.ask', { t: g.title }) });
+  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g, setup) }], { title: t(isHexItch(g) ? 'uninstall.askHex' : setup ? 'uninstall.askSetup' : g.source === 'xbox' ? 'uninstall.askWin' : 'uninstall.ask', { t: g.title }) });
 }
 
-async function doUninstall(g) {
+async function doUninstall(g, setup) {
   const own = isHexItch(g);
-  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : ASKS_ITSELF.includes(g.source) ? t('uninstall.client', { t: g.title, app: sourceApp(g.source) }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
+  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : setup ? t('uninstall.setup', { t: g.title }) : ASKS_ITSELF.includes(g.source) ? t('uninstall.client', { t: g.title, app: sourceApp(g.source) }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 

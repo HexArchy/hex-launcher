@@ -19,5 +19,5 @@ export function applyTheme() {
   r.dataset.theme = THEMES.includes(s.theme) ? s.theme : 'dark';
   r.dataset.accent = ACCENTS.includes(s.accent) ? s.accent : 'white';
   const c = (/[&#]hc=(on|off)/.exec(location.hash) || [])[1] || s.contrast;   // design-time: #home/0&hc=on
-  r.classList.toggle('hc', c === 'on' || (c !== 'off' && osContrast.matches));
+  r.classList.toggle('hc', c === 'on' || (c !== 'off' && (osContrast.matches || !!state.env?.highContrast)));
 }

@@ -39,7 +39,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 // design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock, the library and settings stay real.
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
-  friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
+  friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
   media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
@@ -55,7 +55,7 @@ const ask = async (cmd, args) => {
   if (isTauri && mockGroups().some((g) => MOCK_GROUPS[g](cmd))) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && TMOCK && (cmd === 'get_trophies' || cmd === 'trophies_overview')) return (await import('./mock.js')).mockInvoke(cmd, args);
-  if (isTauri && FMOCK && cmd.startsWith('friends_')) return (await import('./mock.js')).mockInvoke(cmd, args);
+  if (isTauri && FMOCK && (cmd.startsWith('friends_') || cmd.startsWith('social_'))) return (await import('./mock.js')).mockInvoke(cmd, args);
   const r = await (await getBackend()).invoke(cmd, args);
   return cmd.startsWith('shop_') ? stripMarks(r) : r;
 };
@@ -188,6 +188,7 @@ export const api = {
   syncChoose: (path, title) => call('sync_choose', { path, title }),
   syncEnable: (on) => call('sync_enable', { on }),
   syncNow: () => call('sync_now'),
+  syncBackups: (on) => call('sync_backups', { on }),
   signinShareStatus: () => call('signin_share_status'),
   signinShareEnable: (on) => call('signin_share_enable', { on }),
   signinShareFolder: (path, title) => call('signin_share_folder', { path, title }),
@@ -276,6 +277,12 @@ export const api = {
   friendsLink: (key, other) => call('friends_link', { key, other }),
   friendsUnlink: (key) => call('friends_unlink', { key }),
   friendsOpen: (platform, id, action) => call('friends_open', { platform, id, action }),
+  socialGames: (key) => call('social_games', { key }),
+  socialCheck: (key, id) => call('social_check', { key, id }),
+  socialSession: (id) => call('social_session', { id }),
+  socialJoin: (key) => call('social_join', { key }),
+  socialMute: (key, on) => call('social_mute', { key, on: !!on }),
+  socialSet: (patch) => call('social_set', { on: null, announce: null, unmute: null, ...patch }),
   friendsXboxSignIn: () => call('friends_xbox_sign_in'),
   friendsXboxCancel: () => call('friends_xbox_cancel'),
   friendsXboxSignOut: () => call('friends_xbox_sign_out'),
@@ -287,6 +294,8 @@ export const api = {
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
   folderList: () => call('folder_list'),
   folderForget: (path) => call('folder_forget', { path }),
+  pathList: (dir) => call('path_list', { dir }),
+  pathPicked: (path) => call('path_picked', { path }),
   folderPick: (title) => call('folder_pick', { title }),
   folderScanStart: (path) => call('folder_scan_start', { path }),
   folderScanState: () => call('folder_scan_state'),
@@ -429,6 +438,11 @@ export async function onAccountChanged(fn) {
   return (await getBackend()).listen('account-changed', (e) => fn(e.payload));
 }
 
+/** Subscribe to `social-joinable` (payload: { key, name, title, platform, gameId }): a friend on Steam who can be joined. */
+export async function onSocialJoinable(fn) {
+  if (isTauri && FMOCK) return (await import('./mock.js')).mockListen('social-joinable', fn);
+  return (await getBackend()).listen('social-joinable', (e) => fn(e.payload));
+}
 /** Subscribe to `friends-changed` (payload: { enabled, inGame, online }): after every refresh of the friends list. */
 export async function onFriendsChanged(fn) {
   if (isTauri && FMOCK) return (await import('./mock.js')).mockListen('friends-changed', fn);
@@ -470,6 +484,11 @@ export async function onSteamAccountsChanged(fn) {
 /** Subscribe to `custom-drop` (files dropped on the window were added as custom games; payload: {added: [{id, title, existing}], rejected}). */
 export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
+}
+
+/** Subscribe to `pick-path` (payload: { title, folder }): the system has no dialog, the page shows its own list and answers with `path_picked`. */
+export async function onPickPath(fn) {
+  return (await getBackend()).listen('pick-path', (e) => fn(e.payload));
 }
 
 /** Subscribe to `folder-scan` (payload: { phase, done, total }): progress of the folder search; any phase but `scan` means "ask for the state again". */

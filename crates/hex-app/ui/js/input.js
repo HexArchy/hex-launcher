@@ -1,7 +1,8 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set, leavePage, backToOverlay } from './state.js';
+import { state, set, leavePage, backToOverlay, inTray, feature } from './state.js';
+import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
@@ -107,8 +108,8 @@ export function mountInput(v) {   // v: the mounted views by name
     }
     openMenu(null, [
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
-      { label: state.settings.tray ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
-      ...(state.settings.tray ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
+      { label: inTray() ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
+      ...(inTray() ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
       { label: t('exit.stay'), run: () => {} },
     ], { at, title: t('exit.title') });
   }
@@ -133,6 +134,8 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isAskOpen()) return askCommand(cmd);
     if (isSheetOpen()) return sheetCommand(cmd);
     if (isMenuOpen()) return menuCommand(cmd);
+    if (isJoinFocused()) return joinCardCommand(cmd);
+    if (cmd === 'undo' && !state.undo && isJoinCard()) return focusJoinCard();
     if (isPromptOpen()) return promptCommand(cmd);
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
@@ -202,7 +205,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.defaultPrevented) return;
     setMode('kbd', true);
     const mk = macKey(e);
-    if (e.key === 'F11' || mk === 'fullscreen') { e.preventDefault(); if (!e.repeat) toggleFullscreen(); return; }
+    if (e.key === 'F11' || mk === 'fullscreen') { e.preventDefault(); if (!e.repeat && feature('windowed')) toggleFullscreen(); return; }
     if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); dispatch(e.shiftKey ? 'up' : 'down'); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;   // text fields handle their own keys
     if (mk) { e.preventDefault(); root.classList.add('kbd'); if (!e.repeat) dispatch(mk); return; }
@@ -210,6 +213,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.ctrlKey && e.key === ',') { e.preventDefault(); dispatch('settings'); return; }
     if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); dispatch(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && state.undo) { e.preventDefault(); dispatch('undo'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyJ' && isJoinCard()) { e.preventDefault(); root.classList.add('kbd'); if (!isStageOpen() && !isMenuOpen() && !isSheetOpen()) focusJoinCard(); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && state.screen === 'library' && !state.overlay) { e.preventDefault(); dispatch('markAll'); return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     // Space marks a library tile (multi-select); on a header button it stays the button's own key

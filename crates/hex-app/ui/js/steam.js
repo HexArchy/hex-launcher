@@ -2,7 +2,7 @@
 // Steam with another one. No password is handled here: if Steam needs one it shows its own window. Text goes in via textContent only.
 import { h } from './dom.js';
 import { api, onSteamAccountsChanged } from './ipc.js';
-import { state, set, gameById } from './state.js';
+import { state, set, gameById, feature } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
@@ -21,8 +21,8 @@ export function loadSteamAccounts(force = false) {
 
 export const steamList = () => (state.steamAcc && state.steamAcc.available ? state.steamAcc.accounts : []);
 export const steamActive = () => steamList().find((a) => a.active) || null;
-/** Switching makes sense with at least two accounts. */
-export const canSwitchSteam = () => steamList().length > 1;
+/** Switching makes sense with at least two accounts, and only where Steam may be restarted (not in Steam Deck's Game Mode). */
+export const canSwitchSteam = () => steamList().length > 1 && feature('steamSwitch');
 
 export function bindSteamEvents() {
   onSteamAccountsChanged((v) => { if (v) { forgetOwners(); set({ steamAcc: v, steamVer: state.steamVer + 1 }); } });

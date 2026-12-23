@@ -61,6 +61,10 @@ pub trait ClientWindows: Send + Sync {
     fn raise(&self, id: u64) -> Raised;
     /// The system asks for administrator rights right now (UAC, `SecurityAgent`). It is only noticed, never raised or read.
     fn permission_asked(&self, procs: &[ClientProc]) -> bool;
+    /// The system puts its permission prompt above everything, also above a full-screen Hex, so Hex has nothing to make way for.
+    fn permission_on_top(&self) -> bool {
+        false
+    }
 }
 
 impl ClientWindows for crate::unsupported::Unsupported {

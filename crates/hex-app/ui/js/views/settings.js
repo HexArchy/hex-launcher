@@ -19,6 +19,7 @@ import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from 
 import { UI_SCALES, TEXT_SIZES } from '../scale.js';
 import { openArrange } from './arrange.js';
 import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
+import { setSocial } from '../social.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
 import { t, plural } from '../i18n.js';
@@ -226,6 +227,12 @@ export function mountSettings(root) {
       const c = state.friendsCfg;
       const rows = [{ key: 'intro', kind: 'info', label: t('wz.f.local') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('wz.f.master'), desc: t('wz.f.masterHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) });
+      if (c.enabled) {
+        rows.push({ key: 'social', kind: 'toggle', label: t('soc.set'), desc: t('soc.setHint'), on: c.social, run: () => setSocial({ on: !c.social }) });
+        if (c.social) rows.push({ key: 'social-card', kind: 'toggle', label: t('soc.setCard'), desc: t('soc.setCardHint'), on: c.announce, run: () => setSocial({ announce: !c.announce }) });
+        if (c.social && c.muted) rows.push({ key: 'social-muted', kind: 'action', label: t('soc.setMuted'), desc: t('soc.setMutedHint', { n: c.muted }), run: () => setSocial({ unmute: true }) });
+        if (c.social) rows.push({ key: 'social-note', kind: 'info', quiet: true, label: t('soc.setNote') });
+      }
       for (const m of friendPlatforms(c)) {
         // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
         if (!m.connected) rows.push({ key: 'p-' + m.platform, kind: 'action', lead: m.platform, label: m.name, desc: m.status, value: m.actionLabel, run: m.act });
@@ -309,18 +316,20 @@ export function mountSettings(root) {
     ],
 
     window: () => [
-      { key: 'fs', kind: 'toggle', label: t('set.w.fullscreen'), desc: t('set.w.fullscreenHint'), on: !!state.fullscreen, run: () => toggleFullscreen() },
-      { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
+      ...(feature('windowed') ? [
+        { key: 'fs', kind: 'toggle', label: t('set.w.fullscreen'), desc: t('set.w.fullscreenHint'), on: !!state.fullscreen, run: () => toggleFullscreen() },
+        { key: 'auto', kind: 'toggle', label: t('set.w.autostart'), desc: t('set.w.autostartHint'), on: !!state.settings.autostart, run: () => setAutostart(!state.settings.autostart) },
+      ] : []),
       { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
       { key: 'text', kind: 'action', chev: true, label: t('set.w.text'), desc: t('set.w.textHint'), value: t('set.w.text.' + (state.settings.textSize || 'auto')),
         run: () => openMenu(rl.el('text'), ['auto', ...Object.keys(TEXT_SIZES)].map((x) => ({ label: mark((state.settings.textSize || 'auto') === x, t('set.w.text.' + x)), run: () => patchSettings({ textSize: x }) })), { title: t('set.w.text') }) },
       { key: 'contrast', kind: 'action', chev: true, label: t('set.w.contrast'), desc: t('set.w.contrastHint'), value: t('set.w.contrast.' + (state.settings.contrast || 'auto')),
         run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ label: mark((state.settings.contrast || 'auto') === x, t('set.w.contrast.' + x)), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
-      { key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) },
-      { key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t('set.w.miniHint'), on: !!state.settings.startMinimized, run: () => patchSettings(state.settings.startMinimized ? { startMinimized: false } : { startMinimized: true, bigScreen: false }) },
-      { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) },
-      { key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) },
+      ...(feature('tray') ? [{ key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) }] : []),
+      ...(feature('windowed') ? [{ key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t(feature('tray') ? 'set.w.miniHint' : 'set.w.miniHintBar'), on: !!state.settings.startMinimized, run: () => patchSettings(state.settings.startMinimized ? { startMinimized: false } : { startMinimized: true, bigScreen: false }) },
+        { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) }] : []),
+      ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
       ...vpRows(),
     ],
@@ -357,7 +366,7 @@ export function mountSettings(root) {
     notifications: () => {
       const n = state.notes, toastOn = !!(state.shopSettings && state.shopSettings.notifyToast);
       const rows = [
-        { key: 'toast', kind: 'toggle', label: t('set.n.toast'), desc: t('set.n.toastHint'), on: toastOn, run: () => saveShopSettings({ notifyToast: !toastOn }) },
+        ...(feature('notifications') ? [{ key: 'toast', kind: 'toggle', label: t('set.n.toast'), desc: t('set.n.toastHint'), on: toastOn, run: () => saveShopSettings({ notifyToast: !toastOn }) }] : []),
       ];
       if (n.unread) rows.push({ key: 'readall', kind: 'action', label: t('set.n.readAll'), run: () => markAllRead() });
       if (n.items.length) rows.push({ key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) });

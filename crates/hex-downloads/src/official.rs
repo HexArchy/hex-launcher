@@ -49,11 +49,15 @@ impl DownloadBackend for Official {
         self.step(req).map(|_| ActionRoute::ClientWindow)
     }
     fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
+        // without the client its links open nothing, or Windows' "pick an app" question
+        if !self.installed {
+            return Err(DownloadIssue::ClientMissing);
+        }
         let cmd = match req.action {
             DownloadAction::Install => (self.install)(req).or_else(|| (self.open)(req)),
             DownloadAction::OpenClient => (self.open)(req),
             _ => None,
         };
-        cmd.map(BackendStep::Open).ok_or(if self.installed { DownloadIssue::StartFailed } else { DownloadIssue::ClientMissing })
+        cmd.map(BackendStep::Open).ok_or(DownloadIssue::StartFailed)
     }
 }

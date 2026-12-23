@@ -1,7 +1,9 @@
-//! System menu on Linux: sound through `pactl` (PipeWire and PulseAudio), power through logind, the rest from `/sys` and `/proc`.
+//! System menu on Linux: sound through `pactl` (PipeWire and PulseAudio) or WirePlumber's `wpctl`, power through logind, the rest
+//! from `/sys` and `/proc`.
 
 use crate::caps::Support;
 use crate::couch::*;
+use crate::desktop;
 use crate::error::{PlatformError, Reason, Result};
 use crate::linux::which;
 use crate::unix::run_capture;
@@ -32,22 +34,42 @@ pub fn parse_sinks(json: &str, default: &str) -> Option<AudioState> {
     })
 }
 
+/// `wpctl get-volume`: `Volume: 0.45 [MUTED]`. Names no outputs, so the choice of an output is not offered.
+pub fn parse_wpctl(text: &str) -> Option<AudioState> {
+    let rest = text.trim().strip_prefix("Volume:")?;
+    let v: f64 = rest.split_whitespace().next()?.parse().ok()?;
+    Some(AudioState { volume: (v * 100.0).round().clamp(0.0, 100.0) as u8, muted: rest.contains("[MUTED]"), outputs: Vec::new() })
+}
+
+const WP_SINK: &str = "@DEFAULT_AUDIO_SINK@";
+
 impl AudioControl for Pactl {
     fn support(&self) -> Support {
         if which("pactl").is_some() {
             Support::Full
+        } else if which("wpctl").is_some() {
+            Support::Partial("volume only; pactl (pulseaudio-utils) adds the choice of an output")
         } else {
             Support::Unsupported(Reason::MissingDependency)
         }
     }
     fn state(&self) -> Result<AudioState> {
+        if which("pactl").is_none() {
+            return parse_wpctl(&run("wpctl", &["get-volume", WP_SINK])?).ok_or_else(|| PlatformError::NotFound("sound output".into()));
+        }
         let default = run("pactl", &["get-default-sink"])?;
         parse_sinks(&run("pactl", &["--format=json", "list", "sinks"])?, default.trim()).ok_or_else(|| PlatformError::NotFound("sound output".into()))
     }
     fn set_volume(&self, percent: u8) -> Result<()> {
+        if which("pactl").is_none() {
+            return run("wpctl", &["set-volume", WP_SINK, &format!("{}%", percent.min(100))]).map(drop);
+        }
         run("pactl", &["set-sink-volume", "@DEFAULT_SINK@", &format!("{}%", percent.min(100))]).map(drop)
     }
     fn set_muted(&self, muted: bool) -> Result<()> {
+        if which("pactl").is_none() {
+            return run("wpctl", &["set-mute", WP_SINK, if muted { "1" } else { "0" }]).map(drop);
+        }
         run("pactl", &["set-sink-mute", "@DEFAULT_SINK@", if muted { "1" } else { "0" }]).map(drop)
     }
     fn set_output(&self, id: &str) -> Result<()> {
@@ -62,30 +84,22 @@ pub struct Logind;
 
 impl PowerControl for Logind {
     fn support(&self) -> Support {
-        if which("systemctl").is_some() && which("busctl").is_some() {
+        if desktop::has_logind() {
             Support::Full
         } else {
             Support::Unsupported(Reason::MissingDependency)
         }
     }
     fn abilities(&self) -> PowerAbilities {
-        // answers `s "yes"`; "challenge" would need a password, which the sofa cannot type
-        let can = |what: &str| {
-            let args = ["call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", what];
-            run("busctl", &args).is_ok_and(|s| s.contains("\"yes\""))
-        };
-        if !self.support().is_usable() {
-            return PowerAbilities::default();
-        }
-        PowerAbilities { sleep: can("CanSuspend"), restart: can("CanReboot"), shutdown: can("CanPowerOff") }
+        PowerAbilities { sleep: desktop::login_can("CanSuspend"), restart: desktop::login_can("CanReboot"), shutdown: desktop::login_can("CanPowerOff") }
     }
     fn run(&self, action: PowerAction) -> Result<()> {
         let verb = match action {
-            PowerAction::Sleep => "suspend",
-            PowerAction::Restart => "reboot",
-            PowerAction::Shutdown => "poweroff",
+            PowerAction::Sleep => "Suspend",
+            PowerAction::Restart => "Reboot",
+            PowerAction::Shutdown => "PowerOff",
         };
-        run("systemctl", &[verb]).map(drop)
+        desktop::login_do(verb).map_err(|e| PlatformError::Other(e.to_string()))
     }
 }
 
@@ -169,6 +183,14 @@ mod tests {
         let s = parse_sinks(j, "hdmi").unwrap();
         assert_eq!((s.volume, s.muted, s.outputs.len(), s.outputs[0].current), (42, false, 2, true));
         assert!(parse_sinks(j, "gone").is_none());
+    }
+
+    #[test]
+    fn wpctl_text() {
+        let s = parse_wpctl("Volume: 0.45 [MUTED]\n").unwrap();
+        assert_eq!((s.volume, s.muted, s.outputs.len()), (45, true, 0));
+        assert_eq!(parse_wpctl("Volume: 1.30").unwrap().volume, 100);
+        assert!(parse_wpctl("Translate ID error").is_none());
     }
 
     #[test]

@@ -89,8 +89,7 @@ impl SaveError {
     }
 
     fn io(path: &Path, e: &io::Error) -> SaveError {
-        // Windows: sharing violation, lock violation
-        if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) || e.kind() == io::ErrorKind::ResourceBusy {
+        if hex_platform::files::is_busy(e) {
             return SaveError::Locked(path.to_path_buf());
         }
         if matches!(e.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) {

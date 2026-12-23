@@ -2,7 +2,7 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { unitPx } from '../scale.js';
-import { state, set } from '../state.js';
+import { state, set, feature } from '../state.js';
 import { clockText } from '../util.js';
 import { t } from '../i18n.js';
 import { openFriends } from '../friends.js';
@@ -33,7 +33,7 @@ export function mountTopbar(root) {
     fr,
     bell,
     h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
-    fsBtn,
+    feature('windowed') ? fsBtn : null,
     gear,
     clock);
   root.append(tabs, heading, right);

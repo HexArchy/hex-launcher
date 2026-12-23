@@ -102,6 +102,16 @@ pub fn key_within(inner: &str, outer: &str) -> bool {
     outer == "/" || inner == outer || inner.strip_prefix(outer).is_some_and(|r| r.starts_with('/'))
 }
 
+/// May the user make this folder: its nearest folder that exists is theirs to write in? On Linux `/` or `/var` can be drives of their
+/// own that belong to root. Windows answers yes: its rights are only known by trying.
+pub fn may_make(dir: &Path) -> bool {
+    let Some(there) = dir.ancestors().find(|a| a.exists()) else { return false };
+    #[cfg(unix)]
+    return crate::unix::writable(there);
+    #[cfg(not(unix))]
+    there.is_dir()
+}
+
 /// The drive a path is on: the longest mount point above it.
 pub fn drive_for<'a>(os: Os, drives: &'a [DriveInfo], p: &Path) -> Option<&'a DriveInfo> {
     let key = path_key(os, p);
@@ -158,7 +168,7 @@ pub struct Mount {
 }
 
 /// `\040` style escapes of mountinfo.
-fn unescape(s: &str) -> String {
+pub(crate) fn unescape(s: &str) -> String {
     let b = s.as_bytes();
     let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
     while i < b.len() {
@@ -177,16 +187,18 @@ fn unescape(s: &str) -> String {
 /// Real disks and network shares; memory, container, boot and snap mounts are left out.
 pub fn parse_mountinfo(text: &str) -> Vec<Mount> {
     const DISK: [&str; 15] = ["ext4", "ext3", "ext2", "btrfs", "xfs", "f2fs", "zfs", "bcachefs", "jfs", "ntfs", "ntfs3", "fuseblk", "exfat", "vfat", "hfsplus"];
-    const NET: [&str; 7] = ["nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse.sshfs", "9p"];
+    const NET: [&str; 9] = ["nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse.sshfs", "fuse.rclone", "fuse.davfs2", "9p"];
     const SKIP: [&str; 6] = ["/boot", "/efi", "/snap", "/var/lib/docker", "/var/lib/containers", "/var/snap"];
     text.lines()
         .filter_map(|l| {
             let (left, right) = l.split_once(" - ")?;
             let point = unescape(left.split(' ').nth(4)?);
+            // the system of SteamOS and other image-based distributions, disc images: nothing can be installed there
+            let read_only = left.split(' ').nth(5)?.split(',').any(|o| o == "ro");
             let mut r = right.split(' ');
             let (fs, source) = (r.next()?.to_string(), unescape(r.next()?));
             let network = NET.contains(&fs.as_str());
-            let keep = (network || DISK.contains(&fs.as_str())) && !SKIP.iter().any(|s| key_within(&point, s));
+            let keep = !read_only && (network || DISK.contains(&fs.as_str())) && !SKIP.iter().any(|s| key_within(&point, s));
             keep.then_some(Mount { point: point.into(), fs, source, network })
         })
         .collect()
@@ -243,9 +255,14 @@ pub(crate) mod linux {
         let groups = group_mounts(parse_mountinfo(&std::fs::read_to_string("/proc/self/mountinfo")?));
         let roots: Vec<PathBuf> = groups.iter().map(|g| g[0].point.clone()).collect();
         let space = spaces(&roots, |p| crate::unix::space(p).ok());
+        // small partitions beside the real ones (/var of SteamOS, 256 MB) are no place for games
+        let tiny = |g: &[Mount], s: &Option<(u64, u64)>| {
+            g[0].point != Path::new("/") && !g[0].network && !removable(&g[0]) && s.is_some_and(|(total, _)| total < 2 << 30)
+        };
         Ok(groups
             .into_iter()
             .zip(space)
+            .filter(|(g, s)| !tiny(g, s))
             .map(|(g, s)| {
                 let first = &g[0];
                 DriveInfo {
@@ -457,6 +474,15 @@ mod tests {
     }
 
     #[test]
+    fn a_new_folder_needs_a_parent_that_may_be_written() {
+        assert!(may_make(&std::env::temp_dir().join("hex-new").join("Games")));
+        // root may write anywhere
+        if cfg!(target_os = "linux") && !may_make(Path::new("/root/x")) {
+            assert!(!may_make(Path::new("/usr/Games/itch.io")));
+        }
+    }
+
+    #[test]
     fn a_folder_belongs_to_the_longest_mount() {
         let win = [drive("C:\\", &["C:\\"]), drive("D:\\", &["D:\\"])];
         let on = |p: &str| drive_for(Os::Windows, &win, Path::new(p)).map(|d| d.id.clone());
@@ -502,7 +528,8 @@ mod tests {
                  31 29 259:1 / /boot/efi rw - vfat /dev/nvme0n1p1 rw\n\
                  32 29 8:17 / /run/media/deck/My\\040Card rw - ext4 /dev/sdb1 rw\n\
                  33 29 0:50 / /mnt/nas rw - nfs4 nas:/games rw\n\
-                 34 29 7:1 / /snap/core/1 ro - squashfs /dev/loop1 ro\n";
+                 34 29 7:1 / /snap/core/1 ro - squashfs /dev/loop1 ro\n\
+                 35 29 259:9 / /mnt/image ro,relatime - ext4 /dev/loop3 ro\n";
         let g = group_mounts(parse_mountinfo(t));
         let points: Vec<Vec<String>> = g.iter().map(|g| g.iter().map(|m| m.point.to_string_lossy().into_owned()).collect()).collect();
         assert_eq!(points, vec![vec!["/", "/home"], vec!["/mnt/nas"], vec!["/run/media/deck/My Card"]]);

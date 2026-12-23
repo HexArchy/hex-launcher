@@ -2,6 +2,7 @@
 //! Nothing here depends on one machine; everything is derived from the running PC.
 
 use hex_core::Environment;
+use hex_platform::desk::Tone;
 use std::path::{Path, PathBuf};
 
 /// `ru` when the system UI language is Russian, else `en` (Windows UI language, `LANG` / `LC_ALL` on Linux and macOS).
@@ -11,68 +12,58 @@ pub fn system_language() -> &'static str {
 
 /// A start-up failure the user must hear about: the release build has no console, so without this the process would just vanish.
 /// Shows a native message box (text in the system language) and returns; the caller exits.
-#[allow(unsafe_code, reason = "Win32 MessageBox")]
 pub fn fatal_error(detail: &str, data_dir: &Path) {
     let ru = system_language() == "ru";
-    let (title, body) = if ru {
-        ("Hex Launcher", format!("Hex Launcher не удалось запуститься.\n\n{detail}\n\nПапка данных: {}\nФайлы в ней не изменены. Если данные записаны более новой версией, установите её; иначе сообщите об ошибке вместе с этим текстом.", data_dir.display()))
+    let body = if ru {
+        format!("Hex Launcher не удалось запуститься.\n\n{detail}\n\nПапка данных: {}\nФайлы в ней не изменены. Если данные записаны более новой версией, установите её; иначе сообщите об ошибке вместе с этим текстом.", data_dir.display())
     } else {
-        ("Hex Launcher", format!("Hex Launcher could not start.\n\n{detail}\n\nData folder: {}\nNothing in it was changed. If the data was written by a newer version, install that version; otherwise report the problem together with this text.", data_dir.display()))
+        format!("Hex Launcher could not start.\n\n{detail}\n\nData folder: {}\nNothing in it was changed. If the data was written by a newer version, install that version; otherwise report the problem together with this text.", data_dir.display())
     };
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND};
-        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        // SAFETY: both strings are NUL-terminated and live until the call returns; a null owner window is allowed.
-        unsafe {
-            MessageBoxW(std::ptr::null_mut(), wide(&body).as_ptr(), wide(title).as_ptr(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
-        }
-    }
-    #[cfg(not(windows))]
-    eprintln!("{title}: {body}");
+    show_error(&body);
 }
 
 /// Microsoft's page with the WebView2 Runtime installer (Evergreen bootstrapper).
-#[cfg_attr(not(windows), allow(dead_code, reason = "WebView2 is Windows only"))]
 pub const WEBVIEW2_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
-#[allow(unsafe_code, reason = "Win32 MessageBox")]
-fn message_box(body: &str, flags: u32) -> i32 {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_SETFOREGROUND, MB_TOPMOST};
-        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        // SAFETY: both strings are NUL-terminated and live until the call returns; a null owner window is allowed.
-        unsafe { MessageBoxW(std::ptr::null_mut(), wide(body).as_ptr(), wide("Hex Launcher").as_ptr(), flags | MB_SETFOREGROUND | MB_TOPMOST) }
-    }
-    #[cfg(not(windows))]
-    {
-        eprintln!("{body}");
-        let _ = flags;
-        0
-    }
+/// A box of the system: it works before the web window exists. Where nothing can show one, the text goes to the terminal.
+fn message(tone: Tone, ask: bool, body: &str) -> bool {
+    crate::platform::get().dialogs().message(tone, ask, body).unwrap_or_else(|| {
+        eprintln!("Hex Launcher: {body}");
+        false
+    })
 }
 
-/// A yes/no question in a native box (the web window does not exist yet).
+/// A yes/no question; `false` when it cannot be asked.
 pub fn ask_yes_no(body: &str) -> bool {
-    // the Win32 values, so this compiles everywhere (off Windows `message_box` only prints and answers 0)
-    const IDYES: i32 = 6;
-    const MB_YESNO: u32 = 0x4;
-    const MB_ICONWARNING: u32 = 0x30;
-    message_box(body, MB_YESNO | MB_ICONWARNING) == IDYES
+    message(Tone::Warning, true, body)
 }
 
 /// A notice with one OK button.
 pub fn show_error(body: &str) {
-    const MB_OK: u32 = 0x0;
-    const MB_ICONERROR: u32 = 0x10;
-    message_box(body, MB_OK | MB_ICONERROR);
+    message(Tone::Error, false, body);
 }
 
 /// WebView2 refused every profile folder: explain and offer Microsoft's WebView2 page.
-#[allow(unsafe_code, reason = "Win32 MessageBox")]
 pub fn webview_error(detail: &str) {
     let ru = system_language() == "ru";
+    if crate::platform::get().os() == hex_platform::Os::Linux {
+        let log = crate::diag::log_dir().join("startup.log");
+        show_error(&if ru {
+            format!("Hex Launcher не смог открыть окно: не запустился компонент WebKitGTK.\n\n{detail}\n\nЧто помогает:\n1. Установить обновления системы (пакет webkit2gtk-4.1).\n2. Запустить с переменной WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nЖурнал: {}", log.display())
+        } else {
+            format!("Hex Launcher could not open its window: the WebKitGTK component did not start.\n\n{detail}\n\nWhat helps:\n1. Install the system updates (package webkit2gtk-4.1).\n2. Start it with the variable WEBKIT_DISABLE_COMPOSITING_MODE=1.\n\nLog: {}", log.display())
+        });
+        return;
+    }
+    if crate::platform::get().os() == hex_platform::Os::Macos {
+        let log = crate::diag::log_dir().join("startup.log");
+        show_error(&if ru {
+            format!("Hex Launcher не смог открыть окно.\n\n{detail}\n\nПерезагрузите Mac и установите обновления macOS.\n\nЖурнал: {}", log.display())
+        } else {
+            format!("Hex Launcher could not open its window.\n\n{detail}\n\nRestart the Mac and install the macOS updates.\n\nLog: {}", log.display())
+        });
+        return;
+    }
     let log = crate::diag::log_dir().join("startup.log");
     let av = crate::diag::third_party_antivirus();
     if !av.is_empty() {
@@ -101,13 +92,7 @@ pub fn webview_error(detail: &str) {
                 log.display()
             )
         };
-        #[cfg(windows)]
-        {
-            use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK};
-            message_box(&body, MB_OK | MB_ICONWARNING);
-        }
-        #[cfg(not(windows))]
-        eprintln!("{body}");
+        message(Tone::Warning, false, &body);
         return;
     }
     let body = if ru {
@@ -115,18 +100,9 @@ pub fn webview_error(detail: &str) {
     } else {
         format!("Hex Launcher could not open its window: the Windows component \"Microsoft Edge WebView2\" did not start.\n\n{detail}\n\nWhat helps:\n1. Restart the PC (WebView2 is often in the middle of an update).\n2. Reinstall the WebView2 Runtime from Microsoft (button \"Yes\").\n3. Do not run Hex Launcher as administrator.\n4. If an antivirus is installed, allow msedgewebview2.exe.\n\nLog: {}\n\nOpen Microsoft's WebView2 page?", log.display())
     };
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_SETFOREGROUND, MB_YESNO};
-        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        // SAFETY: both strings are NUL-terminated and live until the call returns; a null owner window is allowed.
-        let r = unsafe { MessageBoxW(std::ptr::null_mut(), wide(&body).as_ptr(), wide("Hex Launcher").as_ptr(), MB_YESNO | MB_ICONERROR | MB_SETFOREGROUND) };
-        if r == IDYES {
-            let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(WEBVIEW2_URL).spawn();
-        }
+    if message(Tone::Error, true, &body) {
+        let _ = std::process::Command::new(hex_store::sysdir::explorer()).arg(WEBVIEW2_URL).spawn();
     }
-    #[cfg(not(windows))]
-    eprintln!("{body}");
 }
 
 /// The Vulkan loader is present (the optional AI enhancer needs it): `vulkan-1.dll` on Windows, `libvulkan.so.1` on Linux,
@@ -159,11 +135,12 @@ fn vulkan_candidates() -> Vec<PathBuf> {
 }
 
 pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
-    let portable = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == data_dir);
+    let portable = hex_platform::app_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).is_some_and(|d| d == data_dir);
     Environment {
         version: env!("CARGO_PKG_VERSION").to_string(),
         system_language: system_language().to_string(),
         text_scale: crate::platform::get().system().text_scale(),
+        high_contrast: crate::platform::get().system().high_contrast(),
         vulkan: vulkan_present(),
         data_dir: data_dir.to_string_lossy().into_owned(),
         portable,
@@ -190,7 +167,7 @@ pub fn set_autostart(on: bool) -> bool {
         DRY_AUTOSTART.store(on, std::sync::atomic::Ordering::SeqCst);
         return on;
     }
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = hex_platform::app_exe() {
         let _ = crate::platform::get().autostart().set_enabled(on, &exe);
     }
     autostart_enabled()
@@ -208,7 +185,7 @@ pub fn heal_autostart() {
     if !autostart_enabled() {
         return;
     }
-    let Ok(current) = std::env::current_exe() else { return };
+    let Ok(current) = hex_platform::app_exe() else { return };
     if let Ok(Some(stored)) = crate::platform::get().autostart().stored_exe() {
         if needs_heal(&stored, &current, |p| p.is_file()) {
             set_autostart(true);

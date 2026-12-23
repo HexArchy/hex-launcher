@@ -1,13 +1,14 @@
 //! Shared by the Linux and macOS adapters: spawning, signals, disk space.
 
 use crate::error::{PlatformError, Result};
+use crate::host::host_command;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// Runs a helper (`xdg-open`, `open`, `notify-send`) detached from our stdio and reaps it on a thread, so no zombie stays.
 pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<()> {
-    let mut child = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| {
+    let mut child = host_command(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             PlatformError::NotFound(program.to_string())
         } else {
@@ -22,7 +23,12 @@ pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<(
 
 /// Runs a command and returns its stdout when it exits 0 within `timeout` (killed otherwise).
 pub(crate) fn run_capture(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
-    let mut child = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut c = host_command(program);
+    if cfg!(target_os = "linux") {
+        // the output is parsed: with a Russian or German locale `pactl` writes "0,00" where JSON has "0.00"
+        c.env("LC_ALL", "C.UTF-8");
+    }
+    let mut child = c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut out = child.stdout.take()?;
     let reader = std::thread::spawn(move || {
         let mut s = String::new();
@@ -49,7 +55,7 @@ pub(crate) fn run_capture(program: &str, args: &[&str], timeout: Duration) -> Op
 #[allow(unsafe_code, reason = "setsid in pre_exec")]
 pub(crate) fn spawn_detached(exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
     use std::os::unix::process::CommandExt;
-    let mut c = Command::new(exe);
+    let mut c = host_command(exe);
     c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     if let Some(d) = cwd {
         c.current_dir(d);
@@ -82,6 +88,15 @@ pub(crate) fn signal(pids: &[u32], sig: libc::c_int) -> usize {
 
 pub(crate) fn free_bytes(path: &Path) -> Result<u64> {
     space(path).map(|s| s.1)
+}
+
+/// May this user make files in the folder? Also no on a file system that is mounted read-only.
+#[allow(unsafe_code, reason = "libc syscalls")]
+pub(crate) fn writable(dir: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return false };
+    // SAFETY: `c` is a valid C string for the whole call.
+    unsafe { libc::access(c.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
 }
 
 /// Total bytes, and those free for this user.

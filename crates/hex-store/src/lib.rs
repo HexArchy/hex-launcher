@@ -23,6 +23,7 @@ pub mod overrides;
 pub mod persist;
 pub mod playlog;
 pub mod playnite;
+pub mod prelaunch;
 pub mod procs;
 pub mod quit;
 pub mod saves;

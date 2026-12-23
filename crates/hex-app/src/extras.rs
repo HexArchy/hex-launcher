@@ -241,6 +241,9 @@ pub struct Pcgw {
     pub ultrawide: Option<String>,
     /// full | yes | limited | hackable | no.
     pub controller: Option<String>,
+    /// Multiplayer facts for "can we play together". None in entries of an older build.
+    #[serde(default)]
+    pub net: Option<crate::social::together::Net>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -255,7 +258,7 @@ fn norm_key(k: &str) -> String {
 }
 
 /// `|key = value` lines of the page: the first one of each key wins.
-fn fields(wt: &str) -> HashMap<String, String> {
+pub(crate) fn fields(wt: &str) -> HashMap<String, String> {
     let mut m = HashMap::new();
     for line in wt.lines() {
         let Some(rest) = line.trim_start().strip_prefix('|') else { continue };
@@ -272,7 +275,7 @@ fn state_of(v: Option<&String>) -> Option<String> {
 }
 
 /// Inner text of every `{{head ...}}` template, nesting respected.
-fn templates<'a>(wt: &'a str, head: &str) -> Vec<&'a str> {
+pub(crate) fn templates<'a>(wt: &'a str, head: &str) -> Vec<&'a str> {
     let b = wt.as_bytes();
     let head = head.to_ascii_lowercase();
     let mut out = Vec::new();
@@ -309,7 +312,7 @@ fn templates<'a>(wt: &'a str, head: &str) -> Vec<&'a str> {
 }
 
 /// Top-level `|` split of a template body.
-fn split_top(s: &str) -> Vec<&str> {
+pub(crate) fn split_top(s: &str) -> Vec<&str> {
     let b = s.as_bytes();
     let (mut depth, mut start, mut out, mut i) = (0i32, 0usize, Vec::new(), 0usize);
     while i < b.len() {
@@ -435,17 +438,52 @@ pub fn parse_pcgw(title: &str, wt: &str) -> Pcgw {
         hdr: state_of(f.get("hdr")),
         ultrawide: state_of(f.get("ultrawidescreen")),
         controller,
+        net: Some(crate::social::together::parse(wt)),
     }
 }
 
 fn has_pcgw_data(p: &Pcgw) -> bool {
-    !p.saves.is_empty() || p.cloud.is_some() || p.hdr.is_some() || p.ultrawide.is_some() || p.controller.is_some()
+    !p.saves.is_empty()
+        || p.cloud.is_some()
+        || p.hdr.is_some()
+        || p.ultrawide.is_some()
+        || p.controller.is_some()
+        || p.net.as_ref().is_some_and(|n| n.online.is_some())
 }
 
 fn between<'a>(s: &'a str, open: &str, close: &str) -> Option<&'a str> {
     let i = s.find(open)? + open.len();
     let j = s[i..].find(close)?;
     Some(&s[i..i + j])
+}
+
+fn wiki_page(http: &dyn Http, page: &str) -> Result<Value, ()> {
+    let url = format!("https://www.pcgamingwiki.com/w/api.php?action=parse&page={}&prop=wikitext&format=json&redirects=1", enc(page));
+    serde_json::from_slice(&http.get(&url).map_err(|_| ())?).map_err(|_| ())
+}
+
+fn wikitext(v: &Value) -> Option<&str> {
+    v.pointer("/parse/wikitext/*").or_else(|| v.pointer("/parse/wikitext")).and_then(Value::as_str)
+}
+
+/// A game Steam does not have: the page with exactly this title. Only the title is sent.
+fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
+    let name: String = title.chars().filter(|c| !matches!(c, '™' | '®' | '©')).collect();
+    let name = name.trim();
+    if name.is_empty() || name.len() > 200 || name.contains(['#', '<', '>', '[', ']', '|', '{', '}', '_']) {
+        return Ok(None);
+    }
+    let v = wiki_page(http, name)?;
+    if v.pointer("/error/code").and_then(Value::as_str) == Some("missingtitle") {
+        return Ok(None);
+    }
+    let wt = wikitext(&v).ok_or(())?;
+    let page = v.pointer("/parse/title").and_then(Value::as_str).ok_or(())?;
+    // a redirect to another game of the series is not ours; a page that is no game has no infobox
+    if hex_sources::normalize_title(page) != hex_sources::normalize_title(name) || !wt.contains("{{Infobox game") {
+        return Ok(None);
+    }
+    Ok(Some(parse_pcgw(page, wt)).filter(has_pcgw_data))
 }
 
 /// Ok(None): the wiki has no page for this appid. Err: the service could not be asked.
@@ -463,10 +501,8 @@ fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
     if page.is_empty() || page.len() > 200 || page.contains(['\\', '"', '#', '?', '&']) {
         return Ok(None);
     }
-    let url = format!("https://www.pcgamingwiki.com/w/api.php?action=parse&page={}&prop=wikitext&format=json", enc(page));
-    let body = http.get(&url).map_err(|_| ())?;
-    let v: Value = serde_json::from_slice(&body).map_err(|_| ())?;
-    let wt = v.pointer("/parse/wikitext/*").or_else(|| v.pointer("/parse/wikitext")).and_then(Value::as_str).ok_or(())?;
+    let v = wiki_page(http, page)?;
+    let wt = wikitext(&v).ok_or(())?;
     // a page for another game (shared redirects) is not ours
     let ids = fields(wt);
     let mine = ["steam appid", "steam appid side"].iter().filter_map(|k| ids.get(*k)).any(|v| v.split(',').any(|x| x.trim() == appid.to_string()));
@@ -481,8 +517,33 @@ fn pcgw_blocking(app: &AppHandle, id: &str) -> Option<Pcgw> {
 }
 
 pub(crate) fn pcgw_for(app: &AppHandle, appid: u32) -> Option<Pcgw> {
-    let path = cache_dir(app)?.join(format!("pcgw-{appid}.json"));
+    pcgw_within(app, appid, PCGW_TTL)
+}
+
+/// Like `pcgw_for`, but an entry an older build wrote without the multiplayer facts is read again.
+pub(crate) fn pcgw_net(app: &AppHandle, appid: u32) -> Option<Pcgw> {
+    let p = pcgw_for(app, appid)?;
+    if p.net.is_some() {
+        return Some(p);
+    }
+    pcgw_within(app, appid, 0)
+}
+
+pub(crate) fn pcgw_by_title(app: &AppHandle, title: &str) -> Option<Pcgw> {
+    let name = fold(title);
+    if name.is_empty() {
+        return None;
+    }
+    let path = cache_dir(app)?.join(format!("pcgw-t-{}.json", hex_shop::net::enc(&name).replace('%', "").chars().take(120).collect::<String>()));
     cached(&path, PCGW_TTL, "pcgw", || {
+        let h = http().ok_or(())?;
+        fetch_pcgw_title(&Gated { http: h, gate: gate("pcgw") }, title)
+    })
+}
+
+fn pcgw_within(app: &AppHandle, appid: u32, ttl: i64) -> Option<Pcgw> {
+    let path = cache_dir(app)?.join(format!("pcgw-{appid}.json"));
+    cached(&path, ttl, "pcgw", || {
         let h = http().ok_or(())?;
         fetch_pcgw(&Gated { http: h, gate: gate("pcgw") }, appid)
     })
@@ -1137,5 +1198,23 @@ mod tests {
         assert!(!c.view().has_key && c.view().enabled);
         assert!(c.patch(None, None, Some("has space".into()), None).is_err());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_page_is_found_by_its_exact_title_only() {
+        let page = |title: &str, wt: &str| serde_json::json!({ "parse": { "title": title, "wikitext": { "*": wt } } }).to_string();
+        let url = |t: &str| format!("https://www.pcgamingwiki.com/w/api.php?action=parse&page={}&prop=wikitext&format=json&redirects=1", enc(t));
+        let wt = "{{Infobox game\n|title = Fortnite\n}}\n{{Network/Multiplayer\n|online play = true\n|crossplay = true\n}}";
+        let h = FakeHttp::new()
+            .with(&url("Fortnite"), page("Fortnite", wt))
+            .with(&url("Rogue"), page("Rogue Legacy", wt))
+            .with(&url("Epic"), page("Epic", "A list of things"))
+            .with(&url("Nope"), r#"{"error":{"code":"missingtitle","info":"x"}}"#);
+        let p = fetch_pcgw_title(&h, "Fortnite®").unwrap().unwrap();
+        assert_eq!(p.net.unwrap().online, Some(true));
+        for t in ["Rogue", "Epic", "Nope", "a|b", ""] {
+            assert_eq!(fetch_pcgw_title(&h, t), Ok(None), "{t}");
+        }
+        assert_eq!(fetch_pcgw_title(&h, "Offline"), Err(()));
     }
 }

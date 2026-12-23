@@ -398,8 +398,8 @@ pub fn instance_running(identifier: &str) -> bool {
 }
 
 #[cfg(not(windows))]
-pub fn instance_running(_identifier: &str) -> bool {
-    false
+pub fn instance_running(identifier: &str) -> bool {
+    crate::platform::get().system().instance_running(identifier)
 }
 
 // ---- elevated helper ----------------------------------------------------------------------------------------------------------
@@ -455,7 +455,7 @@ pub fn run_helper(action: &str) -> i32 {
     let Some(host) = find_host_with(true) else { return EXIT_NO_HOST };
     clear_readonly(&host.config_dir().join("apps.json"));
     let r = match action {
-        "add" => std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| make_cover().and_then(|c| install_into(&host.config_dir(), &exe, &c))),
+        "add" => hex_platform::app_exe().map_err(|e| e.to_string()).and_then(|exe| make_cover().and_then(|c| install_into(&host.config_dir(), &exe, &c))),
         "remove" => remove_from(&host.config_dir()).map(|_| ()),
         _ => Err("unknown action".into()),
     };
@@ -470,7 +470,7 @@ pub fn run_helper(action: &str) -> i32 {
 
 /// The UAC helper run: this exe again, elevated, with `args` (the platform's `Elevation`; declined = `Err`).
 fn run_elevated(args: &str) -> Result<i32, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = hex_platform::app_exe().map_err(|e| e.to_string())?;
     crate::platform::get().elevation().run_elevated(&exe, &[args.to_string()]).map_err(|e| e.to_string())
 }
 
@@ -511,7 +511,7 @@ fn apply(action: &str) -> CmdResult<VpResult> {
     if can_write(&dir) {
         match action {
             "add" => {
-                let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+                let exe = hex_platform::app_exe().map_err(|e| e.to_string())?;
                 install_into(&dir, &exe, &make_cover()?)?;
             }
             _ => {
@@ -576,25 +576,8 @@ pub fn enter_big_screen_cmd(app: AppHandle, state: State<'_, AppState>) -> CmdRe
 
 // ---- pad watcher ----------------------------------------------------------------------------------------------------------------
 
-#[cfg(windows)]
-#[allow(unsafe_code, reason = "Win32 XInput probe")]
-fn connected_pads() -> u32 {
-    use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
-    let mut mask = 0u32;
-    for i in 0..4u32 {
-        // SAFETY: XINPUT_STATE is plain data; all-zero is a valid initial value.
-        let mut st: XINPUT_STATE = unsafe { std::mem::zeroed() };
-        // SAFETY: `st` is a valid out-pointer for the call.
-        if unsafe { XInputGetState(i, &mut st) } == 0 {
-            mask |= 1 << i;
-        }
-    }
-    mask
-}
-
-#[cfg(not(windows))]
-fn connected_pads() -> u32 {
-    0
+fn connected_pads() -> Option<u32> {
+    crate::platform::get().gamepad().plugged()
 }
 
 /// Whether another app (a game, a stream) is fullscreen in the foreground, so a new pad must not pull Hex Launcher over it.
@@ -633,9 +616,10 @@ pub(crate) fn foreign_fullscreen() -> bool {
     }
 }
 
+/// No window system here says what is in front, but a game that Steam runs is known.
 #[cfg(not(windows))]
 pub(crate) fn foreign_fullscreen() -> bool {
-    false
+    crate::platform::get().steam().running_app().is_some()
 }
 
 const PAD_POLL: std::time::Duration = std::time::Duration::from_millis(1500);
@@ -658,7 +642,7 @@ fn pad_opens_big_screen(option_on: bool, game_active: bool, just_resumed: bool) 
 pub fn start_pad_watch(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        let mut known = connected_pads();
+        let Some(mut known) = connected_pads() else { return };
         let mut last = std::time::SystemTime::now();
         let mut quiet_until = last;
         loop {
@@ -669,7 +653,7 @@ pub fn start_pad_watch(app: &AppHandle) {
                 quiet_until = now_t + PAD_QUIET_AFTER_RESUME;
             }
             last = now_t;
-            let now = connected_pads();
+            let now = connected_pads().unwrap_or(known);
             let added = now & !known;
             known = now;
             if added == 0 {

@@ -50,7 +50,9 @@ pub fn get(app: &AppHandle, official: impl FnOnce() -> Official) -> Arc<Itch> {
         let tools = app.state::<AppState>().components.dir().parent().map(Path::to_path_buf).unwrap_or_default();
         let list = || {
             let p = crate::platform::get();
-            places(p.os(), p.paths().home_dir(), &p.system().drives().unwrap_or_default())
+            let all = places(p.os(), p.paths().home_dir(), &p.system().drives().unwrap_or_default());
+            // the system's own drives on Linux (`/` on a Steam Deck) are no place for games
+            all.into_iter().enumerate().filter(|(i, d)| *i == 0 || hex_platform::drives::may_make(d)).map(|x| x.1).collect()
         };
         let tool = Butler::new(tools, env!("CARGO_PKG_VERSION"));
         Arc::new(Itch::new(Box::new(tool), dir(app), client_id(), Box::new(list), official()))

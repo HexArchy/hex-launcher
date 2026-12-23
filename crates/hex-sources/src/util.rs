@@ -220,11 +220,21 @@ pub fn unix_config_dir() -> Option<PathBuf> {
 pub fn unix_store_root(store: hex_platform::StoreId) -> Option<PathBuf> {
     let home = unix_home()?;
     let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
-    let marks = hex_platform::stores::marker(store);
-    hex_platform::stores::candidates(store, hex_platform::Os::current(), &home, xdg.as_deref())
-        .into_iter()
-        .map(|(p, _)| p)
-        .find(|p| marks.is_empty() || marks.iter().any(|m| p.join(m).exists()))
+    let (root, _) = hex_platform::stores::data_root(store, hex_platform::Os::current(), &home, xdg.as_deref(), Path::exists)?;
+    // `~/.steam/steam` is a link: the kernel reports a game's processes under the real folder, and Steam lists that one too
+    Some(if cfg!(target_os = "linux") { std::fs::canonicalize(&root).unwrap_or(root) } else { root })
+}
+
+/// The store's own client where it is an application bundle (macOS). Such a store has no exe to find, and without this it counted
+/// as not installed.
+pub fn client_app(store: hex_platform::StoreId) -> Option<PathBuf> {
+    let clients = hex_platform::stores::clients(store, hex_platform::Os::current(), &unix_home()?);
+    clients.into_iter().find(|(p, v)| *v == hex_platform::stores::InstallVariant::AppBundle && p.is_dir()).map(|(p, _)| p)
+}
+
+/// Brings an application bundle up. Not started directly: that would open a second copy next to the running one.
+pub fn open_app(app: &Path) -> hex_core::LaunchCmd {
+    hex_core::LaunchCmd::exe("/usr/bin/open", vec!["-a".into(), app.to_string_lossy().into_owned()])
 }
 
 /// Read at most the last `max` bytes of a file as lossy UTF-8.
