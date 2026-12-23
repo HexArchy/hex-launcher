@@ -78,9 +78,11 @@ export function mountPatchNotes(root) {
     draw();
   }
 
-  // the one button is at the end of the text: it has the focus once it is in view, so that Accept never acts on something unseen
+  // the link is at the end of the text and has the focus once it is in view; until then the focus is on the way to the next post, so that
+  // Accept never acts on something unseen
   const webSeen = () => { const a = web.getBoundingClientRect(), b = scroller.getBoundingClientRect(); return a.height > 0 && a.bottom <= b.bottom + 1 && a.top >= b.top; };
-  const paint = () => web.classList.toggle('focus', state.input !== 'mouse' && webSeen());
+  const target = () => (webSeen() ? web : [older, newer].find((x) => !nav.hidden && !x.disabled) || back);
+  const paint = () => { const at = state.input !== 'mouse' && target(); for (const x of [web, older, newer, back]) x.classList.toggle('focus', x === at); };
   scroller.addEventListener('scroll', paint, { passive: true });
 
   let fix = 0, to = null;
@@ -122,7 +124,7 @@ export function mountPatchNotes(root) {
         case 'last': jump(scroller.scrollHeight); return true;
         case 'left': case 'prevTab': go(-1); return true;
         case 'right': case 'nextTab': go(1); return true;
-        case 'accept': if (webSeen()) web.click(); return true;
+        case 'accept': target().click(); return true;
         case 'back': case 'settings': leave(); return true;
         default: return true;
       }

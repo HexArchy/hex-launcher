@@ -505,3 +505,26 @@ fn epic_price_is_a_real_offer_and_can_be_best() {
     assert_eq!(p.best.as_ref().map(|b| b.provider), Some(Provider::Epic));
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_wished_game_that_comes_out_is_told_once() {
+    let day = |s: &str| parse_iso(s).unwrap();
+    let release = |soon: bool, at: i64| {
+        format!(
+            r#"{{"response":{{"store_items":[{{"id":1245620,"appid":1245620,"success":1,"visible":true,"name":"ELDEN RING","is_coming_soon":{soon},"release":{{"steam_release_date":{at},"is_coming_soon":{soon},"coming_soon_display":"date_full"}}}}]}}}}"#
+        )
+        .into_bytes()
+    };
+    let out = day("2026-12-14T17:00:00Z");
+    let http = Arc::new(FakeHttp::new().with_contains("include_release", release(true, out)).with_contains("IStoreBrowseService", fx("steam_getitems.json")));
+    let (s, d) = svc("release", http.clone());
+    let w = s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    assert!(w.item.coming_soon && w.item.release_at == Some(out) && w.item.release_by.as_deref() == Some("day"));
+    assert!(s.refresh_all(&nothing()).unwrap().released.is_empty(), "still ahead");
+    s.set_fixed_now(day("2026-12-15T12:00:00Z"));
+    http.set_contains("include_release", release(false, out));
+    assert_eq!(s.refresh_all(&nothing()).unwrap().released, vec![("steam:1245620".to_string(), "ELDEN RING".to_string())]);
+    s.set_fixed_now(day("2026-12-16T12:00:00Z"));
+    assert!(s.refresh_all(&nothing()).unwrap().released.is_empty(), "told once");
+    let _ = std::fs::remove_dir_all(d);
+}
