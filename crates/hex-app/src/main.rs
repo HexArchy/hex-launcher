@@ -631,6 +631,8 @@ fn main() {
             customgames::add_custom_game,
             customgames::preview_custom_game,
             customgames::pick_game_file,
+            dialogs::path_list,
+            dialogs::path_picked,
             customgames::update_custom_game,
             customgames::remove_custom_game,
             customgames::get_custom_info,

@@ -51,7 +51,7 @@ pub fn parts() -> Parts {
         clouds: Arc::new(LinuxClouds),
         dialogs: Arc::new(LinuxDialogs),
         clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
-        windows: Arc::new(Unsupported(Reason::NotImplemented)),
+        windows: Arc::new(crate::clientwin_linux::X11Windows),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)
@@ -98,7 +98,7 @@ pub struct LinuxDialogs;
 
 impl Dialogs for LinuxDialogs {
     fn support(&self) -> Support {
-        if crate::desktop::can_pick_folder() {
+        if crate::desktop::can_pick() {
             Support::Full
         } else {
             Support::Unsupported(Reason::MissingDependency)
@@ -107,8 +107,12 @@ impl Dialogs for LinuxDialogs {
     fn pick_folder(&self, _: &Window, title: &str) -> Result<Option<PathBuf>> {
         Ok(crate::desktop::pick_folder(title))
     }
-    /// GNOME's or KDE's dialog helper.
+    /// The portal, else GNOME's or KDE's dialog helper.
     fn pick_file(&self, _: &Window, title: &str, filter: &str, files: Files) -> Result<Option<PathBuf>> {
+        // the portal shows every file: what a game starts from has no common ending here, and the app checks the choice
+        if let Some(answer) = crate::desktop::portal_file(title) {
+            return Ok(answer);
+        }
         let clean = |s: &str| s.replace(['\0', '|'], " ");
         let kinds = match files {
             Files::Games => "*",

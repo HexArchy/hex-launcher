@@ -170,7 +170,7 @@ fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMu
             let _ = w.set_modified(t);
         }
         w.sync_data()?;
-        // a program without its executable bit does not start; exFAT has none to keep and may refuse
+        // a program without its executable bit does not start; exFAT and NTFS have none to keep and may refuse
         if let Ok(m) = r.metadata() {
             let _ = fs::set_permissions(&dst, m.permissions());
         }

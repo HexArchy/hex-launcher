@@ -14,6 +14,8 @@
 pub mod autostart;
 pub mod caps;
 pub mod clientwin;
+#[cfg(target_os = "linux")]
+mod clientwin_linux;
 pub mod clouds;
 pub mod couch;
 #[cfg(target_os = "linux")]

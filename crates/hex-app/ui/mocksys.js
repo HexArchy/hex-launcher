@@ -78,7 +78,8 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
       return {
         os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
         capabilities: [],
-        features: { display: win, haptics: win, notifications: win, tray: true, streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: true },
+        // #linux&deck: Game Mode of a Steam Deck
+        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
       };
     },
     // design-time: #novp = Vibepollo not installed, #vpon = entry exists, #bigscreen = started with --big-screen
