@@ -28,6 +28,7 @@ import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { lazyView } from './lazy.js';
 import { mountInput } from './input.js';
+import { mountUpdate, loadUpdate } from './parts/update.js';
 import { mountHints } from './parts/hints.js';
 import { mountAnnounce } from './parts/announce.js';
 import { mountQuiet } from './parts/quiet.js';
@@ -58,6 +59,7 @@ async function boot() {
   const firstStart = !isOnboarded(settings) && isTauri && location.hash.length <= 1;
   if (firstStart) { $('wizard').classList.add('at-once'); $('wizard').hidden = false; }
   setLibrary(lib);
+  const returned = await loadUpdate();   // after an update: back to where it was started from
   loadThirdParty();   // launcher groups: the play picker and Settings need them
 
   const app = $('app');
@@ -119,7 +121,13 @@ async function boot() {
     if (keys.has('maximized')) renderWin();
   });
   syncMotion();
-  if (firstStart) { set({ overlay: 'wizard' }); await wizard.ready(); }
+  // not awaited: the rest of the start goes on behind it
+  const open = async () => {
+    const still = /&opening(?:=(\d+))?/.exec(location.hash);
+    const [m, mode] = await Promise.all([import('./parts/opening.js'), api.getLaunchMode().catch(() => null)]);
+    m.playOpening($('wizard'), { sound: !(mode && mode.noSound), still: still && still[1] ? +still[1] : null });
+  };
+  if (firstStart) { set({ overlay: 'wizard' }); await wizard.ready(); open(); }
   syncScreen();
   api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
@@ -131,6 +139,7 @@ async function boot() {
   bindDownloads();
   mountPrompts();
   bindPrompts();
+  mountUpdate();
   loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
   // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)
@@ -147,8 +156,8 @@ async function boot() {
   try {
   if (location.hash.length > 1) {   // design-time route (mock UI, or HEX_ROUTE)
     const hs = await import('./hashstate.js');
-    typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
-  } else if (settings.view === 'library') set({ screen: 'library' });
+    typed = hs.applyHash(); if (location.hash.includes('&opening')) { await wizard.ready(); open(); } hs.replayKeys(); hs.forceNear();
+  } else if (settings.view === 'library' && !returned) set({ screen: 'library' });
   offerAtStart(); renderTop();
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });

@@ -59,6 +59,10 @@
         "languages": ["English", "Russian"],
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "uninstallerHeaderImage": "installer/header.bmp",
+        "sidebarImage": "installer/side.bmp",
         "installerHooks": "installer/hooks.nsh",
         "customLanguageFiles": { "Russian": "installer/Russian.nsh", "English": "installer/English.nsh" },
         "compression": "lzma"

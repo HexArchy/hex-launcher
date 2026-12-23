@@ -5,6 +5,22 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### In short
+- Install, update and move games without leaving Hex
+- Xbox, Amazon Games, Rockstar and itch.io join your library
+- One gallery for screenshots and clips, and backups of game saves
+- Sync between your computers through a folder you choose
+- Write to friends and invite them to a game
+- A new setup program and quiet updates
+
+### Коротко
+- Игры ставятся, обновляются и переносятся прямо из Hex
+- В библиотеке появились Xbox, Amazon Games, Rockstar и itch.io
+- Общая галерея снимков и видео, резервные копии сохранений
+- Синхронизация между компьютерами через выбранную вами папку
+- Друзьям можно написать и позвать их в игру
+- Новая программа установки и спокойные обновления
+
 Hex Launcher now installs, updates and moves games instead of only starting them, finds the games of four more launchers, and looks after screenshots, saves and backups. Not tried on real computers yet: this version on Linux and its window on macOS, and installs from stores other than Steam.
 
 ### Added
@@ -37,7 +53,13 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **Add-ons can be whole stores.** The second version of the add-on API brings store add-ons, events and a developer page with the add-on's log ([guide](docs/addons.md)).
 - **macOS:** Mac shortcuts, a menu bar and trackpad scrolling. **Linux:** the desktop's own file dialogs, a folder list that works in Steam Deck's Game Mode, games added from `.desktop` files and AppImages.
 
+- **A new setup program for Windows.** One screen, honest progress and sound that can be switched off, in Russian and English, with mouse, keyboard or gamepad. The plain installer stays for scripts and winget.
+- **A short opening on the very first start,** on all three systems. Any button skips it.
+- **After an update** Hex returns to the screen you were on and shows once what is new, in your language.
+
 ### Changed
+- **Updates are offered and shown inside Hex,** with the progress of the download; "Later" can be taken back from the notification.
+- **The plain installer, the uninstaller and the macOS disk image** have the look of Hex. Linux packages carry a description for software centres.
 - **The menu opens with every screen as a tile,** and the settings are below in four groups.
 - **A shorter first start.** Setup asks for the essentials; the rest waits under "Finish setup".
 - **A shorter game menu.** Names, pictures, copies, saves and launch options are in "Manage game…".
@@ -48,6 +70,8 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - The time to beat setting says that game names are sent to HowLongToBeat.
 
 ### Fixed
+- **When an update fails,** for example because the disk is full, the version you had is put back and opens again. A refused permission says that nothing has changed.
+- **An update no longer closes Hex for another user** of the same computer.
 - **Steam games that are not installed were missing** when Steam keeps its app list in the new split form.
 - **A play session was lost when Hex or the PC stopped in the middle,** and the time the PC slept was counted as played.
 - **Cyberpunk 2077 and other games with a separate pre-launcher** were taken for running or for closed while you were still in that launcher.
