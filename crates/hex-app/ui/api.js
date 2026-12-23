@@ -197,6 +197,16 @@ export const api = {
   suggestRefuse: (id) => call('suggest_refuse', { id }),
   suggestReset: () => call('suggest_reset'),
   gameSessions: (id) => call('game_sessions', { id }),
+  // game saves (src/saves.rs)
+  savesInfo: (id) => call('saves_info', { id }),
+  savesBackup: (id, allowLarge) => call('saves_backup', { id, allowLarge: !!allowLarge }),
+  savesRestore: (id, backup) => call('saves_restore', { id, backup }),
+  savesDelete: (id, backup) => call('saves_delete', { id, backup }),
+  savesSet: (patch) => call('saves_set', { id: null, auto: null, autoAll: null, keep: null, ...patch }),
+  savesSettings: () => call('saves_settings'),
+  savesPlace: (id, key, what) => call('saves_place', { id, key, what }),
+  savesOpenBackups: (id) => call('saves_open_backups', { id }),
+  savesPickFolder: (id, title) => call('saves_pick_folder', { id, title }),
   getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
@@ -365,6 +375,11 @@ export async function onCustomDrop(fn) {
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `saves-changed` (payload: { id }): a backup or restore of that game ended, also an automatic one. */
+export async function onSavesChanged(fn) {
+  return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */

@@ -13,6 +13,7 @@ import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
 import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
 import { openArtPick } from './artpick.js';
+import { openSaves } from './saves.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
@@ -28,6 +29,7 @@ export function mountManage(root) {
   root.append(back, title, sub, list);
   const rl = createRows(list);
 
+  let resume = null;   // the row to return to from a screen opened here
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
   let cinfo = null;                                        // custom game: its file (null until loaded)
   let panels = [], panelsFor = null;   // addon panels and metadata for the game on the screen (docs/addons.md, UI kit)
@@ -131,7 +133,10 @@ export function mountManage(root) {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
-    if (!NOT_A_STORE.includes(g.source)) head('files', t('mg.files'));
+    if (g.source !== 'thirdparty') {
+      head('files', t('mg.files'));
+      rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
+    }
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (canManage(g)) {
@@ -150,6 +155,7 @@ export function mountManage(root) {
     if (!g) return;
     sub.textContent = g.title;
     rl.render(rowsOf(g), { scope: g.id, animate });
+    if (resume) rl.focusKey(resume);   // also when late rows push it down
   }
 
   subscribe((keys) => {
@@ -170,6 +176,7 @@ export function mountManage(root) {
 
   return {
     command(cmd) {
+      resume = null;
       if (rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;

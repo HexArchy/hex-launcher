@@ -12,6 +12,7 @@ import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
+import { makeSavesCommands } from './mocksaves.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeStorageCommands } from './mockstorage.js';
 
@@ -277,6 +278,7 @@ const commands = {
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeSteamCommands({ games, find, emit }),
+  ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
   get_library: () => library(),

@@ -33,6 +33,18 @@ function setMode(m, deliberate) {
   return true;
 }
 
+/** Overlays made of rows and buttons, where Space presses the focused one. */
+const SPACE_ACCEPTS = new Set([
+  'wizard',
+  'settings',
+  'friends',
+  'manage',
+  'artpick',
+  'arrange',
+  'storage',
+  'saves',
+]);
+
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
 
@@ -126,6 +138,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'whatplay') return v.whatplay.command(cmd);
     if (state.overlay === 'arrange') return v.arrange.command(cmd);
     if (state.overlay === 'storage') return v.storage.command(cmd);
+    if (state.overlay === 'saves') return v.saves.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;
     if (cmd === 'settings') return set({ overlay: 'settings' }), true;
@@ -176,7 +189,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
     if (e.key === 'Tab') { root.classList.add('kbd'); return; }
-    if (e.key === ' ' && (isCouchOpen() || state.overlay === 'wizard' || state.overlay === 'settings' || state.overlay === 'friends' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'arrange')) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
+    if (e.key === ' ' && (isCouchOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
     const cmd = KEYS[e.key];
     if (cmd) {
       if (e.repeat && cmd === 'accept' && isOskOpen()) { e.preventDefault(); return; }

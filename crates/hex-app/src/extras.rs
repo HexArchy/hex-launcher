@@ -231,6 +231,9 @@ pub struct Pcgw {
     pub url: String,
     /// Windows save locations, readable (`%APPDATA%\Game`).
     pub saves: Vec<String>,
+    /// Every save location of the page with its "system" column, for the save backup (`saves.rs`). Empty in older cache entries.
+    #[serde(default)]
+    pub save_rows: Vec<SaveRow>,
     /// Cloud sync services that hold the saves; None = the wiki does not say.
     pub cloud: Option<Vec<String>>,
     /// true | false | hackable | limited (None = unknown).
@@ -238,6 +241,13 @@ pub struct Pcgw {
     pub ultrawide: Option<String>,
     /// full | yes | limited | hackable | no.
     pub controller: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveRow {
+    /// Lower case: `windows`, `steam`, `os x`, ...
+    pub os: String,
+    pub path: String,
 }
 
 fn norm_key(k: &str) -> String {
@@ -371,6 +381,16 @@ fn readable_path(raw: &str) -> String {
 pub fn parse_pcgw(title: &str, wt: &str) -> Pcgw {
     let f = fields(wt);
     let mut saves: Vec<String> = Vec::new();
+    let mut save_rows: Vec<SaveRow> = Vec::new();
+    for t in templates(wt, "Game data/saves") {
+        let parts = split_top(t);
+        let os = parts.get(1).map(|s| s.trim().to_lowercase()).unwrap_or_default();
+        for path in parts.iter().skip(2).map(|p| readable_path(p)).filter(|p| !p.is_empty() && p.len() < 260) {
+            if save_rows.len() < 24 {
+                save_rows.push(SaveRow { os: os.clone(), path });
+            }
+        }
+    }
     for t in templates(wt, "Game data/saves") {
         let parts = split_top(t);
         let os = parts.get(1).map(|s| s.trim().to_lowercase()).unwrap_or_default();
@@ -410,6 +430,7 @@ pub fn parse_pcgw(title: &str, wt: &str) -> Pcgw {
         title: title.to_string(),
         url: format!("https://www.pcgamingwiki.com/wiki/{}", enc(&title.replace(' ', "_")).replace("%2F", "/")),
         saves,
+        save_rows,
         cloud,
         hdr: state_of(f.get("hdr")),
         ultrawide: state_of(f.get("ultrawidescreen")),
@@ -456,7 +477,10 @@ fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
 }
 
 fn pcgw_blocking(app: &AppHandle, id: &str) -> Option<Pcgw> {
-    let appid = resolve_appid(app, id)?;
+    pcgw_for(app, resolve_appid(app, id)?)
+}
+
+pub(crate) fn pcgw_for(app: &AppHandle, appid: u32) -> Option<Pcgw> {
     let path = cache_dir(app)?.join(format!("pcgw-{appid}.json"));
     cached(&path, PCGW_TTL, "pcgw", || {
         let h = http().ok_or(())?;

@@ -25,6 +25,7 @@ mod platform;
 mod prepare;
 mod profiles;
 mod riotinfo;
+mod saves;
 mod setup;
 mod shop;
 mod stage;
@@ -374,6 +375,7 @@ fn main() {
             }
             diag::window_shown();
             state::start_art_pass(app.handle());
+            saves::start(app.handle());
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             friends::start_background(app.handle());
@@ -587,6 +589,15 @@ fn main() {
             mcp::mcp_audit,
             mcp::mcp_audit_clear,
             mcp::mcp_answer,
+            saves::saves_info,
+            saves::saves_backup,
+            saves::saves_restore,
+            saves::saves_delete,
+            saves::saves_set,
+            saves::saves_settings,
+            saves::saves_place,
+            saves::saves_open_backups,
+            saves::saves_pick_folder,
         ])
         .build(context);
     let result = result.map(|app| {
