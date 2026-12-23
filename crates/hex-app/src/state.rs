@@ -109,6 +109,7 @@ impl LaunchSink for Sink {
         }
         let _ = crate::commands::emit_library_changed(&self.app);
         crate::trophies::on_session_end(&self.app, game_id);
+        crate::saves::on_session_end(&self.app, game_id);
     }
     fn checkpoint(&self, game_id: &str, open: Option<Session>) {
         self.open.set(game_id, open);

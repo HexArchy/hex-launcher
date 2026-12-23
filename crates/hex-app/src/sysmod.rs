@@ -308,6 +308,7 @@ pub fn shutdown_cleanup(app: &AppHandle) {
         return;
     }
     *done = true;
+    crate::saves::wait_for_restore(std::time::Duration::from_secs(20));
     if let Some(st) = app.try_state::<AppState>() {
         if st.launch.any_active() {
             crate::diag::step("closing while a game is running: its session is recorded, the display is given back");

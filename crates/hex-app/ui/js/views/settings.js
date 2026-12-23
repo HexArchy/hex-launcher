@@ -98,7 +98,7 @@ export function mountSettings(root) {
       render();
     },
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
-    data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); } catch (e) { console.error(e); } render(); },
+    data: async () => { try { data.cache = await api.cacheInfo(); data.backups = await api.listBackups(); data.saves = await api.savesSettings(); } catch (e) { console.error(e); } render(); },
     profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
     launchers: () => loadThirdParty(),
     notifications: () => loadNotes(),
@@ -295,8 +295,8 @@ export function mountSettings(root) {
       { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },
       { key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) },
-      { key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t('set.w.miniHint'), on: !!state.settings.startMinimized, run: () => patchSettings({ startMinimized: !state.settings.startMinimized }) },
-      { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings({ bigScreen: !state.settings.bigScreen }) },
+      { key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t('set.w.miniHint'), on: !!state.settings.startMinimized, run: () => patchSettings(state.settings.startMinimized ? { startMinimized: false } : { startMinimized: true, bigScreen: false }) },
+      { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) },
       { key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) },
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
       ...vpRows(),
@@ -356,6 +356,7 @@ export function mountSettings(root) {
       return [
         { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(rl.el('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },
         { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(rl.el('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
+        ...(data.saves ? [{ key: 'saves', kind: 'toggle', label: t('set.d.saves'), desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
         { key: 'export', kind: 'action', label: t('set.d.export'), desc: t('set.d.exportHint'), value: data.busy === 'export' ? t('set.d.working') : '', run: () => exportSettings() },
         { key: 'import', kind: 'action', chev: true, label: t('set.d.import'), desc: t('set.d.importHint'), value: b.length ? String(b.length) : '', run: () => importMenu() },
         { key: 'bug', kind: 'action', label: t('bug.report'), desc: t('bug.rowHint'), run: () => reportBug() },

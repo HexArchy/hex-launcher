@@ -171,14 +171,24 @@ pub fn environment(data_dir: &Path, installed_game_count: u32) -> Environment {
     }
 }
 
+/// The answer of a dry run: the real entry is neither read nor written.
+static DRY_AUTOSTART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Is the per-user autostart entry present? (Windows: the `HKCU\...\Run` value "Hex Launcher"; Linux: an XDG autostart file;
 /// macOS: a LaunchAgent. Same name as the product, so the NSIS uninstaller, which deletes `Run\<product name>`, cleans it up.)
 pub fn autostart_enabled() -> bool {
+    if crate::devenv::is_set("HEX_DRY_RUN") {
+        return DRY_AUTOSTART.load(std::sync::atomic::Ordering::SeqCst);
+    }
     crate::platform::get().autostart().is_enabled().unwrap_or(false)
 }
 
 /// Add or remove the autostart entry (no admin rights). Returns the real state afterwards.
 pub fn set_autostart(on: bool) -> bool {
+    if crate::devenv::is_set("HEX_DRY_RUN") {
+        DRY_AUTOSTART.store(on, std::sync::atomic::Ordering::SeqCst);
+        return on;
+    }
     if let Ok(exe) = std::env::current_exe() {
         let _ = crate::platform::get().autostart().set_enabled(on, &exe);
     }
@@ -192,8 +202,11 @@ pub fn needs_heal(stored: &Path, current: &Path, exists: impl Fn(&Path) -> bool)
     stored != current && !exists(stored)
 }
 
-/// Repair a stale autostart entry (see [`needs_heal`]). Does nothing when autostart is off.
+/// Repair a stale autostart entry (see [`needs_heal`]). Does nothing when autostart is off, also when it was switched off in Task Manager.
 pub fn heal_autostart() {
+    if !autostart_enabled() {
+        return;
+    }
     let Ok(current) = std::env::current_exe() else { return };
     if let Ok(Some(stored)) = crate::platform::get().autostart().stored_exe() {
         if needs_heal(&stored, &current, |p| p.is_file()) {

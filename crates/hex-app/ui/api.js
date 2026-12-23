@@ -165,6 +165,10 @@ export const api = {
   displayInfo: () => call('display_info'),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   quitApp: () => call('quit_app'),
+  couchStatus: () => call('couch_status'),
+  couchVolume: ({ volume = null, muted = null }) => call('couch_volume', { volume, muted }),
+  couchOutput: (id) => call('couch_output', { id }),
+  couchPower: (action, withGame) => call('couch_power', { action, withGame }),
   // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
   platformCapabilities: () => call('platform_capabilities'),
   getLaunchMode: () => call('get_launch_mode'),
@@ -193,6 +197,16 @@ export const api = {
   suggestRefuse: (id) => call('suggest_refuse', { id }),
   suggestReset: () => call('suggest_reset'),
   gameSessions: (id) => call('game_sessions', { id }),
+  // game saves (src/saves.rs)
+  savesInfo: (id) => call('saves_info', { id }),
+  savesBackup: (id, allowLarge) => call('saves_backup', { id, allowLarge: !!allowLarge }),
+  savesRestore: (id, backup) => call('saves_restore', { id, backup }),
+  savesDelete: (id, backup) => call('saves_delete', { id, backup }),
+  savesSet: (patch) => call('saves_set', { id: null, auto: null, autoAll: null, keep: null, ...patch }),
+  savesSettings: () => call('saves_settings'),
+  savesPlace: (id, key, what) => call('saves_place', { id, key, what }),
+  savesOpenBackups: (id) => call('saves_open_backups', { id }),
+  savesPickFolder: (id, title) => call('saves_pick_folder', { id, title }),
   getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
@@ -366,6 +380,11 @@ export async function onMcpConfirm(fn) {
 /** Subscribe to `library-save` (payload: { ok }): library changes cannot be written to the disk (full, read-only), or can again. */
 export async function onLibrarySave(fn) {
   return (await getBackend()).listen('library-save', (e) => fn(e.payload));
+}
+
+/** Subscribe to `saves-changed` (payload: { id }): a backup or restore of that game ended, also an automatic one. */
+export async function onSavesChanged(fn) {
+  return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */

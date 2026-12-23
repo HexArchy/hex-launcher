@@ -5,6 +5,7 @@ mod accounts;
 mod addons;
 mod background;
 mod commands;
+mod couch;
 mod customgames;
 mod details;
 mod devenv;
@@ -24,6 +25,7 @@ mod platform;
 mod prepare;
 mod profiles;
 mod riotinfo;
+mod saves;
 mod setup;
 mod shop;
 mod stage;
@@ -393,6 +395,7 @@ fn main() {
             }
             diag::window_shown();
             state::start_art_pass(app.handle());
+            saves::start(app.handle());
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             friends::start_background(app.handle());
@@ -533,6 +536,10 @@ fn main() {
             sysmod::display_info,
             sysmod::display_set_pref,
             sysmod::quit_app,
+            couch::couch_status,
+            couch::couch_volume,
+            couch::couch_output,
+            couch::couch_power,
             hardware::shop_hardware,
             commands::get_data_notices,
             commands::quit_game,
@@ -602,6 +609,15 @@ fn main() {
             mcp::mcp_audit,
             mcp::mcp_audit_clear,
             mcp::mcp_answer,
+            saves::saves_info,
+            saves::saves_backup,
+            saves::saves_restore,
+            saves::saves_delete,
+            saves::saves_set,
+            saves::saves_settings,
+            saves::saves_place,
+            saves::saves_open_backups,
+            saves::saves_pick_folder,
         ])
         .build(context);
     let result = result.map(|app| {
