@@ -13,12 +13,13 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const driveOf = (g) => (USB.has(g.id) ? 'F:\\' : ON_C.has(g.source) ? 'C:\\' : 'D:\\');
+  const hexItch = (g) => flag('itch') && g.source === 'itch';
   const rows = () => games.filter((g) => g.installed && g.source !== 'thirdparty' && !flag('dskempty')).map((g) => {
     const own = g.id in MEASURED;
     return {
       id: g.id, title: g.title, source: g.source, drive: driveOf(g), sizeBytes: own ? measured.get(g.id) ?? null : g.sizeBytes, partial: false, pending: own && !measured.has(g.id),
       lastPlayed: g.id in AGO ? NOW - AGO[g.id] * DAY : g.lastPlayed, playtimeSecs: g.playtimeSecs, sharedWith: null,
-      remove: driveOf(g) === 'F:\\' || g.source === 'custom' ? 'none' : g.source === 'steam' ? 'direct' : g.source === 'gog' ? 'page' : 'launcher', removing: removing.has(g.id),
+      remove: driveOf(g) === 'F:\\' || g.source === 'custom' ? 'none' : hexItch(g) ? 'hex' : g.source === 'steam' ? 'direct' : g.source === 'gog' ? 'page' : 'launcher', removing: removing.has(g.id),
     };
   }).sort((a, b) => (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1) || a.title.localeCompare(b.title));
 
@@ -61,7 +62,7 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
       if (!g || !g.installed) throw 'game is not installed';
       removing.add(id);
       setTimeout(() => { removing.delete(id); g.installed = false; g.sizeBytes = null; g.installDir = null; emit('library-changed', library()); }, 4000);
-      return g.source === 'steam' ? 'direct' : g.source === 'gog' ? 'page' : 'launcher';
+      return hexItch(g) ? 'hex' : g.source === 'steam' ? 'direct' : g.source === 'gog' ? 'page' : 'launcher';
     },
     storage_room: async ({ need }) => {
       if (!flag('room')) return null;

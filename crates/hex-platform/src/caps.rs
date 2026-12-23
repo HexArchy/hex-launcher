@@ -74,6 +74,16 @@ pub struct ProcInfo {
     pub image: Option<PathBuf>,
 }
 
+pub(crate) fn tool_command(exe: &Path, args: &[String], cwd: Option<&Path>) -> std::process::Command {
+    use std::process::Stdio;
+    let mut c = std::process::Command::new(exe);
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    if let Some(d) = cwd {
+        c.current_dir(d);
+    }
+    c
+}
+
 /// Starting things and watching processes. Implementations never open a handle to a game process (anti-cheat safety,
 /// see hex-store/src/procs.rs).
 pub trait ProcessLauncher: Send + Sync {
@@ -88,6 +98,10 @@ pub trait ProcessLauncher: Send + Sync {
     fn reveal(&self, path: &Path) -> Result<()>;
     /// Starts a program detached, without a console window. Returns its pid.
     fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32>;
+    /// Starts a command-line tool of Hex's own that Hex keeps and ends itself: never a window, its output can be read, no input.
+    fn spawn_tool(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<std::process::Child> {
+        Ok(tool_command(exe, args, cwd).spawn()?)
+    }
     fn processes(&self) -> Result<Vec<ProcInfo>>;
     /// Polite close (WM_CLOSE / SIGTERM). Returns how many were asked.
     fn close_gracefully(&self, pids: &[u32]) -> Result<usize>;

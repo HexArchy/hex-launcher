@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
-import { installHere } from './downloads.js';
+import { installHere, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
 import { toast } from './parts/toast.js';
@@ -247,7 +247,7 @@ export async function removeComponent(id) {
 }
 
 export function bindBackendEvents() {
-  onLibraryChanged((p) => setLibrary(p));
+  onLibraryChanged((p) => { setLibrary(p); loadHexItch(); });
   bindStage();
   onPrepareProgress((p) => set({ prepare: p }));
   onAccountChanged((a) => putAccount(a));
@@ -307,12 +307,13 @@ export async function accountSignIn(source) {
   try {
     const a = await api.signIn(source);
     putAccount(a);
+    if (source === 'itch') reloadStores();
     if (a && a.state === 'signedIn' && !(cur && cur.state === 'signedIn')) toast(t('toast.signedIn', { name: sourceName(source) }));
   } catch (e) { console.error(e); if (cur) putAccount(cur); errorHelp(t('toast.accFail'), retry(() => accountSignIn(source))); }
 }
 export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }
 export async function accountSignOut(source) {
-  try { putAccount(await api.signOut(source)); toast(t('toast.signedOut', { name: sourceName(source) })); }
+  try { putAccount(await api.signOut(source)); if (source === 'itch') reloadStores(); toast(t('toast.signedOut', { name: sourceName(source) })); }
   catch (e) { console.error(e); toast(t('toast.accFail')); }
 }
 export async function accountSync(source) {
@@ -401,7 +402,9 @@ export async function removeCollection(name) {
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
 /** Xbox / Store games are removed on their page in Windows settings. */
-export const canUninstall = (g) => canManage(g) || (!!g.installed && g.source === 'xbox');
+export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || isHexItch(g)));
+/** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */
+export const isHexItch = (g) => state.hexItch.includes(g.id);
 
 export async function verifyGame(id) {
   const g = gameById(id);
@@ -413,11 +416,12 @@ export async function verifyGame(id) {
 export function uninstallGame(id, anchor) {
   const g = gameById(id);
   if (!g) return;
-  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g) }], { title: t(g.source === 'xbox' ? 'uninstall.askWin' : 'uninstall.ask', { t: g.title }) });
+  openMenu(anchor || document.body, [{ label: t('ask.cancel'), run: () => {} }, { label: t('uninstall.do'), run: () => doUninstall(g) }], { title: t(isHexItch(g) ? 'uninstall.askHex' : g.source === 'xbox' ? 'uninstall.askWin' : 'uninstall.ask', { t: g.title }) });
 }
 
 async function doUninstall(g) {
-  try { await api.gameUninstall(g.id); toast(g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
+  const own = isHexItch(g);
+  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 

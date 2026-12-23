@@ -1,0 +1,263 @@
+//! itch.io through butler: the Tauri side. The work is in `hex_downloads::butler`; this file gives it folders and a browser, and
+//! puts the account card, the removal and the game start in front of it.
+//!
+//! The sign-in needs an application registered at itch.io (https://itch.io/user/settings/oauth-apps, callback
+//! `http://127.0.0.1/callback`). Its client id is public and goes into the build as `HEX_ITCH_CLIENT_ID`. A build without one has no
+//! itch.io card, and installs go to the itch app as before.
+
+use crate::state::AppState;
+use hex_core::{AccountInfo, AccountState, DownloadIssue, LaunchCmd, Source, EVENT_ACCOUNT_CHANGED};
+use hex_downloads::butler::{tool::Butler, Itch};
+use hex_downloads::official::Official;
+use hex_platform::{DriveKind, Os};
+use hex_sources::itch::HexLibrary;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use tauri::{AppHandle, Emitter, Manager};
+
+static ITCH: OnceLock<Arc<Itch>> = OnceLock::new();
+static CANCEL: AtomicBool = AtomicBool::new(false);
+/// What the card shows besides the account: busy, or what went wrong last.
+static CARD: Mutex<(Option<AccountState>, Option<&'static str>)> = Mutex::new((None, None));
+
+fn client_id() -> String {
+    crate::devenv::var("HEX_ITCH_CLIENT_ID").or_else(|| option_env!("HEX_ITCH_CLIENT_ID").map(str::to_string)).unwrap_or_default()
+}
+
+fn dir(app: &AppHandle) -> PathBuf {
+    let st = app.state::<AppState>();
+    let root = st.store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|_| hex_store::Paths::default_root());
+    root.join("itch")
+}
+
+/// `<home>/Games/itch.io`, then one folder on every other fixed or removable drive.
+fn places(os: Os, home: Option<PathBuf>, drives: &[hex_platform::DriveInfo]) -> Vec<PathBuf> {
+    let tail = |p: &Path| p.join("Games").join("itch.io");
+    let own = home.as_deref().and_then(|h| hex_platform::drives::drive_for(os, drives, h)).map(|d| d.id.clone());
+    let other = drives.iter().filter(|d| d.ready && !matches!(d.kind, DriveKind::Network) && Some(&d.id) != own.as_ref());
+    home.iter().map(|h| tail(h)).chain(other.filter_map(|d| d.mounts.first()).map(|m| tail(m))).collect()
+}
+
+pub fn get(app: &AppHandle, official: impl FnOnce() -> Official) -> Arc<Itch> {
+    ITCH.get_or_init(|| {
+        let tools = app.state::<AppState>().components.dir().parent().map(Path::to_path_buf).unwrap_or_default();
+        let list = || {
+            let p = crate::platform::get();
+            places(p.os(), p.paths().home_dir(), &p.system().drives().unwrap_or_default())
+        };
+        let tool = Butler::new(tools, env!("CARGO_PKG_VERSION"));
+        Arc::new(Itch::new(Box::new(tool), dir(app), client_id(), Box::new(list), official()))
+    })
+    .clone()
+}
+
+fn itch(app: &AppHandle) -> Arc<Itch> {
+    get(app, || crate::downloads::official(app, Source::Itch))
+}
+
+/// Hex is closing.
+pub fn shutdown() {
+    if let Some(i) = ITCH.get() {
+        i.close();
+    }
+}
+
+// ---- the account card
+
+/// `None`: this build has no client id.
+pub fn card(app: &AppHandle) -> Option<AccountInfo> {
+    let i = itch(app);
+    if !i.available() {
+        return None;
+    }
+    let a = i.account();
+    let (busy, error) = *CARD.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = busy.unwrap_or(match &a {
+        None => AccountState::SignedOut,
+        Some(a) if a.expired => AccountState::Expired,
+        Some(_) => AccountState::SignedIn,
+    });
+    Some(AccountInfo {
+        source: Source::Itch,
+        name: Source::Itch.display_name().to_string(),
+        launcher_installed: false,
+        can_sign_in: true,
+        beta: true,
+        state,
+        display_name: a.as_ref().map(|a| a.name.clone()),
+        owned_count: a.as_ref().filter(|a| a.last_sync.is_some()).map(|_| i.owned_count() as u32),
+        last_sync: a.as_ref().and_then(|a| a.last_sync),
+        local_name: None,
+        error: error.map(str::to_string),
+        account_id: a.map(|a| a.id.to_string()),
+    })
+}
+
+fn show(app: &AppHandle, busy: Option<AccountState>, error: Option<&'static str>) -> Result<AccountInfo, String> {
+    *CARD.lock().unwrap_or_else(PoisonError::into_inner) = (busy, error);
+    let c = card(app).ok_or("itch.io sign-in is not part of this build")?;
+    let _ = app.emit(EVENT_ACCOUNT_CHANGED, c.clone());
+    Ok(c)
+}
+
+fn is_busy() -> bool {
+    CARD.lock().unwrap_or_else(PoisonError::into_inner).0.is_some()
+}
+
+/// Reads the games of the account and shows them. Blocking.
+fn read_games(app: &AppHandle) -> Option<&'static str> {
+    let r = itch(app).sync(hex_store::now_unix());
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::commands::refresh(app).await;
+    });
+    match r {
+        Ok(()) => None,
+        Err(DownloadIssue::SignIn) => Some("session-expired"),
+        Err(e) => {
+            crate::diag::note(&format!("itch.io: reading the games failed ({e:?})"));
+            Some("sync-failed")
+        }
+    }
+}
+
+fn page(ru: bool) -> &'static str {
+    if ru {
+        "<!doctype html><meta charset=utf-8><title>Hex Launcher</title><body style=\"background:#111;color:#eee;font:20px system-ui;text-align:center;padding-top:20vh\">Готово. Вернитесь в Hex Launcher, эту вкладку можно закрыть."
+    } else {
+        "<!doctype html><meta charset=utf-8><title>Hex Launcher</title><body style=\"background:#111;color:#eee;font:20px system-ui;text-align:center;padding-top:20vh\">Done. Go back to Hex Launcher, you can close this tab."
+    }
+}
+
+pub fn sign_in(app: &AppHandle) -> Result<AccountInfo, String> {
+    if crate::devenv::is_set("HEX_DRY_RUN") {
+        return Err("dry run".into());
+    }
+    if is_busy() {
+        return Err("busy".into());
+    }
+    CANCEL.store(false, Ordering::SeqCst);
+    show(app, Some(AccountState::SigningIn), None)?;
+    let open = |url: &str| url.starts_with("https://itch.io/") && crate::platform::get().launcher().open_uri(url).is_ok();
+    let r = itch(app).sign_in(&open, page(crate::accounts::app_is_ru(app)), &|| CANCEL.load(Ordering::SeqCst));
+    crate::diag::note(&format!("itch.io sign-in: {}", r.err().unwrap_or("ok")));
+    match r {
+        Ok(()) => {
+            show(app, Some(AccountState::Syncing), None)?;
+            let e = read_games(app);
+            show(app, None, e)
+        }
+        Err("cancelled") => show(app, None, None),
+        Err("tool") => show(app, None, Some("butler-failed")),
+        Err("sign-in-refused") => show(app, None, Some("sign-in-failed")),
+        Err(e) => show(app, None, Some(e)),
+    }
+}
+
+pub fn cancel_sign_in() {
+    CANCEL.store(true, Ordering::SeqCst);
+}
+
+pub fn sync(app: &AppHandle) -> Result<AccountInfo, String> {
+    if is_busy() {
+        return card(app).ok_or_else(|| "busy".into());
+    }
+    show(app, Some(AccountState::Syncing), None)?;
+    let e = read_games(app);
+    show(app, None, e)
+}
+
+/// Once per start, when somebody is signed in and no game runs.
+pub fn sync_at_start(app: &AppHandle) {
+    let i = itch(app);
+    if i.account().is_some_and(|a| !a.expired) && !app.state::<AppState>().launch.any_active() && !crate::devenv::is_set("HEX_DRY_RUN") {
+        let _ = sync(app);
+    }
+}
+
+pub fn sign_out(app: &AppHandle) -> Result<AccountInfo, String> {
+    let r = itch(app).sign_out();
+    let a = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::commands::refresh(a).await;
+    });
+    show(app, None, r.err().map(|_| "profile-locked"))
+}
+
+// ---- games
+
+/// Installed by Hex itself: Hex removes it, too.
+pub fn has(app: &AppHandle, game_id: &str) -> bool {
+    game_id.strip_prefix("itch:").is_some_and(|n| itch(app).has(n))
+}
+
+/// The user has confirmed it.
+pub fn uninstall(app: &AppHandle, game_id: &str) -> Result<(), String> {
+    let native = game_id.strip_prefix("itch:").ok_or("not an itch.io game")?;
+    if app.state::<AppState>().launch.is_active(game_id) {
+        return Err("the game is running".into());
+    }
+    itch(app).uninstall(native).map_err(|e| format!("{e:?}"))?;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::commands::refresh(app).await;
+    });
+    Ok(())
+}
+
+fn library(state: &AppState) -> HexLibrary {
+    let root = state.store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|_| hex_store::Paths::default_root());
+    HexLibrary::read(&root.join("itch").join("library.json"))
+}
+
+/// Ids of the games Hex installed (`itch:123`).
+pub fn installed(state: &AppState) -> Vec<String> {
+    library(state).caves.iter().map(|c| Source::Itch.make_id(&c.game_id.to_string())).collect()
+}
+
+/// The UI offers "uninstall" for these.
+#[tauri::command(async)]
+pub fn itch_games(app: AppHandle) -> Vec<String> {
+    installed(&app.state::<AppState>())
+}
+
+/// The last look before a game starts through butler: only the checked program, and never with the user's arguments
+/// (they belong to the game, so then it is started directly).
+pub fn prepare_launch(state: &AppState, game: &hex_core::Game, cmd: LaunchCmd, own_args: bool) -> Result<LaunchCmd, String> {
+    let lib = library(state);
+    if !lib.is_butler(&cmd) {
+        return Ok(cmd);
+    }
+    let direct = lib.cave(game.native_id()).and_then(|c| lib.direct(c));
+    let checked = ITCH.get().and_then(|i| i.checked_exe()).is_some();
+    match (own_args || !checked, direct) {
+        (true, Some(d)) => Ok(d),
+        (false, _) => Ok(cmd),
+        (true, None) if checked => Ok(cmd),
+        (true, None) => Err("butler is missing or was changed".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_on_every_drive_the_own_one_first() {
+        let d = |id: &str, kind, ready| hex_platform::DriveInfo {
+            id: id.into(),
+            name: id[..2].into(),
+            label: String::new(),
+            kind,
+            ready,
+            total: 1,
+            free: 1,
+            mounts: vec![id.into()],
+        };
+        let all =
+            [d(r"C:\", DriveKind::Fixed, true), d(r"D:\", DriveKind::Fixed, true), d(r"E:\", DriveKind::Fixed, false), d(r"Z:\", DriveKind::Network, true)];
+        let v = places(Os::Windows, Some(r"C:\Users\x".into()), &all);
+        assert_eq!(v, [Path::new(r"C:\Users\x").join("Games").join("itch.io"), Path::new(r"D:\").join("Games").join("itch.io")]);
+    }
+}

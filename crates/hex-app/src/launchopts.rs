@@ -253,6 +253,8 @@ pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
         return cmd;
     }
     match cmd {
+        // itch.io's tool starts the game: these arguments would reach the tool
+        LaunchCmd::Exe { args: ref base, .. } if game.source == Source::Itch && base.iter().any(|a| a == "launch") => cmd,
         LaunchCmd::Exe { exe, args: mut base, cwd } => {
             base.extend(args);
             LaunchCmd::Exe { exe, args: base, cwd }
@@ -345,7 +347,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             exes,
             args_direct: direct,
             can_verify: g.installed && manage_uri(g.source, g.native_id(), Manage::Verify).is_some(),
-            can_uninstall: g.installed && uninstall,
+            can_uninstall: g.installed && (uninstall || crate::itch::has(&app, &id)),
             manage_opens_page: g.source != Source::Steam,
         })
     })
@@ -385,9 +387,13 @@ pub fn game_verify(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     manage(&state, &id, Manage::Verify)
 }
 
-/// Asks the game's launcher to uninstall the game. The launcher confirms with the user.
+/// Asks the game's launcher to uninstall the game. The launcher confirms with the user. An itch.io game Hex installed is deleted
+/// here, with butler; the UI has asked before.
 #[tauri::command(async)]
-pub fn game_uninstall(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+pub fn game_uninstall(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    if crate::itch::has(&app, &id) {
+        return crate::itch::uninstall(&app, &id);
+    }
     manage(&state, &id, Manage::Uninstall)
 }
 
