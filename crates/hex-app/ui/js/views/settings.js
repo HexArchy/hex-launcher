@@ -31,6 +31,7 @@ import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
 import { createSyncPage } from '../parts/syncrows.js';
+import { createDevPages } from '../parts/addondevpages.js';
 import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
 
@@ -90,10 +91,16 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
   const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data' }, parentFi = {};   // pages below another page, and the row Back returns to
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || PARENT[page]) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below);
+  let wantKey = null;   // the row a link points at; its page may still be loading
+  let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
+  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
+  const DEV_UP = { addondev: 'addons', addonlog: 'addondev', addoncheck: 'addondev' };   // where Back goes from the developer pages
+  const devFi = {};   // page -> the row to come back to
+  const dev = createDevPages({ rl, current: () => page, rerender: () => render(), details: (id) => { page = 'addons'; ap.openDetail(id); },
+    show: (p) => { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); } });
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
   const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: [] };
@@ -123,7 +130,7 @@ export function mountSettings(root) {
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const goBack = () => { if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); load.extras(); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
   const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
@@ -162,7 +169,7 @@ export function mountSettings(root) {
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
       { key: 'nav-downloads', kind: 'nav', label: t('dl.title'), desc: t('dl.navHint'), run: () => openDownloads() },
-      { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
+      { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies('settings') },
       { key: 'nav-media', kind: 'nav', label: t('md.title'), desc: t('set.cat.mediaHint'), run: () => openMedia() },
       { key: 'nav-home', kind: 'nav', label: t('set.cat.home'), desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
       { key: 'nav-storage', kind: 'nav', label: t('dsk.title'), desc: t('dsk.hint'), run: () => openStorage('settings') },
@@ -214,7 +221,7 @@ export function mountSettings(root) {
     friends: () => {
       const c = state.friendsCfg;
       const rows = [{ key: 'intro', kind: 'info', label: t('wz.f.local') }];
-      if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
+      if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('wz.f.master'), desc: t('wz.f.masterHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) });
       for (const m of friendPlatforms(c)) {
         // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
@@ -387,18 +394,19 @@ export function mountSettings(root) {
         { key: 'intro', kind: 'info', label: t('set.x.intro') },
         { key: 'ach', kind: 'toggle', label: t('set.x.ach'), desc: t('set.x.achHint'), on: !!x.enabled, run: () => saveExtras({ enabled: !x.enabled }) },
         { key: 'profile', kind: 'action', chev: true, label: t('set.x.profile'), desc: t('set.x.profileHint'), value: x.profile || t('set.x.profileAuto'), run: () => profileFlow(x) },
-        { key: 'key', kind: 'action', chev: true, label: t('set.x.key'), desc: t('set.x.keyHint'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => keyFlow(x) },
+        { key: 'key', kind: 'nav', label: t('wz.f.key'), desc: t('set.x.keyWhere'), value: x.hasKey ? t('set.x.keySet') : t('set.x.keyNone'), run: () => { const at = rootFi; wantKey = 'steam-key'; keyFrom = true; open('friends'); rootFi = at; } },
         { key: 'hltb', kind: 'toggle', label: t('set.x.hltb'), desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) },
       ];
     },
 
     addons: () => ap.list(),
     addon: () => ap.detail(),
+    ...dev.pages,
     // AI assistants (MCP): one switch, one copy-able setup, the log, and a way to cut everyone off. Details: docs/mcp.md
     mcp: () => {
       const m = data.mcp;
       const rows = [{ key: 'intro', kind: 'info', label: t('set.mcp.intro') }];
-      if (!m) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
+      if (!m) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('set.mcp.master'), desc: m.error ? t('set.mcp.err', { e: m.error }) : m.enabled ? t('set.mcp.on') : t('set.mcp.off'), on: m.enabled, run: () => mcpSet({ enable: !m.enabled }) });
       if (m.enabled) {
         rows.push({ key: 'copy', kind: 'action', chev: true, label: t('set.mcp.copy'), desc: t('set.mcp.copyHint'), run: () => mcpCopyMenu(m) });
@@ -450,10 +458,10 @@ export function mountSettings(root) {
     render();
   }
 
-  // ---- optional data (Steam profile / key, HowLongToBeat): the key goes to the backend and never comes back
+  // ---- optional data (Steam profile, HowLongToBeat); the key lives on the Friends page
   async function saveExtras(patch) {
     try { data.extras = await api.setExtrasSettings(patch); forgetOptional(); }
-    catch (e) { console.error('extras settings rejected'); toast(patch.key != null ? t('set.x.keyBad') : t('toast.saveFail')); }
+    catch (e) { console.error('extras settings rejected'); toast(t('toast.saveFail')); }
     render();
   }
   async function askProfile(x) {
@@ -463,14 +471,6 @@ export function mountSettings(root) {
   function profileFlow(x) {
     if (!x.profile) return askProfile(x);
     openMenu(rl.el('profile'), [{ label: t('set.x.profileAsk'), run: () => askProfile(x) }, { label: t('set.x.profileClear'), run: () => saveExtras({ profile: '' }) }], { title: t('set.x.profile') });
-  }
-  async function askKey() {
-    const v = await askText({ title: t('set.x.keyAsk'), hint: t('set.x.keyAskHint'), okLabel: t('lo.save'), maxLength: 32 });
-    if (v) saveExtras({ key: v });
-  }
-  function keyFlow(x) {
-    if (!x.hasKey) return askKey();
-    openMenu(rl.el('key'), [{ label: t('set.x.keyAdd'), run: () => askKey() }, { label: t('set.x.keyClear'), run: () => saveExtras({ key: '' }) }], { title: t('set.x.key') });
   }
 
   // a built-in theme clears the add-on theme; an add-on theme sets only the colours it names (js/addons.js applyAddonTheme)
@@ -545,8 +545,9 @@ export function mountSettings(root) {
     const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
     if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
     const key = page || 'root';
-    title.textContent = page === 'addon' ? ap.title() : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('set.title');
+    title.textContent = page === 'addon' ? ap.title() : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('set.title');
     rl.render(pages[key](), { scope: key, animate });
+    if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
   }
 
   subscribe((keys) => {
@@ -555,17 +556,18 @@ export function mountSettings(root) {
       root.hidden = !on;
       if (on) {
         const want = state.settingsPage; state.settingsPage = null;
-        page = null; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
+        page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
         if (want && pages[want]) { if (PARENT[want]) open(PARENT[want]); open(want); }
         else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || keys.has('thirdParty'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 
   return {
     command(cmd) {
+      wantKey = null;
       if (rl.command(cmd)) return true;
       if (cmd === 'back') goBack();
       else if (cmd === 'settings') set({ overlay: null });

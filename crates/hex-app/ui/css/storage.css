@@ -3,7 +3,7 @@
 .dsk-tool { margin-top: 0; }
 .dsk-drives { flex: 0 0 calc(820 * var(--u)); display: flex; flex-direction: column; gap: calc(24 * var(--u)); overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding: calc(20 * var(--u)) calc(30 * var(--u)); box-sizing: border-box; }
 .dsk-right { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
-.dsk-h { flex: none; font-size: calc(36 * var(--u)); font-weight: 600; padding: calc(20 * var(--u)) calc(60 * var(--u)) calc(14 * var(--u)); }
+.dsk-h { flex: none; font-size: calc(36 * var(--ut)); font-weight: 600; padding: calc(20 * var(--u)) calc(60 * var(--u)) calc(14 * var(--u)); }
 .dsk-games { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(16 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
 .dsk-drives::-webkit-scrollbar, .dsk-games::-webkit-scrollbar { display: none; }
 .dsk-drive, .dsk-game { position: relative; flex: none; width: 100%; box-sizing: border-box; text-align: left; transition: background-color 140ms ease; }
@@ -12,22 +12,22 @@
 .dsk-drive.active { background: rgba(255, 255, 255, .16); }
 .dsk-drive.on { background: rgba(255, 255, 255, .24); }
 .dsk-top { display: flex; justify-content: space-between; align-items: baseline; gap: calc(24 * var(--u)); }
-.dsk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(32 * var(--u)); font-weight: 400; color: var(--text-dim); }
-.dsk-name b { font-size: calc(40 * var(--u)); font-weight: 600; color: #fff; margin-right: calc(16 * var(--u)); }
-.dsk-free { flex: none; font-size: calc(32 * var(--u)); font-weight: 400; white-space: nowrap; }
+.dsk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(32 * var(--ut)); font-weight: 400; color: var(--text-dim); }
+.dsk-name b { font-size: calc(40 * var(--ut)); font-weight: 600; color: #fff; margin-right: calc(16 * var(--u)); }
+.dsk-free { flex: none; font-size: calc(32 * var(--ut)); font-weight: 400; white-space: nowrap; }
 .dsk-free.tight { font-weight: 700; }
-.dsk-sub { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u)) calc(32 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .76); }
+.dsk-sub { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u)) calc(32 * var(--u)); font-size: calc(28 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.76, var(--dim))); }
 .dsk-sub .g::before, .dsk-sub .o::before { content: ''; display: inline-block; width: calc(16 * var(--u)); height: calc(16 * var(--u)); margin-right: calc(12 * var(--u)); border-radius: calc(4 * var(--u)); background: #fff; }
 .dsk-sub .o::before { background: rgba(255, 255, 255, .42); }
 .dsk-bar { display: flex; height: calc(16 * var(--u)); border-radius: calc(8 * var(--u)); background: rgba(255, 255, 255, .14); overflow: hidden; }
 .dsk-bar i { flex: none; height: 100%; }
 .dsk-bar i.g { background: #fff; }
 .dsk-bar i.o { background: rgba(255, 255, 255, .42); }
-.dsk-game { display: grid; grid-template-columns: 1fr auto; column-gap: calc(30 * var(--u)); row-gap: calc(4 * var(--u)); align-items: baseline; padding: calc(16 * var(--u)) calc(30 * var(--u)) calc(20 * var(--u)); border-radius: calc(22 * var(--u)); content-visibility: auto; contain-intrinsic-size: auto calc(126 * var(--u)); }
+.dsk-game { display: grid; grid-template-columns: 1fr auto; column-gap: calc(30 * var(--u)); row-gap: calc(4 * var(--u)); align-items: baseline; padding: calc(16 * var(--u)) calc(30 * var(--u)) calc(20 * var(--u)); border-radius: calc(22 * var(--u)); content-visibility: auto; contain-intrinsic-size: auto calc(126 * var(--ut)); }
 .dsk-game.on { background: rgba(255, 255, 255, .14); }
-.dsk-gn { font-size: calc(34 * var(--u)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dsk-gs { font-size: calc(34 * var(--u)); font-weight: 600; white-space: nowrap; }
-.dsk-gi { grid-column: 1 / -1; font-size: calc(28 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsk-gn { font-size: calc(34 * var(--ut)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsk-gs { font-size: calc(34 * var(--ut)); font-weight: 600; white-space: nowrap; }
+.dsk-gi { grid-column: 1 / -1; font-size: calc(28 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.7, var(--dim))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dsk-gi em { font-style: normal; }
 .dsk-game .dsk-bar { grid-column: 1 / -1; margin-top: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: calc(4 * var(--u)); }
 /* a large game nobody played for half a year: its date and bar are the bright ones */

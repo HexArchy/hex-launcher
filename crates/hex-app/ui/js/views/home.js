@@ -13,6 +13,8 @@ import { createHomeRows } from './homerows.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
+import { openStats } from './stats.js';
+import { openTrophies } from './trophies.js';
 import { openWhatPlay } from './whatplay.js';
 
 export function mountHome(root) {
@@ -20,9 +22,11 @@ export function mountHome(root) {
   const row = createRow({
     onPick: (i, click) => { if (state.homeMove) { if (click && i === idx()) endPinMove(); else stepPin(i); } else if (i === idx()) { if (click) activate(i); } else focusIndex(i); },
     onActivate: (i) => { if (!state.homeMove) activate(i); },
-    onMenu: (i, e) => { if (state.homeMove) { endPinMove(); return; } focusIndex(i); const g = entries[i].game; g && openMenu(null, menuOf(g), { at: { x: e.clientX, y: e.clientY } }); },
+    onMenu: (i, e) => { if (state.homeMove) { endPinMove(); return; } focusIndex(i); const g = entries[i].game; openMenu(null, g ? menuOf(g) : libMenu(), { at: { x: e.clientX, y: e.clientY } }); },
   });
   const menuOf = (g) => gameMenuItems(g, { page: () => openPage(g.id), ...(isPinned(g.id) && pinnedGames().length > 1 ? { onMove: () => startPinMove(g.id) } : {}) });
+  /** The library tile's own menu: what is about all the games rather than one. */
+  const libMenu = () => [{ label: t('hint.open'), run: () => set({ screen: 'library' }) }, ...(state.games.length ? [{ label: t('wp.title'), run: openWhatPlay }] : []), { label: t('set.cat.stats'), run: () => openStats() }, { label: t('set.cat.trophies'), run: () => openTrophies() }];
   const badge = h('span', { class: 'badge' });
   const pinMark = h('span', { class: 'pinmark', hidden: true }, ico('pin'));
   const ttext = h('span', { class: 't' });
@@ -214,7 +218,7 @@ export function mountHome(root) {
         case 'accept': activate(i); return true;
         case 'down': return down();
         case 'filters': if (state.games.length) openWhatPlay(); return true;
-        case 'menu': { const g = entries[i] && entries[i].game; if (g) openMenu(block.more, menuOf(g)); return true; }
+        case 'menu': { const g = entries[i] && entries[i].game; if (g) openMenu(block.more, menuOf(g)); else openMenu(libLine, libMenu()); return true; }
         default: return false;
       }
     },

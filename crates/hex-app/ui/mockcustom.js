@@ -1,5 +1,5 @@
 // Mock of the custom-game commands (see crates/hex-app/src/customgames.rs).
-// Design-time: #...&apmulti lists candidates for every added game, #...&apnone finds nothing, #...&apoffline has no network.
+// Design-time: #...&apmulti lists candidates for every added game, #...&apnone finds nothing, #...&apoffline has no network. &addgame with &lnkargs / &lnklong: a shortcut with arguments.
 const H = location.hash;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CANDS = ['Hades', 'Hades II', 'Hades II: Soundtrack', 'Hadean Tactics', 'Hades\' Star'];
@@ -14,7 +14,7 @@ export function makeCustomCommands({ games, find, emit, art, library, NOW }) {
 
   return {
     pick_game_file: async () => 'D:\\Games\\Hades II\\Hades2.exe',
-    preview_custom_game: async ({ path }) => ({ path, title: 'Hades II', target: String(path), args: H.includes('lnkargs') ? '-windowed -skipintro' : '' }),
+    preview_custom_game: async ({ path }) => ({ path, title: 'Hades II', target: String(path), args: H.includes('lnklong') ? Array.from({ length: 90 }, (_, i) => '-option' + i + ' "value ' + i + '"').join(' ') : H.includes('lnkargs') ? '-windowed -skipintro' : '' }),
     add_custom_game: async ({ path }) => {
       const name = String(path).split(/[\\/]/).pop().replace(/\.[^.]+$/, '') || 'Game';
       const title = /^hades/i.test(name) ? 'Hades II' : name;

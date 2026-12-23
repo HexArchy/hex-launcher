@@ -125,6 +125,8 @@ pub fn toast_text(ru: bool, kind: &str, title: &str, body: &str) -> (String, Str
         ("free", false) => ("Free game".into(), title.to_string()),
         ("found", true) => ("Найдены новые игры".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
         ("found", false) => ("New games found".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
+        ("folder", true) => ("Новые игры в вашей папке".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
+        ("folder", false) => ("New games in your folder".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
         ("update", true) => ("Доступно обновление".into(), format!("Hex Launcher {title}")),
         _ => ("Update available".into(), format!("Hex Launcher {title}")),
     }

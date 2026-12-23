@@ -1,0 +1,24 @@
+{
+  "id": "dev.hex.theme-fjord",
+  "name": { "ru": "Фьорд", "en": "Fjord" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Hex Launcher",
+  "description": { "ru": "Холодная тёмная тема. Только цвета, кода нет.", "en": "A cold, dark theme. Colours only, no code." },
+  "permissions": ["theme"],
+  "contributes": {
+    "themes": [
+      {
+        "id": "fjord",
+        "name": { "ru": "Фьорд", "en": "Fjord" },
+        "vars": {
+          "--bg-base": "#0b1216",
+          "--bg-layer": "#101a20",
+          "--bg-plain": "#15232b",
+          "--bg-settings": "#0c1519",
+          "--accent": "205 228 238"
+        }
+      }
+    ]
+  }
+}

@@ -102,6 +102,44 @@ fn status_and_collections_do_not_depend_on_which_copy_starts() {
 }
 
 #[test]
+fn hours_are_those_of_the_chosen_copys_store_and_never_two_clients_together() {
+    use hex_core::PlayedFrom::{Hex, Playnite, Store as FromStore};
+    let mut l = lib("hours");
+    let timed = |src, id: &str, title: &str, secs| ScannedGame { playtime_secs: secs, ..game(src, id, title, true) };
+    let shown = |st: &Store, id: &str| st.tile(id).map(|t| (t.playtime_secs, t.playtime_from)).unwrap();
+    scan(&mut l.st, Source::Steam, vec![timed(Source::Steam, "1", "Doom", 1000)]);
+    scan(&mut l.st, Source::Epic, vec![timed(Source::Epic, "d", "DOOM", 400)]);
+    assert_eq!(shown(&l.st, "steam:1"), (1000, FromStore));
+    // played through Hex: every store counts that time itself, so nothing is added
+    l.st.record_session("steam:1", Session { start: 10, secs: 300 }).unwrap();
+    l.st.record_session("epic:d", Session { start: 1000, secs: 50 }).unwrap();
+    assert_eq!(shown(&l.st, "steam:1"), (1000, FromStore));
+    l.st.set_preferred_copy("epic:d", true).unwrap();
+    assert_eq!(shown(&l.st, "steam:1"), (400, FromStore), "at once, without a rescan");
+    // the account knows more than the local files; both are Epic's count
+    l.st.merge_owned(Source::Epic, vec![timed(Source::Epic, "d", "DOOM", 500)]).unwrap();
+    assert_eq!(shown(&l.st, "epic:d"), (500, FromStore));
+    // a store that lags behind or tells nothing: Hex's own sessions, whichever copy they started
+    scan(&mut l.st, Source::Gog, vec![game(Source::Gog, "x", "Doom", true)]);
+    l.st.set_preferred_copy("gog:x", true).unwrap();
+    assert_eq!(shown(&l.st, "gog:x"), (350, Hex));
+    scan(&mut l.st, Source::Gog, vec![timed(Source::Gog, "x", "Doom", 200)]);
+    assert_eq!(shown(&l.st, "gog:x"), (350, Hex));
+    // apart, each has its own; together again, nothing is doubled
+    l.st.separate_copy("epic:d").unwrap();
+    assert_eq!((shown(&l.st, "epic:d"), shown(&l.st, "steam:1")), ((500, FromStore), (300, Hex)));
+    l.st.join_games("steam:1", "epic:d").unwrap();
+    reopen(&mut l);
+    assert_eq!(shown(&l.st, "epic:d"), (350, Hex));
+    l.st.set_preferred_copy("steam:1", true).unwrap();
+    assert_eq!((shown(&l.st, "gog:x"), l.st.all_sessions().len()), ((1000, FromStore), 2));
+    // an imported number is named as such
+    l.st.set_imported(vec![game(Source::Steam, "9", "Old", false)]);
+    l.st.user_state_mut("steam:9").unwrap().playtime_secs = 70;
+    assert_eq!(shown(&l.st, "steam:9"), (70, Playnite));
+}
+
+#[test]
 fn a_split_keeps_everything_on_both_sides_and_joins_back() {
     let mut l = lib("split");
     scan(&mut l.st, Source::Epic, vec![]);

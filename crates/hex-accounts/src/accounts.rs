@@ -2,10 +2,10 @@
 use crate::error::{AccError, Result};
 use crate::http::Http;
 use crate::vault::{write_atomic, Credential, Vault};
-use crate::{epic, gog, nav, steam, urls};
+use crate::{epic, gog, nav, playtimes, steam, urls};
 use hex_core::{AccountInfo, AccountState, ScannedGame, Source};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -45,6 +45,8 @@ struct CacheFile {
     stores: BTreeMap<String, StoreMeta>,
     epic_catalog: BTreeMap<String, epic::CatalogEntry>,
     gog_products: BTreeMap<String, gog::ProductEntry>,
+    /// Store -> what it said about play time (`playtimes`).
+    play_times: BTreeMap<String, playtimes::Times>,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -57,13 +59,17 @@ struct StoreMeta {
     error: Option<String>,
 }
 
-/// Local knowledge that helps a sync (Steam only).
+/// Local knowledge that helps a sync.
 #[derive(Default)]
 pub struct SyncHints {
     /// appid -> title from the local scan (names for the userdata fallback).
     pub steam_known_names: BTreeMap<u32, String>,
     /// steamid -> (persona, most recent) from loginusers.vdf.
     pub steam_local: BTreeMap<String, (String, bool)>,
+    /// Native ids of this store's games that are installed or were played lately: their play time is asked for first.
+    pub recent: BTreeSet<String>,
+    /// Play time the store's own client keeps on this PC (GOG Galaxy): not asked for online.
+    pub local_times: BTreeMap<String, (u64, Option<i64>)>,
 }
 
 pub struct SyncOutcome {
@@ -262,6 +268,10 @@ impl Accounts {
     }
 
     pub fn complete_with_code_at(&self, s: Source, code: &str, http: &dyn Http, epoch: Option<u64>) -> Result<()> {
+        // maybe another account than before
+        self.update_cache(|c| {
+            c.play_times.remove(s.as_str());
+        });
         let mut c = match s {
             Source::Epic => epic::exchange_code(http, code)?,
             Source::Gog => gog::exchange_code(http, code)?,
@@ -329,7 +339,9 @@ impl Accounts {
                 if self.epoch(s) == epoch {
                     self.update_cache(|c| c.epic_catalog = cache);
                 }
-                let o = r?;
+                let mut o = r?;
+                let got = playtimes::epic(http, &fresh, crate::util::now_unix());
+                self.with_times(s, epoch, &mut o.games, |t| *t = got.unwrap_or_else(|| std::mem::take(t)));
                 Ok(SyncOutcome { games: o.games, complete: o.complete, display_name: fresh.display_name })
             }
             Source::Gog => {
@@ -345,14 +357,46 @@ impl Accounts {
                 if self.epoch(s) == epoch {
                     self.update_cache(|c| c.gog_products = cache);
                 }
-                let o = r?;
+                let mut o = r?;
+                let ids: Vec<String> = o.games.iter().map(|g| g.native_id.clone()).filter(|id| !hints.local_times.contains_key(id)).collect();
+                self.with_times(s, epoch, &mut o.games, |t| {
+                    playtimes::refresh(t, &ids, &hints.recent, crate::util::now_unix(), |id| playtimes::gog(http, &fresh, id));
+                });
+                for g in &mut o.games {
+                    if let Some((secs, last)) = hints.local_times.get(&g.native_id) {
+                        g.playtime_secs = g.playtime_secs.max(*secs);
+                        g.last_played = g.last_played.max(*last);
+                    }
+                }
                 Ok(SyncOutcome { games: o.games, complete: o.complete, display_name: fresh.display_name })
             }
             Source::Ea => {
-                let o = crate::ea::fetch_owned(http, &cred)?;
+                let (mut o, slugs) = crate::ea::fetch_owned(http, &cred)?;
+                let bearer = crate::ea::bearer(&cred)?;
+                let ids: Vec<String> = o.games.iter().map(|g| g.native_id.clone()).filter(|id| slugs.contains_key(id)).collect();
+                self.with_times(s, epoch, &mut o.games, |t| {
+                    playtimes::refresh(t, &ids, &hints.recent, crate::util::now_unix(), |id| playtimes::ea(http, &bearer, &slugs[id]));
+                });
                 Ok(SyncOutcome { games: o.games, complete: o.complete, display_name: None })
             }
             _ => Err(AccError::Unsupported("this store has no account")),
+        }
+    }
+
+    /// Lets `f` bring the kept play times of a store up to date, then writes them into `games`. The lock is not held while it asks.
+    fn with_times(&self, s: Source, epoch: u64, games: &mut [ScannedGame], f: impl FnOnce(&mut playtimes::Times)) {
+        let mut t = self.cache.lock().unwrap_or_else(|e| e.into_inner()).play_times.get(s.as_str()).cloned().unwrap_or_default();
+        f(&mut t);
+        for g in games {
+            if let Some(p) = t.get(&g.native_id) {
+                g.playtime_secs = g.playtime_secs.max(p.secs);
+                g.last_played = g.last_played.max(p.last);
+            }
+        }
+        if self.epoch(s) == epoch {
+            self.update_cache(|c| {
+                c.play_times.insert(s.as_str().to_string(), t);
+            });
         }
     }
 
@@ -374,6 +418,7 @@ impl Accounts {
         };
         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         c.stores.insert(s.as_str().to_string(), StoreMeta::default());
+        c.play_times.remove(s.as_str());
         match s {
             Source::Epic => c.epic_catalog.clear(),
             Source::Gog => c.gog_products.clear(),
@@ -451,6 +496,24 @@ mod tests {
             .on("https://library-service.live.use1a.on.epicgames.com/library/api/public/items", 200, include_str!("../tests/fixtures/epic_library_page1.json"))
             .on("https://catalog-public-service-prod06.ol.epicgames.com/", 200, include_str!("../tests/fixtures/epic_catalog.json"));
         h
+    }
+
+    #[test]
+    fn play_time_comes_with_the_sync_stays_when_the_store_is_silent_and_goes_with_the_sign_out() {
+        const TIMES: &str = "https://library-service.live.use1a.on.epicgames.com/library/api/public/playtime/account/";
+        let root = tmp("playtimes");
+        let a = Accounts::open(&root);
+        let h = epic_http();
+        a.complete_with_code(Source::Epic, "CODE", &h).unwrap();
+        let name = a.sync(Source::Epic, &h, &SyncHints::default()).unwrap().games[0].native_id.clone();
+        h.on(TIMES, 200, &format!(r#"[{{"artifactId":"{name}","totalTime":7200}}]"#)).on(TIMES, 500, "");
+        let secs = |a: &Accounts| a.sync(Source::Epic, &h, &SyncHints::default()).unwrap().games.iter().find(|g| g.native_id == name).unwrap().playtime_secs;
+        assert_eq!((secs(&a), secs(&a)), (7200, 7200));
+        assert_eq!(secs(&Accounts::open(&root)), 7200, "kept on disk");
+        a.sign_out(Source::Epic).unwrap();
+        a.complete_with_code(Source::Epic, "CODE", &h).unwrap();
+        assert_eq!(secs(&a), 0);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

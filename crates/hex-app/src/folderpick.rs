@@ -8,12 +8,13 @@ pub fn pick_folder(hwnd: isize, title: &str) -> Option<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::System::Ole::{OleInitialize, OleUninitialize};
-    use windows_sys::Win32::UI::Shell::{SHBrowseForFolderW, SHGetPathFromIDListW, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW};
+    use windows_sys::Win32::UI::Shell::{SHBrowseForFolderW, SHGetPathFromIDListEx, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW};
+    const LONG: usize = 32768;
     let t: Vec<u16> = title.replace('\0', " ").encode_utf16().chain([0]).collect();
     let mut name = [0u16; 260];
-    let mut path = [0u16; 260];
-    // SAFETY: BROWSEINFOW is plain data (all-zero is valid); `t` and both buffers (MAX_PATH, as the API asks) outlive the calls;
-    // the returned list is freed once; OLE is initialised on this thread and released only when that succeeded.
+    let mut path = vec![0u16; LONG];
+    // SAFETY: BROWSEINFOW is plain data (all-zero is valid); `t`, `name` (MAX_PATH, as the API asks) and `path` (its length is
+    // passed) outlive the calls; the returned list is freed once; OLE is released only when its start succeeded on this thread.
     let ok = unsafe {
         let ole = OleInitialize(std::ptr::null()) >= 0;
         let mut b: BROWSEINFOW = std::mem::zeroed();
@@ -22,7 +23,7 @@ pub fn pick_folder(hwnd: isize, title: &str) -> Option<PathBuf> {
         b.lpszTitle = t.as_ptr();
         b.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
         let list = SHBrowseForFolderW(&b);
-        let ok = !list.is_null() && SHGetPathFromIDListW(list, path.as_mut_ptr()) != 0;
+        let ok = !list.is_null() && SHGetPathFromIDListEx(list, path.as_mut_ptr(), LONG as u32, 0) != 0;
         CoTaskMemFree(list.cast());
         if ole {
             OleUninitialize();

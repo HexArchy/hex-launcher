@@ -18,7 +18,8 @@ development monitor, 16.7 ms on a 60 Hz one). The app must never cap itself to 6
 | animated properties | only `transform` and `opacity`; colour / filter changes are warnings, layout properties are errors | `lint` + animations seen at run time |
 | `will-change` | only on elements that move continuously (tiles, background layers, row lists); never `all`, never left on after the move | `lint`, `snapshot` |
 | idle CPU, window hidden (tray), 60 s | below 0.5 % of one core for the whole process tree (visible: below 1 %) | `idle-visible-nopad`, `idle-hidden` |
-| idle CPU, visible, gamepad connected | below 2 % of one core (open finding: 5.8 %) | `idle-visible` |
+| idle CPU, visible, gamepad connected | below 2 % of one core (last measured 5.8 %, before the poll was made lighter; see "Left") | `idle-visible` |
+| one search key press or sort change with 5000 games, to the end of the next frame | below 50 ms, at most 80 tiles in the DOM | `big-search`, `big-sort` |
 | growth in a 20 minute soak (JS heap after GC, DOM nodes, listeners, RSS, GPU memory, live timers) | below 5 % from the second cycle on | `soak` |
 | total RSS, app + all WebView2 processes, Home with a 250 game library | below 700 MB | `idle-*`, start |
 | GPU dedicated memory of the same processes | below 400 MB | `idle-*` |
@@ -121,6 +122,29 @@ trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is o
   stays about 195 MB above the start (492 -> 686 MB; was 280 MB): decoders, media cache and the GPU video path of Chromium, which it keeps. A second cycle adds 10 MB, so
   the player itself does not leak (`rss_closed_2nd_mb`).
 
+### Very large libraries, idle pad, forced layouts (December 2026)
+
+Measured in **headless Edge** on `ui/index.html` with the mock backend, a made-up library without art and a fake pad, 60 Hz, software drawing, on a PC busy with
+other builds: before and after compare with each other, not with the WebView2 tables above. "4x" = CPU slowed four times by DevTools.
+
+| 5000 games, action to next frame | before | after | before, 4x | after, 4x |
+|---|---|---|---|---|
+| sort by name / time / size | 249 / 140 / 197 ms | 17 / 17 / 17 ms | 1799 / 578 / 1756 ms | 29 / 147 / 115 ms |
+| search, first letter (tiles built) | 144 ms (3147) | 20 ms (48) | 701 ms (3147) | 99 ms (48) |
+| search, five letters | 77 ms (834) | 18 ms (48) | 681 ms (834) | 106 ms (48) |
+
+* Titles are compared with one `Intl.Collator`; `localeCompare` with options sets one up per call (5000 titles in node: 330 -> 8 ms).
+* Search keeps the normalized title and the fuzzy words of each game, and draws its results with the Library's virtual grid. The new fuzzy matcher gave the
+  same answers as the old one on 60 000 generated queries.
+* One arrow press with 5000 games at 4x (40 presses; two of three interleaved rounds, the third was lost to other load): script time on Home 614 / 917 -> 274 / 344 ms, style
+  recalculations 460 / 455 -> 275 / 287; in the Library a key press took 58 / 52 -> 31 / 35 ms (median). Causes: `getAnimations()` in `enter()` flushed styles for every
+  element, `trimMany` measured titles that cannot be trimmed, and `snapshot` read positions after every press although the focus had plainly moved.
+* Library scroll with 5000 games did not get smoother: p95 33.4 ms before and after (the software drawing decides here), layouts 658 / 713 -> 495 / 474.
+* The idle pad poll: page time 4.3 -> 1.4 ms per second at the same 40 Hz; press to first change p50 15.6 / 16.7 -> 15.7 / 14.9 ms, p95 28 -> 27 ms. About a third of the page
+  time measured by the harness was the harness itself (a stack trace per `setTimeout` in `perf.js`).
+* The backdrop rotation on Home (`bg-push`) never ends while the user stays on a game with several pictures, so a full window was drawn on every refresh. It moves in 30 steps
+  a second now: GPU process 97 -> 64 % of a core (software drawing at 60 Hz; a real GPU was not measured). The idle scenarios use games without art and never saw it.
+
 ## Background mode, threads, weak PCs
 
 * `background.rs`: one supervisor thread (wakes every 2 s) puts the launcher in background mode while the window is hidden / minimised or a game runs:
@@ -138,6 +162,9 @@ trailers in a sandboxed `youtube-nocookie.com` iframe; the external browser is o
 
 ## Left
 
+* Not measured in the real WebView2 yet: everything in "Very large libraries, idle pad, forced layouts". Run `idle-visible`, `home-keys`, `library-scroll` and the `big-*` scenarios on
+  an interactive desktop. A pad's share of the 5.8 % that is timer wake-ups and Chromium's own pad thread is not changed by a lighter poll.
+* Four times slower CPU and 5000 games: a search key press still takes about 100 ms, above the 50 ms budget.
 * Visible idle without a pad is 0.9 %, above the 0.5 % target: the remaining cost is compositing the live window (GPU process); hidden is 0.3 %.
 * The 75-92 ms GPU task at the first video frame of a session is not removable from the page (see "Trailer"); `game-page` shows a similar single 60-70 ms frame in some full-core runs (first page open after the library scroll), not on 2 cores.
 * What only the owner can confirm: real display pacing on 144 / 165 Hz or VRR monitors, VRAM in Task Manager with the real library, rumble / haptics

@@ -5,6 +5,7 @@
 //! State of this PC and of this moment never joins: running games, downloads, caches, paths.
 
 use crate::display::{self, Pref};
+use crate::folderscan;
 use crate::launchopts::{self, Opts};
 use crate::media::Media;
 use crate::state::AppState;
@@ -12,6 +13,7 @@ use crate::sysmod::{base_root, open_dir, stamp, sync_tray};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use hex_core::Settings;
 use hex_shop::{ShopBackup, ShopService};
+use hex_store::folderscan::path_key;
 use hex_store::libdata::{self, Contents, Effect, Here};
 use hex_store::{sealed, undo, Store};
 use serde::Serialize;
@@ -294,6 +296,7 @@ fn folders_file(d: &Data) -> CmdResult<Value> {
 
 /// Remembered folders of games: only where they are. What was already offered there is asked again.
 fn export_folders(d: &Data) -> CmdResult<Value> {
+    let _one = folderscan::FILE.lock().unwrap_or_else(|e| e.into_inner());
     let (v, h) = (folders_file(d)?, here());
     let list = v["folders"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str());
     Ok(json!({ "folders": list.map(|p| json!({ "path": h.portable(p) })).collect::<Vec<_>>() }))
@@ -302,9 +305,10 @@ fn export_folders(d: &Data) -> CmdResult<Value> {
 /// Only folders that are on this PC come back.
 fn restore_folders(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
     let h = here();
+    let _one = folderscan::FILE.lock().unwrap_or_else(|e| e.into_inner());
     let mut file = folders_file(d)?;
     let old = file["folders"].as_array().cloned().unwrap_or_default();
-    let same = |a: &Value, p: &str| a["path"].as_str().is_some_and(|a| a.eq_ignore_ascii_case(p));
+    let same = |a: &Value, p: &str| a["path"].as_str().is_some_and(|a| path_key(Path::new(a)) == path_key(Path::new(p)));
     let mut all = if replace { Vec::new() } else { old.clone() };
     for p in v["folders"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str()) {
         let p = h.local(p);
@@ -313,6 +317,7 @@ fn restore_folders(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
             all.push(old.iter().find(|f| same(f, &p)).cloned().unwrap_or_else(|| json!({ "path": p })));
         }
     }
+    all.truncate(folderscan::MAX_FOLDERS);
     if all == old {
         return Ok(());
     }

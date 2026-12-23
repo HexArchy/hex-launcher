@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const MAX_NOTES: usize = 100;
-pub const KINDS: [&str; 4] = ["price", "free", "found", "update"];
+pub const KINDS: [&str; 5] = ["price", "free", "found", "update", "folder"];
 /// A price target can come round again after a day (the shop re-arms it); everything else is told once for as long as it is in the list.
 const DEDUPE_SECS: i64 = 24 * 3600;
 

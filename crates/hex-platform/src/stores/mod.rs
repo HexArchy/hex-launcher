@@ -87,6 +87,8 @@ pub struct ExternalGame {
     /// `windows`, `linux`, `mac` when the launcher says.
     pub platform: Option<String>,
     pub size_bytes: Option<u64>,
+    /// Play time that launcher counted (0 = none).
+    pub playtime_secs: u64,
     /// URI that starts the game through its launcher (`heroic://launch?...`, `lutris:rungameid/3`).
     pub launch_uri: String,
 }
@@ -107,6 +109,7 @@ impl ExternalGame {
         let mut g = ScannedGame::new(source, self.id.clone(), self.title.clone(), true);
         g.install_dir = self.install_dir.clone();
         g.size_bytes = self.size_bytes;
+        g.playtime_secs = self.playtime_secs;
         Some((g, LaunchCmd::Uri { uri: self.launch_uri.clone() }))
     }
 }
@@ -305,6 +308,7 @@ mod tests {
             install_dir: None,
             platform: Some("windows".into()),
             size_bytes: Some(10),
+            playtime_secs: 0,
             launch_uri: "heroic://launch?appName=Fortnite&runner=legendary".into(),
         };
         let (s, cmd) = g.to_scanned().unwrap();

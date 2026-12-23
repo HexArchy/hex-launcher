@@ -15,6 +15,7 @@ import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
 import { makeSavesCommands } from './mocksaves.js';
+import { makeFolderCommands } from './mockfolders.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
 import { makeDownloadCommands } from './mockdownloads.js';
@@ -112,6 +113,7 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   installDir: installed ? `D:\\Games\\${title.replace(/[^\w ]/g, '')}` : null,
   sizeBytes: installed ? gb * 1024 ** 3 : null,
   playtimeSecs: hours * H,
+  playtimeFrom: ['steam', 'epic', 'gog', 'ea', 'itch', 'hydra'].includes(source) ? 'store' : 'hex',
   lastPlayed: ago == null ? null : Math.floor(NOW - ago * D),
   cover: withArt ? art(600, 900, i, title) : null,
   hero: withArt ? art(1920, 1080, i, title) : null,
@@ -290,6 +292,7 @@ const commands = {
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
+  ...makeFolderCommands({ games, emit, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

@@ -52,7 +52,7 @@ pub struct Preview {
 /// Paths the user chose (file picker or a drop that needs a look): `add_custom_game` accepts only these, once (audit M3).
 static GRANTED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
-fn grant(path: &str) {
+pub(crate) fn grant(path: &str) {
     let mut g = GRANTED.lock().unwrap_or_else(|e| e.into_inner());
     g.retain(|p| p != path);
     g.push(path.to_string());
@@ -62,7 +62,7 @@ fn grant(path: &str) {
 }
 
 /// Is this path granted? `consume` uses the grant up.
-fn granted(path: &str, consume: bool) -> bool {
+pub(crate) fn granted(path: &str, consume: bool) -> bool {
     let mut g = GRANTED.lock().unwrap_or_else(|e| e.into_inner());
     match g.iter().position(|p| p == path) {
         Some(i) => {
@@ -88,7 +88,7 @@ pub struct CustomInfo {
 /// Product name and file description from an exe's version resource.
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Win32 file-version query")]
-fn version_strings(path: &Path) -> (Option<String>, Option<String>) {
+pub(crate) fn version_strings(path: &Path) -> (Option<String>, Option<String>) {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
@@ -129,7 +129,7 @@ fn version_strings(path: &Path) -> (Option<String>, Option<String>) {
     }
 }
 #[cfg(not(windows))]
-fn version_strings(_: &Path) -> (Option<String>, Option<String>) {
+pub(crate) fn version_strings(_: &Path) -> (Option<String>, Option<String>) {
     (None, None)
 }
 
@@ -183,9 +183,17 @@ fn preview_of(path: &Path) -> CmdResult<Preview> {
 }
 
 /// Files dropped on the window: every `.exe` / `.lnk` / `.url` becomes a game; the UI is told through [`EVENT_CUSTOM_DROP`].
+/// A folder opens the review list of `folderscan` instead (the first one, when several are dropped).
 pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
-    let (app, paths) = (app.clone(), paths.to_vec());
+    let (app, mut paths) = (app.clone(), paths.to_vec());
     std::thread::spawn(move || {
+        if let Some(dir) = paths.iter().find(|p| !hex_store::is_unc(p) && !is_game_file(p) && p.is_dir()).cloned() {
+            crate::folderscan::on_folder_drop(&app, &dir);
+            paths.retain(|p| *p != dir);
+            if paths.is_empty() {
+                return;
+            }
+        }
         let mut out = DropResult { added: Vec::new(), rejected: 0, confirm: Vec::new() };
         for p in paths.iter().take(50) {
             // a shortcut with arguments waits for the user to see them
