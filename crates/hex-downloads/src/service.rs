@@ -147,7 +147,8 @@ fn kind_of(a: DownloadAction) -> DownloadKind {
 impl DownloadService {
     /// `dir`: the profile folder (state, journal, backups).
     pub fn new(host: Arc<dyn Host>, backends: Vec<Box<dyn DownloadBackend>>, dir: PathBuf) -> DownloadService {
-        let saved: Saved = std::fs::read(dir.join("downloads.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // not a plain read: a file that is only locked for a moment would be taken for an empty list and written over
+        let saved = hex_store::persist::read_json_lenient::<Saved>(&dir.join("downloads.json")).ok().and_then(|r| r.0).unwrap_or_default();
         let view = DownloadsView { recent: saved.recent.clone(), ..Default::default() };
         let state = Mutex::new(State { saved, view, ..Default::default() });
         DownloadService { host, backends, dir, state, cancel: AtomicBool::new(false), wake: (Mutex::new(false), Condvar::new()) }
@@ -1053,6 +1054,21 @@ mod tests {
         assert!(!d.0.join("lib2/steamapps/appmanifest_1.acf").exists());
         assert_eq!(std::fs::read_dir(d.0.join("lib2/steamapps/common")).unwrap().count(), 0);
         assert!(!d.0.join("hex/downloads-journal.json").exists());
+    }
+
+    #[test]
+    fn a_damaged_list_comes_back_from_its_copy_and_a_newer_one_is_left_alone() {
+        let d = Dir::new("svc-list");
+        let recent = r#"{"schemaVersion":1,"recent":[]}"#;
+        let p = d.put("hex/downloads.json", "{ half");
+        d.put("hex/downloads.json.bak", recent);
+        drop(service(&d, Fake::new()));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), recent);
+        let newer = r#"{"schemaVersion":999,"queue":"other"}"#;
+        std::fs::write(&p, newer).unwrap();
+        let (_, s) = service(&d, Fake::new());
+        assert!(hex_store::persist::write_json_atomic(&p, &s.lock().saved).is_err());
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), newer);
     }
 
     #[test]
