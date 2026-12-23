@@ -232,6 +232,10 @@ impl ProcessLauncher for WinLauncher {
         std::process::Command::new(sysdir::explorer()).arg(format!("/select,{}", path.display())).spawn()?;
         Ok(())
     }
+    fn spawn_tool(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<std::process::Child> {
+        // a console program opens a console window otherwise
+        Ok(crate::caps::tool_command(exe, args, cwd).creation_flags(CREATE_NO_WINDOW).spawn()?)
+    }
     fn spawn(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<u32> {
         // an absolute program starts without the "app starting" cursor (see quiet.rs); a bare name is looked up by std
         if exe.is_absolute() {

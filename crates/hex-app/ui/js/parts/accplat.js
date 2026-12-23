@@ -8,11 +8,11 @@ import { sourceName, byLauncherOrder } from '../util.js';
 import { steamList, switchSteam, forgetSteam } from '../steam.js';
 import { accountSignIn, accountCancel, accountSync, accountSignOut, openLauncher, openDownload } from '../actions.js';
 import { xboxSignIn, xboxCancel, xboxSignOut } from '../friends.js';
-import { accountModel } from './accounts.js';
+import { accountModel, accountError } from './accounts.js';
 import { openMenu } from './menu.js';
 
 /** The platforms of the page, in the one launcher order. */
-export const ACC_PLATFORMS = byLauncherOrder(['steam', 'ea', 'epic', 'gog', 'ubisoft', 'battlenet', 'xbox', 'riot'], (p) => p);
+export const ACC_PLATFORMS = byLauncherOrder(['steam', 'ea', 'epic', 'gog', 'ubisoft', 'battlenet', 'xbox', 'riot', 'itch'], (p) => p);
 
 const games = (n) => t('acc.games', { n, w: plural('u.game', n) });
 const gamesPc = (n) => t('acc.gamesPc', { n, w: plural('u.game', n) });
@@ -65,8 +65,11 @@ const supported = (p) => {
 
 const busy = (p) => (p === 'xbox' ? !!(state.friendsCfg && state.friendsCfg.xboxBusy) : (state.accounts.find((a) => a.source === p) || {}).state === 'signingIn');
 
+/** itch.io signs in in the user's browser, the others in a window of Hex. */
+const waitText = (p) => t(p === 'itch' ? 'acc.signingInWeb' : 'acc.signingIn');
+
 function platformDesc(p, list) {
-  if (busy(p)) return t('acc.signingIn');
+  if (busy(p)) return waitText(p);
   if (!supported(p) && !list.length) return t('acc.unsupported');
   if (!list.length) return t('acc.out');
   if (list.length === 1) return list[0].name + '  ·  ' + list[0].sub;
@@ -133,6 +136,7 @@ export function accountRows(open, ctl) {
   const rows = [{ key: 'intro', kind: 'info', label: t('acc.privacy') }];
   if (!state.accounts.length && !state.friendsCfg) rows.push({ key: 'none', kind: 'info', quiet: true, label: t('acc.none') });
   for (const p of ACC_PLATFORMS) {
+    if (p === 'itch' && !state.accounts.some((x) => x.source === p)) continue;   // a build that cannot sign in there
     const list = platformAccounts(p);
     const isOpen = open === p;
     const a = state.accounts.find((x) => x.source === p);
@@ -144,8 +148,12 @@ export function accountRows(open, ctl) {
         label: acc.name, desc: acc.sub, value: acc.steam && acc.active ? t('acc.active') : '',
         run: () => ctl.account(p, acc) });
     }
+    if (p === 'itch') {
+      rows.push({ key: 'note-itch', kind: 'info', sub: true, quiet: true, label: t(list.length ? 'acc.itchKey' : 'acc.itchNote') });
+      if (a.error && !busy(p)) rows.push({ key: 'err-itch', kind: 'info', sub: true, quiet: true, label: accountError(a.error) });
+    }
     if (supported(p)) {
-      rows.push({ key: 'add-' + p, kind: 'action', sub: true, label: busy(p) ? t('acc.cancel') : t('acc.add'), desc: busy(p) ? t('acc.signingIn') : '', run: () => addAccount(p, ctl.anchor('add-' + p)) });
+      rows.push({ key: 'add-' + p, kind: 'action', sub: true, label: busy(p) ? t('acc.cancel') : t('acc.add'), desc: busy(p) ? waitText(p) : '', run: () => addAccount(p, ctl.anchor('add-' + p)) });
     } else {
       // Ubisoft / Battle.net / Riot: the backend cannot read their libraries by sign-in; their installed games come with the launcher
       rows.push({ key: 'note-' + p, kind: 'info', sub: true, quiet: true, label: t('acc.noSignIn', { name: sourceName(p) }) });

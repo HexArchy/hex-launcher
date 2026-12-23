@@ -623,12 +623,12 @@ pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> 
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let mut out = LibraryHltb { enabled: state.extras.view().hltb, ..Default::default() };
-        let mut games: Vec<(String, String, bool)> =
-            state.store.lock().map_err(|e| e.to_string())?.games().into_iter().map(|g| (g.id, g.title.trim().to_string(), g.installed)).collect();
-        games.sort_by_key(|g| !g.2);
+        let mut games = state.store.lock().map_err(|e| e.to_string())?.games();
+        games.sort_by_key(|g| !g.installed);
         let Some(dir) = cache_dir(&app) else { return Ok(out) };
         let mut missing = Vec::new();
-        for (id, title, _) in games {
+        for g in games {
+            let (id, title) = (g.id, g.title.trim().to_string());
             if title.is_empty() || title.len() > 120 {
                 continue;
             }
@@ -638,6 +638,8 @@ pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> 
                         out.hours.insert(id, h);
                     }
                 }
+                // the service gets the title: a hidden game or one added by hand is asked about only when its page is opened
+                None if g.hidden || g.source == hex_core::Source::Custom => {}
                 None => missing.push((id, title)),
             }
         }
