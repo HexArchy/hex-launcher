@@ -81,7 +81,7 @@ export function mountMedia(root) {
   }
   function paintHints() {
     if (viewer.isOpen()) setMediaHints([['move', 'hint.flip'], ['accept', viewer.isClip() ? 'hint.playPause' : 'hint.zoom'], ['menu', 'hint.menu'], ['back', 'hint.back']]);
-    else if (grid.items.length && !onTop) setMediaHints([['accept', 'hint.open'], ['menu', 'hint.menu'], ['tabs', 'hint.group'], ['back', 'hint.back']]);
+    else if (grid.items.length && !onTop) setMediaHints([['accept', 'hint.open'], ['menu', 'hint.actions'], ['tabs', 'hint.group'], ['back', 'hint.back']]);
     else setMediaHints([['accept', 'hint.select'], ['back', 'hint.back']]);
   }
 

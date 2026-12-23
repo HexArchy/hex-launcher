@@ -13,7 +13,7 @@ export function mountDownloads(root) {
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, h('h1', { class: 'st-title' }, t('dl.title')), list);
   const rl = createRows(list);
-  const leave = () => set({ overlay: state.downloadsFrom, settingsPage: null });
+  const leave = () => set({ overlay: state.downloadsFrom, settingsPage: state.downloadsFrom ? 'downloads' : null });
 
   function row(d, sec) {
     const key = sec + d.id;

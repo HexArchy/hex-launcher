@@ -2,12 +2,13 @@
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
+import * as places from './i18nplaces.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
 const ru = {
   // top bar / tabs
-  'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
+  'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
   'a11y.on': 'включено', 'a11y.off': 'выключено',
   'top.launchers': 'Лаунчеры', 'win.min': 'Свернуть', 'win.max': 'Развернуть', 'win.restore': 'Восстановить', 'win.close': 'Закрыть',
   // home
@@ -625,7 +626,7 @@ const ru = {
 };
 
 const en = {
-  'tab.all': 'All', 'top.search': 'Search', 'top.settings': 'Settings', 'top.fullscreen': 'Full screen', 'top.window': 'Windowed',
+  'tab.all': 'All', 'top.search': 'Search', 'top.fullscreen': 'Full screen', 'top.window': 'Windowed',
   'a11y.on': 'on', 'a11y.off': 'off',
   'top.launchers': 'Launchers', 'win.min': 'Minimise', 'win.max': 'Maximise', 'win.restore': 'Restore', 'win.close': 'Close',
   'home.games': 'Games', 'tile.launcher': 'Launcher', 'tile.library': 'Library', 'home.libraryTitle': 'Game Library', 'home.libLine': '{n} {w} · open the library',
@@ -1254,6 +1255,7 @@ const OS_TEXT = {
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
+Object.assign(ru, places.ru); Object.assign(en, places.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

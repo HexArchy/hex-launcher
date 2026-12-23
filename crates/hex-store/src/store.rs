@@ -1235,6 +1235,40 @@ impl Store {
         Ok(())
     }
 
+    /// The user's rating of the whole tile, 1..=5; `None` clears it.
+    pub fn set_rating(&mut self, id: &str, rating: Option<u8>) -> Result<(), StoreError> {
+        if rating.is_some_and(|r| !(1..=hex_core::RATING_MAX).contains(&r)) {
+            return Err(StoreError::Other("rating out of range".into()));
+        }
+        for gid in self.group_ids(id)? {
+            self.user_mut(&gid)?.rating = rating;
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+    /// The private note of a tile. It is not in [`Game`]; this is the only way to read it.
+    pub fn note(&self, id: &str) -> Result<Option<String>, StoreError> {
+        Ok(self.note_of(&self.group_ids(id)?))
+    }
+    /// The first note among these copies.
+    fn note_of(&self, ids: &[String]) -> Option<String> {
+        ids.iter().find_map(|id| self.lib.user.get(id)?.note.clone())
+    }
+    /// Set the private note of the whole tile; an empty text removes it.
+    pub fn set_note(&mut self, id: &str, note: &str) -> Result<(), StoreError> {
+        let text = note.replace("\r\n", "\n").replace(|c: char| c.is_control() && c != '\n', " ");
+        let text = text.trim();
+        if text.chars().count() > hex_core::NOTE_MAX {
+            return Err(StoreError::Other("note too long".into()));
+        }
+        let note = (!text.is_empty()).then(|| text.to_string());
+        for gid in self.group_ids(id)? {
+            self.user_mut(&gid)?.note = note.clone();
+        }
+        self.mark_dirty();
+        Ok(())
+    }
+
     pub fn collections(&self) -> &[String] {
         &self.lib.collections
     }
@@ -1580,6 +1614,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.owned = members.iter().any(|g| g.owned);
     t.hidden = members.iter().all(|g| g.hidden);
     t.status = members.iter().find_map(|g| g.status.clone());
+    t.rating = members.iter().find_map(|g| g.rating);
     for c in members[1..].iter().flat_map(|g| &g.collections) {
         if !t.collections.contains(c) {
             t.collections.push(c.clone());

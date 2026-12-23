@@ -374,6 +374,14 @@ export async function setStatus(id, status) {
   catch (e) { console.error(e); toast(t('toast.collFail')); }
 }
 
+/** The user's own rating, 1 to 5; null removes it. */
+export async function setRating(id, rating) {
+  const g = gameById(id);
+  if (!g) return;
+  try { await api.setRating(id, rating); toast(rating ? t('my.rated', { t: g.title, n: rating }) : t('my.unrated', { t: g.title })); }
+  catch (e) { console.error(e); toast(t('my.fail')); }
+}
+
 export async function toggleCollection(id, name, on) {
   const g = gameById(id);
   if (!g) return;
