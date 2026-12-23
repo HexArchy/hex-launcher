@@ -100,7 +100,7 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 #fatal { position: fixed; inset: 0; margin: 0; padding: 24px; background: #000; color: #fff; font: 14px/1.4 Consolas, monospace; white-space: pre-wrap; z-index: 99; }
-.toast { position: absolute; left: 50%; bottom: calc(70 * var(--u)); transform: translate(-50%, calc(20 * var(--u))); opacity: 0; pointer-events: none;
+.toast { position: absolute; left: 50%; bottom: calc(126 * var(--u)); transform: translate(-50%, calc(20 * var(--u))); opacity: 0; pointer-events: none;
   padding: calc(22 * var(--u)) calc(44 * var(--u)); border-radius: calc(60 * var(--u)); background: rgba(20, 22, 26, .9);
   font-size: calc(32 * var(--u)); font-weight: 600; transition: opacity 200ms var(--ease-in), transform 220ms var(--ease-in); z-index: 50; max-width: calc(1700 * var(--u)); text-align: center; line-height: 1.25; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); transition: opacity var(--dur-fade) ease, transform var(--dur-sheet) var(--ease-spring); }

@@ -79,7 +79,7 @@ export function mountStats(root) {
     games.push({ el, run });
     return el;
   }
-  const tile = (big, small, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, big), h('span', { class: 'stt-s' }, small || ' '));
+  const tile = (big, small, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, big), small ? h('span', { class: 'stt-s' }, small) : null);
 
   function dayChart(days) {
     const W = 1000, H = 300, P = 8, n = days.length, max = Math.max(1, ...days.map((d) => d.secs));

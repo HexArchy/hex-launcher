@@ -47,7 +47,7 @@
 .pscroll { position: absolute; left: 0; right: 0; top: calc(210 * var(--u)); bottom: 0; overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(56 * var(--u))); }
 .pcontent { position: relative; padding: calc(30 * var(--u)) calc(230 * var(--u)) calc(200 * var(--u)); display: flex; flex-direction: column; gap: calc(76 * var(--u)); }
-.pnote span, .pnote small { display: block; }
+.pnote span, .pnote small { display: block; font-weight: 400; }
 .pnote small { margin-top: calc(12 * var(--u)); font-size: calc(32 * var(--u)); }
 .pfix { width: auto; min-width: calc(360 * var(--u)); padding: 0 calc(48 * var(--u)); margin: calc(12 * var(--u)) calc(12 * var(--u)) calc(30 * var(--u)) 0; font-size: calc(34 * var(--u)); font-weight: 600; }
 .pnote { font-size: calc(40 * var(--u)); color: var(--text-dim); text-shadow: var(--shadow-text); padding-top: calc(30 * var(--u)); }

@@ -77,6 +77,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 
 /* ---- empty states */
 .sempty { grid-column: 1 / -1; margin: calc(60 * var(--u)) 0 0; align-items: center; text-align: center; display: flex; flex-direction: column; gap: calc(16 * var(--u)); text-shadow: var(--shadow-text); }
+.sempty + .crow { margin-top: calc(70 * var(--u)); }
 .sempty b { font-size: calc(54 * var(--u)); font-weight: 600; }
 .sempty span { font-size: calc(32 * var(--u)); font-weight: 400; color: var(--text-dim); }
 .sempty-act { display: flex; gap: calc(36 * var(--u)); margin-top: calc(30 * var(--u)); }

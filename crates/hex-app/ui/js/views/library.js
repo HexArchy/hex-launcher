@@ -38,6 +38,7 @@ export function mountLibrary(root) {
   const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId });
   let list = [];
   let emptyAct = null;
+  let lastIdx = 0;   // where the focus was, for when its game disappears
 
   function resetAll() { resetLibraryFilters(); persistView(); }
 
@@ -74,11 +75,14 @@ export function mountLibrary(root) {
     list = libraryGames();
     vg.setList(list, { top });
     drawEmpty();
-    if (list.length && idx() < 0) set({ libFocusId: list[0].id });
+    // the focused game left the list (hidden, removed): its place goes to the next one; a new list (no id) starts at the top
+    if (list.length && idx() < 0) set({ libFocusId: list[state.libFocusId ? Math.min(lastIdx, list.length - 1) : 0].id });
+    lastIdx = Math.max(0, idx());
     vg.paintFocus(state.libFocusId);
   }
   function paintFocus(scrollTo) {
     if (scrollTo) vg.reveal(idx());
+    lastIdx = Math.max(0, idx());
     vg.paintFocus(state.libFocusId);
   }
   function paintHead() {
