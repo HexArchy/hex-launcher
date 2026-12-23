@@ -42,6 +42,7 @@ export function applyHash() {
     }
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page' });
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage, add &keys=... to walk it
+    if (flag('artedit') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/artedit.js').then((m) => m.openArtEdit(g.id)); }, 1100);   // &artedit
     if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves
     if (flag('copies') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/copies.js').then((m) => m.openCopies(flag('copies') === 'join')); }, 1100);   // &copies[=join], in #page/<index>
   } else if (view === 'store') {
@@ -62,6 +63,7 @@ export function applyHash() {
     if (flag('pick') != null) setTimeout(() => set({ sel: new Set(libraryGames().slice(0, +flag('pick') || 0).map((x) => x.id)) }), 600);   // &pick=3: choosing games, the first three marked
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // &sheet
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage
+    if (flag('artedit') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/artedit.js').then((m) => m.openArtEdit(g.id)); }, 1100);   // &artedit (flags in mockedit.js)
     if (flag('artpick') != null && g) setTimeout(() => import('./views/artpick.js').then((m) => m.openArtPick(g.id)), 1100);   // &artpick
     if (flag('addgame') != null) setTimeout(() => import('./custom.js').then((m) => m.addGameFlow()), 900);   // &addgame (mock: &apmulti for the pick screen)
     if (flag('scrollrow') != null) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * tileRowU() * unitPx(); }, 900);
@@ -85,7 +87,7 @@ export function replayKeys() {
   const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
   if (!m) return;
   const seq = m[1].split('.');
-  let t = /&(manage|saves|copies)/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
+  let t = /&(manage|saves|artedit|copies)/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);

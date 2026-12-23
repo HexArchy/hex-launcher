@@ -5,6 +5,7 @@
 //  - every request to it has a timeout; a slow or crashing addon is dropped (its frame is removed) and, after three strikes, switched off.
 import { api, isTauri } from './ipc.js';
 import { state, set, gameById, composeGames, registerHomeRows, isAddonRow } from './state.js';
+import { storeTitle } from './edits.js';
 import { lang, t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
@@ -365,7 +366,7 @@ async function launchProviderGame(x, g) {
     api.addonsProviderOk(x.provider).catch(() => {});
   } catch (e) {
     await providerFailed(p, e);
-    const real = state.baseGames.find((b) => b.source === x.provider && b.title.toLowerCase() === String(g.title).toLowerCase());
+    const real = state.baseGames.find((b) => b.source === x.provider && storeTitle(b).toLowerCase() === String(g.title).toLowerCase());
     if (real) { try { await (real.installed ? api.play(real.id) : api.install(real.id)); return; } catch (err) { console.error(err); } }
     toast(t('addon.failed'));
   }

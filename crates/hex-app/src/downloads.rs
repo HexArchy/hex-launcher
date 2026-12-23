@@ -86,7 +86,7 @@ impl Host for RealHost {
         crate::platform::get().system().free_bytes(p).ok()
     }
     fn title(&self, id: &str) -> Option<String> {
-        self.app.state::<AppState>().store.lock().ok()?.game(id).map(|g| g.title)
+        self.app.state::<AppState>().store.lock().ok()?.shown_title(id)
     }
     fn wait(&self, d: Duration) {
         std::thread::sleep(d);
@@ -176,14 +176,18 @@ fn code(i: DownloadIssue) -> String {
 }
 
 fn request_for(app: &AppHandle, id: &str, action: DownloadAction, target: Option<PathBuf>) -> CmdResult<DownloadRequest> {
-    let game = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.game(id);
+    let (game, title) = {
+        let state = app.state::<AppState>();
+        let st = state.store.lock().map_err(|e| e.to_string())?;
+        (st.game(id), st.shown_title(id))
+    };
     let (source, native) = id.split_once(':').ok_or("unknown game")?;
     let source = Source::ALL.iter().copied().find(|s| s.as_str() == source).ok_or("unknown game")?;
     Ok(DownloadRequest {
         id: id.to_string(),
         source,
         native_id: native.to_string(),
-        title: game.as_ref().map_or_else(|| native.to_string(), |g| g.title.clone()),
+        title: title.unwrap_or_else(|| native.to_string()),
         action,
         target,
         owned: game.as_ref().is_some_and(|g| g.owned || g.installed),

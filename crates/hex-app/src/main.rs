@@ -4,6 +4,7 @@
 mod accounts;
 mod addons;
 mod addons_dev;
+mod artedit;
 mod background;
 mod backup;
 mod commands;
@@ -628,6 +629,10 @@ fn main() {
             customgames::get_custom_info,
             customgames::art_candidates,
             customgames::set_art_link,
+            artedit::set_user_title,
+            artedit::pick_user_art,
+            artedit::set_user_art_from_steam,
+            artedit::reset_user_edit,
             folderscan::folder_list,
             folderscan::folder_forget,
             folderscan::folder_pick,
@@ -643,7 +648,6 @@ fn main() {
             media::media_reveal,
             media::media_copy,
             media::media_poster,
-            media::media_backdrops,
             media::media_set_backdrop,
             extras::get_hltb,
             extras::library_hltb,

@@ -36,7 +36,7 @@ export function createRows(list) {
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
     const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
-    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? h('img', { class: 'st-thumb', src: r.thumb, alt: '' }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true' }, r.letter) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
+    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : h('img', { class: 'st-thumb', src: r.thumb, alt: '', dataset: { shape: r.shape || '' } }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true' }, r.letter) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
     el.querySelector('.st-more').hidden = !r.more;   // a "…" at the right edge: the row's own menu (also X / the menu key)

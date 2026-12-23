@@ -15,6 +15,7 @@ import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies } from './gametro.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { fmtDur } from '../util.js';
+import { storeTitle } from '../edits.js';
 import { openManage } from './manage.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
@@ -380,7 +381,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (game.source === 'steam' || /^steam:/.test(game.id)) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my);
     run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
-    run('hltb', (id) => api.getHltb(id, game.title), fillHltb);
+    run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
     run('mine', api.mediaGame, fillMine);
     trophiesOf(game.id).then((r) => { if (my !== token) return; fillTrophies(r); refocus(); }).catch(() => { if (my === token) { clearSec(by.tro); refocus(); } });
     run('friends', api.getFriends, fillFriends);
