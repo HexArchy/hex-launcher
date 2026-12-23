@@ -9,6 +9,7 @@ import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, 
 import { reveal } from '../nav.js';
 import { storeMenuItems } from '../addonstores.js';
 import { isPinned, togglePin } from '../homeprefs.js';
+import { isNext, addNext, removeNext } from '../playnext.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
 const root = () => document.getElementById('menu');
@@ -156,9 +157,10 @@ function confirmRemove(name) {
     { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
 }
 
-/** Status first, then the collections: one list, one picker. */
+/** Status first, then the list of what to play next, then the collections: one list, one picker. */
 function statusAndCollections(g) {
   const st = statusItems(g), co = collectionItems(g);
+  if (!g.hidden) st.push({ label: t('nx.title'), sep: true, check: isNext(g), run: () => (isNext(g) ? removeNext(g.id) : addNext(g.id)) });
   if (co.length) co[0] = { ...co[0], sep: true };
   return [...st, ...co];
 }

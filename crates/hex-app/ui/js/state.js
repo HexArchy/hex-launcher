@@ -46,7 +46,7 @@ export const state = {
   libFocusId: null,
   libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null },
   sel: null,           // library multi-select (js/select.js): null = off, else the Set of chosen game ids
-  undo: null,          // the last multi-select change, while it can be undone: { token }
+  undo: null,          // the last change, while it can be undone (js/undo.js)
   collections: [],
   smart: [],           // smart collections (saved filters): [{ id, name, rules }], see rules.js
   hours: {},           // game id -> hours for the main story, as far as they are cached

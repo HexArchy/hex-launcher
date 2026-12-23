@@ -289,7 +289,7 @@ export const own = {
   third_party_groups: async () => [],
   set_favorite: async ({ id, favorite }) => { need(id).favorite = !!favorite; changed(); },
   set_hidden: async ({ id, hidden }) => { need(id).hidden = !!hidden; changed(); },
-  set_status: async ({ id, status }) => { need(id).status = status || null; changed(); },
+  set_status: async ({ id, status }) => { need(id).status = status || null; if (['done', 'dropped'].includes(status)) need(id).playNext = null; changed(); },
   create_collection: async ({ name }) => {
     const n = String(name).split(/\s+/).filter(Boolean).join(' ');
     if (!n || n.length > 40) throw 'bad collection name';
