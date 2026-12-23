@@ -221,6 +221,12 @@ fn uri(verb: &str, id: u32) -> BackendStep {
     BackendStep::Open(LaunchCmd::uri(format!("steam://{verb}/{id}")))
 }
 
+/// Steam asks for an agreement before it installs this one.
+pub fn has_agreement(root: &Path, appid: u32) -> bool {
+    let data = std::fs::read(root.join("appcache").join("appinfo.vdf"));
+    data.is_ok_and(|d| vdf::appinfo_entry(&d, appid).is_some_and(|i| i.get("common").is_some_and(|c| c.get("eulas").is_some())))
+}
+
 impl DownloadBackend for SteamBackend {
     fn source(&self) -> Source {
         Source::Steam
@@ -470,6 +476,7 @@ pub(crate) mod tests {
         window(&DownloadRequest { target: Some(d.0.join("elsewhere")), ..r.clone() });
         window(&req(78, DownloadAction::Install, None));
         std::fs::write(&info, appinfo(77, true, "released")).unwrap();
+        assert!(has_agreement(&d.0.join("steam"), 77) && !has_agreement(&d.0.join("steam"), 78));
         window(&r);
         std::fs::write(&info, appinfo(77, false, "prerelease")).unwrap();
         window(&r);

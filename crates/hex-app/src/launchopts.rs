@@ -397,19 +397,24 @@ pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, 
     state.launch_opts.set(&id, Opts { args, exe, skip_launcher })
 }
 
-fn manage(state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
+fn manage(app: &tauri::AppHandle, state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
     let g = game_of(state, id)?;
     if !g.installed {
         return Err("game is not installed".into());
     }
     let cmd = manage_cmd(g.source, g.native_id(), what).ok_or("this launcher has no such link")?;
+    let why = match what {
+        Manage::Verify => crate::prompts::watch::Why::Verify,
+        Manage::Uninstall => crate::prompts::watch::Why::Uninstall,
+    };
+    crate::prompts::expect(app, g.source, Some(id), why);
     state.launch.run_untracked(&cmd).map_err(|e| e.to_string())
 }
 
 /// Asks the game's launcher to verify the game files.
 #[tauri::command(async)]
-pub fn game_verify(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    manage(&state, &id, Manage::Verify)
+pub fn game_verify(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    manage(&app, &state, &id, Manage::Verify)
 }
 
 /// Asks the game's launcher to uninstall the game. The launcher confirms with the user. An itch.io game Hex installed is deleted
@@ -419,7 +424,7 @@ pub fn game_uninstall(app: AppHandle, state: State<'_, AppState>, id: String) ->
     if crate::itch::has(&app, &id) {
         return crate::itch::uninstall(&app, &id);
     }
-    manage(&state, &id, Manage::Uninstall)
+    manage(&app, &state, &id, Manage::Uninstall)
 }
 
 #[cfg(test)]

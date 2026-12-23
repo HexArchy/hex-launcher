@@ -26,7 +26,7 @@ export function mountTopbar(root) {
   const bell = h('button', { class: 'round-btn bell', type: 'button', hidden: true, onclick: () => set({ settingsPage: 'notifications', overlay: 'settings' }) }, ico('bell'), h('i', { class: 'dot', 'aria-hidden': 'true' }));
   const dlBar = h('i');
   const dlLine = h('span', { class: 'dl-line', 'aria-hidden': 'true' }, dlBar);
-  const dl = h('button', { class: 'round-btn dl-btn', type: 'button', hidden: true, onclick: () => openDownloads() }, ico('download'), dlLine);
+  const dl = h('button', { class: 'round-btn dl-btn', type: 'button', hidden: true, onclick: () => openDownloads() }, ico('download'), dlLine, h('span', { class: 'dot', hidden: true }));
   const gear = h('button', { class: 'round-btn bell', type: 'button', 'aria-label': t('top.menu'), title: t('top.menu'), onclick: () => set({ overlay: 'settings' }) }, ico('settings'), h('i', { class: 'dot', hidden: true, 'aria-hidden': 'true' }));
   const right = h('div', { class: 'top-right' },
     dl,
@@ -64,8 +64,10 @@ export function mountTopbar(root) {
     fr.querySelector('.cnt').textContent = state.friends.inGame || '';
     fr.setAttribute('aria-label', state.friends.inGame ? t('top.friendsIn', { n: state.friends.inGame }) : t('top.friends'));
     const d = topDownloads();
-    dl.hidden = !d.n;
-    dl.setAttribute('aria-label', d.part == null ? t('dl.title') : t('dl.top', { p: Math.round(d.part * 100) }));
+    const asks = state.prompts.length > 0;
+    dl.hidden = !d.n && !asks;
+    dl.querySelector('.dot').hidden = !asks;
+    dl.setAttribute('aria-label', asks ? t('pr.top') : d.part == null ? t('dl.title') : t('dl.top', { p: Math.round(d.part * 100) }));
     dlLine.hidden = d.part == null;
     if (d.part != null) dlBar.style.transform = `scaleX(${d.part})`;
     gear.querySelector('.dot').hidden = !offerDot();

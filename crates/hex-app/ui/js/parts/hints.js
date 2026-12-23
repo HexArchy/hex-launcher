@@ -4,6 +4,7 @@ import { isMenuOpen } from './menu.js';
 import { isSheetOpen, isSheetTags } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
 import { isOskOpen } from './osk.js';
+import { isPromptOpen, promptHints } from './prompt.js';
 import { isCouchOpen, couchHints } from './couch.js';
 import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
@@ -16,6 +17,7 @@ export function currentHints() {
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
+  if (isPromptOpen()) return promptHints();
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'search') return [['accept', 'hint.open'], ['back', 'hint.close']];
   if (state.overlay === 'copies') return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];

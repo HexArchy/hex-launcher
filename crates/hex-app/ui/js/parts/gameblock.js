@@ -6,8 +6,10 @@ import { t } from '../i18n.js';
 import { logoInfo } from './art.js';
 import { launchPhase } from '../actions.js';
 import { sourceShort } from '../util.js';
+import { promptOfGame } from '../prompts.js';
 
 export function playLabel(game) {
+  if (promptOfGame(game.id)) return t('pr.play');
   const r = state.running[game.id];
   if (r === 'launching') {
     const ph = launchPhase(game.id);
@@ -65,14 +67,15 @@ export function createGameBlock({ onPlay, onMore }) {
     paintArt(game);
     const label = playLabel(game);
     const ph = launchPhase(game.id);
-    const busy = state.running[game.id] === 'launching' && ph !== 'stuck';
+    const asks = !!promptOfGame(game.id);
+    const busy = !asks && state.running[game.id] === 'launching' && ph !== 'stuck';
     if (play.textContent !== label || play.classList.contains('busy') !== busy) {
       play.replaceChildren(...(busy ? [h('i', { class: 'pspin', 'aria-hidden': 'true' })] : []), h('span', { class: 'plbl' }, label));
     }
     play.classList.toggle('busy', busy);
     play.classList.toggle('stuck', ph === 'stuck');
     // the stuck state stays pressable: it opens the help menu
-    play.setAttribute('aria-disabled', state.running[game.id] && state.running[game.id] !== 'closing' && ph !== 'stuck' ? 'true' : 'false');
+    play.setAttribute('aria-disabled', !asks && state.running[game.id] && state.running[game.id] !== 'closing' && ph !== 'stuck' ? 'true' : 'false');
     if (changed && animate) enter([art, actions], 0);
   }
   window.addEventListener('resize', () => { shownKey = ''; cur && paintArt(cur); });

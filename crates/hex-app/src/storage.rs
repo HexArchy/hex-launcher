@@ -456,7 +456,10 @@ pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static st
         match how {
             "hex" => crate::itch::uninstall(&app, &id)?,
             "direct" | "page" | "setup" => crate::launchopts::game_uninstall(app.clone(), app.state(), id)?,
-            "launcher" => crate::commands::open_launcher(app.state(), game.source)?,
+            "launcher" => {
+                crate::prompts::expect(&app, game.source, Some(&game.id), crate::prompts::watch::Why::Uninstall);
+                crate::commands::open_client(&state, game.source)?;
+            }
             _ => return Err("this game has no launcher that can remove it".into()),
         }
         crate::diag::note(&format!("removal of {} handed to its launcher ({how})", game.id));

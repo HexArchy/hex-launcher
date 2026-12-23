@@ -65,6 +65,8 @@ export const state = {
   overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | artedit | saves | copies | folderscan | downloads
   downloads: { active: [], recent: [], speedBps: 0 },   // downloads_view / downloads-changed
   dlStores: [],        // downloads_stores: what each store supports here
+  prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
+  card: null,          // the card of parts/prompt.js on screen
   downloadsFrom: null, // overlay to go back to from Downloads
   artPickId: null,     // the game of the "Картинки игры" screen
   artEditId: null,     // the game of the "Название и картинки" screen

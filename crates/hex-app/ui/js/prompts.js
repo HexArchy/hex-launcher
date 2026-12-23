@@ -1,0 +1,50 @@
+// What the stores ask in windows of their own (src/prompts): the state, the words, and the one action "show me that window".
+// The user answers there; Hex never does.
+import { api, onPromptsChanged } from './ipc.js';
+import { state, set, gameById } from './state.js';
+import { t } from './i18n.js';
+import { sourceApp } from './util.js';
+import { toast } from './parts/toast.js';
+
+// a fresh `running` object repaints the Play buttons
+const take = (items) => set({ prompts: items || [], running: { ...state.running } });
+
+export async function bindPrompts() {
+  onPromptsChanged(({ items, died }) => {
+    take(items);
+    if (died) toast(t('pr.died', { app: sourceApp(died) }), 5000);
+  });
+  try { const items = await api.promptsView(); if (items && items.length) take(items); } catch (e) { console.error(e); }
+}
+
+const tileOf = (id) => gameById(id)?.id || id;
+export const promptOfGame = (id) => state.prompts.find((p) => p.id && tileOf(p.id) === tileOf(id)) || null;
+
+export const promptTitle = (kind, source) => t('pr.k.' + kind, { app: sourceApp(source) });
+export const promptHint = (kind, source) => t(['agreement', 'signIn', 'admin', 'silent'].includes(kind) ? 'pr.h.' + kind : 'pr.h.window', { app: sourceApp(source) });
+export const showLabel = (p) => t(p.kind === 'silent' ? 'pr.open' : 'pr.show', { app: sourceApp(p.source) });
+
+export async function showPrompt(p) {
+  let ok = false;
+  try { ok = await api.promptShow(p.source); } catch (e) { console.error(e); }
+  if (!ok) toast(t('pr.refused', { app: sourceApp(p.source) }), 5000);
+}
+export const dropPrompt = (p) => api.promptDismiss(p.source).catch((e) => console.error(e));
+
+/** The licence of an itch.io game, once, before its first start. True: nothing to ask, or the user has accepted. */
+export async function licenceGate(g) {
+  if (g.source !== 'itch') return true;
+  const slow = setTimeout(() => toast(t('pr.lic.asking'), 6000), 500);
+  let text;
+  try { text = await api.itchLicence(g.id); }
+  catch (e) { console.error(e); toast(t('pr.lic.fail'), 5000); return false; }
+  finally { clearTimeout(slow); }
+  if (text == null) return true;
+  const { askLicence } = await import('./parts/prompt.js');
+  const yes = await askLicence(g.title, text);
+  try {
+    if (await api.itchLicenceAnswer(g.id, yes)) return true;
+    toast(t(yes ? 'pr.lic.fail' : 'pr.lic.declined'), 4200);
+  } catch (e) { console.error(e); toast(t(yes ? 'pr.lic.fail' : 'pr.lic.declined'), 4200); }
+  return false;
+}

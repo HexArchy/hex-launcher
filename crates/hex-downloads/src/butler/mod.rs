@@ -10,6 +10,7 @@
 //! - Butler has no "pause" of its own. What it has: the queue can be stopped and started again, and a stopped download goes on from
 //!   the files in its staging folder. A pause here is that; with several downloads the paused one goes behind the others.
 
+pub mod licence;
 pub mod rpc;
 pub mod signin;
 pub mod tool;
@@ -23,7 +24,7 @@ use hex_sources::itch::{HexCave, HexLibrary, HexOwned};
 use hex_sources::sqlite::Db;
 use hex_sources::util::unix_seconds;
 use hex_store::persist::write_json_atomic;
-use rpc::{Answer, Events, Fault, Rpc};
+use rpc::{Answer, Events, Fault, Request, Rpc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -160,6 +161,8 @@ pub struct Itch {
     /// One change of butler's queue at a time.
     turn: Mutex<()>,
     calls: AtomicU32,
+    /// A licence the user is reading.
+    asked: Mutex<Option<licence::Asked>>,
     closed: AtomicBool,
     /// Keys butler has forgotten whose bytes may still be in its file.
     gone: Mutex<Vec<String>>,
@@ -230,6 +233,7 @@ impl Itch {
             live: Mutex::default(),
             turn: Mutex::default(),
             calls: 0.into(),
+            asked: Mutex::default(),
             closed: false.into(),
             gone: Mutex::default(),
         }
@@ -326,6 +330,7 @@ impl Itch {
 
     /// Ends butler. The queue stays where it is.
     pub fn stop(&self) {
+        self.withdraw_licence();
         let Some(l) = lock(&self.live).take() else { return };
         self.halt(&l);
         let _ = l.rpc.call("Meta.Shutdown", json!({}), Duration::from_secs(2));
@@ -966,6 +971,7 @@ impl DownloadBackend for Itch {
             let failed = self.steer().is_err();
             lock(&self.state).retry_at = failed.then(|| Instant::now() + RETRY);
         }
+        self.forget_old_licence();
         if let Some(l) = self.running() {
             let idle = lock(&l.drive).is_none() && self.calls.load(Ordering::SeqCst) == 0 && lock(&self.state).used.elapsed() > IDLE;
             if idle {

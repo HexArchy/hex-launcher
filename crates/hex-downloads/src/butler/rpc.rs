@@ -33,9 +33,19 @@ pub trait Events: Send + Sync {
     fn notice(&self, method: &str, params: &Value);
 }
 
+/// Butler asks for a decision (a licence, which program of the game to run) and waits for the answer.
+#[derive(Debug)]
+pub struct Request {
+    pub id: i64,
+    pub method: String,
+    pub params: Value,
+}
+
 pub struct Rpc {
     out: Mutex<TcpStream>,
     waiting: Mutex<HashMap<i64, Sender<Answer>>>,
+    /// Who takes butler's questions now. Nobody: they are refused.
+    asks: Mutex<Option<Sender<Request>>>,
     next: AtomicI64,
     alive: AtomicBool,
 }
@@ -46,7 +56,7 @@ impl Rpc {
         let _ = s.set_nodelay(true);
         let _ = s.set_write_timeout(Some(Duration::from_secs(10)));
         let input = s.try_clone().map_err(|_| Fault::Gone)?;
-        let rpc = Arc::new(Rpc { out: Mutex::new(s), waiting: Mutex::default(), next: 1.into(), alive: true.into() });
+        let rpc = Arc::new(Rpc { out: Mutex::new(s), waiting: Mutex::default(), asks: Mutex::default(), next: 1.into(), alive: true.into() });
         let me = rpc.clone();
         std::thread::Builder::new().name("hex-butler-in".into()).spawn(move || me.read(input, &*events)).map_err(|_| Fault::Gone)?;
         rpc.call("Meta.Authenticate", json!({ "secret": secret }), Duration::from_secs(10))?;
@@ -70,9 +80,12 @@ impl Rpc {
             let id = m["id"].as_i64();
             match (m["method"].as_str().map(str::to_string), id) {
                 (Some(method), None) => events.notice(&method, &m["params"]),
-                // butler asks for a decision (a licence, a list of files, sandbox set-up). Nobody is there to take it: refused
-                (Some(_), Some(id)) => {
-                    let _ = self.write(&json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "not supported" } }));
+                (Some(method), Some(id)) => {
+                    let to = self.asks.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                    let r = Request { id, method, params: m["params"].take() };
+                    if to.is_none_or(|to| to.send(r).is_err()) {
+                        let _ = self.refuse(id);
+                    }
                 }
                 (None, Some(id)) => {
                     let to = self.waiting.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
@@ -92,11 +105,28 @@ impl Rpc {
         self.alive.store(false, Ordering::SeqCst);
         // drops the senders: whoever waits gets `Gone`
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        self.deaf();
     }
 
     fn write(&self, m: &Value) -> Result<(), Fault> {
         let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
         out.write_all(format!("{m}\n").as_bytes()).map_err(|_| Fault::Gone)
+    }
+
+    /// Butler's questions go here from now on; whoever listens answers each of them.
+    pub fn listen(&self) -> Receiver<Request> {
+        let (tx, rx) = channel();
+        *self.asks.lock().unwrap_or_else(PoisonError::into_inner) = Some(tx);
+        rx
+    }
+    pub fn deaf(&self) {
+        *self.asks.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+    pub fn reply(&self, id: i64, result: Value) -> Result<(), Fault> {
+        self.write(&json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+    }
+    pub fn refuse(&self, id: i64) -> Result<(), Fault> {
+        self.write(&json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "not supported" } }))
     }
 
     /// For calls that last (`Downloads.Drive`).

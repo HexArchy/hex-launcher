@@ -60,6 +60,7 @@ const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 
 function stateText(d) {
   const app = appOf(d);
+  if (d.wait === 'yourAnswer') return t('dl.wait.yourAnswer', { app });
   if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });
   if (d.state === 'queued') return t('dl.wait.' + (d.wait || 'next'), { app });
   if (d.kind === 'move' && d.state === 'downloading') return d.wait ? t('dl.wait.' + d.wait, { app }) : t('dl.s.moving');

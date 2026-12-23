@@ -13,16 +13,25 @@
 //! Pre-launchers (Fallout 4, Skyrim, The Witcher 3, Cyberpunk 2077, Baldur's Gate 3, ...) want the user to press their own
 //! Play. Their window is put above the launch screen, which waits right below it as a backdrop until it closes.
 //!
+//! Stores may ask something before the game starts: an agreement, which version to run, a cloud save conflict, a missing component
+//! ([`crate::prompts`]). That window goes above the launch screen in the same way, brought forward once if the store left it
+//! behind. It is a window of the store's own client or of an installer the client started, known by path and parent process; what
+//! Steam asks is read from its log. Nothing is read, clicked or typed there. While the system asks for administrator rights the launch
+//! screen is not topmost and nothing is raised.
+//!
 //! Events to the page (`stage`) are `{id, phase}` with phase:
 //! - `game`: the game is in front, the art stays behind it
 //! - `back`: the game is gone or the user came back (also when the launch is given up)
 //! - `cover`: covering again
-//! - `launcher`: a pre-launcher or Steam's question is above the screen (reason `game` or `steam`), or it closed (`gone`)
+//! - `launcher`: a window that wants the user is above the screen (reason: `game` a pre-launcher, `steam` the launch arguments,
+//!   `store` a store window that stays, or a `prompts` kind such as `agreement` or `admin`), or it closed (`gone`)
 //! - `front`: the game's minimised window is being restored, so the page must not start its return
 //!
 //! The page calls `stage_end` when its return animation is done or when the user leaves the launch screen.
 
 use crate::commands::CmdResult;
+use crate::prompts::watch::Kind;
+use crate::prompts::LaunchEyes;
 use crate::state::AppState;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
@@ -42,6 +51,8 @@ static WAS_WINDOWED: Mutex<bool> = Mutex::new(false);
 /// The game window that took the foreground and has not been handed the screen yet (0 = none or done). Set by the watcher,
 /// taken once by whoever steps down first: the page after its fade to black (`stage_handoff`) or the watcher's fallback.
 static PENDING_GAME: AtomicIsize = AtomicIsize::new(0);
+/// The window above the launch screen now, for `stage_show` (0: none, -1: the system's permission prompt).
+static ABOVE: AtomicIsize = AtomicIsize::new(0);
 /// How long the watcher waits for the page's fade to black before it steps down by itself.
 const HANDOFF_FALLBACK: Duration = Duration::from_millis(900);
 /// The game's window is up behind a store window that keeps the foreground this long: hand over below the game anyway.
@@ -139,6 +150,10 @@ pub enum PreKind {
     Generic,
     /// Steam asks whether to start the game with the given arguments (`steam://run/<id>//<args>`).
     SteamAsk,
+    /// A question of the store that `prompts::LaunchEyes` has recognised and waited for.
+    Store(Kind),
+    /// A store client that stays in front and no game comes (its update, a sign-in, something Hex does not know).
+    StoreStays,
 }
 
 impl PreKind {
@@ -147,12 +162,16 @@ impl PreKind {
         match self {
             PreKind::Known => Duration::from_millis(400),
             PreKind::Generic | PreKind::SteamAsk => Duration::from_secs(2),
+            PreKind::Store(_) => Duration::ZERO,
+            PreKind::StoreStays => Duration::from_secs(10),
         }
     }
     /// The `launcher` event's reason, which picks the hint under the logo.
     fn label(self) -> &'static str {
         match self {
             PreKind::SteamAsk => "steam",
+            PreKind::Store(k) => k.name(),
+            PreKind::StoreStays => "store",
             PreKind::Known | PreKind::Generic => "game",
         }
     }
@@ -597,10 +616,30 @@ pub fn stage_begin(app: AppHandle, id: String) -> CmdResult<()> {
 pub fn stage_end(app: AppHandle) -> CmdResult<()> {
     GEN.fetch_add(1, Ordering::SeqCst);
     PENDING_GAME.store(0, Ordering::SeqCst);
+    ABOVE.store(0, Ordering::SeqCst);
     step_down(&app, None);
     restore_window(&app);
     SHOWING.store(false, Ordering::SeqCst);
     Ok(())
+}
+
+/// The user looks for the window that waits for them: to the front again.
+#[tauri::command(async)]
+pub fn stage_show(app: AppHandle) -> CmdResult<()> {
+    match ABOVE.load(Ordering::SeqCst) {
+        0 => {}
+        -1 => crate::prompts::make_way(&app),
+        w => bring(&app, w),
+    }
+    Ok(())
+}
+
+/// A store's or a pre-launcher's window to the front.
+fn bring(app: &AppHandle, w: isize) {
+    let by_system = window_ops_allowed() && crate::platform::get().client_windows().raise(w as u64) == hex_platform::clientwin::Raised::Front;
+    if !by_system {
+        activate_on_main(app, w);
+    }
 }
 
 /// The page has faded to black: step down below the game window now (the game is the next thing the user sees).
@@ -631,6 +670,16 @@ fn step_down(app: &AppHandle, below: Option<isize>) {
             Some(h) => win::place_below(&w, h),
             None => win::topmost(&w, false),
         }
+    }
+}
+
+/// Topmost again: the game is loading. The front too, when the store's own window got it.
+fn cover_again(app: &AppHandle) {
+    if !window_ops_allowed() {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        win::topmost(&w, true);
     }
 }
 
@@ -704,6 +753,11 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
     let mut recovers: u8 = 0;
     let mut steam_seen = false;
     let mut pre = Pre::new();
+    let mut eyes = LaunchEyes::new(&app, &id);
+    let mut asks_admin = false;
+    // the window above the screen is a question of the store (`LaunchEyes` knows when it is over)
+    let mut up_store = false;
+    let mut up_label = "";
     let mut unmin = Unminimize::default();
     loop {
         // ---- covering: wait for a window of the game to take the foreground
@@ -779,6 +833,30 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
             if behind.is_none() {
                 behind_since = None;
             }
+            // the system asks for administrator rights (a component, an anti-cheat service): out of its way, and nothing else happens
+            let seen = if kind == Fg::Game { crate::prompts::Seen::default() } else { eyes.look(Instant::now()) };
+            if seen.permission != asks_admin {
+                asks_admin = seen.permission;
+                crate::diag::note(&format!("stage {id}: permission prompt: {asks_admin} at {} ms", t0.elapsed().as_millis()));
+                // a window that was above the screen before is so again
+                let up = pre.up();
+                ABOVE.store(if asks_admin { -1 } else { up.unwrap_or(0) }, Ordering::SeqCst);
+                if asks_admin {
+                    step_down(&app, None);
+                    emit(&app, &id, "launcher", Kind::Admin.name());
+                } else {
+                    crate::prompts::come_back(&app);
+                    if up.is_none() && behind.is_none() {
+                        cover_again(&app);
+                    }
+                    emit(&app, &id, "launcher", if up.is_some() { up_label } else { "gone" });
+                }
+            }
+            if asks_admin {
+                cover.rest(Instant::now());
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            }
             // a window that wants the user before the game starts (a pre-launcher with its Play button, Steam's question
             // about the launch arguments): the launch screen makes way and waits below it as a backdrop
             let mut cand = None;
@@ -789,9 +867,13 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                 if cand.is_none() && steam_asks(name.as_deref(), geo, steam_args, steam_on) {
                     cand = Some((fg, PreKind::SteamAsk));
                 }
+                // what Steam asks is known from its log; the others say nothing, so a window that stays is taken for a question
+                if cand.is_none() && steam.is_none() && pids.is_empty() && name.as_deref().is_some_and(is_store_client) {
+                    cand = Some((fg, PreKind::StoreStays));
+                }
             }
-            let cand = cand.or(known_last);
-            let up_shown = pre.up().is_some_and(win::shown);
+            let cand = seen.window.map(|(w, k)| (w as isize, PreKind::Store(k))).or(cand).or(known_last);
+            let up_shown = pre.up().is_some_and(|w| if up_store { eyes.still(w as u64) } else { win::shown(w) });
             match pre.step(Instant::now(), cand, up_shown, kind == Fg::Game || behind.is_some()) {
                 PreStep::Wait => {}
                 PreStep::Lift(w, k) => {
@@ -801,13 +883,16 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                         t0.elapsed().as_millis()
                     ));
                     cover.rest(Instant::now());
+                    up_store = matches!(k, PreKind::Store(_));
+                    up_label = k.label();
+                    ABOVE.store(w, Ordering::SeqCst);
                     emit(&app, &id, "launcher", k.label());
                     // screen right below it, then the window to the top of the normal windows (over a store window that may
                     // sit above it), then the screen below it again, so nothing else ends up between
                     step_down(&app, Some(w));
                     if !win::is_foreground(w) {
-                        let ok = activate_on_main(&app, w);
-                        crate::diag::note(&format!("stage {id}: pre-launcher window brought to the front: {ok}"));
+                        bring(&app, w);
+                        crate::diag::note(&format!("stage {id}: that window brought to the front: {}", win::is_foreground(w)));
                     }
                     step_down(&app, Some(w));
                     keep_at = Instant::now();
@@ -821,12 +906,11 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                     }
                 }
                 PreStep::Drop => {
+                    ABOVE.store(0, Ordering::SeqCst);
                     crate::diag::note(&format!("stage {id}: the pre-launcher window is gone at {} ms", t0.elapsed().as_millis()));
                     // the game is loading: cover again (not over a game window that is already up)
-                    if kind != Fg::Game && behind.is_none() && window_ops_allowed() {
-                        if let Some(w) = app.get_webview_window("main") {
-                            win::topmost(&w, true);
-                        }
+                    if kind != Fg::Game && behind.is_none() {
+                        cover_again(&app);
                     }
                     emit(&app, &id, "launcher", "gone");
                 }
@@ -869,6 +953,10 @@ fn watch(app: AppHandle, id: String, my: u64, limits: Limits) {
                     step_down(&app, (kind != Fg::Ours).then_some(fg));
                     restore_window(&app);
                     emit(&app, &id, "back", reason);
+                    // the store still wants something: the wait goes on in the launcher
+                    if reason != "stopped" {
+                        crate::prompts::after_launch(&app, &id);
+                    }
                     return;
                 }
             }

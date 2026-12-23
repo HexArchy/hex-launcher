@@ -4,8 +4,10 @@ import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
 import { t } from '../i18n.js';
+import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
 import { allDownloads, describe, downloadMenu, retryAction, isBusy } from '../downloads.js';
+import { promptTitle, showLabel, showPrompt } from '../prompts.js';
 import { clearStoreDownloads } from '../addonstores.js';
 
 export function mountDownloads(root) {
@@ -18,6 +20,8 @@ export function mountDownloads(root) {
   function row(d, sec) {
     const key = sec + d.id;
     const r = { key, kind: 'action', lead: d.source, label: d.title, desc: describe(d) };
+    const asks = !d.store && state.prompts.find((p) => p.source === d.source && (p.id === d.id || (!p.id && d.wait === 'yourAnswer')));
+    if (asks) return { ...r, desc: promptTitle(asks.kind, asks.source), value: showLabel(asks), run: () => showPrompt(asks) };
     if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, run: a.run } : r; }
     if (!d.actions.length) return r;
     if (isBusy(d) && d.bytesTotal) r.bar = Math.min(1, (d.bytesDone || 0) / d.bytesTotal);
@@ -29,11 +33,14 @@ export function mountDownloads(root) {
     const now = active.filter((d) => d.state !== 'queued'), next = active.filter((d) => d.state === 'queued');
     const out = [];
     const section = (key, label, items) => { if (items.length) out.push({ key: 'h-' + key, kind: 'head', label }, ...items.map((d) => row(d, key))); };
+    // a question about something the store has not begun yet
+    const loose = state.prompts.filter((p) => !active.some((d) => d.source === p.source && (d.id === p.id || (!p.id && d.wait === 'yourAnswer'))));
+    if (loose.length) out.push({ key: 'h-ask', kind: 'head', label: t('pr.play') }, ...loose.map((p) => ({ key: 'ask' + p.source, kind: 'action', lead: p.source, label: p.title || sourceApp(p.source), desc: promptTitle(p.kind, p.source), value: showLabel(p), run: () => showPrompt(p) })));
     section('now', t('dl.now'), now);
     section('next', t('dl.next'), next);
     section('recent', t('dl.recent'), recent);
     if (recent.length) out.push({ key: 'clear', kind: 'action', label: t('dl.clear'), run: () => { clearStoreDownloads(); api.downloadsClear().catch((e) => console.error(e)); } });
-    if (!active.length && !recent.length) out.push({ key: 'none', kind: 'info', label: t('dl.none') });
+    if (!active.length && !recent.length && !loose.length) out.push({ key: 'none', kind: 'info', label: t('dl.none') });
     return out;
   }
   const render = (animate = false) => rl.render(rows(), { scope: 'downloads', animate });
@@ -44,7 +51,7 @@ export function mountDownloads(root) {
       root.hidden = !on;
       if (on) { rl.fi = 0; rl.reset(); render(true); requestAnimationFrame(() => root.classList.add('shown')); }
       else root.classList.remove('shown');
-    } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('addonDownloads'))) render();
+    } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads'))) render();
   });
 
   return {

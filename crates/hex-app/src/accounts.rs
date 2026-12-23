@@ -889,6 +889,7 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
     if crate::commands::client_missing(&state, game.source, &cmd) {
         return Err(hex_core::SourceError::NotInstalled.to_string());
     }
+    crate::prompts::expect(app, game.source, Some(id), crate::prompts::watch::Why::Install);
     state.launch.run_untracked(&cmd).map_err(|e| e.to_string())?;
     Ok(kind)
 }
