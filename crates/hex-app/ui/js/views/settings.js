@@ -94,11 +94,12 @@ export function mountSettings(root) {
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below);
   let wantKey = null;   // the row a link points at; its page may still be loading
   let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
-  const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
-  const DEV_UP = { addondev: 'addons', addonlog: 'addondev', addoncheck: 'addondev' };   // where Back goes from the developer pages
+  const ap = createAddonPages({ rl, current: () => page, show: (p) => (DEV_UP[p] ? below2(p) : open(p)), openHere: (id) => { page = 'addons'; ap.openDetail(id); }, back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
+  const DEV_UP = { addonupd: 'addons', addoncat: 'addons', addonnew: 'addoncat', addonmore: 'addon', addondev: 'addons', addonlog: 'addondev', addoncheck: 'addondev' };   // where Back goes from the developer pages
   const devFi = {};   // page -> the row to come back to
   const dev = createDevPages({ rl, current: () => page, rerender: () => render(), details: (id) => { page = 'addons'; ap.openDetail(id); },
-    show: (p) => { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); } });
+    show: (p) => below2(p) });
+  function below2(p) { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); }
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
   const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: null };
@@ -437,6 +438,7 @@ export function mountSettings(root) {
 
     addons: () => ap.list(),
     addon: () => ap.detail(),
+    ...ap.pages,
     ...dev.pages,
     // AI assistants (MCP): one switch, one copy-able setup, the log, and a way to cut everyone off. Details: docs/mcp.md
     mcp: () => {
@@ -576,11 +578,11 @@ export function mountSettings(root) {
 
   // ---- rendering
   function render(animate = false) {
-    if (page === 'addon' && ap.isGone()) { page = 'addons'; rl.fi = addonsFi; }
+    if ((page === 'addon' || page === 'addonmore') && ap.isGone()) { page = 'addons'; rl.fi = addonsFi; }
     const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
     if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
     const key = page || 'root';
-    title.textContent = page === 'addon' ? ap.title() : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('top.menu');
+    title.textContent = page === 'addon' ? ap.title() : ap.pages[page] ? ap.title(page) : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('top.menu');
     if (!page) offerSeen();
     rl.render(blank[page] && blank[page]() ? blankRows(page) : pages[key](), { scope: key, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }

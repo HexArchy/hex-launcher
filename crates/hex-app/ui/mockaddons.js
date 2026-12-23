@@ -1,17 +1,25 @@
 // Mock of the addon commands (crates/hex-app/src/addons.rs). Same names and shapes. The sandbox does not exist in a plain browser, so
 // `mockHandle` (called by js/addons.js instead of the iframe) plays the part of the sample addons from examples/addons.
-// Design-time flags in the hash: #noaddons (empty list), #addonslow (the random-game addon never answers: shows the timeout path).
+// Design-time flags in the hash: #noaddons (empty list), #addonslow (the random-game addon never answers: shows the timeout path), &aupd (three
+// signed add-ons with updates; the third does not start and the old version comes back), &acat (a catalogue; &acat=lost: it does not open),
+// &aother / &aolder (installing a file asks: another author, an older version), &akey (the author's key exists).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
 
 const perm = (name, granted, risk = 'low', host = null) => ({ name, key: name.startsWith('net:') ? 'net' : name, host, risk, granted });
 
+/** A picture of an add-on: one white glyph on grey. The real ones come out of the package. */
+const pic = (d) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#3a3c40"/><path d="${d}" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+const DICE = pic('M26 26h44v44H26zM38 38h.1M58 38h.1M48 48h.1M38 58h.1M58 58h.1'), MOON = pic('M68 56A24 24 0 1 1 46 26a19 19 0 0 0 22 30z'), CLOCK = pic('M48 22a26 26 0 1 0 .1 0M48 34v15l10 7');
+const signed = (fingerprint, updateHost, whatsNew = '') => ({ fingerprint, updateHost, whatsNew });
+
 const SAMPLES = () => [
   {
     id: 'dev.hex.random-game', name: { ru: 'Случайная игра', en: 'Random game' }, version: '1.0.0', apiVersion: 1, author: 'Hex Launcher',
     description: { ru: 'Ряд на главном экране: пять случайных игр из библиотеки', en: 'A row on Home: five random games from your library' },
-    icon: null, hasEntry: true, enabled: true, error: null, storageBytes: 0, overrides: [], exeRoots: [],
+    icon: DICE, hasEntry: true, enabled: true, error: null, storageBytes: 0, overrides: [], exeRoots: [],
+    ...signed('7c1e 90ab 44d2 0f3e b862', 'hex-addons.example.com', { ru: 'Можно выбрать, сколько игр показывать', en: 'You can choose how many games to show' }),
     permissions: [perm('home.sections', true), perm('games.read', true, 'medium'), perm('storage', true)],
     contributes: { homeSections: [{ id: 'random', title: { ru: 'Случайные', en: 'Random' } }], gameActions: [], librarySources: [], themes: [],
       settings: [{ key: 'count', type: 'number', label: { ru: 'Сколько игр показывать', en: 'How many games to show' }, min: 3, max: 12, default: 5 },
@@ -21,7 +29,8 @@ const SAMPLES = () => [
   {
     id: 'dev.hex.theme-dusk', name: { ru: 'Сумерки', en: 'Dusk' }, version: '1.0.0', apiVersion: 1, author: 'Hex Launcher',
     description: { ru: 'Тема с тёплым закатным фоном', en: 'A warm, dusky colour theme' },
-    icon: null, hasEntry: false, enabled: true, error: null, storageBytes: 0,
+    icon: MOON, hasEntry: false, enabled: true, error: null, storageBytes: 0,
+    ...signed('7c1e 90ab 44d2 0f3e b862', 'hex-addons.example.com'),
     permissions: [perm('theme', true)],
     contributes: { homeSections: [], gameActions: [], librarySources: [], settings: [],
       themes: [{ id: 'dusk', name: { ru: 'Сумерки', en: 'Dusk' }, vars: { '--bg-base': '#14101a', '--bg-layer': '#191320', '--bg-plain': '#201829', '--bg-settings': '#120e18', '--accent': '255 205 170' } }] },
@@ -60,8 +69,27 @@ const EA_FIX = () => ({
 
 const BUILTIN = [['steam', 'Steam'], ['epic', 'Epic Games'], ['ea', 'EA'], ['gog', 'GOG'], ['ubisoft', 'Ubisoft'], ['battlenet', 'Battle.net'], ['xbox', 'Xbox'], ['hydra', 'Hydra']];
 
+const NEXT = () => [
+  { id: 'dev.hex.random-game', to: '1.1.0', whatsNew: { ru: 'Не предлагает игры, в которые вы играли вчера. Быстрее открывается', en: 'Leaves out the games you played yesterday. Opens faster' }, asks: [] },
+  { id: 'dev.hex.theme-dusk', to: '1.0.1', whatsNew: { ru: 'Текст читается лучше', en: 'Text is easier to read' }, asks: [] },
+  { id: 'dev.example.clock', to: '2.0.0', whatsNew: { ru: 'Показывает, сколько вы играли на этой неделе', en: 'Shows how long you played this week' }, asks: [perm('games.activity', false, 'medium'), perm('net:api.example.com', false, 'medium', 'api.example.com')] },
+];
+const CLOCKS = () => ({ id: 'dev.example.clock', name: { ru: 'Время в играх', en: 'Time in games' }, version: '1.4.0', apiVersion: 2, author: 'Tess', description: { ru: 'Ряд с играми, к которым давно пора вернуться', en: 'A row of games it is time to return to' },
+  icon: CLOCK, hasEntry: true, enabled: true, error: null, storageBytes: 2048, overrides: [], exeRoots: [], ...signed('e04b 7719 c5a8 21fd 6630', 'tess.example.com'),
+  permissions: [perm('home.sections', true), perm('games.read', true, 'medium')], contributes: { homeSections: [], gameActions: [], librarySources: [], themes: [], settings: [] }, settings: {} });
+const SHELF = () => [
+  { id: 'dev.example.clock', name: { ru: 'Время в играх', en: 'Time in games' }, author: 'Tess', description: { ru: 'Ряд с играми, к которым давно пора вернуться', en: 'A row of games it is time to return to' }, version: '2.0.0' },
+  { id: 'dev.hex.theme-dusk', name: { ru: 'Сумерки', en: 'Dusk' }, author: 'Hex Launcher', description: { ru: 'Тема с тёплым закатным фоном', en: 'A warm, dusky colour theme' }, version: '1.0.1' },
+  { id: 'dev.example.quotes', name: { ru: 'Фраза дня', en: 'Line of the day' }, author: 'Ada', description: { ru: 'Одна строка из игр на главной', en: 'One line from a game on Home' }, version: '1.2.0' },
+];
+
 export function makeAddonCommands() {
-  let addons = flag('noaddons') ? [] : [...SAMPLES(), EA_FIX(), ...(flag('addondev') ? [MOCK_STORE()] : [])];
+  const later = (ms) => new Promise((r) => setTimeout(r, ms));
+  let looks = true, ready = flag('aupd') ? NEXT() : [], key = flag('akey');
+  const before = {};   // id -> the add-on as it was before its update
+  const keyInfo = () => ({ fingerprint: '3fa9 12c0 88be 57d4 e016', file: 'C:\\Users\\Me\\.hex-addon\\author.key' });
+  const shelf = () => { if (!flag('acat')) throw 'there is no catalogue'; if (flag('acat=lost')) throw 'offline'; return SHELF(); };
+  let addons = flag('noaddons') ? [] : [...SAMPLES(), ...(flag('aupd') ? [CLOCKS()] : []), EA_FIX(), ...(flag('addondev') ? [MOCK_STORE()] : [])];
   let dev = flag('addondev');
   const logs = {};   // id -> lines
   const write = (id, level, source, text) => { const l = (logs[id] = logs[id] || []); l.push({ seq: (l.length ? l[l.length - 1].seq : 0) + 1, at: Date.now(), level, source, text }); };
@@ -85,10 +113,12 @@ export function makeAddonCommands() {
   const store = {};
 
   return {
-    addons_list: () => JSON.parse(JSON.stringify(addons)),
-    addons_install: async ({ path }) => {
+    addons_list: () => JSON.parse(JSON.stringify(addons.map((a) => ({ fingerprint: null, updateHost: null, whatsNew: '', ...a })))),
+    addons_install: async ({ path, older, otherAuthor }) => {
       if (!String(path || '').trim()) throw 'empty path';
       if (/bad/i.test(path)) throw 'file type not allowed in an addon: tool.exe';
+      if (flag('aother') && !otherAuthor) throw 'ask:other_author:dev.hex.random-game';
+      if (flag('aolder') && !older) throw 'ask:older:dev.hex.random-game:1.0.0';
       const a = { id: 'dev.example.imported', name: 'Imported', version: '1.0.0', apiVersion: 1, author: 'Someone', description: 'An addon installed from a file',
         icon: null, hasEntry: true, enabled: false, error: null, storageBytes: 0, permissions: [perm('storage', false), perm('notifications', false)],
         contributes: { homeSections: [], gameActions: [], librarySources: [], themes: [], settings: [] }, settings: {} };
@@ -155,13 +185,41 @@ export function makeAddonCommands() {
     addons_dev_poll: () => [],
     addons_dev_check: ({ target }) => ({ ok: true, id: target, version: '1.0.0', problems: [
       { level: 'warning', file: 'hexaddon.json', field: 'permissions', message: 'The permission "storage" is declared but the code never uses it', hint: 'Remove it: people allow short lists more readily' }] }),
-    addons_dev_pack: ({ id }) => { const a = need(id); return 'D:\\addons\\' + a.id + '-' + a.version + '.hexaddon'; },
+    addons_dev_pack: ({ id }) => ({ folder: need(id).devPath + '-release', signed: !!key }),
+    addons_dev_key: () => (key ? keyInfo() : null),
+    addons_dev_key_create: () => { if (key) throw 'exists already'; key = true; return keyInfo(); },
     addons_dev_log: ({ id, after }) => (logs[id] || []).filter((l) => l.seq > after),
     addons_dev_log_clear: ({ id }) => { logs[id] = []; },
     addons_dev_note: ({ id, level, text }) => write(id, level, 'hex', text),
     addons_strike: () => false,
     addons_open_folder: () => {},
-    addons_check_updates: () => { throw 'registry is not enabled'; },
+    // updates and the catalogue (crates/hex-app/src/addons_updates.rs)
+    addons_updates: () => ({ on: looks, catalog: flag('acat'), trials: [], ready: ready.filter((r) => find(r.id)).map((r) => ({ ...r, name: find(r.id).name, from: find(r.id).version })) }),
+    addons_look: async ({ pressed }) => { if (pressed) await later(900); return { asked: addons.filter((a) => a.fingerprint).length, problems: [] }; },
+    addons_set_looks: ({ on }) => { looks = !!on; },
+    addons_update: async ({ id, seen, grant }) => {
+      const a = need(id), r = ready.find((x) => x.id === id);
+      if (!r) throw 'there is no update';
+      if (r.asks.some((p) => !seen.includes(p.name))) throw 'ask:permissions';
+      await later(500);
+      before[id] = { ...a };
+      Object.assign(a, { version: r.to, whatsNew: r.whatsNew, permissions: [...a.permissions, ...r.asks.map((p) => ({ ...p, granted: !!grant && p.name !== 'launch.exe' && p.key !== 'override' }))] });
+      ready = ready.filter((x) => x.id !== id);
+      return { id, name: a.name, version: a.version, replaced: before[id].version, signed: true, needsGrant: [] };
+    },
+    addons_update_result: ({ id, started }) => { if (!started && before[id]) Object.assign(need(id), before[id]); delete before[id]; return !started; },
+    addons_catalog: async () => { await later(300); return shelf().map((x) => ({ ...x, installed: !!find(x.id) })); },
+    addons_catalog_open: async ({ id }) => {
+      const x = shelf().find((y) => y.id === id);
+      if (!x) throw 'not in the catalogue';
+      await later(400);
+      return { ...x, whatsNew: { ru: 'Новые строки каждую неделю', en: 'New lines every week' }, picture: id === 'dev.example.clock' ? CLOCK : null, permissions: [perm('home.sections', false), perm('net:quotes.example.com', false, 'medium', 'quotes.example.com')], fingerprint: 'e04b 7719 c5a8 21fd 6630', updateHost: 'ada.example.com', installed: !!find(id) };
+    },
+    addons_catalog_install: ({ id }) => {
+      const x = shelf().find((y) => y.id === id);
+      addons = [...addons, { ...CLOCKS(), ...x, icon: null, enabled: false, permissions: [perm('home.sections', false), perm('net:quotes.example.com', false, 'medium', 'quotes.example.com')] }];
+      return { id, name: x.name, version: x.version, replaced: null, signed: true, needsGrant: ['home.sections', 'net:quotes.example.com'] };
+    },
     addons_providers: () => BUILTIN.map(([id, name]) => {
       const cands = addons.filter((a) => (a.overrides || []).includes(id));
       const act = overrides[id] && find(overrides[id]);
@@ -235,6 +293,7 @@ const mockLink = (l) => {
 
 /** What the sample addons answer when the host asks them (the real ones run in the sandbox: examples/addons/*). */
 export async function mockHandle(id, method, params) {
+  if (method === 'start') { if (id === 'dev.example.clock') throw new Error('did not start'); return null; }
   if (flag('addonslow') && id === 'dev.hex.random-game') await new Promise(() => {});
   if (id === 'dev.hex.random-game' && method === 'home.section') {
     const { api } = await import('./js/ipc.js');

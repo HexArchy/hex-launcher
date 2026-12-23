@@ -4,6 +4,7 @@
 import * as media from './i18nmedia.js';
 import * as prompts from './i18nprompts.js';
 import * as update from './i18nupdate.js';
+import * as addons from './i18naddons.js';
 import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
 import * as social from './i18nsocial.js';
@@ -1283,6 +1284,7 @@ Object.assign(ru, places.ru); Object.assign(en, places.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);
+Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

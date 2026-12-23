@@ -268,6 +268,7 @@ export const own = {
   addons_themes: async () => [],
   addons_broken: async () => [],
   addons_dev_get: async () => null,
+  addons_updates: async () => ({ on: false, catalog: false, ready: [], trials: [] }),
   addons_active_theme: async () => null,
   addons_warnings: async () => [],
   addons_tasks_due: async () => [],
@@ -322,6 +323,7 @@ export const HIDDEN = [
   // no store ever asks anything here
   'prompt_show', 'prompt_dismiss', 'stage_show', 'itch_licence', 'itch_licence_answer',
   // no add-ons in the demo: no pages, no themes, no stores of their own
+  'addons_look', 'addons_set_looks', 'addons_update', 'addons_update_result', 'addons_catalog', 'addons_catalog_open', 'addons_catalog_install', 'addons_dev_key', 'addons_dev_key_create',
   'addons_add_exe_root', 'addons_call', 'addons_clear_override', 'addons_dev_check', 'addons_dev_create', 'addons_dev_link', 'addons_dev_log', 'addons_dev_log_clear',
   'addons_dev_note', 'addons_dev_pack', 'addons_dev_poll', 'addons_dev_reload', 'addons_dev_set', 'addons_drives', 'addons_entry', 'addons_grant_all', 'addons_install', 'addons_launch', 'addons_open_folder',
   'addons_provider_failed', 'addons_provider_ok', 'addons_provider_sanitize', 'addons_remove', 'addons_remove_exe_root', 'addons_route', 'addons_sanitize', 'addons_sanitize_rich', 'addons_set_enabled', 'addons_set_override',

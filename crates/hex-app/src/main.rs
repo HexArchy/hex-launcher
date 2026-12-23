@@ -4,6 +4,7 @@
 mod accounts;
 mod addons;
 mod addons_dev;
+mod addons_updates;
 mod artedit;
 mod background;
 mod backup;
@@ -492,8 +493,16 @@ fn main() {
             addons::addons_tasks_due,
             addons::addons_warnings,
             addons::addons_wallpaper_apply,
-            addons::addons_check_updates,
-            addons::addons_update,
+            addons_updates::addons_updates,
+            addons_updates::addons_look,
+            addons_updates::addons_set_looks,
+            addons_updates::addons_update,
+            addons_updates::addons_update_result,
+            addons_updates::addons_catalog,
+            addons_updates::addons_catalog_open,
+            addons_updates::addons_catalog_install,
+            addons_updates::addons_dev_key,
+            addons_updates::addons_dev_key_create,
             addons_dev::addons_broken,
             addons_dev::addons_event,
             addons_dev::addons_store_answer,

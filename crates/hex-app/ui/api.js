@@ -317,7 +317,7 @@ export const api = {
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
   // addons (docs/addons.md)
   addonsList: () => call('addons_list'),
-  addonsInstall: (path) => call('addons_install', { path }),
+  addonsInstall: (path, older, otherAuthor) => call('addons_install', { path, older: !!older, otherAuthor: !!otherAuthor }),
   addonsRemove: (id) => call('addons_remove', { id }),
   addonsSetEnabled: (id, enabled) => call('addons_set_enabled', { id, enabled }),
   addonsSetPermission: (id, perm, on) => call('addons_set_permission', { id, perm, on }),
@@ -350,6 +350,17 @@ export const api = {
   addonsEvent: (name, data) => call('addons_event', { name, data }),
   addonsStoreAnswer: (id, store, kind, value) => call('addons_store_answer', { id, store, kind, value: value === undefined ? null : value }),
   addonsDrives: () => call('addons_drives'),
+  // updates, the catalogue, the author's key
+  addonsUpdates: () => call('addons_updates'),
+  addonsLook: (pressed) => call('addons_look', { pressed: !!pressed }),
+  addonsSetLooks: (on) => call('addons_set_looks', { on }),
+  addonsUpdate: (id, seen, grant) => call('addons_update', { id, seen, grant: !!grant }),
+  addonsUpdateResult: (id, started) => call('addons_update_result', { id, started }),
+  addonsCatalog: (pressed) => call('addons_catalog', { pressed: !!pressed }),
+  addonsCatalogOpen: (id) => call('addons_catalog_open', { id }),
+  addonsCatalogInstall: (id, older, otherAuthor) => call('addons_catalog_install', { id, older: !!older, otherAuthor: !!otherAuthor }),
+  addonsDevKey: () => call('addons_dev_key'),
+  addonsDevKeyCreate: () => call('addons_dev_key_create'),
   // developer mode for addons
   addonsDevGet: () => call('addons_dev_get'),
   addonsDevSet: (on) => call('addons_dev_set', { on }),

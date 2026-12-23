@@ -36,6 +36,12 @@ html.kbd .st-row.on::after { opacity: .9 !important; }
 .st-more { flex: none; width: calc(68 * var(--u)); height: calc(68 * var(--u)); margin-right: calc(-14 * var(--u)); border-radius: 50%; display: grid; place-items: center; color: var(--text-dim); transition: background-color 140ms ease; cursor: pointer; }
 .st-more .ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
 .st-more:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+/* the picture of an addon, or its first letter: a small square, larger on its own page */
+.settings .st-thumb[data-shape="addon"] { width: calc(84 * var(--u)); height: calc(84 * var(--u)); border-radius: calc(20 * var(--u)); color: var(--text-dim); }
+.st-row[data-kind="card"] { pointer-events: none; gap: calc(40 * var(--u)); padding-bottom: calc(30 * var(--u)); }
+.st-row[data-kind="card"] .st-thumb[data-shape="addon"] { width: calc(168 * var(--u)); height: calc(168 * var(--u)); border-radius: calc(36 * var(--u)); }
+.st-row[data-kind="card"] .st-thumb.ph { font-size: calc(72 * var(--ut)); }
+.st-row[data-kind="card"] .st-l { font-size: calc(34 * var(--ut)); font-weight: 400; line-height: 1.35; }
 .addon-frame { position: fixed; left: 0; top: 0; width: 0; height: 0; border: 0; visibility: hidden; pointer-events: none; }
 
 /* section heads inside a settings page: quiet small capitals that group the rows */
