@@ -215,8 +215,6 @@ const liveGames = () => {
   return here.length ? here : all;
 };
 
-/** What this system can do (`features` of platform_capabilities); everything until it is known. */
-export const feature = (k) => !state.platform || state.platform.features[k] !== false;
 /** The user wants a tray icon and this desktop shows one. */
 export const inTray = () => !!state.settings.tray && feature('tray');
 

@@ -319,7 +319,7 @@ pub(crate) fn folder_of(root: &Path) -> Option<PathBuf> {
 }
 
 /// A cloud folder with the library of another computer in it, and the names of those computers (none while the cloud still brings their
-/// files). Only looks, and only where `offers` may: a folder that is just on offer gets nothing written into it.
+/// files). Only looks, and only where `offers` may: nothing is written into a folder on offer and nothing is asked of its cloud.
 pub(crate) fn other_library(root: &Path, clouds: &'static dyn CloudFolders) -> Option<(CloudFolder, Vec<String>)> {
     let c = load_config(root);
     let (me, mine) = (c.device.clone(), file_name(&c));
@@ -327,7 +327,6 @@ pub(crate) fn other_library(root: &Path, clouds: &'static dyn CloudFolders) -> O
         let (dir, me, mine) = (o.folder.path.clone(), me.clone(), mine.clone());
         let (mut found, away) = within(5, move || {
             let files = syncfolder::sync_files(&dir, &mine, clouds).unwrap_or_default();
-            files.away.iter().for_each(|p| clouds.request(p));
             let found = files.here.iter().filter_map(|p| parse(p, &sealed::read_limited(p).ok()?).ok()).filter(|f| f.device != me);
             (found.map(|f| (f.at, f.label)).collect::<Vec<_>>(), !files.away.is_empty())
         })?;
