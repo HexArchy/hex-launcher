@@ -6,7 +6,7 @@
 // fails when a command is in none of them.
 import { mockInvoke as coreInvoke } from './mock-core.js';
 import { GAMES, HOUR, DAY } from './demo/games.js';
-import { TITLES } from './demo/titles.js';
+import { TITLES as ALL_TITLES } from './demo/titles.js';
 import { createHost } from './demo/host.js';
 import { makeDemoShop } from './demo/shop.js';
 import { makeEdits } from './demo/edits.js';
@@ -41,7 +41,8 @@ const isRu = (lang) => lang === 'russian' || lang === 'ru';
 const listeners = new Map();
 function emit(event, payload) { (listeners.get(event) || []).forEach((fn) => fn({ event, payload })); }
 
-// ---- the library
+// ---- the library. &ownart: only the open-source games, for pictures kept in the repository (tools/site/media.mjs)
+const TITLES = /[#&]ownart/.test(location.hash) ? [] : ALL_TITLES;
 const saved = read(KEY);
 const PLAYABLE = ru() ? 'Играть прямо здесь' : 'Play right here', COOP = ru() ? 'Вдвоём на диване' : 'Two on the sofa';
 const SEEDS = { '@play': PLAYABLE, '@coop': COOP };   // stored under a neutral name: the language can change between visits
