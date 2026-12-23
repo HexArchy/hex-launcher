@@ -440,6 +440,10 @@ impl Hands for RealHands {
         running()
     }
 
+    fn replaced(&mut self) -> bool {
+        installed_bytes() == 0 || stamp(&self.dir.join(EXE)).is_some_and(|s| s.0 == installed_bytes())
+    }
+
     fn after(&mut self, order: &Order) {
         if !order.autostart {
             return;

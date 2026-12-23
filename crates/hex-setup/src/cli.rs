@@ -10,6 +10,8 @@ pub enum Mode {
     Preview { sounds: Option<PathBuf> },
     /// The picture of an update, started by the NSIS installer (installer/hooks.nsh).
     Update(Update),
+    /// Is the installer inside whole? Unpacks it, compares, removes it and starts nothing (release workflow).
+    Check,
     /// Hand the rest of the command line to the NSIS installer.
     Pass,
 }
@@ -42,6 +44,9 @@ pub fn parse(args: &[String]) -> Mode {
     }
     if args.iter().any(|a| a == "--preview") {
         return Mode::Preview { sounds: value("--sounds").map(PathBuf::from) };
+    }
+    if args.iter().any(|a| a == "--check") {
+        return Mode::Check;
     }
     if args.iter().any(|a| a.starts_with('/')) {
         return Mode::Pass;

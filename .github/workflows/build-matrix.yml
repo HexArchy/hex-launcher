@@ -53,10 +53,26 @@ jobs:
         shell: bash
         run: |
           tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Picture of an update, packed into the NSIS installer (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo build --release -p hex-setup --target ${{ matrix.target }}
+          mkdir -p target/installer
+          cp "target/${{ matrix.target }}/release/hex-setup.exe" target/installer/hex-setup-view.exe
       - name: Build (unsigned)
         shell: bash
         working-directory: crates/hex-app
         run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ../../target/ci-config.json
+      - name: Setup program around the NSIS installer (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          b="target/${{ matrix.target }}/release"
+          HEX_SETUP_PAYLOAD="$(cygpath -w "$PWD/$(ls "$b/bundle/nsis/"*-setup.exe | head -1)")" HEX_SETUP_INSTALLED_BYTES="$(stat -c %s "$b/hex-launcher.exe")" \
+            cargo build --release -p hex-setup --target ${{ matrix.target }}
+          "$b/hex-setup.exe" --check
+          mkdir -p "$b/bundle/setup" && cp "$b/hex-setup.exe" "$b/bundle/setup/HexLauncher-Setup.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-${{ matrix.name }}

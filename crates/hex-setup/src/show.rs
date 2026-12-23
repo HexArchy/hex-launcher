@@ -162,13 +162,15 @@ impl Show {
     pub fn new(mut host: Box<dyn Host>, version: &str, look: Look) -> Self {
         let facts = host.facts(None);
         let (x, y, r) = place(Screen::Opening);
+        let first = facts.installed.is_none();
         Show {
             old: facts.installed.clone().unwrap_or_default(),
             facts,
             host,
             look,
             version: version.to_string(),
-            order: Order { dir: None, desktop: true, autostart: false },
+            // who removed the shortcut of an installed Hex does not get it back
+            order: Order { dir: None, desktop: first, autostart: false },
             job: None,
             report: Report::at(Stage::Unpack),
             why: None,

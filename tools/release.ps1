@@ -21,16 +21,17 @@ $sig = Get-ChildItem -Path (Join-Path $tgt 'release\bundle\nsis') -Filter "*_${v
 if (-not $sig) { throw 'no updater signature (.sig) produced' }
 $dist = Join-Path $root 'dist'
 $exe = "HexLauncher-Setup-$ver.exe"
+$plain = "HexLauncher-$ver-windows-x64-plain.exe"   # what the updater takes
 $latest = [ordered]@{
   version  = $ver
   notes    = $Notes
   pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  platforms = [ordered]@{ 'windows-x86_64' = [ordered]@{ signature = (Get-Content -LiteralPath $sig.FullName -Raw).Trim(); url = "https://github.com/$repo/releases/download/v$ver/$exe" } }
+  platforms = [ordered]@{ 'windows-x86_64' = [ordered]@{ signature = (Get-Content -LiteralPath $sig.FullName -Raw).Trim(); url = "https://github.com/$repo/releases/download/v$ver/$plain" } }
 }
 [IO.File]::WriteAllText((Join-Path $dist 'latest.json'), ($latest | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
 $notesFile = Join-Path $dist 'release-notes.md'
 [IO.File]::WriteAllText($notesFile, $(if ($Notes) { $Notes } else { "Hex Launcher $ver" }), (New-Object Text.UTF8Encoding($false)))
-$ghArgs = @('release', 'create', "v$ver", (Join-Path $dist $exe), (Join-Path $dist 'latest.json'), (Join-Path $dist 'SHA256SUMS.txt'), '--repo', $repo, '--title', "Hex Launcher $ver", '--notes-file', $notesFile)
+$ghArgs = @('release', 'create', "v$ver", (Join-Path $dist $exe), (Join-Path $dist $plain), (Join-Path $dist 'latest.json'), (Join-Path $dist 'SHA256SUMS.txt'), '--repo', $repo, '--title', "Hex Launcher $ver", '--notes-file', $notesFile)
 if ($Draft) { $ghArgs += '--draft' }
 & gh @ghArgs
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }

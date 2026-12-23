@@ -21,6 +21,8 @@ fn main() {
         let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
         let _ = SetDllDirectoryW(w!(""));
     }
+    // no folder stays in use because of this program
+    let _ = std::env::set_current_dir(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()));
     std::panic::set_hook(Box::new(|p| system::log(&format!("stopped: {p}"))));
     // SAFETY: the command line lives as long as the process.
     let line = unsafe { windows::Win32::System::Environment::GetCommandLineW().to_string() }.unwrap_or_default();
@@ -32,6 +34,7 @@ fn main() {
     };
     let real = !system::embedded().is_empty();
     let code = match cli::parse(&args) {
+        Mode::Check => i32::from(system::unpack(system::embedded(), &hex_setup::payload::SHA256, &std::env::temp_dir()).is_err()),
         Mode::Pass => system::pass(cli::tail(&line)),
         Mode::Update(u) => window::run(window::Start::Update(u), lang).unwrap_or(3),
         Mode::Preview { sounds } => window::run(window::Start::Preview(sounds), lang).unwrap_or(3),

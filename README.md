@@ -111,6 +111,7 @@ Everything is on the [latest release](https://github.com/HexArchy/hex-launcher/r
 | | file | requirements |
 |---|---|---|
 | 🪟 **Windows** | `HexLauncher-Setup-x.y.z.exe` | Windows 10 / 11, 64-bit |
+| 🪟 **Windows**, for scripts and administrators | `HexLauncher-x.y.z-windows-x64-plain.exe` | the plain installer without the picture: `/S` installs silently |
 | 🍎 **macOS**, Apple Silicon (M1 and newer) | `HexLauncher-x.y.z-darwin-aarch64.dmg` | macOS 11 Big Sur or newer |
 | 🍎 **macOS**, Intel | `HexLauncher-x.y.z-darwin-x86_64.dmg` | macOS 11 Big Sur or newer |
 | 🐧 **Linux**, any distribution | `HexLauncher-x.y.z-x86_64.AppImage` | x86-64, WebKitGTK 4.1 |

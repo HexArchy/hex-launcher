@@ -91,6 +91,51 @@ fn wav(path: &Path, v: &[[f32; 2]]) {
     std::fs::write(path, b).unwrap();
 }
 
+fn film(take: &mut Take, lang: Lang, dir: &Path) {
+    use hex_setup::show::{Effect, Id};
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    let mut s = show(lang, None, Outcome::Done { webview: true }, false, false);
+    let mut sounds: Vec<(f32, hex_setup::show::Sound)> = vec![];
+    let mut t = 0.0f32;
+    let mut roll = |s: &mut Show, secs: f32| {
+        for _ in 0..(secs / DT).round() as usize {
+            s.step(DT);
+            sounds.extend(s.effects().into_iter().filter_map(|e| if let Effect::Sound(x) = e { Some((t, x)) } else { None }));
+            out.write_all(&take.shot(s)).unwrap();
+            t += DT;
+        }
+    };
+    roll(&mut s, 4.6);
+    s.key(hex_setup::show::Key::Right);
+    roll(&mut s, 0.9);
+    s.invoke(Id::Second);
+    roll(&mut s, 2.2);
+    s.key(hex_setup::show::Key::Back);
+    roll(&mut s, 1.1);
+    s.invoke(Id::Primary);
+    while s.screen() != Screen::Finish {
+        roll(&mut s, 0.1);
+    }
+    roll(&mut s, 5.5);
+    s.invoke(Id::Primary);
+    roll(&mut s, 0.9);
+    let rate = hex_setup::synth::RATE as f32;
+    let mut mix = vec![[0.0f32; 2]; (t * rate) as usize];
+    for (at, x) in sounds {
+        for (o, v) in mix[(at * rate) as usize..].iter_mut().zip(hex_setup::synth::render(x)) {
+            o[0] += v[0];
+            o[1] += v[1];
+        }
+    }
+    let n = mix.len();
+    for (i, f) in mix.iter_mut().enumerate() {
+        let k = ((n - i) as f32 / (0.7 * rate)).min(1.0);
+        *f = f.map(|x| x * k);
+    }
+    wav(&dir.join("film.wav"), &mix);
+}
+
 pub fn main() {
     let a: Vec<String> = std::env::args().collect();
     let (what, dir) = (a.get(1).map_or("screens", String::as_str), PathBuf::from(a.get(2).map_or("out", String::as_str)));
@@ -159,6 +204,25 @@ pub fn main() {
                 s
             });
         }
+        // the material alone, for the pictures of the plain installer and the macOS disk image (tools/installer-art.mjs)
+        "art" => {
+            for (name, lit, x, r) in [("side", 1.0, 640.0, 72.0), ("room", 0.0, 640.0, 150.0)] {
+                let mut s = show(lang, None, done.clone(), false, false);
+                run(&mut s, 5.0);
+                let mut scene = s.scene();
+                scene.prims.clear();
+                (scene.mark.x, scene.mark.y, scene.mark.r) = (x, 330.0, r);
+                (scene.mark.lit, scene.room.energy, scene.room.dust) = ([lit; 5], if lit > 0.0 { 0.9 } else { 1.5 }, if lit > 0.0 { 0.6 } else { 0.0 });
+                if lit == 0.0 {
+                    scene.mark.alpha = 0.0;
+                }
+                take.gfx.resize(size).unwrap();
+                take.gfx.draw(&scene, true).unwrap();
+                save(&dir.join(format!("{name}.png")), size.0, size.1, &take.gfx.pixels().unwrap().2);
+            }
+        }
+        // the whole story as raw RGBA pictures on the standard output, 60 for every second, and its sounds as a WAV file
+        "film" => film(&mut take, lang, &dir),
         "sounds" => {
             for s in hex_setup::synth::ALL {
                 let v = hex_setup::synth::render(s);
@@ -169,7 +233,7 @@ pub fn main() {
                 wav(&dir.join(format!("{n}.wav")), &v);
             }
         }
-        _ => panic!("opening | finish | screens"),
+        _ => panic!("opening | finish | screens | sounds | art | film"),
     }
     let _ = Report::at(hex_setup::host::Stage::Done);
 }

@@ -35,6 +35,8 @@ pub trait Hands {
     fn webview(&mut self) -> bool;
     fn online(&mut self) -> bool;
     fn hex_running(&mut self) -> bool;
+    /// The program on the disk is the new one: silent NSIS skips a file it cannot write and still says 0.
+    fn replaced(&mut self) -> bool;
     /// What is done for the user after the installer: start with Windows.
     fn after(&mut self, order: &Order);
     fn clean(&mut self);
@@ -81,6 +83,9 @@ fn install(h: &mut dyn Hands, order: &Order, tell: &mut dyn FnMut(Report)) -> Ou
             break c;
         }
     };
+    if code == 0 && !h.replaced() {
+        return Outcome::Failed(Why::Locked);
+    }
     if code == 0 {
         h.after(order);
         return Outcome::Done { webview: last.is_none_or(|l| l.1) };
@@ -107,6 +112,7 @@ mod tests {
         webview: bool,
         online: bool,
         running: bool,
+        old_file: bool,
         after: usize,
         cleaned: usize,
         started: usize,
@@ -147,6 +153,9 @@ mod tests {
         }
         fn hex_running(&mut self) -> bool {
             self.running
+        }
+        fn replaced(&mut self) -> bool {
+            !self.old_file
         }
         fn after(&mut self, _: &Order) {
             self.after += 1;
@@ -197,6 +206,8 @@ mod tests {
         assert_eq!(gone(false, true, false, vec![""]), Outcome::Failed(Why::WebView));
         assert_eq!(gone(true, true, true, vec!["7 files"]), Outcome::Failed(Why::Locked));
         assert_eq!(gone(true, true, false, vec!["7 files"]), Outcome::Failed(Why::Code(2)));
+        let mut f = Fake { old_file: true, webview: true, stages: vec!["7 done"], ..Default::default() };
+        assert_eq!((go(&mut f).0, f.after), (Outcome::Failed(Why::Locked), 0));
     }
 
     #[test]
