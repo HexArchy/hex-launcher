@@ -508,6 +508,16 @@ impl Store {
     pub fn copy_ids(&self) -> Vec<String> {
         self.all_copies().into_iter().map(|g| g.id).collect()
     }
+    /// Ids of all copies behind the tiles the user hid, and of hidden games that are not in the library right now.
+    pub fn hidden_ids(&self) -> HashSet<String> {
+        let mut out: HashSet<String> = self.lib.user.iter().filter(|(_, u)| u.hidden).map(|(id, _)| id.clone()).collect();
+        for g in self.groups().iter().filter(|g| !g.iter().all(|c| c.hidden)) {
+            for c in g.iter() {
+                out.remove(&c.id);
+            }
+        }
+        out
+    }
     /// Title of a known copy.
     pub fn title_of(&self, id: &str) -> Option<String> {
         self.effective_base(id).map(|g| g.title)
@@ -1779,10 +1789,12 @@ mod tests {
         assert!(st.game("epic:ep").unwrap().favorite && st.game("steam:1").unwrap().favorite);
         st.set_hidden("epic:ep", true).unwrap();
         assert!(st.tile("steam:1").unwrap().hidden);
+        assert_eq!(st.hidden_ids(), ["steam:1", "epic:ep"].map(String::from).into(), "every copy, not only the tile");
         let lib = st.library();
         assert_eq!(lib.launchers.iter().find(|l| l.source == Source::Steam).unwrap().game_count, 0);
         assert_eq!(lib.launchers.iter().find(|l| l.source == Source::Epic).unwrap().game_count, 0);
         st.set_hidden("epic:ep", false).unwrap();
+        assert!(st.hidden_ids().is_empty());
 
         // uninstalled everywhere: falls back to launcher order
         st.apply_scan(vec![report(Source::Epic, Ok(vec![ScannedGame::new(Source::Epic, "ep", "Hades II", false)]))]).unwrap();
