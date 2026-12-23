@@ -27,7 +27,10 @@ use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-use windows::Win32::UI::WindowsAndMessaging::{GetDlgItem, GetLastActivePopup, IsWindow, GetLayeredWindowAttributes, PostMessageW, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, SW_HIDE, SW_SHOWNORMAL, WM_COMMAND};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetDlgItem, GetLastActivePopup, GetLayeredWindowAttributes, IsWindow, PostMessageW, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, SW_HIDE, SW_SHOWNORMAL,
+    WM_COMMAND,
+};
 
 const PRODUCT: &str = "Hex Launcher";
 const EXE: &str = "hex-launcher.exe";
