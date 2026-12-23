@@ -23,6 +23,8 @@ export const state = {
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
   pageFrom: 'home',    // where Esc on the game page returns to
+  pageOver: null,      // the overlay a game page was opened from (search, statistics, ...): { overlay, at }; Back opens it again
+  overlayAt: null,     // what that overlay puts its focus on when it opens again (it reads and clears this)
   pageId: null,
   storeTab: 'wishlist',// store sub-tab: wishlist | free | deals
   storePageKey: null,  // store key (steam:<appid>) shown on the store game page
@@ -102,6 +104,17 @@ export const state = {
   mediaOpen: null,     // how the gallery is about to be opened: { game, path, from }
   artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
 };
+
+/** A game's page opened from an overlay: Back returns there, to the thing `at` names. */
+export function pageFromOverlay(id, at = id) {
+  set({ pageOver: { overlay: state.overlay, at }, overlay: null, pageId: id, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen, screen: 'page' });
+}
+export function leavePage(to = state.pageFrom || 'home') {
+  const o = state.pageOver;
+  set({ screen: to, pageOver: null, ...(o ? { overlay: o.overlay, overlayAt: o.at } : {}) });
+}
+/** For an overlay that opens: where its focus goes, once. */
+export function takeOverlayAt() { const at = state.overlayAt; state.overlayAt = null; return at; }
 
 const subs = new Set();
 const dirty = new Set();

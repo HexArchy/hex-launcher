@@ -187,7 +187,7 @@ export function mountHome(root) {
       row.layout(idx());
       fillInfo();
     }
-    if (keys.has('running')) fillInfo();
+    if (keys.has('running') || keys.has('downloads')) fillInfo();
   });
   paintMode();
   pinSig = pinsNow();

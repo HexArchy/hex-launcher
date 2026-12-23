@@ -2,7 +2,7 @@
 // plati.ru and official offers, hardware check, other Steam regions). Nothing is bought here: an offer row opens the seller's page.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
+import { state, leavePage, subscribe } from '../state.js';
 import { t, plural, lang } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace, ownedText } from '../parts/storecard.js';
@@ -421,7 +421,7 @@ export function mountStorePage(root) {
         case 'last': focusRow(rows.length - 1); return true;
         case 'accept': if (f === -1) doWish(); else if (f === -2) openPageMenu(); else rows[f] && rows[f].activate(); return true;
         case 'menu': openPageMenu(); return true;
-        case 'back': set({ screen: state.storeFrom || 'store' }); return true;
+        case 'back': leavePage(state.storeFrom || 'store'); return true;
         default: return false;
       }
     },

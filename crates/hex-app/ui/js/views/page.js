@@ -1,7 +1,7 @@
 // Game page: small tile and title on top, logo, Play, details. Down from the buttons opens the second screen
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, leavePage } from '../state.js';
 import { play, quitGame } from '../actions.js';
 import { api } from '../ipc.js';
 import { sourceName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
@@ -52,7 +52,7 @@ export function mountPage(root) {
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
   let direct = false;
-  const det = createDetails({ onUp: () => { if (direct) set({ screen: state.pageFrom }); else closeDetails(); } });
+  const det = createDetails({ onUp: () => { if (direct) leavePage(); else closeDetails(); } });
   // a mouse needs a visible way back too
   const back = h('button', { class: 'st-back pback ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => self.command('back') }, ico('back'));
   root.append(ptop, block.el, sec, peek, det.el, back);
@@ -206,6 +206,7 @@ export function mountPage(root) {
   subscribe((keys) => {
     if (keys.has('pageId') && !keys.has('screen')) direct = false;
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
+    if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) block.update(cg); }
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
@@ -214,7 +215,7 @@ export function mountPage(root) {
       if (state.screen === 'page') {
         closeDetails(); setFocus(0); fill();
         if (state.pageInfo) { direct = true; openDetails(); }
-      } else closeDetails();
+      } else { closeDetails(); if (state.screen !== 'storepage') state.pageOver = null; }
       if (state.pageInfo) set({ pageInfo: false });
     }
   });
@@ -225,12 +226,12 @@ export function mountPage(root) {
     /** Wheel down opens the details, up goes back one level. */
     wheel(dir) {
       if (inDetails) return det.command(dir > 0 ? 'down' : 'up');
-      if (dir > 0) openDetails(); else set({ screen: state.pageFrom });
+      if (dir > 0) openDetails(); else leavePage();
       return true;
     },
     command(cmd) {
       if (inDetails) {
-        if (cmd === 'back') { if (!det.command('back')) set({ screen: state.pageFrom }); return true; }
+        if (cmd === 'back') { if (!det.command('back')) leavePage(); return true; }
         det.command(cmd);
         return true;
       }
@@ -239,7 +240,7 @@ export function mountPage(root) {
         case 'right': setFocus(Math.min(btns().length - 1, fi + 1)); return true;
         case 'accept': btns()[fi].click(); return true;
         case 'menu': block.more.click(); return true;
-        case 'up': case 'back': set({ screen: state.pageFrom }); return true;
+        case 'up': case 'back': leavePage(); return true;
         case 'down': openDetails(); return true;
         default: return false;
       }

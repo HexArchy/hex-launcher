@@ -2,7 +2,7 @@
 // Hex deletes nothing: a removal is confirmed here for one game and handed to that game's launcher (src/storage.rs).
 import { h, ico, enter } from '../dom.js';
 import { api, onStorageChanged } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t, plural } from '../i18n.js';
 import { fmtSize, fmtLast, sourceName, sourceApp } from '../util.js';
 import { gameIcon } from '../parts/art.js';
@@ -37,13 +37,14 @@ export function mountStorage(root) {
   root.append(back, title, tools, body);
 
   let data = null, failed = false, ticket = 0, timer = 0;
+  let again = null;                       // { id, only }: where the user was before a game's page
   let only = null;                        // drive id: the list shows its games
   let zone = 'games', at = { tool: 0, drives: 0, games: 0 };
   let els = { tool: [tool], drives: [], games: [] };
   let shown = [];                         // games of the list, as drawn
   const waiting = new Map();              // id -> { title, drive } handed to a launcher from this screen
 
-  const leave = () => set(from === 'settings' ? { overlay: 'settings', settingsPage: 'storage' } : { overlay: null });
+  const leave = () => set(from === 'settings' ? { overlay: 'settings', settingsPage: 'storage' } : { overlay: from });
   const visible = () => state.overlay === 'storage';
   const driveOf = (g) => (data && data.drives.find((d) => d.id === g.drive)) || null;
   const busy = () => !!data && data.measure.state !== 'idle';
@@ -83,7 +84,7 @@ export function mountStorage(root) {
   function gameMenu(g, el) {
     const d = driveOf(g), tile = gameById(g.id), list = [];
     if (g.remove !== 'none') list.push({ label: ['direct', 'hex'].includes(g.remove) ? t('dsk.remove') : t('dsk.removeIn', { app: sourceApp(g.source) }), run: () => confirmRemove(g, el) });
-    if (tile) list.push({ label: t('menu.page'), run: () => { from = null; set({ overlay: null, pageId: g.id, pageFrom: ['home', 'library'].includes(state.screen) ? state.screen : 'home', screen: 'page' }); } });
+    if (tile) list.push({ label: t('menu.page'), run: () => pageFromOverlay(tile.id, { id: g.id, only }) });
     if (d && d.ready) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
     if (!list.length) { toast(t('dsk.offlineHint', { t: g.title })); return; }
     openMenu(el, list, { title: short(g.title) + (g.sizeBytes == null ? '' : '  ·  ' + sizeText(g)), align: 'right' });
@@ -171,8 +172,9 @@ export function mountStorage(root) {
     gameList.scrollTop = top;
     const k = keepId ? shown.findIndex((g) => g.id === keepId) : -1;
     if (k >= 0) at.games = k;
+    if (again && fresh) { at.games = Math.max(0, shown.findIndex((g) => g.id === again.id)); again = null; }
     if (fresh) zone = els.games.length ? 'games' : els.drives.length ? 'drives' : 'tool';
-    paint(false);
+    paint(fresh && at.games > 0);
     if (animate) enter([driveList, gameList.parentElement], 0);
   }
 
@@ -202,6 +204,8 @@ export function mountStorage(root) {
       if (on && root.hidden) {
         root.hidden = false;
         data = null; failed = false; only = null; els = { tool: [], drives: [], games: [] }; at = { tool: 0, drives: 0, games: 0 }; shown = [];
+        again = takeOverlayAt();   // back from a game's page
+        if (again) only = again.only;
         render();
         load({ measure: true, animate: true });
         requestAnimationFrame(() => root.classList.add('shown'));

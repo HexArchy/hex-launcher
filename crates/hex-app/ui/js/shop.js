@@ -86,11 +86,11 @@ export function bindShopEvents() {
 }
 
 /** Open the store page for `key`; Esc returns to the screen it was opened from. */
-export function openStorePage(key, title = null, item = null) {
+export function openStorePage(key, title = null, item = null, at = null) {
   const from = state.screen === 'storepage' ? state.storeFrom : state.screen;
   const cover = item && (item.image || item.cover), hero = item && item.hero;
   const art = cover || hero ? { key, cover: cover || hero, hero: hero || cover } : null;
-  set({ overlay: null, storePageKey: key, storePageTitle: title, storePageArt: art, storeFrom: from === 'page' ? 'home' : from, screen: 'storepage' });
+  set({ ...(at ? { pageOver: { overlay: state.overlay, at } } : {}), overlay: null, storePageKey: key, storePageTitle: title, storePageArt: art, storeFrom: from === 'page' ? 'home' : from, screen: 'storepage' });
 }
 
 export async function openExternal(url) {

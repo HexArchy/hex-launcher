@@ -1,7 +1,7 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set } from './state.js';
+import { state, set, leavePage } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
@@ -273,7 +273,7 @@ export function mountInput(v) {   // v: the mounted views by name
     } else if (state.screen === 'page') {
       v.page.wheel(dir);
     } else if (state.screen === 'storepage') {
-      if (dir < 0 && v.storepage.atTop()) set({ screen: state.storeFrom || 'store' });
+      if (dir < 0 && v.storepage.atTop()) leavePage(state.storeFrom || 'store');
       else if (dir > 0 && v.storepage.atBottom()) v.storepage.wheel(1);
       else if (v.storepage.inDetails()) v.storepage.wheel(dir);
     }

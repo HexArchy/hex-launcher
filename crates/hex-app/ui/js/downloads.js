@@ -22,11 +22,30 @@ export function allDownloads() {
 }
 export const isBusy = (d) => BUSY.includes(d.state);
 
-/** From the top bar, Settings or a toast; Back returns there. */
-export const openDownloads = () => set({ downloadsFrom: state.overlay === 'settings' ? 'settings' : null, overlay: 'downloads' });
+/** From the top bar, Settings or a game that is on its way (`at`: the row to start on); Back returns there. */
+export const openDownloads = (at = null) => set({ downloadsFrom: state.overlay === 'settings' ? 'settings' : null, overlayAt: at, overlay: 'downloads' });
+
+/** The unfinished download that makes this game playable: its Play button shows it instead of offering to install once more. */
+export function downloadOf(g) {
+  if (g.installed) return null;
+  const ids = [g.id, ...(g.copies || []).map((c) => c.id)];
+  return allDownloads().active.find((d) => d.kind === 'install' && ids.includes(d.id)) || null;
+}
+export function downloadLabel(d) {
+  if (d.state === 'queued') return t('dl.next');
+  if (d.state === 'downloading' && d.bytesTotal) return t('play.loading', { p: Math.min(99, Math.floor((d.bytesDone || 0) / d.bytesTotal * 100)) });
+  return t('dl.s.' + d.state);
+}
+
+/** Says when something the user asked Hex for has ended; what the stores do on their own stays quiet. */
+function tellEnded(before, now) {
+  const ended = now.recent.filter((d) => !d.external && before.active.some((x) => x.id === d.id && x.kind === d.kind) && !now.active.some((x) => x.id === d.id));
+  const d = ended[0];
+  if (d) toast(d.state === 'failed' ? `${d.title}: ${describe(d)}` : t('dl.t.' + d.kind, { t: d.title }), 5000);
+}
 
 export async function bindDownloads() {
-  onDownloadsChanged((v) => set({ downloads: v }));
+  onDownloadsChanged((v) => { tellEnded(state.downloads, v); set({ downloads: v }); });
   try { set({ downloads: await api.downloadsView(), dlStores: await api.downloadsStores() }); }
   catch (e) { console.error(e); }
   loadHexItch();
@@ -103,6 +122,10 @@ const label = (d, a) => {
 /** What the main button of a failed row does: the same again, or the store's window when Hex cannot help. */
 export function retryAction(d) {
   const again = { install: 'install', update: 'update', move: 'move' }[d.kind];
+  if (d.issue === 'noSpace') {   // the same again fails until something is gone
+    const room = () => import('./views/storage.js').then((m) => m.openStorage('downloads'));
+    return { label: t('dsk.makeRoom'), run: (el) => openMenu(el, [{ label: t('dsk.makeRoom'), run: room }, { label: t('dl.retry'), run: () => send(d, again, d.folder) }], { title: describe(d), align: 'right' }) };
+  }
   if (d.store) return d.retry ? { label: t('dl.retry'), run: () => send(d, again) } : null;
   if (d.issue === 'signIn') return { label: t('acc.reLogin'), run: () => import('./actions.js').then((m) => m.accountSignIn(d.source)) };
   if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient') };
