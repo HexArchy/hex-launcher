@@ -626,6 +626,7 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
 * Hex's own sessions are one client whichever copy they started, so they add up over the copies of a tile.
 * Shown is the **larger** of the store's number and Hex's own, never the sum. Normally that is the store's. Hex's is larger while the store has not caught up
   or was offline, or when it reports nothing; the label then says "via Hex". A number imported from Playnite counts as Hex's and is labelled as imported.
+* A game without a number or a date shows neither, unless its launcher always tells (`COUNTS`, `KNOWS_PLAYED` in `ui/js/util.js`): "never played" would be a guess.
 * The statistics screen, the history and the session list stay Hex's own play log: stores give totals, not days.
 
 | Store | Where its number comes from |
