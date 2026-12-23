@@ -413,6 +413,16 @@ fn readable_settings<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Settings,
     Settings::deserialize(&Value::Object(m)).map_err(serde::de::Error::custom)
 }
 
+/// What of the library may be seen: a child profile sees the games a parent chose, a locked profile not the hidden ones.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum View {
+    #[default]
+    All,
+    NoHidden,
+    /// Ids of single copies.
+    Only(HashSet<String>),
+}
+
 /// In-memory library + user state with write-through persistence. Share as [`SharedStore`].
 ///
 /// The same game owned on several launchers is folded into ONE tile (see [`Store::games`]); the
@@ -438,6 +448,8 @@ pub struct Store {
     unused_art: AtomicBool,
     /// See [`Store::change_count`].
     changes: AtomicU64,
+    /// What of the library may be seen now (not persisted; see [`View`]).
+    view: View,
     /// The last multi-select change, for its undo (see `batch`; not persisted).
     pub(crate) last_batch: Option<crate::batch::Undo>,
 }
@@ -472,12 +484,42 @@ impl Store {
             dirty: AtomicBool::new(false),
             unused_art: AtomicBool::new(false),
             changes: AtomicU64::new(0),
+            view: View::All,
             last_batch: None,
         })
     }
 
     pub fn paths(&self) -> &Paths {
         &self.paths
+    }
+
+    /// Narrows what every list, lookup and log answers with. Nothing is deleted: the files, backup and sync keep all of it.
+    pub fn set_view(&mut self, view: View) {
+        self.view = view;
+        self.rev += 1;
+    }
+
+    fn in_view(&self, id: &str) -> bool {
+        match &self.view {
+            View::All => true,
+            View::NoHidden => !self.lib.user.get(id).is_some_and(|u| u.hidden),
+            View::Only(ids) => ids.contains(id),
+        }
+    }
+
+    /// The game is in the library, but the view leaves it out.
+    pub fn is_veiled(&self, id: &str) -> bool {
+        self.known(id) && !self.in_view(id)
+    }
+
+    /// The user hid games (whether the view shows them or not).
+    pub fn has_hidden(&self) -> bool {
+        self.lib.user.iter().any(|(id, u)| u.hidden && self.known(id))
+    }
+
+    /// Every copy whatever the view and the switched-off launchers say: for questions about running programs, never for a list.
+    pub fn every_copy(&self) -> Vec<Game> {
+        self.all_copies_raw()
     }
 
     /// Problems found while opening (a damaged file that was moved aside). Empty normally.
@@ -818,8 +860,13 @@ impl Store {
     }
 
     /// [`Self::real_ids`] of the enabled launchers.
-    fn shown_ids(&self) -> impl Iterator<Item = &String> {
+    fn enabled_ids(&self) -> impl Iterator<Item = &String> {
         self.real_ids().filter(|id| self.strongest(id).is_some_and(|g| !self.settings.disabled_sources.contains(&g.source)))
+    }
+
+    /// [`Self::enabled_ids`] the view lets through.
+    fn shown_ids(&self) -> impl Iterator<Item = &String> {
+        self.enabled_ids().filter(|id| self.in_view(id))
     }
 
     /// Every individual copy (one per launcher id), unfolded.
@@ -835,7 +882,7 @@ impl Store {
     /// `(games, installed)` per launcher, hidden games excluded, INCLUDING switched-off launchers (for the setup wizard).
     pub fn source_counts(&self) -> BTreeMap<Source, (u32, u32)> {
         let mut m: BTreeMap<Source, (u32, u32)> = BTreeMap::new();
-        for g in self.all_copies_raw().into_iter().filter(|g| !g.hidden) {
+        for g in self.all_copies_raw().into_iter().filter(|g| !g.hidden && self.in_view(&g.id)) {
             let e = m.entry(g.source).or_default();
             e.0 += 1;
             e.1 += u32::from(g.installed);
@@ -868,6 +915,9 @@ impl Store {
     }
 
     fn group_of(&self, id: &str) -> Option<Vec<Game>> {
+        if !self.in_view(id) {
+            return None;
+        }
         if self.lib.copy_rules.shapes_tiles() {
             // only the titles a split or join can tie to this one; the rest of the library is not merged for it
             let start = self.title_key(id)?;
@@ -905,6 +955,9 @@ impl Store {
 
     /// One specific copy by its own id (what `play`/`install` act on), with only its own playtime.
     pub fn game(&self, id: &str) -> Option<Game> {
+        if !self.in_view(id) {
+            return None;
+        }
         let mut g = self.merged(id)?;
         if let Some(t) = self.lookup_title(&g) {
             g.title = t;
@@ -1096,6 +1149,27 @@ impl Store {
         Ok(out)
     }
 
+    /// Takes over games added by hand from another profile's library, under the same ids: the ones of `ids` that are not here yet.
+    pub fn adopt_custom(&mut self, from: &Store, ids: &BTreeSet<String>) -> Result<(), StoreError> {
+        let new: Vec<&String> = ids.iter().filter(|id| from.lib.custom.contains_key(*id) && !self.known(id)).collect();
+        if new.is_empty() {
+            return Ok(());
+        }
+        for id in new {
+            let (Some(def), Some(g)) = (from.lib.custom.get(id), from.lib.scanned.get(id)) else { continue };
+            let mut g = g.clone();
+            g.title = from.shown_title(id).unwrap_or(g.title);
+            self.lib.scanned.insert(id.clone(), g);
+            self.lib.custom.insert(id.clone(), def.clone());
+            if let Some(a) = from.lib.art_links.get(id) {
+                self.lib.art_links.insert(id.clone(), *a);
+            }
+        }
+        self.rev += 1;
+        self.note_seen(&[]);
+        self.save_library()
+    }
+
     /// Programs of the custom games.
     pub fn custom_targets(&self) -> Vec<PathBuf> {
         self.lib.custom.values().filter(|d| d.is_exe()).map(|d| PathBuf::from(&d.target)).collect()
@@ -1282,6 +1356,13 @@ impl Store {
     }
 
     fn user_mut(&mut self, id: &str) -> Result<&mut UserState, StoreError> {
+        if !self.in_view(id) {
+            return Err(StoreError::UnknownGame(id.to_string()));
+        }
+        self.any_user_mut(id)
+    }
+
+    pub(crate) fn any_user_mut(&mut self, id: &str) -> Result<&mut UserState, StoreError> {
         if !self.known(id) {
             return Err(StoreError::UnknownGame(id.to_string()));
         }
@@ -1290,7 +1371,7 @@ impl Store {
 
     /// Favourite / hidden apply to the whole tile (every copy of the title).
     fn group_ids(&self, id: &str) -> Result<Vec<String>, StoreError> {
-        if !self.known(id) {
+        if !self.known(id) || !self.in_view(id) {
             return Err(StoreError::UnknownGame(id.to_string()));
         }
         Ok(self.group_of(id).unwrap_or_default().into_iter().map(|g| g.id).collect())
@@ -1456,7 +1537,7 @@ impl Store {
         let mut out = Vec::new();
         let named = self.shown_titles();
         for (id, u) in &self.lib.user {
-            if u.sessions.is_empty() {
+            if u.sessions.is_empty() || !self.in_view(id) {
                 continue;
             }
             let title = named.get(id).cloned().or_else(|| self.title_of(id)).unwrap_or_else(|| id.clone());
@@ -1544,7 +1625,9 @@ impl Store {
 
     /// Ids of the copies behind each tile that has more than one.
     pub fn copy_groups(&self) -> Vec<Vec<String>> {
-        self.groups().into_iter().filter(|g| g.len() > 1).map(|g| g.into_iter().map(|x| x.id).collect()).collect()
+        // the whole library: sync writes with these, and a view must not split a game for it
+        let all = self.fold(self.enabled_ids().filter_map(|id| self.merged(id)));
+        all.into_iter().filter(|g| g.len() > 1).map(|g| g.into_iter().map(|x| x.id).collect()).collect()
     }
 
     /// Counts library writes and pending changes: a cheap "did anything happen since".

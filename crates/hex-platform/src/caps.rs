@@ -227,6 +227,8 @@ pub trait SystemInfo: Send + Sync {
     fn os_line(&self) -> String;
     fn free_bytes(&self, path: &Path) -> Result<u64>;
     fn total_ram_bytes(&self) -> Result<u64>;
+    /// Minutes the local clock is ahead of UTC right now, summer time included. Asked anew every time: the user may travel.
+    fn utc_offset_min(&self) -> Result<i32>;
     /// Every disk and network share with its space. Bounded: one that does not answer in a few seconds comes back as not ready.
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
         Err(crate::PlatformError::unsupported(Capability::SystemInfo, Reason::NotImplemented))
