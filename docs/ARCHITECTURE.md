@@ -185,7 +185,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
-  uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; lightBar:"keep"|"dim"|"off";
+  uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null }
 ```
 
@@ -438,7 +438,15 @@ Pre-launchers (`Pre`): a game's own launcher window with a Play button (known ex
 
 A store's agreement, install dialog, sign-in or component installer opens in a window of the store, which could stay behind the full-screen window. `prompts::expect(app, source, game, why)` is called right before Hex asks a store for something: windows open at that moment are not questions. A thread then looks every 0.3 s (2 s while a download only runs, 10 s while a game runs). A new window of the client or of an installer it started (path and parent process, `who.rs`; never a title) is raised once, or the client's main window when no new one comes in 2.5 s; when it closes Hex waits 0.7 s for a second question and returns to the front. Nothing is raised while a game runs or the user is in another program: then a notification, the tray and the download list say it. `watch.rs` is the pure decision logic. Kinds: `agreement install uninstall signIn cloud launchChoice arguments installer admin window silent`; `canShow` is false for a permission prompt that is already on top. On the launch screen `LaunchEyes` reads Steam's `logs/console_log.txt` ("waiting for user response to ShowEula") and lifts that window. While the system's permission prompt is up nothing is raised and our window is not topmost.
 
-An open question blocks Pause of that store, because pausing closes the client. The user answers, never Hex: no window is read, clicked, typed into, moved or closed. The one question shown inside Hex is the licence of an itch.io game, because butler hands over its whole text and takes the answer. The windows come from `hex_platform::ClientWindows`; `Support::Partial` means "minimised" is not exact, so only windows with a new id count there; unsupported (Wayland, Game Mode) follows nothing.
+An open question blocks Pause of that store, because pausing closes the client. The user answers, never Hex: no window is read, typed into, moved or closed, and clicked only by the pad in the user's hand (next paragraph). The one question shown inside Hex is the licence of an itch.io game, because butler hands over its whole text and takes the answer. The windows come from `hex_platform::ClientWindows`; `Support::Partial` means "minimised" is not exact, so only windows with a new id count there; unsupported (Wayland, Game Mode) follows nothing.
+
+**The pad as a mouse** (`src/padmouse`, setting `padMouse`). When Hex has just brought a store's window to the front (`prompts`, `prompt_show`, a store's question on the launch screen; never a game's own pre-launcher), the pad moves the pointer in it: right stick pointer, RT or "yes" left click, LT right click, left stick wheel, "no" Escape, the left face button the system's on-screen keyboard, Start back to Hex. `gate.rs` decides (pure): it is over for good when Hex, a running game or, for 1.5 s, another program is in front; it waits during the permission prompt and while the picture of the desktop is older than 1.5 s. `hands.rs` turns buttons and sticks into actions (pure): nothing is pressed in a window before every button was up in it. `drive.rs` is the only caller of `PointerControl`'s input methods and asks the desktop again right before every event: the window in front, and for clicks and the wheel also the one under the pointer, must belong to the store (or be the keyboard Hex opened). A long pseudo-random test holds that rule. It stands down when another program moves the pointer with the same stick (a Steam desktop layout), and says so once when the system ignores it (a window with administrator rights). Meanwhile the page hears `pad-mouse` (`true` / `false`) and leaves the pad alone.
+
+| Command | Arguments | Answer |
+|---|---|---|
+| `pad_mouse_view` | | `{usable, allowed, ready}`: possible on this system, permitted by it (macOS: Accessibility), and switched on too |
+| `pad_mouse_ask` | | shows the system's question for the permission |
+| `pad_is_ours` | | `bool`: the page lost the focus and a button was pressed; `false` when another window covers at least half of its screen or the pad steers a store's window |
 
 A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart.
 
@@ -505,7 +513,7 @@ itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` 
 
 ## Design rules (UI)
 
-The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings).
+The rules are in `docs/ui-rules.md`. Input: mouse (click focuses, double click plays, wheel over the row moves focus, wheel below it opens the game page), keyboard, gamepad (A play, B back, X menu, Y search, LB/RB tabs, Options settings). What the buttons and sticks of each pad mean (dead zone, "yes" on the bottom or the right, faster repeat, pads without a standard mapping, a stick that never rested) is `ui/js/padlogic.js`, without the browser in it; `input.js` only decides when they count: a button held while Hex gets the focus back has to be let go first.
 
 Screens live in `ui/js/views` (Home, Game page, Library, Store, Search, Settings, wizard, ...), shared pieces in `ui/js/parts`.
 Design-time only: without `window.__TAURI__` the UI uses the mocks and understands a URL hash for screenshots; the routes and flags are listed at the top of `ui/js/hashstate.js`.
