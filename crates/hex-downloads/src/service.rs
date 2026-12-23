@@ -6,7 +6,7 @@ use crate::relocate;
 use crate::safe::{self, Journal, Stage};
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadKind, DownloadPlan,
-    DownloadRequest, DownloadState, DownloadWait, DownloadsView, FileEdit, LaunchCmd, ObservedDownload, Source,
+    DownloadRequest, DownloadState, DownloadTarget, DownloadWait, DownloadsView, FileEdit, LaunchCmd, ObservedDownload, Source,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -28,14 +28,18 @@ const SPARE: u64 = 512 << 20;
 /// Everything outside this crate: processes, games, the library, the UI. The app brings the real one, tests a fake.
 pub trait Host: Send + Sync {
     fn client_running(&self, s: Source) -> bool;
-    /// Any game, however it was started.
+    /// A game Hex knows to be running. Asked every few seconds, so it is cheap.
     fn game_running(&self) -> bool;
+    /// Looks at the processes themselves, also for games started outside Hex. Asked right before a client is closed.
+    fn game_running_now(&self) -> bool;
     /// The client's own exit command. `Err` when it has none.
     fn exit_client(&self, s: Source) -> io::Result<()>;
     /// Starts the client in the tray.
     fn start_quiet(&self, s: Source) -> io::Result<()>;
     fn open(&self, cmd: &LaunchCmd) -> Result<(), String>;
     fn free_bytes(&self, p: &Path) -> Option<u64>;
+    /// Short name of the drive a folder is on. Called under the state lock: may answer from a list read earlier.
+    fn drive_name(&self, p: &Path) -> String;
     fn title(&self, game_id: &str) -> Option<String>;
     fn wait(&self, d: Duration);
     fn changed(&self, view: &DownloadsView);
@@ -58,6 +62,8 @@ struct Saved {
     queue: Vec<DownloadRequest>,
     known: HashMap<String, Known>,
     recent: Vec<DownloadItem>,
+    /// Paused by closing the client. Forgotten when the client runs again.
+    held: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -91,6 +97,22 @@ enum Stop {
 impl From<DownloadIssue> for Stop {
     fn from(i: DownloadIssue) -> Stop {
         Stop::Failed(i)
+    }
+}
+
+/// Marks the folders without room and answers which one to offer first.
+fn choose(targets: &mut [DownloadTarget], need: Option<u64>) -> usize {
+    for t in targets.iter_mut() {
+        t.fits = need.zip(t.free_bytes).map(|(n, f)| f >= n);
+    }
+    let default = targets.iter().position(|t| t.is_default);
+    let roomiest = |only_fitting: bool| {
+        (0..targets.len()).filter(|&i| !only_fitting || targets[i].fits == Some(true)).max_by_key(|&i| (targets[i].free_bytes, std::cmp::Reverse(i)))
+    };
+    match default {
+        Some(i) if targets[i].fits != Some(false) => i,
+        None if need.is_none() => 0,
+        d => roomiest(true).or(d).or_else(|| roomiest(false)).unwrap_or(0),
     }
 }
 
@@ -191,8 +213,14 @@ impl DownloadService {
         }
         for t in &mut targets {
             t.free_bytes = self.host.free_bytes(&t.path);
+            t.drive = self.host.drive_name(&t.path);
         }
-        Ok(DownloadPlan { id: req.id.clone(), action: req.action, route: self.seen_route(route, req.source), targets, size_bytes: req.size_bytes })
+        let (variants, size) = if b.drives() && route == ActionRoute::Quiet { b.offer(req)? } else { (Vec::new(), None) };
+        let size_bytes = size.or(req.size_bytes);
+        let need = size_bytes.map(|n| if req.action == DownloadAction::Move { n + SPARE } else { n });
+        let preferred = choose(&mut targets, need);
+        let route = self.seen_route(route, req.source);
+        Ok(DownloadPlan { id: req.id.clone(), action: req.action, route, targets, preferred, size_bytes, variants })
     }
 
     /// Does it now (a window or link of the store) or puts it in the queue. Answers what the user will see of the client.
@@ -202,6 +230,17 @@ impl DownloadService {
         }
         let b = self.backend(req.source).ok_or(DownloadIssue::ClientMissing)?;
         let route = b.route(&req)?;
+        if route == ActionRoute::ClientStops {
+            return self.pause(b, &req).map(|()| route);
+        }
+        if b.drives() && route == ActionRoute::Quiet {
+            b.act(&req)?;
+            // a failure from before is history now
+            self.lock().saved.recent.retain(|r| r.id != req.id || r.state != DownloadState::Failed);
+            self.tick();
+            self.wake();
+            return Ok(route);
+        }
         if !matches!(route, ActionRoute::ClientRestart | ActionRoute::ClientClosed) {
             if let BackendStep::Open(cmd) = b.step(&req)? {
                 self.host.open(&cmd).map_err(|_| DownloadIssue::StartFailed)?;
@@ -224,6 +263,58 @@ impl DownloadService {
             self.wake();
             Ok(self.seen_route(route, source))
         }
+    }
+
+    /// May the client be closed to pause this download? Only when it is the one thing the store works on, Hex has nothing waiting
+    /// that would start the client again, and no game runs.
+    fn pausable(&self, s: &State, id: &str, source: Source) -> bool {
+        let mut busy = s.saved.known.values().map(|k| &k.item).filter(|i| i.source == source && i.state.is_busy());
+        let only = busy.next().is_some_and(|i| i.id == id && i.state == DownloadState::Downloading) && busy.next().is_none();
+        only && s.op.is_none()
+            && s.saved.queue.iter().all(|q| q.source != source)
+            && self.backend(source).is_some_and(|b| !b.busy_elsewhere())
+            && !self.host.game_running()
+    }
+
+    fn pause(&self, b: &dyn DownloadBackend, req: &DownloadRequest) -> Result<(), DownloadIssue> {
+        {
+            let mut s = self.lock();
+            if !self.pausable(&s, &req.id, req.source) {
+                return Err(DownloadIssue::NotNow);
+            }
+            let Some(mut item) = s.saved.known.get(&req.id).map(|k| k.item.clone()) else { return Err(DownloadIssue::NotNow) };
+            item.wait = Some(DownloadWait::ClosingClient);
+            (item.speed_bps, item.eta_secs) = (None, None);
+            item.actions.clear();
+            s.op = Some(item);
+            self.publish(&mut s, None);
+        }
+        let r = self.stop_for_pause(b, req);
+        {
+            let mut s = self.lock();
+            s.op = None;
+            if r.is_ok() {
+                s.saved.held.insert(req.id.clone());
+            }
+            self.publish(&mut s, None);
+        }
+        self.tick();
+        self.wake();
+        r
+    }
+
+    fn stop_for_pause(&self, b: &dyn DownloadBackend, req: &DownloadRequest) -> Result<(), DownloadIssue> {
+        if b.step(req)? != BackendStep::Close {
+            return Err(DownloadIssue::UnknownFormat);
+        }
+        // the picture may be two seconds old: look again, the games last
+        let now = b.watch(true).map_err(|_| DownloadIssue::UnknownFormat)?;
+        let mut busy = now.iter().filter(|o| o.state.is_busy());
+        let only = busy.next().is_some_and(|o| o.native_id == req.native_id && o.state == DownloadState::Downloading) && busy.next().is_none();
+        if !only || b.busy_elsewhere() || self.host.game_running_now() {
+            return Err(DownloadIssue::NotNow);
+        }
+        self.exit(req.source)
     }
 
     /// Takes a request out of Hex's own queue, or stops Hex's own copy. False: it is the store's download.
@@ -296,7 +387,7 @@ impl DownloadService {
             estimated: false,
             speed_bps: None,
             eta_secs: None,
-            drive: q.target.as_deref().map(crate::drive_of),
+            drive: q.target.as_deref().map(|t| self.host.drive_name(t)),
             folder: q.target.clone(),
             external: false,
             actions: vec![ActionSupport { action: DownloadAction::Cancel, route: ActionRoute::Quiet }],
@@ -309,6 +400,9 @@ impl DownloadService {
 
     /// One look at every store.
     pub fn tick(&self) {
+        for b in self.backends.iter().filter(|b| b.drives()) {
+            b.keep(self.host.game_running() || (b.has_work() && self.host.game_running_now()));
+        }
         let quiet = {
             let s = self.lock();
             s.op.is_none() && s.saved.queue.is_empty() && !s.view.active.iter().any(|i| i.state.is_busy())
@@ -316,9 +410,12 @@ impl DownloadService {
         if quiet && self.host.game_running() {
             return;
         }
-        let mut seen = Vec::new();
+        let (mut seen, mut up) = (Vec::new(), HashSet::new());
         for b in self.backends.iter().filter(|b| b.info().watches && b.info().installed) {
             let running = self.host.client_running(b.source());
+            if running {
+                up.insert(b.source());
+            }
             if let Ok(v) = b.watch(running) {
                 seen.push((b.source(), v));
             }
@@ -327,11 +424,15 @@ impl DownloadService {
         let waits: HashMap<Source, DownloadWait> = sources.into_iter().filter_map(|s| self.blocked(s).map(|w| (s, w))).collect();
         let mut s = self.lock();
         s.waits = waits;
+        s.saved.held.retain(|id| !up.iter().any(|u| id.split(':').next() == Some(u.as_str())));
         self.publish(&mut s, Some(seen));
     }
 
-    fn store_item(&self, s: &mut State, source: Source, o: ObservedDownload) -> DownloadItem {
+    fn store_item(&self, s: &mut State, source: Source, mut o: ObservedDownload) -> DownloadItem {
         let id = format!("{}:{}", source.as_str(), o.native_id);
+        if o.state == DownloadState::Queued && s.saved.held.contains(&id) {
+            o.state = DownloadState::Paused;
+        }
         let known = s.saved.known.get(&id).map(|k| (k.item.started_at, k.item.external, k.item.title.clone()));
         let (started_at, external, old_title) = known.unwrap_or((self.host.now(), true, String::new()));
         let title = self.host.title(&id).or(o.title).or(Some(old_title).filter(|t| !t.is_empty())).unwrap_or(o.native_id);
@@ -358,8 +459,23 @@ impl DownloadService {
             (Some(v), Some(d), Some(t)) if v > 0 && t > d => Some((t - d) / v),
             _ => None,
         };
+        let drives = self.backend(source).is_some_and(|b| b.drives());
         let mut wanted = Vec::new();
         match o.state {
+            _ if drives => {
+                let planned = o.wait == Some(DownloadWait::StoreQueue);
+                wanted.extend(match o.state {
+                    DownloadState::Paused => Some(DownloadAction::Resume),
+                    DownloadState::Failed => Some(DownloadAction::Update),
+                    DownloadState::Queued if planned => Some(DownloadAction::Update),
+                    // an installer that is running cannot be stopped half-way
+                    DownloadState::Installing => None,
+                    _ => Some(DownloadAction::Pause),
+                });
+                if !planned && o.kind != DownloadKind::Install {
+                    wanted.push(DownloadAction::Cancel);
+                }
+            }
             DownloadState::Paused => wanted.push(DownloadAction::Resume),
             DownloadState::Queued | DownloadState::Failed => wanted.push(DownloadAction::Update),
             DownloadState::Downloading => wanted.push(DownloadAction::Pause),
@@ -374,14 +490,14 @@ impl DownloadService {
             title,
             kind: o.kind,
             state: o.state,
-            wait: (o.state == DownloadState::Queued).then_some(DownloadWait::StoreQueue),
+            wait: if drives { o.wait } else { (o.state == DownloadState::Queued).then_some(o.wait.unwrap_or(DownloadWait::StoreQueue)) },
             issue: o.issue,
             bytes_done: o.bytes_done,
             bytes_total: o.bytes_total,
             estimated: o.estimated,
             speed_bps: speed,
             eta_secs: eta,
-            drive: o.folder.as_deref().map(crate::drive_of),
+            drive: o.folder.as_deref().map(|p| self.host.drive_name(p)),
             folder: o.folder,
             external,
             actions: wanted.into_iter().filter_map(|a| self.support(source, a)).collect(),
@@ -430,6 +546,13 @@ impl DownloadService {
         }
         let mut active: Vec<DownloadItem> = s.saved.known.values().map(|k| k.item.clone()).filter(|i| own.iter().all(|o| o.id != i.id)).collect();
         active.extend(own);
+        // a pause that closes the client is offered only while that is safe; opening the store's window always is
+        for i in &mut active {
+            let closes = |a: &ActionSupport| a.action == DownloadAction::Pause && a.route == ActionRoute::ClientStops;
+            if i.actions.iter().any(closes) && !self.pausable(s, &i.id, i.source) {
+                i.actions.retain(|a| !closes(a));
+            }
+        }
         let rank = |st: DownloadState| match st {
             x if x.is_busy() => 0,
             DownloadState::Paused => 1,
@@ -455,7 +578,7 @@ impl DownloadService {
 
     /// Why the client of this store must not be closed now.
     fn blocked(&self, s: Source) -> Option<DownloadWait> {
-        if self.host.game_running() {
+        if self.host.game_running_now() {
             return Some(DownloadWait::GameRunning);
         }
         let b = self.backend(s)?;
@@ -562,17 +685,26 @@ impl DownloadService {
         if !self.host.client_running(s) {
             return Ok(false);
         }
+        if self.host.game_running_now() {
+            return Err(Stop::Later);
+        }
+        self.exit(s)?;
+        Ok(true)
+    }
+
+    /// Asks the client to exit and waits until it is gone. Every check comes before this.
+    fn exit(&self, s: Source) -> Result<(), DownloadIssue> {
         self.host.exit_client(s).map_err(|_| DownloadIssue::ClientDidNotClose)?;
         let mut waited = Duration::ZERO;
         while self.host.client_running(s) {
             if waited >= EXIT_WAIT {
-                return Err(Stop::Failed(DownloadIssue::ClientDidNotClose));
+                return Err(DownloadIssue::ClientDidNotClose);
             }
             self.host.wait(EXIT_POLL);
             waited += EXIT_POLL;
         }
         self.host.wait(SETTLE);
-        Ok(true)
+        Ok(())
     }
 
     fn apply(&self, q: &DownloadRequest, edits: &[FileEdit]) -> Result<(), DownloadIssue> {
@@ -622,7 +754,7 @@ impl DownloadService {
                     let _ = std::fs::remove_file(self.journal());
                     r
                 }
-                Ok(BackendStep::Relocate { .. }) => Err(DownloadIssue::UnknownFormat),
+                Ok(BackendStep::Relocate { .. } | BackendStep::Close) => Err(DownloadIssue::UnknownFormat),
             };
             out.push((q, r.map_err(Stop::Failed)));
         }
@@ -766,6 +898,8 @@ mod tests {
     struct Fake {
         running: AtomicBool,
         game: AtomicBool,
+        /// A game only the process list shows.
+        outside: AtomicBool,
         stuck: bool,
         free: u64,
         polls: AtomicU32,
@@ -775,7 +909,16 @@ mod tests {
     }
     impl Fake {
         fn new() -> Fake {
-            Fake { running: true.into(), game: false.into(), stuck: false, free: 1 << 40, polls: 0.into(), calls: Mutex::default(), on_exit: Mutex::default() }
+            Fake {
+                running: true.into(),
+                game: false.into(),
+                outside: false.into(),
+                stuck: false,
+                free: 1 << 40,
+                polls: 0.into(),
+                calls: Mutex::default(),
+                on_exit: Mutex::default(),
+            }
         }
         fn log(&self, s: &str) {
             self.calls.lock().unwrap().push(s.into());
@@ -791,6 +934,12 @@ mod tests {
         fn game_running(&self) -> bool {
             self.polls.fetch_add(1, Ordering::SeqCst);
             self.game.load(Ordering::SeqCst)
+        }
+        fn game_running_now(&self) -> bool {
+            self.game.load(Ordering::SeqCst) || self.outside.load(Ordering::SeqCst)
+        }
+        fn drive_name(&self, p: &Path) -> String {
+            if p.to_string_lossy().contains("lib2") { "E:" } else { "C:" }.into()
         }
         fn exit_client(&self, _: Source) -> io::Result<()> {
             self.log("exit");
@@ -1002,13 +1151,118 @@ mod tests {
         d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
         s.tick();
         let i = s.view().active[0].clone();
-        assert!(i.external && i.actions.iter().all(|a| a.action != DownloadAction::Pause), "a pause Steam does not offer is not shown");
+        assert!(
+            i.external && i.drive.as_deref() == Some("C:") && i.actions.iter().all(|a| a.action != DownloadAction::Pause),
+            "nothing runs, nothing to pause"
+        );
         d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 4, "Two__"));
         // also across a restart of Hex
         let s = DownloadService::new(f.clone(), vec![Box::new(setup(&d))], d.0.join("hex"));
         s.tick();
         assert!(s.view().active.is_empty() && s.view().recent[0].state == DownloadState::Done);
         assert_eq!(f.calls(), "finished steam:2");
+    }
+
+    const LOG: &str = "[2026-12-23 04:00:01] AppID 2 App update changed : Running Update,Downloading,\n";
+    fn can_pause(s: &DownloadService) -> bool {
+        s.tick();
+        s.view()
+            .active
+            .iter()
+            .find(|i| i.id == "steam:2")
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| (a.action, a.route) == (DownloadAction::Pause, ActionRoute::ClientStops))
+    }
+
+    #[test]
+    fn a_pause_closes_the_client_and_resume_brings_it_back() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        let p = d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        d.put("steam/logs/content_log.txt", LOG);
+        assert!(can_pause(&s));
+        assert_eq!(s.request(req(2, DownloadAction::Pause, None)), Ok(ActionRoute::ClientStops));
+        assert_eq!((f.calls().as_str(), std::fs::read_to_string(&p).unwrap()), ("exit", manifest(2, 1026, "Two")), "no file is touched");
+        // also after a restart of Hex, and nothing starts the client by itself
+        let s = DownloadService::new(f.clone(), vec![Box::new(setup(&d))], d.0.join("hex"));
+        s.tick();
+        s.run_next();
+        let i = s.view().active[0].clone();
+        assert_eq!((i.state, i.wait, f.calls().as_str()), (DownloadState::Paused, None, "exit"));
+        assert_eq!(i.actions[0].action, DownloadAction::Resume);
+        assert_eq!(s.request(req(2, DownloadAction::Resume, None)), Ok(ActionRoute::Quiet));
+        s.run_next();
+        assert_eq!(f.calls(), "exit,start");
+        s.tick();
+        assert!(s.lock().saved.held.is_empty());
+    }
+
+    #[test]
+    fn a_pause_is_refused_when_closing_the_client_would_hurt() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        d.put("steam/logs/content_log.txt", LOG);
+        let refused = |why: &str| {
+            assert_eq!(s.request(req(2, DownloadAction::Pause, None)), Err(DownloadIssue::NotNow), "{why}");
+            assert_eq!(f.calls(), "", "{why}");
+            assert!(s.view().active.iter().all(|i| i.wait != Some(DownloadWait::ClosingClient)));
+        };
+        assert!(can_pause(&s));
+        // seen only by the last look, right before the exit
+        f.outside.store(true, Ordering::SeqCst);
+        refused("a game started outside Hex");
+        f.outside.store(false, Ordering::SeqCst);
+        f.game.store(true, Ordering::SeqCst);
+        assert!(!can_pause(&s));
+        refused("a game");
+        f.game.store(false, Ordering::SeqCst);
+        // a second download began after the last look
+        assert!(can_pause(&s));
+        d.put("lib2/steamapps/appmanifest_4.acf", &manifest(4, 1030, "Four"));
+        d.put("steam/logs/content_log.txt", &format!("{LOG}{}", LOG.replace("AppID 2", "AppID 4")));
+        refused("another download, not in the view yet");
+        assert!(!can_pause(&s));
+        // something of Hex waits for Steam and would start it again
+        let d = Dir::new("svc");
+        let (_, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        d.put("steam/logs/content_log.txt", LOG);
+        assert!(can_pause(&s));
+        s.request(req(77, DownloadAction::Install, None)).unwrap();
+        assert!(!can_pause(&s));
+    }
+
+    #[test]
+    fn a_client_that_does_not_exit_is_not_paused() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake { stuck: true, ..Fake::new() });
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        d.put("steam/logs/content_log.txt", LOG);
+        s.tick();
+        assert_eq!(s.request(req(2, DownloadAction::Pause, None)), Err(DownloadIssue::ClientDidNotClose));
+        assert_eq!((f.calls().as_str(), s.view().active[0].state), ("exit", DownloadState::Downloading));
+    }
+
+    #[test]
+    fn a_folder_with_room_is_offered_first() {
+        let t = |free: u64, is_default| DownloadTarget { path: PathBuf::new(), drive: String::new(), free_bytes: Some(free), fits: None, is_default };
+        let pick = |v: &[DownloadTarget], need| {
+            let mut v = v.to_vec();
+            (choose(&mut v, need), v.iter().map(|t| t.fits).collect::<Vec<_>>())
+        };
+        let v = [t(41, true), t(100, false), t(812, false)];
+        assert_eq!(pick(&v, Some(47)), (2, vec![Some(false), Some(true), Some(true)]));
+        assert_eq!(pick(&v, Some(40)).0, 0, "the default fits");
+        assert_eq!(pick(&v, None), (0, vec![None; 3]), "unknown size");
+        assert_eq!(pick(&v, Some(900)).0, 0, "nowhere: the default");
+        // a move away from the default library
+        assert_eq!(pick(&v[1..], Some(47)).0, 1);
+        assert_eq!(pick(&v[1..], None).0, 0);
+        assert_eq!(pick(&v[1..], Some(900)).0, 1);
+        assert_eq!(pick(&[], Some(1)), (0, vec![]));
     }
 
     #[test]

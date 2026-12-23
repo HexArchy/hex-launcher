@@ -11,7 +11,7 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher, openFolder } from '../actions.js';
+import { verifyGame, uninstallGame, canManage, canUninstall, isHexItch, openLauncher, openFolder } from '../actions.js';
 import { canMove, moveMenu } from '../downloads.js';
 import { openArtEdit } from './artedit.js';
 import { openCopies, copyNames } from './copies.js';
@@ -144,7 +144,7 @@ export function mountManage(root) {
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (canUninstall(g)) {
       head('remove', t('mg.remove'));
-      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
+      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: isHexItch(g) ? t('mg.uninstallHex') : g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
     }
     if (g.source === 'custom') {
       head('remove', t('mg.remove'));

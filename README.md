@@ -148,7 +148,7 @@ Works on desktop distributions and Steam Deck desktop mode; Proton games are mat
 
 ## 🔒 Privacy
 
-No ads. No telemetry. The launcher reads other launchers' library files. It changes them only when you ask it to install, update, resume or move a game: then it edits that game's own record in Steam or Epic Games (and moves the game folder), after a backup, and Steam closes for a few seconds and returns in the tray. Purchases, sign-ins and licence agreements stay in the store's own windows. Hex never touches game processes, and keeps account keys in the system's secret store (DPAPI, Keychain, Secret Service).
+No ads. No telemetry. The launcher reads other launchers' library files. It changes them only when you ask it to install, update, resume or move a game: then it edits that game's own record in Steam or Epic Games (and moves the game folder), after a backup, and Steam closes for a few seconds and returns in the tray. Pausing a Steam download closes Steam until you resume. itch.io games are installed by butler, itch.io's own tool, which Hex downloads when you sign in to itch.io; it keeps its access key itself, unencrypted, in the Hex data folder. Purchases, sign-ins and licence agreements stay on the store's own pages and windows. Hex never touches game processes, and keeps all other account keys in the system's secret store (DPAPI, Keychain, Secret Service).
 It talks to the network only for artwork, game data (Steam, ProtonDB), the stores you signed in to, and update checks (details in the FAQ below).
 
 ## ❓ FAQ
@@ -162,7 +162,7 @@ The macOS app is signed with an Apple Developer ID and notarized by Apple. Smart
 
 <details><summary><b>Does it change my other launchers?</b></summary>
 
-No. It reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
+Only when you ask it to install, update, pause or move a game (see [Privacy](#-privacy)). Otherwise it reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
 
 </details>
 
