@@ -16,6 +16,8 @@ function openKeys(press = true) {
 }
 
 export const isAskOpen = () => open;
+/** A text to read before saying yes, not a line to type. */
+export const isReviewOpen = () => open && reading;
 
 function paint() {
   items.forEach((e, i) => e.classList.toggle('focus', i === f));

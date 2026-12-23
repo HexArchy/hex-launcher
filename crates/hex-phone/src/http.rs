@@ -212,4 +212,78 @@ mod tests {
         let many = format!("GET / HTTP/1.1\r\nHost: a\r\n{}\r\n", "X: y\r\n".repeat(60));
         assert_eq!(status(&many), 431);
     }
+
+    /// However a request is cut into pieces and whatever is in it: the same answer, and never more than the limits.
+    /// Longer by hand: `HEX_FUZZ_SECS=300`.
+    #[test]
+    fn fuzz_the_parser() {
+        let time = std::env::var("HEX_FUZZ_SECS").ok().and_then(|s| s.parse().ok()).map_or(Duration::from_millis(300), Duration::from_secs);
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let mut roll = |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n.max(1) as u64) as usize
+        };
+        const BITS: [&[u8]; 16] = [
+            b"\r\n",
+            b"\n",
+            b"\r",
+            b"\0",
+            b":",
+            b" ",
+            b"\t",
+            b"\r\n\r\n",
+            b"\r\n Host: b",
+            b"Host : a\r\n",
+            b"content-length: 3\r\n",
+            b"Content-Length: 3, 3\r\n",
+            b"Transfer-Encoding: chunked\r\n",
+            b"\xff",
+            b"POST ",
+            b"0x3",
+        ];
+        let seed = b"POST /m HTTP/1.1\r\nHost: 192.168.1.2:47815\r\nOrigin: http://192.168.1.2:47815\r\nContent-Type: application/octet-stream\r\nContent-Length: 3\r\n\r\nabc";
+        let (end, mut n, mut whole) = (Instant::now() + time, 0u64, 0u64);
+        while Instant::now() < end {
+            let mut b = seed.to_vec();
+            for _ in 0..=roll(5) {
+                let at = roll(b.len());
+                match roll(4) {
+                    0 => b[at] = roll(256) as u8,
+                    1 => drop(b.drain(at..(at + roll(12)).min(b.len()))),
+                    2 => {
+                        let part = b[at..(at + roll(60)).min(b.len())].to_vec();
+                        let to = roll(b.len());
+                        b.splice(to..to, part);
+                    }
+                    _ => drop(b.splice(at..at, BITS[roll(BITS.len())].iter().copied())),
+                }
+                if b.is_empty() {
+                    b.push(b'G');
+                }
+            }
+            n += 1;
+            let all = parse(&b);
+            // the first piece that is enough, or too much, decides: more bytes behind it change nothing
+            let cut = roll(b.len());
+            match (parse(&b[..cut]), &all) {
+                (Ok(None), _) | (Err(_), Err(_)) => {}
+                (Ok(Some((r, h, l))), Ok(Some((r2, h2, l2)))) => {
+                    assert_eq!((h, l, &r.host, &r.origin, &r.path, &r.kind, r.post), (*h2, *l2, &r2.host, &r2.origin, &r2.path, &r2.kind, r2.post));
+                }
+                (a, _) => panic!("{:?} and then something else: {:?}", a.map(|a| a.is_some()), String::from_utf8_lossy(&b)),
+            }
+            if let Ok(Some((r, head, length))) = all {
+                whole += 1;
+                assert!(head <= b.len() && head <= MAX_HEAD && (r.post || length == 0));
+                assert!(!r.host.contains(['\r', '\n', '\0']) && !r.path.contains([' ', '\r', '\n', '\0']));
+                let text = String::from_utf8_lossy(&b[..head]).to_ascii_lowercase();
+                assert!(!text.contains("\ntransfer-encoding:"), "{text}");
+                assert_eq!(text.matches("\nhost:").count(), 1, "{text}");
+                assert!(text.matches("\ncontent-length:").count() <= 1, "{text}");
+            }
+        }
+        println!("{n} requests, {whole} of them whole");
+    }
 }

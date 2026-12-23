@@ -6,7 +6,7 @@ import { t, lang } from './i18n.js';
 import { play } from './actions.js';
 import { remoteCommand } from './input.js';
 import { toast } from './parts/toast.js';
-import { isAskOpen } from './parts/ask.js';
+import { isAskOpen, isReviewOpen } from './parts/ask.js';
 import { isCouchOpen } from './parts/couch.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isJoinFocused } from './parts/joincard.js';
@@ -30,6 +30,7 @@ function layer() {
   if (isStageOpen()) return 'stage';
   if (isUpdateOpen()) return 'update';
   if (isOskOpen()) return 'keys';
+  if (isReviewOpen()) return 'review';   // its yes sends something away: that is for the PC only
   if (isAskOpen()) return 'ask';
   if (isSheetOpen()) return 'filters';
   if (isMenuOpen()) return 'menu';
@@ -82,6 +83,8 @@ function setActive(on) {
 export function onStep({ step, screen, overlay, layer: at }) {
   const now = look();
   if (!COMMANDS[step] || !now.front || now.screen !== screen || now.overlay !== overlay || now.layer !== at) return false;
+  // the steps before this one may have led to a hidden game, and the report about that is still on its way
+  if (now.hidden && step !== 'back') return false;
   remoteCommand(COMMANDS[step]);
   report();
   return true;
