@@ -157,14 +157,30 @@ struct Ctx {
     windows: bool,
 }
 
+/// The home folder a sandboxed store client gives its games: `~/.var/app/<id>` (Flatpak) or `~/snap/<name>/common`.
+fn sandbox_home(home: &Path, inside: &Path) -> Option<PathBuf> {
+    let rel = inside.strip_prefix(home).ok()?;
+    let mut names = rel.components().map(|c| c.as_os_str());
+    match (names.next()?.to_str()?, names.next()?, names.next()?) {
+        (".var", app, id) if app == "app" => Some(home.join(".var/app").join(id)),
+        ("snap", name, common) if common == "common" => Some(home.join("snap").join(name).join("common")),
+        _ => None,
+    }
+}
+
 /// The `drive_c` of the game's Wine / Proton prefix.
 fn prefix(game: &Game, folder: Option<&Path>) -> Option<PathBuf> {
     let dir = folder?;
     if let Some(c) = dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == "drive_c")) {
         return Some(c.to_path_buf());
     }
-    if cfg!(windows) || game.source != Source::Steam {
-        return None;
+    if game.source != Source::Steam {
+        let launchers = match game.source {
+            Source::Lutris => [hex_platform::StoreId::Lutris],
+            _ => [hex_platform::StoreId::Heroic],
+        };
+        let p = launchers.into_iter().find_map(|l| hex_platform::Platform::shared().store(l)?.prefix(game.native_id()))?;
+        return Some(p.join("drive_c"));
     }
     let apps = dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == "steamapps"))?;
     let c = apps.join("compatdata").join(game.native_id()).join("pfx").join("drive_c");
@@ -247,9 +263,12 @@ fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
         }
     }
     if cfg!(target_os = "linux") {
-        f.add("<linuxhome>", [home.clone()]);
-        f.add("<xdgdatahome>", [env_dir("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"))]);
-        f.add("<xdgconfighome>", [env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"))]);
+        // a game that Steam starts from its sandbox sees another home; the ordinary one stays, a folder may be let in
+        let own = steam.as_deref().filter(|_| game.source == Source::Steam).and_then(|s| sandbox_home(&home, s));
+        let both = |inside: &[&str], usual: PathBuf| own.iter().flat_map(|o| inside.iter().map(|i| o.join(i))).chain([usual]).collect::<Vec<_>>();
+        f.add("<linuxhome>", both(&[""], home.clone()));
+        f.add("<xdgdatahome>", both(&["data", ".local/share"], env_dir("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"))));
+        f.add("<xdgconfighome>", both(&["config", ".config"], env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"))));
     } else if cfg!(target_os = "macos") {
         f.add("<osxhome>", [home.clone()]);
         shared.extend(
@@ -749,6 +768,15 @@ pub fn start(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sandboxed_client_has_its_own_home() {
+        let h = Path::new("/home/u");
+        let of = |p: &str| sandbox_home(h, &h.join(p));
+        assert_eq!(of(".var/app/com.valvesoftware.Steam/.local/share/Steam"), Some(h.join(".var/app/com.valvesoftware.Steam")));
+        assert_eq!(of("snap/steam/common/.local/share/Steam"), Some(h.join("snap/steam/common")));
+        assert_eq!((of(".local/share/Steam"), sandbox_home(h, Path::new("/mnt/x"))), (None, None));
+    }
 
     #[test]
     fn the_games_own_switch_wins_over_the_one_for_all() {

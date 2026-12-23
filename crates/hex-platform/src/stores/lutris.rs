@@ -26,6 +26,7 @@ pub fn parse_list_json(text: &str) -> Vec<ExternalGame> {
                 platform: g.get("platform").and_then(Value::as_str).map(|p| p.to_ascii_lowercase()),
                 size_bytes: None,
                 playtime_secs: play_secs(g),
+                slug: Some(slug.to_string()).filter(|s| !s.is_empty()),
                 launch_uri: format!("lutris:rungameid/{id}"),
             })
         })
@@ -71,6 +72,28 @@ pub fn slug_from_config_name(file: &str) -> Option<String> {
     (!slug.is_empty()).then(|| slug.to_string())
 }
 
+/// `prefix:` under `game:` in the newest `games/<slug>-<time>.yml`. A line reader is enough: Lutris writes this file itself, one
+/// value per line.
+pub fn prefix(root: &Path, slug: &str) -> Option<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(root.join("games")).ok()?.flatten().map(|e| e.path()).collect();
+    files.retain(|p| p.file_name().and_then(|n| slug_from_config_name(&n.to_string_lossy())).as_deref() == Some(slug));
+    files.sort();
+    prefix_in(&std::fs::read_to_string(files.last()?).ok()?)
+}
+
+fn prefix_in(yml: &str) -> Option<PathBuf> {
+    let mut inside = false;
+    for l in yml.lines() {
+        if !l.starts_with([' ', '#']) {
+            inside = l.trim_end() == "game:";
+        } else if let Some(v) = l.trim().strip_prefix("prefix:").filter(|_| inside) {
+            let v = v.trim().trim_matches(['"', '\'']);
+            return Some(PathBuf::from(v)).filter(|p| p.has_root());
+        }
+    }
+    None
+}
+
 /// Fallback: slugs of `games/*.yml` under a Lutris data or config folder.
 pub fn from_config_dir(root: &Path) -> Vec<ExternalGame> {
     let Ok(rd) = std::fs::read_dir(root.join("games")) else { return Vec::new() };
@@ -82,6 +105,7 @@ pub fn from_config_dir(root: &Path) -> Vec<ExternalGame> {
             origin: "unknown".into(),
             title: pretty(&slug),
             launch_uri: format!("lutris:rungame/{slug}"),
+            slug: Some(slug.clone()),
             id: slug,
             install_dir: None,
             platform: None,
@@ -95,9 +119,15 @@ pub fn from_config_dir(root: &Path) -> Vec<ExternalGame> {
 }
 
 /// CLI first (Linux only), then the YAML fallback.
-pub fn installed_games(root: Option<&Path>) -> Vec<ExternalGame> {
+pub fn installed_games(root: Option<&Path>, client: Option<&Path>) -> Vec<ExternalGame> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = client;
     #[cfg(target_os = "linux")]
-    if let Some(text) = crate::unix::run_capture("lutris", &["--list-games", "--installed", "--json"], std::time::Duration::from_secs(15)) {
+    if let Some(text) = crate::unix::run_capture(
+        client.and_then(Path::to_str).unwrap_or("lutris"),
+        &["--list-games", "--installed", "--json"],
+        std::time::Duration::from_secs(15),
+    ) {
         let games = parse_list_json(&text);
         if !games.is_empty() {
             return games;
@@ -109,6 +139,13 @@ pub fn installed_games(root: Option<&Path>) -> Vec<ExternalGame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_names_its_prefix() {
+        let yml = "game:\n  arch: win64\n  exe: /g/x.exe\n  prefix: /home/u/Games/x\ngame_slug: x\nwine:\n  prefix: /no\n";
+        assert_eq!(prefix_in(yml), Some(PathBuf::from("/home/u/Games/x")));
+        assert_eq!(prefix_in("wine:\n  prefix: /no\ngame:\n  exe: /g/x\n"), None);
+    }
 
     #[test]
     fn play_time_of_new_and_old_versions() {

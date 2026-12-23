@@ -175,13 +175,11 @@ impl SteamBackend {
         // several games can live in one folder (Half-Life and its expansions, the two halves of a Call of Duty): moving it for one
         // would take it from the others
         let shared = self.manifests().iter().any(|o| o.m.appid != id && o.library == f.library && o.m.install_dir.to_lowercase() == dir.to_lowercase());
-        // Proton: the saves are in the prefix, and Steam looks for it in the library of the game. It is full of links, which are never
-        // copied here, so without it the game would start with no saves: Steam's own window moves such a game.
-        let prefix = from.join("compatdata").join(id.to_string()).exists();
-        if shared || prefix || !folders[0].0.is_dir() {
+        if shared || !folders[0].0.is_dir() {
             return Err(bad);
         }
-        // Linux: the Proton prefix, with the saves of games that have no cloud. Left behind, the game would start anew without them
+        // Linux: the Proton prefix, with the saves of games that have no cloud. Left behind, the game would start anew without them.
+        // It is full of links: `relocate` copies those that mean the same there and refuses the whole move for any other
         let prefix = PathBuf::from("compatdata").join(id.to_string());
         if from.join(&prefix).is_dir() {
             folders.push((from.join(&prefix), to.join(&prefix)));
@@ -526,9 +524,6 @@ pub(crate) mod tests {
         assert!(folders.iter().any(|(_, t)| *t == d.0.join("lib2").join("steamapps").join("compatdata").join("1")), "the Proton prefix goes along");
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("steam")), ..r.clone() }).is_err(), "same library");
         assert!(b.step(&DownloadRequest { target: Some(d.0.join("x")), ..r.clone() }).is_err(), "not a library");
-        let pfx = d.put("steam/steamapps/compatdata/1/pfx/user.reg", "x");
-        assert!(b.step(&r).is_err(), "the saves in the Proton prefix would stay behind");
-        std::fs::remove_dir_all(pfx.parent().unwrap().parent().unwrap()).unwrap();
         d.put("lib2/steamapps/workshop/appworkshop_1.acf", "left behind");
         assert!(b.step(&r).is_err());
         std::fs::remove_file(d.0.join("lib2/steamapps/workshop/appworkshop_1.acf")).unwrap();

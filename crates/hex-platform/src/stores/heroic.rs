@@ -53,6 +53,18 @@ fn titles(paths: &[PathBuf]) -> HashMap<String, String> {
     m
 }
 
+/// The prefix from the game's own settings, `GamesConfig/<appName>.json`: { "<appName>": { "winePrefix": ... } }. A game without
+/// settings of its own uses Heroic's shared one, which does not say whether the game is a Windows one: no answer then.
+pub fn prefix(root: &Path, id: &str, home: &Path) -> Option<PathBuf> {
+    if id.contains(['/', '\\']) || id.starts_with('.') {
+        return None;
+    }
+    let v = read_json(&root.join("GamesConfig").join(format!("{id}.json")))?;
+    let p = s(v.get(id)?, "winePrefix")?;
+    let p = p.strip_prefix("~/").map_or_else(|| PathBuf::from(&p), |r| home.join(r));
+    p.has_root().then_some(p)
+}
+
 /// `totalPlayed` of a game in seconds. The settings library splits keys at dots, so `amzn1.adg.x` is nested three levels deep.
 fn play_secs(times: &Value, id: &str) -> u64 {
     let entry = times.get(id).or_else(|| id.split('.').try_fold(times, |v, k| v.get(k)));
@@ -73,6 +85,7 @@ pub fn read_epic(root: &Path) -> Vec<ExternalGame> {
                 platform: platform(g),
                 size_bytes: g.get("install_size").and_then(Value::as_u64),
                 playtime_secs: 0,
+                slug: None,
                 launch_uri: launch(&id, "legendary"),
                 id,
             }
@@ -98,6 +111,7 @@ pub fn read_gog(root: &Path) -> Vec<ExternalGame> {
                 platform: platform(g),
                 size_bytes: None,
                 playtime_secs: 0,
+                slug: None,
                 launch_uri: launch(&id, "gog"),
                 id,
             })
@@ -119,6 +133,7 @@ pub fn read_amazon(root: &Path) -> Vec<ExternalGame> {
                 platform: Some("windows".into()),
                 size_bytes: g.get("size").and_then(Value::as_u64),
                 playtime_secs: 0,
+                slug: None,
                 launch_uri: launch(&id, "nile"),
                 id,
             })
@@ -143,6 +158,7 @@ pub fn read_sideload(root: &Path) -> Vec<ExternalGame> {
                 platform: g.get("install").and_then(platform),
                 size_bytes: None,
                 playtime_secs: 0,
+                slug: None,
                 launch_uri: launch(&id, "sideload"),
                 id,
             })
@@ -165,6 +181,17 @@ pub fn read_library(root: &Path) -> Vec<ExternalGame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_names_its_prefix() {
+        let r = std::env::temp_dir().join(format!("hexplat-heroicpfx-{}", std::process::id()));
+        std::fs::create_dir_all(r.join("GamesConfig")).unwrap();
+        std::fs::write(r.join("GamesConfig/Sugar.json"), r#"{"Sugar":{"winePrefix":"~/Games/Prefixes/Sugar"},"version":"v0","explicit":true}"#).unwrap();
+        let home = Path::new("/home/u");
+        assert_eq!(prefix(&r, "Sugar", home), Some(home.join("Games/Prefixes/Sugar")));
+        assert_eq!((prefix(&r, "Salt", home), prefix(&r, "../x", home)), (None, None));
+        let _ = std::fs::remove_dir_all(&r);
+    }
 
     fn fixture() -> PathBuf {
         let r = std::env::temp_dir().join(format!("hexplat-heroic-{}", std::process::id()));

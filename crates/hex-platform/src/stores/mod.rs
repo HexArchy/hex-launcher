@@ -89,6 +89,9 @@ pub struct ExternalGame {
     pub size_bytes: Option<u64>,
     /// Play time that launcher counted (0 = none).
     pub playtime_secs: u64,
+    /// The launcher's name for the game in file names (Lutris).
+    #[serde(skip)]
+    pub slug: Option<String>,
     /// URI that starts the game through its launcher (`heroic://launch?...`, `lutris:rungameid/3`).
     pub launch_uri: String,
 }
@@ -177,6 +180,13 @@ pub fn marker(store: StoreId) -> &'static [&'static str] {
 pub fn clients(store: StoreId, os: Os, home: &Path) -> Vec<(PathBuf, InstallVariant)> {
     use InstallVariant::*;
     let apps = |name: &str| vec![(PathBuf::from("/Applications").join(name), AppBundle), (home.join("Applications").join(name), AppBundle)];
+    // Flatpak writes a small start script for every app, for the whole system or for one user
+    let with_flatpak = |native: [&str; 2], id: &str| {
+        let mut v: Vec<_> = native.iter().map(|p| (PathBuf::from(p), Native)).collect();
+        v.push((home.join(".local/share/flatpak/exports/bin").join(id), Flatpak));
+        v.push((PathBuf::from("/var/lib/flatpak/exports/bin").join(id), Flatpak));
+        v
+    };
     match (store, os) {
         (StoreId::Steam, Os::Macos) => apps("Steam.app"),
         (StoreId::Epic, Os::Macos) => apps("Epic Games Launcher.app"),
@@ -184,8 +194,8 @@ pub fn clients(store: StoreId, os: Os, home: &Path) -> Vec<(PathBuf, InstallVari
         (StoreId::BattleNet, Os::Macos) => apps("Battle.net.app"),
         (StoreId::Heroic, Os::Macos) => apps("Heroic.app"),
         (StoreId::Steam, Os::Linux) => vec![(PathBuf::from("/usr/bin/steam"), Native), (PathBuf::from("/usr/games/steam"), Native)],
-        (StoreId::Heroic, Os::Linux) => vec![(PathBuf::from("/usr/bin/heroic"), Native), (PathBuf::from("/opt/Heroic/heroic"), Native)],
-        (StoreId::Lutris, Os::Linux) => vec![(PathBuf::from("/usr/bin/lutris"), Native), (PathBuf::from("/usr/games/lutris"), Native)],
+        (StoreId::Heroic, Os::Linux) => with_flatpak(["/usr/bin/heroic", "/opt/Heroic/heroic"], "com.heroicgameslauncher.hgl"),
+        (StoreId::Lutris, Os::Linux) => with_flatpak(["/usr/bin/lutris", "/usr/games/lutris"], "net.lutris.Lutris"),
         _ => Vec::new(),
     }
 }
@@ -217,8 +227,11 @@ pub fn steam_command(root: &Path) -> Vec<std::ffi::OsString> {
 
 /// Pure decision over an `exists` probe: first candidate with a marker wins; otherwise a client alone counts.
 pub fn locate_with(store: StoreId, os: Os, home: &Path, xdg_config: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<StoreInstall> {
-    let client = clients(store, os, home).into_iter().find(|(p, _)| exists(p));
     let root = data_root(store, os, home, xdg_config, &exists);
+    let mut found: Vec<_> = clients(store, os, home).into_iter().filter(|(p, _)| exists(p)).collect();
+    // the program that goes with the data folder, when there are two
+    let at = root.as_ref().and_then(|(_, v)| found.iter().position(|(_, c)| c == v)).unwrap_or(0);
+    let client = (!found.is_empty()).then(|| found.swap_remove(at));
     match (root, client) {
         (Some((root, variant)), client) => Some(StoreInstall { store, root: Some(root), client: client.map(|c| c.0), variant }),
         (None, Some((client, variant))) => Some(StoreInstall { store, root: None, client: Some(client), variant }),
@@ -258,14 +271,33 @@ impl StoreLocator for FsLocator {
 
     fn games(&self) -> Result<Vec<ExternalGame>> {
         use crate::error::{Capability, PlatformError, Reason};
-        let root = self.locate()?.and_then(|i| i.root);
+        let (root, client) = self.locate()?.map(|i| (i.root, i.client)).unwrap_or_default();
         match self.store {
             StoreId::Heroic => Ok(root.map(|r| heroic::read_library(&r)).unwrap_or_default()),
-            StoreId::Lutris => Ok(lutris::installed_games(root.as_deref())),
+            StoreId::Lutris => Ok(lutris::installed_games(root.as_deref(), client.as_deref())),
             // Steam and Epic libraries are read by hex-sources.
             _ => Err(PlatformError::unsupported(Capability::StoreLocator, Reason::NotImplemented)),
         }
     }
+
+    fn prefix(&self, id: &str) -> Option<PathBuf> {
+        let p = match self.store {
+            StoreId::Heroic => heroic::prefix(&self.locate().ok()??.root?, id, &self.home)?,
+            StoreId::Lutris => {
+                let slug = self.games().ok()?.into_iter().find(|g| g.id == id)?.slug.unwrap_or_else(|| id.to_string());
+                // the settings may lie beside the data
+                let dirs = candidates(self.store, self.os, &self.home, self.xdg_config.as_deref());
+                dirs.iter().find_map(|(d, _)| lutris::prefix(d, &slug))?
+            }
+            _ => return None,
+        };
+        with_drive(&p)
+    }
+}
+
+/// Plain Wine keeps `drive_c` in the prefix, Proton one folder deeper in `pfx`.
+fn with_drive(prefix: &Path) -> Option<PathBuf> {
+    [prefix.to_path_buf(), prefix.join("pfx")].into_iter().find(|p| p.join("drive_c").is_dir())
 }
 
 /// The stores worth probing on an OS (Windows uses `crate::windows::stores`).
@@ -285,6 +317,16 @@ mod tests {
     fn probe(set: &[&str]) -> impl Fn(&Path) -> bool {
         let s: HashSet<PathBuf> = set.iter().map(PathBuf::from).collect();
         move |p: &Path| s.iter().any(|x| x.as_path() == p)
+    }
+
+    #[test]
+    fn a_flatpak_launcher_has_a_program_to_start() {
+        let home = Path::new("/home/u");
+        let (data, script) = ("/home/u/.var/app/net.lutris.Lutris/data/lutris/pga.db", "/var/lib/flatpak/exports/bin/net.lutris.Lutris");
+        let i = locate_with(StoreId::Lutris, Os::Linux, home, None, probe(&[data, script, "/usr/bin/lutris"])).unwrap();
+        assert_eq!((i.variant, i.client.as_deref()), (InstallVariant::Flatpak, Some(Path::new(script))));
+        let i = locate_with(StoreId::Lutris, Os::Linux, home, None, probe(&["/home/u/.local/share/lutris/pga.db", script, "/usr/bin/lutris"])).unwrap();
+        assert_eq!(i.client.as_deref(), Some(Path::new("/usr/bin/lutris")));
     }
 
     #[test]
@@ -346,6 +388,7 @@ mod tests {
             platform: Some("windows".into()),
             size_bytes: Some(10),
             playtime_secs: 0,
+            slug: None,
             launch_uri: "heroic://launch?appName=Fortnite&runner=legendary".into(),
         };
         let (s, cmd) = g.to_scanned().unwrap();
