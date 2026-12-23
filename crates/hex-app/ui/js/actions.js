@@ -42,7 +42,7 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
 }
 /** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
-export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra', 'emulators'].includes(g.source) && !launcherMissing(g.source);
+export const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra', 'prism', 'emulators'].includes(g.source) && !launcherMissing(g.source);
 const launcherMissing = (source) => { const l = launcherInfo(source); return !!l && l.installed === false; };
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
@@ -434,7 +434,7 @@ export async function removeCollection(name) {
 
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
-const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar'];   // the client asks at once and removes the game
+const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'];   // the client asks at once and removes the game
 /** Xbox / Store games are removed on their page in Windows settings. */
 export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
 /** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */

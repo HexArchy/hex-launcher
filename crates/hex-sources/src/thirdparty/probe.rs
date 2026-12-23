@@ -33,6 +33,8 @@ pub trait Probe {
     fn read_text(&self, p: &Path) -> Option<String>;
     /// `...\CurrentVersion\Uninstall` entries (Windows only).
     fn uninstalls(&self) -> Vec<Uninstall>;
+    /// Program registered for links of this scheme (Windows only).
+    fn handler(&self, scheme: &str) -> Option<PathBuf>;
     /// Full names of the installed Microsoft Store packages (Windows only), `Microsoft.4297127D64EC6_1.0_x64__8wekyb3d8bbwe`.
     fn appx_packages(&self) -> Vec<String>;
 }
@@ -73,6 +75,9 @@ impl Probe for RealProbe {
     }
     fn uninstalls(&self) -> Vec<Uninstall> {
         reg::uninstall_entries()
+    }
+    fn handler(&self, scheme: &str) -> Option<PathBuf> {
+        reg::protocol_command(scheme).and_then(|c| crate::util::exe_from_command(&c))
     }
     fn appx_packages(&self) -> Vec<String> {
         reg::subkeys(Hive::Cu, r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages")

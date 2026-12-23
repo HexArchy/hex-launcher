@@ -13,6 +13,7 @@ import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
+import * as stores from './i18nstores.js';
 import * as stream from './i18nstream.js';
 import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
@@ -1280,6 +1281,7 @@ if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[
 
 Object.assign(ru, media.ru, signin.ru); Object.assign(en, media.en, signin.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
+Object.assign(ru, stores.ru); Object.assign(en, stores.en);
 Object.assign(ru, patchnotes.ru); Object.assign(en, patchnotes.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);

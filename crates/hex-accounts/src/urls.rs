@@ -21,7 +21,16 @@ pub fn download_url(s: Source) -> Option<&'static str> {
         | Source::Rockstar
         | Source::Amazon
         | Source::Itch
-        | Source::Crossover => return None,
+        | Source::Crossover
+        | Source::VkPlay
+        | Source::Wargaming
+        | Source::Lesta
+        | Source::Hoyoplay
+        | Source::Humble
+        | Source::Indiegala
+        | Source::Gamejolt
+        | Source::Legacy
+        | Source::Prism => return None,
     })
 }
 
@@ -59,19 +68,20 @@ mod tests {
     #[test]
     fn every_launcher_has_an_official_download_page() {
         for s in Source::ALL.iter().filter(|s| {
-            !matches!(
-                **s,
-                Source::Custom
-                    | Source::Hydra
-                    | Source::Thirdparty
-                    | Source::Emulators
-                    | Source::Heroic
-                    | Source::Lutris
-                    | Source::Rockstar
-                    | Source::Amazon
-                    | Source::Itch
-                    | Source::Crossover
-            )
+            !s.is_small()
+                && !matches!(
+                    **s,
+                    Source::Custom
+                        | Source::Hydra
+                        | Source::Thirdparty
+                        | Source::Emulators
+                        | Source::Heroic
+                        | Source::Lutris
+                        | Source::Rockstar
+                        | Source::Amazon
+                        | Source::Itch
+                        | Source::Crossover
+                )
         }) {
             assert!(download_url(*s).unwrap().starts_with("https://"), "{s:?}");
         }

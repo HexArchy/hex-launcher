@@ -104,6 +104,7 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 | GOG Galaxy | ✅ | ✅ через Heroic | ✅ через Heroic |
 | Battle.net | ✅ | 🧪 ещё не проверено | |
 | EA app · Riot · Ubisoft Connect · Amazon Games · Rockstar Games Launcher | ✅ | | |
+| VK Play · Wargaming · Lesta · HoYoPlay · Humble App · IndieGala · Game Jolt · Legacy Games | 🧪 ещё не проверено | | |
 | Приложение Xbox · PC Game Pass · игры Microsoft Store | ✅ | | |
 | itch.io | ✅ | ✅ | ✅ |
 | Hydra | ✅ | | 🧪 ещё не проверено |
