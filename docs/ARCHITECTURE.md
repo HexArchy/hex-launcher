@@ -39,7 +39,7 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 * `SCHEMA_VERSION = 1`.
 
 ### Rules for sources
-Read-only. Copy database files before opening. Never read tokens, cookies or passwords. Never sign in, never execute or install anything.
+Read-only (the only code that writes to another launcher is `hex-downloads`, see "Downloads"). Copy database files before opening. Never read tokens, cookies or passwords. Never sign in, never execute or install anything.
 Return `LaunchCmd` data only. One failing source must not break others: `scan_all` isolates `Err` and panics per source.
 Custom games have no adapter (the store owns them later).
 
@@ -305,6 +305,35 @@ macOS / Linux: the same flow with Tauri's always-on-top instead of the z-order h
 Borderless (`decorations:false`) on Windows and Linux, own titlebar with `data-tauri-drag-region` and buttons calling `window_*` commands; macOS uses the overlay title bar. Default 1460x950, min 1100x700,
 background `#000000`. Single instance: a second start focuses the existing window. Optional tray (see `docs/system-batch.md`).
 CSP: `script-src 'self'`, so no inline scripts and no CDN. No bundler: the UI is plain files in `crates/hex-app/ui`.
+
+## Downloads (hex-downloads + hex-app/src/downloads.rs)
+
+Types and `trait DownloadBackend` are in `hex-core/src/downloads.rs`. A backend reads the client's local files and returns data: what is
+downloading (`DownloadItem`), what it supports here (`BackendInfo`), and for an action a plan of steps. It never starts, closes or writes
+anything. `DownloadService` polls the backends, keeps one queue, and carries the steps out through `trait Host`; one ticker thread, 2 s
+while something moves, up to 60 s when idle or while a game runs.
+
+| Command | Answer |
+|---|---|
+| `downloads_view` | `DownloadsView {active, recent, speedBps}`, also the payload of the event `downloads-changed` |
+| `downloads_stores` | `BackendInfo[]`: level, actions with their route, drive choice |
+| `downloads_plan {id, action}` | `DownloadPlan {route, targets, sizeBytes}`; changes nothing |
+| `downloads_request {id, action, target}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
+| `downloads_clear` | forgets the finished ones |
+
+`route` tells the UI what will be seen: `quiet`, `clientRestart` (closed by its own exit, back in the tray), `clientClosed` (the user quits
+it), `clientWindow` (the store's own window).
+
+Rules for writing to a launcher:
+* Only through `safe.rs`: check format and version, journal, backup in `<profile>/launcher-backups/<store>/`, atomic write, read back;
+  any failure rolls everything back, and an unfinished journal is rolled back at the next start.
+* Only the game's own record: Steam `appmanifest_<id>.acf` (and the workshop record on a move), Epic's classic `.item` and
+  `LauncherInstalled.dat`. Anything unfamiliar: write nothing, answer `unknownFormat`, offer the store's window.
+* The client must be closed. Steam is asked to exit with `-shutdown` and is never killed; not while a game runs or something downloads.
+* Never to get past ownership, a licence agreement, DRM, anti-cheat or payment. Unowned, unreleased or EULA games go to the store's window.
+* A move copies to `<name>.hex-moving`, checks it, switches the record, and only then deletes the old folder. Links are refused.
+
+Steam gives no live byte count, so progress is its logged rate multiplied by time and marked `estimated`.
 
 ## Design rules (UI)
 

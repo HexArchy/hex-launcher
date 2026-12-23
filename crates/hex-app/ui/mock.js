@@ -18,6 +18,7 @@ import { makeSavesCommands } from './mocksaves.js';
 import { makeFolderCommands } from './mockfolders.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
+import { makeDownloadCommands } from './mockdownloads.js';
 import { makeStorageCommands } from './mockstorage.js';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -279,6 +280,7 @@ const commands = {
   ...makeExtraCommands({ games, find, NOW, emit }),
   ...makePlayCommands({ games, find, NOW }),
   ...makeAddonCommands(),
+  ...makeDownloadCommands({ find, emit, NOW }),
   ...makeFriendsCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
   ...makeCouchCommands(),

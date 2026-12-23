@@ -12,6 +12,7 @@ mod details;
 mod devenv;
 mod diag;
 mod display;
+mod downloads;
 mod extras;
 mod folderscan;
 mod friends;
@@ -404,6 +405,7 @@ fn main() {
             shop::start_background(app.handle());
             friends::start_background(app.handle());
             folderscan::start_background(app.handle());
+            downloads::start_background(app.handle());
             vibepollo::start_pad_watch(app.handle());
             haptics::configure(&boot_settings);
             updater::start(app.handle());
@@ -417,6 +419,11 @@ fn main() {
             stage::stage_begin,
             stage::stage_handoff,
             stage::stage_end,
+            downloads::downloads_view,
+            downloads::downloads_stores,
+            downloads::downloads_plan,
+            downloads::downloads_request,
+            downloads::downloads_clear,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,

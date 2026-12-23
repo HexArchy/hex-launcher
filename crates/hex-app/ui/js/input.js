@@ -46,6 +46,7 @@ const SPACE_ACCEPTS = new Set([
   'saves',
   'copies',
   'media',
+  'downloads',
 ]);
 
 export function mountInput(v) {   // v: the mounted views by name
@@ -134,6 +135,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'settings') return v.settings.command(cmd);
     if (state.overlay === 'stats') return v.stats.command(cmd);
     if (state.overlay === 'trophies') return v.trophies.command(cmd);
+    if (state.overlay === 'downloads') return v.downloads.command(cmd);
     if (state.overlay === 'media') return v.media.command(cmd);
     if (state.overlay === 'gametro') return v.gametro.command(cmd);
     if (state.overlay === 'friends') return v.friends.command(cmd);

@@ -1,0 +1,307 @@
+//! Downloads: what a store client is installing, updating or moving, and what Hex may do about it. Shared by the download service
+//! (`hex-downloads`), the UI and the addon API. Types only; see "Downloads" in docs/ARCHITECTURE.md.
+
+use crate::{LaunchCmd, Source, SourceError};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadState {
+    /// In Hex's queue or in the store's (`DownloadItem::wait` says what it waits for).
+    Queued,
+    Preparing,
+    Downloading,
+    Paused,
+    Verifying,
+    Installing,
+    Done,
+    Failed,
+}
+
+impl DownloadState {
+    /// Finished one way or the other: belongs to the "recent" list.
+    pub fn is_over(self) -> bool {
+        matches!(self, DownloadState::Done | DownloadState::Failed)
+    }
+    /// Work is going on right now (disk or network).
+    pub fn is_busy(self) -> bool {
+        matches!(self, DownloadState::Preparing | DownloadState::Downloading | DownloadState::Verifying | DownloadState::Installing)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadKind {
+    Install,
+    Update,
+    Move,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadAction {
+    Install,
+    Update,
+    Pause,
+    Resume,
+    Cancel,
+    Move,
+    /// Show this download in the store's own window.
+    OpenClient,
+}
+
+/// What the user sees of the store client while an action runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActionRoute {
+    /// Nothing.
+    Quiet,
+    /// The client is closed through its own exit and comes back in the tray.
+    ClientRestart,
+    /// Nothing, but the client must not be running: Hex cannot close it, the user does.
+    ClientClosed,
+    /// The client shows its own window or dialog.
+    ClientWindow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionSupport {
+    pub action: DownloadAction,
+    pub route: ActionRoute,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ControlLevel {
+    /// Everything is done in Hex.
+    Full,
+    /// Hex starts it and shows progress; some steps happen in the store's window.
+    StartAndWatch,
+    /// Hex can open the store and see the result.
+    WatchOnly,
+}
+
+/// What one store supports on this PC, declared by its backend. Actions that are not listed do not exist for the store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackendInfo {
+    pub source: Source,
+    pub level: ControlLevel,
+    pub actions: Vec<ActionSupport>,
+    /// The drive can be chosen in Hex.
+    pub drive_choice: bool,
+    /// Downloads started outside Hex are noticed.
+    pub watches: bool,
+    pub shows_progress: bool,
+    pub shows_speed: bool,
+    pub installed: bool,
+}
+
+impl BackendInfo {
+    pub fn route(&self, a: DownloadAction) -> Option<ActionRoute> {
+        self.actions.iter().find(|x| x.action == a).map(|x| x.route)
+    }
+}
+
+/// Why a queued item has not started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadWait {
+    GameRunning,
+    /// The store is downloading something; Hex does not interrupt it.
+    OtherDownload,
+    /// The user has to quit the store client first (Hex cannot do it).
+    CloseClient,
+    /// In the store's own queue.
+    StoreQueue,
+}
+
+/// Why something failed. Codes, not text: the UI has the words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadIssue {
+    ClientMissing,
+    /// The client did not exit in time. Nothing was changed.
+    ClientDidNotClose,
+    /// A file of the store looks different from what Hex knows. Nothing was changed.
+    UnknownFormat,
+    NoSpace,
+    /// The folder is already there and is not empty.
+    FolderTaken,
+    /// Writing failed; the previous files were put back.
+    WriteFailed,
+    /// Copying to the other drive failed; the game stays where it was.
+    MoveFailed,
+    /// Hex was closed in the middle.
+    Interrupted,
+    /// The store reports an error of its own.
+    StoreError,
+    StartFailed,
+}
+
+/// One row of the Downloads screen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadItem {
+    /// Same as the game's id (`steam:570`): a game has one download at a time.
+    pub id: String,
+    pub source: Source,
+    pub title: String,
+    pub kind: DownloadKind,
+    pub state: DownloadState,
+    pub wait: Option<DownloadWait>,
+    pub issue: Option<DownloadIssue>,
+    pub bytes_done: Option<u64>,
+    pub bytes_total: Option<u64>,
+    /// `bytes_done` is worked out from the speed the store logs, not reported by it.
+    pub estimated: bool,
+    /// Smoothed, bytes per second.
+    pub speed_bps: Option<u64>,
+    pub eta_secs: Option<u64>,
+    /// Library or folder it goes to.
+    pub folder: Option<PathBuf>,
+    /// `D:` on Windows, the mount or folder elsewhere.
+    pub drive: Option<String>,
+    /// Started in the store, not in Hex.
+    pub external: bool,
+    /// What can be done with this item now.
+    pub actions: Vec<ActionSupport>,
+    /// Unix seconds.
+    pub started_at: i64,
+    pub finished_at: Option<i64>,
+}
+
+/// A place a store can install to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadTarget {
+    pub path: PathBuf,
+    pub drive: String,
+    pub free_bytes: Option<u64>,
+    /// The store's own default.
+    pub is_default: bool,
+}
+
+/// Everything the UI and addons read. `active` is in display order.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadsView {
+    pub active: Vec<DownloadItem>,
+    /// Newest first.
+    pub recent: Vec<DownloadItem>,
+    pub speed_bps: u64,
+}
+
+/// What the user can choose for one game: sent before a sheet is shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadPlan {
+    pub id: String,
+    pub action: DownloadAction,
+    pub route: ActionRoute,
+    /// Empty: the store asks for the folder itself, or there is nothing to choose.
+    pub targets: Vec<DownloadTarget>,
+    /// Bytes needed, when known.
+    pub size_bytes: Option<u64>,
+}
+
+/// A wish of the user, kept in Hex's queue until the store can take it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadRequest {
+    pub id: String,
+    pub source: Source,
+    pub native_id: String,
+    pub title: String,
+    pub action: DownloadAction,
+    #[serde(default)]
+    pub target: Option<PathBuf>,
+    /// The account signed in to Hex owns it, or it is installed. Without that Hex leaves the install to the store's dialog.
+    #[serde(default)]
+    pub owned: bool,
+    #[serde(default)]
+    pub install_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub size_bytes: Option<u64>,
+    #[serde(default)]
+    pub at: i64,
+}
+
+/// What a backend sees in the store's own files right now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ObservedDownload {
+    pub native_id: String,
+    pub title: Option<String>,
+    pub kind: DownloadKind,
+    pub state: DownloadState,
+    pub issue: Option<DownloadIssue>,
+    pub bytes_done: Option<u64>,
+    pub bytes_total: Option<u64>,
+    pub estimated: bool,
+    /// Bytes per second as the store reports it. `None`: the service works it out from `bytes_done`.
+    pub speed_bps: Option<u64>,
+    pub folder: Option<PathBuf>,
+}
+
+/// How a backend answers a request.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BackendStep {
+    /// Hand this to the store; it goes on by itself.
+    Open(LaunchCmd),
+    /// Change these files while the client is closed, then start it in the tray.
+    Edit(Vec<FileEdit>),
+    /// Copy these folders (from, to) while the client may still run, close it, change the files, then delete the old folders.
+    Relocate { folders: Vec<(PathBuf, PathBuf)>, edits: Vec<FileEdit> },
+}
+
+/// One change to a file of another launcher. `before` is what the backend read and understood: if the file differs by the time
+/// it is written, nothing is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileEdit {
+    pub path: PathBuf,
+    /// `None`: the file must not exist.
+    pub before: Option<Vec<u8>>,
+    /// `None`: delete it.
+    pub after: Option<Vec<u8>>,
+}
+
+/// One store. Reads the client's local files; never executes or writes anything itself: it answers with data
+/// (`BackendStep`) and the download service carries it out, with the same safety steps for every store.
+pub trait DownloadBackend: Send + Sync {
+    fn source(&self) -> Source;
+    fn info(&self) -> BackendInfo;
+    /// Downloads in the store now. Called every few seconds, so it must be cheap. `client_running` tells a stopped download from a live one.
+    fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError>;
+    /// The store is busy with something that is not a download of its own (workshop items): it must not be closed now.
+    fn busy_elsewhere(&self) -> bool {
+        false
+    }
+    /// After a download is gone from `watch`: did it finish (the game is there), or was it cancelled?
+    fn is_installed(&self, native_id: &str) -> bool;
+    /// Folders the user can choose from.
+    fn targets(&self) -> Vec<DownloadTarget> {
+        Vec::new()
+    }
+    /// How this request would be done now. Also used to tell the user what will happen, so it must not depend on the client's state.
+    fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue>;
+    /// The step itself, worked out from the files as they are at this moment.
+    fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue>;
+}
+
+pub const EVENT_DOWNLOADS_CHANGED: &str = "downloads-changed";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wire_names() {
+        assert_eq!(serde_json::to_value(DownloadState::Downloading).unwrap(), "downloading");
+        assert_eq!(serde_json::to_value(DownloadAction::OpenClient).unwrap(), "openClient");
+        assert_eq!(serde_json::to_value(ActionRoute::ClientRestart).unwrap(), "clientRestart");
+        assert_eq!(serde_json::to_value(DownloadIssue::NoSpace).unwrap(), "noSpace");
+        assert_eq!(serde_json::to_value(DownloadsView::default()).unwrap(), serde_json::json!({"active":[],"recent":[],"speedBps":0}));
+    }
+}

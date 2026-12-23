@@ -1,0 +1,17 @@
+[package]
+name = "hex-downloads"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+hex-core.workspace = true
+hex-sources.workspace = true
+hex-store.workspace = true
+hex-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

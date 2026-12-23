@@ -15,6 +15,7 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS } from '../theme.js';
 import { openTrophies } from './trophies.js';
+import { openDownloads } from '../downloads.js';
 import { openMedia } from '../media.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES } from '../scale.js';
@@ -65,7 +66,7 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
 const SECTIONS = [
   ['games', ['launchers', 'accounts', 'library', 'storage', 'shop', 'friends']],
   ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
-  ['activity', ['notifications', 'stats', 'trophies', 'media']],
+  ['activity', ['downloads', 'notifications', 'stats', 'trophies', 'media']],
   ['extra', []],
   ['app', ['profiles', 'data', 'setup', 'quit', 'sandbox', 'about']],
 ];
@@ -155,6 +156,7 @@ export function mountSettings(root) {
       ...(feature('mcp') ? [nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint')] : []),
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
+      { key: 'nav-downloads', kind: 'nav', label: t('dl.title'), desc: t('dl.navHint'), run: () => openDownloads() },
       { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
       { key: 'nav-media', kind: 'nav', label: t('md.title'), desc: t('set.cat.mediaHint'), run: () => openMedia() },
       { key: 'nav-home', kind: 'nav', label: t('set.cat.home'), desc: t('set.cat.homeHint'), run: () => openArrange('settings') },

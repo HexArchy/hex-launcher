@@ -62,7 +62,10 @@ export const state = {
   maximized: false,
   fullscreen: false,
   launchBig: false,    // started with --big-screen: Back on Home offers to leave the mode
-  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | saves | copies | folderscan
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | saves | copies | folderscan | downloads
+  downloads: { active: [], recent: [], speedBps: 0 },   // downloads_view / downloads-changed
+  dlStores: [],        // downloads_stores: what each store supports here
+  downloadsFrom: null, // overlay to go back to from Downloads
   artPickId: null,     // the game of the "Картинки игры" screen
   manageId: null,      // the game of the "Управление игрой" screen
   prepare: null,       // prepare-progress (first scan, art pass)

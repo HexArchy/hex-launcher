@@ -69,6 +69,12 @@ export const api = {
   stageHandoff: () => call('stage_handoff'),
   stageEnd: () => call('stage_end'),
   install: (id) => call('install', { id }),
+  // downloads (src/downloads.rs)
+  downloadsView: () => call('downloads_view'),
+  downloadsStores: () => call('downloads_stores'),
+  downloadsPlan: (id, action) => call('downloads_plan', { id, action }),
+  downloadsRequest: (id, action, target) => call('downloads_request', { id, action, target }),
+  downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
   thirdPartyGroups: () => call('third_party_groups'),
   thirdPartyOpen: (group, launcher) => call('third_party_open', { group, launcher }),
@@ -383,6 +389,11 @@ export async function onMediaChanged(fn) {
 export async function onTrophiesChanged(fn) {
   if (isTauri && TMOCK) return (await import('./mock.js')).mockListen('trophies-changed', fn);
   return (await getBackend()).listen('trophies-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `downloads-changed` (payload: the same object as `downloads_view`). */
+export async function onDownloadsChanged(fn) {
+  return (await getBackend()).listen('downloads-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `big-screen` (payload: { launch }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */

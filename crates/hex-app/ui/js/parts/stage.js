@@ -186,7 +186,7 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
     paintHint();
   };
   s.unsub = subscribe(s.paint);
-  s.hintTimer = setTimeout(() => hint.classList.add('on'), T.hintAfter);
+  if (s.phase === 'cover') s.hintTimer = setTimeout(() => hint.classList.add('on'), T.hintAfter);
 
   const ui = chrome();
   s.ui = ui;
@@ -232,6 +232,8 @@ export async function openStage(game, { phase = () => 'start' } = {}) {
   s.anims.push(sanim(glow, [{ opacity: 0.55 }, { opacity: 0.22 }], { duration: 2600, delay: lead + T.logoAt + 1350, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out', fill: 'none' }));
   // 5. the loading light
   sanim(load, [{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: lead + T.loadAt, easing: EASE });
+  // the game came first: nothing moves behind it (recover() plays them again)
+  if (s.phase === 'play') s.anims.forEach((a) => a.pause());
 }
 
 /** The game is in front: fade to black, then let the game have the screen. */
@@ -241,7 +243,7 @@ async function toPlay(id) {
   s.phase = 'play';
   s.playedAt = Date.now();
   clearTimeout(s.hintTimer);
-  s.hint.classList.remove('on');
+  if (s.hint) s.hint.classList.remove('on');   // a fast game can be here before the screen is built (openStage waits for the art)
   if (s.veil) {
     const d = reduced() ? 300 : T.black;
     const a = sanim(s.veil, [{ opacity: 0 }, { opacity: 1 }], { duration: d, easing: SINK });
