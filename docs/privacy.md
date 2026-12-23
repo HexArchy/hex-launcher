@@ -1,6 +1,6 @@
 # What Hex Launcher sends, stores and changes
 
-No telemetry, no ads, no server of its own that the launcher talks to by itself. This page lists every host the code contacts, when, and
+No telemetry, no ads, and no server of the developer that Hex contacts by itself. This page lists every host the code contacts, when, and
 with what. When you add a request to the code, add it here.
 
 ## Without a sign-in
@@ -16,10 +16,10 @@ A game's *title* below means its name in your library. Hidden games and games yo
 | Genres and facts of the library, in the background; game page | `store.steampowered.com` | app number, or the title when there is none |
 | Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title |
 | Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
-| Trailers, when you play one | Steam's video hosts, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
+| Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
 | macOS: "On Mac" label | `www.protondb.com` | app number |
-| Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), picture hosts of these stores | store country, app numbers of the wishlist, search text, title |
+| Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist, search text, title |
 | Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |
 | Wishlist import, when you ask for it | `api.steampowered.com`, `steamcommunity.com` | the Steam profile |
 | Time to beat (off by default): game page, and the library in the background | `howlongtobeat.com` | title; in the background never hidden games or games you added yourself |
@@ -34,11 +34,11 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 
 | store | hosts | used for |
 |---|---|---|
-| Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, picture hosts | owned games, play time, trophies; friends if switched on; which games a friend has if "Invitations and playing together" is on |
+| Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has if "Invitations and playing together" is on |
 | Epic Games | `www.epicgames.com`, `account-public-service-prod03`, `catalog-public-service-prod06`, `friends-public-service-prod` (`.ol.epicgames.com`), `library-service.live.use1a.on.epicgames.com` | owned games, play time, friends if switched on |
 | GOG | `login.gog.com`, `auth.gog.com`, `embed.gog.com`, `users.gog.com`, `api.gog.com`, `galaxy-library.gog.com`, `gameplay.gog.com` | owned games, play time |
 | EA (beta) | `www.ea.com`, `myaccount.ea.com`, `signin.ea.com`, `service-aggregation-layer.juno.ea.com` | owned games, play time, friends if switched on |
-| Xbox | `login.live.com`, `user.auth.xboxlive.com`, `xsts.auth.xboxlive.com`, `peoplehub.xboxlive.com`, picture hosts | friends only |
+| Xbox | `login.live.com`, `user.auth.xboxlive.com`, `xsts.auth.xboxlive.com`, `peoplehub.xboxlive.com`, `images-eds-ssl.xboxlive.com` | friends only |
 | itch.io (optional) | `itch.io` in your browser; `broth.itch.zone` for butler (about 11 MB, only after you start the sign-in); then butler's own requests to itch.io | owned games, installs, updates |
 
 Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens.

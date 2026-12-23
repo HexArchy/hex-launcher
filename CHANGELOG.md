@@ -32,7 +32,7 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **Write to friends, invite them, join them.** Hex prepares the text and opens the store's own chat; it sends nothing itself. It can also say whether your copy and a friend's play together. Off until you switch it on in the friends settings.
 - **Price history for every Steam game you look at,** not only the wishlist. A discount from an inflated price is marked, deals say why they are shown, and a wishlist game that is given away is announced.
 - **Search understands more:** initials, Roman and Arabic numerals, the wrong keyboard layout and common short names.
-- **Larger text and higher contrast** in Settings → Window and startup.
+- **Larger text and higher contrast** in Settings → Window and startup. Both follow the system at first, so text may look larger after the update if it is enlarged in your system.
 - **Big-screen mode when a controller connects,** if you switch it on.
 - **Add-ons can be whole stores.** The second version of the add-on API brings store add-ons, events and a developer page with the add-on's log ([guide](docs/addons.md)).
 - **macOS:** Mac shortcuts, a menu bar and trackpad scrolling. **Linux:** the desktop's own file dialogs, a folder list that works in Steam Deck's Game Mode, games added from `.desktop` files and AppImages.
@@ -51,6 +51,7 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **Steam games that are not installed were missing** when Steam keeps its app list in the new split form.
 - **A play session was lost when Hex or the PC stopped in the middle,** and the time the PC slept was counted as played.
 - **Cyberpunk 2077 and other games with a separate pre-launcher** were taken for running or for closed while you were still in that launcher.
+- **A hidden game came back** when the same game turned up in another launcher.
 - **Battle.net games only opened their page in the client.** They start now, and games without an uninstall entry in Windows are found.
 - **Settings could be lost when their file could not be read at start.** Launch options, display choices, profiles and the data of add-ons were replaced with empty ones by the next change. A file that cannot be read is now left alone.
 - **All stores asked to sign in again when the keyring was still locked at start** (Linux).
