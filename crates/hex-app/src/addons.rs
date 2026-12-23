@@ -218,22 +218,26 @@ pub fn addons_sanitize(state: State<'_, AppState>, id: String, kind: String, val
     Ok(serde_json::to_value(items).unwrap_or(Value::Null))
 }
 
-/// Starts what a tile / library game of an addon points at (a web page or launcher link; a program only with `launch.exe`).
+/// Opens what a tile / library game of an addon points at after the user pressed it: a page, or a program (only with `launch.exe`). A game of
+/// the library is not started here: the UI starts it like the user's own press on that game.
 #[tauri::command]
 pub fn addons_launch(state: State<'_, AppState>, id: String, launch: Value, confirm: Option<bool>) -> Result<(), String> {
     let l = state.addons.check_launch(&id, &launch).map_err(to_str)?;
     match l {
         Launch::Url { url } => open_url(&url),
         Launch::Exe { exe, args } => {
-            // The first start of a program shows the exact command and waits for a yes: the UI asks, then calls again with confirm = true.
-            if !state.addons.exe_confirmed(&id, &exe) {
+            let roots = state.addons.info(&id).map(|i| i.exe_roots).unwrap_or_default();
+            let real = real_program(&exe, &roots)?;
+            // The first start of a command shows all of it and waits for a yes: the UI asks, then calls again with confirm = true.
+            if !state.addons.command_confirmed(&id, &exe, &args) {
                 if confirm != Some(true) {
                     return Err(format!("needs_confirm:{}", Launch::Exe { exe, args }.command_line()));
                 }
-                state.addons.confirm_exe(&id, &exe);
+                state.addons.confirm_command(&id, &exe, &args);
             }
-            let roots = state.addons.info(&id).map(|i| i.exe_roots).unwrap_or_default();
-            start_exe(&exe, &args, &roots)
+            // the platform's own way to start a program: no shell, the arguments one by one, a macOS .app through Launch Services
+            let real = std::path::Path::new(&real);
+            crate::platform::get().launcher().spawn(real, &args, real.parent()).map(|_| ()).map_err(to_str)
         }
     }
 }
@@ -264,24 +268,19 @@ fn open_url(url: &str) -> Result<(), String> {
     crate::platform::get().launcher().open_uri(url).map_err(to_str)
 }
 
-/// Starts a program of an addon. The path is resolved first (links, `..`), and the real file must sit inside a folder the user
-/// picked for the addon and must not be a system program or an interpreter. Arguments go to the program one by one, no shell.
-fn start_exe(exe: &str, args: &[String], roots: &[String]) -> Result<(), String> {
-    let p = std::path::Path::new(exe);
-    if !p.is_file() {
-        return Err("program not found".into());
-    }
-    let real = plain_path(&std::fs::canonicalize(p).map_err(to_str)?);
-    let inside = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).any(|r| hex_addons::content::within_root(&real, &plain_path(&r)));
-    if !inside || !hex_addons::content::valid_exe_path(&real) {
+/// The real file behind a program of an addon (links and `..` resolved). It must sit inside a folder the user picked for the addon, must
+/// not be the system's or an interpreter, and must be something this system can start.
+fn real_program(exe: &str, roots: &[String]) -> Result<String, String> {
+    use hex_addons::programs;
+    let real = plain_path(&std::fs::canonicalize(exe).map_err(|_| "program not found".to_string())?);
+    let inside = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).any(|r| programs::within(&real, &plain_path(&r)));
+    if !inside || !programs::valid_program(&real) {
         return Err("the program is outside the folders chosen for this addon".into());
     }
-    let mut c = hex_platform::host_command(&real);
-    c.args(args);
-    if let Some(d) = std::path::Path::new(&real).parent() {
-        c.current_dir(d);
+    if !hex_platform::gamefiles::startable(std::path::Path::new(&real)) {
+        return Err("this file is not a program that can be started here".into());
     }
-    c.spawn().map(|_| ()).map_err(to_str)
+    Ok(real)
 }
 
 #[tauri::command]
@@ -378,9 +377,9 @@ pub fn addons_wallpaper_apply(state: State<'_, AppState>, addon: String, id: Str
     Ok(file.display().to_string())
 }
 
-/// Notes about the addon state file (restored from the backup, could not be saved).
+/// What happened to the addon state file: restored, lost, or not saved.
 #[tauri::command]
-pub fn addons_warnings(state: State<'_, AppState>) -> Vec<String> {
+pub fn addons_warnings(state: State<'_, AppState>) -> Vec<hex_addons::host::Warning> {
     state.addons.warnings()
 }
 
@@ -468,10 +467,14 @@ mod tests {
     }
 
     #[test]
-    fn addon_programs_are_started_without_a_shell_and_only_inside_a_picked_folder() {
-        // outside every picked folder: refused before anything is spawned
-        let e = start_exe("C:\\Windows\\System32\\notepad.exe", &["x".into()], &["C:\\Games".into()]).unwrap_err();
-        assert!(e.contains("not found") || e.contains("outside"), "{e}");
-        assert!(start_exe("C:\\Windows\\System32\\notepad.exe", &[], &[]).is_err());
+    fn only_a_program_inside_a_picked_folder_is_started() {
+        // a program that surely exists and may run: this test itself
+        let me = plain_path(&std::fs::canonicalize(std::env::current_exe().unwrap()).unwrap());
+        let dir = std::path::Path::new(&me).parent().unwrap().display().to_string();
+        assert!(real_program(&me, &[]).is_err());
+        assert!(real_program(&me, &["C:\\Games".into(), "/home/me/Games".into()]).unwrap_err().contains("outside"));
+        assert!(real_program(&format!("{me}-gone"), std::slice::from_ref(&dir)).unwrap_err().contains("not found"));
+        // the build folder may sit in a place no addon may use (a temporary folder): then the answer is no as well
+        assert_eq!(real_program(&me, &[dir]).is_ok(), hex_addons::programs::valid_program(&me));
     }
 }
