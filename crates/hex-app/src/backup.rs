@@ -170,6 +170,7 @@ fn merge_settings(cur: &Settings, imported: &Value) -> Settings {
     s.autostart = cur.autostart;
     s.wallpaper = cur.wallpaper.clone();
     s.setup_done = cur.setup_done;
+    s.setup_offer = cur.setup_offer.clone();
     s
 }
 
@@ -647,6 +648,8 @@ mod tests {
                 s.apply_scan(vec![hex_sources::ScanReport { source: Source::Steam, info, result: Ok(vec![game("1"), game("2")]) }]).unwrap();
                 s.set_favorite("steam:1", true).unwrap();
                 s.set_status("steam:2", Some("done")).unwrap();
+                s.set_rating("steam:1", Some(4)).unwrap();
+                s.set_note("steam:1", "D:\\saves is where I left off").unwrap();
                 s.create_collection("Co-op").unwrap();
                 s.set_in_collection("steam:1", "Co-op", true).unwrap();
                 s.record_session("steam:1", Session { start: 1000, secs: 3600 }).unwrap();
@@ -708,6 +711,10 @@ mod tests {
                     let v = s.library_value().unwrap();
                     assert_eq!((&v["user"]["steam:1"]["favorite"], &v["user"]["steam:1"]["playtimeSecs"]), (&json!(true), &json!(3600)));
                     assert_eq!(v["user"]["steam:2"]["status"], "done");
+                    assert_eq!(
+                        (v["user"]["steam:1"]["rating"].as_u64(), v["user"]["steam:1"]["note"].as_str()),
+                        (Some(4), Some("D:\\saves is where I left off"))
+                    );
                     let mine = s.games().into_iter().find(|g| g.title == "Mine").unwrap();
                     assert!(!mine.installed, "its file is not on this PC");
                 }
