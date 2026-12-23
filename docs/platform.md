@@ -79,6 +79,9 @@ What `support()` answers (Windows: `Full` for all of them):
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |
 | Battle.net | ✓ | via Lutris (Wine) | via Lutris | ◐ games from the client's `product.db`, started through the client; never tried on a Mac |
 | EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | via Lutris | — |
+| VK Play, Wargaming, Lesta, HoYoPlay, Humble App, IndieGala, Game Jolt, Legacy Games | ✓ from published formats; never tried with a real client | — | — | — |
+| Prism Launcher, MultiMC instances | ✓ never tried with a real one | ✓ native / Flatpak; never tried on a real one | ◐ same | ◐ same |
+| Roblox | ✓ its own link handler, Bloxstrap, Fishstrap | ◐ Sober (Flatpak); never tried | ◐ same | ◐ `Roblox.app`; never tried |
 | Xbox app, PC Game Pass, Microsoft Store games | ✓ | — | — | — |
 | itch.io app | ✓ `butler.db` | ✓ native / Flatpak | ✓ (Desktop Mode) | ✓ |
 | itch.io without the app (sign-in, installs through butler) | ✓ | ✓ x86_64, aarch64 | ✓ | ✓ Intel, Apple Silicon |

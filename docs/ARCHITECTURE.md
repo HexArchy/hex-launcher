@@ -23,8 +23,8 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 
 ## Core types (hex-core)
 
-* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
-  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
+* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar vkplay wargaming lesta hoyoplay humble indiegala gamejolt legacy prism hydra heroic lutris crossover thirdparty custom`.
+  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, VK Play, Wargaming, Lesta, HoYoPlay, Humble, IndieGala, Game Jolt, Legacy Games, Prism/MultiMC instances, Hydra, Heroic, Lutris, CrossOver, third-party,
   Custom). `make_id(native) -> "steam:578080"`.
 * `Game` (wire, camelCase): the TS block below. Pictures are absolute local file paths, never URLs. Optional fields are present as `null`; the three marked `?` there are left out when empty.
 * `ScannedGame`: what an adapter reports (`source, nativeId, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed?, cover?, hero?, logo?, icon?, exeHint?`),
@@ -170,7 +170,7 @@ MCP server settings (`src/mcp.rs`, `docs/mcp.md`): `mcp_get`, `mcp_set_enabled {
 `mcp_answer {id, decision: "once"|"always"|"deny"}` answers an `mcp-confirm` question.
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"vkplay"|"wargaming"|"lesta"|"hoyoplay"|"humble"|"indiegala"|"gamejolt"|"legacy"|"prism"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot"|"storehero"|"user" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
@@ -189,7 +189,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null }
 ```
 
-`LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party and custom only with games.
+`LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar, the launchers of `hex-sources::more` and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party and custom only with games.
 Counts exclude hidden games. The UI dims launchers with `gameCount == 0` and moves them to the end.
 
 Events (Tauri `listen`):
@@ -529,7 +529,20 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
-* A game bought on Steam or Epic that EA, Ubisoft Connect or Rockstar also registers stays that store's copy (`util::copy_of_other_store`).
+* Smaller launchers (`more/`, one file each; its head names where every fact comes from). All read files and registry only, cap a file at 32 MiB,
+  and drop ids, folders and programs that point outside the game's folder:
+
+  | Launcher | Installed games | Start | Uninstall |
+  |---|---|---|---|
+  | VK Play | its uninstall entries | `vkplay://play/<id>` | `vkplay://uninstall/<id>` |
+  | Wargaming, Lesta Game Center | the centre's `apps` files, uninstall entries; `game_info.xml`, `metadata.xml` | the program named by `metadata.xml` | `wgc_api.exe --uninstall` |
+  | HoYoPlay | its registry keys, one per game | the game's program (Windows asks for administrator rights) | in the client |
+  | Humble App | `config.json` | `humble://launch/<id>` | `humble://uninstall/<id>` |
+  | IndieGala, Game Jolt | the client's JSON lists | the game's program | in the client |
+  | Legacy Games | its registry keys, one per game | the game's program | the game's own `Uninstall.exe` |
+  | Prism Launcher, MultiMC | `instances/*/instance.cfg`, only instances played once | the launcher with `--launch <instance>` | in the launcher |
+
+* A game bought on Steam or Epic that EA, Ubisoft Connect, Rockstar or a launcher of `more/` also registers stays that store's copy (`util::copy_of_other_store`).
 * Following a game: any process of its folder that is no helper (`quit::is_side_process`: anti-cheat, crash reporters, `gamelaunchhelper.exe`,
   store clients). An exe hint names the game's own process; when only another one stays for 20 s, that one is the game (`launch::Watch`).
 
@@ -783,7 +796,8 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
 | EA | with a sign-in (beta, tied to ea.com's front end) |
 | itch.io, Hydra | their local databases |
 | Heroic, Lutris | `store/timestamp.json`; `lutris --list-games --json`. Heroic's count of an Epic or GOG game is shown as that store's: Heroic reports it there |
-| Ubisoft, Battle.net, Riot, Rockstar, Amazon | nothing Hex can read with what it has: Hex's own time |
+| Prism Launcher, MultiMC | `instance.cfg` of the instance |
+| Ubisoft, Battle.net, Riot, Rockstar, Amazon, the other launchers of `more/` | nothing Hex can read with what it has: Hex's own time |
 | Xbox | Hex's own time: the account has it, but Hex promises that the Xbox sign-in is used only for friends (`set.f.xboxNote`) |
 
 GOG and EA answer per game: a sync asks for at most 40, games installed or played lately first, an answer is kept for a day (an hour for those), and the first

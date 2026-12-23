@@ -104,6 +104,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | GOG Galaxy | ✅ | ✅ through Heroic | ✅ through Heroic |
 | Battle.net | ✅ | 🧪 not tried yet | |
 | EA app · Riot · Ubisoft Connect · Amazon Games · Rockstar Games Launcher | ✅ | | |
+| VK Play · Wargaming · Lesta · HoYoPlay · Humble App · IndieGala · Game Jolt · Legacy Games | 🧪 not tried yet | | |
 | Xbox app · PC Game Pass · Microsoft Store games | ✅ | | |
 | itch.io | ✅ | ✅ | ✅ |
 | Hydra | ✅ | | 🧪 not tried yet |
