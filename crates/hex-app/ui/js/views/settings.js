@@ -216,7 +216,7 @@ export function mountSettings(root) {
     friends: () => {
       const c = state.friendsCfg;
       const rows = [{ key: 'intro', kind: 'info', label: t('wz.f.local') }];
-      if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
+      if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('wz.f.master'), desc: t('wz.f.masterHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) });
       for (const m of friendPlatforms(c)) {
         // not connected: the row signs in (the platform's normal flow); a switch appears only once the account is connected
@@ -398,7 +398,7 @@ export function mountSettings(root) {
     mcp: () => {
       const m = data.mcp;
       const rows = [{ key: 'intro', kind: 'info', label: t('set.mcp.intro') }];
-      if (!m) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('fr.loading') }];
+      if (!m) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('set.mcp.master'), desc: m.error ? t('set.mcp.err', { e: m.error }) : m.enabled ? t('set.mcp.on') : t('set.mcp.off'), on: m.enabled, run: () => mcpSet({ enable: !m.enabled }) });
       if (m.enabled) {
         rows.push({ key: 'copy', kind: 'action', chev: true, label: t('set.mcp.copy'), desc: t('set.mcp.copyHint'), run: () => mcpCopyMenu(m) });

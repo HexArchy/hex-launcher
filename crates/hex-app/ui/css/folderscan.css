@@ -1,7 +1,7 @@
 /* "Папка с играми": nothing is looked up online before a game is added, so a letter stands in for the picture. */
-.st-thumb.ph { display: grid; place-items: center; font-size: calc(36 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .5); }
+.st-thumb.ph { display: grid; place-items: center; font-size: calc(36 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, .5); }
 .folderscan .st-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folderscan .st-row .st-v { min-width: calc(210 * var(--u)); text-align: right; font-size: calc(28 * var(--u)); }
+.folderscan .st-row .st-v { min-width: calc(210 * var(--u)); text-align: right; font-size: calc(28 * var(--ut)); }
 .folderscan .st-d { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .folderscan .st-d[hidden] { display: none; }
 .folderscan .st-row[data-key="stop"] { padding-bottom: calc(34 * var(--u)); }
