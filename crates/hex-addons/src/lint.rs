@@ -43,8 +43,22 @@ impl Report {
     }
 }
 
-pub(crate) const TOP: [&str; 12] =
-    ["$schema", "id", "name", "version", "apiVersion", "author", "description", "icon", "entry", "permissions", "overrides", "contributes"];
+pub(crate) const TOP: [&str; 14] = [
+    "$schema",
+    "id",
+    "name",
+    "version",
+    "apiVersion",
+    "author",
+    "description",
+    "icon",
+    "entry",
+    "permissions",
+    "overrides",
+    "contributes",
+    "updateUrl",
+    "whatsNew",
+];
 pub(crate) const CONTRIBUTES: [&str; 16] = [
     "homeSections",
     "gameActions",
@@ -128,8 +142,11 @@ pub fn check_folder(dir: &Path) -> Report {
     check_files(dir, &mut r);
     let has_error = |r: &Report| r.problems.iter().any(|p| p.level == Level::Error);
     if !has_error(&r) {
-        match package::read_folder(dir) {
-            Ok(p) => check_code(&p, &mut r),
+        match package::read_source(dir) {
+            Ok(p) => {
+                check_package(&p, &mut r);
+                check_code(&p, &mut r);
+            }
             Err(e) => r.add(Level::Error, "", None, e.to_string(), None),
         }
     }
@@ -234,6 +251,17 @@ fn check_files(dir: &Path, r: &mut Report) {
         }
     }
     walk(dir, dir, 0, &mut 0, r);
+}
+
+/// What only matters once the add-on leaves its author's computer.
+fn check_package(p: &package::Package, r: &mut Report) {
+    if let Some(f) = crate::author::holds_private_key(&p.files) {
+        let hint = "Whoever has it can publish updates as you. Keep it out of the folder.";
+        r.add(Level::Error, f, None, "this file holds a private key", Some(hint.into()));
+    }
+    if let Some((f, _)) = p.files.iter().find(|(f, _)| !f.is_ascii()) {
+        r.add(Level::Warning, f, None, "a signed package takes plain Latin file names only", Some("Rename the file.".into()));
+    }
 }
 
 /// Does the script mention `name` as a string literal?
