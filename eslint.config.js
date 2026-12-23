@@ -22,7 +22,8 @@ const common = {
 };
 
 export default [
-  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "crates/*/tests/fixtures/**", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**"] },
+  { ignores: ["crates/hex-app/ui/**/mock-real.json", "crates/hex-app/ui/**/mock-local.js", "crates/*/tests/fixtures/**", "node_modules/**", "target/**", "tests/**", "site/dist/**", "site/.cache/**",
+    "tools/mac/probe.js"] },   // the body of an async function: `await` and `return` at the top level
   js.configs.recommended,
   {
     // ES modules of the interface
