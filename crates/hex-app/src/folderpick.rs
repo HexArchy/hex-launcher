@@ -68,6 +68,20 @@ pub fn pick_folder(_: isize, title: &str) -> Option<PathBuf> {
     has("/usr/bin/kdialog").then(|| picked(std::process::Command::new("/usr/bin/kdialog").args(["--title", &title, "--getexistingdirectory"]))).flatten()
 }
 
+/// The same helpers for one file. `kinds`: patterns with spaces between them.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn pick_file(title: &str, label: &str, kinds: &str) -> Option<PathBuf> {
+    let has = |p: &str| std::path::Path::new(p).is_file();
+    if has("/usr/bin/zenity") {
+        let filter = format!("--file-filter={label} | {kinds}");
+        return picked(std::process::Command::new("/usr/bin/zenity").arg("--file-selection").arg(format!("--title={title}")).arg(filter));
+    }
+    let home = std::env::var_os("HOME").unwrap_or_else(|| "/".into());
+    has("/usr/bin/kdialog")
+        .then(|| picked(std::process::Command::new("/usr/bin/kdialog").args(["--title", title, "--getopenfilename"]).arg(home).arg(kinds)))
+        .flatten()
+}
+
 #[cfg(not(any(windows, target_os = "macos")))]
 fn picked(c: &mut std::process::Command) -> Option<PathBuf> {
     let out = c.output().ok().filter(|o| o.status.success())?;

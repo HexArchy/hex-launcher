@@ -12,12 +12,14 @@ pub enum Pick {
     Folder,
     /// An application or any other file, starting in /Applications.
     Game,
+    /// Any file: what is in it is checked after the choice.
+    Picture,
 }
 
 /// Shows the panel and waits for the answer. AppKit allows it on the main thread only; elsewhere, and when the user cancels: `None`.
 pub fn open_panel(title: &str, what: Pick) -> Option<PathBuf> {
     let p = NSOpenPanel::openPanel(MainThreadMarker::new()?);
-    p.setCanChooseFiles(what == Pick::Game);
+    p.setCanChooseFiles(what != Pick::Folder);
     p.setCanChooseDirectories(what == Pick::Folder);
     p.setAllowsMultipleSelection(false);
     p.setCanCreateDirectories(what == Pick::Folder);

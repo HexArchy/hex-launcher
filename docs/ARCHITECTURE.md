@@ -74,6 +74,10 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
 | `separate_copy` | `{id}` | `null`, emits `library-changed` (undoes a join, else splits a same-title copy off) |
 | `join_games` | `{id, other}` | `null`, emits `library-changed` |
+| `set_user_title` | `{id, title: string\|null}` | `null`, emits `library-changed` (null, empty or the original: back to the original) |
+| `pick_user_art` | `{id, kind: "cover"\|"hero"\|"logo"\|"icon", title, filter}` | `bool` (false: the file dialog was cancelled) |
+| `set_user_art_from_steam` | `{id, kind, appid}` | `null`, emits `library-changed` |
+| `reset_user_edit` | `{id, kind: "title"\|<picture>\|null}` | `null` (null: everything), emits `library-changed` |
 | `get_settings` | none | `Settings` |
 | `set_settings` | `{settings}` (full object) | `Settings` (clamped, persisted) |
 | `window_minimize` / `window_close` | none | `null` |
@@ -86,11 +90,12 @@ Every command returns a Promise; errors reject with a plain string (English diag
 
 ```ts
 type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
-interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot" }
+interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot"|"user" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   favorite:boolean; hidden:boolean; exeHint:string|null;
+  originalTitle?:string /*only when the user renamed the game*/; edited?:("title"|"cover"|"hero"|"logo"|"icon")[] /*what the user changed*/;
   copies?:{ id:string; source:Source; installed:boolean }[] /*only on a tile with several copies, the tile's own id first*/ }
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[] }
@@ -505,8 +510,8 @@ The user's own captures from all games in one place. `hex-app/src/media/`: `plac
 
 * **Sources**: Steam `userdata/*/760`, the Xbox Game Bar folder, NVIDIA (only files with its own name pattern) and AMD `Radeon ReLive`. No other folder is looked at. Links and cloud-only files are skipped; 50,000 files at most.
 * **Matching**: the Steam app id of the path, or a folder / file name equal to a library title after normalising. Anything else is "Other"; nothing is guessed.
-* **Commands** (camelCase): `media_list(rescan) -> { dirs, sep, games, items: [[dir, name, takenAt, size, game | -1]], scanning, truncated, canCopy }` (newest first), `media_game(id) -> { items: [{ path, takenAt, size }] (40 at most), total }`, `media_reveal(path)`, `media_copy(path)`, `media_poster(path, jpeg)`, `media_backdrops() -> { id: path }`, `media_set_backdrop(id, path | null)`. Event `media-changed`.
-* **Safety**: every path from the page must be in the index, and its canonical path must still lie inside its source folder. The page cannot name a folder. No capture is changed, deleted or uploaded; a chosen background is a copy in `backdrops/`.
+* **Commands** (camelCase): `media_list(rescan) -> { dirs, sep, games, items: [[dir, name, takenAt, size, game | -1]], scanning, truncated, canCopy }` (newest first), `media_game(id) -> { items: [{ path, takenAt, size }] (40 at most), total }`, `media_reveal(path)`, `media_copy(path)`, `media_poster(path, jpeg)`, `media_set_backdrop(id, path)` (writes the `hero` of the user edits, see "Names and pictures of the user"). Event `media-changed`.
+* **Safety**: every path from the page must be in the index, and its canonical path must still lie inside its source folder. The page cannot name a folder. No capture is changed, deleted or uploaded; a chosen background is a copy in `useart/`.
 * **Cost**: the walk runs on a low-priority thread and waits while the launcher is in the background. `media-index.json` gives the list at once on the next start; `media-thumbs` holds at most 200 MB. Clips go out in 2 MB ranges. Stills of clips are drawn by the page one at a time, never while a game runs.
 * **Test switch**: `HEX_MEDIA_HOME=<dir>` (test builds) replaces the profile with `<dir>/Videos` and `<dir>/Steam`; with `HEX_WINDOW` and without it nothing is scanned.
 
@@ -605,6 +610,15 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
 
 GOG and EA answer per game: a sync asks for at most 40, games installed or played lately first, an answer is kept for a day (an hour for those), and the first
 refusal ends it. The answers live in the accounts cache until sign-out; a failure keeps the last ones and never fails the sync.
+## Names and pictures of the user
+`hex-store/src/useredits.rs`, commands in `hex-app/src/artedit.rs`, screen "Название и картинки" (`views/artedit.js`, overlay `artedit`, route `#library/<tab>/<n>&artedit`; mock `mockedit.js`, flags `edited`, `edfail=<code>`, `edcancel`).
+
+* **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
+* **Tile and copies**: an edit belongs to the tile and is kept on every copy, so another chosen copy, or a copy that leaves, changes nothing. A new copy with the same store title inherits it. Split: both halves keep the look, later edits are separate. Join: the game the join was started from decides, what it lacks comes from the other; undoing the join gives each its own back.
+* **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules; search and rules match the original too. A custom game has no store title, its name is the user's.
+* **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when its last user is gone. Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
+* **Backup and sync**: a backup carries all of it (`looks`). Sync carries only the name of a game added by hand.
+* Backgrounds chosen by older versions (`media.json`, `backdrops/`) move here at the first start.
 ## Game saves (backup and restore)
 
 Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex-app/src/saves.rs`. Screen: `ui/js/views/saves.js`, opened from Manage game; mock route `#page/<i>&saves` with `&savesnone`, `&saveslarge`, `&savesrun`, `&savesfail`.
@@ -674,20 +688,20 @@ Rules that must stay true:
 Game saves are another feature; the two are named apart in the UI.
 
 - One file, `<data>/backups/hex-backup-<UTC time>.json`; `hex-backup-auto-*` are the ones Hex makes before a restore (last 10 kept). It covers the active profile.
-- Shape: `{ app, version, createdAt, format: 2, minFormat, profile, auto, library, settings, shop, display, launch, backgrounds, folders, sha256 }`. `sha256` is the last member and covers every byte before it.
+- Shape: `{ app, version, createdAt, format: 2, minFormat, profile, auto, library, settings, shop, display, launch, looks, folders, sha256 }`. `sha256` is the last member and covers every byte before it.
   Format 1 (up to 0.4.9: settings, shop, display, no checksum) is still read. A reader refuses `minFormat` above its own and ignores sections and keys it does not know.
 - **How a new area joins**, by where its data is:
-  - a field of `UserState` (an edited name): nothing to do, it travels and syncs by itself, unless its value is a path or its name looks like a secret;
+  - a field of `UserState`: nothing to do, it travels and syncs by itself, unless its value is a path or its name looks like a secret;
   - a field of `Settings` (Home rows, pins, text size, contrast): nothing to do. Settings are per profile and so is a backup;
   - a new key of `library.json`: one line in `libdata::KEYS` with the rule that merges it;
   - a file of its own: one `Section` in `backup::SECTIONS` (`part` = the switch it belongs to, `file` = what is put back when a restore fails, `reload` = drop what is in memory);
-  - pictures the user chose: keep them in a folder of the profile, export with `pack_picture`, restore with `unpack_picture` (see `backgrounds`). Never store the path in a field that travels.
-    A restore leaves the old picture file in place, because the automatic backup only names it.
+  - pictures the user chose: keep them in a folder of the profile, carry them by file name with `pack_picture` and check them again on the way in (see `looks` and `Store::restore_edits`). Never store the path in a field that travels.
+    A restore leaves the old picture file in place, because the automatic backup only names it; `sweep_pictures` removes it once no automatic backup does.
 
   Then add the area to the test `everything_reaches_a_new_pc_and_survives_a_reopen`.
 - Never joins: what is going on right now (`open-sessions.json`, the download queue and journal, pending save backups) and what is true for one PC only (paths, sizes on disk, store choices, caches, `cover-checks.json`).
   Paths are dropped on the way out and on the way in (`libdata::drop_paths`). Two kinds are carried on purpose and checked here: the file of a game added by hand (not there = not installed) and remembered folders of games (not there = left out).
-- Copy rules merge per game: a choice made here stays the newest. A smart collection whose name is taken gets a number. Chosen backgrounds: at most 30 MB of pictures in a backup the user makes, large PNGs as JPEG; the preview says how many are missing.
+- Copy rules merge per game: a choice made here stays the newest. A smart collection whose name is taken gets a number. Names and pictures of games (`looks`): a field set here stays when adding; at most 30 MB of pictures in a backup the user makes, large PNGs as JPEG; the preview says how many are missing.
 - Order at start: `backup::recover_at_start`, `Store::open`, `OpenSessions::recover`. A cut-off restore is undone first, then the interrupted session is counted on the right library.
 - Every write of the library goes through `Store::write_library` or `mark_dirty`: both move `change_count`, which sync watches. A way around them would leave changes unsent. `replace_library` and `reload` drop `schemaVersion` from the unknown keys, as opening must when it is written separately.
 - Never in it: accounts, tokens, API keys, add-ons and their settings, the MCP config, the Steam profile id, wallpapers, caches. Fields and launch arguments that look like secrets are dropped even if a later version puts them in one of the parts.

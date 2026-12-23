@@ -1,0 +1,31 @@
+// Strings of the "Name and pictures" screen; i18n.js adds them to its two dictionaries.
+export const ru = {
+  'ed.title': 'Название и картинки', 'ed.rowHint': 'Как игра выглядит в Hex',
+  'ed.name': 'Название', 'ed.cover': 'Обложка', 'ed.hero': 'Фон', 'ed.logo': 'Логотип', 'ed.icon': 'Иконка',
+  'ed.nameHint': 'Поиск найдёт игру и по прежнему названию: {t}', 'ed.was': 'Исходное: {t}',
+  'ed.d.cover': 'Плитка на главной и в библиотеке', 'ed.d.hero': 'За страницей игры', 'ed.d.logo': 'Вместо названия на странице игры', 'ed.d.icon': 'В статистике и на экране дисков',
+  'ed.changed': 'Своя картинка', 'ed.rename': 'Изменить…', 'ed.file': 'Выбрать файл…', 'ed.steam': 'Взять у игры из Steam…', 'ed.shots': 'Из моих скриншотов…', 'ed.reset': 'Вернуть исходное',
+  'ed.all': 'Вернуть всё исходное', 'ed.allHint': 'Название и все картинки', 'ed.allAsk': 'Вернуть название и все картинки?', 'ed.allYes': 'Вернуть', 'ed.allNo': 'Оставить',
+  'ed.set': 'Набор картинок', 'ed.setHint': 'Все картинки сразу от одной игры из Steam',
+  'ed.pick': 'Выберите картинку', 'ed.pickFilter': 'Картинки', 'ed.working': 'Готовим картинку…',
+  'ed.from': 'Выберите игру, у которой взять картинку', 'ed.fromTitle': '{f} из Steam',
+  'ed.saved': 'Сохранено', 'ed.resetDone': 'Исходное возвращено',
+  'ed.e.not-image': 'Нужна картинка PNG или JPG либо иконка ICO или ICNS', 'ed.e.too-big': 'Картинка слишком большая: до 40 МБ и 16 384 точек по стороне', 'ed.e.too-small': 'Картинка слишком маленькая',
+  'ed.e.network': 'Скопируйте картинку на этот компьютер: сетевые папки Hex не открывает', 'ed.e.full': 'Своих картинок уже на 1 ГБ. Верните часть исходных', 'ed.e.none': 'У этой игры в Steam нет такой картинки',
+  'ed.e.offline': 'Нет сети. Попробуйте позже', 'ed.e.other': 'Не удалось сохранить',
+};
+export const en = {
+  'ed.title': 'Name and pictures', 'ed.rowHint': 'How the game looks in Hex',
+  'ed.name': 'Name', 'ed.cover': 'Cover', 'ed.hero': 'Background', 'ed.logo': 'Logo', 'ed.icon': 'Icon',
+  'ed.nameHint': 'Search still finds the game by its old name: {t}', 'ed.was': 'Original: {t}',
+  'ed.d.cover': 'The tile on Home and in the library', 'ed.d.hero': 'Behind the game page', 'ed.d.logo': 'In place of the name on the game page', 'ed.d.icon': 'In statistics and on the disk space screen',
+  'ed.changed': 'Your picture', 'ed.rename': 'Change…', 'ed.file': 'Choose a file…', 'ed.steam': 'From a Steam game…', 'ed.shots': 'From my screenshots…', 'ed.reset': 'Back to the original',
+  'ed.all': 'Everything back to the original', 'ed.allHint': 'The name and all pictures', 'ed.allAsk': 'Bring back the name and all pictures?', 'ed.allYes': 'Bring back', 'ed.allNo': 'Keep mine',
+  'ed.set': 'Set of pictures', 'ed.setHint': 'All pictures at once from one Steam game',
+  'ed.pick': 'Choose a picture', 'ed.pickFilter': 'Pictures', 'ed.working': 'Preparing the picture…',
+  'ed.from': 'Choose the game to take the picture from', 'ed.fromTitle': '{f} from Steam',
+  'ed.saved': 'Saved', 'ed.resetDone': 'The original is back',
+  'ed.e.not-image': 'Choose a PNG or JPG picture, or an ICO or ICNS icon', 'ed.e.too-big': 'The picture is too big: at most 40 MB and 16,384 pixels a side', 'ed.e.too-small': 'The picture is too small',
+  'ed.e.network': 'Copy the picture to this computer: Hex does not open network folders', 'ed.e.full': 'Your pictures already take 1 GB. Bring some originals back', 'ed.e.none': 'This game has no such picture on Steam',
+  'ed.e.offline': 'No network. Try again later', 'ed.e.other': 'Could not save',
+};

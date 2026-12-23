@@ -189,6 +189,12 @@ pub struct Game {
     /// Every copy of a tile that has more than one, the one that starts (this record's id) first; left out otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<CopyRef>,
+    /// The launcher's title when `title` is the user's own name for the game; left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_title: Option<String>,
+    /// What the user changed: "title", "cover", "hero", "logo", "icon"; left out when nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edited: Vec<String>,
 }
 
 impl Game {
@@ -229,6 +235,8 @@ impl Game {
             added_at: None,
             exe_hint: scanned.exe_hint,
             copies: Vec::new(),
+            original_title: None,
+            edited: Vec::new(),
         }
     }
 

@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 /// A child module: it works on the store's private library file.
 #[path = "copies.rs"]
 pub mod copies;
+#[path = "useredits.rs"]
+pub mod useredits;
 
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
@@ -217,6 +219,10 @@ impl Paths {
     pub fn covers(&self) -> PathBuf {
         self.root.join("covers")
     }
+    /// Pictures the user chose for games (see `useredits`). Unlike the covers they cannot be fetched again.
+    pub fn user_art(&self) -> PathBuf {
+        self.root.join("useart")
+    }
 }
 
 const MAX_COLLECTION_NAME: usize = 40;
@@ -262,6 +268,9 @@ struct LibraryFile {
     /// Copies the user split, joined or chose to start (see `copies`).
     #[serde(deserialize_with = "copies::lenient", skip_serializing_if = "copies::CopyRules::is_empty")]
     copy_rules: copies::CopyRules,
+    /// Names and pictures the user gave games, by copy id (see `useredits`).
+    #[serde(deserialize_with = "useredits::lenient", skip_serializing_if = "BTreeMap::is_empty")]
+    user_edits: useredits::UserEdits,
     /// Top-level keys of a newer build, kept and written back so an older build never drops them.
     #[serde(flatten, deserialize_with = "newer_keys", skip_serializing_if = "BTreeMap::is_empty")]
     extra: BTreeMap<String, serde_json::Value>,
@@ -751,7 +760,11 @@ impl Store {
 
     /// One specific copy by its own id (what `play`/`install` act on), with only its own playtime.
     pub fn game(&self, id: &str) -> Option<Game> {
-        self.merged(id)
+        let mut g = self.merged(id)?;
+        if let Some(t) = self.lookup_title(&g) {
+            g.title = t;
+        }
+        Some(g)
     }
 
     /// The tile that contains `id` (same shape as an entry of [`Store::games`]).
@@ -773,8 +786,15 @@ impl Store {
         v
     }
 
+    /// The tiles as they are shown, with the user's own names and pictures (see `useredits`).
+    pub fn shown_games(&self) -> Vec<Game> {
+        let mut tiles: Vec<Game> = self.groups().iter().map(|m| self.shown_tile(m)).collect();
+        tiles.sort_by(|a, b| a.id.cmp(&b.id));
+        tiles
+    }
+
     pub fn library(&self) -> LibraryPayload {
-        let games = self.games();
+        let games = self.shown_games();
         let launchers = summarize_launchers(&games, &self.lib.launchers);
         LibraryPayload { games, launchers, collections: self.lib.collections.clone(), smart: self.smart_collections() }
     }
@@ -982,6 +1002,7 @@ impl Store {
     /// Remove several custom games with one write; ids that are not custom games are left alone. Returns how many went.
     pub fn remove_custom_many(&mut self, ids: &[String]) -> Result<usize, StoreError> {
         let mut n = 0;
+        let edits = self.lib.user_edits.clone();
         for id in ids {
             if self.lib.custom.remove(id).is_none() {
                 continue;
@@ -995,9 +1016,11 @@ impl Store {
             self.lib.art_links.remove(id);
             self.lib.link_tried.remove(id);
             self.lib.copy_rules.forget(id);
+            self.lib.user_edits.remove(id);
         }
         if n > 0 {
             self.save_library()?;
+            self.drop_unused(&edits);
         }
         Ok(n)
     }
@@ -1053,7 +1076,10 @@ impl Store {
             .filter(|g| !self.lib.art_links.contains_key(&g.id))
             // a miss is remembered 30 days; misses from before the edition-aware match (0.4.2) are asked once more now
             .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| *t < LINK_RULES_SINCE || hex_core::age_secs(now, *t) > 30 * 24 * 3600))
-            .map(|g| (g.id, g.title))
+            .map(|g| {
+                let t = self.lookup_title(&g);
+                (g.id, t.unwrap_or(g.title))
+            })
             .collect()
     }
 
@@ -1217,11 +1243,12 @@ impl Store {
     /// Every recorded play session of every copy: (copy id, title, session). The play log behind the stats screen.
     pub fn all_sessions(&self) -> Vec<(String, String, Session)> {
         let mut out = Vec::new();
+        let named = self.shown_titles();
         for (id, u) in &self.lib.user {
             if u.sessions.is_empty() {
                 continue;
             }
-            let title = self.title_of(id).unwrap_or_else(|| id.clone());
+            let title = named.get(id).cloned().or_else(|| self.title_of(id)).unwrap_or_else(|| id.clone());
             out.extend(u.sessions.iter().map(|s| (id.clone(), title.clone(), *s)));
         }
         out
@@ -1332,11 +1359,12 @@ pub struct ImageIndex {
     files: RwLock<HashSet<PathBuf>>,
     covers: PathBuf,
     wallpapers: PathBuf,
+    user_art: PathBuf,
 }
 
 impl ImageIndex {
     fn new(paths: &Paths) -> ImageIndex {
-        ImageIndex { files: RwLock::default(), covers: paths.covers(), wallpapers: paths.wallpapers() }
+        ImageIndex { files: RwLock::default(), covers: paths.covers(), wallpapers: paths.wallpapers(), user_art: paths.user_art() }
     }
 
     fn rebuild(&self, lib: &LibraryFile) {
@@ -1373,7 +1401,8 @@ impl ImageIndex {
         if !ok_ext || path.components().any(|c| c.as_os_str() == "..") || crate::is_unc(path) {
             return false;
         }
-        path.starts_with(&self.covers) || path.starts_with(&self.wallpapers) || self.files.read().unwrap_or_else(PoisonError::into_inner).contains(path)
+        [&self.covers, &self.wallpapers, &self.user_art].iter().any(|d| path.starts_with(d))
+            || self.files.read().unwrap_or_else(PoisonError::into_inner).contains(path)
     }
 }
 
