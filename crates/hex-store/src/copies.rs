@@ -326,14 +326,15 @@ impl Store {
         for g in &part {
             let same_note = self.lib.user.get(&g.id).and_then(|u| u.note.as_ref()) == note.as_ref();
             if !same_note
-                || (g.favorite, g.hidden, &g.status, g.rating, &g.collections)
-                    != (shown.favorite, shown.hidden, &shown.status, shown.rating, &shown.collections)
+                || (g.favorite, g.hidden, &g.status, g.rating, g.play_next, &g.collections)
+                    != (shown.favorite, shown.hidden, &shown.status, shown.rating, shown.play_next, &shown.collections)
             {
                 let u = self.lib.user.entry(g.id.clone()).or_default();
                 u.favorite = shown.favorite;
                 u.hidden = shown.hidden;
                 u.status = shown.status.clone();
                 u.rating = shown.rating;
+                u.play_next = shown.play_next;
                 u.note = note.clone();
                 u.collections = shown.collections.clone();
             }

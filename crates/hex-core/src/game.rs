@@ -9,6 +9,10 @@ pub const STATUSES: [&str; 4] = ["playing", "done", "planned", "dropped"];
 pub const RATING_MAX: u8 = 5;
 /// Longest private note, in characters.
 pub const NOTE_MAX: usize = 1000;
+/// Games the "Play next" list takes. Two PCs that sync may bring more together; nothing is dropped then.
+pub const PLAY_NEXT_MAX: usize = 10;
+/// Places in that list stay within what a JavaScript number holds.
+pub const PLAY_NEXT_LIMIT: i64 = 1 << 52;
 
 /// A rating this build can not show counts as none: one odd value must not make the whole library unreadable.
 fn lenient_rating<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
@@ -18,6 +22,11 @@ fn lenient_rating<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, 
 fn lenient_note<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     Ok(v.as_str().filter(|s| !s.trim().is_empty()).map(str::to_string))
+}
+
+fn lenient_place<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_i64().filter(|n| *n != 0 && (-PLAY_NEXT_LIMIT..PLAY_NEXT_LIMIT).contains(n)))
 }
 
 /// Stable id string, `"<source>:<native id>"`.
@@ -108,6 +117,10 @@ pub struct UserState {
     /// The user's private note, plain text. It is on purpose not part of [`Game`]: assistants and add-ons are answered from that.
     #[serde(default, deserialize_with = "lenient_note", skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// In the "Play next" list, and where: smaller comes first, never 0. A place of its own per game (not one saved list), so two PCs
+    /// that reorder at the same time merge game by game.
+    #[serde(default, deserialize_with = "lenient_place", skip_serializing_if = "Option::is_none")]
+    pub play_next: Option<i64>,
     /// Playtime tracked by Hex Launcher itself (sum of sessions plus imported).
     #[serde(default)]
     pub playtime_secs: u64,
@@ -206,6 +219,9 @@ pub struct Game {
     /// The user's own rating, 1..=[`RATING_MAX`].
     #[serde(default)]
     pub rating: Option<u8>,
+    /// Place in the "Play next" list (smaller = sooner); left out when it is not there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play_next: Option<i64>,
     /// When the launcher first saw this game (unix s); None = unknown or it was already there.
     #[serde(default)]
     pub added_at: Option<i64>,
@@ -257,6 +273,7 @@ impl Game {
             status: user.status.clone(),
             collections: user.collections.clone(),
             rating: user.rating,
+            play_next: user.play_next,
             added_at: None,
             exe_hint: scanned.exe_hint,
             copies: Vec::new(),
@@ -292,7 +309,10 @@ mod tests {
     #[test]
     fn rating_and_note_load_leniently_and_the_note_stays_out_of_the_game_record() {
         let old: UserState = serde_json::from_str(r#"{"favorite":true}"#).unwrap();
-        assert_eq!((old.rating, old.note.as_deref()), (None, None));
+        assert_eq!((old.rating, old.note.as_deref(), old.play_next), (None, None, None));
+        for odd in [r#"{"playNext":0}"#, r#"{"playNext":"first"}"#, r#"{"playNext":1.5}"#, r#"{"playNext":9223372036854775807}"#] {
+            assert_eq!(serde_json::from_str::<UserState>(odd).unwrap().play_next, None, "{odd}");
+        }
         let text = serde_json::to_string(&old).unwrap();
         assert!(!text.contains("rating") && !text.contains("note"), "an unused field is not written");
         let u: UserState = serde_json::from_str(r#"{"rating":4,"note":"stopped at the bridge","mood":"calm"}"#).unwrap();

@@ -532,6 +532,7 @@ fn main() {
             commands::set_hidden,
             commands::set_status,
             commands::set_rating,
+            commands::set_play_next,
             commands::game_note,
             commands::set_game_note,
             commands::create_collection,
