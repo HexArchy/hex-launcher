@@ -5,7 +5,8 @@ use crate::manifest::is_image_path;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const MAX_ITEMS: usize = 60;
+/// Hard ceiling for any list; each kind has its own lower limit in [`ItemRules::max`].
+pub const MAX_ITEMS: usize = 500;
 pub const MAX_TITLE: usize = 80;
 pub const MAX_SUBTITLE: usize = 120;
 pub const MAX_DATA_ART: usize = 150 * 1024;

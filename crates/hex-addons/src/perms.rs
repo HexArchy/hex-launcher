@@ -39,6 +39,16 @@ pub enum Permission {
     Commands,
     /// Scheduled background tasks (rate-limited, at most one run per 15 minutes).
     Background,
+    /// When and how much a game was played, and which are favourites (extra fields of `hex.games.*`, needs `games.read` too).
+    GamesActivity,
+    /// Be told that the library changed.
+    EventsLibrary,
+    /// Be told that a game started or stopped.
+    EventsGames,
+    /// Be told how downloads are going.
+    EventsDownloads,
+    /// Add a store: its games, installs, downloads and launches.
+    StoreProvider,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -67,6 +77,11 @@ impl Permission {
             "launch.hooks" => Permission::LaunchHooks,
             "commands" => Permission::Commands,
             "background" => Permission::Background,
+            "games.activity" => Permission::GamesActivity,
+            "events.library" => Permission::EventsLibrary,
+            "events.games" => Permission::EventsGames,
+            "events.downloads" => Permission::EventsDownloads,
+            "store.provider" => Permission::StoreProvider,
             _ if s.starts_with("override:") => {
                 let id = &s["override:".len()..];
                 if !crate::providers::is_builtin(id) {
@@ -87,8 +102,24 @@ impl Permission {
     pub fn risk(&self) -> Risk {
         match self {
             Permission::LaunchExe | Permission::Override(_) => Risk::High,
-            Permission::Net(_) | Permission::GamesRead | Permission::LaunchHooks | Permission::Background | Permission::Metadata => Risk::Medium,
+            Permission::Net(_)
+            | Permission::GamesRead
+            | Permission::LaunchHooks
+            | Permission::Background
+            | Permission::Metadata
+            | Permission::GamesActivity
+            | Permission::EventsGames
+            | Permission::EventsDownloads
+            | Permission::StoreProvider => Risk::Medium,
             _ => Risk::Low,
+        }
+    }
+
+    /// The `apiVersion` a manifest needs to ask for this permission (an older Hex then says "needs a newer Hex Launcher", not "unknown").
+    pub fn since(&self) -> u32 {
+        match self {
+            Permission::GamesActivity | Permission::EventsLibrary | Permission::EventsGames | Permission::EventsDownloads | Permission::StoreProvider => 2,
+            _ => 1,
         }
     }
 
@@ -112,6 +143,11 @@ impl Permission {
             Permission::LaunchHooks => "launch.hooks",
             Permission::Commands => "commands",
             Permission::Background => "background",
+            Permission::GamesActivity => "games.activity",
+            Permission::EventsLibrary => "events.library",
+            Permission::EventsGames => "events.games",
+            Permission::EventsDownloads => "events.downloads",
+            Permission::StoreProvider => "store.provider",
         }
     }
 }
@@ -140,15 +176,15 @@ pub fn method_need(method: &str) -> Option<Need> {
     Some(match method {
         "storage.get" | "storage.set" | "storage.remove" | "storage.keys" => Need::One(Permission::Storage),
         "notify" | "toast" => Need::One(Permission::Notifications),
-        "games.list" => Need::One(Permission::GamesRead),
+        "games.list" | "games.get" => Need::One(Permission::GamesRead),
         "net.fetch" => Need::AnyNet,
-        "settings.get" | "log" | "host.info" | "i18n.t" => Need::Nothing,
+        "settings.get" | "log" | "host.info" | "i18n.t" | "permissions.list" | "refresh" => Need::Nothing,
         _ => return None,
     })
 }
 
 /// The messages the host sends INTO an addon (the addon registers handlers with `hex.on`). Used to refuse anything else.
-pub const HOST_METHODS: [&str; 15] = [
+pub const HOST_METHODS: [&str; 25] = [
     "home.section",
     "game.action",
     "library.games",
@@ -164,7 +200,29 @@ pub const HOST_METHODS: [&str; 15] = [
     "launch.after",
     "command.run",
     "task.run",
+    "store.library",
+    "store.launch",
+    "store.install",
+    "store.update",
+    "store.uninstall",
+    "store.pause",
+    "store.resume",
+    "store.cancel",
+    "store.move",
+    "store.downloads",
 ];
+
+/// What an addon can be told about (`contributes.events`, `hex.events.on`), with the permission each needs.
+pub const EVENTS: [(&str, Permission); 4] = [
+    ("library.changed", Permission::EventsLibrary),
+    ("game.started", Permission::EventsGames),
+    ("game.stopped", Permission::EventsGames),
+    ("download.changed", Permission::EventsDownloads),
+];
+
+pub fn event_need(name: &str) -> Option<Permission> {
+    EVENTS.iter().find(|(n, _)| *n == name).map(|(_, p)| p.clone())
+}
 
 #[cfg(test)]
 mod tests {
@@ -183,6 +241,11 @@ mod tests {
             "launch.exe",
             "net:api.example.com",
             "net:*.example.com",
+            "games.activity",
+            "events.library",
+            "events.games",
+            "events.downloads",
+            "store.provider",
         ] {
             assert_eq!(Permission::parse(s).unwrap().to_string(), s);
         }

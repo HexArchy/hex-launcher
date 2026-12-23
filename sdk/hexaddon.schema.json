@@ -1,0 +1,614 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Hex Launcher add-on manifest",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "id",
+  "name",
+  "version",
+  "apiVersion",
+  "author"
+ ],
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "id": {
+   "description": "Reverse-dns, lower case: dev.yourname.my-addon",
+   "type": "string",
+   "minLength": 5,
+   "maxLength": 64,
+   "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+  },
+  "name": {
+   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+   "oneOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   ]
+  },
+  "version": {
+   "type": "string",
+   "description": "Semantic version: 1.2.3",
+   "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+  },
+  "apiVersion": {
+   "description": "The hex API version the add-on is written for",
+   "enum": [
+    1,
+    2
+   ]
+  },
+  "author": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 64
+  },
+  "description": {
+   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+   "oneOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   ]
+  },
+  "icon": {
+   "type": "string",
+   "pattern": "\\.(png|jpe?g|webp)$"
+  },
+  "entry": {
+   "type": "string",
+   "pattern": "\\.js$",
+   "description": "The script. Not needed for themes, wallpapers and settings."
+  },
+  "permissions": {
+   "type": "array",
+   "maxItems": 16,
+   "uniqueItems": true,
+   "items": {
+    "anyOf": [
+     {
+      "const": "storage",
+      "description": "hex.storage: a small store of its own"
+     },
+     {
+      "const": "notifications",
+      "description": "hex.toast and hex.notify"
+     },
+     {
+      "const": "games.read",
+      "description": "Titles of the library"
+     },
+     {
+      "const": "games.activity",
+      "description": "Play time, last played, favourites (needs games.read, API 2)"
+     },
+     {
+      "const": "home.sections",
+      "description": "Rows on Home"
+     },
+     {
+      "const": "game.actions",
+      "description": "Items in Manage game"
+     },
+     {
+      "const": "game.panels",
+      "description": "Blocks in Manage game"
+     },
+     {
+      "const": "library.source",
+      "description": "Games in the library"
+     },
+     {
+      "const": "theme",
+      "description": "Colour themes"
+     },
+     {
+      "const": "wallpapers",
+      "description": "Wallpapers"
+     },
+     {
+      "const": "store.data",
+      "description": "Prices and deals"
+     },
+     {
+      "const": "metadata",
+      "description": "Game details (needs games.read)"
+     },
+     {
+      "const": "launch.hooks",
+      "description": "Code before and after a game starts"
+     },
+     {
+      "const": "commands",
+      "description": "Buttons on the add-on page"
+     },
+     {
+      "const": "background",
+      "description": "Scheduled tasks"
+     },
+     {
+      "const": "launch.exe",
+      "description": "Start programs in folders the user picked"
+     },
+     {
+      "const": "store.provider",
+      "description": "A store of its own (API 2)"
+     },
+     {
+      "const": "events.library",
+      "description": "library.changed (API 2)"
+     },
+     {
+      "const": "events.games",
+      "description": "game.started and game.stopped (API 2)"
+     },
+     {
+      "const": "events.downloads",
+      "description": "download.changed (API 2)"
+     },
+     {
+      "type": "string",
+      "pattern": "^net:(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$",
+      "description": "net:api.example.com"
+     },
+     {
+      "enum": [
+       "override:steam",
+       "override:epic",
+       "override:ea",
+       "override:gog",
+       "override:ubisoft",
+       "override:battlenet",
+       "override:xbox",
+       "override:hydra"
+      ]
+     }
+    ]
+   }
+  },
+  "overrides": {
+   "type": "array",
+   "maxItems": 4,
+   "items": {
+    "enum": [
+     "steam",
+     "epic",
+     "ea",
+     "gog",
+     "ubisoft",
+     "battlenet",
+     "xbox",
+     "hydra"
+    ]
+   },
+   "description": "Built-in integrations this add-on can replace"
+  },
+  "contributes": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "What the add-on adds",
+   "required": [],
+   "properties": {
+    "homeSections": {
+     "type": "array",
+     "description": "Rows on Home (home.section)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "title"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "title": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       }
+      }
+     }
+    },
+    "gameActions": {
+     "type": "array",
+     "description": "Items in Manage game (game.action)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "title"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "title": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       }
+      }
+     }
+    },
+    "gamePanels": {
+     "type": "array",
+     "description": "Blocks in Manage game (game.panel)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "title"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "title": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       }
+      }
+     }
+    },
+    "librarySources": {
+     "type": "array",
+     "description": "Lists of games (library.games)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "title"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "title": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       }
+      }
+     }
+    },
+    "stores": {
+     "type": "array",
+     "description": "Stores of your own (store.*, API 2)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "name",
+       "capabilities"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "name": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       },
+       "capabilities": {
+        "type": "array",
+        "uniqueItems": true,
+        "contains": { "const": "library"
+        },
+        "items": { "enum": [ "library", "launch", "install", "update", "uninstall", "pause", "cancel", "progress", "move", "driveChoice" ]
+        }
+       }
+      }
+     }
+    },
+    "events": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "enum": [
+       "library.changed",
+       "game.started",
+       "game.stopped",
+       "download.changed"
+      ]
+     },
+     "description": "What hex.events.on may listen to (API 2)"
+    },
+    "themes": {
+     "type": "array",
+     "description": "Colour themes",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "name",
+       "vars"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "name": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       },
+       "vars": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": { "--bg-base": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }, "--bg-layer": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }, "--bg-plain": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }, "--bg-settings": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }, "--accent": { "type": "string", "pattern": "^\\d{1,3} \\d{1,3} \\d{1,3}$" }, "--accent-ink": { "type": "string", "pattern": "^\\d{1,3} \\d{1,3} \\d{1,3}$" }, "--tint": { "type": "string", "pattern": "^\\d{1,3} \\d{1,3} \\d{1,3}$" }
+        }
+       }
+      }
+     }
+    },
+    "wallpapers": {
+     "type": "array",
+     "description": "Wallpapers",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "name",
+       "image"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "name": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       },
+       "image": {
+        "type": "string",
+        "pattern": "\\.(png|jpe?g|webp)$"
+       }
+      }
+     }
+    },
+    "storeSources": {
+     "type": "array",
+     "description": "Prices and deals (store.data)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "title",
+       "kind"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "title": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       },
+       "kind": {
+        "enum": [ "deals", "prices"
+        ]
+       }
+      }
+     }
+    },
+    "metadata": {
+     "type": "array",
+     "description": "Game details (metadata.get)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "title"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "title": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       }
+      }
+     }
+    },
+    "launchHooks": {
+     "type": "array",
+     "description": "launch.before and launch.after",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "when"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "when": {
+        "enum": [ "before", "after"
+        ]
+       },
+       "timeoutMs": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 3000
+       }
+      }
+     }
+    },
+    "commands": {
+     "type": "array",
+     "description": "Buttons on the add-on page (command.run)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "title"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "title": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       }
+      }
+     }
+    },
+    "tasks": {
+     "type": "array",
+     "description": "Scheduled tasks (task.run)",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "everyMinutes"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,32}$"
+       },
+       "everyMinutes": {
+        "type": "integer",
+        "minimum": 15,
+        "maximum": 1440
+       }
+      }
+     }
+    },
+    "locales": {
+     "type": "object",
+     "description": "Language files for hex.i18n.t",
+     "additionalProperties": {
+      "type": "string",
+      "pattern": "\\.json$"
+     }
+    },
+    "provider": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "capabilities"
+     ],
+     "properties": {
+      "capabilities": {
+       "type": "array",
+       "items": {
+        "enum": [ "library", "launch", "art", "storeData"
+        ]
+       }
+      }
+     }
+    },
+    "settings": {
+     "type": "array",
+     "description": "Fields on the add-on page",
+     "maxItems": 24,
+     "items": {
+      "type": "object",
+      "required": [
+       "key",
+       "type",
+       "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "key": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,32}$"
+       },
+       "type": {
+        "enum": [ "toggle", "number", "choice", "text"
+        ]
+       },
+       "label": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       },
+       "description": {
+        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
+        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
+        ]
+       },
+       "default": {},
+       "min": {
+        "type": "number"
+       },
+       "max": {
+        "type": "number"
+       },
+       "maxLength": {
+        "type": "integer"
+       },
+       "options": {
+        "type": "array",
+        "items": { "type": "object", "additionalProperties": false, "required": [ "value", "label" ], "properties": { "value": { "type": "string" }, "label": { "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }", "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } } ] } }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}
