@@ -206,6 +206,8 @@ pub fn toast_text(ru: bool, kind: &str, title: &str, body: &str) -> (String, Str
         ("free", false) => ("Free game".into(), title.to_string()),
         ("found", true) => ("Найдены новые игры".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
         ("found", false) => ("New games found".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
+        ("folder", true) => ("Новые игры в вашей папке".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
+        ("folder", false) => ("New games in your folder".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
         ("update", true) => ("Доступно обновление".into(), format!("Hex Launcher {title}")),
         _ => ("Update available".into(), format!("Hex Launcher {title}")),
     }
@@ -272,13 +274,38 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
+/// Whether `shutdown_cleanup` has run. Held for the whole cleanup, so a second caller (window close racing the Exit event)
+/// waits until it is finished.
+static CLEANED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+
+/// The process stays alive although it was cleaned up to end: the update installer did not start (the user said no to the
+/// Windows permission question). Without this no game would start any more, the window and the tray icon would stay gone and
+/// the real exit would save nothing.
+pub fn undo_shutdown(app: &AppHandle) {
+    {
+        let mut done = CLEANED.lock().unwrap_or_else(|e| e.into_inner());
+        if !std::mem::take(&mut *done) {
+            return;
+        }
+    }
+    let Some(st) = app.try_state::<AppState>() else { return };
+    st.launch.resume();
+    let settings = st.store.lock().map(|s| s.settings()).unwrap_or_default();
+    crate::haptics::configure(&settings);
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if settings.tray {
+            sync_tray(&a, true);
+        }
+        show_main(&a);
+    });
+}
+
 /// Everything that must happen before the process ends, however it ends (quit, `--close`, profile switch, update, window
 /// gone): a running game is recorded as a session, unsaved library changes are written, the display and the pad go back.
 /// Runs once; later calls do nothing.
 pub fn shutdown_cleanup(app: &AppHandle) {
-    // Held for the whole cleanup, so a second caller (window close racing the Exit event) waits until it is finished.
-    static DONE: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
-    let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut done = CLEANED.lock().unwrap_or_else(|e| e.into_inner());
     if *done {
         return;
     }

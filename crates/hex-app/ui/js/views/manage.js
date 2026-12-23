@@ -11,7 +11,7 @@ import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
 import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
-import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
+import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher, openFolder } from '../actions.js';
 import { canMove, moveMenu } from '../downloads.js';
 import { openArtPick } from './artpick.js';
 import { openCopies, copyNames } from './copies.js';
@@ -111,7 +111,7 @@ export function mountManage(root) {
       if (!own(g)) head('game', t('cg.sec'));
       rows.push({ key: 'backdrop', kind: 'action', label: t('md.resetBg'), run: () => setBackdrop(g.id, null) });
     }
-    if (g.installed) {
+    if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
       head('launch', t('mg.launch'));
       if (info) {
         rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
@@ -124,12 +124,13 @@ export function mountManage(root) {
         if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
       } else rows.push({ key: 'wait', kind: 'info', quiet: true, label: infoFailed ? t('lo.loadFail') : t('fr.loading') });
     }
+    const launchHead = () => { if (!rows.some((r) => r.key === 'h-launch')) head('launch', t('mg.launch')); };
     if (g.installed && state.display) {
-      head('screen', t('mg.screen'));
+      launchHead();
       rows.push({ key: 'disp', kind: 'action', chev: true, label: t('disp.title'), desc: t('mg.screenHint'), value: prefText(g.id) || t('disp.none'), run: () => displayMenu(g) });
     }
     if (g.source === 'steam' && steamList().length) {
-      head('account', t('mg.account'));
+      launchHead();
       const cur = steamActive() || steamList()[0], many = canSwitchSteam();
       rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
@@ -145,16 +146,17 @@ export function mountManage(root) {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
+    if (g.source !== 'thirdparty' || g.installDir) head('files', t(g.source === 'thirdparty' ? 'mg.files' : 'mg.filesApp'));
+    if (g.installDir) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
     if (g.source !== 'thirdparty') {
-      head('files', t('mg.files'));
       rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
     }
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (canMove(g)) rows.push({ key: 'move', kind: 'action', chev: true, label: t('dl.move'), desc: t('dl.moveHint'), run: () => moveMenu(g.id, rl.el('move')) });
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-    if (canManage(g)) {
+    if (canUninstall(g)) {
       head('remove', t('mg.remove'));
-      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
+      rows.push({ key: 'uninstall', kind: 'action', label: t('menu.uninstall'), desc: g.source === 'xbox' ? t('mg.uninstallWin') : t('mg.uninstallHint', { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall')) });
     }
     if (g.source === 'custom') {
       head('remove', t('mg.remove'));

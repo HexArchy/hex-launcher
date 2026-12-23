@@ -3,11 +3,11 @@
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, searchGames, gameById, recentlyPlayed } from '../state.js';
+import { state, set, subscribe, searchGames, warmSearch, gameById, recentlyPlayed } from '../state.js';
 import { play } from '../actions.js';
 import { t } from '../i18n.js';
 import { debounce } from '../util.js';
-import { setFocusCell, COLS, STORE_COLS } from './grid.js';
+import { repeated, setFocusCell, COLS, STORE_COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { createStoreCard } from '../parts/storecard.js';
 import { openStorePage } from '../shop.js';
@@ -88,7 +88,7 @@ export function mountSearch(root) {
   function renderLib() {
     libHead.hidden = !libList.length;
     grid.hidden = !libList.length;
-    vg.setList(libList);
+    vg.setList(libList, { marked: repeated(libList) });
   }
   function renderShop() {
     sgrid.replaceChildren(...shopList.map((s) => createStoreCard(s)));
@@ -211,7 +211,7 @@ export function mountSearch(root) {
     if (!keys.has('overlay')) return;
     const on = state.overlay === 'search';
     root.hidden = !on;
-    if (on) { requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
+    if (on) { warmSearch(); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {
       ticket++; closeOsk();
       root.classList.remove('shown'); input.value = ''; input.blur(); libList = []; shopList = []; qList = []; qrow.replaceChildren(); qrow.hidden = true; shopState = 'idle';

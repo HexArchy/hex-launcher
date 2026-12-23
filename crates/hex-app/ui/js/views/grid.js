@@ -8,11 +8,18 @@ import { reveal } from '../nav.js';
 export const COLS = 8;
 export const STORE_COLS = 4;   // store tiles: wide Steam-banner cells
 
-export function cellFor(game, { showSource = false } = {}) {
+/** Ids of the games whose title is there more than once: they need the launcher mark to be told apart. */
+export function repeated(games) {
+  const n = new Map(), key = (g) => g.title.trim().toLowerCase();
+  for (const g of games) n.set(key(g), (n.get(key(g)) || 0) + 1);
+  return new Set(games.filter((g) => n.get(key(g)) > 1).map((g) => g.id));
+}
+
+export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   const face = h('span', { class: 'lface' });
   fillFace(face, game);
   face.append(h('span', { class: 'lring' }));
-  if (showSource) face.append(launcherMark(game.source, 'src'));   // small source mark: Library only
+  if (showSource || (sourceFor && sourceFor.has(game.id))) face.append(launcherMark(game.source, 'src'));   // small source mark: Library, and search results with the same title
   if (!game.installed) face.append(h('span', { class: 'dl', title: t('lib.notInstalled') }, ico('download')));
   return h('button', { class: 'lcell' + (game.installed ? '' : ' ni'), type: 'button', tabindex: '-1', dataset: { id: game.id }, 'aria-label': game.title },
     face, h('span', { class: 'lname' }, game.title));

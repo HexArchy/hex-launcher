@@ -111,6 +111,29 @@ pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageE
     Ok(Package { manifest, files })
 }
 
+/// Files an addon's author keeps next to the code (types, sources, tool settings, finished packages). They are left out when a folder is
+/// read or packed; a finished `.hexaddon` that contains them is still refused.
+pub fn is_dev_only(name: &str, dir: bool) -> bool {
+    let n = name.to_ascii_lowercase();
+    if dir {
+        return n == "node_modules";
+    }
+    ["package.json", "package-lock.json", "jsconfig.json", "tsconfig.json", "hexaddon.schema.json"].contains(&n.as_str())
+        || [".ts", ".map", ".hexaddon", ".sha256"].iter().any(|x| n.ends_with(x))
+}
+
+/// The archive of a checked package.
+pub fn write_zip(pkg: &Package) -> Result<Vec<u8>, PackageError> {
+    use std::io::Write;
+    let io = |e: std::io::Error| PackageError::Io(e.to_string());
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, bytes) in &pkg.files {
+        w.start_file(name.as_str(), zip::write::SimpleFileOptions::default()).map_err(|e| PackageError::Io(e.to_string()))?;
+        w.write_all(bytes).map_err(io)?;
+    }
+    Ok(w.finish().map_err(|e| PackageError::Io(e.to_string()))?.into_inner())
+}
+
 /// A package folder (symbolic links are refused, depth and size are limited).
 pub fn read_folder(dir: &Path) -> Result<Package, PackageError> {
     fn walk(base: &Path, dir: &Path, depth: usize, out: &mut Vec<(String, Vec<u8>)>, total: &mut u64) -> Result<(), PackageError> {
@@ -125,6 +148,9 @@ pub fn read_folder(dir: &Path) -> Result<Package, PackageError> {
                 continue;
             }
             let meta = std::fs::symlink_metadata(e.path()).map_err(|e| PackageError::Io(e.to_string()))?;
+            if is_dev_only(&name, meta.is_dir()) {
+                continue;
+            }
             if meta.file_type().is_symlink() {
                 return Err(PackageError::Path(format!("{name} is a link")));
             }

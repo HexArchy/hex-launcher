@@ -1,0 +1,257 @@
+// "Папка с играми": choose a folder, Hex looks for games in the background, the user reviews the list, then they join the library.
+// The list itself lives in the backend (folderscan.rs); here are only the ticks. Leaving the screen keeps the search and the list.
+import { h, ico } from '../dom.js';
+import { api, onFolderScan, onFolderDrop } from '../ipc.js';
+import { state, set, subscribe } from '../state.js';
+import { t, plural } from '../i18n.js';
+import { createRows } from '../parts/rows.js';
+import { askText } from '../parts/ask.js';
+import { openMenu } from '../parts/menu.js';
+import { toast } from '../parts/toast.js';
+import { fmtLastPlayed } from '../util.js';
+
+let begin = null;   // set by mountFolderScan: starts looking in a folder
+/** Open the screen; with a path (a dropped folder) start looking there at once. */
+export function openFolderScan(path = null) {
+  set({ overlay: 'folderscan' });
+  if (path && begin) begin(path);
+}
+
+const games = (n) => n + ' ' + plural('fs.u.games', n);
+const errText = (e) => { const s = String(e); return t(/network/.test(s) ? 'fs.err.network' : /missing/.test(s) ? 'fs.err.missing' : 'fs.err.other'); };
+
+export function mountFolderScan(root) {
+  const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
+  const title = h('h1', { class: 'st-title' }, t('fs.title'));
+  const sub = h('p', { class: 'st-sub' });
+  const list = h('div', { class: 'st-list', role: 'list' });
+  root.append(back, title, sub, list);
+  const rl = createRows(list);
+
+  let job = { phase: 'idle', root: '', rows: [] };
+  let folders = null;      // the remembered ones; null = not loaded yet
+  let ticks = new Map();   // row id -> ticked
+  let busy = false;
+  const open = () => state.overlay === 'folderscan';
+  const leave = () => {
+    if (job.phase === 'done') reset();
+    set({ overlay: null });
+  };
+
+  // ---- talking to the backend
+
+  function take(next) {
+    const fresh = next.phase === 'review' && (job.phase !== 'review' || job.root !== next.root);
+    if (fresh) ticks = new Map(next.rows.map((r) => [r.id, r.on]));
+    job = next;
+    return fresh;
+  }
+  async function pull() {
+    try {
+      const fresh = take(await api.folderScanState());
+      if (fresh) { rl.fi = 0; rl.reset(); }
+      render(fresh);
+      return fresh;
+    } catch (e) { console.error(e); return false; }
+  }
+  async function loadFolders() {
+    try { folders = await api.folderList(); } catch (e) { console.error(e); folders = folders || []; }
+    render();
+  }
+
+  begin = async (path) => {
+    try { job = await api.folderScanStart(path); rl.fi = 0; rl.reset(); render(); }
+    catch (e) { console.error(e); toast(errText(e)); if (job.phase === 'idle') loadFolders(); }
+  };
+  async function choose() {
+    let p = null;
+    try { p = await api.folderPick(t('fs.pickTitle')); } catch (e) { console.error(e); toast(t('fs.err.other')); }
+    if (p) begin(p);
+  }
+  async function reset() {
+    job = { phase: 'idle', root: '', rows: [] };
+    rl.fi = 0; rl.reset(); render();
+    try { await api.folderScanCancel(); } catch (e) { console.error(e); }
+    loadFolders();
+  }
+
+  const ticked = () => job.rows.filter((r) => ticks.get(r.id));
+
+  async function add() {
+    if (busy) return;
+    busy = true; render();
+    try {
+      const r = await api.folderScanAdd(ticked().map((x) => x.id));
+      if (r.failed.length) toast(t('fs.failed', { title: r.failed[0], n: r.failed.length }));
+      job = await api.folderScanState();
+      rl.fi = 0; rl.reset();
+      if (!r.added) { toast(t('fs.remembered')); reset(); }
+    } catch (e) { console.error(e); toast(errText(e)); }
+    busy = false; render(true);
+  }
+  async function undo() {
+    if (busy) return;
+    busy = true;
+    try {
+      const n = await api.folderScanUndo();
+      job = await api.folderScanState();
+      toast(job.added ? t('fs.undoSome', { n: games(n) }) : t('fs.undone', { n: games(n) }));
+      if (!job.added) reset();
+    } catch (e) { console.error(e); toast(t('fs.err.other')); }
+    busy = false; render();
+  }
+
+  // ---- one row of the list
+
+  async function edit(r, change) {
+    try {
+      const next = await api.folderScanEdit(r.id, change);
+      job.rows = job.rows.map((x) => (x.id === r.id ? next : x));
+      if (!next.args) ticks.set(r.id, true);   // a corrected row is a wanted one
+    } catch (e) { console.error(e); toast(t('fs.err.file')); }
+    render();
+  }
+  async function rename(r) {
+    const v = await askText({ title: t('cg.name'), hint: r.dir, placeholder: r.title, okLabel: t('lo.save'), maxLength: 120, value: r.title });
+    if (v != null && v !== r.title) edit(r, { title: v });
+  }
+  async function otherFile(r) {
+    let p = null;
+    try { p = await api.pickGameFile(t('cg.pickTitle'), t('cg.pickFilter')); } catch (e) { console.error(e); }
+    if (p) edit(r, { path: p });
+  }
+  const program = (r) => openMenu(rl.el('g-' + r.id), [
+    ...r.programs.map((p, i) => ({ label: p, check: i === r.pick, run: () => { if (i !== r.pick) edit(r, { program: i }); } })),
+    { label: t('fs.otherFile'), sep: true, run: () => otherFile(r) },
+  ], { title: t('fs.program'), align: 'right' });
+  const rowMenu = (r) => openMenu(rl.el('g-' + r.id), [
+    { label: t('fs.program'), run: () => program(r) },
+    { label: t('fs.rename'), run: () => rename(r) },
+  ], { title: r.dir, align: 'right' });
+
+  const listMenu = () => openMenu(rl.el('add'), [
+    { label: t('fs.all'), run: () => tickAll(true) },
+    { label: t('fs.none'), run: () => tickAll(false) },
+    { label: t('fs.other'), sep: true, run: reset },
+  ], { align: 'right' });
+  const tickAll = (on) => { job.rows.forEach((r) => { if (!on || !r.args) ticks.set(r.id, on); }); render(); };   // arguments are confirmed one by one
+  /** A row with arguments shows the whole command before it is ticked: the line in the list may be cut. */
+  function tick(r) {
+    const on = !ticks.get(r.id);
+    const go = () => { ticks.set(r.id, on); render(); };
+    if (!on || !r.args) { go(); return; }
+    openMenu(rl.el('g-' + r.id), [{ label: t('ask.cancel'), run: () => {} }, { label: t('fs.tick'), run: go }], { full: true, title: t('fs.argsAsk', { cmd: (r.programs[r.pick] || '') + ' ' + r.args }), align: 'right' });
+  }
+
+  /** The program as seen from the chosen folder, then its arguments, then why Hex is not sure. */
+  function describe(r) {
+    const file = r.programs[r.pick] || '';
+    const loose = r.why === 'loose';
+    const dir = r.dir.startsWith(job.root) ? r.dir.slice(job.root.length).replace(/^[\\/]+/, '') : r.dir;
+    const sep = r.dir.includes('\\') ? '\\' : '/';
+    const inside = !/^([a-z]:|[\\/])/i.test(file);
+    const path = (loose || !dir || !inside ? file : dir + sep + file) + (r.args ? ' ' + r.args : '');
+    return path + (r.why && !r.edited ? ' · ' + t('fs.why.' + r.why) : '');
+  }
+  const gameRow = (r) => ({
+    key: 'g-' + r.id, kind: 'toggle', on: !!ticks.get(r.id), label: r.title, desc: describe(r), value: r.edited ? t('fs.sure.edited') : t('fs.sure.' + r.sure),
+    letter: r.title.slice(0, 1).toUpperCase(),
+    run: () => tick(r), more: () => rowMenu(r),
+  });
+
+  // ---- the page in its phases
+
+  function skippedText() {
+    const s = job.skipped || {};
+    const parts = ['launcher', 'added', 'installer', 'links', 'unreadable'].filter((k) => s[k]).map((k) => t('fs.skip.' + k, { n: s[k] }));
+    return parts.length ? t('fs.skipped', { list: parts.join(', ') }) : '';
+  }
+
+  function startRows() {
+    const rows = [{ key: 'intro', kind: 'info', label: t('fs.intro') }, { key: 'pick', kind: 'action', chev: true, label: t('fs.pick'), run: choose }];
+    if (folders && folders.length) {
+      rows.push({ key: 'h', kind: 'head', label: t('fs.mine') });
+      for (const f of folders) {
+        rows.push({
+          key: 'f-' + f.path, kind: 'action', chev: !f.missing, label: f.path, desc: f.missing ? t('fs.missing') : t('fs.looked', { when: fmtLastPlayed(f.lastScan) }),
+          value: f.fresh && !f.missing ? t('fs.fresh', { n: f.fresh }) : '', run: () => begin(f.path),
+          more: () => openMenu(rl.el('f-' + f.path), [{ label: t('fs.again'), run: () => begin(f.path) }, { label: t('fs.forget'), run: () => forget(f) }], { title: f.path, align: 'right' }),
+        });
+      }
+    }
+    return rows;
+  }
+  async function forget(f) {
+    try { await api.folderForget(f.path); toast(t('fs.forgotten')); } catch (e) { console.error(e); toast(t('fs.err.other')); }
+    loadFolders();
+  }
+
+  function scanRows() {
+    return [
+      { key: 'stop', kind: 'action', label: t('fs.stop'), desc: job.total ? t('fs.progress', { done: job.done, total: job.total }) : t('fs.starting'), bar: job.total ? job.done / job.total : 0, run: reset },
+      { key: 'bg', kind: 'info', quiet: true, label: t('fs.background') },
+    ];
+  }
+
+  function reviewRows() {
+    const again = { key: 'other', kind: 'action', chev: true, label: t('fs.other'), run: reset };
+    if (job.error) return [{ key: 'err', kind: 'info', label: t('fs.err.missing') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => begin(job.root) }, again];
+    const note = skippedText();
+    if (!job.rows.length) return [{ key: 'none', kind: 'info', label: t('fs.nothing') }, ...(note ? [{ key: 'skip', kind: 'info', quiet: true, label: note }] : []), again];
+    const n = ticked().length;
+    const rows = [{ key: 'add', kind: 'action', label: busy ? t('fs.adding') : n ? t('fs.add', { n: games(n) }) : t('fs.addNone'), desc: n ? t('fs.addHint') : t('fs.addNoneHint'), run: add, more: listMenu }];
+    if (job.capped) rows.push({ key: 'cap', kind: 'info', quiet: true, label: t('fs.cap.' + job.capped) });
+    const group = (key, items) => { if (items.length) rows.push({ key: 'h-' + key, kind: 'head', label: t('fs.g.' + key) }, ...items.map(gameRow)); };
+    // the group comes from the scan and does not change with edits: a row never jumps away from under the focus
+    group('found', job.rows.filter((r) => !r.before && r.sure !== 'low'));
+    group('check', job.rows.filter((r) => !r.before && r.sure === 'low'));
+    group('before', job.rows.filter((r) => r.before));
+    if (note) rows.push({ key: 'skip', kind: 'info', quiet: true, label: note });
+    return rows;
+  }
+
+  const doneRows = () => [
+    { key: 'ok', kind: 'info', label: t('fs.done', { n: games(job.added) }) },
+    { key: 'lib', kind: 'action', chev: true, label: t('fs.library'), run: () => { reset(); set({ overlay: null, screen: 'library' }); } },
+    { key: 'other', kind: 'action', chev: true, label: t('fs.other'), run: reset },
+    { key: 'undo', kind: 'action', label: t('fs.undo', { n: games(job.added) }), desc: t('fs.undoHint'), run: undo },
+  ];
+
+  function render(animate = false) {
+    if (!open()) return;
+    sub.textContent = job.phase === 'idle' ? '' : job.root;
+    const rows = { idle: startRows, scan: scanRows, review: reviewRows, done: doneRows }[job.phase]();
+    rl.render(rows, { scope: job.phase, animate });
+  }
+
+  // ---- events
+
+  onFolderScan(async (p) => {
+    if (p.phase === 'scan') {
+      if (job.phase === 'scan') { job.done = p.done; job.total = p.total; render(); }
+      return;
+    }
+    if (p.phase === 'idle') { if (open() && job.phase === 'idle') { try { folders = await api.folderList(); } catch (e) { console.error(e); } render(); } return; }
+    if (await pull() && !open() && state.overlay !== 'wizard') toast(job.rows.length ? t('fs.ready', { n: games(job.rows.length) }) : t('fs.readyNone'));
+  }).catch(() => {});
+  onFolderDrop((path) => { if (state.overlay !== 'wizard') openFolderScan(path); }).catch(() => {});
+
+  subscribe((keys) => {
+    if (!keys.has('overlay')) return;
+    root.hidden = !open();
+    if (open()) {
+      rl.fi = 0; rl.reset();
+      render(true);
+      if (job.phase === 'idle') loadFolders(); else pull();
+      requestAnimationFrame(() => root.classList.add('shown'));
+    } else root.classList.remove('shown');
+  });
+
+  return {
+    command(cmd) {
+      if (rl.command(cmd)) return true;
+      if (cmd === 'back' || cmd === 'settings') leave();
+      return true;
+    },
+  };
+}

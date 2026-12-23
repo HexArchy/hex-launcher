@@ -1,5 +1,5 @@
 // The PS5-style row list shared by Settings and the game "Управление игрой" screen: keyed rows that are patched in place
-// (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
+// (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
 // kinds: nav | action | toggle | radio | account | info (not focusable) | head (section title, not focusable).
 import { h, ico, enter } from '../dom.js';
 import { launcherMark } from './launchermark.js';
@@ -35,8 +35,8 @@ export function createRows(list) {
     el.querySelector('.st-l').textContent = r.label || '';
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
-    const leadKey = r.thumb ? 'img:' + r.thumb : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
-    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? h('img', { class: 'st-thumb', src: r.thumb, alt: '' }) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
+    const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
+    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? h('img', { class: 'st-thumb', src: r.thumb, alt: '' }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true' }, r.letter) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
     const v = el.querySelector('.st-v'); v.textContent = r.value || ''; v.hidden = !r.value;
     el.querySelector('.st-more').hidden = !r.more;   // a "…" at the right edge: the row's own menu (also X / the menu key)

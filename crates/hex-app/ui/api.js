@@ -90,6 +90,11 @@ export const api = {
   separateCopy: (id) => call('separate_copy', { id }),
   joinGames: (id, other) => call('join_games', { id, other }),
   setInCollection: (id, name, on) => call('set_in_collection', { id, name, on }),
+  saveSmartCollection: (id, name, rules) => call('save_smart_collection', { id: id || null, name, rules }),
+  deleteSmartCollection: (id) => call('delete_smart_collection', { id }),
+  updateGames: (ids, change) => call('update_games', { ids, change }),
+  undoUpdateGames: (token) => call('undo_update_games', { token }),
+  libraryHltb: (warm) => call('library_hltb', { warm: !!warm }),
   libraryGenres: (lang) => call('library_genres', { lang }),
   libraryPlatforms: (lang) => call('library_platforms', { lang }),
   macCompat: (id, lang) => call('mac_compat', { id, lang }),
@@ -250,6 +255,15 @@ export const api = {
   updateCustomGame: (id, title, path) => call('update_custom_game', { id, title: title ?? null, path: path || null }),
   removeCustomGame: (id) => call('remove_custom_game', { id }),
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
+  folderList: () => call('folder_list'),
+  folderForget: (path) => call('folder_forget', { path }),
+  folderPick: (title) => call('folder_pick', { title }),
+  folderScanStart: (path) => call('folder_scan_start', { path }),
+  folderScanState: () => call('folder_scan_state'),
+  folderScanCancel: () => call('folder_scan_cancel'),
+  folderScanEdit: (id, { title, program, path }) => call('folder_scan_edit', { id, title: title ?? null, program: program ?? null, path: path ?? null }),
+  folderScanAdd: (ids) => call('folder_scan_add', { ids }),
+  folderScanUndo: () => call('folder_scan_undo'),
   artCandidates: (id, query, auto) => call('art_candidates', { id, query: query || null, auto: !!auto }),
   setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
   mcpGet: () => call('mcp_get'),
@@ -292,8 +306,29 @@ export const api = {
   addonsTasksDue: () => call('addons_tasks_due'),
   addonsWarnings: () => call('addons_warnings'),
   addonsWallpaperApply: (addon, id) => call('addons_wallpaper_apply', { addon, id }),
+  addonsBroken: () => call('addons_broken'),
+  addonsEvent: (name, data) => call('addons_event', { name, data }),
+  addonsStoreAnswer: (id, store, kind, value) => call('addons_store_answer', { id, store, kind, value: value === undefined ? null : value }),
+  addonsDrives: () => call('addons_drives'),
+  // developer mode for addons
+  addonsDevGet: () => call('addons_dev_get'),
+  addonsDevSet: (on) => call('addons_dev_set', { on }),
+  addonsDevLink: (path) => call('addons_dev_link', { path }),
+  addonsDevCreate: (path, name) => call('addons_dev_create', { path, name }),
+  addonsDevReload: (id) => call('addons_dev_reload', { id }),
+  addonsDevPoll: () => call('addons_dev_poll'),
+  addonsDevCheck: (target) => call('addons_dev_check', { target }),
+  addonsDevPack: (id) => call('addons_dev_pack', { id }),
+  addonsDevLog: (id, after) => call('addons_dev_log', { id, after: after || 0 }),
+  addonsDevLogClear: (id) => call('addons_dev_log_clear', { id }),
+  addonsDevNote: (id, level, text) => call('addons_dev_note', { id, level, text }),
   addonsCheckUpdates: () => call('addons_check_updates'),   // hidden: only with HEX_ADDONS_REGISTRY set
 };
+
+/** Subscribe to a backend event by name (for one that has no function of its own here). Returns Promise<unlisten>. */
+export async function onBackendEvent(name, fn) {
+  return (await getBackend()).listen(name, (e) => fn(e.payload));
+}
 
 /** Subscribe to `library-changed` (payload: LibraryPayload). Returns Promise<unlisten>. */
 export async function onLibraryChanged(fn) {
@@ -398,9 +433,24 @@ export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
 }
 
+/** Subscribe to `folder-scan` (payload: { phase, done, total }): progress of the folder search; any phase but `scan` means "ask for the state again". */
+export async function onFolderScan(fn) {
+  return (await getBackend()).listen('folder-scan', (e) => fn(e.payload));
+}
+
+/** Subscribe to `folder-drop` (payload: the path of a folder dropped on the window). */
+export async function onFolderDrop(fn) {
+  return (await getBackend()).listen('folder-drop', (e) => fn(e.payload));
+}
+
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `library-save` (payload: { ok }): library changes cannot be written to the disk (full, read-only), or can again. */
+export async function onLibrarySave(fn) {
+  return (await getBackend()).listen('library-save', (e) => fn(e.payload));
 }
 
 /** Subscribe to `saves-changed` (payload: { id }): a backup or restore of that game ended, also an automatic one. */

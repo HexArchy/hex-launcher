@@ -28,12 +28,13 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
         fs::create_dir_all(dir)?;
     }
     keep_backup(path);
+    let bytes = serde_json::to_vec_pretty(&v)?;
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_extension(format!("json.{}.{n}.tmp", std::process::id()));
-    {
-        let mut f = fs::File::create(&tmp)?;
-        f.write_all(&serde_json::to_vec_pretty(&v)?)?;
-        f.sync_all()?;
+    if let Err(e) = write_synced(&tmp, &bytes) {
+        // a full disk: the half-written file would keep the last free bytes, and a retried save would leave one more each time
+        let _ = fs::remove_file(&tmp);
+        return Err(e.into());
     }
     // on Windows antivirus or the indexer may hold the target for a moment
     let mut tries = 0;
@@ -50,6 +51,17 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
             }
         }
     }
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut f = fs::File::create(path)?;
+    #[cfg(test)]
+    if tests::DISK_FULL.get() {
+        f.write_all(&bytes[..bytes.len() / 2])?;
+        return Err(std::io::ErrorKind::StorageFull.into());
+    }
+    f.write_all(bytes)?;
+    f.sync_all()
 }
 
 /// Path of the previous-good copy: `library.json` -> `library.json.bak`.
@@ -77,9 +89,24 @@ fn keep_backup(path: &Path) {
     }
 }
 
+/// A file held for a moment by an antivirus or a backup program is asked for again: most callers start with defaults when it
+/// cannot be read and would write those over the real file.
+fn read_patient(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut tries = 0;
+    loop {
+        match fs::read(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound && tries < 5 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(40 * tries));
+            }
+            r => return r,
+        }
+    }
+}
+
 /// Reads a versioned file. Missing file -> `Ok(None)`. Newer schema -> error (never overwrite it).
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
-    let bytes = match fs::read(path) {
+    let bytes = match read_patient(path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
@@ -110,7 +137,10 @@ pub fn read_json_lenient<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>,
             }
             let bak = backup_path(path);
             if let Ok(Some(v)) = read_json::<T>(&bak) {
-                fs::copy(&bak, path)?;
+                // no room to write it back: go on with the data in memory, the next save writes it. A part of a copy must not stay.
+                if fs::copy(&bak, path).is_err() {
+                    let _ = fs::remove_file(path);
+                }
                 return Ok((
                     Some(v),
                     Some(format!(
@@ -126,10 +156,29 @@ pub fn read_json_lenient<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>,
     }
 }
 
+/// [`read_json_lenient`] for files that nothing ever deletes on purpose: a missing file whose backup is there was lost (a restore
+/// cut short by a crash or a full disk), so the backup is used instead of starting empty.
+pub fn read_json_or_backup<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>, Option<String>), StoreError> {
+    let r = read_json_lenient::<T>(path)?;
+    if r.0.is_some() || r.1.is_some() {
+        return Ok(r);
+    }
+    match read_json::<T>(&backup_path(path)) {
+        Ok(Some(v)) => Ok((Some(v), Some(format!("restored-from-backup: {} was unreadable (missing); the previous version is used", path.display())))),
+        Err(e @ StoreError::NewerSchema { .. }) => Err(e),
+        _ => Ok(r),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde::Deserialize;
+
+    thread_local! {
+        /// Makes this thread's saves fail half way, like a full disk.
+        pub(super) static DISK_FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
 
     #[derive(Serialize, Deserialize, PartialEq, Debug)]
     struct T {
@@ -153,6 +202,34 @@ mod tests {
         assert!(fs::read_dir(&d).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")), "no temp file is left behind");
         fs::write(&p, r#"{"schemaVersion":999,"a":1}"#).unwrap();
         assert!(matches!(read_json::<T>(&p), Err(StoreError::NewerSchema { .. })));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_failed_save_leaves_no_temp_file() {
+        let d = tmp("failed-save");
+        let p = d.join("x.json");
+        write_json_atomic(&p, &T { a: 1 }).unwrap();
+        DISK_FULL.set(true);
+        assert!(write_json_atomic(&p, &T { a: 2 }).is_err());
+        assert!(write_json_atomic(&p, &T { a: 2 }).is_err());
+        DISK_FULL.set(false);
+        assert!(fs::read_dir(&d).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")));
+        assert_eq!(read_json::<T>(&p).unwrap(), Some(T { a: 1 }), "the last good file stays");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_missing_file_comes_back_from_its_backup() {
+        let d = tmp("missing");
+        let p = d.join("x.json");
+        assert_eq!(read_json_or_backup::<T>(&p).unwrap(), (None, None), "a first start is just empty");
+        write_json_atomic(&p, &T { a: 1 }).unwrap();
+        write_json_atomic(&p, &T { a: 2 }).unwrap();
+        fs::remove_file(&p).unwrap();
+        let (v, w) = read_json_or_backup::<T>(&p).unwrap();
+        assert_eq!(v, Some(T { a: 1 }));
+        assert!(w.unwrap().starts_with("restored-from-backup"));
         let _ = fs::remove_dir_all(&d);
     }
 

@@ -22,13 +22,13 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 
 ## Core types (hex-core)
 
-* `Source` enum, wire = lowercase string: `steam epic ea riot gog ubisoft battlenet itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
-  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
+* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
+  `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
   Custom). `make_id(native) -> "steam:578080"`.
 * `Game` (wire, camelCase): `id, source, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed? (unix s), cover?, hero?, logo?, icon?`
   (absolute local file paths, never URLs), `favorite, hidden, exeHint?`. Optional fields are always present as `null`.
 * `ScannedGame`: what an adapter reports (`source, nativeId, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed?, cover?, hero?, logo?, icon?, exeHint?`),
-  no user state. `Game::merge(scanned, &UserState)` takes the max of playtime and last-played.
+  no user state. `Game::merge(scanned, &UserState)` takes the newer last-played; play time: section "Play time".
 * `UserState { favorite, hidden, playtimeSecs, lastPlayed?, sessions: [{start, secs}] }`: survives rescans.
 * `LaunchCmd` is data, never executed in sources: `{"kind":"uri","uri":"steam://rungameid/1"}` or
   `{"kind":"exe","exe":"x.exe","args":[],"cwd":null}`.
@@ -65,7 +65,12 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
-| `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, lastPlayed, front, preferred`; the copy Play starts first) |
+| `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, playtimeFrom, lastPlayed, front, preferred`; the copy Play starts first) |
+| `save_smart_collection` | `{id: string\|null, name, rules}` | `SmartCollection` (created or changed), emits `library-changed`; rejects with `name taken` when an ordinary or smart collection has the name |
+| `delete_smart_collection` | `{id}` | `null`, emits `library-changed` |
+| `update_games` | `{ids, change}`, `change` = `{kind:"favorite"\|"hidden", on}`, `{kind:"status", status: string\|null}` or `{kind:"collection", name, on}` (adding creates a missing collection) | `{token, count}`; one save and one `library-changed` for any number of games, unknown ids are skipped |
+| `undo_update_games` | `{token}` | number of games put back; only the newest `update_games` of this run, only the field it changed |
+| `library_hltb` | `{warm}` | `{enabled, hours: {[gameId]: number}}` main-story hours from the disk cache; `warm` also looks missing games up in the background, one in two minutes, only while the user's switch is on (then `genres-updated`) |
 | `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
 | `separate_copy` | `{id}` | `null`, emits `library-changed` (undoes a join, else splits a same-title copy off) |
 | `join_games` | `{id, other}` | `null`, emits `library-changed` |
@@ -80,17 +85,18 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `remove_component` | `{id}` | `ComponentInfo` (stops the enhancer, deletes the folder) |
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"ubisoft"|"battlenet"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
-  playtimeSecs:number; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
+  playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   favorite:boolean; hidden:boolean; exeHint:string|null;
   copies?:{ id:string; source:Source; installed:boolean }[] /*only on a tile with several copies, the tile's own id first*/ }
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"; sort:"recent"|"name"|"time"|"size";
   launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
+  textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows*/; homePins:string[] /*game ids at the front of Home*/ /*both keep ids the UI does not know*/ }
 ```
 
@@ -103,6 +109,7 @@ Events (Tauri `listen`):
 |---|---|
 | `library-changed` | `LibraryPayload` |
 | `storage-changed` | `{state: idle\|running\|paused, done, total}` (measuring progress; sizes or removals may have changed) |
+| `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped"}` |
 | `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"gone"}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
@@ -139,7 +146,7 @@ is absent only means fewer sources. All user-visible text lives in `ui/js/i18n.j
 | `get_prepare_state` | none | `PrepareState` (to resync after the wizard was closed and reopened) |
 
 ```ts
-interface Environment { version:string /*"0.1.0"*/; systemLanguage:"ru"|"en" /*from Windows UI language, en when not Russian*/;
+interface Environment { version:string /*"0.1.0"*/; textScale:number /*text size of the OS in %, 100 when unknown*/; systemLanguage:"ru"|"en" /*from Windows UI language, en when not Russian*/;
   vulkan:boolean /*vulkan-1.dll present: the AI enhancer can run*/; dataDir:string; portable:boolean /*data lives next to the exe*/; installedGameCount:number }
 interface LauncherDetection { source:Source; name:string; installed:boolean /*launcher found on this PC*/; gameCount:number; installedCount:number; enabled:boolean /*not in disabledLaunchers*/; error:string|null }
 interface PlayniteInfo { found:boolean; dataDir:string|null; reason:"ok"|"no-playnite"|"no-exporter"|"no-powershell" }
@@ -181,9 +188,28 @@ by a known game or inside `<data root>\covers`. Everything else is 403. `data:` 
 A missing image (`null` or 404) must render a generated gradient tile with the title. `Game.heroes` lists every background candidate with its size (see "Art pipeline").
 All files below `<data root>\covers` are served, including every `heroes` entry.
 
+## Smart collections
+
+A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`) every time, so it updates itself. `LibraryPayload.smart` is
+`SmartCollection[]` = `{ id, name, rules }`; its Home row id is `smart:<id>`. Stored in `library.json` as
+`smartCollections: { "version": 1, "items": [...] }`. All rules must hold:
+
+| rule | value |
+|---|---|
+| `source`, `collection`, `text` | string (launcher id, ordinary collection name, part of the title) |
+| `genre` | Steam genre id |
+| `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
+| `installed`, `favorite` | boolean |
+| `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
+| `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
+
+Compatibility: a rule with an unknown name or an unreadable value is ignored when matching and written back unchanged on every edit (the sheet says
+so). Unknown item fields, unreadable items and a block of unknown shape are kept too; a block of unknown shape is never written to. New rules
+therefore need no version bump; bump `version` only when an existing rule changes its meaning.
+
 ## Persistence (hex-store)
 
-`<data root>\` (`HEX_DATA`, else `<exe dir>\data` if it exists, else `%USERPROFILE%\.hex-launcher`; WebView2 profile in `webview\`): `library.json` (`scanned` = live scans, `imported` = Playnite import layer, `user`, `launchers`), `settings.json`, `covers/`.
+`<data root>\` (`HEX_DATA`, else `<exe dir>\data` if it exists, else `%USERPROFILE%\.hex-launcher`; WebView2 profile in `webview\`): `library.json` (`scanned` = live scans, `imported` = Playnite import layer, `user`, `launchers`), `settings.json`, `open-sessions.json` (journal of running games, see Play log), `covers/`.
 Every file carries `schemaVersion`; writes are temp file + fsync + rename; a file with a newer schema is refused, never overwritten.
 A failing source keeps its previous games. `Store` is wrapped in `Arc<Mutex<_>>` by the app.
 
@@ -194,8 +220,8 @@ record_session, user_state_mut, save, is_image_allowed}`, `Paths`, `LaunchServic
 Additive store API (hex-store, implemented):
 
 * One tile per title: `Store::games()` and `library()` fold copies of the same normalised title (`hex_sources::normalize_title`, apostrophes removed)
-  from several launchers into one `Game`: the representative copy is the installed one, then launcher-bar order, then most played; playtime is the SUM
-  over copies, last played the newest, favourite = any copy, hidden = all copies, missing cover/hero/logo/icon borrowed from other copies.
+  from several launchers into one `Game`: the representative copy is the installed one, then launcher-bar order, then most played; playtime is that
+  copy's (section "Play time"), last played the newest, favourite = any copy, hidden = all copies, missing cover/hero/logo/icon borrowed from other copies.
   `Store::game(id)` still returns one exact copy (what `play`/`install` must use); `tile(id)`, `copies(id)` (best first) and `alternatives(id)`
   (the other copies) expose the folding. `set_favorite`/`set_hidden` apply to every copy of the tile. Launcher counts count tiles.
   The wire `Game` has no field for alternatives; the UI cannot list them until hex-core grows one (`copies` is ready).
@@ -323,10 +349,17 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * `hex_sources::normalize_title(&str) -> String`: stable merge key (lowercase, no trademark signs, punctuation collapsed, leading "the" and
   trailing "... edition" dropped). The store uses it to fold the same game from several launchers into one tile, preferring `installed`.
 * Native ids: Steam appid; Epic `AppName`; EA offer id (`Origin.OFR.x.y`, else `content-<id>`); Riot `<product>.<patchline>` (`valorant.live`);
-  GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`).
+  GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`);
+  Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
   EA `origin2://game/launch/?offerIds=<offer>&autoDownload=1`; Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
-  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`.
+  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`;
+  Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch).
+* Xbox (`xbox.rs` over `hex_platform::packages`, Windows, no administrator rights): packages of the per-user registry list, confirmed by
+  `GetPackagesByPackageFamily`; files from `<drive>\XboxGames\<title>\Content` (`.GamingRoot` names the folder), else the package folder.
+  A package is a game only with a `MicrosoftGame.config`, an entry in Gaming Services, `xboxservices.config` or an `ms-xbl-<title id>`
+  protocol. `ms-resource:` titles go through `SHLoadIndirectString`. Uninstall opens the game's page in Windows settings, install its Microsoft
+  Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
 
@@ -516,11 +549,23 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   library "…" menu (Win32 file picker) or by dropping files on the window (`custom-drop` event). Ids are `custom:<hash of the target>`. The title
   comes from the exe's version info, else the folder. Args reuse `launch_opts`. Commands: `pick_game_file`, `add_custom_game`,
   `update_custom_game`, `remove_custom_game`, `get_custom_info`, `art_candidates`, `set_art_link`. The mock has the same set (`mockcustom.js`).
+* **Folder of games** (`hex-store/src/folderscan.rs` finds, `hex-app/src/folderscan.rs` runs, `ui/js/views/folderscan.js`): one proposal per subfolder
+  with title, program and `sure` (`high | medium | low`, plus `why`). Nothing is run or followed (links, junctions); caps: 2,000 folders, 500 rows,
+  60 s, 4 levels. Folders of a store (install dirs, store marker files) and of existing custom games are left out. The list stays in the backend:
+  `folder_pick`, `folder_scan_start(path)` (picked, dropped or remembered paths only), `folder_scan_state`, `folder_scan_cancel`,
+  `folder_scan_edit(id, title?, program?, path?)`, `folder_scan_add(ids)`, `folder_scan_undo`; `folder_list` / `folder_forget` for the remembered
+  folders (`gamefolders.json` per profile, with what was already offered). Events: `folder-scan` `{phase, done, total}` (any phase but `scan`: ask for
+  the state again), `folder-drop` (path). 45 s after the start remembered folders are checked once; new games only give a note (kind `folder`).
+  Nothing is looked up online for the review list (names in the folder can be private): pictures come from the normal pass after a game is added.
+  A missing folder or drive never changes the library. A GOG start line with arguments is never ticked until the user has seen it.
 * **Pictures by title** (`hex-store/src/artlink.rs`): a game without a Steam id is searched on `store.steampowered.com/api/storesearch`. An exact
   normalised-title match is linked automatically (`art_links`, key `\u{1}<appid>` in the title map); otherwise the "Картинки игры" screen offers
   the candidates. `appid_for` order: `steam:` id, explicit link, `hydra:steam:<n>`, title match.
 * **Play log** (`hex_store::playlog`): sessions live in `UserState.sessions` of `library.json`, at most 2000 per game (older ones are merged per day, then dropped; `playtimeSecs` is a counter of its own and
   never changes by that). `open-sessions.json` in the profile's folder notes running games once a minute (`LaunchSink::checkpoint`); what a crash leaves there is recorded once at the next start, then the file goes.
+  It is `{ open: { id: { start, secs } }, unsaved: [[id, { start, secs }]] }`: a finished session moves to `unsaved` in its final form before it goes into the library and leaves only when `library.json` is on disk
+  (`OpenSessions::record`). A session that overlaps a recorded one of the same game is the same play and never counts again. A journal that cannot be read (held by a program, newer schema) is not overwritten.
+  `live-sessions.json` (`{ sessions: { id: { start, secs } } }`, the journal of some development builds) is read at start too and removed; nothing writes it. A game a rescan dropped while it ran keeps its time.
   A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
   each count their own time. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
   `play_history(tzOffsetMin) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
@@ -533,7 +578,33 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   with data plus the current one, newest first). The year-in-review parts are gone.
 
 ## Copies of one game
-`hex-store/src/copies.rs`: titles fold copies into tiles; `CopyRules` (`copyRules` in `library.json`, absent until used) hold what the user changed: `preferred`, `split`, `joined`. Rules name copy ids and stay while a copy is away. A tile's id is the id of the copy Play starts, so it can change: the UI finds a tile by any of its copies' ids (`gameById`) and moves open screens, focus and running games to the new id (`ui/js/copies.js`). User state stays per copy; a tile shows favourite, collections and play time of all of them. A chosen copy that is not installed never hides an installed one.
+`hex-store/src/copies.rs`: titles fold copies into tiles; `CopyRules` (`copyRules` in `library.json`, absent until used) hold what the user changed: `preferred`, `split`, `joined`. Rules name copy ids and stay while a copy is away. A tile's id is the id of the copy Play starts, so it can change: the UI finds a tile by any of its copies' ids (`gameById`) and moves open screens, focus and running games to the new id (`ui/js/copies.js`). User state stays per copy; a tile shows favourite and collections of all of them, and the play time of the first one's store (below). A chosen copy that is not installed never hides an installed one.
+
+## Play time
+
+`Game.playtimeSecs` is one number everywhere (tile, game page, Home, sorting, "What to play", MCP) and `playtimeFrom` says who counted it. The rule is
+`Hours` in `hex-core/src/game.rs` and `tile_hours` in `hex-store/src/store.rs`:
+
+* **Counts of different clients are never added.** Steam also counts while the EA app it opened is running. A tile takes the number of the store whose copy
+  Play starts, so choosing another copy changes it at once. Several ids of one client (EA: bought offer and installed game) give the larger number.
+* Hex's own sessions are one client whichever copy they started, so they add up over the copies of a tile.
+* Shown is the **larger** of the store's number and Hex's own, never the sum. Normally that is the store's. Hex's is larger while the store has not caught up
+  or was offline, or when it reports nothing; the label then says "via Hex". A number imported from Playnite counts as Hex's and is labelled as imported.
+* The statistics screen, the history and the session list stay Hex's own play log: stores give totals, not days.
+
+| Store | Where its number comes from |
+|---|---|
+| Steam | `localconfig.vdf`, with a sign-in `GetOwnedGames` |
+| Epic | with a sign-in: one request for all games (`hex-accounts/src/playtimes.rs`) |
+| GOG | GOG Galaxy's local database (`hex-sources/src/gog.rs`: `GameTimes`, `LastPlayedDates`); with a sign-in, games Galaxy has no time for |
+| EA | with a sign-in (beta, tied to ea.com's front end) |
+| itch.io, Hydra | their local databases |
+| Heroic, Lutris | `store/timestamp.json`; `lutris --list-games --json`. Heroic's count of an Epic or GOG game is shown as that store's: Heroic reports it there |
+| Ubisoft, Battle.net, Riot, Rockstar, Amazon | nothing Hex can read with what it has: Hex's own time |
+| Xbox | Hex's own time: the account has it, but Hex promises that the Xbox sign-in is used only for friends (`set.f.xboxNote`) |
+
+GOG and EA answer per game: a sync asks for at most 40, games installed or played lately first, an answer is kept for a day (an hour for those), and the first
+refusal ends it. The answers live in the accounts cache until sign-out; a failure keeps the last ones and never fails the sync.
 ## Game saves (backup and restore)
 
 Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex-app/src/saves.rs`. Screen: `ui/js/views/saves.js`, opened from Manage game; mock route `#page/<i>&saves` with `&savesnone`, `&saveslarge`, `&savesrun`, `&savesfail`.
@@ -601,7 +672,7 @@ Rules that must stay true:
 
 See [addons.md](addons.md) (developer guide, API reference, permission model, registry index). Code: crate `hex-addons` (manifest, permissions, the `AddonHost::call` gate, storage, package checks, registry / signatures; pure and tested), `crates/hex-app/src/addons.rs` (Tauri commands, the `hexaddon://` protocol that serves the sandbox frame, fetch, launch), `ui/js/addons.js` (sandbox frames, timeouts, content), `ui/addon-runtime/frame.js` (the frame / worker relay). Samples: `examples/addons/`.
 
-Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_enabled`, `addons_set_permission`, `addons_grant_all`, `addons_entry`, `addons_call(id, method, params)`, `addons_sanitize(id, kind, value)`, `addons_launch`, `addons_set_setting`, `addons_themes`, `addons_active_theme`, `addons_set_theme`, `addons_strike`, `addons_open_folder`, and (hidden: `HEX_ADDONS_REGISTRY`) `addons_check_updates`, `addons_update`. All mirrored in `ui/mockaddons.js`.
+Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_enabled`, `addons_set_permission`, `addons_grant_all`, `addons_entry`, `addons_call(id, method, params)`, `addons_sanitize(id, kind, value)`, `addons_launch`, `addons_set_setting`, `addons_themes`, `addons_active_theme`, `addons_set_theme`, `addons_strike`, `addons_open_folder`, and (hidden: `HEX_ADDONS_REGISTRY`) `addons_check_updates`, `addons_update`. API 2 (`src/addons_dev.rs`): `addons_broken`, `addons_event(name, data)`, `addons_store_answer(id, store, kind, value)`, `addons_drives`, and for developer mode `addons_dev_get`, `addons_dev_set(on)`, `addons_dev_link(path)`, `addons_dev_create(path, name)`, `addons_dev_reload(id)`, `addons_dev_poll`, `addons_dev_check(target)`, `addons_dev_pack(id)`, `addons_dev_log(id, after)`, `addons_dev_log_clear(id)`, `addons_dev_note(id, level, text)`. UI: `ui/js/addonstores.js` (stores and their downloads, `state.addonDownloads` in the shape of `DownloadItem`), `addonevents.js`, `addondev.js`. All mirrored in `ui/mockaddons.js`.
 
 ## Security hardening (audit 2026-12-12, `docs/archive/2026-12-12-security-audit.md`)
 

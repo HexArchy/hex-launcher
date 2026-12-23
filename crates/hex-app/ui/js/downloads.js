@@ -8,8 +8,18 @@ import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
 import { unitPx } from './scale.js';
 import { needOf } from './room.js';
+import { storeAction } from './addonstores.js';
 
 const BUSY = ['preparing', 'downloading', 'verifying', 'installing'];
+const OVER = ['done', 'failed'];
+/** Whose download it is: the store's program, or the name of an addon's store. */
+const appOf = (d) => d.store || sourceApp(d.source);
+/** The backend's list and the downloads of addon stores (js/addonstores.js) as one. */
+export function allDownloads() {
+  const { active, recent } = state.downloads, mine = state.addonDownloads;
+  if (!mine.length) return { active, recent };
+  return { active: [...active, ...mine.filter((d) => !OVER.includes(d.state))], recent: [...recent, ...mine.filter((d) => OVER.includes(d.state))].sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0)) };
+}
 export const isBusy = (d) => BUSY.includes(d.state);
 
 /** From the top bar, Settings or a toast; Back returns there. */
@@ -26,7 +36,7 @@ export const canMove = (g) => !!g.installed && !!storeInfo(g.source)?.actions.so
 
 /** What the top bar shows: Hex's own queue and running work. Updates a store has merely planned stay quiet. */
 export function topDownloads() {
-  const list = state.downloads.active.filter((d) => isBusy(d) || (d.state === 'queued' && d.wait !== 'storeQueue'));
+  const list = allDownloads().active.filter((d) => isBusy(d) || (d.state === 'queued' && d.wait !== 'storeQueue'));
   const sized = list.filter((d) => isBusy(d) && d.bytesTotal);
   const total = sized.reduce((n, d) => n + d.bytesTotal, 0), done = sized.reduce((n, d) => n + (d.bytesDone || 0), 0);
   return { n: list.length, part: total ? done / total : null };
@@ -35,7 +45,7 @@ export function topDownloads() {
 const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 
 function stateText(d) {
-  const app = sourceApp(d.source);
+  const app = appOf(d);
   if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });
   if (d.state === 'queued') return t('dl.wait.' + (d.wait || 'next'), { app });
   if (d.kind === 'move' && d.state === 'downloading') return d.wait ? t('dl.wait.' + d.wait, { app }) : t('dl.s.moving');
@@ -44,7 +54,7 @@ function stateText(d) {
 
 /** The second line of a row. Unknown numbers are left out, estimated ones say so. */
 export function describe(d) {
-  if (d.state === 'failed') return t('dl.issue.' + (d.issue || 'storeError'), { app: sourceApp(d.source) });
+  if (d.state === 'failed') return d.error || t('dl.issue.' + (d.issue || 'storeError'), { app: appOf(d) });
   if (d.state === 'done') return [t('dl.done.' + d.kind), d.drive, fmtSize(d.bytesTotal)].filter(Boolean).join('  ·  ');
   const size = d.bytesTotal ? (d.bytesDone != null && d.state !== 'queued' ? t(d.estimated ? 'dl.ofAbout' : 'dl.of', { a: fmtSize(d.bytesDone), b: fmtSize(d.bytesTotal) }) : fmtSize(d.bytesTotal)) : null;
   return [stateText(d), size, d.speedBps ? speed(d.speedBps) : null, d.etaSecs != null ? t('dl.left', { t: fmtDur(d.etaSecs) }) : null, d.drive].filter(Boolean).join('  ·  ');
@@ -54,6 +64,7 @@ const plain = (e) => (typeof e === 'string' && /^[a-zA-Z]+$/.test(e) ? e : 'stor
 
 /** Asks the backend; says what happens next, or what went wrong with the way to the store's own window. */
 async function send(d, action, target = null, size = null) {
+  if (d.store) return storeAction(d.id, action);   // an addon's store: asked in its sandbox
   const app = sourceApp(d.source);
   try {
     const route = await api.downloadsRequest(d.id, action, target, size);
@@ -68,7 +79,7 @@ async function send(d, action, target = null, size = null) {
 }
 
 const label = (d, a) => {
-  const app = sourceApp(d.source);
+  const app = appOf(d);
   if (a.action === 'cancel') return t(a.route === 'clientWindow' ? 'dl.a.cancelIn' : 'dl.a.cancel', { app });
   return t('dl.a.' + a.action, { app });
 };
@@ -76,6 +87,7 @@ const label = (d, a) => {
 /** What the main button of a failed row does: the same again, or the store's window when Hex cannot help. */
 export function retryAction(d) {
   const again = { install: 'install', update: 'update', move: 'move' }[d.kind];
+  if (d.store) return d.retry ? { label: t('dl.retry'), run: () => send(d, again) } : null;
   if (['unknownFormat', 'clientMissing', 'storeError'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient') };
   return { label: t('dl.retry'), run: () => send(d, again, d.folder) };
 }

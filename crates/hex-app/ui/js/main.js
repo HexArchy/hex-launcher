@@ -37,6 +37,7 @@ import { mountArrange } from './views/arrange.js';
 import { mountStorage } from './views/storage.js';
 import { mountSaves } from './views/saves.js';
 import { mountCustomDrop } from './custom.js';
+import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { mountInput } from './input.js';
@@ -44,7 +45,7 @@ import { mountHints } from './parts/hints.js';
 import { mountAnnounce } from './parts/announce.js';
 import { mountQuiet } from './parts/quiet.js';
 import { startPreload } from './preload.js';
-import { setUiScale } from './scale.js';
+import { setUiScale, setTextSize } from './scale.js';
 import { applyTheme } from './theme.js';
 import { loadNotes, bindSystemEvents, loadDisplay } from './system.js';
 import { bootAddons } from './addons.js';
@@ -61,6 +62,9 @@ async function boot() {
   state.settings = settings;
   const hs = /[&#]scale=(\d+)/.exec(location.hash);   // design-time: #home/0&scale=125
   setUiScale(hs ? +hs[1] : settings.uiScale);
+  const ht = /[&#]text=(\w+)/.exec(location.hash);   // design-time: #home/0&text=largest
+  const syncText = () => setTextSize(ht ? ht[1] : state.settings.textSize, state.env?.textScale);
+  syncText();
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
   setLibrary(lib);
@@ -96,7 +100,8 @@ async function boot() {
   mountAnnounce($('app'));
   const storage = mountStorage($('storage'));
   const saves = mountSaves($('saves'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads });
+  const folderscan = mountFolderScan($('folderscan'));
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 
@@ -116,8 +121,8 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads')) renderTop();
-    if (keys.has('settings')) { applyTheme(); syncMotion(); if (!hs) setUiScale(state.settings.uiScale); }
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('addonDownloads')) renderTop();
+    if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
   syncScreen(); syncMotion();

@@ -6,6 +6,7 @@
 //! - GOG (gogdl): `gog_store/installed.json` { installed: [{ appName, install_path, platform, is_dlc }] }; titles in
 //!   `store_cache/gog_library.json` or the older `gog_store/library.json` ({ games: [{ app_name, title }] })
 //! - Amazon (nile): `nile_config/nile/installed.json` [{ id, path, size }]; titles in `store_cache/nile_library.json`
+//! - Play time Heroic counted: `store/timestamp.json`, appName -> { firstPlayed, lastPlayed, totalPlayed (minutes) }
 //! - Sideloaded apps: `sideload_apps/library.json` { games: [{ app_name, title, is_installed, folder_name, install: { platform } }] }
 //!
 //! Games start through Heroic's own URI: `heroic://launch?appName=<id>&runner=<legendary|gog|nile|sideload>`.
@@ -52,6 +53,12 @@ fn titles(paths: &[PathBuf]) -> HashMap<String, String> {
     m
 }
 
+/// `totalPlayed` of a game in seconds. The settings library splits keys at dots, so `amzn1.adg.x` is nested three levels deep.
+fn play_secs(times: &Value, id: &str) -> u64 {
+    let entry = times.get(id).or_else(|| id.split('.').try_fold(times, |v, k| v.get(k)));
+    entry.and_then(|e| e.get("totalPlayed")).and_then(Value::as_f64).map_or(0, |m| (m.max(0.0) * 60.0) as u64)
+}
+
 pub fn read_epic(root: &Path) -> Vec<ExternalGame> {
     let Some(Value::Object(map)) = read_json(&root.join("legendaryConfig/legendary/installed.json")) else { return Vec::new() };
     map.iter()
@@ -65,6 +72,7 @@ pub fn read_epic(root: &Path) -> Vec<ExternalGame> {
                 install_dir: s(g, "install_path").map(PathBuf::from),
                 platform: platform(g),
                 size_bytes: g.get("install_size").and_then(Value::as_u64),
+                playtime_secs: 0,
                 launch_uri: launch(&id, "legendary"),
                 id,
             }
@@ -89,6 +97,7 @@ pub fn read_gog(root: &Path) -> Vec<ExternalGame> {
                 install_dir: s(g, "install_path").map(PathBuf::from),
                 platform: platform(g),
                 size_bytes: None,
+                playtime_secs: 0,
                 launch_uri: launch(&id, "gog"),
                 id,
             })
@@ -109,6 +118,7 @@ pub fn read_amazon(root: &Path) -> Vec<ExternalGame> {
                 install_dir: s(g, "path").map(PathBuf::from),
                 platform: Some("windows".into()),
                 size_bytes: g.get("size").and_then(Value::as_u64),
+                playtime_secs: 0,
                 launch_uri: launch(&id, "nile"),
                 id,
             })
@@ -132,6 +142,7 @@ pub fn read_sideload(root: &Path) -> Vec<ExternalGame> {
                 install_dir: s(g, "folder_name").map(PathBuf::from),
                 platform: g.get("install").and_then(platform),
                 size_bytes: None,
+                playtime_secs: 0,
                 launch_uri: launch(&id, "sideload"),
                 id,
             })
@@ -145,6 +156,8 @@ pub fn read_library(root: &Path) -> Vec<ExternalGame> {
     all.extend(read_gog(root));
     all.extend(read_amazon(root));
     all.extend(read_sideload(root));
+    let times = read_json(&root.join("store/timestamp.json")).unwrap_or_default();
+    all.iter_mut().for_each(|g| g.playtime_secs = play_secs(&times, &g.id));
     all.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then(a.id.cmp(&b.id)));
     all
 }
@@ -177,6 +190,10 @@ mod tests {
             "sideload_apps/library.json",
             r#"{"games":[{"app_name":"abc","title":"My Emulator","folder_name":"/opt/emu","is_installed":true,"install":{"platform":"linux"}},{"app_name":"gone","title":"Removed","is_installed":false}]}"#,
         );
+        w(
+            "store/timestamp.json",
+            r#"{"Fortnite":{"firstPlayed":"2026-01-01T00:00:00.000Z","totalPlayed":90},"amzn1":{"adg":{"product":{"x":{"totalPlayed":2}}}},"abc":{}}"#,
+        );
         r
     }
 
@@ -199,6 +216,8 @@ mod tests {
         assert_eq!(fort.launch_uri, "heroic://launch?appName=Fortnite&runner=legendary");
         assert_eq!(fort.platform.as_deref(), Some("windows"));
         assert_eq!(fort.size_bytes, Some(31_000_000_000));
+        let secs = |id: &str| games.iter().find(|g| g.id == id).unwrap().playtime_secs;
+        assert_eq!((secs("Fortnite"), secs("amzn1.adg.product.x"), secs("abc"), secs("1423049311")), (5400, 120, 0, 0));
         let cp = games.iter().find(|g| g.id == "1423049311").unwrap();
         assert_eq!(cp.install_dir.as_deref(), Some(Path::new("/home/u/Games/Heroic/Cyberpunk 2077")));
         assert_eq!(cp.platform.as_deref(), Some("linux"));

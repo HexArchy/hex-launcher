@@ -14,6 +14,7 @@ pub mod gog;
 pub mod hosts;
 pub mod http;
 pub mod nav;
+pub mod playtimes;
 pub mod registry_vdf;
 pub mod steam;
 pub mod steamstats;

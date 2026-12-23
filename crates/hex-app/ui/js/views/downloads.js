@@ -5,7 +5,8 @@ import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
 import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
-import { describe, downloadMenu, retryAction, isBusy } from '../downloads.js';
+import { allDownloads, describe, downloadMenu, retryAction, isBusy } from '../downloads.js';
+import { clearStoreDownloads } from '../addonstores.js';
 
 export function mountDownloads(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
@@ -17,21 +18,21 @@ export function mountDownloads(root) {
   function row(d, sec) {
     const key = sec + d.id;
     const r = { key, kind: 'action', lead: d.source, label: d.title, desc: describe(d) };
-    if (d.state === 'failed') { const a = retryAction(d); return { ...r, value: a.label, run: a.run }; }
+    if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, run: a.run } : r; }
     if (!d.actions.length) return r;
     if (isBusy(d) && d.bytesTotal) r.bar = Math.min(1, (d.bytesDone || 0) / d.bytesTotal);
     return { ...r, chev: true, run: () => downloadMenu(d, rl.el(key)) };
   }
 
   function rows() {
-    const { active, recent } = state.downloads;
+    const { active, recent } = allDownloads();
     const now = active.filter((d) => d.state !== 'queued'), next = active.filter((d) => d.state === 'queued');
     const out = [];
     const section = (key, label, items) => { if (items.length) out.push({ key: 'h-' + key, kind: 'head', label }, ...items.map((d) => row(d, key))); };
     section('now', t('dl.now'), now);
     section('next', t('dl.next'), next);
     section('recent', t('dl.recent'), recent);
-    if (recent.length) out.push({ key: 'clear', kind: 'action', label: t('dl.clear'), run: () => api.downloadsClear().catch((e) => console.error(e)) });
+    if (recent.length) out.push({ key: 'clear', kind: 'action', label: t('dl.clear'), run: () => { clearStoreDownloads(); api.downloadsClear().catch((e) => console.error(e)); } });
     if (!active.length && !recent.length) out.push({ key: 'none', kind: 'info', label: t('dl.none') });
     return out;
   }
@@ -43,7 +44,7 @@ export function mountDownloads(root) {
       root.hidden = !on;
       if (on) { rl.fi = 0; rl.reset(); render(true); requestAnimationFrame(() => root.classList.add('shown')); }
       else root.classList.remove('shown');
-    } else if (state.overlay === 'downloads' && keys.has('downloads')) render();
+    } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('addonDownloads'))) render();
   });
 
   return {
