@@ -2,7 +2,7 @@
 // rows and tiles around the focus exist in the DOM. Focus lives here, not in state.focusId; onFocus tells Home which game
 // the backdrop should show.
 import { h, ico } from '../dom.js';
-import { state, homeRows } from '../state.js';
+import { state, homeRows, extraRow } from '../state.js';
 import { recsItems } from '../recs.js';
 import { fillFace } from '../parts/art.js';
 import { fillStoreFace, itemArt } from '../parts/storecard.js';
@@ -15,12 +15,15 @@ export const ROW_H = 480, PITCH = 472, VIS = 4;   // design units at 2560x1440; 
 const BEHIND = 2, AHEAD = 4;                      // rows kept around the focused one
 const T_BEHIND = 3, T_AHEAD = 4;                  // tiles kept around the visible ones
 
-const rowLabel = (id) => (id.startsWith('col:') ? id.slice(4) : id.startsWith('addon:') ? (state.addonSections[id] || {}).title || '' : t('hr.' + id));
+export const rowLabel = (id) => {
+  const x = extraRow(id);
+  return x ? x.label : id.startsWith('col:') ? id.slice(4) : id.startsWith('addon:') ? (state.addonSections[id] || {}).title || '' : t('hr.' + id);
+};
 
 function hintOf(id, e) {
   const g = e.game;
   if (!g) return '';
-  if (id === 'continue') return fmtLastPlayed(g.lastPlayed);
+  if (id === 'back') return fmtLastPlayed(g.lastPlayed);
   if (!g.installed) return sourceName(g.source);
   // a time only Hex Launcher saw would read as the whole time played, so show the launcher's name instead
   return g.playtimeSecs >= 60 && !playtimeInfo(g).own ? fmtPlaytime(g.playtimeSecs) : sourceName(g.source);
@@ -157,6 +160,8 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
     el,
     /** Rebuilds the data and returns the number of rows. */
     refresh() { const n = collect(); layout(); return n; },
+    /** Drops the tiles: a closed list costs nothing. */
+    clear() { for (const nd of nodes.values()) nd.el.remove(); nodes.clear(); },
     /** Takes the focus: the row `id` when it exists, else the last one. Returns false when there is nothing to show. */
     enter(id) {
       if (!collect()) { layout(); return false; }

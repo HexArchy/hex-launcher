@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, launcherFound, launcherGameCount, homeRowConfig, homeRowGames, isColRow, onMac } from '../state.js';
+import { state, set, subscribe, launcherFound, launcherGameCount, onMac } from '../state.js';
 import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
@@ -16,8 +16,9 @@ import { toast } from '../parts/toast.js';
 import { THEMES, ACCENTS } from '../theme.js';
 import { openTrophies } from './trophies.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
-import { UI_SCALES, unitPx } from '../scale.js';
+import { UI_SCALES } from '../scale.js';
 import { openStats } from './stats.js';
+import { openArrange } from './arrange.js';
 import { loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
@@ -64,7 +65,7 @@ export function mountSettings(root) {
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, title, list);
 
-  let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, homeMove = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
+  let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render() });
@@ -97,7 +98,7 @@ export function mountSettings(root) {
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { homeMove = null; if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const goBack = () => { if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
   const open = (p) => { if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
@@ -136,6 +137,7 @@ export function mountSettings(root) {
       nav('notifications', 'set.cat.notifications', 'set.cat.notificationsHint', state.notes.unread ? t('set.n.unread', { n: state.notes.unread }) : ''),
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
       { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
+      { key: 'nav-home', kind: 'nav', label: t('set.cat.home'), desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
@@ -281,20 +283,6 @@ export function mountSettings(root) {
       ...vpRows(),
     ],
 
-    home: () => {
-      const cfg = homeRowConfig();
-      const rows = [{ key: 'intro', kind: 'info', label: t('set.h.intro') }];
-      for (const c of cfg) {
-        const moving = homeMove === c.id;
-        const n = homeRowGames(c.id).length;
-        const what = c.id === 'recs' ? t('set.h.recsHint') : (isColRow(c.id) ? t('set.h.col') + '  ·  ' : '') + (n ? `${n} ${plural('u.game', n)}` : t('set.h.empty'));
-        rows.push({ key: 'hr-' + c.id, kind: 'toggle', label: homeRowTitle(c.id), desc: moving ? t('set.h.moving') : what, value: moving ? t('set.h.move') : '', on: c.on,
-          run: () => { if (homeMove) { homeMove = null; render(); } else saveHomeRows(cfg.map((x) => (x.id === c.id ? { ...x, on: !x.on } : x))); } });
-      }
-      rows.push({ key: 'hr-reset', kind: 'action', label: t('set.h.reset'), run: () => { homeMove = null; patchSettings({ homeRows: [] }); } });
-      return rows;
-    },
-
     gamepad: () => {
       const v = state.settings.vibration || 'soft', lb = state.settings.lightBar || 'keep';
       const pads = data.pads || [];
@@ -399,64 +387,6 @@ export function mountSettings(root) {
     ],
   };
   function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
-
-  // ---- Home rows page: switches, move mode (menu button + arrows) and mouse drag
-  const homeRowTitle = (id) => (isColRow(id) ? id.slice(4) : t('hr.' + id));
-  const isHomeKey = (k) => !!k && k.startsWith('hr-') && k !== 'hr-reset';
-  async function saveHomeRows(next, focusId) {
-    await patchSettings({ homeRows: next });
-    if (focusId) rl.focusKey('hr-' + focusId);
-  }
-  /** Put row `id` before row `before` (null = at the end). */
-  function moveHomeRow(id, before) {
-    const cfg = homeRowConfig(), me = cfg.find((x) => x.id === id);
-    if (!me || before === id) return;
-    const rest = cfg.filter((x) => x.id !== id);
-    const at = before == null ? rest.length : rest.findIndex((x) => x.id === before);
-    rest.splice(at < 0 ? rest.length : at, 0, me);
-    saveHomeRows(rest, id);
-  }
-  function homeCommand(cmd) {
-    const cur = rl.current(), id = cur && isHomeKey(cur.key) ? cur.key.slice(3) : null;
-    if (homeMove) {
-      if (cmd === 'up' || cmd === 'down') {
-        const cfg = homeRowConfig(), i = cfg.findIndex((x) => x.id === homeMove), j = i + (cmd === 'up' ? -1 : 1);
-        if (i >= 0 && j >= 0 && j < cfg.length) { const n = cfg.slice(); [n[i], n[j]] = [n[j], n[i]]; saveHomeRows(n, homeMove); }
-        return true;
-      }
-      if (cmd === 'accept' || cmd === 'back' || cmd === 'menu') { homeMove = null; render(); return true; }
-      return true;
-    }
-    if (cmd === 'menu' && id) { homeMove = id; render(); return true; }
-    return false;
-  }
-  let drag = null;
-  const homeRowEls = () => [...list.querySelectorAll('.st-row')].filter((e) => isHomeKey(e.dataset.key));
-  list.addEventListener('pointerdown', (e) => {
-    const el = page === 'home' && e.button === 0 && e.target.closest('.st-row');
-    if (el && isHomeKey(el.dataset.key)) drag = { id: el.dataset.key.slice(3), x: e.clientX, y: e.clientY, on: false, el, before: null };
-  });
-  window.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 14 * unitPx()) return; drag.on = true; drag.el.classList.add('dragging'); }
-    const els = homeRowEls();
-    const over = els.find((x) => e.clientY < x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2) || null;
-    els.forEach((x) => x.classList.remove('drop-before', 'drop-after'));
-    if (over) over.classList.add('drop-before'); else if (els.length) els[els.length - 1].classList.add('drop-after');
-    drag.before = over ? over.dataset.key.slice(3) : null;
-  });
-  const endDrag = (e) => {
-    const d = drag; drag = null;
-    if (!d) return;
-    homeRowEls().forEach((x) => x.classList.remove('dragging', 'drop-before', 'drop-after'));
-    if (!d.on || e.type === 'pointercancel') return;
-    const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };   // the click that ends a drag must not flip the switch
-    window.addEventListener('click', stop, true);
-    setTimeout(() => window.removeEventListener('click', stop, true), 60);
-    moveHomeRow(d.id, d.before);
-  };
-  window.addEventListener('pointerup', endDrag);
-  window.addEventListener('pointercancel', endDrag);
 
   // ---- Vibepollo (Sunshine / Apollo): one "Hex Launcher" app entry; the rows exist only when the streaming host is installed
   function vpRows() {
@@ -610,7 +540,7 @@ export function mountSettings(root) {
       if (on) {
         const want = state.settingsPage; state.settingsPage = null;
         page = null; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
-        if (want && pages[want]) open(want);
+        if (want && pages[want]) open(want); else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
     } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || keys.has('thirdParty'))) render();
@@ -619,7 +549,6 @@ export function mountSettings(root) {
 
   return {
     command(cmd) {
-      if (page === 'home' && homeCommand(cmd)) return true;
       if (rl.command(cmd)) return true;
       if (cmd === 'back') goBack();
       else if (cmd === 'settings') set({ overlay: null });

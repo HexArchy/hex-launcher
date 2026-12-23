@@ -1,17 +1,20 @@
-// Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
+// Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #arrange, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
 // Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
-import { set, setLibrary, homeGames, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
+import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
 import { cat, openGrid, loadFront } from './catalog.js';
 import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
 import { openLibraryFilters, loadGenres } from './libfilter.js';
 import { openStats } from './views/stats.js';
+import { openArrange } from './views/arrange.js';
 
 export function applyHash() {
   const h0 = location.hash;
   if (h0.includes('&pad') || h0.includes('&kbd')) { set({ input: h0.includes('&pad') ? 'pad' : 'kbd' }); document.documentElement.classList.add('kbd'); }
   const flag = (k) => { const m = new RegExp('[&#]' + k + '(?:=([^&]*))?(?=&|$)').exec(decodeURIComponent(location.hash)); return m ? m[1] || '' : null; };   // bare flags (&sheet) give ''
-  if (flag('rows') != null) set({ homeJump: flag('rows') || 'first' });   // &rows[=favorites]: a row id, col:<name> for a collection
+  if (flag('rows') != null) {   // &rows[=favorites]: a row id, col:<name> for a collection. Every row is on for this session, nothing is saved
+    set({ settings: { ...state.settings, homeRows: homeRowConfig().map((r) => ({ ...r, on: true })) }, homeJump: 'rows:' + flag('rows') });
+  }
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
   if (view === 'home' || view === 'page') {
@@ -53,6 +56,7 @@ export function applyHash() {
     if (flag('scrollrow') != null) setTimeout(() => { const s = document.querySelector('.lib-scroll'); s.scrollTop = +flag('scrollrow') * 476 * unitPx(); }, 900);
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<page>, or add &keys=ArrowDown.Enter
+  else if (view === 'arrange') openArrange();   // #arrange (mock flags: pins, colls)
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/<step>
