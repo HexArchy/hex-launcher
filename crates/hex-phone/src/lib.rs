@@ -73,7 +73,8 @@ pub trait Backend: Send + Sync {
     fn volume(&self) -> Option<Volume>;
     fn power(&self) -> PowerCan;
 
-    fn step(&self, step: Step);
+    /// `at`: the screen the step was allowed on. It is dropped when another one is open by the time it arrives.
+    fn step(&self, step: Step, at: &Ui);
     fn text(&self, field: u64, text: &str, done: bool);
     fn play(&self, id: &str) -> bool;
     fn set_volume(&self, level: u8) -> bool;

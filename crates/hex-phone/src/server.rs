@@ -475,8 +475,9 @@ impl Inner {
         match c {
             Command::Wait { rev } => self.wait(rev, sid, stop),
             Command::Nav { d } => {
-                policy::may_step(&b.ui(), b.game_active(), d)?;
-                b.step(d);
+                let ui = b.ui();
+                policy::may_step(&ui, b.game_active(), d)?;
+                b.step(d, &ui);
                 done(true)
             }
             Command::Text { field, v, done: enter } => {
@@ -506,11 +507,12 @@ impl Inner {
                 }
                 done(b.play(&id))
             }
-            Command::Volume { v } => {
-                let ok = b.set_volume(v);
+            Command::Volume { v } => done(b.set_volume(v)),
+            Command::Mute { on } => {
+                let ok = b.set_muted(on);
+                self.poke(); // the button shows what the PC says
                 done(ok)
             }
-            Command::Mute { on } => done(b.set_muted(on)),
             Command::Power { a, yes } => {
                 let (can, game, now) = (b.power(), b.game_active(), Instant::now());
                 if !(match a {

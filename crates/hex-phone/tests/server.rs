@@ -62,7 +62,7 @@ impl Backend for Fake {
     fn power(&self) -> PowerCan {
         PowerCan { sleep: true, shutdown: true }
     }
-    fn step(&self, s: Step) {
+    fn step(&self, s: Step, _: &Ui) {
         self.log(format!("{s:?}"));
     }
     fn text(&self, f: u64, t: &str, done: bool) {
@@ -549,8 +549,8 @@ fn threat_11_a_hostile_phone_has_only_the_list() {
     {
         assert_eq!(c.ask(cmd)["e"], e, "{cmd}");
     }
-    // the assistant's or a store's question is answered at the PC
-    r.fake.on("home", "", "confirm");
+    // the question of a store is answered at the PC
+    r.fake.on("home", "", "prompt");
     assert_eq!(c.ask(r#"{"c":"nav","d":"back"}"#)["e"], "closed");
     assert!(r.fake.took().is_empty());
     // a game runs: look, volume, power

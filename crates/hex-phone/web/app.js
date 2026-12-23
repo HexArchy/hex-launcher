@@ -562,7 +562,8 @@ const question = (title, text, yes) =>
 async function power(a) {
   const r = await ask({ c: 'power', a });
   if (r.e) return closeSheet();
-  question(a === 'sleep' ? 'askSleep' : 'askShutdown', r.game ? 'askGame' : '', async () => {
+  const what = a === 'sleep' ? 'Sleep' : 'Shutdown';
+  question('ask' + what, r.game ? 'askGame' + what : '', async () => {
     closeSheet();
     await ask({ c: 'power', a, yes: r.ask });
   });

@@ -49,7 +49,7 @@ const OVERLAYS: [&str; 6] = ["", "search", "stats", "trophies", "gametro", "what
 /// The question for a line of text is as open as the screen it came from. Filters only change what a list shows.
 const LAYERS: [&str; 4] = ["", "ask", "keys", "filters"];
 /// Not even Back: these ask for a decision, and Back is one.
-const DECISIONS: [&str; 4] = ["prompt", "update", "stage", "confirm"];
+const DECISIONS: [&str; 3] = ["prompt", "update", "stage"];
 
 pub fn zone(ui: &Ui, game: bool) -> Zone {
     if game {
