@@ -7,7 +7,7 @@ import { isOskOpen } from './osk.js';
 import { isCouchOpen, couchHints } from './couch.js';
 import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
-import { mediaHints } from '../views/media.js';
+import { mediaHints } from '../media.js';
 
 /** Hints for the current context: [[button, label key], ...]. */
 export function currentHints() {
