@@ -85,15 +85,6 @@ pub fn can_pick() -> bool {
     !crate::host::game_mode() && has_dialog()
 }
 
-/// The name before files came along.
-pub fn can_pick_folder() -> bool {
-    can_pick()
-}
-
-pub fn pick_folder(title: &str) -> Option<PathBuf> {
-    pick(title, true)
-}
-
 fn has_dialog() -> bool {
     portal_version().is_some_and(|v| v >= 3) || ["zenity", "kdialog"].iter().any(|p| crate::linux::which(p).is_some())
 }
@@ -104,11 +95,17 @@ fn portal_version() -> Option<u32> {
     Proxy::new(&c, PORTAL, PORTAL_PATH, FILES).ok()?.get_property("version").ok()
 }
 
-/// The desktop's dialog for a file or a `folder`: the portal, else zenity or kdialog. `None`: cancelled, or no dialog here ([`can_pick`]).
-pub fn pick(title: &str, folder: bool) -> Option<PathBuf> {
+/// A file through the portal. Outer `None`: there is no portal.
+pub fn portal_file(title: &str) -> Option<Option<PathBuf>> {
+    portal_version()?;
+    portal_pick(&title.replace('\0', " "), false).ok()
+}
+
+/// The desktop's folder dialog: the portal, else zenity or kdialog. `None`: cancelled, or no dialog here ([`can_pick`]).
+pub fn pick_folder(title: &str) -> Option<PathBuf> {
     let title = title.replace('\0', " ");
-    if portal_version().is_some_and(|v| v >= if folder { 3 } else { 1 }) {
-        if let Ok(answer) = portal_pick(&title, folder) {
+    if portal_version().is_some_and(|v| v >= 3) {
+        if let Ok(answer) = portal_pick(&title, true) {
             return answer;
         }
     }
@@ -119,10 +116,10 @@ pub fn pick(title: &str, folder: bool) -> Option<PathBuf> {
         s.starts_with('/').then(|| PathBuf::from(s))
     };
     if crate::linux::which("zenity").is_some() {
-        return run(crate::host::host_command("zenity").arg("--file-selection").args(folder.then_some("--directory")).arg(format!("--title={title}")));
+        return run(crate::host::host_command("zenity").args(["--file-selection", "--directory"]).arg(format!("--title={title}")));
     }
     crate::linux::which("kdialog")?;
-    run(crate::host::host_command("kdialog").args(["--title", &title, if folder { "--getexistingdirectory" } else { "--getopenfilename" }]))
+    run(crate::host::host_command("kdialog").args(["--title", &title, "--getexistingdirectory"]))
 }
 
 fn portal_pick(title: &str, folder: bool) -> zbus::Result<Option<PathBuf>> {
@@ -209,7 +206,7 @@ mod tests {
     #[test]
     fn a_computer_without_a_desktop_answers_quickly() {
         let t = std::time::Instant::now();
-        let _ = (text_scale(), high_contrast(), has_tray(), can_pick_folder());
+        let _ = (text_scale(), high_contrast(), has_tray(), can_pick());
         assert!(t.elapsed() < Duration::from_secs(40));
     }
 }

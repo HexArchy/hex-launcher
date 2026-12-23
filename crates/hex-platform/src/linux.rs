@@ -97,7 +97,7 @@ pub struct LinuxDialogs;
 
 impl Dialogs for LinuxDialogs {
     fn support(&self) -> Support {
-        if crate::desktop::can_pick_folder() {
+        if crate::desktop::can_pick() {
             Support::Full
         } else {
             Support::Unsupported(Reason::MissingDependency)
@@ -106,8 +106,12 @@ impl Dialogs for LinuxDialogs {
     fn pick_folder(&self, _: &Window, title: &str) -> Result<Option<PathBuf>> {
         Ok(crate::desktop::pick_folder(title))
     }
-    /// GNOME's or KDE's dialog helper.
+    /// The portal, else GNOME's or KDE's dialog helper.
     fn pick_file(&self, _: &Window, title: &str, filter: &str, files: Files) -> Result<Option<PathBuf>> {
+        // the portal shows every file: what a game starts from has no common ending here, and the app checks the choice
+        if let Some(answer) = crate::desktop::portal_file(title) {
+            return Ok(answer);
+        }
         let clean = |s: &str| s.replace(['\0', '|'], " ");
         let kinds = match files {
             Files::Games => "*",

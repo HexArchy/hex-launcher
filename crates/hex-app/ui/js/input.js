@@ -1,7 +1,7 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set } from './state.js';
+import { state, set, inTray } from './state.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
@@ -106,8 +106,8 @@ export function mountInput(v) {   // v: the mounted views by name
     }
     openMenu(null, [
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
-      { label: state.settings.tray ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
-      ...(state.settings.tray ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
+      { label: inTray() ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
+      ...(inTray() ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
       { label: t('exit.stay'), run: () => {} },
     ], { at, title: t('exit.title') });
   }

@@ -4,6 +4,7 @@
 import * as media from './i18nmedia.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
+import * as linux from './i18nlinux.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -238,7 +239,7 @@ const ru = {
   // store extras (0.3)
   'store.importLink': 'Импорт по ссылке', 'store.importLinkTitle': 'Импорт списка желаемого по ссылке', 'store.importLinkHint': 'Вставьте ссылку на профиль Steam, SteamID или имя из адреса профиля. Список должен быть открыт для всех. Входить в аккаунт не нужно.', 'store.importDo': 'Импортировать',
   'store.importBadLink': 'Не удалось распознать профиль: проверьте ссылку',
-  'ask.ok': 'Готово', 'ask.cancel': 'Отмена',
+  'ask.ok': 'Готово', 'ask.cancel': 'Отмена', 'pick.here': 'Выбрать эту папку', 'pick.up': 'На папку выше',
   'store.targetTitle': 'Ждать цену не выше', 'store.targetSet0': 'Ждать цену ниже…', 'store.targetChange': 'Цель: {price}. Изменить…', 'store.targetNote': 'Ждать ≤ {price}',
   'store.targetCut': '{price}  (−{n}%)', 'store.targetClear': 'Убрать цель', 'store.targetNoPrice': 'У игры пока нет цены, поставить цель нельзя',
   'store.targetSet': 'Скажу, когда цена будет не выше {price}', 'store.targetCleared': 'Цель убрана', 'store.targetReached': 'Цель достигнута', 'store.targetHint': 'Придёт уведомление, когда цена опустится до цели',
@@ -289,7 +290,7 @@ const ru = {
   'theme.dark': 'Тёмная', 'theme.graphite': 'Графит', 'theme.black': 'Чёрная',
   'accent.white': 'Белый', 'accent.silver': 'Серебро', 'accent.grey': 'Серый',
   'set.w.tray': 'Работать в трее', 'set.w.trayHint': 'Кнопка «закрыть» прячет окно в трей; выйти можно из меню значка',
-  'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)',
+  'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)', 'set.w.miniHintBar': 'Окно не появится при старте, только на панели задач',
   'set.w.big': 'Открывать в режиме большого экрана', 'set.w.bigHint': 'При каждом запуске, как на консоли; вместе с автозапуском — сразу после входа в систему',
   'set.w.bigPad': 'Большой экран при подключении геймпада', 'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно спрятано в трей',
   'set.cat.gamepad': 'Геймпад', 'set.cat.gamepadHint': 'Вибрация и подсветка',
@@ -841,7 +842,7 @@ const en = {
   // store extras (0.3)
   'store.importLink': 'Import by link', 'store.importLinkTitle': 'Import a wishlist by link', 'store.importLinkHint': 'Paste a Steam profile link, a SteamID or the name from the profile address. The list must be public. No sign-in needed.', 'store.importDo': 'Import',
   'store.importBadLink': 'Could not recognise that profile: check the link',
-  'ask.ok': 'Done', 'ask.cancel': 'Cancel',
+  'ask.ok': 'Done', 'ask.cancel': 'Cancel', 'pick.here': 'Choose this folder', 'pick.up': 'One folder up',
   'store.targetTitle': 'Wait for a price of', 'store.targetSet0': 'Wait for a lower price…', 'store.targetChange': 'Target: {price}. Change…', 'store.targetNote': 'Wait for ≤ {price}',
   'store.targetCut': '{price}  (−{n}%)', 'store.targetClear': 'Remove the target', 'store.targetNoPrice': 'The game has no price yet, so no target can be set',
   'store.targetSet': 'I will tell you when the price is {price} or lower', 'store.targetCleared': 'Target removed', 'store.targetReached': 'Target reached', 'store.targetHint': 'You get a notification when the price drops to the target',
@@ -892,7 +893,7 @@ const en = {
   'theme.dark': 'Dark', 'theme.graphite': 'Graphite', 'theme.black': 'Black',
   'accent.white': 'White', 'accent.silver': 'Silver', 'accent.grey': 'Grey',
   'set.w.tray': 'Run in the tray', 'set.w.trayHint': 'The close button hides the window to the tray; quit from the icon menu',
-  'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)',
+  'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)', 'set.w.miniHintBar': 'No window at start, only on the taskbar',
   'set.w.big': 'Open in big-screen mode', 'set.w.bigHint': 'At every start, like a console; with autostart, right after you sign in',
   'set.w.bigPad': 'Big screen when a controller connects', 'set.w.bigPadHint': 'The window opens full screen, even from the tray',
   'set.cat.gamepad': 'Gamepad', 'set.cat.gamepadHint': 'Vibration and light',
@@ -1239,24 +1240,13 @@ const OS_TEXT = {
       'set.n.toast': 'macOS notifications', 'cg.err.kind': 'pick an application (.app) or a game link (.url)', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the macOS Keychain',
     },
   },
-  linux: {
-    ru: {
-      'set.lang.auto': 'Как в системе', 'set.w.autostart': 'Запускать вместе с системой', 'wz.win.auto': 'Запускать вместе с системой',
-      'acc.privacy': 'Вход — на сайте самого магазина. Hex Launcher не видит пароль; хранит только ключ доступа в хранилище секретов системы на этом ПК.',
-      'set.n.toast': 'Системные уведомления', 'set.mcp.note': 'MCP {v} · только этот компьютер · ключ в хранилище секретов системы',
-    },
-    en: {
-      'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
-      'acc.privacy': 'You sign in on the store\'s own website. Hex Launcher never sees your password; it keeps only an access key, in the system secret store on this PC.',
-      'set.n.toast': 'System notifications', 'set.mcp.note': 'MCP {v} · this computer only · the key is in the system secret store',
-    },
-  },
 };
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
+if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };
 let current = 'ru';
