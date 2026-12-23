@@ -489,6 +489,9 @@ const NOT_GAMES: &[&str] = &[
     "upc.exe",
     "ubisoftconnect.exe",
     "battle.net.exe",
+    "xboxpcapp.exe",
+    "xboxpcappce.exe",
+    "xboxpcappft.exe",
     "explorer.exe",
     "searchhost.exe",
     "startmenuexperiencehost.exe",
@@ -530,6 +533,9 @@ const STORE_CLIENTS: &[&str] = &[
     "upc.exe",
     "ubisoftconnect.exe",
     "battle.net.exe",
+    "xboxpcapp.exe",
+    "xboxpcappce.exe",
+    "xboxpcappft.exe",
 ];
 
 pub fn is_store_client(name: &str) -> bool {

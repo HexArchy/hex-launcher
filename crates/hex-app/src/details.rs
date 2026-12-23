@@ -459,14 +459,14 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
     Some(st.paths().root.join("store-cache"))
 }
 
-/// The Steam app id for the game page: the library's own, else a Steam store search by title for Epic, EA, Ubisoft and GOG
+/// The Steam app id for the game page: the library's own, else a Steam store search by title for Epic, EA, Ubisoft, GOG and Xbox
 /// games (cached in `gamelookup`).
 pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     if let Some(a) = resolve_appid(app, id) {
         return Some(a);
     }
-    // Only these stores mostly overlap with Steam. Battle.net, Xbox, Riot and own launchers keep their own pages.
-    if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog")) {
+    // Only these stores mostly overlap with Steam. Battle.net, Riot and own launchers keep their own pages.
+    if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox")) {
         return None;
     }
     let title = game_title(app, id)?;

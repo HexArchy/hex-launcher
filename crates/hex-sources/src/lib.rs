@@ -22,6 +22,7 @@ pub mod thirdparty;
 pub mod ubisoft;
 pub mod util;
 pub mod vdf;
+pub mod xbox;
 
 pub use util::normalize_title;
 
@@ -35,6 +36,7 @@ pub use riot::RiotSource;
 pub use steam::{is_non_game_name, SteamSource};
 pub use thirdparty::ThirdPartySource;
 pub use ubisoft::UbisoftSource;
+pub use xbox::XboxSource;
 
 /// All built-in adapters, in launcher-bar order. (Source::Custom has no adapter: the store owns it.)
 pub fn all_sources() -> Vec<Box<dyn LibrarySource>> {
@@ -68,6 +70,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(GogSource::new()),
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
+        Box::new(XboxSource::new()),
         Box::new(HydraSource::new()),
         Box::new(ExternalSource::heroic()),
         Box::new(ExternalSource::lutris()),
@@ -149,6 +152,7 @@ mod tests {
                 Source::Gog,
                 Source::BattleNet,
                 Source::Ubisoft,
+                Source::Xbox,
                 Source::Hydra,
                 Source::Heroic,
                 Source::Lutris,

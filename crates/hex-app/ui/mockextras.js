@@ -87,7 +87,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       const skipArg = !g.installDir ? null : /cyberpunk|witcher/i.test(g.title) ? '--launcher-skip' : /baldur/i.test(g.title) ? '--skip-launcher' : null;
       const exes = g.installDir ? [g.title.replace(/[^\w]/g, '') + '.exe', 'bin/' + g.title.replace(/[^\w]/g, '') + '64.exe', 'Launcher/start.exe'] : [];
       return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', 'gog'].includes(g.source),
-        canUninstall: g.installed && ['steam', 'gog'].includes(g.source), manageOpensPage: g.source !== 'steam', skipArg, skipLauncher: !!o.skip };
+        canUninstall: g.installed && ['steam', 'gog', 'xbox'].includes(g.source), manageOpensPage: g.source !== 'steam', skipArg, skipLauncher: !!o.skip };
     },
     set_launch_options: async ({ id, args, exe, skip }) => {
       if (!find(id)) throw 'unknown game';
@@ -95,7 +95,7 @@ export function makeExtraCommands({ games, find, NOW, mockShot, emit }) {
       opts[id] = { args: args.trim(), exe: exe || null, skip: !!skip };
     },
     game_verify: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; },
-    game_uninstall: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; },
+    game_uninstall: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog', 'xbox'].includes(g.source)) throw 'this launcher has no such link'; },
     get_stats: async ({ month }) => { await sleep(150); return stats(month); },
 
     get_pcgw: async ({ id }) => {

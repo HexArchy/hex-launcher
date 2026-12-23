@@ -15,6 +15,7 @@ pub mod autostart;
 pub mod caps;
 pub mod error;
 pub mod gamepad;
+pub mod packages;
 pub mod paths;
 pub mod secret;
 pub mod stores;
