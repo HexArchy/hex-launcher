@@ -1397,7 +1397,7 @@ impl ImageIndex {
 }
 
 fn collection_name(name: &str) -> Result<String, StoreError> {
-    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = hex_platform::files::nfc(&name.split_whitespace().collect::<Vec<_>>().join(" "));
     if name.is_empty() || name.chars().count() > MAX_COLLECTION_NAME {
         return Err(StoreError::Other("bad collection name".into()));
     }
@@ -1406,7 +1406,8 @@ fn collection_name(name: &str) -> Result<String, StoreError> {
 
 /// A custom game's title with runs of whitespace squeezed; 1 to 120 characters.
 fn custom_title(title: &str) -> Result<String, StoreError> {
-    let t = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    // on a Mac the title often comes from a file name
+    let t = hex_platform::files::nfc(&title.split_whitespace().collect::<Vec<_>>().join(" "));
     if t.is_empty() || t.chars().count() > 120 {
         return Err(StoreError::Other("bad title".into()));
     }

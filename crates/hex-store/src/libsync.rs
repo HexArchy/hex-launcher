@@ -741,6 +741,38 @@ mod tests {
         assert_eq!(c.lib["user"]["custom:1"]["favorite"], true);
     }
 
+    /// A Windows PC, a Mac and a Steam Deck: no path of one means anything to another, and names of files and folders differ in form.
+    #[test]
+    fn three_systems_share_one_library() {
+        let mut f = BTreeMap::new();
+        let with = |id: &str, target: &str, dir: &str| {
+            let mut l = lib(json!({ "steam:1": { "sessions": [{ "start": 1000 + id.len(), "secs": 60 }], "playtimeSecs": 60 } }), json!([]));
+            l["custom"] = json!({ id: { "kind": "exe", "target": target, "cwd": dir } });
+            l["scanned"] = json!({ id: { "title": format!("Game of {id}") }, "steam:1": { "installDir": dir } });
+            l
+        };
+        let mut pcs = [
+            Pc::new("a", with("custom:w", "C:\\Users\\Ann\\Games\\Ship.exe", "C:\\Users\\Ann\\Games")),
+            Pc::new("b", with("custom:mac", "/Users/ann/Applications/Ship.app", "/Users/ann/Applications")),
+            Pc::new("c", with("custom:deck", "/home/ann/Games/ship.x86_64", "/home/ann/Games")),
+        ];
+        pcs[1].u("steam:1")["favorite"] = true.into();
+        pcs[2].u("steam:1")["status"] = "done".into();
+        for i in 0..3 {
+            pcs.iter_mut().for_each(|p| p.sync(&mut f, T + i));
+        }
+        let shared = serde_json::to_string(&f).unwrap().to_lowercase();
+        assert!(!shared.contains("ann/") && !shared.contains("ann\\\\") && !shared.contains("installdir"), "{shared}");
+        for p in &pcs {
+            assert_eq!(p.time("steam:1"), 180);
+            assert_eq!((&p.lib["user"]["steam:1"]["favorite"], &p.lib["user"]["steam:1"]["status"]), (&json!(true), &json!("done")));
+            assert_eq!(p.lib["custom"].as_object().unwrap().len(), 3);
+        }
+        assert_eq!(pcs[0].lib["custom"]["custom:w"]["target"], "C:\\Users\\Ann\\Games\\Ship.exe", "the own file stays");
+        assert_eq!(pcs[0].lib["custom"]["custom:deck"]["target"], format!("{AWAY}/ship.x86_64"));
+        assert_eq!(pcs[2].lib["custom"]["custom:mac"]["target"], format!("{AWAY}/Ship.app"));
+    }
+
     #[test]
     fn copies_of_one_tile_get_the_change_too() {
         let mut f = BTreeMap::new();
