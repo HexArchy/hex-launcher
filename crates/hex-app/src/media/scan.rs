@@ -220,7 +220,13 @@ fn is_remote(m: &std::fs::Metadata) -> bool {
     const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
     m.file_attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
 }
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn is_remote(m: &std::fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const SF_DATALESS: u32 = 0x4000_0000; // iCloud Drive took the content off the disk
+    m.st_flags() & SF_DATALESS != 0
+}
+#[cfg(not(any(windows, target_os = "macos")))]
 fn is_remote(_: &std::fs::Metadata) -> bool {
     false
 }

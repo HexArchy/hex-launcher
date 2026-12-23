@@ -23,6 +23,8 @@ mod hardware;
 mod images;
 mod launchopts;
 mod macpads;
+#[cfg(target_os = "macos")]
+mod macui;
 mod mcp;
 mod media;
 mod notify;
@@ -677,6 +679,11 @@ fn main() {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
                 sysmod::shutdown_cleanup(app);
+            }
+            // a click on the Dock icon (or opening the app again) while the window is hidden
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                sysmod::show_main(app);
             }
         });
     });

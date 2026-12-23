@@ -1,0 +1,6 @@
+"NSAppleEventsUsageDescription" = "Restart and Shut Down in the system menu are done through macOS System Events.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher reads only the folder you choose: games, saves or backups in it.";
+"NSDocumentsFolderUsageDescription" = "Many games keep their saves in Documents. Hex Launcher shows and backs up the saves of your games.";
+"NSDownloadsFolderUsageDescription" = "Hex Launcher reads only the folder you choose: games, saves or backups in it.";
+"NSRemovableVolumesUsageDescription" = "Your games on this drive are shown in Hex Launcher.";
+"NSNetworkVolumesUsageDescription" = "Hex Launcher reads only the folder you choose on this network drive.";

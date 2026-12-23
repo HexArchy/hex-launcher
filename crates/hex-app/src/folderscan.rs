@@ -288,7 +288,9 @@ fn real_root(path: &str) -> CmdResult<PathBuf> {
 pub async fn folder_pick(app: AppHandle, title: String) -> CmdResult<Option<String>> {
     #[cfg(windows)]
     let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let hwnd = app.clone();
+    #[cfg(not(any(windows, target_os = "macos")))]
     let hwnd = {
         let _ = &app;
         0isize
@@ -335,16 +337,17 @@ fn pick_folder(hwnd: isize, title: &str) -> Option<PathBuf> {
     (ok && n > 0).then(|| PathBuf::from(std::ffi::OsString::from_wide(&path[..n])))
 }
 
-/// macOS: AppleScript's `choose folder`; the title is an argument, never script source. Linux: GNOME's or KDE's dialog helper.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn pick_folder(app: AppHandle, title: &str) -> Option<PathBuf> {
+    crate::macui::choose(&app, title, crate::macui::Pick::Folder)
+}
+
+/// GNOME's or KDE's dialog helper.
+#[cfg(not(any(windows, target_os = "macos")))]
 fn pick_folder(_: isize, title: &str) -> Option<PathBuf> {
     use std::process::Command;
     let title = title.replace('\0', " ");
-    let mut c = if cfg!(target_os = "macos") {
-        let mut c = Command::new("/usr/bin/osascript");
-        c.args(["-e", "on run argv", "-e", "return POSIX path of (choose folder with prompt (item 1 of argv))", "-e", "end run"]).arg(&title);
-        c
-    } else if Path::new("/usr/bin/zenity").is_file() {
+    let mut c = if Path::new("/usr/bin/zenity").is_file() {
         let mut c = Command::new("/usr/bin/zenity");
         c.args(["--file-selection", "--directory"]).arg(format!("--title={title}"));
         c

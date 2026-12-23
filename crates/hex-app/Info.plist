@@ -2,12 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- macOS only, merged by Tauri into the bundle's Info.plist. The launcher is a game app (bundle.category = Game):
      full screen it may start Game Mode (CPU / GPU priority, lower Bluetooth latency for controllers), and controllers
-     stay with the app instead of being taken by the system UI. -->
+     stay with the app instead of being taken by the system UI.
+     The usage texts are what macOS shows when it asks for a permission; Russian ones are in macos/ru.lproj. -->
 <plist version="1.0">
 <dict>
 	<key>GCSupportsGameMode</key>
 	<true/>
 	<key>GCSupportsControllerUserInteraction</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Restart and Shut Down in the system menu are done through macOS System Events.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Hex Launcher reads only the folder you choose: games, saves or backups in it.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Many games keep their saves in Documents. Hex Launcher shows and backs up the saves of your games.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Hex Launcher reads only the folder you choose: games, saves or backups in it.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Your games on this drive are shown in Hex Launcher.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Hex Launcher reads only the folder you choose on this network drive.</string>
 </dict>
 </plist>

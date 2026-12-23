@@ -252,7 +252,10 @@ fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
         f.add("<xdgconfighome>", [env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"))]);
     } else if cfg!(target_os = "macos") {
         f.add("<osxhome>", [home.clone()]);
-        shared.extend(["Library/Application Support", "Library/Preferences", "Library/Containers"].map(|d| home.join(d)));
+        shared.extend(
+            ["Library/Application Support", "Library/Preferences", "Library/Containers", "Library/Group Containers", "Library/Mobile Documents", "Movies"]
+                .map(|d| home.join(d)),
+        );
     }
     if let Some(s) = &steam {
         f.add("<Steam folder>", [s.clone()]);
@@ -650,7 +653,9 @@ pub async fn saves_open_backups(id: String) -> CmdResult<()> {
 pub async fn saves_pick_folder(app: AppHandle, id: String, title: String) -> CmdResult<bool> {
     #[cfg(windows)]
     let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let hwnd = app.clone();
+    #[cfg(not(any(windows, target_os = "macos")))]
     let hwnd = 0isize;
     blocking(move || {
         let Some(dir) = pick_folder(hwnd, &title) else { return Ok(false) };
@@ -701,11 +706,9 @@ fn pick_folder(hwnd: isize, title: &str) -> Option<PathBuf> {
     (ok && n > 0).then(|| PathBuf::from(std::ffi::OsString::from_wide(&path[..n])))
 }
 
-/// macOS: AppleScript's `choose folder`. The title is an argument, never script source.
 #[cfg(target_os = "macos")]
-fn pick_folder(_: isize, title: &str) -> Option<PathBuf> {
-    let script = ["-e", "on run argv", "-e", "return POSIX path of (choose folder with prompt (item 1 of argv))", "-e", "end run"];
-    picked(std::process::Command::new("/usr/bin/osascript").args(script).arg(title.replace('\0', " ")))
+fn pick_folder(app: AppHandle, title: &str) -> Option<PathBuf> {
+    crate::macui::choose(&app, title, crate::macui::Pick::Folder)
 }
 
 /// Linux: the desktop's own dialog helper, GNOME's or KDE's.
@@ -719,7 +722,7 @@ fn pick_folder(_: isize, title: &str) -> Option<PathBuf> {
     has("/usr/bin/kdialog").then(|| picked(std::process::Command::new("/usr/bin/kdialog").args(["--title", &title, "--getexistingdirectory"]))).flatten()
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn picked(c: &mut std::process::Command) -> Option<PathBuf> {
     let out = c.output().ok().filter(|o| o.status.success())?;
     let s = String::from_utf8(out.stdout).ok()?;

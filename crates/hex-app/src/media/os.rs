@@ -1,8 +1,13 @@
-//! Copying a capture to the clipboard. Other systems than Windows answer "unsupported" and the page copies pictures itself.
+//! Copying a capture to the clipboard. Linux answers "unsupported" and the page copies pictures itself.
 
 use std::path::Path;
 
-pub const CAN_COPY: bool = cfg!(windows);
+pub const CAN_COPY: bool = cfg!(any(windows, target_os = "macos"));
+
+#[cfg(target_os = "macos")]
+pub fn copy(_: isize, path: &Path, _: Option<(Vec<u8>, usize, usize)>) -> Result<(), String> {
+    crate::macui::copy_file(path)
+}
 
 #[cfg(windows)]
 pub use win::copy;
@@ -106,7 +111,7 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn copy(_: isize, _: &Path, _: Option<(Vec<u8>, usize, usize)>) -> Result<(), String> {
     Err("unsupported".into())
 }

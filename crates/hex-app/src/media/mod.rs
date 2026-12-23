@@ -285,7 +285,7 @@ pub fn media_reveal(app: AppHandle, path: String) -> CmdResult<()> {
 #[tauri::command(async)]
 pub fn media_copy(app: AppHandle, path: String) -> CmdResult<()> {
     let p = known(&app, &path)?;
-    let rgb = scan::is_image(&path).then(|| std::fs::read(&p).ok().and_then(|b| hex_store::images::decode_bytes(&b).ok())).flatten().map(|i| {
+    let rgb = (cfg!(windows) && scan::is_image(&path)).then(|| std::fs::read(&p).ok().and_then(|b| hex_store::images::decode_bytes(&b).ok())).flatten().map(|i| {
         let i = i.to_rgb8();
         let (w, h) = (i.width() as usize, i.height() as usize);
         (i.into_raw(), w, h)
