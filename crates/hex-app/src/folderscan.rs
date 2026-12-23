@@ -534,8 +534,12 @@ pub fn folder_scan_add(app: AppHandle, ids: Vec<u32>) -> CmdResult<Added> {
 #[tauri::command(async)]
 pub fn folder_scan_undo(app: AppHandle) -> CmdResult<usize> {
     let state = app.state::<AppState>();
-    let (gone, stay): (Vec<String>, Vec<String>) = std::mem::take(&mut locked(&JOB).added_ids).into_iter().partition(|id| !state.launch.is_active(id));
-    let n = state.store.lock().map_err(err)?.remove_custom_many(&gone).map_err(err)?;
+    let ids = std::mem::take(&mut locked(&JOB).added_ids);
+    let mut store = state.store.lock().map_err(err)?;
+    // a game played since keeps its place: its play time would go with it
+    let (gone, stay): (Vec<String>, Vec<String>) = ids.into_iter().partition(|id| !state.launch.is_active(id) && !store.was_played(id));
+    let n = store.remove_custom_many(&gone).map_err(err)?;
+    drop(store);
     for id in &gone {
         let _ = state.launch_opts.set(id, Default::default());
     }

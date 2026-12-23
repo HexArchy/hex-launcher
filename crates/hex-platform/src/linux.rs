@@ -51,6 +51,7 @@ pub fn parts() -> Parts {
         clouds: Arc::new(LinuxClouds),
         dialogs: Arc::new(LinuxDialogs),
         clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
+        windows: Arc::new(crate::clientwin_linux::X11Windows),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)

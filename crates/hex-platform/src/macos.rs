@@ -49,6 +49,7 @@ pub fn parts() -> Parts {
         clouds: Arc::new(MacClouds),
         dialogs: Arc::new(MacDialogs),
         clipboard: Arc::new(MacClipboard),
+        windows: Arc::new(Unsupported(Reason::NotImplemented)),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         steam: Arc::new(crate::steam_macos::MacSteam),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),

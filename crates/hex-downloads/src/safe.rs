@@ -158,9 +158,12 @@ fn switched(j: &Journal) -> bool {
 /// the work counts as done. The journal stays when something could not be deleted, for the next start.
 pub fn recover(journal: &Path) -> Option<(String, bool)> {
     let j: Journal = serde_json::from_slice(&fs::read(journal).ok()?).ok()?;
-    let done = j.stage != Stage::Copying && switched(&j);
+    let same = j.stage != Stage::Copying && switched(&j);
+    // while cleaning the switch was complete and checked: the store may have rewritten its files since, and undoing one of them
+    // would point it back to a folder that is half deleted
+    let done = same || j.stage == Stage::Cleaning;
     let clean = if done {
-        j.folders.iter().all(|(from, _)| crate::relocate::delete_tree(from).is_ok())
+        !same || j.folders.iter().all(|(from, to)| crate::relocate::retire(from, to).is_ok())
     } else {
         // a file somebody else changed since stays as it is, and then so do both folders: nothing is deleted on a guess
         let _ = roll_back(&j.edits);
@@ -226,6 +229,22 @@ mod tests {
         assert_eq!(recover(&j), Some(("steam:1".into(), false)));
         assert_eq!((read(&a).as_deref(), read(&b).as_deref()), (Some("old"), Some("old b")));
         assert!(!j.exists() && recover(&j).is_none());
+    }
+
+    #[test]
+    fn a_finished_move_is_never_undone_when_the_store_rewrote_one_of_its_files() {
+        let d = Dir::new("safe");
+        d.put("old/G/rest", "x"); // half deleted
+        d.put("new/G/game.exe", "exe");
+        d.put("new/G/rest", "x");
+        let (item, dat) = (d.put("a.item", "new, rewritten by Epic"), d.put("dat", "new"));
+        let edits = vec![edit(&item, Some("old"), Some("new")), edit(&dat, Some("old"), Some("new"))];
+        let j = d.0.join("journal.json");
+        let folders = vec![(d.0.join("old/G"), d.0.join("new/G"))];
+        save_journal(&j, &Journal { game_id: "epic:G".into(), edits, folders, stage: Stage::Cleaning }).unwrap();
+        assert_eq!(recover(&j), Some(("epic:G".into(), true)));
+        assert_eq!(read(&dat).as_deref(), Some("new"), "both files name the same folder");
+        assert!(d.0.join("new/G/game.exe").exists() && !j.exists());
     }
 
     #[test]
