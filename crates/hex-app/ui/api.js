@@ -347,6 +347,11 @@ export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
 }
 
+/** Subscribe to `library-save` (payload: { ok }): library changes cannot be written to the disk (full, read-only), or can again. */
+export async function onLibrarySave(fn) {
+  return (await getBackend()).listen('library-save', (e) => fn(e.payload));
+}
+
 /** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */
 export async function onMcpChanged(fn) {
   return (await getBackend()).listen('mcp-changed', (e) => fn(e.payload));

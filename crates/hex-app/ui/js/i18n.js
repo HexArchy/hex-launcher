@@ -91,6 +91,7 @@ const ru = {
   'toast.hidden': '«{t}» скрыта из библиотеки', 'toast.unhidden': '«{t}» снова видна', 'toast.hideFail': 'Не удалось изменить видимость',
   'notice.restored': 'Файл данных «{f}» был повреждён и восстановлен из резервной копии. Повреждённая копия сохранена рядом.', 'notice.reset': 'Файл данных «{f}» был повреждён и начат заново. Повреждённая копия сохранена рядом (.corrupt).',
   'toast.refreshed': 'Библиотека обновлена', 'toast.refreshFail': 'Не удалось обновить библиотеку', 'toast.saveFail': 'Не удалось сохранить настройки',
+  'toast.libSaveFail': 'Изменения не записываются на диск: проверьте свободное место. Пока Hex Launcher открыт, они не потеряются', 'toast.libSaved': 'Изменения библиотеки сохранены',
   'toast.compFail': 'Не удалось загрузить компонент', 'fatal': 'Не удалось запустить интерфейс:',
   // launchers
   'src.custom': 'Свои игры', 'src.customShort': 'Свои', 'app.custom': 'лаунчер',
@@ -529,6 +530,7 @@ const en = {
   'toast.hidden': '"{t}" hidden from the library', 'toast.unhidden': '"{t}" is visible again', 'toast.hideFail': 'Could not change visibility',
   'notice.restored': 'The data file "{f}" was damaged and restored from its backup. The damaged copy was kept next to it.', 'notice.reset': 'The data file "{f}" was damaged and started afresh. The damaged copy was kept next to it (.corrupt).',
   'toast.refreshed': 'Library updated', 'toast.refreshFail': 'Could not refresh the library', 'toast.saveFail': 'Could not save settings',
+  'toast.libSaveFail': 'Changes cannot be written to the disk: check the free space. They are kept while Hex Launcher is open', 'toast.libSaved': 'Library changes saved',
   'toast.compFail': 'Could not download the component', 'fatal': 'The interface could not start:',
   'src.custom': 'My games', 'src.customShort': 'Mine', 'app.custom': 'the launcher',
   'wz.q.noVulkan': 'Vulkan was not found on this computer, so the neural network cannot run.', 'wz.r.offline': 'No internet connection: pictures will be fetched later, once it is back.', 'wz.r.error': 'Not everything worked: {e}',
