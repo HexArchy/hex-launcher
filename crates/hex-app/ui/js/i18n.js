@@ -258,7 +258,7 @@ const ru = {
   'accent.white': 'Белый', 'accent.silver': 'Серебро', 'accent.grey': 'Серый',
   'set.w.tray': 'Работать в трее', 'set.w.trayHint': 'Кнопка «закрыть» прячет окно в трей; выйти можно из меню значка',
   'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)',
-  'set.w.big': 'Открывать в режиме большого экрана', 'set.w.bigHint': 'При каждом запуске, как на консоли',
+  'set.w.big': 'Открывать в режиме большого экрана', 'set.w.bigHint': 'При каждом запуске, как на консоли; вместе с автозапуском — сразу после входа в систему',
   'set.w.bigPad': 'Большой экран при подключении геймпада', 'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно спрятано в трей',
   'set.cat.gamepad': 'Геймпад', 'set.cat.gamepadHint': 'Вибрация и подсветка',
   'set.g.intro': 'Лёгкие отклики геймпада при навигации. Во время игры и при спрятанном окне вибрации нет.', 'set.g.vib': 'Вибрация',
@@ -446,6 +446,15 @@ const ru = {
   'addon.exe.none': 'Без папки дополнение ничего не запустит', 'addon.exe.rootHint': 'Нажмите, чтобы убрать',
   'addon.exe.addTitle': 'Папка с программами', 'addon.exe.addHint': 'Дополнение сможет запускать только программы из этой папки', 'addon.exe.bad': 'Эта папка не подходит',
   'mg.addons': 'Дополнения',
+
+  // system menu (js/parts/couch.js)
+  'couch.title': 'Система', 'hint.system': 'Система', 'hint.mute': 'Звук вкл/выкл', 'couch.volume': 'Громкость', 'couch.muted': 'Без звука', 'couch.output': 'Куда выводить звук',
+  'couch.sleep': 'Спящий режим', 'couch.restart': 'Перезагрузить', 'couch.shutdown': 'Выключить', 'couch.exit': 'Выйти из Hex Launcher',
+  'couch.ask.sleep': 'Перевести компьютер в спящий режим?', 'couch.ask.restart': 'Перезагрузить компьютер?', 'couch.ask.shutdown': 'Выключить компьютер?',
+  'couch.game': 'Сейчас запущена игра: {g}.', 'couch.gameUnknown': 'Сейчас запущена игра.', 'couch.gameLost': 'Несохранённый прогресс пропадёт.', 'couch.gameSleep': 'Сетевая игра прервётся.',
+  'couch.net.wifi': 'Wi‑Fi', 'couch.net.wired': 'Кабель', 'couch.net.other': 'Сеть есть', 'couch.net.local': 'Без интернета', 'couch.net.offline': 'Нет сети',
+  'couch.charging': 'заряжается', 'couch.level.empty': 'почти разряжен', 'couch.level.low': 'низкий заряд', 'couch.level.medium': 'средний заряд', 'couch.level.full': 'заряжен',
+  'couch.soundFail': 'Не удалось изменить громкость', 'couch.outputFail': 'Не удалось переключить вывод звука', 'couch.powerFail': 'Система не выполнила команду',
 };
 
 const en = {
@@ -694,7 +703,7 @@ const en = {
   'accent.white': 'White', 'accent.silver': 'Silver', 'accent.grey': 'Grey',
   'set.w.tray': 'Run in the tray', 'set.w.trayHint': 'The close button hides the window to the tray; quit from the icon menu',
   'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)',
-  'set.w.big': 'Open in big-screen mode', 'set.w.bigHint': 'At every start, like a console',
+  'set.w.big': 'Open in big-screen mode', 'set.w.bigHint': 'At every start, like a console; with autostart, right after you sign in',
   'set.w.bigPad': 'Big screen when a controller connects', 'set.w.bigPadHint': 'The window opens full screen, even from the tray',
   'set.cat.gamepad': 'Gamepad', 'set.cat.gamepadHint': 'Vibration and light',
   'set.g.intro': 'Light gamepad feedback while you move around. None while a game runs or the window is hidden.', 'set.g.vib': 'Vibration',
@@ -884,6 +893,14 @@ const en = {
 
 
   'mg.addons': 'Add-ons',
+
+  'couch.title': 'System', 'hint.system': 'System', 'hint.mute': 'Mute', 'couch.volume': 'Volume', 'couch.muted': 'Muted', 'couch.output': 'Sound output',
+  'couch.sleep': 'Sleep', 'couch.restart': 'Restart', 'couch.shutdown': 'Shut down', 'couch.exit': 'Exit Hex Launcher',
+  'couch.ask.sleep': 'Put the computer to sleep?', 'couch.ask.restart': 'Restart the computer?', 'couch.ask.shutdown': 'Shut down the computer?',
+  'couch.game': 'A game is running: {g}.', 'couch.gameUnknown': 'A game is running.', 'couch.gameLost': 'Unsaved progress will be lost.', 'couch.gameSleep': 'An online match will be cut off.',
+  'couch.net.wifi': 'Wi‑Fi', 'couch.net.wired': 'Cable', 'couch.net.other': 'Connected', 'couch.net.local': 'No internet', 'couch.net.offline': 'No network',
+  'couch.charging': 'charging', 'couch.level.empty': 'almost empty', 'couch.level.low': 'low', 'couch.level.medium': 'medium', 'couch.level.full': 'full',
+  'couch.soundFail': 'Could not change the volume', 'couch.outputFail': 'Could not switch the sound output', 'couch.powerFail': 'The system did not carry out the command',
 };
 
 // The texts above name Windows. On macOS and Linux the same keys are overridden with what the system really does

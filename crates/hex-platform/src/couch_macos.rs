@@ -20,7 +20,8 @@ impl AudioControl for OsaAudio {
         Support::Partial("volume only, the output cannot be switched")
     }
     fn state(&self) -> Result<AudioState> {
-        let out = run("/usr/bin/osascript", &["-e", "set v to (get volume settings)", "-e", "(output volume of v as text) & \" \" & (output muted of v as text)"])?;
+        let out =
+            run("/usr/bin/osascript", &["-e", "set v to (get volume settings)", "-e", "(output volume of v as text) & \" \" & (output muted of v as text)"])?;
         let (vol, muted) = out.trim().split_once(' ').unwrap_or((out.trim(), "false"));
         // "missing value": the output (HDMI, some DACs) has no volume of its own
         let volume = vol.parse::<u8>().map_err(|_| PlatformError::NotFound("sound output with a volume".into()))?;

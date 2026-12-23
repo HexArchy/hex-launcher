@@ -291,8 +291,7 @@ impl Autostart for RunKey {
     fn is_enabled(&self) -> Result<bool> {
         use winreg::{enums::*, RegKey};
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let present =
-            hkcu.open_subkey_with_flags(RUN_KEY, KEY_READ).and_then(|k| k.get_value::<String, _>(RUN_VALUE)).is_ok_and(|v| !v.trim().is_empty());
+        let present = hkcu.open_subkey_with_flags(RUN_KEY, KEY_READ).and_then(|k| k.get_value::<String, _>(RUN_VALUE)).is_ok_and(|v| !v.trim().is_empty());
         let mark = hkcu.open_subkey_with_flags(APPROVED_KEY, KEY_READ).and_then(|k| k.get_raw_value(RUN_VALUE)).ok();
         Ok(present && startup_approved(mark.as_ref().map(|v| &v.bytes[..])))
     }

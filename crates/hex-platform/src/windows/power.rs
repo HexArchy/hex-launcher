@@ -137,7 +137,7 @@ pub struct WinStatus;
 
 /// `BatteryFlag` 128 = no battery, 255 = unknown; bit 3 = charging; a percentage of 255 = unknown.
 fn battery_from(s: &SYSTEM_POWER_STATUS) -> Option<Battery> {
-    (s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then(|| Battery { percent: s.BatteryLifePercent, charging: s.BatteryFlag & 8 != 0 })
+    (s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then_some(Battery { percent: s.BatteryLifePercent, charging: s.BatteryFlag & 8 != 0 })
 }
 
 fn internet() -> Result<(bool, bool)> {

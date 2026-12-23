@@ -4,11 +4,13 @@ import { isMenuOpen } from './menu.js';
 import { isSheetOpen, isSheetTags } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
 import { isOskOpen } from './osk.js';
+import { isCouchOpen, couchHints } from './couch.js';
 import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
 
 /** Hints for the current context: [[button, label key], ...]. */
 export function currentHints() {
+  if (isCouchOpen()) return couchHints();
   if (isOskOpen()) return [];   // the keyboard has its own line
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];
@@ -21,7 +23,7 @@ export function currentHints() {
   if (state.overlay === 'gametro') return [['accept', 'hint.open'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['back', 'hint.close']];
   switch (state.screen) {
-    case 'home': return [['accept', 'hint.select'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['back', state.homeRows ? 'hint.back' : 'hint.exit']];
+    case 'home': return [['accept', 'hint.select'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['system', 'hint.system'], ['back', state.homeRows ? 'hint.back' : 'hint.exit']];
     case 'library': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'store': return [['accept', 'hint.open'], ['menu', 'hint.menu'], state.storeTab === 'catalog' && cat.mode === 'grid' ? ['filters', 'hint.filters'] : ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];

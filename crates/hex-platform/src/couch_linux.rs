@@ -110,7 +110,13 @@ pub fn batteries(root: &Path) -> (Option<Battery>, Vec<PadBattery>) {
         // mice, keyboards and headsets report here too
         let known = format!("{id} {}", model.to_lowercase());
         if ["controller", "gamepad", "dualsense", "dualshock", "xbox", "xpadneo", "gip", "joy-con", "nintendo"].iter().any(|k| known.contains(k)) {
-            let name = if id.starts_with("ps-controller") { "PlayStation".to_string() } else if model.is_empty() { "Gamepad".into() } else { model };
+            let name = if id.starts_with("ps-controller") {
+                "PlayStation".to_string()
+            } else if model.is_empty() {
+                "Gamepad".into()
+            } else {
+                model
+            };
             pads.push(PadBattery { name, percent: Some(percent), level: None, charging });
         }
     }

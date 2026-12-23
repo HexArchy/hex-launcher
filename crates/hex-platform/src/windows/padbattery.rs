@@ -58,7 +58,15 @@ fn read_sony(path: &str) -> Option<PadBattery> {
     // not finish in time is cancelled and waited for before they go away.
     unsafe {
         let w = wide(path);
-        let h = CreateFileW(w.as_ptr(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, FILE_FLAG_OVERLAPPED, std::ptr::null_mut());
+        let h = CreateFileW(
+            w.as_ptr(),
+            GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_FLAG_OVERLAPPED,
+            std::ptr::null_mut(),
+        );
         if h == INVALID_HANDLE_VALUE || h.is_null() {
             return None;
         }

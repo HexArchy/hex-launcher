@@ -477,6 +477,12 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
   `sysmod::shutdown_cleanup`: `LaunchService::shutdown_and_wait(2 s)` stops the trackers (a running game is recorded as a session and `Stopped` is emitted),
   then the display is restored and the pad released. It runs once; a second caller waits for the first. The updater passes it as `on_before_exit`. New `play`
   calls are refused once shutdown began. Closing the launcher while a game runs restores the display anyway (a log line says so).
+* **System menu** (`hex-app/src/couch.rs`, `ui/js/parts/couch.js`; F10, right stick click, the clock). `couch_status() -> { audio: {volume, muted, outputs: [{id, name, current}]} | null,
+  battery: {percent, charging} | null, network: {kind: wifi|wired|other|offline, internet} | null, pads: [{name, percent, level, charging}], power: {sleep, restart, shutdown} }`;
+  what is null, false or empty is not drawn. `couch_volume({volume?, muted?})`, `couch_output({id}) -> audio`, `couch_power({action: sleep|restart|shutdown, withGame})`.
+  The UI asks first (Cancel has the focus, a held key or a press within 0.7 s never answers); the backend refuses while a game runs unless `withGame` is set, and a second
+  request within 5 s. Restart and shut down never force programs to close and then leave through `sysmod::quit`. `HEX_DRY_RUN` replaces sound and power with `hex_platform::couch::DryRun`
+  and keeps the autostart entry in memory.
 * **Updates.** The "update now?" box appears only while the main window is visible and not minimised and no game runs (otherwise retried every 10 minutes);
   the notification centre always gets the new version first. A failed install shows an error and the check goes on in 6 hours.
 * **Settings are a patch.** `set_settings` takes a JSON object with only the changed fields (`commands::merge_settings`; unknown keys ignored, `null` clears

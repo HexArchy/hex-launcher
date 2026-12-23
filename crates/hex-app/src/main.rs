@@ -5,6 +5,7 @@ mod accounts;
 mod addons;
 mod background;
 mod commands;
+mod couch;
 mod customgames;
 mod details;
 mod devenv;
@@ -511,6 +512,10 @@ fn main() {
             sysmod::display_info,
             sysmod::display_set_pref,
             sysmod::quit_app,
+            couch::couch_status,
+            couch::couch_volume,
+            couch::couch_output,
+            couch::couch_power,
             hardware::shop_hardware,
             commands::get_data_notices,
             commands::quit_game,
