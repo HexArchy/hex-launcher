@@ -3,6 +3,7 @@
 
 mod accounts;
 mod art;
+mod downloads;
 mod game;
 mod ipc;
 mod launch;
@@ -12,6 +13,10 @@ mod thirdparty;
 
 pub use accounts::{AccountInfo, AccountState};
 pub use art::{ComponentInfo, ComponentState, HeroArt};
+pub use downloads::{
+    ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadKind,
+    DownloadPlan, DownloadRequest, DownloadState, DownloadTarget, DownloadWait, DownloadsView, FileEdit, ObservedDownload, EVENT_DOWNLOADS_CHANGED,
+};
 pub use game::{Game, GameId, ScannedGame, Session, UserState, STATUSES};
 pub use ipc::{
     summarize_launchers, Environment, GameRunState, GameStateEvent, LauncherDetection, LauncherSummary, LibraryPayload, PlayniteImportReport, PlayniteInfo,
