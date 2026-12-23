@@ -152,11 +152,12 @@ pub fn client_launch_cmd(native: &str) -> Option<LaunchCmd> {
     Some(LaunchCmd::exe(exe.to_string_lossy(), args_for(native).ok()?))
 }
 
-/// `(display title, main exe name)` for the products Riot ships.
+/// `(display title, main exe name)` for the products Riot ships. League has no one exe: Play opens the League client
+/// (`LeagueClient.exe`), and `League of Legends.exe` runs only during a match.
 pub fn product_info(product: &str) -> (String, Option<&'static str>) {
     match product {
         "valorant" => ("VALORANT".into(), Some("VALORANT-Win64-Shipping.exe")),
-        "league_of_legends" => ("League of Legends".into(), Some("League of Legends.exe")),
+        "league_of_legends" => ("League of Legends".into(), None),
         "bacon" => ("Legends of Runeterra".into(), Some("LoR.exe")),
         "lion" => ("2XKO".into(), None),
         other => (other.replace('_', " "), None),

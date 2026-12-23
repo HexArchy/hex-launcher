@@ -377,6 +377,10 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
             report::dropped(name, "no install folder");
             continue;
         };
+        if drive_gone(dir, Path::exists) {
+            report::dropped(name, "its drive is not connected");
+            continue;
+        }
         if out.iter().any(|f| f.game.native_id == family) {
             continue;
         }
@@ -388,6 +392,11 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
     }
     out.sort_by_key(|f| f.game.title.to_lowercase());
     out
+}
+
+/// The drive of this folder is not connected: the package stays registered, but the game cannot start.
+fn drive_gone(dir: &Path, exists: impl Fn(&Path) -> bool) -> bool {
+    dir.is_absolute() && dir.ancestors().last().is_some_and(|root| !exists(root))
 }
 
 /// Bytes of the files under `dir`. Links are not followed, except that `dir` itself may be one (a package folder often is).
@@ -480,8 +489,11 @@ impl LibrarySource for XboxSource {
         }
         Ok(packages::shell_cmd(format!("ms-windows-store://pdp/?PFN={family}")))
     }
+    /// The Xbox app; without it the Microsoft Store, which its games came from.
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
-        let app = xbox_app().ok_or(SourceError::NotInstalled)?;
+        let Some(app) = xbox_app() else {
+            return if cfg!(windows) { Ok(packages::shell_cmd("ms-windows-store://home")) } else { Err(SourceError::NotInstalled) };
+        };
         Ok(packages::shell_cmd(format!(r"shell:AppsFolder\{XBOX_APP}!{app}")))
     }
 }
@@ -618,6 +630,13 @@ mod tests {
         assert_eq!(found[1].game.icon.as_deref(), Some(content.join("Images").join("Logo480.png").as_path()));
         assert!(dir_size(&content) > 100);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unplugged_drive_hides_its_games() {
+        let d = Path::new(if cfg!(windows) { r"X:\WindowsApps\Contoso.Racer_2.0.0.0_x64__8wekyb3d8bbwe" } else { "/x/y" });
+        assert!(drive_gone(d, |_| false));
+        assert!(!drive_gone(d, |p| p.parent().is_none()), "an unreadable package folder on a present drive counts");
     }
 
     #[test]
