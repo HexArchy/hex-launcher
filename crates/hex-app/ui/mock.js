@@ -26,6 +26,7 @@ import { makeDownloadCommands } from './mockdownloads.js';
 import { makePromptCommands } from './mockprompts.js';
 import { makeUpdateCommands } from './mockupdate.js';
 import { makeStorageCommands } from './mockstorage.js';
+import { makeStreamCommands } from './mockstream.js';
 import { makeNewsCommands } from './mocknews.js';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -316,6 +317,7 @@ const commands = {
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeNewsCommands({ find, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
+  ...makeStreamCommands({ games, emit }),
   ...makeFolderCommands({ games, emit, library, NOW }),
   get_library: () => library(),
   refresh: async () => {

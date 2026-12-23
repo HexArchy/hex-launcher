@@ -70,7 +70,7 @@ export const api = {
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
   // launch screen (src/stage.rs)
-  stageBegin: (id) => call('stage_begin', { id }),
+  stageBegin: (id, away) => call('stage_begin', { id, away: !!away }),
   stageHandoff: () => call('stage_handoff'),
   stageEnd: () => call('stage_end'),
   stageShow: () => call('stage_show'),
@@ -228,6 +228,16 @@ export const api = {
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),
   vibepolloRemove: () => call('vibepollo_remove'),
+  // playing from another PC (src/stream): the PCs, starting there, waking one; and single games on the list of the host program here
+  streamView: () => call('stream_view'),
+  streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
+  streamOpen: () => call('stream_open'),
+  streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),
+  streamReach: (pc) => call('stream_reach', { pc }),
+  streamWake: (pc) => call('stream_wake', { pc }),
+  streamWakeStop: () => call('stream_wake_stop'),
+  streamTell: (on) => call('stream_tell', { on: !!on }),
+  streamHostGames: (ids) => call('stream_host_games', { ids }),
   getLaunchOptions: (id) => call('get_launch_options', { id }),
   setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
@@ -499,7 +509,7 @@ export async function onDownloadsChanged(fn) {
   return (await getBackend()).listen('downloads-changed', (e) => fn(e.payload));
 }
 
-/** Subscribe to `big-screen` (payload: { launch }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
+/** Subscribe to `big-screen` (payload: { launch, play }): the window was brought up fullscreen (second start with --big-screen, or a pad was plugged in). */
 export async function onBigScreen(fn) {
   return (await getBackend()).listen('big-screen', (e) => fn(e.payload));
 }

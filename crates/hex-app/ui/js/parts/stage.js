@@ -106,6 +106,7 @@ function statusText(game, phase) {
   // a pre-launcher or Steam's launch-arguments question is above the screen and waits for the user
   if (st && st.id === game.id && st.pre) return st.pre === 'steam' ? t('stage.preSteam') : st.pre === 'game' ? t('stage.preGame') : promptTitle(st.pre === 'store' ? 'window' : st.pre, game.source);
   if (phase === 'stuck') return t('play.stuck');
+  if (st && st.id === game.id && st.from) return t('sm.stage', { pc: st.from });
   if (phase === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
   return t('play.launching');
 }
@@ -130,15 +131,15 @@ function freeze(el, props = ['transform', 'opacity', 'filter']) {
 const sanim = (el, frames, opts) => { const a = anim(el, frames, opts); a.id = 'stage'; return a; };
 
 /** Shows the launch screen for `game`. `phase()` is the Play button's phase ('start' | 'wait' | 'stuck'). */
-export async function openStage(game, { phase = () => 'start' } = {}) {
+export async function openStage(game, { phase = () => 'start', from = '' } = {}) {
   if (st || !game) return;
   const id = game.id;
   const root = h('div', { id: 'stage', class: 'stage', role: 'status', 'aria-label': t('stage.label', { t: game.title }) });
-  const s = st = { id, root, phase: 'cover', anims: [], hintTimer: 0, unsub: null, playedAt: 0, logoHome: null };
+  const s = st = { id, root, phase: 'cover', anims: [], hintTimer: 0, unsub: null, playedAt: 0, logoHome: null, from };
   document.documentElement.classList.add('staging');
   hideCursor();
   set({ stage: 'cover' });
-  const begin = api.stageBegin(id).catch((e) => console.error(e));
+  const begin = api.stageBegin(id, !!from).catch((e) => console.error(e));
   // a window that is not full screen yet grows first; measure after that
   if (!state.fullscreen) { await begin; await new Promise((r) => { addEventListener('resize', r, { once: true }); setTimeout(r, 400); }); await frame(); }
   const own = bgShows(id);

@@ -85,6 +85,11 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   computer and overwrites the key when you sign out. A program running as you can read it.
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes and the names of your computers.
+* "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and
+  no hidden games: a game you hide later leaves the list the next time the file is written. Games you added yourself are in it, by their id. (The library data in the same file still
+  covers hidden games, as said above.) Hidden games are not offered for the list of a streaming program either; one that is on it already goes when you next save that list.
+* Playing from another PC: Hex reads from Moonlight's settings which PCs it is paired with and what they offer, never its keys. When you start
+  a game there it asks that PC whether it is on. If not, a wake-up packet goes out, only inside your home network. A network card address you type is kept in `stream.json`.
 * The picture at the end of "Your year in games" is drawn on this computer. "Save" puts it into `Hex Launcher` in your Pictures folder; "Copy" keeps the last one in the cache
   folder (`year-picture`) for the clipboard. It is never sent, and the year itself is worked out from the play log here.
 * Sign-in transfer (off by default) puts a sealed file into the shared folder for up to three days ([SIGNIN-TRANSFER.md](SIGNIN-TRANSFER.md)).
@@ -101,7 +106,7 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
 | Restore a game's saves | the save files; the current ones are backed up first |
-| Add Hex to a game streaming host | its `apps.json` |
+| Show Hex, or single games, on other screens (Settings, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
 
 Before a launcher's record is changed, Hex keeps a copy, writes the new file in one step and reads it back; a failure or a crash is rolled back. A file Hex does not
 recognise is left alone and the store's own window is offered. Purchases, sign-ins and licence agreements stay with you. Hex never opens or changes a game's process.

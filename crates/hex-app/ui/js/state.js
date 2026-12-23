@@ -10,6 +10,7 @@ export const SPECIAL_LIB = '#lib';
 export const state = {
   games: [],
   launchers: [],
+  streaming: null,     // other PCs to play from and the host program here (js/stream.js)
   thirdParty: [],      // launcher groups on this PC (Minecraft and its launchers): [{ id, name, launchers, current, chosen }]
   libVer: 0,           // bumped whenever games change
   settings: {

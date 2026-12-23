@@ -716,6 +716,20 @@ impl Store {
         }
         out
     }
+    /// Ids of the installed games, copies too, that may be named outside of this PC: the sync file, the list of a streaming program.
+    /// Never a hidden game. Every such list asks here, so a further rule about who may see what belongs into this function.
+    pub fn listable_installed(&self) -> Vec<String> {
+        let hidden = self.hidden_ids();
+        let mut out: Vec<String> = Vec::new();
+        for g in self.games().into_iter().filter(|g| !g.hidden) {
+            out.extend(g.installed.then_some(g.id));
+            out.extend(g.copies.into_iter().filter(|c| c.installed).map(|c| c.id));
+        }
+        out.retain(|id| !hidden.contains(id));
+        out.sort();
+        out.dedup();
+        out
+    }
     /// Titles, folder and program names, and the ids of everything the library holds, hidden games and switched-off launchers
     /// included: what a bug report must not mention.
     pub fn private_words(&self) -> (Vec<String>, Vec<String>) {
@@ -1866,6 +1880,7 @@ mod tests {
         let scan = |st: &mut Store| st.apply_scan(vec![report(Source::Xbox, Ok(vec![g(Source::Xbox, "a", "Secret"), g(Source::Xbox, "b", "Shown")]))]).unwrap();
         scan(&mut st);
         assert_eq!((st.tile("xbox:a").unwrap().hidden, st.tile("xbox:b").unwrap().hidden), (true, false));
+        assert_eq!(st.listable_installed(), ["epic:b", "xbox:b"], "no copy of a hidden game is named outside of this PC");
         // bought on an account too
         st.set_owned(Source::Gog, vec![g(Source::Gog, "a", "Secret")]).unwrap();
         assert!(st.tile("gog:a").unwrap().hidden);
@@ -1873,6 +1888,7 @@ mod tests {
         st.set_hidden("epic:a", false).unwrap();
         scan(&mut st);
         assert!(!st.tile("epic:a").unwrap().hidden);
+        assert_eq!(st.listable_installed(), ["epic:a", "epic:b", "xbox:a", "xbox:b"], "bought but not installed is not listed");
         drop(st);
         let _ = std::fs::remove_dir_all(&d);
     }

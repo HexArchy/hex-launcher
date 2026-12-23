@@ -143,8 +143,8 @@ export function playCopy(id, copy) {
   if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
 }
 
-/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. */
-export async function play(id, via = null, copy = null, start = null) {
+/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. `from`: the name of the PC the game runs on (parts/streamplay.js). */
+export async function play(id, via = null, copy = null, start = null, from = '') {
   if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
   const tile = gameById(id), g = copy || tile;
   if (!tile) return;
@@ -164,7 +164,7 @@ export async function play(id, via = null, copy = null, start = null) {
   set({ running: { ...state.running, [id]: 'launching' } });
   trackLaunch(id);
   // the launch screen covers the store windows until the game is in front
-  if (!via) openStage(g, { phase: () => launchPhase(id) });
+  if (!via) openStage(g, { phase: () => launchPhase(id), from });
   try {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;
     const hooks = !!ad && ad.hasLaunchHooks();
@@ -179,6 +179,7 @@ export async function play(id, via = null, copy = null, start = null) {
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
     if (e && e.said) { toast(e.said, 6000); return; }
+    if (from) { toast(t('sm.e.failed', { pc: from }), 6000); return; }
     launchHelp(id, true, e, copy);
   }
 }

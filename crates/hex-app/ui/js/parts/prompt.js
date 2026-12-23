@@ -46,7 +46,7 @@ function close() {
 const button = (label, run, cls = '') => h('button', { class: 'cbtn ' + cls, type: 'button', tabindex: '-1', onclick: run }, label);
 
 function sync() {
-  if (now && now.text) return;
+  if (now && (now.text || now.held)) return;
   for (const k of hidden) if (!state.prompts.some((p) => keyOf(p) === k)) hidden.delete(k);
   // a dialog or the launch screen has its own say first
   const busy = isStageOpen() || (!now && (isMenuOpen() || isSheetOpen() || isAskOpen()));
@@ -61,6 +61,16 @@ function sync() {
     h('h2', null, title), p.title ? h('p', { class: 'pr-game' }, p.title) : null, h('p', null, promptHint(p.kind, p.source)),
     state.input === 'pad' && p.kind !== 'silent' ? h('p', { class: 'pr-pad' }, t('pr.pad')) : null,
   ]);
+}
+
+/** A card another part of Hex holds up until it closes it: `{ title, text, buttons: [label, run][], back }` -> `{ add(node), close() }`. */
+export function holdCard({ title, text = '', buttons, back }) {
+  if (done) done(false);
+  f = 0;
+  const card = { kind: 'held', held: true, key: 'held-' + title, btns: buttons.map(([label, run], i) => button(label, run, i || buttons.length < 2 ? 'ghost' : '')), back };
+  const body = h('div', null, h('h2', null, title), text ? h('p', null, text) : null);
+  open(card, title, [body]);
+  return { add: (n) => body.append(n), close: () => { if (now === card) { close(); sync(); } } };
 }
 
 /** The whole text; the focus starts on it, never on a button. True only when the user presses "I accept". */

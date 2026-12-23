@@ -89,8 +89,13 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFDictionary", "CFNumber", "CFString"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGError", "CGGeometry", "CGWindow"] }
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
+# Moonlight's list of PCs is a binary property list (already in the build, through Tauri)
+plist = "1"
 # DualSense / DualShock 4 output reports over IOKit (hidapi builds its C part with the Xcode toolchain).
 hidapi = { version = "2", default-features = false }
+
+[dev-dependencies]
+plist = "1"
 
 [lints]
 workspace = true

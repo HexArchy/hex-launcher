@@ -29,6 +29,8 @@ import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
 import { createSyncPage } from '../parts/syncrows.js';
+import { createStreamPages } from '../parts/streamrows.js';
+import { streamUsed } from '../stream.js';
 import { createSigninPage } from '../parts/signinrows.js';
 import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
@@ -67,7 +69,7 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
 
 /** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here lands in the "extra" group. */
 const SECTIONS = [
-  ['games', ['launchers', 'accounts', 'library', 'shop', 'friends']],
+  ['games', ['launchers', 'accounts', 'library', 'stream', 'shop', 'friends']],
   ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
   ['extra', []],
   ['app', ['profiles', 'data', 'setup', 'quit', 'sandbox', 'about']],
@@ -90,9 +92,10 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts' }, parentFi = {};   // pages below another page, and the row Back returns to
+  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', streamgames: 'stream' }, parentFi = {};   // pages below another page, and the row Back returns to
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below);
+  const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
   const phone = createPhonePage({ rl, isPage: (p) => page === p, rerender: () => { if (page === 'phone') render(); } });
   let wantKey = null;   // the row a link points at; its page may still be loading
   let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
@@ -104,7 +107,7 @@ export function mountSettings(root) {
   function below2(p) { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); }
   const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: null };
+  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, pads: null, macPads: null, mcp: null, mcpLog: null };
   // A page of several parts: each is read on its own, and one that failed has a row in its place.
   const parts = new Set();
   const part = async (k, fn) => {
@@ -122,7 +125,7 @@ export function mountSettings(root) {
       if (onMac()) { try { data.macPads = await api.macPads(); } catch (e) { data.macPads = []; } }
       render();
     },
-    window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
+    stream: () => away.load(),
     data: async () => {
       sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
@@ -204,6 +207,7 @@ export function mountSettings(root) {
       nav('window', 'set.cat.window', 'set.cat.windowHint'),
       ...(feature('haptics') ? [nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', t('set.g.v.' + (state.settings.vibration || 'soft')))] : []),
       nav('library', 'set.cat.library', 'set.cat.libraryHint'),
+      ...(streamUsed() ? [nav('stream', 'set.cat.stream', 'set.cat.streamHint')] : []),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', activeProfileName()),
       nav('data', 'set.cat.data', 'set.cat.dataHint'),
       nav('setup', 'set.cat.setup', 'set.cat.setupHint'),
@@ -356,7 +360,6 @@ export function mountSettings(root) {
         { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) }] : []),
       ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
-      ...vpRows(),
     ],
 
     gamepad: () => {
@@ -427,6 +430,8 @@ export function mountSettings(root) {
     },
     ...bk.pages,
     sync: () => sync.page(),
+    stream: () => away.page(),
+    streamgames: () => away.gamesPage(),
     signins: () => signins.page(),
     phone: () => phone.page(),
 
@@ -473,32 +478,6 @@ export function mountSettings(root) {
     ],
   };
   function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
-
-  // ---- Vibepollo (Sunshine / Apollo): one "Hex Launcher" app entry; the rows exist only when the streaming host is installed
-  function vpRows() {
-    const vp = data.vp;
-    if (!vp || !vp.found) return [];
-    const rows = [{ key: 'vp-add', kind: 'action', label: t('set.vp.add'), desc: t('set.vp.addHint', { name: vp.name }),
-      value: data.busy === 'vp' ? t('set.d.working') : vp.installed ? t('set.vp.added') : '', run: () => vpRun(true) }];
-    if (vp.installed) rows.push({ key: 'vp-del', kind: 'action', label: t('set.vp.del'), desc: t('set.vp.delHint'), run: () => vpRun(false) });
-    if (data.vpNote) rows.push({ key: 'vp-note', kind: 'info', quiet: true, label: data.vpNote });
-    return rows;
-  }
-  async function vpRun(add) {
-    if (data.busy === 'vp') return;
-    data.busy = 'vp'; render();
-    try {
-      const r = await (add ? api.vibepolloAdd() : api.vibepolloRemove());
-      data.vp = r.status;
-      data.vpNote = t(add ? 'set.vp.doneAdd' : 'set.vp.doneDel', { name: r.status.name });
-      toast(data.vpNote, 8000);
-    } catch (e) {
-      console.error('vibepollo', e);
-      toast(String(e) === 'declined' ? t('set.vp.declined') : t('set.vp.fail'), 6000);
-    }
-    data.busy = '';
-    render();
-  }
 
   // ---- optional data (Steam profile, HowLongToBeat); the key lives on the Friends page
   async function saveExtras(patch) {
@@ -606,7 +585,7 @@ export function mountSettings(root) {
         if (at && at.key) rl.focusKey(at.key);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 
