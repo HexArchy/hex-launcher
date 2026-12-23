@@ -50,7 +50,7 @@ function inPage() {
     const ae = document.activeElement, dom = ae && ae !== document.body && ae.tagName !== 'BODY' && seen(ae) ? ae : null;
     const f = dom || marks[0] || null;
     const all = f && top ? [...top.querySelectorAll('button, input, textarea')] : [];
-    return { place: app.screen + (app.overlay ? '>' + app.overlay : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null,
+    return { place: app.screen + (app.overlay ? '>' + app.overlay : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.dataset.kind === 'item' ? 'text' : f.getAttribute('aria-checked') : null,
       text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button:not(.st-back)')].filter(seen).length : 0 };
   }
   async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; if (i > 20 && a.focus === null && a.controls > 1 && !a.waited) { await wait(900); a = look(); a.waited = 1; } } return a; }
@@ -112,7 +112,7 @@ async function walk(b, open, route, lang, put) {
           if (!r.focus) put(`${at}: the focus is lost after Back`);
           else if (r.focus !== s.focus && r.nr !== s.nr) { put(`${at}: after Back the focus is on "${r.focus.slice(0, 40)}"`); }
         }
-      } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true') put(`${at} does nothing`); } else {
+      } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true' && s.state !== 'text') put(`${at} does nothing`); } else {
         if (!a.focus && !(await b.js('new Promise((r) => setTimeout(() => r(__walk.look().focus), 1500))'))) put(`${at}: pressing it loses the focus`);
         if (a.state != null && a.state !== s.state) await press('A');   // put a switch back
       }

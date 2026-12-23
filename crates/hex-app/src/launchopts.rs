@@ -554,6 +554,8 @@ mod tests {
         assert_eq!(skip_arg(&n), None);
         let g = game(Source::Steam, "377160", Some(&n));
         assert!(!asks_steam(&g, &Opts { skip_launcher: true, ..Default::default() }), "no pre-launcher left: Steam asks nothing");
+        let mods = |m: &str| Opts { mods: Some(m.into()), ..Default::default() };
+        assert!(asks_steam(&g, &mods("off")) && !asks_steam(&g, &mods("mo2||Main")), "mods as arguments are asked about, another program is not");
         assert_eq!(
             apply(LaunchCmd::uri("steam://rungameid/377160"), &g, &Opts { skip_launcher: true, ..Default::default() }),
             LaunchCmd::uri("steam://rungameid/377160")

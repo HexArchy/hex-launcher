@@ -42,7 +42,7 @@ export function makeModsCommands({ find, NOW }) {
     mods_info: async ({ id }) => {
       if (!find(id)) throw 'unknown game';
       await sleep(any() ? 250 : 0);
-      if (kind() === 'modsfail') throw 'disk error';
+      if (kind() === 'modsfail') throw 'mock: failed';
       return report();
     },
     mods_names: async () => { await sleep(300); return { ...NAMES }; },

@@ -12,7 +12,7 @@ import { toast } from '../parts/toast.js';
 export const openMods = (id) => set({ manageId: id, overlay: 'mods' });
 
 const count = (n) => `${n} ${plural('u.mod', n)}`;
-const day = (at) => new Date(at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+const day = (at) => new Date(at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');   // a sentence goes on after it
 const wayName = (w) => (w.mods ? [w.name, w.detail].filter(Boolean).join(' · ') : t('mods.without'));
 const groupName = (g) => (g.kind === 'workshop' ? t('mods.workshop') : g.name || t('mods.folderMods'));
 /** These need another program or a loader to load, and Hex knows no way to start them. */
@@ -54,7 +54,10 @@ export function mountMods(root) {
     catch (e) { console.error(e); }   // the numbers stay
   }
 
-  const open = (group, what, item = null) => api.modsOpen(state.manageId, group, what, item).catch((e) => { console.error(e); toast(t('mods.openFail')); });
+  async function open(group, what, item = null) {
+    if (what === 'workshop') toast(t('mods.toSteam', { name: names[item] || (item ? t('mods.item', { n: item }) : t('mods.workshop')) }));   // Steam takes its time
+    try { await api.modsOpen(state.manageId, group, what, item); } catch (e) { console.error(e); toast(t('mods.openFail')); }
+  }
 
   async function choose(way) {
     if (saving || way === info.chosen) return;
@@ -121,7 +124,7 @@ export function mountMods(root) {
     const rows = [];
     if (elsewhere(g, info.ways)) rows.push({ key: 'where', kind: 'info', quiet: true, label: t('mods.elsewhere', { name: g.name }) });
     if (g.manager) rows.push({ key: 'manager', kind: 'action', label: t('menu.openApp', { app: g.name }), run: () => open(g.id, 'manager') });
-    if (g.kind === 'workshop') rows.push({ key: 'shop', kind: 'action', label: t('mods.openWorkshop'), desc: t('mods.inSteam'), run: () => open(g.id, 'workshop') });
+    if (g.kind === 'workshop') rows.push({ key: 'shop', kind: 'action', label: t('mods.openWorkshop'), run: () => open(g.id, 'workshop') });
     if (g.folder) rows.push({ key: 'folder', kind: 'action', label: t('mods.openFolder'), run: () => open(g.id, 'folder') });
     if (!g.total) { rows.push({ key: 'none', kind: 'info', label: t('mods.none') }); return rows; }
     rows.push({ key: 'h-list', kind: 'head', label: amount(g) });

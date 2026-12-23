@@ -874,6 +874,27 @@ mod tests {
     }
 
     #[test]
+    fn the_choice_about_mods_stays_on_its_pc() {
+        let mods = |args: &str, m: &str| Opts { args: args.into(), mods: Some(m.into()), ..Default::default() };
+        let a = Pc::filled("mods-a");
+        a.launch.set("steam:1", mods("-windowed", "mo2|there|Main")).unwrap();
+        a.launch.set("steam:3", mods("", "redmod")).unwrap();
+        let bytes = collect(&a.data(), 7, "", false).unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(!text.contains("mo2|") && !text.contains("redmod"));
+        let file = parse(&bytes).unwrap();
+        for replace in [false, true] {
+            let b = Pc::new(if replace { "mods-r" } else { "mods-m" });
+            b.launch.set("steam:1", mods("", "smapi")).unwrap();
+            b.launch.set("steam:4", mods("-x", "off")).unwrap();
+            apply(&b.data(), &file, &all_parts(), replace).unwrap();
+            assert_eq!(b.launch.get("steam:1").unwrap(), mods("-windowed", "smapi"));
+            assert_eq!(b.launch.get("steam:4").unwrap(), mods(if replace { "" } else { "-x" }, "off"));
+            assert!(b.launch.get("steam:3").is_none());
+        }
+    }
+
+    #[test]
     fn a_failure_in_any_section_changes_nothing_at_all() {
         let a = Pc::filled("fail-a");
         let good = parse(&collect(&a.data(), 7, "", false).unwrap()).unwrap();
