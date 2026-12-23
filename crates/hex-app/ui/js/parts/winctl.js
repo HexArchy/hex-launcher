@@ -2,11 +2,11 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set } from '../state.js';
-import { t } from '../i18n.js';
+import { t, IS_MAC } from '../i18n.js';
 import { openCouch } from './couch.js';
 
 // macOS: the system traffic lights (titleBarStyle Overlay, set in main.rs) replace the buttons, only the drag strip stays.
-const MAC = /Mac/i.test(navigator.userAgent) && !/iPhone|iPad/i.test(navigator.userAgent);
+const MAC = IS_MAC;
 
 export function mountWinctl(root) {
   // the pointer's way into the system menu from screens without the top bar's clock

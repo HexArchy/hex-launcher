@@ -64,6 +64,10 @@ libc = "0.2"
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "crypto-rust", "async-io"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# the ordinary "quit" for apps, the open panel and the clipboard (same objc2 family Tauri already pulls in)
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSApplication", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSPasteboard"] }
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # DualSense / DualShock 4 output reports over IOKit (hidapi builds its C part with the Xcode toolchain).
 hidapi = { version = "2", default-features = false, optional = true }

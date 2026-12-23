@@ -211,20 +211,6 @@ struct Walk<'a> {
     pause: &'a dyn Fn(),
 }
 
-/// A file whose content is not on this disk (cloud storage): opening it would download it.
-#[cfg(windows)]
-fn is_remote(m: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const OFFLINE: u32 = 0x1000;
-    const RECALL_ON_OPEN: u32 = 0x4_0000;
-    const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
-    m.file_attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
-}
-#[cfg(not(windows))]
-fn is_remote(_: &std::fs::Metadata) -> bool {
-    false
-}
-
 fn unix(t: std::io::Result<std::time::SystemTime>) -> i64 {
     t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64)
 }
@@ -258,7 +244,7 @@ impl Walk<'_> {
                 continue;
             }
             let Ok(m) = e.metadata() else { continue };
-            if m.len() == 0 || is_remote(&m) || !self.seen.insert(e.path()) {
+            if m.len() == 0 || hex_platform::clouds::is_offline(&m) || !self.seen.insert(e.path()) {
                 continue;
             }
             if self.ix.entries.len() >= MAX_FILES {

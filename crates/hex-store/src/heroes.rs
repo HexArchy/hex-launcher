@@ -38,8 +38,16 @@ pub fn is_original_key_art(kind: &str) -> bool {
     matches!(kind, KIND_HERO | KIND_BG | KIND_PLAYNITE | KIND_STORE)
 }
 
-fn find_file(dir: &Path, stem: &str) -> Option<PathBuf> {
-    ["jpg", "jpeg", "png"].iter().map(|e| dir.join(format!("{stem}.{e}"))).find(|p| p.is_file())
+/// Names of the files in `dir`, read once: asking for each of the 33 possible names costs far more than one listing.
+fn file_names(dir: &Path) -> Vec<String> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    rd.flatten().filter(hex_sources::util::entry_is_file).map(|e| e.file_name().to_string_lossy().into_owned()).collect()
+}
+
+fn find_file(dir: &Path, names: &[String], stem: &str) -> Option<PathBuf> {
+    // as the file system would answer: Windows and macOS ignore the case
+    let same = |a: &str, b: &str| if cfg!(any(windows, target_os = "macos")) { a.eq_ignore_ascii_case(b) } else { a == b };
+    ["jpg", "jpeg", "png"].iter().map(|e| format!("{stem}.{e}")).find(|f| names.iter().any(|n| same(n, f))).map(|f| dir.join(f))
 }
 
 fn entry(path: PathBuf, kind: &str) -> Option<HeroArt> {
@@ -68,6 +76,8 @@ pub fn rank(list: &mut [HeroArt]) {
 /// Everything usable in `dir`, plus `extra` (a picture outside the cache, e.g. from a launcher scan). Best first.
 pub fn inventory(dir: &Path, extra: Option<&Path>) -> Vec<HeroArt> {
     let mut v: Vec<HeroArt> = Vec::new();
+    let names = file_names(dir);
+    let find_file = |dir: &Path, stem: &str| find_file(dir, &names, stem);
     let mut push = |h: Option<HeroArt>| {
         if let Some(h) = h {
             if !v.iter().any(|x| x.path == h.path) {

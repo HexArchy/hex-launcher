@@ -348,7 +348,7 @@ mod tests {
             LaunchCmd::Exe { exe, args, .. } => {
                 assert_eq!(exe, "/A/wine");
                 assert_eq!(&args[..4], ["--bottle", "Games", "start", "/unix"]);
-                assert!(args[4].ends_with("Steam/steam.exe"));
+                assert!(Path::new(&args[4]).ends_with("Steam/steam.exe"), "{}", args[4]);
                 assert_eq!(args[5], "steam://rungameid/1091500");
             }
             _ => panic!("exe"),

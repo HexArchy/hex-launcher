@@ -8,6 +8,9 @@ import { dateText } from './backuprows.js';
 const ERRORS = ['noFolder', 'noWrite', 'safety', 'inHex', 'otherProfile', 'failed'];
 const errorText = (e) => { const k = String((e && e.message) || e); return t('sync.e.' + (ERRORS.includes(k) ? k : 'failed')); };
 
+/** iCloud Drive's folder has a name nobody knows; the other clouds of a Mac lie side by side in one folder. */
+const folderText = (p) => String(p).replace(/^.*\/com~apple~CloudDocs/, 'iCloud Drive').replace(/^.*\/Library\/CloudStorage\//, '');
+
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createSyncPage({ rl, show, isPage, rerender }) {
   let s = null, busy = false;
@@ -29,7 +32,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
   function chooseMenu(key) {
     const list = (s && s.suggestions) || [];
     if (!list.length) return choose(null);
-    openMenu(rl.el(key), [...list.map((p) => ({ label: p, check: p === s.folder, run: () => choose(p) })), { label: t('sync.other'), run: () => choose(null) }], { title: t('sync.pick') });
+    openMenu(rl.el(key), [...list.map((p) => ({ label: folderText(p), check: p === s.folder, run: () => choose(p) })), { label: t('sync.other'), run: () => choose(null) }], { title: t('sync.pick') });
   }
   const flip = () => (s.enabled ? act(() => api.syncEnable(false)) : s.folder ? act(() => api.syncEnable(true)) : chooseMenu('on'));
 
@@ -44,7 +47,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
         { key: 'intro', kind: 'info', label: t('sync.intro') },
         { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t('sync.switchHint'), on: s.enabled, run: flip },
       ];
-      if (s.folder) rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sync.folder'), desc: s.folder, run: () => chooseMenu('folder') });
+      if (s.folder) rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sync.folder'), desc: folderText(s.folder), run: () => chooseMenu('folder') });
       if (s.enabled) {
         rows.push({ key: 'now', kind: 'action', label: t('sync.now'), desc: s.error ? errorText(s.error) : t('sync.nowHint'), value: stateText(), run: () => act(() => api.syncNow()) });
         if (s.waiting) rows.push({ key: 'waiting', kind: 'info', quiet: true, label: t('sync.waiting', { n: s.waiting }) });

@@ -8,6 +8,7 @@
 use crate::backup::{self, Data};
 use crate::folderpick::pick_folder;
 use crate::state::AppState;
+use hex_platform::clouds::{computer_name, local_cloud_folders};
 use hex_store::libsync::{self, Doc, Replica};
 use hex_store::sealed::{self, BadFile};
 use hex_store::{now_unix, persist};
@@ -44,20 +45,9 @@ pub struct Config {
     safety_at: i64,
 }
 
-fn computer() -> String {
-    ["COMPUTERNAME", "HOSTNAME"].iter().find_map(|k| std::env::var(k).ok()).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| {
-        let s = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
-        if s.trim().is_empty() {
-            "PC".into()
-        } else {
-            s.trim().to_string()
-        }
-    })
-}
-
 fn load_config(root: &Path) -> Config {
     let mut c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).unwrap_or_default();
-    let machine = format!("{}|{}", computer(), root.display()).to_lowercase();
+    let machine = format!("{}|{}", computer_name(), root.display()).to_lowercase();
     let id_ok = c.device.len() == 16 && c.device.chars().all(|x| x.is_ascii_hexdigit());
     if !id_ok || c.machine != machine {
         let mut b = [0u8; 8];
@@ -217,7 +207,7 @@ fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResul
         for (k, v) in [("kind", json!("hex-sync")), ("version", json!(env!("CARGO_PKG_VERSION"))), ("format", json!(FORMAT)), ("minFormat", json!(1))] {
             o.insert(k.into(), v);
         }
-        for (k, v) in [("device", json!(c.device)), ("label", json!(computer())), ("at", json!(at)), ("doc", json!(doc))] {
+        for (k, v) in [("device", json!(c.device)), ("label", json!(computer_name())), ("at", json!(at)), ("doc", json!(doc))] {
             o.insert(k.into(), v);
         }
         let bytes = sealed::seal(o).map_err(|e| fail(&e))?;
@@ -231,7 +221,7 @@ fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResul
             *e = Device { label: f.label.clone(), at: f.at, here: false };
         }
     }
-    by_id.insert(c.device.clone(), Device { label: computer(), at, here: true });
+    by_id.insert(c.device.clone(), Device { label: computer_name(), at, here: true });
     let mut devices: Vec<Device> = by_id.into_values().collect();
     devices.sort_by_key(|x| (!x.here, -x.at));
     Ok(Report { changed, devices, waiting: files.waiting, newer: files.newer })
@@ -279,17 +269,7 @@ fn live(f: impl FnOnce(&mut Status)) {
 }
 
 fn suggestions() -> Vec<PathBuf> {
-    let home = PathBuf::from(backup::home());
-    let env = ["OneDriveConsumer", "OneDrive", "OneDriveCommercial"].iter().filter_map(std::env::var_os).map(PathBuf::from);
-    let usual =
-        ["OneDrive", "Dropbox", "Google Drive", "Nextcloud", "Syncthing", "Sync", "Library/Mobile Documents/com~apple~CloudDocs"].iter().map(|n| home.join(n));
-    let mut out: Vec<PathBuf> = Vec::new();
-    for p in env.chain(usual) {
-        if p.is_absolute() && p.is_dir() && !out.contains(&p) {
-            out.push(p);
-        }
-    }
-    out
+    local_cloud_folders(Path::new(&backup::home()))
 }
 
 fn status(app: &AppHandle) -> CmdResult<Status> {
@@ -324,7 +304,7 @@ fn run(app: &AppHandle) -> CmdResult<()> {
         Ok(r) => {
             SEEN.store(d.store.lock().map(|s| s.change_count()).unwrap_or(u64::MAX), Ordering::SeqCst);
             if r.changed {
-                let _ = crate::commands::emit_library_changed(app);
+                crate::commands::emit_library_if_changed(app);
             }
             live(|s| (s.last_ok, s.error, s.devices, s.waiting, s.newer) = (now_unix(), None, r.devices, r.waiting, r.newer));
             Ok(())
@@ -414,10 +394,7 @@ pub async fn sync_status(app: AppHandle) -> CmdResult<Status> {
 /// Chooses the folder: one of the suggestions, or (without `path`) the system dialog with `title`. Turns sync on and runs it.
 #[tauri::command]
 pub async fn sync_choose(app: AppHandle, path: Option<String>, title: String) -> CmdResult<Status> {
-    #[cfg(windows)]
-    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
-    #[cfg(not(windows))]
-    let hwnd = 0isize;
+    let hwnd = crate::folderpick::owner(&app);
     blocking(move || {
         let folder = match path {
             Some(p) => suggestions().into_iter().find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,

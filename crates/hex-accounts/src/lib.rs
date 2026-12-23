@@ -17,6 +17,7 @@ pub mod nav;
 pub mod playtimes;
 pub mod registry_vdf;
 pub mod steam;
+pub mod steam_client;
 pub mod steamstats;
 pub mod steamswitch;
 pub mod trophies;

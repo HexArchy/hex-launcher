@@ -113,6 +113,6 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
       },
     },
     title: () => (cur ? dateText(cur.at) : t('set.cat.restore')),
-    folderNote: () => ({ key: 'note', kind: 'info', quiet: true, label: t('bk.note', { dir: ((state.env && state.env.dataDir) || '') + '\\backups' }) }),
+    folderNote: () => ({ key: 'note', kind: 'info', quiet: true, label: t('bk.note', { dir: ((state.env && state.env.dataDir) || '') + (/^[/~]/.test((state.env && state.env.dataDir) || '') ? '/backups' : '\\backups') }) }),
   };
 }
