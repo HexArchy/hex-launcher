@@ -27,7 +27,7 @@ impl RiotBackend {
                     return None;
                 }
                 let status = std::fs::read_dir(e.path()).ok()?.flatten().find(|f| f.file_name().to_string_lossy().ends_with(".update-status.json"))?;
-                let v: Value = serde_json::from_str(&std::fs::read_to_string(status.path()).ok()?).ok()?;
+                let v: Value = serde_json::from_str(hex_sources::util::read_text(&status.path()).ok()?.trim_start_matches('\u{feff}')).ok()?;
                 let on = |k: &str| v.get("status").and_then(|s| s.get(k)).and_then(Value::as_bool).unwrap_or(false);
                 Some((id, on("updateAvailable") || on("updateRequired")))
             })

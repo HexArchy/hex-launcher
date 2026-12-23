@@ -1,9 +1,12 @@
 //! Ubisoft Connect adapter (best effort): installed games from `HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs\<id>`
-//! (`InstallDir`), titles from the matching `Uplay Install <id>` Uninstall entry. Launch/install by `uplay://`.
+//! (`InstallDir`), titles from the matching `Uplay Install <id>` Uninstall entry. Launch, install and uninstall by `uplay://`.
+//!
+//! Ubisoft Connect also registers the copies bought on Steam and Epic, which it starts for those stores: such a folder is left to
+//! that store, so the game has one tile and starts through the right client.
 
 use crate::reg::{self, Hive, Uninstall};
 use crate::report;
-use crate::util::{exe_from_command, win_path};
+use crate::util::{copy_of_other_store, exe_from_command, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::PathBuf;
 
@@ -19,9 +22,10 @@ impl UbisoftSource {
 
     fn exe() -> Option<PathBuf> {
         let from_handler = reg::protocol_command("uplay").and_then(|c| exe_from_command(&c));
+        let from_key = reg::string(Hive::Lm, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher", "InstallDir").map(|d| win_path(&d).join("UbisoftConnect.exe"));
         let default = crate::util::program_files_x86().map(|p| p.join("Ubisoft").join("Ubisoft Game Launcher").join("UbisoftConnect.exe"));
         let from_un = reg::uninstall_entries().into_iter().find(|u| u.key == "Uplay").and_then(|u| u.location).map(|l| win_path(&l).join("UbisoftConnect.exe"));
-        from_handler.into_iter().chain(from_un).chain(default).find(|p| p.is_file())
+        from_handler.into_iter().chain(from_key).chain(from_un).chain(default).find(|p| p.is_file())
     }
 }
 
@@ -41,7 +45,8 @@ pub fn make_game(id: &str, install_dir: &str, uninstall: &[Uninstall], dir_exist
 }
 
 /// Games from the `Installs` entries `(id, InstallDir)`, then from the `Uplay Install <id>` uninstall entries the first list
-/// lacks (their `InstallLocation`); each id once, folders that do not exist are dropped.
+/// lacks (their `InstallLocation`); each id once, folders that do not exist and the copies of other stores are dropped.
+/// `exists` answers for files and folders alike.
 pub fn collect(installs: Vec<(String, String)>, uninstall: &[Uninstall], dir_exists: impl Fn(&PathBuf) -> bool) -> Vec<ScannedGame> {
     let mut out: Vec<ScannedGame> = Vec::new();
     let from_uninstall = uninstall.iter().filter_map(|u| {
@@ -50,10 +55,14 @@ pub fn collect(installs: Vec<(String, String)>, uninstall: &[Uninstall], dir_exi
     });
     let n = installs.len();
     for (i, (id, dir)) in installs.into_iter().chain(from_uninstall).enumerate() {
-        if id.is_empty() || out.iter().any(|g| g.native_id == id) {
+        if !safe_id(&id) || out.iter().any(|g| g.native_id == id) {
             continue;
         }
         report::read(1);
+        if let Some(store) = copy_of_other_store(&win_path(&dir), |p| dir_exists(&p.to_path_buf())) {
+            report::dropped(&format!("Ubisoft id {id}"), &format!("the {store} copy: listed there"));
+            continue;
+        }
         match make_game(&id, &dir, uninstall, &dir_exists) {
             Some(g) => {
                 if i >= n {
@@ -92,6 +101,24 @@ pub fn settings_game_path(yml: &str) -> Option<PathBuf> {
     })
 }
 
+/// Ubisoft's ids are numbers; nothing else goes into a `uplay://` link.
+fn safe_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_digit())
+}
+
+fn link(id: &str, link: String) -> Result<LaunchCmd, SourceError> {
+    if safe_id(id) {
+        Ok(LaunchCmd::uri(link))
+    } else {
+        Err(SourceError::Unsupported(format!("bad Ubisoft id: {id}")))
+    }
+}
+
+/// Ubisoft Connect asks before it removes the game.
+pub fn uninstall_cmd(id: &str) -> Option<LaunchCmd> {
+    link(id, format!("uplay://uninstall/{id}")).ok()
+}
+
 impl LibrarySource for UbisoftSource {
     fn id(&self) -> Source {
         Source::Ubisoft
@@ -115,7 +142,7 @@ impl LibrarySource for UbisoftSource {
                 }
             }
         }
-        let out = collect(installs, &un, |p| p.is_dir());
+        let out = collect(installs, &un, |p| p.exists());
         // folders under the launcher's game folders that no entry above names: a reinstalled Windows or a game copied over
         // (Ubisoft Connect lists them only after "Locate installed game"); no id is known for them, so they are only reported
         for root in game_roots() {
@@ -133,10 +160,10 @@ impl LibrarySource for UbisoftSource {
         Ok(out)
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
-        Ok(LaunchCmd::uri(format!("uplay://launch/{}/0", game.native_id())))
+        link(game.native_id(), format!("uplay://launch/{}/0", game.native_id()))
     }
     fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
-        Ok(LaunchCmd::uri(format!("uplay://install/{}", game.native_id())))
+        link(game.native_id(), format!("uplay://install/{}", game.native_id()))
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
         let exe = Self::exe().ok_or(SourceError::NotInstalled)?;
@@ -162,6 +189,17 @@ mod tests {
     }
 
     #[test]
+    fn a_steam_or_epic_copy_is_left_to_its_store() {
+        let installs =
+            [("635", "E:/SteamLibrary/steamapps/common/Rainbow Six Siege/"), ("5266", "D:/Epic/FarCry6"), ("5059", "D:/Ubisoft/ACO"), ("7/../x", "D:/x")];
+        let epic = win_path("D:/Epic/FarCry6").join(".egstore");
+        let games = collect(installs.map(|(i, d)| (i.into(), d.into())).to_vec(), &[], |p| !p.ends_with(".egstore") || *p == epic);
+        assert_eq!(games.iter().map(|g| g.id()).collect::<Vec<_>>(), ["ubisoft:5059"]);
+        assert_eq!(uninstall_cmd("5059"), Some(LaunchCmd::uri("uplay://uninstall/5059")));
+        assert_eq!(uninstall_cmd("5059/x"), None);
+    }
+
+    #[test]
     fn installs_then_uninstall_entries_and_settings() {
         let un = vec![
             Uninstall { key: "Uplay Install 635".into(), name: "Rainbow Six Siege".into(), location: Some("E:/Games/R6/".into()), ..Default::default() },
@@ -169,7 +207,7 @@ mod tests {
             Uninstall { key: "Uplay Install 1".into(), name: "Gone".into(), location: Some("Z:/gone".into()), ..Default::default() },
             Uninstall { key: "Uplay".into(), name: "Ubisoft Connect".into(), location: Some("C:/U".into()), ..Default::default() },
         ];
-        let exists = |p: &PathBuf| !p.to_string_lossy().contains("gone");
+        let exists = |p: &PathBuf| !p.to_string_lossy().contains("gone") && !p.ends_with(".egstore");
         let games = collect(vec![("5059".into(), "D:/Ubisoft/ACO".into())], &un, exists);
         let ids: Vec<&str> = games.iter().map(|g| g.native_id.as_str()).collect();
         assert_eq!(ids, ["5059", "635"], "{games:?}");
