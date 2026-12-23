@@ -411,6 +411,7 @@ pub struct BackupEntry {
     pub auto: bool,
 }
 
+/// All of them, newest first.
 fn list_in(dir: &Path) -> Vec<BackupEntry> {
     let mut v: Vec<BackupEntry> = std::fs::read_dir(dir)
         .into_iter()
@@ -428,7 +429,6 @@ fn list_in(dir: &Path) -> Vec<BackupEntry> {
         })
         .collect();
     v.sort_by(|a, b| b.at.cmp(&a.at).then(b.name.cmp(&a.name)));
-    v.truncate(LIST_MAX);
     v
 }
 
@@ -600,7 +600,9 @@ pub async fn backup_create(app: AppHandle) -> CmdResult<String> {
 
 #[tauri::command(async)]
 pub fn backup_list() -> Vec<BackupEntry> {
-    list_in(&backups_dir())
+    let mut v = list_in(&backups_dir());
+    v.truncate(LIST_MAX);
+    v
 }
 
 #[tauri::command(async)]
@@ -894,6 +896,24 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         sweep_pictures(&a.data(), &dir);
         assert_eq!(std::fs::read_dir(a.root.join("useart")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn an_automatic_backup_counts_however_many_newer_ones_there_are() {
+        let a = Pc::filled("look-many");
+        let picture = hex_store::prepare_picture(EditField::Cover, &png(30)).unwrap();
+        a.data().lib().unwrap().set_user_picture("steam:1", EditField::Cover, &picture).unwrap();
+        let dir = a.root.join("b");
+        let auto = write_backup(&a.data(), &dir, 7, "", true).unwrap();
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(9 * 86_400);
+        std::fs::File::options().write(true).open(&auto).unwrap().set_modified(long_ago).unwrap();
+        for i in 0..LIST_MAX {
+            std::fs::write(dir.join(format!("hex-backup-{i}.json")), "{}").unwrap();
+        }
+        a.data().lib().unwrap().reset_user_edit("steam:1", None).unwrap();
+        sweep_pictures(&a.data(), &dir);
+        assert_eq!(std::fs::read_dir(a.root.join("useart")).unwrap().count(), 1);
+        assert!(list_in(&dir).iter().any(|b| b.auto), "and it is still there to be deleted when it is too old");
     }
 
     #[test]
