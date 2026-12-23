@@ -72,7 +72,7 @@ Store, friends, accounts, trophies and addons have no data in a clean e2e profil
 real app: `#store/deals&mock=shop`, `&mock=accounts.steam.friends`, `&mock=trophies`, `&mock=mcp`, `&mock=addons`, or `&mock=all`
 (`MOCK_GROUPS` in `ui/api.js`). The rest of the app (library, settings) stays real.
 
-The navigation engine itself lives in `ui/js/nav.js` (`reveal`, `edgeScroll`, `snapshot`); screens call `reveal(el)` instead of `scrollIntoView`.
+The navigation engine itself lives in `ui/js/nav.js` (`reveal`, `edgeScroll`, `snapshot`, `changedSince`); screens call `reveal(el)` instead of `scrollIntoView`.
 ### Flows file
 
 `tests/e2e/flows.toml` lists `[[screen]]` entries (route from `ui/js/hashstate.js`, languages, `&kbd`/`&pad` variants,
@@ -135,6 +135,7 @@ cargo run --release -p hex-perf -- [scenario ...] [--data <folder with a real li
 
 Scenarios: `lint` (static CSS check: what is animated, `will-change`, `backdrop-filter`), `start-cold`, `start-warm`, `home-keys`, `home-pad`, `home-rows`,
 `library-scroll`, `game-page`, `store`, `screens` (trophies, stats, settings), `overlays`, `trailer` (built-in player on a real Steam trailer; needs network),
+`big-library`, `big-sort`, `big-search` (a made-up library of `--big-games`, default 5000, also with `--data`: scrolling, and single steps timed to the next frame),
 `idle-visible`, `idle-visible-nopad`, `idle-hidden` (window hidden like in the tray), `idle-anim` (which infinite animations cost CPU), `soak` (default 20 minutes,
 `--soak-min`). No scenario names = everything but `soak`.
 
