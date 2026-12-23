@@ -10,18 +10,21 @@ const BUFFER = 2;      // extra rows above and below the viewport
 // Everything a tile shows must be in the signature: add status / favourite here if tiles ever show them, or reused tiles go stale.
 const sig = (g) => [g.title, g.installed, g.cover, g.source].join('|');
 
-export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null }) {
+/** `offset`: px from the start of the scroll content to the grid, when something sits above it (Search); the Library's is its padding. */
+export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null, offset = null }) {
   let list = [];
   let nodes = new Map();       // id -> { el, sig }
   let lo = -1, hi = -1, raf = 0;
   const rowPx = () => ROW_U * unitPx();
+  const padPx = () => (offset ? offset() : PAD_U * unitPx());
 
   function render(force = false) {
     raf = 0;
-    const rp = rowPx(), pad = PAD_U * unitPx();
+    const rp = rowPx(), pad = padPx();
     const total = Math.ceil(list.length / cols);
-    const first = Math.max(0, Math.floor((scroll.scrollTop - pad) / rp) - BUFFER);
-    const last = Math.min(total - 1, Math.ceil((scroll.scrollTop + scroll.clientHeight - pad) / rp) + BUFFER);
+    // the list may have become shorter than the scroll position: the browser moves that back after this layout
+    const first = Math.max(0, Math.min(total - 1, Math.floor((scroll.scrollTop - pad) / rp)) - BUFFER);
+    const last = Math.min(total - 1, Math.max(first, Math.ceil((scroll.scrollTop + scroll.clientHeight - pad) / rp)) + BUFFER);
     const a = first * cols, b = Math.min(list.length, (last + 1) * cols);
     if (!force && a === lo && b === hi) return;
     lo = a; hi = b;
@@ -62,6 +65,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     setList(next, { top = false } = {}) {
       list = next;
       if (top) scroll.scrollTop = 0;
+      if (offset) { render(true); return; }   // other content below the grid: only the browser knows the scroll range
       const rows = Math.ceil(list.length / cols);
       const max = Math.max(0, rows * rowPx() + 2 * PAD_U * unitPx() - scroll.clientHeight);
       if (scroll.scrollTop > max) scroll.scrollTop = max;
@@ -70,7 +74,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     /** Scroll so the tile at `index` is fully visible (with room for its focus ring), then draw. */
     reveal(index) {
       if (index < 0 || index >= list.length) return;
-      const rp = rowPx(), pad = PAD_U * unitPx(), room = 24 * unitPx();
+      const rp = rowPx(), pad = padPx(), room = 24 * unitPx();
       const row = Math.floor(index / cols);
       const top = pad + row * rp - room, bottom = pad + (row + 1) * rp + room;
       if (top < scroll.scrollTop) scroll.scrollTop = Math.max(0, top);
@@ -81,6 +85,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     paintFocus(id) {
       for (const [gid, n] of nodes) n.el.classList.toggle('focus', gid === id);
     },
+    has: (id) => nodes.has(id),
     rendered: () => nodes.size,
     count: () => list.length,
   };
