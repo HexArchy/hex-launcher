@@ -229,6 +229,14 @@ fn get_items_url(ids: &[u32], language: &str, region: &str, include: &str) -> St
     format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}", enc(&json))
 }
 
+/// The ids of a `GetItems` answer that Steam does not show in the country asked for (its field is spelled this way).
+fn parse_closed(bytes: &[u8]) -> Vec<u32> {
+    let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let items = v.pointer("/response/store_items").and_then(Value::as_array);
+    let closed = |i: &&Value| i.get("unvailable_for_country_restriction").and_then(Value::as_bool) == Some(true);
+    items.into_iter().flatten().filter(closed).filter_map(|i| u32::try_from(num(i.get("id")?)?).ok()).collect()
+}
+
 /// Release state by appid, cached like prices (6 h); with `network` the missing / stale ones are asked in one `GetItems` call per 100 ids.
 pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashMap<u32, Release> {
     let mut out = HashMap::new();
@@ -250,7 +258,15 @@ pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashM
         need.dedup();
         for chunk in need.chunks(100) {
             let Ok(b) = ctx.http.get(&get_items_url(chunk, "english", region, "include_release")) else { continue };
-            let found = parse_releases(&b);
+            let mut found = parse_releases(&b);
+            // a game that is not sold in this country comes with its name only; its date is the same everywhere
+            let closed: Vec<u32> = parse_closed(&b);
+            if !closed.is_empty() && steam_cc(region) != "US" {
+                if let Ok(us) = ctx.http.get(&get_items_url(&closed, "english", "US", "include_release")) {
+                    found.retain(|(id, _)| !closed.contains(id));
+                    found.extend(parse_releases(&us));
+                }
+            }
             // ids Steam did not return are remembered too (as "out, no date"), so a search does not repeat the call
             let valid = serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v.get("response").is_some());
             for id in chunk.iter().filter(|i| valid && !found.iter().any(|(f, _)| f == *i)) {

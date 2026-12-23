@@ -348,7 +348,7 @@ fn store_page_info_and_related_games() {
     assert_eq!(r.dlc[0].price.as_ref().map(|p| p.rub), Some(Some(239900)));
     let demo = r.demo.expect("demo");
     assert!(demo.free && demo.key == "steam:3730120");
-    assert!(!r.similar.is_empty() && r.similar.iter().all(|c| c.item.key != "steam:1245620"));
+    assert!(r.similar.is_empty(), "the two or three games of the fixture are no row: {:?}", r.similar.len());
     assert!(s.related("epic:x", "ru", &nothing()).is_err());
     let _ = std::fs::remove_dir_all(d);
 }

@@ -516,17 +516,20 @@ pub fn game_info(ctx: &Ctx, appid: u32, region: &str, lang: &str, network: bool)
     if !network || (c.value.is_some() && !c.stale) {
         return c;
     }
-    match ctx.http.get(&items_url(&[appid], region, lang, false)).ok().and_then(|b| parse_items(&b, currency_of(region), 0)) {
-        Some((games, _, _)) => match games.into_iter().find(|g| g.id == appid) {
-            Some(g) => {
-                ctx.cache.put(&key, &g, ctx.now);
-                ctx.cache.prune("info", 300);
-                Cached { value: Some(g), fetched_at: ctx.now, stale: false }
-            }
-            None => c,
-        },
-        None => c,
+    let ask = |region: &str| {
+        let bytes = ctx.http.get(&items_url(&[appid], region, lang, false)).ok()?;
+        parse_items(&bytes, currency_of(region), 0)?.0.into_iter().find(|g| g.id == appid)
+    };
+    let Some(mut g) = ask(region) else { return c };
+    // not sold in this country: Steam sends only the name, the facts are the same everywhere
+    if g.tags.is_empty() && steam_cc(region) != "US" {
+        if let Some(us) = ask("US") {
+            g = RawGame { price: None, ..us };
+        }
     }
+    ctx.cache.put(&key, &g, ctx.now);
+    ctx.cache.prune("info", 300);
+    Cached { value: Some(g), fetched_at: ctx.now, stale: false }
 }
 
 /// Games by appid with prices (DLC, demos). Cached 6 h each; misses are fetched in one call.
@@ -616,9 +619,85 @@ pub fn developer_ids(ctx: &Ctx, developer: &str, region: &str, network: bool) ->
     })
 }
 
-/// The two most telling tags of a game (broad ones such as "Singleplayer" are skipped).
+/// Tags that say little on their own: half the store has them (Action, Adventure, RPG, Great Soundtrack, 3D, 2D, Story Rich, Fantasy).
+const BROAD_TAGS: [u32; 8] = [19, 21, 122, 1756, 4191, 3871, 1742, 1684];
+
+/// The three most telling tags of a game: what everybody has ("Singleplayer") is skipped, broad genres only fill the gaps.
 pub fn similar_tags(g: &RawGame) -> Vec<u32> {
-    g.tags.iter().copied().filter(|t| !GENERIC_TAGS.contains(t) && !HIDDEN_TAGS.contains(t)).take(2).collect()
+    let usable = || g.tags.iter().copied().filter(|t| !GENERIC_TAGS.contains(t) && !HIDDEN_TAGS.contains(t));
+    usable().filter(|t| !BROAD_TAGS.contains(t)).chain(usable().filter(|t| BROAD_TAGS.contains(t))).take(3).collect()
+}
+
+/// How alike two games are by their tags, 0..=1: Steam lists the most voted first, so an early tag weighs more and a broad one less.
+pub fn likeness(a: &RawGame, b: &RawGame) -> f64 {
+    let weights = |g: &RawGame| -> Vec<(u32, f64)> {
+        let telling = g.tags.iter().filter(|t| !GENERIC_TAGS.contains(t));
+        telling.enumerate().map(|(i, t)| (*t, if BROAD_TAGS.contains(t) { 0.3 } else { 1.0 } / (1.0 + i as f64 * 0.2))).collect()
+    };
+    let (a, b) = (weights(a), weights(b));
+    let sum = |v: &[(u32, f64)]| v.iter().map(|x| x.1).sum::<f64>();
+    let shared: f64 = a.iter().filter_map(|(t, w)| b.iter().find(|x| x.0 == *t).map(|x| w.min(x.1))).sum();
+    let all = sum(&a) + sum(&b) - shared;
+    if all > 0.0 {
+        shared / all
+    } else {
+        0.0
+    }
+}
+
+/// The name without the words of an edition: "Divinity: Original Sin - Enhanced Edition" and "Divinity: Original Sin (Classic)" are one game.
+pub fn series_name(name: &str) -> String {
+    const NOISE: [&str; 17] = [
+        "edition",
+        "enhanced",
+        "definitive",
+        "remastered",
+        "remaster",
+        "classic",
+        "complete",
+        "ultimate",
+        "deluxe",
+        "goty",
+        "legacy",
+        "anniversary",
+        "special",
+        "directors",
+        "cut",
+        "hd",
+        "the",
+    ];
+    let low: String =
+        name.to_lowercase().chars().filter(|c| !matches!(c, '\'' | '\u{2019}' | '™' | '®' | '©')).map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    let words: Vec<&str> = low.split_whitespace().filter(|w| !NOISE.contains(w)).collect();
+    if words.is_empty() {
+        low
+    } else {
+        words.join(" ")
+    }
+}
+
+/// Worth a place in a row of suggestions: people played it and most of them liked it.
+fn liked(g: &RawGame) -> bool {
+    !g.coming_soon && g.score_count >= 100 && g.score.is_some_and(|s| s >= 70)
+}
+
+/// The best of `found` for a row "similar games": liked, really alike, one edition of each. Of two equally alike the better known one goes first.
+pub fn rank_similar(game: &RawGame, found: Vec<RawGame>) -> Vec<RawGame> {
+    let mut seen = std::collections::HashSet::from([series_name(&game.name)]);
+    let known = |g: &RawGame| 0.6 + 0.4 * ((g.score_count.max(1) as f64).log10() / 5.0).min(1.0);
+    let mut v: Vec<(f64, RawGame)> =
+        found.into_iter().filter(liked).map(|g| (likeness(game, &g), g)).filter(|(l, _)| *l >= 0.15).map(|(l, g)| (l * known(&g), g)).collect();
+    v.sort_by(|a, b| b.0.total_cmp(&a.0));
+    v.into_iter().map(|x| x.1).filter(|g| seen.insert(series_name(&g.name))).take(12).collect()
+}
+
+/// The makers' other games, best known first, one edition of each. Games hardly anybody reviewed are left out; what is still to come closes the row.
+pub fn rank_makers(game: Option<&RawGame>, mut found: Vec<RawGame>) -> Vec<RawGame> {
+    let mut seen: std::collections::HashSet<String> = game.map(|g| series_name(&g.name)).into_iter().collect();
+    const STEAMVR: u32 = 250_820; // listed as a game, but it is a tool
+    found.retain(|g| g.id != STEAMVR && (g.coming_soon || g.score_count >= 50));
+    found.sort_by(|a, b| a.coming_soon.cmp(&b.coming_soon).then(b.score_count.cmp(&a.score_count)));
+    found.into_iter().filter(|g| seen.insert(series_name(&g.name))).take(12).collect()
 }
 
 /// Names of Steam's interface languages (ids as in `elanguage`; only the well known ones).
@@ -655,6 +734,48 @@ pub fn language_name(id: u16, lang: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn game(id: u32, name: &str, tags: &[u32], score: u32, count: u64) -> RawGame {
+        RawGame { id, name: name.into(), tags: tags.to_vec(), score: Some(score), score_count: count, ..Default::default() }
+    }
+
+    #[test]
+    fn suggestions_are_alike_liked_and_one_of_a_kind() {
+        let me = game(1, "Dark Tale", &[29482, 122, 4604, 1695, 4182], 90, 9000);
+        let v = rank_similar(
+            &me,
+            vec![
+                game(2, "Only a genre", &[122, 19, 21, 599, 9], 95, 90_000),
+                game(3, "Close", &[29482, 4604, 122], 85, 500),
+                game(4, "Close and known", &[29482, 4604, 122], 85, 50_000),
+                game(5, "Disliked", &[29482, 4604, 122], 50, 50_000),
+                game(6, "Nobody played it", &[29482, 4604, 122], 100, 12),
+                game(7, "Dark Tale: Definitive Edition", &[29482, 122, 4604], 90, 900),
+                game(8, "Close and Known - Deluxe Edition", &[29482, 4604], 85, 200),
+                RawGame { coming_soon: true, ..game(9, "Not out", &[29482, 4604, 122], 90, 500) },
+            ],
+        );
+        assert_eq!(v.iter().map(|g| g.id).collect::<Vec<_>>(), [4, 3]);
+        assert!((likeness(&me, &me) - 1.0).abs() < 1e-9 && likeness(&me, &RawGame::default()) == 0.0);
+    }
+
+    #[test]
+    fn makers_row_starts_with_the_best_known() {
+        let v = rank_makers(
+            Some(&game(1, "Saga 3", &[], 90, 9000)),
+            vec![
+                RawGame { coming_soon: true, ..game(2, "Saga 4", &[], 0, 0) },
+                game(3, "Mobile port", &[], 100, 7),
+                game(4, "Saga (Classic)", &[], 80, 300),
+                game(5, "Saga - Enhanced Edition", &[], 90, 8000),
+                game(6, "Saga 2", &[], 90, 20_000),
+                game(7, "Saga 3: Complete Edition", &[], 90, 8000),
+                game(250_820, "SteamVR", &[], 90, 80_000),
+            ],
+        );
+        assert_eq!(v.iter().map(|g| g.id).collect::<Vec<_>>(), [6, 5, 2]);
+        assert_eq!(series_name("The Classic"), "the classic", "a name of noise words alone stays");
+    }
     use crate::cache::temp_cache;
     use crate::net::FakeHttp;
     use crate::types::ShopSettings;
@@ -838,7 +959,7 @@ mod tests {
         assert_eq!(language_name(8, "en"), Some("Russian"));
         assert_eq!(language_name(40, "en"), None);
         assert_eq!(price_steps("RUB")[0], 300);
-        assert_eq!(similar_tags(&RawGame { tags: vec![4182, 122, 4747, 1695], ..Default::default() }), vec![122, 4747]);
+        assert_eq!(similar_tags(&RawGame { tags: vec![4182, 122, 4747, 1695], ..Default::default() }), vec![4747, 1695, 122]);
     }
 }
 
