@@ -26,6 +26,7 @@ import { makeDownloadCommands } from './mockdownloads.js';
 import { makePromptCommands } from './mockprompts.js';
 import { makeUpdateCommands } from './mockupdate.js';
 import { makeStorageCommands } from './mockstorage.js';
+import { makeStreamCommands } from './mockstream.js';
 import { makeNewsCommands } from './mocknews.js';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -33,9 +34,9 @@ const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', xbox: 'Xbox', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', xbox: 'Xbox', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', vkplay: 'VK Play', wargaming: 'Wargaming', lesta: 'Lesta Games', hoyoplay: 'HoYoPlay', humble: 'Humble App', indiegala: 'IndieGala', gamejolt: 'Game Jolt', legacy: 'Legacy Games', prism: 'Minecraft (Prism, MultiMC)', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', emulators: 'Эмуляторы', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'xbox', 'itch', 'amazon', 'rockstar', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'xbox', 'itch', 'amazon', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'hoyoplay', 'humble', 'indiegala', 'gamejolt', 'legacy', 'prism', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'emulators', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
 const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, xbox: true, rockstar: true, amazon: true, itch: true, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
 
 const PALETTES = [
@@ -107,6 +108,20 @@ if (typeof location !== 'undefined' && /[&#]macos(?=&|$)/.test(location.hash)) {
   LAUNCHER_INSTALLED.crossover = true;
 }
 
+// design-time &morestores: a PC with the launchers of hex-sources::more
+if (typeof location !== 'undefined' && location.hash.includes('&morestores')) {
+  RAW.push(['vkplay', '0.1177', 'Warface', true, 40, 210, 1.5, false, false, true]);
+  RAW.push(['lesta', 'MT.RU.PRODUCTION', 'Мир танков', true, 90, 640, 0.6, false, false, true]);
+  RAW.push(['wargaming', 'WOWS.WW.PRODUCTION', 'World of Warships', true, 70, 31, 25, false, false, true]);
+  RAW.push(['hoyoplay', 'hkrpg_global', 'Honkai: Star Rail', true, 45, 120, 2.5, false, false, true]);
+  RAW.push(['humble', 'forager_trove', 'Forager', true, 1, 9, 50, false, false, true]);
+  RAW.push(['indiegala', 'demo_key', 'Paper Garden', true, 1, 0, null, false, false, false]);
+  RAW.push(['gamejolt', '11', 'Small Steps', true, 1, 1, 70, false, false, false]);
+  RAW.push(['legacy', '0e1b8b2c-1111-2222-3333-444455556666', 'Luxor', true, 1, 3, 90, false, false, true]);
+  RAW.push(['prism', 'prism-Fabric_201.20', 'Северный берег', true, 2, 75, 3.5, false, false, false]);
+  for (const s of ['vkplay', 'wargaming', 'lesta', 'hoyoplay', 'humble', 'indiegala', 'gamejolt', 'legacy', 'prism']) LAUNCHER_INSTALLED[s] = true;
+}
+
 // Windows-only games carry a ProtonDB tier (how they run through CrossOver)
 const WINE = ['platinum', 'gold', 'silver', 'borked'];
 function mockPlatforms() {
@@ -125,7 +140,7 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   installDir: installed ? `D:\\Games\\${title.replace(/[^\w ]/g, '')}` : null,
   sizeBytes: installed ? gb * 1024 ** 3 : null,
   playtimeSecs: hours * H,
-  playtimeFrom: ['steam', 'epic', 'gog', 'ea', 'itch', 'hydra'].includes(source) ? 'store' : 'hex',
+  playtimeFrom: ['steam', 'epic', 'gog', 'ea', 'itch', 'hydra', 'prism'].includes(source) ? 'store' : 'hex',
   lastPlayed: ago == null ? null : Math.floor(NOW - ago * D),
   cover: withArt ? art(600, 900, i, title) : null,
   hero: withArt ? art(1920, 1080, i, title) : null,
@@ -146,6 +161,14 @@ const mockGenres = (g, i) => [GENRE_IDS[i % GENRE_IDS.length], GENRE_IDS[(i * 3 
 let tpChoice = null;   // launcher picked last for the Minecraft tile
 let collections = location.hash.includes('colls') ? ['Кооператив', 'На вечер'] : [];
 if (collections.length) { games[0].collections = ['Кооператив']; games[2].collections = ['Кооператив', 'На вечер']; games[1].status = 'playing'; games[3].status = 'done'; games[4].status = 'planned'; }
+
+// design-time &emus: games of console emulators (invented titles); &emuwait: some of them wait for a core
+if (/[&#]emus/.test(location.hash)) {
+  [['PlayStation 2', 'ps2', 'Lantern Road', 11, 2, true], ['PlayStation 2', 'ps2', 'Glass Harbor', 0, null, true], ['GameCube', 'gc', 'Moss & Marble', 4, 6, true],
+    ['Super Nintendo', 'snes', 'The Pixel Courier: Night Shift', 1, 11, false], ['PSP', 'psp', 'Paper Sky', 0, null, true], ['Nintendo Switch', 'switch', 'Tin Orchard', 22, 1, true]].forEach(([system, id, title, hours, ago, withArt], i) => games.push({
+    ...games[0], id: `emulators:${id}.${title.toLowerCase().replace(/[^a-z]+/g, '-')}`, source: 'emulators', system, title, rating: null, installDir: null, sizeBytes: null, playtimeSecs: hours * H, playtimeFrom: 'store',
+    lastPlayed: ago == null ? null : Math.floor(NOW - ago * D), cover: withArt ? art(600, 850, i + 3, title) : null, hero: null, favorite: false, hidden: false, status: null, collections: [], addedAt: null, exeHint: null }));
+}
 
 // design-time #...many (245 games) and #...huge (1800)
 if (location.hash.includes('many') || location.hash.includes('huge')) {
@@ -186,7 +209,7 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, artByTitle: true, autostart: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [],
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [],
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
 {
@@ -219,7 +242,7 @@ function everything() {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
-  }).filter((l) => !['custom', 'rockstar', 'amazon', 'itch', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
+  }).filter((l) => !['custom', 'rockstar', 'amazon', 'itch', 'vkplay', 'wargaming', 'lesta', 'hoyoplay', 'humble', 'indiegala', 'gamejolt', 'legacy', 'prism', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover', 'emulators'].includes(l.source) || l.gameCount > 0);
   return { games: edits.shown(structuredClone(all)), launchers, collections: [...collections], smart: libMock.smart() };
 }
 
@@ -320,6 +343,7 @@ const commands = {
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeNewsCommands({ find, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
+  ...makeStreamCommands({ games, emit }),
   ...makeFolderCommands({ games, emit, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
@@ -391,9 +415,11 @@ const commands = {
   third_party_groups: async () => {
     const one = location.hash.includes('tp=one'), none = location.hash.includes('tp=none');
     const all = [['minecraft-launcher', 'Minecraft Launcher'], ['tlauncher', 'TLauncher'], ['sklauncher', 'SKLauncher', true], ['prism', 'Prism Launcher'], ['modrinth', 'Modrinth App']];
-    return none ? [] : [{ id: 'minecraft', name: 'Minecraft', launchers: (one ? all.slice(0, 1) : all).map(([id, name, needsJava]) => ({ id, name, needsJava: !!needsJava })), current: tpChoice || all[0][0], chosen: !!tpChoice && !one }];
+    const roblox = location.hash.includes('&morestores') ? [{ id: 'roblox', name: 'Roblox', launchers: [{ id: 'roblox', name: 'Roblox', needsJava: false }], current: 'roblox', chosen: false }] : [];
+    return none ? [] : [{ id: 'minecraft', name: 'Minecraft', launchers: (one ? all.slice(0, 1) : all).map(([id, name, needsJava]) => ({ id, name, needsJava: !!needsJava })), current: tpChoice || all[0][0], chosen: !!tpChoice && !one }, ...roblox];
   },
-  third_party_open: async ({ group, launcher }) => { if (group !== 'minecraft' || !launcher) throw 'unknown launcher'; },
+  emulators_info: async () => (games.some((g) => g.system) ? { names: ['RetroArch', 'PCSX2', 'Dolphin', 'PPSSPP', 'Ryujinx'], waiting: location.hash.includes('emuwait') ? 14 : 0 } : { names: [], waiting: 0 }),
+  third_party_open: async ({ group, launcher }) => { if (!['minecraft', 'roblox'].includes(group) || !launcher) throw 'unknown launcher'; },
   third_party_play: async ({ group, launcher }) => { if (group !== 'minecraft') throw 'unknown group'; tpChoice = launcher; return commands.play({ id: 'thirdparty:minecraft' }); },
   open_folder: async ({ id }) => { if (!find(id)?.installDir) throw 'game has no install folder'; },
   set_favorite: async ({ id, favorite }) => { const g = find(id); if (!g) throw 'unknown game'; g.favorite = favorite; emit('library-changed', library()); },

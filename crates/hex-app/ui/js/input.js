@@ -1,5 +1,5 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
-import { api } from './ipc.js';
+import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
 import { state, set, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
@@ -17,7 +17,7 @@ import { wheelSteps } from './wheel.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
-import { padKindOf } from './parts/glyphs.js';
+import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -48,6 +48,7 @@ const SPACE_ACCEPTS = new Set([
   'artpick',
   'artedit',
   'arrange',
+  'padtest',
   'storage',
   'saves',
   'mods',
@@ -167,6 +168,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'copies') return v.copies.command(cmd);
     if (state.overlay === 'whatplay') return v.whatplay.command(cmd);
     if (state.overlay === 'arrange') return v.arrange.command(cmd);
+    if (state.overlay === 'padtest') return v.padtest.command(cmd);
     if (state.overlay === 'storage') return v.storage.command(cmd);
     if (state.overlay === 'saves') return v.saves.command(cmd);
     if (state.overlay === 'kidgames') return v.kidgames.command(cmd);
@@ -336,56 +338,71 @@ export function mountInput(v) {   // v: the mounted views by name
     }
     const el = findScroller();
     if (!el) return;
-    const mag = (Math.abs(dy) - 0.2) / 0.8;
-    el.scrollTop += Math.sign(dy) * mag * mag * 2400 * unitPx() * (dt / 1000);
+    el.scrollTop += Math.sign(dy) * dy * dy * 2400 * unitPx() * (dt / 1000);
   }
 
   mountGamepad(dispatch, root, stick);
 }
 
 
-// ---- Gamepad API, standard mapping: A accept, B back, X menu, Y search, LB/RB tabs, LT/RT page, View filters, Start settings, right stick scroll
+// ---- Gamepad API: A accept, B back, X menu, Y search, LB/RB tabs, LT/RT page, View filters, Start settings, right stick scroll.
+// What the buttons and sticks of each pad mean is decided in padlogic.js; here is only when they count.
 function mountGamepad(dispatch, root, stick) {
   let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, hidKind = null;
   let heldMask = 0;                       // one bit per standard button; the left stick sets the d-pad bits
   const dueAt = new Array(17).fill(0);    // when a held button fires again
+  const downAt = new Array(17).fill(0);
   const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a 40 Hz timer; active: every frame while buttons or sticks moved lately
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
-  const UP = 1 << 12, DOWN = 1 << 13, LEFT = 1 << 14, RIGHT = 1 << 15;
-  const REPEAT = UP | DOWN | LEFT | RIGHT | 1 << 6 | 1 << 7;
-  const PAGE = 1 << 6 | 1 << 7;
+  const REPEAT = BIT.up | BIT.down | BIT.left | BIT.right | BIT.page;
+  const pads = createPads();
+  const cfg = { dead: 15, confirm: 'auto', kind: (p) => padKindOf(p.id, hidKind) };
+
+  // The browser hands over the pad while another window has the focus too: a game, or the store's window the pad steers as a mouse
+  // (hex-app/src/padmouse). A press then counts only when the backend says that nothing else is really in front.
+  let steered = false, ours = 0, theirs = 0, asking = false;
+  onBackendEvent('pad-mouse', (on) => { steered = !!on; if (!on) pads.block(); });
+  const refocus = () => { ours = theirs = 0; if (!steered) pads.block(); };
+  window.addEventListener('focus', refocus);
+  window.addEventListener('blur', () => { ours = theirs = 0; });
+  function mine(t) {
+    if (steered) return false;
+    if (document.hasFocus() || t < ours) return true;
+    if (t >= theirs && !asking) {
+      asking = true;
+      api.padIsOurs().catch(() => true).then((yes) => { asking = false; const now = performance.now(); if (yes === false) theirs = now + 700; else ours = now + 1500; });
+    }
+    return false;
+  }
 
   // Runs 40 times a second for as long as a pad is connected: no allocations, and nothing after the reading while the pad rests.
   function poll(t) {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let mask = 0, sy = 0, act = null;
-    for (let n = 0; n < pads.length; n++) {
-      const p = pads[n];
-      if (!p || !p.connected) continue;
-      const bs = p.buttons, axes = p.axes;
-      let any = false;
-      for (let i = 0; i < bs.length; i++) if (bs[i].pressed) { any = true; if (MAP[i]) mask |= 1 << i; }
-      const ax = axes[0], ay = axes[1], ry = axes[3] || 0;
-      if (ax < -0.55) { mask |= LEFT; any = true; } else if (ax > 0.55) { mask |= RIGHT; any = true; }
-      if (ay < -0.55) { mask |= UP; any = true; } else if (ay > 0.55) { mask |= DOWN; any = true; }
-      if (Math.abs(ry) > Math.abs(sy)) sy = ry;
-      if (any || Math.abs(ry) > 0.5) act = p;
+    cfg.dead = state.settings.padDeadZone; cfg.confirm = state.settings.padConfirm;
+    const got = pads.read(navigator.getGamepads ? navigator.getGamepads() : [], cfg);
+    const act = got.act, sy = got.sy, mag = Math.abs(sy);
+    let mask = got.mask;
+    if (!mask && !heldMask && !act && !stickOn && mag < 0.1) { last = t; schedule(t); return; }
+    if ((mask || mag > 0.1) && !mine(t)) {
+      // asked for this very press: it waits for the answer, and what belongs to another window has to be let go first
+      if (!asking) pads.block();
+      if (heldMask & 1) oskRelease();
+      heldMask = 0; stickOn = false; last = t;
+      schedule(t);
+      return;
     }
-    const mag = Math.abs(sy);
-    if (!mask && !heldMask && !act && !stickOn && mag < 0.3) { last = t; schedule(t); return; }
     const gone = heldMask & ~mask;
     heldMask &= mask;
     if (gone & 1) oskRelease();   // button 0: accept
     for (let i = 0; mask >> i; i++) {
       const bit = 1 << i;
-      if (!(mask & bit)) continue;
-      if (!(heldMask & bit)) { heldMask |= bit; dueAt[i] = t + 380; fire(MAP[i]); }
-      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + (PAGE & bit ? 160 : 95); fire(MAP[i]); }
+      if (!(mask & bit) || !MAP[i]) continue;
+      if (!(heldMask & bit)) { heldMask |= bit; downAt[i] = t; dueAt[i] = t + FIRST_REPEAT; if (act) noteActive(act); fire(MAP[i]); }
+      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i]); }
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
-    // The right stick takes over only past 0.5, then keeps scrolling down to 0.2, so idle drift never counts.
-    if (stickOn ? mag < 0.2 : mag < (state.input === 'pad' ? 0.3 : 0.5)) stickOn = false; else if (!stickOn) { stickOn = true; setMode('pad', true); }
+    // The right stick takes over only when it is really pushed, then keeps scrolling nearly down to the dead zone, so idle drift never counts.
+    if (stickOn ? mag < 0.06 : mag < (state.input === 'pad' ? 0.18 : 0.4)) stickOn = false; else if (!stickOn) { stickOn = true; setMode('pad', true); }
     if (stickOn && stick && state.input === 'pad') { lastPadAt = t; stick(sy, dt); }
     if (act) noteActive(act);
     if (mask || stickOn) activeUntil = t + ACTIVE_MS;
@@ -403,11 +420,15 @@ function mountGamepad(dispatch, root, stick) {
   /** The hint glyphs follow the pad in use (Gamepad API id, else what the Rust HID scan found). */
   function noteActive(p) {
     if (hidKind === null) { hidKind = ''; api.hapticStatus().then((l) => { hidKind = (l && l.length === 1 && l[0].kind) || ''; }).catch(() => {}); }
-    const k = padKindOf(p.id, hidKind);
-    if (state.padKind !== k) set({ padKind: k });
+    const k = padKindOf(p.id, hidKind), swap = confirmsRight(k, state.settings.padConfirm);
+    if (state.padKind !== k || state.padSwap !== swap) set({ padKind: k, padSwap: swap });
   }
   // a throwing command must not end the polling loop: the pad would stay dead until the window is hidden and shown
-  function fire(cmd) { lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd'); try { padCommand(cmd, dispatch); } catch (e) { console.error(e); } }
+  function fire(cmd) {
+    if (state.overlay === 'padtest' && !['accept', 'back'].includes(cmd)) return;   // there every other button only lights
+    lastPadAt = performance.now(); setMode('pad', true); root.classList.add('kbd');
+    try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
+  }
   const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
   const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, IDLE_MS); };

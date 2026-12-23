@@ -41,6 +41,7 @@ pub const LOCKED: &[&str] = &[
     "haptic",
     "haptic_status",
     "mac_pads",
+    "pad_is_ours",
     "stage_end",
     "ui_log",
 ];
@@ -100,6 +101,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("notes_clear", Arg::Free),
     ("get_data_notices", Arg::Free),
     ("enter_big_screen_cmd", Arg::Free),
+    ("pad_mouse_view", Arg::Free),
 ];
 
 /// Settings a child may change: how Hex looks and feels, never what it may do.
@@ -119,6 +121,8 @@ pub const LOOKS: &[&str] = &[
     "accent",
     "vibration",
     "lightBar",
+    "padConfirm",
+    "padDeadZone",
     "homeRows",
     "homePins",
     "bigScreen",
@@ -357,7 +361,19 @@ mod tests {
         "set_preferred_copy",
         "separate_copy",
         "join_games",
+        // games of another PC, and this one's for others
+        "stream_view",
+        "stream_start",
+        "stream_open",
+        "stream_set_mac",
+        "stream_reach",
+        "stream_wake",
+        "stream_wake_stop",
+        "stream_host_games",
+        "stream_tell",
         // files and settings of the whole program
+        "emulators_info",
+        "pad_mouse_ask",
         "get_components",
         "install_component",
         "remove_component",
@@ -483,6 +499,7 @@ mod tests {
             "downloadArt",
             "rescanOnStart",
             "bigScreenOnPad",
+            "padMouse",
             "new",
         ] {
             assert!(child("set_settings", &json!({ "settings": { "theme": "black", k: true } }), &games()).is_err(), "{k}");

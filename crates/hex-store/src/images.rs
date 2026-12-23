@@ -60,6 +60,21 @@ pub fn compact(bytes: Vec<u8>) -> Option<Vec<u8>> {
     Some(if out.len() < bytes.len() { out } else { bytes })
 }
 
+/// Writes a picture as PNG, at most `w` wide. For programs that take nothing else.
+pub fn png_cover(src: &Path, dest: &Path, w: u32) -> io::Result<()> {
+    if newer_or_equal(dest, src) {
+        return Ok(());
+    }
+    let bad = |e: image::ImageError| io::Error::other(e.to_string());
+    let mut img = ImageReader::open(src)?.with_guessed_format()?.lim().decode().map_err(bad)?;
+    if img.width() > w {
+        img = img.resize(w, w * 3, FilterType::Lanczos3);
+    }
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgba8(img.to_rgba8()).write_to(&mut io::Cursor::new(&mut out), image::ImageFormat::Png).map_err(bad)?;
+    fs::write(dest, out)
+}
+
 fn newer_or_equal(dest: &Path, src: &Path) -> bool {
     match (fs::metadata(dest).and_then(|m| m.modified()), fs::metadata(src).and_then(|m| m.modified())) {
         (Ok(d), Ok(s)) => d >= s,
@@ -345,6 +360,18 @@ mod tests {
     fn dir_names_are_filesystem_safe() {
         assert_eq!(dir_name("steam:578080"), "steam_578080");
         assert_eq!(dir_name("epic:a/b\\c.."), "epic_a_b_c__");
+    }
+
+    #[test]
+    fn a_cover_for_other_programs_is_a_png() {
+        let d = std::env::temp_dir().join(format!("hex-test-pngcover-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        image::RgbImage::from_pixel(1200, 1800, image::Rgb([9, 8, 7])).save(d.join("a.jpg")).unwrap();
+        png_cover(&d.join("a.jpg"), &d.join("a.png"), 600).unwrap();
+        assert_eq!(image::image_dimensions(d.join("a.png")).unwrap(), (600, 900));
+        assert!(fs::read(d.join("a.png")).unwrap().starts_with(b"\x89PNG"));
+        assert!(png_cover(&d.join("none.jpg"), &d.join("b.png"), 600).is_err() && !d.join("b.png").exists());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

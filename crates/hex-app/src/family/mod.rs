@@ -645,6 +645,10 @@ pub fn is_child() -> bool {
     FAMILY.get().is_some_and(Family::is_child)
 }
 
+pub fn is_locked() -> bool {
+    FAMILY.get().is_some_and(Family::is_locked)
+}
+
 /// Nothing of this profile may be told to anybody: a child's, or one that waits for its PIN.
 pub fn is_shut() -> bool {
     FAMILY.get().is_some_and(|f| f.is_child() || f.is_locked())

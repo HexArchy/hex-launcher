@@ -168,7 +168,7 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
     })
 }
 
-fn source_of(state: &AppState, s: Source) -> CmdResult<&dyn hex_core::LibrarySource> {
+pub(crate) fn source_of(state: &AppState, s: Source) -> CmdResult<&dyn hex_core::LibrarySource> {
     state.sources.iter().find(|x| x.id() == s).map(|b| b.as_ref()).ok_or_else(|| format!("no adapter for {}", s.as_str()))
 }
 
@@ -304,6 +304,10 @@ fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: Stri
 /// One log line for a launch: the program (and whether it exists) with the store's own arguments, or the link's scheme.
 fn describe_launch(source: Source, cmd: &hex_core::LaunchCmd) -> String {
     match cmd {
+        // the files of emulated games are personal: only how many arguments there were is written
+        hex_core::LaunchCmd::Exe { exe, args, .. } if source == Source::Emulators => {
+            format!("{exe} [{}] {} args", if std::path::Path::new(exe).is_file() { "found" } else { "by name" }, args.len())
+        }
         // a custom game's link may carry anything: only the scheme is written
         hex_core::LaunchCmd::Uri { uri } if source == Source::Custom => format!("link {}:", uri.split(':').next().unwrap_or("?")),
         hex_core::LaunchCmd::Uri { uri } => format!("link {uri}"),
@@ -797,6 +801,12 @@ pub fn third_party_play(state: State<'_, AppState>, group: String, launcher: Str
     third_party_pick(&state, &group, &launcher)?;
     state.thirdparty.set(&group, &launcher).map_err(err)?;
     play_impl(&state, &Source::Thirdparty.make_id(&group))
+}
+
+/// The emulators the last look at the libraries found, and how many of their games wait for a core.
+#[tauri::command(async)]
+pub fn emulators_info() -> hex_sources::emulators::Info {
+    hex_sources::emulators::info()
 }
 
 #[cfg(test)]

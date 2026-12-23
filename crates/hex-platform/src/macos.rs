@@ -50,11 +50,30 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(MacDialogs),
         clipboard: Arc::new(MacClipboard),
         windows: Arc::new(crate::clientwin_macos::MacWindows),
+        pads: Arc::new(crate::padread_macos::GcPads),
+        pointer: Arc::new(crate::pointer_macos::MacPointer),
         lan: Arc::new(crate::lan::UnixLan),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
+        moonlight: Arc::new(MacMoonlight { home: home.clone() }),
         steam: Arc::new(crate::steam_macos::MacSteam),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
         tray: Support::Full,
+    }
+}
+
+struct MacMoonlight {
+    home: PathBuf,
+}
+
+impl crate::StreamClient for MacMoonlight {
+    fn find(&self) -> Result<Option<crate::moonlight::Client>> {
+        let apps = [PathBuf::from("/Applications"), self.home.join("Applications")];
+        let dirs = apps.iter().map(|a| a.join("Moonlight.app/Contents/MacOS"));
+        Ok(dirs.map(|d| crate::moonlight::Client { exe: d.join("Moonlight"), image_dir: d, image_name: "Moonlight".into() }).find(|c| c.exe.is_file()))
+    }
+    fn hosts(&self) -> Result<Vec<crate::moonlight::RemoteHost>> {
+        use crate::moonlight::{hosts_from, mac_settings, parse_plist, read_small};
+        Ok(read_small(&mac_settings(&self.home)).map(|b| hosts_from(&parse_plist(&b))).unwrap_or_default())
     }
 }
 

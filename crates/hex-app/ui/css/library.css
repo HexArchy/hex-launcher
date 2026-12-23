@@ -58,6 +58,9 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
   box-shadow: 0 1px 6px rgba(0, 0, 0, .5); opacity: .92; pointer-events: none; }
 .lface .src.logo svg { width: 58%; height: 58%; }
 .lface .src:not(.logo) { font-size: calc(28 * var(--ut)); background: rgba(10, 13, 18, .82); }
+/* two letters: as wide as they need; the caption stands above them */
+.lface .src.two { left: 0; width: auto; min-width: calc(44 * var(--u)); padding: 0 calc(4 * var(--u)); }
+.lface:has(> .src.two) > .cap { padding-bottom: calc(40 * var(--u)); }
 .lface .src.logo { background: rgba(10, 13, 18, .82); }
 .cbtn.cbtn-more { width: calc(80 * var(--u)); padding: 0; justify-content: center; }
 .cbtn.cbtn-more .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); }

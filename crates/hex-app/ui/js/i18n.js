@@ -14,6 +14,10 @@ import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
 import * as family from './i18nfamily.js';
+import * as stores from './i18nstores.js';
+import * as stream from './i18nstream.js';
+import * as emulators from './i18nemulators.js';
+import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
 const ru = {
@@ -309,15 +313,12 @@ const ru = {
   'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)', 'set.w.miniHintBar': 'Окно не появится при старте, только на панели задач',
   'set.w.big': 'Открывать в режиме большого экрана', 'set.w.bigHint': 'При каждом запуске, как на консоли; вместе с автозапуском — сразу после входа в систему',
   'set.w.bigPad': 'Большой экран при подключении геймпада', 'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно спрятано в трей',
-  'set.cat.gamepad': 'Геймпад', 'set.cat.gamepadHint': 'Вибрация и подсветка',
-  'set.g.intro': 'Лёгкие отклики геймпада при навигации. Во время игры и при спрятанном окне вибрации нет.', 'set.g.vib': 'Вибрация',
-  'set.g.v.off': 'Выкл', 'set.g.v.soft': 'Мягкая', 'set.g.v.normal': 'Обычная', 'set.g.v.strong': 'Сильная', 'set.g.test': 'Проверить вибрацию',
+  'set.cat.gamepad': 'Геймпад',
+  'set.g.vib': 'Вибрация', 'set.g.vibHint': 'Только в меню Hex. В играх вибрацией управляет сама игра',
+  'set.g.v.off': 'Выкл', 'set.g.v.soft': 'Мягкая', 'set.g.v.normal': 'Обычная', 'set.g.v.strong': 'Сильная',
   'set.g.light': 'Подсветка геймпада', 'set.g.lightHint': 'DualSense и DualShock 4: световая панель и индикатор игрока',
   'set.g.l.keep': 'Не менять', 'set.g.l.dim': 'Тусклый белый', 'set.g.l.off': 'Выключена',
-  'set.g.none': 'Геймпад не найден', 'set.g.charging': 'заряжается', 'set.g.basic': 'Геймпад подключён, вибрация базовая',
-  'set.vp.add': 'Добавить в Vibepollo', 'set.vp.addHint': 'Приложение «Hex Launcher» для стрима из {name}: сразу открывается в режиме большого экрана', 'set.vp.added': 'Добавлено',
-  'set.vp.del': 'Удалить из Vibepollo', 'set.vp.delHint': 'Уберёт только запись Hex Launcher, остальные приложения не тронем',
-  'set.vp.doneAdd': 'Готово. {name} подхватит приложение при следующем запуске, либо перезапустите его службу.', 'set.vp.doneDel': 'Удалено. Изменение появится после перезапуска службы {name}.',
+  'set.g.none': 'Геймпад не найден', 'set.g.charging': 'заряжается',
   'set.vp.declined': 'Нужно разрешение администратора, запрос отклонён', 'set.vp.fail': 'Не удалось записать список приложений', 'exit.leaveMode': 'Выйти из режима',
   'set.d.clearStore': 'Очистить кэш магазина', 'set.d.clearStoreHint': 'Цены, страницы игр и результаты поиска. Желаемое останется',
   'set.d.clearArt': 'Очистить кэш картинок', 'set.d.clearArtHint': 'Скачанные обложки и фоны; загрузятся заново',
@@ -346,7 +347,7 @@ const ru = {
   'sync.noCloud': 'Общую папку удобно держать в Syncthing или Nextcloud: оба бесплатны и работают на Windows, macOS и Linux. Подойдёт и сетевой диск.',
   'sync.backups': 'Хранить в этой папке и резервные копии',
   'sync.backupsHint': 'Каждая копия, которую вы делаете, и ещё одна раз в неделю. Пригодятся, если этот диск сломается',
-  'sync.note': 'Настройки, желаемое, сохранения игр и пароли не синхронизируются. Входы в магазины переносятся отдельно: Настройки, Аккаунты. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
+  'sync.note': 'Настройки, желаемое, сохранения игр и пароли не синхронизируются. Список установленных игр передаётся, только если включить это: Настройки, Игра с другого ПК. Входы в магазины переносятся отдельно: Настройки, Аккаунты. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
   'sync.e.noFolder': 'Папка сейчас недоступна. Данные здесь целы, попробую позже', 'sync.e.noWrite': 'Не получается записать в папку. Проверьте права и свободное место', 'sync.e.safety': 'Не удалось сделать резервную копию, поэтому синхронизация не началась', 'sync.e.inHex': 'Это папка самого Hex. Выберите другую', 'sync.e.otherProfile': 'Эту папку уже использует другой профиль. Выберите другую', 'sync.e.failed': 'Не получилось. Данные здесь целы, попробую позже',
   'bk.e.tooBig': 'Файл слишком большой для копии Hex', 'bk.e.damaged': 'Файл повреждён или скопирован не до конца. Ничего не изменилось', 'bk.e.notOurs': 'Это не копия Hex Launcher', 'bk.e.newer': 'Копия сделана более новой версией Hex. Обновите лаунчер', 'bk.e.unreadable': 'Не удалось открыть файл', 'bk.e.safety': 'Не удалось сохранить копию нынешних данных, поэтому ничего не изменилось', 'bk.e.failed': 'Не получилось. Все данные остались прежними',
   'bug.report': 'Сообщить об ошибке', 'bug.rowHint': 'Ваше описание и отчёт уйдут разработчику. Перед отправкой вы увидите всё целиком: без названий игр, папок, имён и паролей', 'bug.title': 'Что случилось?', 'bug.hint': 'Опишите, что делали и что пошло не так. На следующем шаге вы увидите всё, что отправится', 'bug.ph': 'Например: VALORANT не запускается из библиотеки', 'bug.next': 'Далее', 'bug.check': 'Вот что отправится', 'bug.checkHint': 'Ваш текст, версия, система и отчёт. Названия игр, папки, имена и ключи в отчёте заменены. Больше ничего не уйдёт', 'bug.sendText': 'Отправить без отчёта', 'bug.back': 'Назад к тексту', 'bug.send': 'Отправить', 'bug.sending': 'Отправляю отчёт…', 'bug.sent': 'Отчёт отправлен {id}. Спасибо!', 'bug.fail': 'Не получилось отправить: нет связи с сервером. Диагностику можно сохранить файлом', 'bug.tooMany': 'Слишком много отчётов подряд. Попробуйте через час', 'bug.offer': 'Отправить этот отчёт разработчику?', 'bug.sendIt': 'Отправить с описанием', 'bug.notNow': 'Не надо', 'set.d.diag': 'Сохранить диагностику', 'set.d.diagHint': 'Текстовый файл для сообщения об ошибке: версия, система, настройки и конец журнала. Названия игр, папки, имена и ключи заменены. Никуда не отправляется', 'set.d.diagDone': 'Диагностика сохранена',
@@ -926,15 +927,12 @@ const en = {
   'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)', 'set.w.miniHintBar': 'No window at start, only on the taskbar',
   'set.w.big': 'Open in big-screen mode', 'set.w.bigHint': 'At every start, like a console; with autostart, right after you sign in',
   'set.w.bigPad': 'Big screen when a controller connects', 'set.w.bigPadHint': 'The window opens full screen, even from the tray',
-  'set.cat.gamepad': 'Gamepad', 'set.cat.gamepadHint': 'Vibration and light',
-  'set.g.intro': 'Light gamepad feedback while you move around. None while a game runs or the window is hidden.', 'set.g.vib': 'Vibration',
-  'set.g.v.off': 'Off', 'set.g.v.soft': 'Soft', 'set.g.v.normal': 'Normal', 'set.g.v.strong': 'Strong', 'set.g.test': 'Try the vibration',
+  'set.cat.gamepad': 'Controller',
+  'set.g.vib': 'Vibration', 'set.g.vibHint': 'Only in the menus of Hex. In games the game decides',
+  'set.g.v.off': 'Off', 'set.g.v.soft': 'Soft', 'set.g.v.normal': 'Normal', 'set.g.v.strong': 'Strong',
   'set.g.light': 'Controller light', 'set.g.lightHint': 'DualSense and DualShock 4: the light bar and the player LED',
   'set.g.l.keep': 'Leave as is', 'set.g.l.dim': 'Dim white', 'set.g.l.off': 'Off',
-  'set.g.none': 'No gamepad found', 'set.g.charging': 'charging', 'set.g.basic': 'Gamepad connected, basic vibration',
-  'set.vp.add': 'Add to Vibepollo', 'set.vp.addHint': 'A "Hex Launcher" app for streaming from {name}: opens straight in big-screen mode', 'set.vp.added': 'Added',
-  'set.vp.del': 'Remove from Vibepollo', 'set.vp.delHint': 'Removes only the Hex Launcher entry, other apps stay untouched',
-  'set.vp.doneAdd': 'Done. {name} picks it up on its next start, or restart its service.', 'set.vp.doneDel': 'Removed. The change shows after {name} restarts its service.',
+  'set.g.none': 'No controller found', 'set.g.charging': 'charging',
   'set.vp.declined': 'Administrator permission is needed, the request was declined', 'set.vp.fail': 'Could not write the app list', 'exit.leaveMode': 'Exit big-screen mode',
   'set.d.clearStore': 'Clear store cache', 'set.d.clearStoreHint': 'Prices, game pages and search results. Your wishlist stays',
   'set.d.clearArt': 'Clear picture cache', 'set.d.clearArtHint': 'Downloaded covers and backgrounds; they are fetched again',
@@ -963,7 +961,7 @@ const en = {
   'sync.noCloud': 'Syncthing or Nextcloud are good for a shared folder: both are free and work on Windows, macOS and Linux. A network drive works too.',
   'sync.backups': 'Keep backups in this folder too',
   'sync.backupsHint': 'Every backup you make, and one more each week. They help when this disk fails',
-  'sync.note': 'Settings, wishlist, game saves and passwords are not synced. Store sign-ins move separately: Settings, Accounts. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
+  'sync.note': 'Settings, wishlist, game saves and passwords are not synced. The list of installed games is shared only if you turn that on: Settings, Playing from another PC. Store sign-ins move separately: Settings, Accounts. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
   'sync.e.noFolder': 'The folder is not available now. Your data here is fine, Hex tries again later', 'sync.e.noWrite': 'Cannot write to the folder. Check the permissions and the free space', 'sync.e.safety': 'Could not make a backup, so sync did not start', 'sync.e.inHex': 'This is the folder of Hex itself. Choose another one', 'sync.e.otherProfile': 'Another profile already uses this folder. Choose another one', 'sync.e.failed': 'It did not work. Your data here is fine, Hex tries again later',
   'bk.e.tooBig': 'The file is too large for a Hex backup', 'bk.e.damaged': 'The file is damaged or not fully copied. Nothing was changed', 'bk.e.notOurs': 'This is not a Hex Launcher backup', 'bk.e.newer': 'The backup was made by a newer Hex. Update the launcher', 'bk.e.unreadable': 'Could not open the file', 'bk.e.safety': 'Could not save a backup of the current data, so nothing was changed', 'bk.e.failed': 'It did not work. All your data is as it was',
   'bug.report': 'Report a bug', 'bug.rowHint': 'Your description and a report go to the developer. You see all of it before it is sent: no game titles, folders, names or passwords', 'bug.title': 'What happened?', 'bug.hint': 'Tell what you did and what went wrong. The next step shows everything that will be sent', 'bug.ph': 'For example: VALORANT does not start from the library', 'bug.next': 'Next', 'bug.check': 'This is what will be sent', 'bug.checkHint': 'Your text, the version, the system and the report. Game titles, folders, names and keys in the report are replaced. Nothing else is sent', 'bug.sendText': 'Send without the report', 'bug.back': 'Back to the text', 'bug.send': 'Send', 'bug.sending': 'Sending the report…', 'bug.sent': 'Report sent {id}. Thank you!', 'bug.fail': 'Could not send: no connection to the server. You can save the diagnostics as a file', 'bug.tooMany': 'Too many reports in a row. Try again in an hour', 'bug.offer': 'Send this report to the developer?', 'bug.sendIt': 'Send with a description', 'bug.notNow': 'Not now', 'set.d.diag': 'Save diagnostics', 'set.d.diagHint': 'A text file for a bug report: version, system, settings and the end of the log. Game titles, folders, names and keys are replaced. It is not sent anywhere', 'set.d.diagDone': 'Diagnostics saved',
@@ -1284,17 +1282,21 @@ if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[
 
 Object.assign(ru, media.ru, signin.ru); Object.assign(en, media.en, signin.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
+Object.assign(ru, stores.ru); Object.assign(en, stores.en);
 Object.assign(ru, patchnotes.ru); Object.assign(en, patchnotes.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);
+Object.assign(ru, emulators.ru); Object.assign(en, emulators.en);
 Object.assign(ru, mods.ru); Object.assign(en, mods.en);
 Object.assign(ru, phone.ru); Object.assign(en, phone.en);
 Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 Object.assign(ru, family.ru); Object.assign(en, family.en);
+Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
 export const IS_MAC = OS === 'mac';
+Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };

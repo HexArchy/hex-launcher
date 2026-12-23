@@ -35,9 +35,21 @@ pub mod gamefiles;
 pub mod gamepad;
 pub mod host;
 pub mod lan;
+pub mod lnk;
 pub mod modtools;
+pub mod moonlight;
 pub mod packages;
+pub mod padread;
+#[cfg(target_os = "linux")]
+mod padread_linux;
+#[cfg(target_os = "macos")]
+mod padread_macos;
 pub mod paths;
+pub mod pointer;
+#[cfg(target_os = "linux")]
+mod pointer_linux;
+#[cfg(target_os = "macos")]
+mod pointer_macos;
 pub mod prefixes;
 pub mod qini;
 pub mod reg;
@@ -76,6 +88,9 @@ pub use drives::{DriveInfo, DriveKind};
 pub use error::{Capability, PlatformError, Reason, Result};
 pub use folders::{CaptureFolders, KnownFolders, UserFolders};
 pub use host::{app_exe, host_command};
+pub use moonlight::StreamClient;
+pub use padread::PadReader;
 pub use platform::{CapabilityStatus, Os, Parts, Platform};
+pub use pointer::PointerControl;
 pub use steam::{StaysUp, SteamClient};
 pub use stores::{ExternalGame, StoreId, StoreInstall};
