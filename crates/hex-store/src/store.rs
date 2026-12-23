@@ -228,7 +228,7 @@ impl Paths {
 const MAX_COLLECTION_NAME: usize = 40;
 const MAX_COLLECTIONS: usize = 50;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct LibraryFile {
     /// Last good scan per game id (lets the UI start instantly and survives a failing source).
@@ -281,6 +281,89 @@ struct LibraryFile {
 struct SettingsFile {
     #[serde(deserialize_with = "readable_settings")]
     settings: Settings,
+}
+
+/// Launchers that Hex up to 0.4.9 does not know. One record of them makes it refuse the whole file and start empty, so they are kept
+/// under a key of their own that it carries along unread. A launcher added later needs no entry: every version since leaves out
+/// what it does not know.
+fn is_later(s: Source) -> bool {
+    matches!(s, Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar)
+}
+
+const LATER: &str = "laterLaunchers";
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Later {
+    #[serde(deserialize_with = "readable_entries")]
+    scanned: BTreeMap<String, ScannedGame>,
+    #[serde(deserialize_with = "readable_entries")]
+    imported: BTreeMap<String, ScannedGame>,
+    #[serde(deserialize_with = "readable_entries")]
+    owned: BTreeMap<String, ScannedGame>,
+    #[serde(deserialize_with = "readable_items")]
+    launchers: Vec<(Source, LauncherInfo)>,
+}
+
+impl LibraryFile {
+    /// As it is written, when that differs from what is in memory.
+    fn for_disk(&self) -> Option<LibraryFile> {
+        let any = |m: &BTreeMap<String, ScannedGame>| m.values().any(|g| is_later(g.source));
+        if !any(&self.scanned) && !any(&self.imported) && !any(&self.owned) && !self.launchers.iter().any(|l| is_later(l.0)) {
+            return None;
+        }
+        let mut f = self.clone();
+        let take = |m: &mut BTreeMap<String, ScannedGame>| {
+            let (later, rest) = std::mem::take(m).into_iter().partition(|(_, g)| is_later(g.source));
+            *m = rest;
+            later
+        };
+        let (scanned, imported, owned) = (take(&mut f.scanned), take(&mut f.imported), take(&mut f.owned));
+        let (launchers, rest) = std::mem::take(&mut f.launchers).into_iter().partition(|l| is_later(l.0));
+        f.launchers = rest;
+        f.extra.insert(LATER.into(), serde_json::to_value(Later { scanned, imported, owned, launchers }).ok()?);
+        Some(f)
+    }
+
+    fn with_later(mut self) -> LibraryFile {
+        let Some(l) = self.extra.remove(LATER).and_then(|v| serde_json::from_value::<Later>(v).ok()) else { return self };
+        for (to, from) in [(&mut self.scanned, l.scanned), (&mut self.imported, l.imported), (&mut self.owned, l.owned)] {
+            for (id, g) in from {
+                to.entry(id).or_insert(g);
+            }
+        }
+        for x in l.launchers {
+            if !self.launchers.iter().any(|y| y.0 == x.0) {
+                self.launchers.push(x);
+            }
+        }
+        self
+    }
+}
+
+/// The same for the settings: the launcher filter and the switched-off launchers.
+fn settings_for_disk(mut s: Settings) -> Settings {
+    let filter = s.launcher.filter(|l| is_later(*l));
+    let (off, rest): (Vec<Source>, _) = s.disabled_sources.iter().partition(|l| is_later(**l));
+    s.extra.remove(LATER);
+    if filter.is_some() || !off.is_empty() {
+        s.extra.insert(LATER.into(), serde_json::json!({ "launcher": filter, "disabled": off }));
+        s.disabled_sources = rest;
+        s.launcher = s.launcher.filter(|_| filter.is_none());
+    }
+    s
+}
+
+fn settings_from_disk(mut s: Settings) -> Settings {
+    let Some(v) = s.extra.remove(LATER) else { return s };
+    let read = |v: &serde_json::Value| Source::deserialize(v).ok();
+    s.launcher = s.launcher.or_else(|| read(&v["launcher"]));
+    for l in v["disabled"].as_array().into_iter().flatten().filter_map(read) {
+        if !s.disabled_sources.contains(&l) {
+            s.disabled_sources.push(l);
+        }
+    }
+    s
 }
 
 /// Without `schemaVersion`: that is the file's version, written by every save, and must not be written twice.
@@ -349,10 +432,10 @@ impl Store {
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
         let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
-        let lib = lib.unwrap_or_default();
+        let lib = lib.unwrap_or_default().with_later();
         let checks = persist::read_json::<CoverCheckFile>(&paths.cover_checks()).ok().flatten().unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
-        let mut settings = settings.map(|f| f.settings.clamped());
+        let mut settings = settings.map(|f| settings_from_disk(f.settings).clamped());
         // Migration: data from before the wizard existed (a library, settings without the flag) counts as set up.
         if let Some(s) = settings.as_mut() {
             if !had_setup_key && !lib.scanned.is_empty() {
@@ -390,7 +473,7 @@ impl Store {
     }
     pub fn set_settings(&mut self, s: Settings) -> Result<Settings, StoreError> {
         self.settings = s.clamped();
-        persist::write_json_atomic(&self.paths.settings(), &SettingsFile { settings: self.settings.clone() })?;
+        persist::write_json_atomic(&self.paths.settings(), &SettingsFile { settings: settings_for_disk(self.settings.clone()) })?;
         Ok(self.settings.clone())
     }
 
@@ -1025,6 +1108,11 @@ impl Store {
         Ok(n)
     }
 
+    /// It was played: its time and sessions exist nowhere but here.
+    pub fn was_played(&self, id: &str) -> bool {
+        self.lib.user.get(id).is_some_and(|u| u.playtime_secs > 0 || !u.sessions.is_empty())
+    }
+
     pub fn custom_def(&self, id: &str) -> Option<&crate::custom::CustomDef> {
         self.lib.custom.get(id)
     }
@@ -1270,7 +1358,7 @@ impl Store {
         self.changes.fetch_add(1, Ordering::SeqCst);
         // cleared first: a change made while the file is written marks it again and is written by the next flush
         self.dirty.store(false, Ordering::SeqCst);
-        let r = persist::write_big_json_atomic(&self.paths.library(), &self.lib);
+        let r = persist::write_big_json_atomic(&self.paths.library(), self.lib.for_disk().as_ref().unwrap_or(&self.lib));
         if r.is_err() {
             self.dirty.store(true, Ordering::SeqCst);
         }
@@ -1320,11 +1408,11 @@ impl Store {
 
     /// Reads both files again (a restore that failed half way has put the old ones back).
     pub fn reload(&mut self) -> Result<(), StoreError> {
-        let mut lib = persist::read_json::<LibraryFile>(&self.paths.library())?.unwrap_or_default();
+        let mut lib = persist::read_json::<LibraryFile>(&self.paths.library())?.unwrap_or_default().with_later();
         lib.extra.remove("schemaVersion");
         let settings = persist::read_json::<SettingsFile>(&self.paths.settings())?.unwrap_or_default();
         self.lib = lib;
-        self.settings = settings.settings.clamped();
+        self.settings = settings_from_disk(settings.settings).clamped();
         self.rev += 1;
         self.dirty.store(false, Ordering::SeqCst);
         self.images.rebuild(&self.lib);
@@ -1596,11 +1684,54 @@ mod tests {
         assert_eq!(ids(&st, &old).len(), 3, "the same title joins the joined game");
         assert_eq!(st.tile(&new[0]).unwrap().id, ext, "the chosen copy still starts");
 
+        assert!(!st.was_played(&new[0]));
+        st.record_session(&new[0], Session { start: 5, secs: 60 }).unwrap();
+        assert!(st.was_played(&new[0]));
         assert_eq!(st.remove_custom_many(&new).unwrap(), 2);
         assert_eq!((ids(&st, &old), st.tile(&old).unwrap().id, st.games().len()), before);
         drop(st);
         let st = Store::open(Paths::new(&d)).unwrap();
         assert_eq!((ids(&st, &old), st.tile(&old).unwrap().id, st.games().len()), before, "and on disk");
+        drop(st);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Hex 0.4.9 reads `source` strictly: one unknown launcher anywhere and it starts with an empty library.
+    #[test]
+    fn going_back_to_0_4_9_keeps_the_library() {
+        const OLD: [&str; 13] =
+            ["steam", "epic", "ea", "riot", "gog", "ubisoft", "battlenet", "hydra", "heroic", "lutris", "crossover", "thirdparty", "custom"];
+        let d = tmp("downgrade");
+        let info = || LauncherInfo { installed: true, exe: None };
+        let game = |s: Source| ScannedGame::new(s, "1", format!("{s:?}"), true);
+        let all = [Source::Steam, Source::Xbox, Source::Itch, Source::Amazon, Source::Rockstar];
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        st.apply_scan(all.iter().map(|s| ScanReport { source: *s, info: info(), result: Ok(vec![game(*s)]) }).collect()).unwrap();
+        st.set_owned(Source::Xbox, vec![ScannedGame::new(Source::Xbox, "2", "Owned", false)]).unwrap();
+        st.set_favorite("xbox:1", true).unwrap();
+        let s = Settings { launcher: Some(Source::Itch), disabled_sources: vec![Source::Epic, Source::Amazon], ..st.settings() };
+        let s = st.set_settings(s).unwrap();
+        st.save().unwrap();
+        let ids = |st: &Store| st.all_copies_raw().into_iter().map(|g| (g.id, g.favorite)).collect::<BTreeSet<_>>();
+        let before = ids(&st);
+        assert_eq!(before.len(), 6);
+        drop(st);
+
+        let read = |p: PathBuf| serde_json::from_slice::<serde_json::Value>(&std::fs::read(p).unwrap()).unwrap();
+        let p = Paths::new(&d);
+        let v = read(p.library());
+        for k in ["scanned", "imported", "owned"] {
+            assert!(v[k].as_object().unwrap().values().all(|g| OLD.contains(&g["source"].as_str().unwrap())), "{k}");
+        }
+        assert!(v["launchers"].as_array().unwrap().iter().all(|l| OLD.contains(&l[0].as_str().unwrap())));
+        let v = read(p.settings());
+        assert_eq!((&v["settings"]["launcher"], &v["settings"]["disabledLaunchers"]), (&serde_json::Value::Null, &serde_json::json!(["epic"])));
+
+        let st = Store::open(Paths::new(&d)).unwrap();
+        assert_eq!(ids(&st), before);
+        let now = st.settings();
+        assert_eq!((now.launcher, now.disabled_sources), (s.launcher, s.disabled_sources));
+        assert!(now.extra.is_empty() && !st.lib.extra.contains_key(LATER));
         drop(st);
         let _ = std::fs::remove_dir_all(&d);
     }
