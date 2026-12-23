@@ -74,6 +74,8 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - The time to beat setting says that game names are sent to HowLongToBeat.
 
 ### Fixed
+- **The installer fetches WebView2 over a secure connection** and runs it only when it is signed by Microsoft.
+- **Removing Hex or its old copy** never touches folders behind a link.
 - **A bug report could contain game titles and folders** in its log part, although it promised not to. Titles, folders, names and keys are now taken out.
 - **Hidden games were looked up in the background** for pictures, genres, trophies, play time and discounts. They are now left alone until you open them.
 - **When an update fails,** for example because the disk is full, the version you had is put back and opens again. A refused permission says that nothing has changed.
