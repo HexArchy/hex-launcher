@@ -7,6 +7,7 @@ import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
 import { openLibraryFilters, loadGenres } from './libfilter.js';
 import { openStats } from './views/stats.js';
+import { openMedia } from './media.js';
 import { openWhatPlay } from './views/whatplay.js';
 import { openArrange } from './views/arrange.js';
 import { openStorage } from './views/storage.js';
@@ -66,6 +67,7 @@ export function applyHash() {
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'whatplay') { if (a) import('./ipc.js').then((m) => m.api.suggestGames({ minutes: +a || null, mode: b || 'any' }, 'english')).then(openWhatPlay); else openWhatPlay(); }   // #whatplay[/<minutes>[/continue|new]]
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
+  else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null });   // #media[/<index of a game>] (flags: media10k, medianone, mediafail, mediascan)
   else if (view === 'storage') openStorage();   // #storage (mock flags: dskempty, dskfail, dskpaused; &room on game pages)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/<step>
   else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock, #friends/off

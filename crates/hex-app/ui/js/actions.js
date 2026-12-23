@@ -13,6 +13,7 @@ import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
 import { buzz } from './haptics.js';
 import { openStage, leave as leaveStage, bindStage } from './parts/stage.js';
+import { started } from './copies.js';
 
 const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
@@ -52,13 +53,13 @@ function launchReason(e) {
 }
 
 /** Help when a game did not start: open its launcher, save diagnostics, stop waiting. `failed`: the start itself failed. */
-export function launchHelp(id, failed = false, error = null) {
-  const g = gameById(id);
+export function launchHelp(id, failed = false, error = null, copy = null) {
+  const g = copy || gameById(id);
   if (!g) return;
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
   const list = [];
-  if (failed) list.push({ label: t('err.retry'), run: () => play(id) });
+  if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
   if (hasLauncherApp(g)) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
   list.push({ label: t('bug.report'), run: () => reportBug() });
   list.push({ label: t('launch.diag'), run: () => saveDiag(anchor || null) });
@@ -121,11 +122,19 @@ function settled(id) {
   });
 }
 
-export async function play(id, via = null) {
-  if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
+/** "Play this copy once": starts one copy of a tile, whichever is the tile's own. */
+export function playCopy(id, copy) {
   const g = gameById(id);
-  if (!g) return;
-  if (!g.installed) return install(id);
+  if (g) return play(g.id, null, { ...g, id: copy.id, source: copy.source, title: copy.title, installed: copy.installed, installDir: copy.installDir, sizeBytes: copy.sizeBytes });
+}
+
+/** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. */
+export async function play(id, via = null, copy = null) {
+  if (String(id).startsWith('addon:')) { const { activateAddonGame } = await import('./addons.js'); return activateAddonGame(state.games.find((x) => x.id === id) || Object.values(state.addonSections).flatMap((s) => s.items).find((x) => x.id === id)); }
+  const tile = gameById(id), g = copy || tile;
+  if (!tile) return;
+  id = tile.id;
+  if (!g.installed) return install(g.id);
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); return; }
@@ -133,6 +142,7 @@ export async function play(id, via = null) {
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
   if (state.running[id]) return;
   buzz('launch');
+  started.set(id, g.id);
   set({ running: { ...state.running, [id]: 'launching' } });
   trackLaunch(id);
   // the launch screen covers the store windows until the game is in front
@@ -141,7 +151,7 @@ export async function play(id, via = null) {
     const ad = state.addons.some((a) => a.enabled) ? await import('./addons.js') : null;
     const hooks = !!ad && ad.hasLaunchHooks();
     if (hooks) await ad.runLaunchHooks('before', g);
-    await (via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(id));
+    await (via ? api.thirdPartyPlay(g.id.slice('thirdparty:'.length), via) : api.play(g.id));
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
     // still starting in the backend (the launcher may be busy after "Stop waiting"): keep showing that
@@ -150,7 +160,7 @@ export async function play(id, via = null) {
     const r = { ...state.running }; delete r[id]; set({ running: r });
     console.error(e); buzz('error');
     await leaveStage('fail');   // the help menu hangs on the Play button, so the launch screen goes first
-    launchHelp(id, true, e);
+    launchHelp(id, true, e, copy);
   }
 }
 
@@ -245,7 +255,9 @@ export function bindBackendEvents() {
     // a download the user started has finished: switch the enhancement on
     if (c.state === 'ready' && was && was.state === 'downloading' && !state.settings.aiUpscale) patchSettings({ aiUpscale: true });
   });
-  onGameState(({ id, state: st }) => {
+  onGameState(({ id: copy, state: st }) => {
+    const tile = gameById(copy), id = tile ? tile.id : copy;
+    started.set(id, copy);
     // stopped after the "stuck" minute without ever running: the game never showed up
     if (st === 'stopped' && state.running[id] === 'launching' && launchPhase(id) === 'stuck') { const g = gameById(id); if (g) toast(t('launch.never', { t: g.title }), 6000); }
     if (st !== 'launching') untrackLaunch(id);
@@ -317,20 +329,21 @@ export async function quitGame(id) {
   const g = gameById(id);
   if (!g || quitting.has(id) || !state.running[id]) return;
   quitting.add(id);
+  const copy = started.get(id) || id;
   try {
     let n;
-    try { n = await api.quitGame(id, false); } catch (e) { console.error(e); toast(t('toast.quitFail')); return; }
+    try { n = await api.quitGame(copy, false); } catch (e) { console.error(e); toast(t('toast.quitFail')); return; }
     let ask = false;
     if (!n) {   // no window to ask, but a windowless game may still be running
       let procs = 0;
-      try { procs = await api.gameProcessCount(id); } catch { /* treat as none */ }
+      try { procs = await api.gameProcessCount(copy); } catch { /* treat as none */ }
       if (!procs) { toast(t('toast.quitNothing')); return; }
       ask = true;
     }
     for (let i = 0; i < 10 && !ask; i++) {     // 5 s
       await sleep(500);
       let left = 1;
-      try { left = await api.gameProcessCount(id); } catch { /* keep waiting */ }
+      try { left = await api.gameProcessCount(copy); } catch { /* keep waiting */ }
       if (!left || !state.running[id]) return;
     }
     openMenu(null, [
@@ -341,10 +354,11 @@ export async function quitGame(id) {
 }
 
 async function forceQuit(id) {
+  const copy = started.get(id) || id;
   try {
-    await api.quitGame(id, true);
+    await api.quitGame(copy, true);
     await sleep(1500);
-    if (state.running[id] && (await api.gameProcessCount(id).catch(() => 1)) > 0) toast(t('toast.quitStill'));
+    if (state.running[id] && (await api.gameProcessCount(copy).catch(() => 1)) > 0) toast(t('toast.quitStill'));
   } catch (e) { console.error(e); toast(t('toast.quitFail')); }
 }
 

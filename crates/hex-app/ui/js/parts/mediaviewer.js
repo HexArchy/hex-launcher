@@ -1,0 +1,208 @@
+// Full-screen viewer of the gallery: pictures with zoom and pan, clips with play / pause and seeking.
+// (parts/viewer.js stays the player of store trailers: DASH, YouTube, volume.)
+// Left / Right always turn to the next file; Down goes to the controls, where the progress line seeks. A clip's decoder and
+// buffer are given back as soon as it is left.
+import { h, ico } from '../dom.js';
+import { imgUrl } from '../ipc.js';
+import { t } from '../i18n.js';
+import { unitPx } from '../scale.js';
+import { mediaMenu, whenText, gameTitle } from '../media.js';
+import { isQuiet } from './quiet.js';
+
+const MAX_ZOOM = 6, STEP_ZOOM = 1.5, SEEK = 5, IDLE_MS = 2600;
+const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+let muted = false;
+
+export function createMediaViewer({ onClose }) {
+  const stage = h('div', { class: 'mv-stage' });
+  const title = h('b'), sub = h('span'), count = h('span', { class: 'mv-n' });
+  const btn = (icon, key, run, cls = '') => h('button', { class: 'vbtn ringable ' + cls, type: 'button', tabindex: '-1', 'aria-label': t(key), onclick: run }, ico(icon));
+  const bPrev = btn('back', 'md.prev', () => step(-1)), bNext = btn('back', 'md.next', () => step(1), 'next');
+  const bPlay = btn('pause', 'det.pause', () => toggle()), bMute = btn('volume', 'det.unmute', () => { muted = !muted; if (video) video.muted = muted; paint(); });
+  const bMore = btn('dots', 'md.more', () => more()), bClose = btn('close', 'det.close', () => close());
+  const fill = h('i', { class: 'vfill' }), time = h('span', { class: 'vtime' });
+  const bSeek = h('button', { class: 'mv-seek ringable', type: 'button', tabindex: '-1', role: 'slider', 'aria-label': t('md.seek'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vtrack' }, fill));
+  const all = [bSeek, bPrev, bPlay, bMute, bNext, bMore, bClose];
+  const prog = h('div', { class: 'mv-prog' }, bSeek, time);
+  const chrome = h('div', { class: 'mv-chrome' }, h('div', { class: 'mv-top' }, h('div', { class: 'mv-tx' }, title, sub), count), h('div', { class: 'mv-bottom' }, prog, h('div', { class: 'vbar' }, all.slice(1))));
+  const el = h('div', { class: 'mv', hidden: true, role: 'dialog', 'aria-label': t('md.title') }, stage, chrome);
+
+  let list = [], idx = 0, dir = 1, video = null, img = null, cur = null, idle = 0, ahead = null;   // cur: the focused control, null = the picture
+  let z = 1, x = 0, y = 0;
+
+  const buttons = () => all.filter((b) => !b.disabled && (video || ![bSeek, bPlay, bMute].includes(b)));
+  function focus(b) { cur = b && buttons().includes(b) ? b : null; for (const n of all) n.classList.toggle('is-focus', n === cur); }
+
+  /** The controls fade away while nothing happens; not while one of them is focused or a clip is paused. */
+  function wake() {
+    el.classList.remove('idle');
+    clearTimeout(idle);
+    idle = setTimeout(() => { if (!cur && !(video && video.paused)) el.classList.add('idle'); }, IDLE_MS);
+  }
+
+  function paint() {
+    bMute.replaceChildren(ico(muted ? 'mute' : 'volume'));
+    bMute.setAttribute('aria-label', t(muted ? 'det.mute' : 'det.unmute'));
+    const paused = !video || video.paused;
+    bPlay.replaceChildren(ico(paused ? 'play' : 'pause'));
+    bPlay.setAttribute('aria-label', t(paused ? 'det.play' : 'det.pause'));
+    paintTime();
+  }
+  function paintTime() {
+    if (!video) return;
+    const d = video.duration || 0, part = d ? Math.min(1, video.currentTime / d) : 0;
+    fill.style.transform = `scaleX(${part})`;
+    bSeek.setAttribute('aria-valuenow', String(Math.round(part * 100)));
+    time.textContent = `${clock(video.currentTime)} / ${clock(d)}`;
+  }
+
+  function free() {
+    if (video) { const v = video; video = null; v.pause(); v.removeAttribute('src'); v.load(); }
+    img = null; ahead = null;
+    stage.textContent = '';
+  }
+
+  function broken(key) {
+    free();
+    prog.hidden = bPlay.hidden = bMute.hidden = true;
+    stage.append(h('p', { class: 'mv-fail' }, t(key)));
+    if (cur) focus(bMore);
+  }
+
+  function show() {
+    const was = cur;
+    free();
+    z = 1; x = y = 0;
+    el.classList.remove('zoomed');
+    const it = list[idx];
+    title.textContent = gameTitle(it) || t('md.other');
+    sub.textContent = whenText(it.at);
+    count.textContent = `${idx + 1} / ${list.length}`;
+    bPrev.disabled = idx === 0; bNext.disabled = idx === list.length - 1;
+    prog.hidden = bPlay.hidden = bMute.hidden = !it.clip;
+    if (it.clip) {
+      const v = video = h('video', { class: 'mv-media', playsinline: true, preload: 'auto' });
+      v.muted = muted;
+      const mine = (fn) => () => { if (video === v) fn(); };
+      v.addEventListener('error', mine(() => broken('md.brokenVideo')));
+      for (const ev of ['play', 'pause', 'ended']) v.addEventListener(ev, mine(() => { paint(); wake(); }));
+      for (const ev of ['timeupdate', 'loadedmetadata']) v.addEventListener(ev, mine(paintTime));
+      stage.append(v);
+      v.src = imgUrl(it.path);
+      if (!isQuiet()) v.play().catch(() => {});
+    } else {
+      // the small copy of the grid is there at once, the full picture takes its place when it is decoded
+      const low = h('img', { class: 'mv-media', alt: '', draggable: 'false', src: imgUrl(it.path, Math.round(400 * unitPx() * (devicePixelRatio || 1))) });
+      const full = img = h('img', { class: 'mv-media', alt: '', draggable: 'false' });
+      full.onerror = () => { if (img === full) broken('md.broken'); };
+      full.src = imgUrl(it.path);
+      full.decode().then(() => {
+        if (img !== full) return;
+        low.remove();
+        const n = list[idx + dir];
+        if (n && !n.clip) { ahead = new Image(); ahead.src = imgUrl(n.path); }
+      }, () => {});
+      stage.append(low, full);
+    }
+    paint();
+    if (was) focus(buttons().includes(was) ? was : bMore);
+    wake();
+  }
+
+  // ---- zoom and pan: transform only
+  const zoomed = () => z > 1.001;
+  function apply(smooth = true) {
+    if (!img) return;
+    // never further than the picture's own edge
+    const k = Math.min(innerWidth / (img.naturalWidth || 1), innerHeight / (img.naturalHeight || 1));
+    const mx = Math.max(0, (img.naturalWidth * k * z - innerWidth) / 2), my = Math.max(0, (img.naturalHeight * k * z - innerHeight) / 2);
+    x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y));
+    for (const m of stage.children) { m.classList.toggle('drag', !smooth); m.style.transform = zoomed() ? `translate(${x}px, ${y}px) scale(${z})` : ''; }
+    el.classList.toggle('zoomed', zoomed());
+  }
+  function zoomTo(n, cx = innerWidth / 2, cy = innerHeight / 2, smooth = true) {
+    if (!img) return;
+    n = Math.max(1, Math.min(MAX_ZOOM, n));
+    const px = cx - innerWidth / 2, py = cy - innerHeight / 2;
+    x = px - (px - x) * n / z; y = py - (py - y) * n / z;
+    z = n;
+    apply(smooth);
+    wake();
+  }
+
+  function toggle() { if (video) (video.paused ? video.play().catch(() => {}) : video.pause()); }
+  function seekTo(s) { if (video && video.duration) { video.currentTime = Math.max(0, Math.min(video.duration - 0.05, s)); paintTime(); wake(); } }
+  const seek = (d) => { if (video) seekTo(video.currentTime + d); };
+  function go(n, d) { if (n === idx || n < 0 || n >= list.length) return; idx = n; dir = d; show(); }
+  const step = (d) => go(idx + d, d);
+  function more() { if (video) video.pause(); mediaMenu(bMore, list[idx]); }
+  function close() {
+    if (el.hidden) return;
+    const it = list[idx];
+    free();
+    clearTimeout(idle);
+    el.hidden = true;
+    list = [];
+    onClose(it);
+  }
+
+  // ---- mouse
+  let down = null;
+  stage.addEventListener('pointerdown', (e) => { if (e.button === 0) { down = { px: e.clientX, py: e.clientY, x, y, moved: false }; stage.setPointerCapture(e.pointerId); } });
+  stage.addEventListener('pointermove', (e) => {
+    if (!down) return;
+    if (!down.moved && Math.hypot(e.clientX - down.px, e.clientY - down.py) < 6) return;
+    down.moved = true;
+    if (zoomed()) { x = down.x + e.clientX - down.px; y = down.y + e.clientY - down.py; apply(false); }
+  });
+  stage.addEventListener('pointerup', (e) => {
+    const d = down; down = null;
+    if (!d || d.moved) return;
+    if (video) toggle(); else zoomTo(zoomed() ? 1 : 2.5, e.clientX, e.clientY);
+  });
+  stage.addEventListener('pointercancel', () => { down = null; });
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); if (img) zoomTo(z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY, false); }, { passive: false });
+  stage.addEventListener('contextmenu', (e) => { e.preventDefault(); more(); });
+  el.addEventListener('pointermove', wake);
+  for (const b of all) { b.addEventListener('pointerenter', () => focus(b)); b.addEventListener('pointerleave', () => { focus(null); wake(); }); }
+  const seekAt = (e) => { const r = fill.parentElement.getBoundingClientRect(); if (video) seekTo(video.duration * Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); };
+  bSeek.addEventListener('pointerdown', (e) => { bSeek.setPointerCapture(e.pointerId); seekAt(e); });
+  bSeek.addEventListener('pointermove', (e) => { if (e.buttons & 1) seekAt(e); });
+
+  function command(cmd) {
+    wake();
+    const d = cmd === 'left' || cmd === 'up' ? -1 : 1;
+    switch (cmd) {
+      case 'left': case 'right': {
+        if (zoomed()) { x -= d * innerWidth * 0.18; apply(); return true; }
+        if (!cur) { step(d); return true; }
+        if (cur === bSeek) { seek(d * SEEK); return true; }
+        const bs = buttons().filter((b) => b !== bSeek), n = bs[bs.indexOf(cur) + d];
+        if (n) focus(n);
+        return true;
+      }
+      case 'up': case 'down':
+        // picture, then the progress line of a clip, then the buttons
+        if (zoomed()) { y -= d * innerHeight * 0.18; apply(); return true; }
+        if (d > 0) { if (!cur) focus(video ? bSeek : bMore); else if (cur === bSeek) focus(bPlay); } else focus(cur && cur !== bSeek && video ? bSeek : null);
+        return true;
+      case 'prevTab': step(-1); return true;
+      case 'nextTab': step(1); return true;
+      case 'pageLeft': if (video) seek(-SEEK * 2); else zoomTo(z / STEP_ZOOM); return true;
+      case 'pageRight': if (video) seek(SEEK * 2); else zoomTo(z * STEP_ZOOM); return true;
+      case 'first': go(0, 1); return true;
+      case 'last': go(list.length - 1, -1); return true;
+      case 'accept': if (cur && cur !== bSeek) cur.click(); else if (video) toggle(); else zoomTo(zoomed() ? 1 : 2.5); return true;
+      case 'menu': more(); return true;
+      case 'back': if (zoomed()) zoomTo(1); else if (cur) focus(null); else close(); return true;
+      default: return true;
+    }
+  }
+
+  return {
+    el, command, close,
+    isOpen: () => !el.hidden,
+    isClip: () => !!video,
+    open(items, i) { list = items; idx = Math.max(0, Math.min(items.length - 1, i)); dir = 1; el.hidden = false; focus(null); show(); },
+  };
+}

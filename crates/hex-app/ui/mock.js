@@ -10,8 +10,10 @@ import { makeFriendsCommands } from './mockfriends.js';
 import { makeMcpCommands } from './mockmcp.js';
 import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
+import { makeMediaCommands } from './mockmedia.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
+import { makeCopyCommands } from './mockcopies.js';
 import { makeSavesCommands } from './mocksaves.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeStorageCommands } from './mockstorage.js';
@@ -199,7 +201,7 @@ function library() {
   return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 
-const find = (id) => games.find((g) => g.id === id);
+const find = (id) => games.find((g) => g.id === id) || games.find((g) => g.copies && g.copies.some((c) => c.id === id));
 // a store game outside the library (steam:<appid>); the details screen only needs an id and a title
 const storeGame = (id) => (/^steam:\d+$/.test(id) ? { id, title: mockStoreTitle(id), source: 'steam', installed: false } : undefined);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -271,14 +273,16 @@ function mockReviews(g) {
 const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
-  ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
+  ...makeExtraCommands({ games, find, NOW, emit }),
   ...makePlayCommands({ games, find, NOW }),
   ...makeAddonCommands(),
   ...makeFriendsCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
+  ...makeMediaCommands({ games, NOW, mockShot }),
   ...makeSteamCommands({ games, find, emit }),
+  ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
