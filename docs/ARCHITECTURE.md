@@ -56,6 +56,12 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
 | `stage_begin` | `{id}` | `null` (launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
 | `stage_handoff` | none | `null` (the page has faded to black: the window steps down right below the game's window) |
+| `stage_show` | none | `null` (the window that waits for the user above the launch screen: to the front again; a permission prompt: Hex is minimised so the taskbar can be reached) |
+| `prompts_view` | none | `[{source, id:string|null, title:string|null, kind}]`: questions the stores ask in their own windows (`src/prompts`) |
+| `prompt_show` | `{source}` | `bool`: that window to the front; `false`: the system refused. With kind `silent` the client is opened |
+| `prompt_dismiss` | `{source}` | `null`: no more waiting; the store's window is left alone |
+| `itch_licence` | `{id}` | `string|null`: the whole licence the user has to accept before the first start |
+| `itch_licence_answer` | `{id, accept}` | `bool`: the user's own choice goes to butler; `play` answers `licence` while one is open |
 | `stage_end` | none | `null` (launch screen left or finished: not topmost, windowed again if it was) |
 | `install` | `{id}` | `"installer"` (the store's install dialog was requested) or `"launcher"` (no install link for this store: only its launcher was opened) |
 | `open_launcher` | `{source}` | `null` |
@@ -119,8 +125,9 @@ Events (Tauri `listen`):
 | `library-changed` | `LibraryPayload` |
 | `storage-changed` | `{state: idle\|running\|paused, done, total}` (measuring progress; sizes or removals may have changed) |
 | `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
+| `prompts-changed` | `{items, died: Source|null}`: the questions of the stores changed; `died`: a client closed with its question open |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped"}` |
-| `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"gone"}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
+| `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`) or a store's question (a prompt kind) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 
 `ui/api.js` is the only place that calls `window.__TAURI__`; everything else uses `api.*`, `onLibraryChanged`, `onGameState`, `imgUrl`.
@@ -302,6 +309,12 @@ Playing: back when our window gets the focus (reason `exit` when the game's wind
 
 Pre-launchers (`Pre`): a game's own launcher window with a Play button (known exes: Bethesda's `Fallout4Launcher` / `FalloutLauncher(Steam)` / `FalloutNVLauncher` / `SkyrimLauncher` / `SkyrimSELauncher` / `OblivionLauncher` / `Morrowind Launcher`, CD Projekt RED's `REDprelauncher` / `REDlauncher`, Larian's `LariLauncher`, Paradox's `dowser` / `Paradox Launcher`; visible anywhere in the z-order for 0.4 s), another launcher-like window of the game's processes for 2 s (a `*launcher*` exe of the game's folder anywhere in the z-order, or a fixed dialog (title bar, no minimise / maximise box, no sizing border) smaller than a windowed game in front; never an anti-cheat, crash-report, installer or overlay exe (`is_guard_exe`), never a splash without a title bar or a box under 480x300), or, for a Steam game started with arguments (`steam://run`, which Steam always asks the user to confirm), a Steam window in front for 2 s before the game runs (once per launch): our window goes right below it (`stage{launcher}`: the page keeps the backdrop and says "press Play in the game's launcher" / "confirm in Steam"), the pre-launcher gets the foreground once, and no timeout runs while it is up (the stop of the launch still ends it). It stays above us (re-placed every 0.5 s) until it closes or a big game window is up; then the launch screen covers again (`stage{launcher, gone}`) until the game's window is in front. At most 4 per launch.
 
+### Questions of the stores (`hex-app/src/prompts/`, `ui/js/prompts.js`, `ui/js/parts/prompt.js`)
+
+A store's agreement, install dialog, sign-in or component installer opens in a window of the store, which could stay behind the full-screen window. `prompts::expect(app, source, game, why)` is called right before Hex asks a store for something: windows open at that moment are not questions. A thread then looks every 0.3 s (2 s while a download only runs). A new window of the client or of an installer it started (path and parent process, `who.rs`; never a title) is raised once, or the client's main window when no new one comes in 2.5 s; when it closes Hex waits 0.7 s for a second question and returns to the front. Nothing is raised while a game runs or the user is in another program: then a notification, the tray and the download list say it. `watch.rs` is the pure decision logic. Kinds: `agreement install uninstall signIn cloud launchChoice arguments installer admin window silent`. On the launch screen `LaunchEyes` reads Steam's `logs/console_log.txt` ("waiting for user response to ShowEula") and lifts that window. While the system's permission prompt is up nothing is raised and our window is not topmost.
+
+An open question blocks Pause of that store, because pausing closes the client. The user answers, never Hex: no window is read, clicked, typed into, moved or closed. The one question shown inside Hex is the licence of an itch.io game, because butler hands over its whole text and takes the answer. The windows come from `hex_platform::ClientWindows`; `Support::Partial` means "minimised" is not exact, so only windows with a new id count there; unsupported (Wayland, Game Mode) follows nothing. Inventory per store: `improve/PROMPTS.md`.
+
 A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart.
 
 Right after the hand-off a store client's window (Riot Client, Epic, Steam, ...) holding the foreground over a game window that is already shown gets the game's window brought to the front the way Alt+Tab does it (`Front`: input shared with the foreground thread for the moment, `BringWindowToTop` + `SetForegroundWindow` on the game's window): at most twice, 2 s apart, only in the first 60 s of play.
@@ -358,8 +371,10 @@ itch.io is a *driving* backend (`drives()`): it has no client to watch, `act()` 
 * **Lifetime**: started on demand, stopped after 45 s without work and when Hex exits; `--destiny-pid` ends it if Hex crashes.
 * **Sign-in** (`signin.rs`): OAuth with PKCE on itch.io's page in the user's browser, answer on `http://127.0.0.1:<port>/callback`. The client id
   is public and stands in `hex-app/src/itch.rs`; `HEX_ITCH_CLIENT_ID` at build time replaces it, and an empty one removes the itch.io card.
-* **Data**: `<profile>/itch/{butler.db, library.json, queue.json}`. The access key is only in butler's own `butler.db`, not encrypted. Nothing in this
-  folder joins a backup, sync, an addon or MCP. The itch app's database is only read; a game known to both is shown once.
+* **Data**: `<profile>/itch/{butler.db, library.json, queue.json}`. The access key is only in butler's own `butler.db`, not encrypted: butler has no
+  other place for it, and the owner accepted this on 2026-12-23 as the one exception to "tokens live only in the OS secret store". What Hex does
+  about it: the folder is closed to other users (`Paths::close_to_others`), the key is wiped from the file after sign-out (butler deletes only the
+  row), and the README and the Accounts page say so. Nothing in this folder joins a backup, sync, the diagnostics, an addon or MCP. The itch app's database is only read; a game known to both is shown once.
 * **Pause**: butler has none for a single download. Hex stops its queue and starts it again without the held ones.
 * **Not possible**: games that ask for a licence before the install, and browser games.
 
@@ -379,8 +394,8 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`);
   Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
-  EA `origin2://game/launch/?offerIds=<offer>&autoDownload=1`; Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
-  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `battlenet://CODE`;
+  EA `origin2://game/launch/?offerIds=<content ids of the installed copy, else the offer>&autoDownload=1` (also its install); Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
+  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `Battle.net.exe --exec="launch CODE"` (asked again while the client is starting), test realms and WoW Classic by their page (`--game= --gamepath= --productcode=`);
   Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch).
 * Xbox (`xbox.rs` over `hex_platform::packages`, Windows, no administrator rights): packages of the per-user registry list, confirmed by
   `GetPackagesByPackageFamily`; files from `<drive>\XboxGames\<title>\Content` (`.GamingRoot` names the folder), else the package folder.
@@ -389,6 +404,9 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
+* A game bought on Steam or Epic that EA, Ubisoft Connect or Rockstar also registers stays that store's copy (`util::copy_of_other_store`).
+* Following a game: any process of its folder that is no helper (`quit::is_side_process`: anti-cheat, crash reporters, `gamelaunchhelper.exe`,
+  store clients). An exe hint names the game's own process; when only another one stays for 20 s, that one is the game (`launch::Watch`).
 
 ## UI, wizard, i18n (current)
 
@@ -471,6 +489,9 @@ Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<ap
 * Login window: only the store's hosts and the sign-in pages of the accounts that store's page offers (`hosts::social_providers`: Epic Google/Apple/Facebook/Xbox/PlayStation/Nintendo/Steam/LEGO/VK, GOG Google/Steam/Discord/Xbox, EA Google/Facebook/Apple/Steam/Xbox/PlayStation; exact host names, https on the default port only, only in that store's window) may be loaded in it as a page or pop-up (frames inside a page are not gated, but never see the helper or the nonce); any other navigation is cancelled (an https page of another site with a hint in the window; http, other schemes and localhost silently) (it never opens the default browser: a code could not come back from there). Google's own refusal of an embedded window gets its own hint; the user agent is never changed. The host line and lock of the
   window title come from the real current URL. Captures (page-helper bridge, GOG redirect) are https-only and carry a per-window nonce (`n=`; GOG: `state`, which must come back unchanged), so a script of another page on an allowed host cannot hand Hex a foreign code. (GOG's `state` is in the sign-in URL, so a script on a GOG page that carries it could read it; the store's own pages are trusted that far, as the Epic and EA helper pages are.)
 * Sign-out generation (`Accounts::epoch`): `sign_out_keys` bumps it under the vault lock; a running sync or sign-in window stores nothing afterwards (`Cancelled`). One sync per store (`sync_lock`); sign-out waits for it, then clears the owned layer and removes the profile. If the profile folder cannot be removed the card says so and the next sign-in refuses to start on it (`purge_stale_profile`, also run at start). Epic's access token is also ended on the server (best effort).
+* Sign-in transfer to the user's other computer (`handover`, `signins.rs`, off by default; design and limits in `docs/SIGNIN-TRANSFER.md`): a key is never
+  copied, the other device gets a second session of its own or a note to sign in by hand. Files in `<folder>/hex-signin/`, state in `accounts.dat`, switch and folder in
+  `signin-share.json`. Commands `signin_share_status|enable|folder|find|ask|cancel|give|ignore|unlink|skip`, event `signin-share-changed`. No answer holds a key; `status` holds the code of the open request, for this window only.
 * Degraded fetches (`Owned.complete == false`: Steam userdata fallback, failed Epic catalog chunks, GOG lookups, EA paging cut, empty list) are merged with `Store::merge_owned` (add/update only), never `set_owned`. Layer merge takes the larger playtime / last_played.
 * Card errors are short codes (`AccError::code`: network, rate-limited, ea-site-changed, sync-failed, sync-partial, session-expired, profile-locked, ...); the UI shows them on every state. Steam/EA `NeedsSession` only marks the account expired when the store was reachable and the profile has no session; offline is a soft `network` note.
 * Steam and EA keep their real credential in the WebView profile; `sign_out` deletes that folder. Expired -> `state:"expired"`, library keeps owned games.
@@ -620,6 +641,7 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
 * Hex's own sessions are one client whichever copy they started, so they add up over the copies of a tile.
 * Shown is the **larger** of the store's number and Hex's own, never the sum. Normally that is the store's. Hex's is larger while the store has not caught up
   or was offline, or when it reports nothing; the label then says "via Hex". A number imported from Playnite counts as Hex's and is labelled as imported.
+* A game without a number or a date shows neither, unless its launcher always tells (`COUNTS`, `KNOWS_PLAYED` in `ui/js/util.js`): "never played" would be a guess.
 * The statistics screen, the history and the session list stay Hex's own play log: stores give totals, not days.
 
 | Store | Where its number comes from |
@@ -641,7 +663,7 @@ refusal ends it. The answers live in the accounts cache until sign-out; a failur
 * **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
 * **Tile and copies**: an edit belongs to the tile and is kept on every copy, so another chosen copy, or a copy that leaves, changes nothing. A new copy with the same store title inherits it. Split: both halves keep the look, later edits are separate. Join: the game the join was started from decides, what it lacks comes from the other; undoing the join gives each its own back.
 * **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules; search and rules match the original too. A custom game has no store title, its name is the user's.
-* **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when its last user is gone. Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
+* **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when no edit and no kept automatic backup names it any more (`backup::sweep_pictures`). Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
 * **Backup and sync**: a backup carries all of it (`looks`). Sync carries only the name of a game added by hand.
 * Backgrounds chosen by older versions (`media.json`, `backdrops/`) move here at the first start.
 ## Game saves (backup and restore)
@@ -731,14 +753,14 @@ Game saves are another feature; the two are named apart in the UI.
 - Order at start: `backup::recover_at_start`, `Store::open`, `OpenSessions::recover`. A cut-off restore is undone first, then the interrupted session is counted on the right library.
 - Every write of the library goes through `Store::write_library` or `mark_dirty`: both move `change_count`, which sync watches. A way around them would leave changes unsent. `replace_library` and `reload` drop `schemaVersion` from the unknown keys, as opening must when it is written separately.
 - Never in it: accounts, tokens, API keys, add-ons and their settings, the MCP config, the Steam profile id, wallpapers, caches. Fields and launch arguments that look like secrets are dropped even if a later version puts them in one of the parts.
-- Restore: preview (changes nothing), safety backup, copies of the files into `<profile>/restore-undo`, apply, remove the copies. A failed step puts them back; after a crash `recover_at_start` does, before the store is opened.
+- Restore: preview (changes nothing), safety backup, copies of the files into `<profile>/restore-undo`, apply, remove the copies. A failed step puts them back; after a crash `recover_at_start` does, before the store is opened. That a change is over is written down (`done`, by the id of the record) before its record is deleted, so an undeletable record never brings old files back. If putting back fails, Hex tells it and does not open the data; what a recovery replaced stays in `restore-replaced/` (the last three), and `get_data_notices` says so (`undone`, `undoLost`).
 - "Add" keeps what is here and fills in what is missing. Play time: a session is known by its start, so nothing counts twice; the total never falls below either side. "Make it like the backup" sets every key the file knows. Settings are always replaced, one by one, without autostart, wallpaper and the wizard flag.
 
 | Command | Args | Returns |
 |---|---|---|
 | `backup_create` | none | file name |
 | `backup_list` | none | `{name, at, size, auto}[]`, newest first |
-| `backup_preview` | `name` | what is inside, `merge` and `replace` effects; rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
+| `backup_preview` | `name` | what is inside, `merge` and `replace` effects (`own`: the own games that are new or would start something else, each with program and arguments, shown before the restore button); rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable` |
 | `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
 | `backup_open_folder` | none | opens the folder |
 

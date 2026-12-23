@@ -68,6 +68,14 @@ export const api = {
   stageBegin: (id) => call('stage_begin', { id }),
   stageHandoff: () => call('stage_handoff'),
   stageEnd: () => call('stage_end'),
+  stageShow: () => call('stage_show'),
+
+  // questions of the stores in their own windows (src/prompts), licences of itch.io games (src/itch.rs)
+  promptsView: () => call('prompts_view'),
+  promptShow: (source) => call('prompt_show', { source }),
+  promptDismiss: (source) => call('prompt_dismiss', { source }),
+  itchLicence: (id) => call('itch_licence', { id }),
+  itchLicenceAnswer: (id, accept) => call('itch_licence_answer', { id, accept }),
   install: (id) => call('install', { id }),
   // downloads (src/downloads.rs)
   downloadsView: () => call('downloads_view'),
@@ -176,6 +184,16 @@ export const api = {
   syncChoose: (path, title) => call('sync_choose', { path, title }),
   syncEnable: (on) => call('sync_enable', { on }),
   syncNow: () => call('sync_now'),
+  signinShareStatus: () => call('signin_share_status'),
+  signinShareEnable: (on) => call('signin_share_enable', { on }),
+  signinShareFolder: (path, title) => call('signin_share_folder', { path, title }),
+  signinShareFind: () => call('signin_share_find'),
+  signinShareAsk: () => call('signin_share_ask'),
+  signinShareCancel: () => call('signin_share_cancel'),
+  signinShareGive: (id, code) => call('signin_share_give', { id, code }),
+  signinShareIgnore: (id) => call('signin_share_ignore', { id }),
+  signinShareUnlink: (id) => call('signin_share_unlink', { id }),
+  signinShareSkip: (store) => call('signin_share_skip', { store }),
   backupRestore: (name, parts, replace) => call('backup_restore', { name, parts, replace }),
   listWallpapers: () => call('list_wallpapers'),
   openWallpapersFolder: () => call('open_wallpapers_folder'),
@@ -435,6 +453,11 @@ export async function onTrophiesChanged(fn) {
   return (await getBackend()).listen('trophies-changed', (e) => fn(e.payload));
 }
 
+/** Subscribe to `prompts-changed` (payload: { items: [{ source, id, title, kind }], died: Source | null }). */
+export async function onPromptsChanged(fn) {
+  return (await getBackend()).listen('prompts-changed', (e) => fn(e.payload));
+}
+
 /** Subscribe to `downloads-changed` (payload: the same object as `downloads_view`). */
 export async function onDownloadsChanged(fn) {
   return (await getBackend()).listen('downloads-changed', (e) => fn(e.payload));
@@ -469,6 +492,11 @@ export async function onFolderDrop(fn) {
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `signin-share-changed`: a request, an answer or a removal of the sign-in transfer. */
+export async function onSigninShareChanged(fn) {
+  return (await getBackend()).listen('signin-share-changed', () => fn());
 }
 
 /** Subscribe to `sync-changed`: a sync between PCs started or ended. */

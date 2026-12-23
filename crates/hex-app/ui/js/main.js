@@ -17,6 +17,8 @@ import { mountLibrary } from './views/library.js';
 import { mountSearch } from './views/search.js';
 import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
 import { bindDownloads } from './downloads.js';
+import { bindPrompts } from './prompts.js';
+import { mountPrompts } from './parts/prompt.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountCustomDrop } from './custom.js';
@@ -51,6 +53,9 @@ async function boot() {
   syncText();
   Object.assign(state, { segment: settings.segment, sort: settings.sort, launcher: settings.launcher, fullscreen: !!settings.startFullscreen || !!settings.bigScreen });
   applyTheme();
+  // the very first start: the setup is the first picture, so its background covers the window until its file is there
+  const firstStart = !isOnboarded(settings) && isTauri && location.hash.length <= 1;
+  if (firstStart) { $('wizard').classList.add('at-once'); $('wizard').hidden = false; }
   setLibrary(lib);
   loadThirdParty();   // launcher groups: the play picker and Settings need them
 
@@ -107,11 +112,13 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('addonDownloads') || keys.has('settings')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('settings')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
-  syncScreen(); syncMotion();
+  syncMotion();
+  if (firstStart) { set({ overlay: 'wizard' }); await wizard.ready(); }
+  syncScreen();
   api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
   bindBackendEvents();
   bindShopEvents();
@@ -120,6 +127,8 @@ async function boot() {
   bindTrophyEvents();
   bindSteamEvents();
   bindDownloads();
+  mountPrompts();
+  bindPrompts();
   loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
   // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)
@@ -139,7 +148,6 @@ async function boot() {
     typed = hs.applyHash(); hs.replayKeys(); hs.forceNear();
   } else if (settings.view === 'library') set({ screen: 'library' });
   offerAtStart(); renderTop();
-  if (!isOnboarded(settings) && isTauri && location.hash.length <= 1) set({ overlay: 'wizard' });   // first launch
   if (typed != null) search.open(typed);
   if (settings.rescanOnStart && isTauri && isOnboarded(settings)) refresh({ silent: true });
   } finally {

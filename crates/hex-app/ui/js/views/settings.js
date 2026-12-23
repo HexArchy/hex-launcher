@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, launcherFound, launcherGameCount, onMac } from '../state.js';
+import { state, set, subscribe, launcherFound, launcherGameCount, onMac, feature, takeOverlayAt } from '../state.js';
 import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
@@ -28,6 +28,7 @@ import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
 import { createSyncPage } from '../parts/syncrows.js';
+import { createSigninPage } from '../parts/signinrows.js';
 import { createDevPages } from '../parts/addondevpages.js';
 import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
@@ -87,9 +88,9 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data' }, parentFi = {};   // pages below another page, and the row Back returns to
-  const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || PARENT[page]) render(); } };
-  const bk = createBackupPages(below), sync = createSyncPage(below);
+  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts' }, parentFi = {};   // pages below another page, and the row Back returns to
+  const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
+  const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below);
   let wantKey = null;   // the row a link points at; its page may still be loading
   let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
@@ -113,7 +114,7 @@ export function mountSettings(root) {
     launchers: () => loadThirdParty(),
     notifications: () => loadNotes(),
     friends: () => { loadFriendsCfg(); loadSteamKey(); },
-    accounts: () => { loadSteamAccounts(true); loadFriendsCfg(); },
+    accounts: () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); },
     extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); } render(); },
     addons: () => loadAddons(),
     pictures: async () => { try { data.themes = await api.addonsThemes(); data.activeTheme = await api.addonsActiveTheme(); } catch (e) { console.error(e); } try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
@@ -122,15 +123,14 @@ export function mountSettings(root) {
   };
   // the assistant side changed something (a call was logged, "always allow" was stored): refresh the page that shows it
   onMcpChanged(() => { if (state.overlay === 'settings' && (page === 'mcp' || page === 'mcplog')) load[page](); });
-  const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: doLabel, run }, { label: t('ask.cancel'), run: () => {} }], { title });
+  const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: t('ask.cancel'), run: () => {} }, { label: doLabel, run }], { title });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
   const goBack = () => { if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); load.extras(); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
-  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
+  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); if (p === 'signins') signins.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
-  const feature = (k) => !state.platform || state.platform.features[k] !== false;
 
   // "Сторонние лаунчеры": an accordion (the list of launchers > a family such as Minecraft > the launchers found for it). Hidden when nothing is found.
   const thirdPartyRows = () => {
@@ -196,11 +196,11 @@ export function mountSettings(root) {
       return rows;
     },
 
-    accounts: () => accountRows(accOpen, {
+    accounts: () => signins.withRow(accountRows(accOpen, {
       toggle: (p) => { accOpen = accOpen === p ? null : p; render(); rl.focusKey('plat-' + p); },
       anchor: (k) => rl.el(k),
       account: (p, acc) => { accFi = rl.fi; accDetail = { p, id: acc.id }; page = 'account'; rl.fi = 0; render(true); },
-    }),
+    })),
 
     account: () => {
       const acc = accDetail && platformAccounts(accDetail.p).find((a) => a.id === accDetail.id);
@@ -230,7 +230,7 @@ export function mountSettings(root) {
       if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', label: t('set.f.xboxOut'), run: () => confirm(rl.el('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
       rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });
       if (c.linked) rows.push({ key: 'linked', kind: 'info', quiet: true, label: t('set.f.linked', { n: c.linked }) });
-      if (c.enabled) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => openFriends('settings') });
+      if (c.enabled) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => openFriends('settings', { page: 'friends', key: 'open' }) });
       return rows;
     },
 
@@ -383,6 +383,7 @@ export function mountSettings(root) {
     },
     ...bk.pages,
     sync: () => sync.page(),
+    signins: () => signins.page(),
 
     extras: () => {
       const x = data.extras || { enabled: false, hasKey: false, profile: '', hltb: false };
@@ -423,7 +424,7 @@ export function mountSettings(root) {
     },
 
     setup: () => [
-      { key: 'run', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard' }) },
+      { key: 'run', kind: 'action', label: t('set.setup.run'), desc: t('set.setup.hint'), run: () => set({ overlay: 'wizard', wizardFrom: 'settings' }) },
     ],
   };
   function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
@@ -552,10 +553,12 @@ export function mountSettings(root) {
       const on = state.overlay === 'settings';
       root.hidden = !on;
       if (on) {
-        const want = state.settingsPage; state.settingsPage = null;
+        const at = takeOverlayAt();   // back from the screen a row opened: the same page and row
+        const want = at ? at.page : state.settingsPage; state.settingsPage = null;
         page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
-        if (want && pages[want]) { if (PARENT[want]) open(PARENT[want]); open(want); }
+        if (want && pages[want]) { rl.focusKey('nav-' + (PARENT[want] || want)); if (PARENT[want]) open(PARENT[want]); open(want); }
         else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
+        if (at && at.key) rl.focusKey(at.key);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
     } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty'))) render();

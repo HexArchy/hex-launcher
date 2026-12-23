@@ -116,7 +116,8 @@ export function accountDetailRows(p, acc, ctl) {
     return rows;
   }
   const w = acc.web;
-  if (!w || w.state !== 'syncing') rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.reLogin'), desc: acc.steam && !w ? t('acc.reLoginStore') : '', run: () => accountSignIn(p) });
+  if (state.accounts.some((a) => a.source === p && a.state === 'signingIn')) rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.signingIn'), value: t('acc.cancel'), run: () => accountCancel() });
+  else if (!w || w.state !== 'syncing') rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.reLogin'), desc: acc.steam && !w ? t('acc.reLoginStore') : '', run: () => accountSignIn(p) });
   if (w && w.state === 'signedIn') rows.push({ key: 'act-refresh', kind: 'action', label: t('acc.refresh'), run: () => accountSync(p) });
   if (w || (acc.steam && !acc.active)) {
     rows.push({ key: 'act-remove', kind: 'action', label: t('acc.remove'),
@@ -133,7 +134,8 @@ export function accountDetailRows(p, acc, ctl) {
  * Rows of the page. `open` = the expanded platform (or null). `ctl` = { toggle(p), anchor(key), account(p, acc) }.
  */
 export function accountRows(open, ctl) {
-  const rows = [{ key: 'intro', kind: 'info', label: t('acc.privacy') }];
+  const itch = state.accounts.some((x) => x.source === 'itch');
+  const rows = [{ key: 'intro', kind: 'info', label: t('acc.privacy') + (itch ? ' ' + t('acc.itchPlain') : '') }];
   if (!state.accounts.length && !state.friendsCfg) rows.push({ key: 'none', kind: 'info', quiet: true, label: t('acc.none') });
   for (const p of ACC_PLATFORMS) {
     if (p === 'itch' && !state.accounts.some((x) => x.source === p)) continue;   // a build that cannot sign in there

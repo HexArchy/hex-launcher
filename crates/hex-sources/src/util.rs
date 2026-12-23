@@ -143,6 +143,17 @@ pub fn win_path(s: &str) -> PathBuf {
     }
 }
 
+/// The store whose copy lies in this folder. A game bought on Steam or Epic that starts through its publisher's client (EA app,
+/// Ubisoft Connect, Rockstar) is registered by that client too, but it belongs to the store it came from.
+/// `exists` answers for files and folders alike.
+pub fn copy_of_other_store(dir: &Path, exists: impl Fn(&Path) -> bool) -> Option<&'static str> {
+    let low = format!("{}\\", dir.to_string_lossy().to_ascii_lowercase().replace('/', "\\"));
+    if low.contains("\\steamapps\\") {
+        return Some("Steam");
+    }
+    exists(&dir.join(".egstore")).then_some("Epic")
+}
+
 /// `%ProgramData%` (falls back to `<system drive>\ProgramData`). `None` off Windows.
 pub fn program_data() -> Option<PathBuf> {
     #[cfg(windows)]

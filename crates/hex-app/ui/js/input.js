@@ -1,11 +1,12 @@
 // Keyboard, mouse wheel and gamepad turned into abstract commands (left, right, up, down, accept, back, menu, ...).
 import { api } from './ipc.js';
 import { unitPx } from './scale.js';
-import { state, set } from './state.js';
+import { state, set, leavePage } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, closeMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
+import { isPromptOpen, promptCommand, promptScroll } from './parts/prompt.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
 import { isStageOpen, stageCommand } from './parts/stage.js';
 import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
@@ -118,7 +119,7 @@ export function mountInput(v) {   // v: the mounted views by name
   function dispatch(cmd, repeat) {
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
-    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen()) return dispatchInner(cmd);
+    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPromptOpen()) return dispatchInner(cmd);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
     const handled = dispatchInner(cmd);
@@ -135,6 +136,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isMenuOpen()) return menuCommand(cmd);
     if (isJoinFocused()) return joinCardCommand(cmd);
     if (cmd === 'undo' && !state.undo && isJoinCard()) return focusJoinCard();
+    if (isPromptOpen()) return promptCommand(cmd);
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
@@ -218,7 +220,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); dispatch('mark'); return; }
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
     if (e.key === 'Tab') { root.classList.add('kbd'); return; }
-    if (e.key === ' ' && (isCouchOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
+    if (e.key === ' ' && (isCouchOpen() || isPromptOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
     const cmd = KEYS[e.key];
     if (cmd) {
       if (e.repeat && cmd === 'accept' && isOskOpen()) { e.preventDefault(); return; }
@@ -227,7 +229,7 @@ export function mountInput(v) {   // v: the mounted views by name
       if (dispatch(cmd, e.repeat)) e.preventDefault();
       return;
     }
-    if (e.key.length === 1 && e.key !== ' ' && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !state.overlay) {   // typing anywhere starts a search
+    if (e.key.length === 1 && e.key !== ' ' && !isCouchOpen() && !isMenuOpen() && !isSheetOpen() && !isAskOpen() && !isPromptOpen() && !state.overlay) {   // typing anywhere starts a search
       e.preventDefault();
       v.search.open(e.key);
     }
@@ -235,6 +237,7 @@ export function mountInput(v) {   // v: the mounted views by name
 
   const unkbd = (deliberate) => { if (setMode('mouse', deliberate)) root.classList.remove('kbd'); };
   window.addEventListener('pointerdown', () => unkbd(true), true);
+  window.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDefault(); dispatch('back'); } });   // the side button of the mouse
   // Real movement only: net displacement within a short window. Content scrolling under a still cursor produces none.
   let lx = null, ly = 0, ax = 0, ay = 0, anchorAt = 0;   // last point, and the anchor the displacement is measured from
   const mouseMoved = (e) => {
@@ -277,7 +280,7 @@ export function mountInput(v) {   // v: the mounted views by name
     } else if (state.screen === 'page') {
       v.page.wheel(dir);
     } else if (state.screen === 'storepage') {
-      if (dir < 0 && v.storepage.atTop()) set({ screen: state.storeFrom || 'store' });
+      if (dir < 0 && v.storepage.atTop()) leavePage(state.storeFrom || 'store');
       else if (dir > 0 && v.storepage.atBottom()) v.storepage.wheel(1);
       else if (v.storepage.inDetails()) v.storepage.wheel(dir);
     }
@@ -285,7 +288,7 @@ export function mountInput(v) {   // v: the mounted views by name
   const wheelStep = wheelSteps(IS_MAC);
   window.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && Math.abs(e.deltaX) + Math.abs(e.deltaY) > 0) unkbd(true);
-    if (isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen()) { return; }
+    if (isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen() || isPromptOpen()) { return; }
     if (state.overlay) return;
     const dir = wheelStep(e, performance.now());
     if (dir) wheelNav(dir, e);
@@ -307,6 +310,7 @@ export function mountInput(v) {   // v: the mounted views by name
   };
   function stick(dy, dt) {
     if (isCouchOpen() || isOskOpen() || isAskOpen() || isMenuOpen()) return;
+    if (isPromptOpen()) { promptScroll(dy * 2400 * unitPx() * (dt / 1000)); return; }
     if (!state.overlay && !isSheetOpen() && (state.screen === 'page' || state.screen === 'storepage')) {
       if (Math.abs(dy) > 0.6 && armed) { armed = false; wheelNav(dy > 0 ? 1 : -1); }
       else if (Math.abs(dy) < 0.3) armed = true;

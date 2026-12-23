@@ -1,6 +1,6 @@
 // The PS5-style row list shared by Settings and the game "Управление игрой" screen: keyed rows that are patched in place
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
-// kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | toggle | radio | account | info (not focusable) | head (section title, not focusable).
+// kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | head (section title, not focusable).
 import { h, ico, enter } from '../dom.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
@@ -8,6 +8,10 @@ import { reveal } from '../nav.js';
 
 const COLS = 4;   // tiles in a row (css/settings.css .st-list.tiled)
 const focusable = (r) => r.kind !== 'info' && r.kind !== 'status' && r.kind !== 'head';
+
+let filter = null;
+/** Rows left out everywhere. The public demo uses it for what a web page cannot do (site/demo/demo/pc.js). */
+export const filterRows = (fn) => { filter = fn; };
 
 export function createRows(list) {
   let rows = [], fIdx = [], fi = 0, sig = '', tiles = 0, col = 0;   // tiles: how many the list starts with; col: the column to return to
@@ -72,7 +76,7 @@ export function createRows(list) {
     focusKey(key) { const i = focusKeyIdx(key); if (i >= 0) { fi = i; paint(); } },
     /** `scope` names the page: another scope or another set of keys rebuilds the list, otherwise rows are patched in place. */
     render(next, { scope = '', animate = false } = {}) {
-      rows = next;
+      rows = filter ? filter(next) : next;
       fIdx = rows.map((r, i) => (focusable(r) ? i : -1)).filter((i) => i >= 0);
       fi = Math.max(0, Math.min(fi, fIdx.length - 1));
       tiles = rows.filter((r) => r.kind === 'tile').length;

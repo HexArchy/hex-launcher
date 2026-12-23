@@ -23,6 +23,9 @@ export const state = {
   components: {},      // id -> ComponentInfo
   screen: 'home',      // home (Games tab) | store | storepage | page | library
   pageFrom: 'home',    // where Esc on the game page returns to
+  pageOver: null,      // the overlay a game page was opened from (search, statistics, ...): { overlay, at }; Back opens it again
+  friendsAt: null,     // the page and row of the overlay Friends was opened from
+  overlayAt: null,     // what that overlay puts its focus on when it opens again (it reads and clears this)
   pageId: null,
   storeTab: 'wishlist',// store sub-tab: wishlist | free | deals
   storePageKey: null,  // store key (steam:<appid>) shown on the store game page
@@ -65,6 +68,8 @@ export const state = {
   overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | artedit | saves | copies | folderscan | downloads
   downloads: { active: [], recent: [], speedBps: 0 },   // downloads_view / downloads-changed
   dlStores: [],        // downloads_stores: what each store supports here
+  prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
+  card: null,          // the card of parts/prompt.js on screen
   downloadsFrom: null, // overlay to go back to from Downloads
   artPickId: null,     // the game of the "Картинки игры" screen
   artEditId: null,     // the game of the "Название и картинки" screen
@@ -86,7 +91,9 @@ export const state = {
   steamAcc: null,      // steam_accounts / steam-accounts-changed (accounts Steam remembers on this PC)
   steamVer: 0,         // bumped when the signed-in Steam account changed: owners on game pages are asked again
   steamBusy: false,    // a Steam switch is running
-  wizardStart: null,   // design-time: the wizard step to open first (#wizard/friends)
+  wizardFrom: null,    // 'settings': Back on the first step returns to the settings page it was opened from
+  wizardBack: false,   // the wizard's Back does something now (the hint bar)
+  wizardStart: null,   // the wizard step to open first (#wizard/friends)
   addons: [],          // addons_list (js/addons.js)
   addonVer: 0,         // bumped whenever the addon list changes
   addonSections: {},   // addon home sections: 'addon:<id>:<section>' -> { addon, title, items } (items are Game-shaped)
@@ -102,6 +109,17 @@ export const state = {
   mediaOpen: null,     // how the gallery is about to be opened: { game, path, from }
   artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
 };
+
+/** A game's page opened from an overlay: Back returns there, to the thing `at` names. */
+export function pageFromOverlay(id, at = id) {
+  set({ pageOver: { overlay: state.overlay, at }, overlay: null, pageId: id, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen, screen: 'page' });
+}
+export function leavePage(to = state.pageFrom || 'home') {
+  const o = state.pageOver;
+  set({ screen: to, pageOver: null, ...(o ? { overlay: o.overlay, overlayAt: o.at } : {}) });
+}
+/** For an overlay that opens: where its focus goes, once. */
+export function takeOverlayAt() { const at = state.overlayAt; state.overlayAt = null; return at; }
 
 const subs = new Set();
 const dirty = new Set();
@@ -181,6 +199,8 @@ export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
+/** False when this system has no such part (platform_capabilities); everything is shown until that is known. */
+export const feature = (k) => !state.platform || state.platform.features[k] !== false;
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');
 /** CrossOver or Whisky is on this Mac (its source was detected). */
 export const hasCrossover = () => (state.launchers || []).some((l) => l.source === 'crossover' && l.installed);

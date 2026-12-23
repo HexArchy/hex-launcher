@@ -2,7 +2,7 @@
 // platform does not allow is said, not hidden. views/friends.js owns the panel, the focus and the rows; a page only lists its content.
 import { h } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, gameById } from '../state.js';
+import { set, gameById, pageFromOverlay } from '../state.js';
 import { t } from '../i18n.js';
 import { normalize } from '../util.js';
 import { toast } from './toast.js';
@@ -36,7 +36,7 @@ export function makeFriendPages(ui) {
       kids.push(ui.row(t('soc.profileIn', { p: platformName(a.platform) }), many(a), () => ui.open(a, 'profile'), { key: 'p-' + a.platform + a.id }));
     }
     const g = p.game ? ownedGameFor(p.game) : null;
-    if (g) kids.push(ui.row(t('fr.openGame'), p.game.title, () => set({ friendsFrom: null, overlay: null, pageId: g.id, pageFrom: state.screen === 'library' ? 'library' : 'home', screen: 'page' }), { key: 'game' }));
+    if (g) kids.push(ui.row(t('fr.openGame'), p.game.title, () => pageFromOverlay(g.id), { key: 'game' }));
     if (ui.social() && p.accounts.some((a) => a.platform === 'steam')) {
       const off = ui.muted().includes(p.key);
       kids.push(ui.row(t('soc.mute'), t('soc.muteHint'), async () => { try { await api.socialMute(p.key, !off); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } }, { key: 'mute', check: off }));
@@ -114,6 +114,7 @@ export function makeFriendPages(ui) {
     if (v.kind === 'noConsole') out.push(t('soc.d.noConsole'));
     if (v.kind === 'unknown') out.push(c.url ? t('soc.d.unknown') : t('soc.d.noData'));
     if (v.kind === 'limited' && v.note) out.push(t('soc.d.note', { s: v.note }));
+    if (v.kind === 'together' && v.note) out.push(t('soc.d.more', { s: v.note }));
     if (v.account != null) out.push(v.account ? t('soc.d.account', { a: v.account }) : t('soc.d.accountAny'));
     if (c.better) out.push(t('soc.d.better', { p: storeName(c.mine) }));
     out.push(t('soc.d.pair', { a: storeName(c.mine), b: storeName(c.friend) }));

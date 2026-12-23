@@ -55,7 +55,7 @@ export function mountFriends(root) {
   let listAt = { fi: 0, top: 0 }, fresh = false;
   function openPerson(p) { who = p.key; go('person'); }
 
-  const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list' } : { overlay: null }); };
+  const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list', overlayAt: state.friendsAt } : { overlay: null, overlayAt: null }); };
   // pictures shown once already: a rebuilt row shows them at once, without the fade
   const seenAv = new Set();
   const artPick = new Map();   // game title -> the art source that loaded last time (the fallback chain is not walked again)

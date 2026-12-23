@@ -2,8 +2,8 @@
 //! nothing downloads) and works through the queue: requests that need the client closed wait until no game runs and the store
 //! downloads nothing, then all of them are done in one restart of the client.
 
-use crate::relocate;
 use crate::safe::{self, Journal, Stage};
+use crate::{place, relocate};
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadKind, DownloadPlan,
     DownloadRequest, DownloadState, DownloadTarget, DownloadWait, DownloadsView, FileEdit, LaunchCmd, ObservedDownload, Source,
@@ -22,6 +22,8 @@ const EXIT_WAIT: Duration = Duration::from_secs(90);
 const EXIT_POLL: Duration = Duration::from_millis(500);
 /// A breath after the client is gone, before its files are touched.
 const SETTLE: Duration = Duration::from_secs(1);
+/// A client that leaves this many seconds after Hex gave up waiting still leaves because of Hex.
+const EXIT_LATE: i64 = 600;
 /// Free space left on the drive after a move.
 const SPARE: u64 = 512 << 20;
 
@@ -81,6 +83,8 @@ struct State {
     speed: HashMap<String, (u64, Instant, Option<f64>)>,
     view: DownloadsView,
     saved_key: String,
+    /// Clients that were asked to exit and did not in time, and when.
+    asked: HashMap<Source, i64>,
 }
 
 pub struct DownloadService {
@@ -162,7 +166,7 @@ impl DownloadService {
                 }
                 let (busy, waiting) = {
                     let s = me.lock();
-                    (s.op.is_some() || s.view.active.iter().any(|i| i.state.is_busy()), !s.saved.queue.is_empty())
+                    (s.op.is_some() || s.view.active.iter().any(|i| i.state.is_busy()), !s.saved.queue.is_empty() || !s.asked.is_empty())
                 };
                 me.sleep(interval(busy, waiting, me.host.game_running(), background()));
             }
@@ -189,6 +193,10 @@ impl DownloadService {
         self.dir.join("downloads-journal.json")
     }
 
+    /// Hex itself is moving a game or changing a store's files now.
+    pub fn working(&self) -> bool {
+        self.lock().op.is_some()
+    }
     pub fn view(&self) -> DownloadsView {
         self.lock().view.clone()
     }
@@ -351,7 +359,13 @@ impl DownloadService {
 
     /// Puts right what a crash left behind. Before the first tick.
     pub fn recover(&self) {
-        let Some((id, done)) = safe::recover(&self.journal()) else { return };
+        let known = |j: &Journal| {
+            let (store, native) = j.game_id.split_once(':').unwrap_or_default();
+            let files: Vec<&Path> = j.edits.iter().map(|e| e.path.as_path()).collect();
+            let backend = self.backends.iter().find(|b| b.source().as_str() == store);
+            backend.is_some_and(|b| b.may_recover(native, &files, &j.folders)) && j.folders.iter().all(|(f, t)| place::one_game(f) && place::one_game(t))
+        };
+        let Some((id, done)) = safe::recover(&self.journal(), &known) else { return };
         let mut s = self.lock();
         // it is not started again by itself: the user decides
         if let Some(i) = s.saved.queue.iter().position(|q| q.id == id) {
@@ -408,8 +422,29 @@ impl DownloadService {
 
     // ---- polling
 
+    /// A client that left after all, too late for what it was asked for, is started again: the user had it running.
+    fn bring_back(&self) {
+        let (now, asked) = {
+            let s = self.lock();
+            if s.op.is_some() || s.asked.is_empty() {
+                return;
+            }
+            (self.host.now(), s.asked.clone())
+        };
+        for (source, at) in asked {
+            let left = !self.host.client_running(source);
+            if left || !(0..EXIT_LATE).contains(&(now - at)) {
+                self.lock().asked.remove(&source);
+            }
+            if left {
+                let _ = self.host.start_quiet(source);
+            }
+        }
+    }
+
     /// One look at every store.
     pub fn tick(&self) {
+        self.bring_back();
         for b in self.backends.iter().filter(|b| b.drives()) {
             b.keep(self.host.game_running() || (b.has_work() && self.host.game_running_now()));
         }
@@ -711,17 +746,19 @@ impl DownloadService {
         Ok(true)
     }
 
-    /// Asks the client to exit and waits until it is gone. Every check comes before this.
+    /// Asks the client to exit and waits until it is gone; it is never ended by force. Every check comes before this.
     fn exit(&self, s: Source) -> Result<(), DownloadIssue> {
         self.host.exit_client(s).map_err(|_| DownloadIssue::ClientDidNotClose)?;
         let mut waited = Duration::ZERO;
         while self.host.client_running(s) {
             if waited >= EXIT_WAIT {
+                self.lock().asked.insert(s, self.host.now());
                 return Err(DownloadIssue::ClientDidNotClose);
             }
             self.host.wait(EXIT_POLL);
             waited += EXIT_POLL;
         }
+        self.lock().asked.remove(&s);
         self.host.wait(SETTLE);
         Ok(())
     }
@@ -926,6 +963,7 @@ mod tests {
         calls: Mutex<Vec<String>>,
         /// Runs while the client is on its way out.
         on_exit: Mutex<Option<Box<dyn FnMut() + Send>>>,
+        clock: std::sync::atomic::AtomicI64,
     }
     impl Fake {
         fn new() -> Fake {
@@ -939,6 +977,7 @@ mod tests {
                 polls: 0.into(),
                 calls: Mutex::default(),
                 on_exit: Mutex::default(),
+                clock: 1000.into(),
             }
         }
         fn log(&self, s: &str) {
@@ -994,7 +1033,7 @@ mod tests {
             self.log(&format!("finished {}", i.id));
         }
         fn now(&self) -> i64 {
-            1000
+            self.clock.load(Ordering::SeqCst)
         }
     }
 
@@ -1065,6 +1104,29 @@ mod tests {
         assert_eq!(f.calls(), "exit");
         assert_eq!(s.view().recent[0].issue, Some(DownloadIssue::ClientDidNotClose));
         assert!(!d.0.join("steam/steamapps/appmanifest_77.acf").exists());
+    }
+
+    #[test]
+    fn a_client_that_leaves_too_late_comes_back_once() {
+        for (after, back) in [(30, true), (2 * EXIT_LATE, false)] {
+            let d = Dir::new("svc");
+            let (f, s) = service(&d, Fake { stuck: true, ..Fake::new() });
+            s.request(game(&d)).unwrap();
+            s.run_next();
+            s.tick();
+            assert_eq!(f.calls(), "exit", "it still runs");
+            stayed(&d);
+            f.clock.fetch_add(after, Ordering::SeqCst);
+            s.tick();
+            f.running.store(false, Ordering::SeqCst);
+            s.tick();
+            assert_eq!(f.calls(), if back { "exit,start" } else { "exit" });
+            stayed(&d);
+            // closed by the user now
+            f.running.store(false, Ordering::SeqCst);
+            s.tick();
+            assert_eq!(f.calls(), if back { "exit,start" } else { "exit" });
+        }
     }
 
     #[test]
@@ -1165,6 +1227,35 @@ mod tests {
                 assert_eq!(v.recent[0].issue, Some(DownloadIssue::Interrupted));
                 stayed(&d);
             }
+        }
+    }
+
+    #[test]
+    fn a_journal_with_foreign_paths_touches_nothing() {
+        let d = Dir::new("svc");
+        let photo = d.put("Photos/2020/a.jpg", "mine");
+        d.put("steam/steamapps/common/One/a.jpg", "mine");
+        let lib = d.0.join("steam").join("steamapps");
+        let one = lib.join("common").join("One");
+        let note = d.put("note.txt", "new");
+        let edit = |p: &Path| FileEdit { path: p.into(), before: None, after: Some("new".into()) };
+        let acf = edit(&d.put("steam/steamapps/appmanifest_1.acf", "new"));
+        let cases = [
+            // the photos would be "the old folder" of a finished move, or "the copy" of a broken one
+            ("steam:1", vec![acf.clone()], vec![(d.0.join("Photos/2020"), one.clone())], Stage::Cleaning),
+            ("steam:1", vec![edit(&lib.join("appmanifest_1.acf.x"))], vec![(one.clone(), d.0.join("Photos/2020"))], Stage::Switching),
+            ("steam:1", vec![acf.clone()], vec![(lib.join("common"), one.clone())], Stage::Cleaning),
+            // a file that is not the store's would be deleted
+            ("steam:1", vec![edit(&note)], vec![], Stage::Switching),
+            ("steam:2", vec![acf.clone()], vec![], Stage::Switching),
+            ("riot:1", vec![acf], vec![], Stage::Switching),
+        ];
+        for (id, edits, folders, stage) in cases {
+            let j = d.0.join("hex/downloads-journal.json");
+            safe::save_journal(&j, &Journal { game_id: id.into(), edits, folders, stage }).unwrap();
+            DownloadService::new(Arc::new(Fake::new()), vec![Box::new(setup(&d))], d.0.join("hex")).recover();
+            assert!(photo.exists() && note.exists() && one.join("a.jpg").exists() && lib.join("appmanifest_1.acf").exists(), "{id}");
+            assert!(j.exists());
         }
     }
 

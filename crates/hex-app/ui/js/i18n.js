@@ -2,6 +2,8 @@
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
+import * as prompts from './i18nprompts.js';
+import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
 import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
@@ -115,8 +117,9 @@ const ru = {
   'toast.launcherFail': 'Не удалось открыть {app}', 'toast.folderFail': 'Папка игры недоступна', 'toast.favFail': 'Не удалось изменить избранное',
   'toast.hidden': '«{t}» скрыта. Вернуть: библиотека, вкладка «Скрытые»', 'toast.unhidden': '«{t}» снова видна', 'toast.hideFail': 'Не удалось изменить видимость',
   'toast.fav': '«{t}» в избранном', 'toast.unfav': '«{t}» убрана из избранного',
+  'notice.undone': 'Восстановление из копии прервалось, прежние данные возвращены. Заменённые файлы лежат в папке данных: {f}', 'notice.undoLost': 'Восстановление из копии прервалось, и вернуть прежние данные не удалось. Остатки лежат в папке данных: {f}. Проверьте библиотеку или восстановите копию ещё раз.',
   'notice.restored': 'Файл данных «{f}» был повреждён и восстановлен из резервной копии. Повреждённая копия сохранена рядом.', 'notice.reset': 'Файл данных «{f}» был повреждён и начат заново. Повреждённая копия сохранена рядом (.corrupt).',
-  'toast.refreshed': 'Библиотека обновлена', 'toast.refreshFail': 'Не удалось обновить библиотеку', 'toast.saveFail': 'Не удалось сохранить настройки',
+  'toast.refreshed': 'Библиотека обновлена', 'toast.upToDate': 'Обновлено', 'toast.refreshFail': 'Не удалось обновить библиотеку', 'toast.saveFail': 'Не удалось сохранить настройки',
   'toast.libSaveFail': 'Изменения не записываются на диск: проверьте свободное место. Пока Hex Launcher открыт, они не потеряются', 'toast.libSaved': 'Изменения библиотеки сохранены',
   'toast.compFail': 'Не удалось загрузить компонент', 'fatal': 'Не удалось запустить интерфейс:',
   // launchers
@@ -127,7 +130,7 @@ const ru = {
   'wz.skipAll': 'Пропустить настройку', 'wz.next': 'Далее', 'wz.back': 'Назад', 'wz.skip': 'Пропустить', 'wz.later': 'Не сейчас', 'wz.step': 'Шаг {i} из {n}',
   'wz.w.title': 'Добро пожаловать', 'wz.w.text': 'Hex Launcher собирает игры из всех ваших лаунчеров на одном экране. Настройка займёт минуту, любой шаг можно пропустить.',
   'wz.w.lang': 'Язык интерфейса',
-  'wz.l.title': 'Ваши лаунчеры', 'wz.l.text': 'Hex Launcher читает списки игр и ничего не запускает без вашей команды. Войти в аккаунты можно на следующем шаге, по желанию.',
+  'wz.l.title': 'Ваши лаунчеры', 'wz.l.text': 'Hex Launcher читает списки игр и ничего не запускает без вашей команды. Войти в аккаунты можно на следующем шаге, по желанию.', 'wz.l.short': 'Hex Launcher читает списки игр и ничего не запускает без вашей команды. Ненужные можно выключить.',
   'wz.l.scanning': 'Ищу лаунчеры...', 
   'wz.l.missing': 'Не найдены на этом компьютере: {list}.', 'wz.l.none': 'Ни одного лаунчера не нашлось. Установите любой и нажмите «Найти заново».',
   'wz.l.rescan': 'Найти заново', 'wz.l.report': 'Игр не видно? Скопировать отчёт', 'wz.l.on': 'Показывать', 'wz.l.off': 'Скрыто',
@@ -144,7 +147,7 @@ const ru = {
   'wz.win.full': 'Во весь экран', 'wz.win.fullHint': 'Как на консоли', 'wz.win.window': 'В окне', 'wz.win.windowHint': 'Размер и место запоминаются',
   'wz.win.auto': 'Запускать вместе с Windows', 'wz.win.autoHint': 'Откроется после входа в систему',
   'wz.r.title': 'Готовлю библиотеку', 'wz.r.text': 'Это можно не ждать: всё продолжится в фоне.',
-  'wz.r.scan': 'Ищу игры', 'wz.r.found': 'Найдено игр: {n}', 'wz.r.scanFail': 'Не удалось просмотреть библиотеку. Это можно повторить в настройках.',
+  'wz.r.scan': 'Ищу игры', 'wz.r.scanned': 'Игры', 'wz.r.arts': 'Картинки', 'wz.r.found': 'Найдено игр: {n}', 'wz.r.scanFail': 'Не удалось просмотреть библиотеку. Это можно повторить в настройках.',
   'wz.r.art': 'Картинки подтянутся в фоне', 'wz.r.artN': 'Загружено {done} из {total}', 'wz.r.artOff': 'Скачивание картинок выключено.',
   'wz.r.bg': 'Продолжить в фоне', 'wz.r.doneTitle': 'Всё готово',
   'wz.s.games': 'Найдено', 'wz.s.accounts': 'Аккаунты', 'wz.s.noAccounts': 'пока нет, войти можно в настройках', 'wz.s.pad': 'Геймпад', 'wz.s.padOn': 'подключён, можно играть с дивана', 'wz.s.padOff': 'не найден, подключите в любой момент',
@@ -187,7 +190,7 @@ const ru = {
   'store.importOk': 'Добавлено из Steam: {n}', 'store.importNone': 'Новых игр в списке Steam нет', 'store.importPrivate': 'Профиль Steam закрыт или список пуст',
   'store.importNoSteam': 'Войдите в Steam в настройках, чтобы импортировать список', 'store.importFail': 'Не удалось получить список Steam',
   'store.claimEpic': 'Забрать в Epic ↗', 'store.freeUntil': 'до {date}', 'store.freeFrom': 'с {date}', 'store.freeSoon': 'Скоро бесплатно', 'store.freeNow': 'Бесплатно сейчас',
-  'store.mystery': 'Загадочная игра', 'store.noFree': 'Сейчас бесплатных игр нет', 'store.noDeals': 'Скидок для вашего региона нет',
+  'store.mystery': 'Загадочная игра', 'store.mysteryWait': 'Epic назовёт эту игру, когда начнётся раздача', 'store.noFree': 'Сейчас бесплатных игр нет', 'store.noDeals': 'Скидок для вашего региона нет',
   'store.owned': 'В библиотеке', 'store.ownedHint': 'Эта игра уже у вас: покупать не нужно',
   'store.best': 'Лучшая цена для вашего региона', 'store.noBest': 'Подходящих предложений для региона {region} нет',
   'store.typeKey': 'ключ', 'store.typeGift': 'гифт', 'store.typeOfficial': 'официально',
@@ -200,7 +203,7 @@ const ru = {
   'store.age': 'обновлено {n} {u} назад', 'store.ageNow': 'обновлено только что', 'au.min': 'мин', 'au.h': 'ч', 'au.d': 'дн',
   'store.rates': '≈, курс ЦБ от {date}', 'store.sold': 'продаж: {n}', 'store.sellerGood': '{p}% положит.', 'store.regionsOf': 'регион: {r}', 'store.regionsMore': 'регион: {r} + {n} {w}', 'store.regionUnknown': 'регион не указан',
   'store.addWish': 'В желаемое', 'store.removeWish': 'Убрать из желаемого',
-  'store.offline': 'Нет связи: показаны сохранённые данные', 'store.loading': 'Загружаю...', 'store.pageFail': 'Не удалось загрузить страницу игры',
+  'store.offline': 'Нет связи: показаны сохранённые данные', 'store.loading': 'Загружаю...', 'bk.listFail': 'Не удалось прочитать папку копий', 'store.pageFail': 'Не удалось загрузить страницу игры',
   'store.free0': 'Бесплатно', 'store.discount': '-{n}%', 'store.lowNote': 'Минимум', 'store.sec.reference': 'Справка',
   'store.menu.open': 'Страница игры', 'store.menu.web': 'Открыть в магазине ↗', 'store.menu.epic': 'Забрать в Epic ↗',
  'store.openFail': 'Не удалось открыть ссылку', 'store.wishAdded': 'Добавлено в желаемое', 'store.wishRemoved': 'Убрано из желаемого',
@@ -316,6 +319,7 @@ const ru = {
   'bk.p.library': 'Библиотека', 'bk.p.settings': 'Настройки', 'bk.p.settingsHint': 'Заменят нынешние. Обои и автозапуск останутся как есть', 'bk.p.wishlist': 'Желаемое', 'bk.p.options': 'Параметры запуска и экрана',
   'bk.fav': 'в избранном: {n}', 'bk.status': 'со статусом: {n}', 'bk.played': 'сыграно: {t}', 'bk.custom': 'своих игр: {n}', 'bk.customMissing': 'нет на этом ПК: {n}', 'bk.looks': 'своё название или картинки: {n}', 'bk.looksMissing': 'картинок нет в копии: {n}',
   'bk.how': 'Как восстановить', 'bk.merge': 'Добавить к тому, что есть', 'bk.replace': 'Сделать как в копии',
+  'bk.own': 'Свои игры из копии', 'bk.own.hint': 'Эти программы будут запускаться как игры. Восстанавливайте, только если узнаёте их.', 'bk.own.noName': 'Без названия', 'bk.own.more': '… и ещё символов: {n}',
   'bk.ef.games': 'обновится игр: {n}', 'bk.ef.colAdd': 'новых коллекций: {n}', 'bk.ef.cusAdd': 'своих игр добавится: {n}', 'bk.ef.keeps': 'ничего не удалится', 'bk.ef.lose': 'потеряют отметки или время: {n}', 'bk.ef.colDel': 'коллекций удалится: {n}', 'bk.ef.cusDel': 'своих игр уберётся: {n}', 'bk.ef.wishDel': 'уйдёт из желаемого: {n}', 'bk.ef.same': 'ничего не потеряется',
   'bk.do': 'Восстановить', 'bk.doHint': 'Сначала сохраню копию того, что есть сейчас', 'bk.askMerge': 'Добавить данные из копии?', 'bk.askReplace': 'Заменить нынешние данные данными из копии?', 'bk.done': 'Готово, данные восстановлены',
   'bk.unknown': 'Часть данных сделана другой версией Hex, она не изменится.', 'bk.syncNote': 'Синхронизация включена: изменения попадут и на другие ПК.',
@@ -325,7 +329,7 @@ const ru = {
   'sync.folder': 'Папка', 'sync.now': 'Синхронизировать сейчас', 'sync.nowHint': 'Hex делает это сам: после запуска, после изменений и при выходе', 'sync.last': 'в последний раз: {d}',
   'sync.pcs': 'ПК с этой папкой', 'sync.here': 'Этот ПК', 'sync.seen': 'Последние изменения: {d}', 'sync.alone': 'Других ПК пока нет. Включите синхронизацию на втором ПК и выберите там ту же папку.',
   'sync.waiting': 'Файлов, которые пока не прочитать: {n}. Скорее всего, они ещё копируются, попробую позже.', 'sync.newer': 'На другом ПК более новая версия Hex. Обновите лаунчер здесь.',
-  'sync.note': 'Настройки, желаемое, сохранения игр, пароли и ключи не синхронизируются. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
+  'sync.note': 'Настройки, желаемое, сохранения игр и пароли не синхронизируются. Входы в магазины переносятся отдельно: Настройки, Аккаунты. Игра, добавленная вручную на другом ПК, появится как неустановленная. Время в играх только складывается и не уменьшается.',
   'sync.e.noFolder': 'Папка сейчас недоступна. Данные здесь целы, попробую позже', 'sync.e.noWrite': 'Не получается записать в папку. Проверьте права и свободное место', 'sync.e.safety': 'Не удалось сделать резервную копию, поэтому синхронизация не началась', 'sync.e.inHex': 'Это папка самого Hex. Выберите другую', 'sync.e.otherProfile': 'Эту папку уже использует другой профиль. Выберите другую', 'sync.e.failed': 'Не получилось. Данные здесь целы, попробую позже',
   'bk.e.tooBig': 'Файл слишком большой для копии Hex', 'bk.e.damaged': 'Файл повреждён или скопирован не до конца. Ничего не изменилось', 'bk.e.notOurs': 'Это не копия Hex Launcher', 'bk.e.newer': 'Копия сделана более новой версией Hex. Обновите лаунчер', 'bk.e.unreadable': 'Не удалось открыть файл', 'bk.e.safety': 'Не удалось сохранить копию нынешних данных, поэтому ничего не изменилось', 'bk.e.failed': 'Не получилось. Все данные остались прежними',
   'bug.report': 'Сообщить об ошибке', 'bug.rowHint': 'Ваше описание и отчёт диагностики уйдут разработчику: без ключей, паролей и списка игр', 'bug.title': 'Что случилось?', 'bug.hint': 'Опишите, что делали и что пошло не так. Вместе с текстом отправится отчёт диагностики: версия, система, настройки и конец журнала, без ключей и паролей', 'bug.ph': 'Например: VALORANT не запускается из библиотеки', 'bug.send': 'Отправить', 'bug.sending': 'Отправляю отчёт…', 'bug.sent': 'Отчёт отправлен {id}. Спасибо!', 'bug.fail': 'Не получилось отправить: нет связи с сервером. Диагностику можно сохранить файлом', 'bug.tooMany': 'Слишком много отчётов подряд. Попробуйте через час', 'bug.offer': 'Отправить этот отчёт разработчику?', 'bug.sendIt': 'Отправить с описанием', 'bug.notNow': 'Не надо', 'set.d.diag': 'Сохранить диагностику', 'set.d.diagHint': 'Текстовый файл для сообщения об ошибке: без списка игр; в последних строках журнала могут встретиться названия и пути. Посмотрите файл перед отправкой', 'set.d.diagDone': 'Диагностика сохранена',
@@ -355,7 +359,7 @@ const ru = {
   'lo.exeTitle': 'Файл запуска', 'lo.noExes': 'В папке игры нет подходящих файлов', 'lo.saved': 'Параметры запуска сохранены', 'lo.fail': 'Не удалось сохранить параметры запуска',
   'lo.loadFail': 'Не удалось получить параметры запуска',
   'verify.steam': 'Steam проверяет файлы «{t}»', 'verify.page': 'Открыл «{t}» в {app}: проверка файлов в меню игры', 'verify.fail': 'Не удалось запустить проверку файлов',
-  'uninstall.ask': 'Удалить «{t}»? Лаунчер попросит подтверждение.', 'uninstall.do': 'Удалить игру', 'uninstall.steam': 'Steam спросит подтверждение: «{t}»',
+  'uninstall.ask': 'Удалить «{t}»? Лаунчер попросит подтверждение.', 'uninstall.do': 'Удалить игру', 'uninstall.client': '{app} спросит подтверждение: «{t}»',
   'uninstall.askWin': 'Удалить «{t}»? Откроются параметры Windows.', 'uninstall.win': 'Открыл «{t}» в параметрах Windows: нажмите там «Удалить»', 'mg.uninstallWin': 'Откроет страницу игры в параметрах Windows',
   'uninstall.page': 'Открыл «{t}» в {app}: удаление в меню игры', 'uninstall.fail': 'Не удалось запустить удаление',
   // statistics
@@ -479,13 +483,14 @@ const ru = {
   'dl.wait.closeClient': 'Закройте {app}, чтобы продолжить', 'dl.wait.storeQueue': '{app} запланировал сам', 'dl.wait.closingClient': '{app} закрывается',
   'dl.a.install': 'Установить', 'dl.a.update': 'Обновить сейчас', 'dl.a.pause': 'Пауза', 'dl.a.resume': 'Продолжить', 'dl.a.cancel': 'Отменить', 'dl.a.cancelIn': 'Отменить в {app}', 'dl.a.move': 'Перенести', 'dl.a.openClient': 'Открыть {app}',
   'dl.which': 'Что установить?', 'dl.t.asking': 'Узнаю у {app}, что можно установить...', 'dl.t.held': '{t}: на паузе', 'dl.t.resumed': '{t}: продолжаю',
-  'dl.issue.upToDate': 'Новой версии нет', 'dl.issue.signIn': 'Войдите в {app} заново', 'dl.issue.toolFailed': 'Не удалось получить или запустить butler, инструмент itch.io. Проверьте интернет и попробуйте ещё раз',
+  'dl.issue.upToDate': 'Новой версии нет', 'dl.issue.signIn': 'Войдите в {app} снова', 'dl.issue.toolFailed': 'Не удалось получить или запустить butler, инструмент itch.io. Проверьте интернет и попробуйте ещё раз',
   'acc.signingInWeb': 'Жду вход в браузере...', 'acc.itchNote': 'Вход откроется в браузере, на сайте itch.io. Для установки игр Hex один раз скачает butler, инструмент самого itch.io (около 10 МБ).',
-  'acc.itchKey': 'Игры ставит butler, инструмент itch.io. Ключ доступа хранит он сам, в папке данных Hex.', 'acc.err.butler': 'Не удалось скачать или запустить butler. Проверьте интернет и попробуйте ещё раз',
+  'acc.itchPlain': 'Исключение — itch.io: его ключ лежит в папке данных Hex без шифрования.', 'acc.itchKey': 'Игры ставит butler, инструмент itch.io. Ключ доступа хранит он сам, без шифрования, в папке данных Hex.', 'acc.err.butler': 'Не удалось скачать или запустить butler. Проверьте интернет и попробуйте ещё раз',
   'uninstall.askHex': 'Удалить «{t}» с диска? Файлы игры не вернуть.', 'mg.uninstallHex': 'Hex удалит файлы игры сам',
   'dl.retry': 'Повторить', 'dl.where': 'Куда установить?', 'dl.inClient': 'Установить через окно {app}', 'dl.restartNote': '{app} на несколько секунд закроется и вернётся в трей.', 'dl.closeNote': '{app} нужно будет закрыть.',
   'dl.pauseNote': 'На паузе {app} закрыт. Он вернётся в трей, когда вы продолжите загрузку.', 'dl.noPause': 'Сейчас пауза есть только в окне {app}: идёт игра или он занят чем-то ещё.',
   'dl.move': 'Перенести на другой диск', 'dl.moveHint': 'Игра останется установленной, сохранения не изменятся', 'dl.moveWhere': 'Куда перенести?', 'dl.noTargets': 'У {app} нет папки на другом диске. Добавьте её в настройках {app}',
+  'play.loading': 'Загрузка {p}%', 'dl.t.install': '{t}: установлено, можно играть', 'dl.t.update': '{t}: обновлено', 'dl.t.move': '{t}: перенесено',
   'dl.t.window': 'Продолжите в окне {app}', 'dl.t.cancelled': 'Отменено', 'dl.t.paused': '{t}: на паузе, {app} закрыт', 'dl.t.queued': '{t}: добавлено в загрузки', 'dl.t.closed': '{t}: начнём, когда вы закроете {app}',
   'dl.issue.clientMissing': '{app} не найден на этом ПК', 'dl.issue.clientDidNotClose': '{app} не закрылся вовремя. Ничего не изменено', 'dl.issue.unknownFormat': 'Hex не узнал файлы {app} и ничего не менял. Сделайте это в {app}',
   'dl.issue.noSpace': 'Не хватает места на диске', 'dl.issue.folderTaken': 'В этой папке уже есть файлы. Ничего не изменено', 'dl.issue.writeFailed': 'Не удалось записать файлы {app}. Прежние возвращены на место',
@@ -504,7 +509,7 @@ const ru = {
   'acc.games': '{n} {w}', 'acc.gamesPc': '{n} {w} на этом ПК', 'acc.inShort': 'Вошли', 'acc.syncShort': 'Обновляю список...', 'acc.xboxSub': 'Друзья и профиль Xbox',
   'acc.count': '{n} {w}', 'acc.activeIs': 'активный: {name}', 'acc.active': 'Активный', 'u.account': 'аккаунт|аккаунта|аккаунтов',
   'acc.gamesBoth': '{n} {w}  ·  {p} на этом ПК', 'acc.onPc': 'Клиент Steam на этом ПК', 'acc.reLoginStore': 'Вход в магазин нужен для списка купленных игр',
-  'acc.add': 'Добавить аккаунт', 'acc.makeActive': 'Сделать активным', 'acc.reLogin': 'Войти заново', 'acc.store': 'Вход в магазин', 'acc.remove': 'Удалить',
+  'acc.add': 'Добавить аккаунт', 'acc.makeActive': 'Сделать активным', 'acc.reLogin': 'Войти снова', 'acc.store': 'Вход в магазин', 'acc.remove': 'Удалить',
   'acc.removeAsk': 'Выйти из {name} и убрать аккаунт из Hex? Игры в библиотеке останутся', 'acc.removeSteamAsk': 'Убрать {name} из списка Steam на этом ПК? Сам аккаунт останется',
   'acc.replaceAsk': 'В {app} уже вошли как {name}. Новый вход заменит этот аккаунт', 'acc.replaceDo': 'Войти другим аккаунтом',
   'acc.noSignIn': 'В {name} вход пока недоступен: установленные игры видны вместе с лаунчером',
@@ -720,8 +725,9 @@ const en = {
   'toast.launcherFail': 'Could not open {app}', 'toast.folderFail': 'The game folder is not available', 'toast.favFail': 'Could not change favourites',
   'toast.hidden': '"{t}" hidden. To bring it back: library, Hidden tab', 'toast.unhidden': '"{t}" is visible again', 'toast.hideFail': 'Could not change visibility',
   'toast.fav': '"{t}" added to favourites', 'toast.unfav': '"{t}" removed from favourites',
+  'notice.undone': 'Restoring a backup was interrupted; the previous data is back. The replaced files are in the data folder: {f}', 'notice.undoLost': 'Restoring a backup was interrupted, and the previous data could not be put back. What is left is in the data folder: {f}. Check your library or restore the backup again.',
   'notice.restored': 'The data file "{f}" was damaged and restored from its backup. The damaged copy was kept next to it.', 'notice.reset': 'The data file "{f}" was damaged and started afresh. The damaged copy was kept next to it (.corrupt).',
-  'toast.refreshed': 'Library updated', 'toast.refreshFail': 'Could not refresh the library', 'toast.saveFail': 'Could not save settings',
+  'toast.refreshed': 'Library updated', 'toast.upToDate': 'Up to date', 'toast.refreshFail': 'Could not refresh the library', 'toast.saveFail': 'Could not save settings',
   'toast.libSaveFail': 'Changes cannot be written to the disk: check the free space. They are kept while Hex Launcher is open', 'toast.libSaved': 'Library changes saved',
   'toast.compFail': 'Could not download the component', 'fatal': 'The interface could not start:',
   'src.custom': 'My games', 'src.customShort': 'Mine', 'app.custom': 'the launcher',
@@ -730,7 +736,7 @@ const en = {
   'wz.skipAll': 'Skip setup', 'wz.next': 'Next', 'wz.back': 'Back', 'wz.skip': 'Skip', 'wz.later': 'Not now', 'wz.step': 'Step {i} of {n}',
   'wz.w.title': 'Welcome', 'wz.w.text': 'Hex Launcher puts the games from all your launchers on one screen. Setup takes a minute and every step can be skipped.',
   'wz.w.lang': 'Interface language',
-  'wz.l.title': 'Your launchers', 'wz.l.text': 'Hex Launcher reads game lists and starts nothing without your command. You can sign in to your accounts on the next step, if you like.',
+  'wz.l.title': 'Your launchers', 'wz.l.text': 'Hex Launcher reads game lists and starts nothing without your command. You can sign in to your accounts on the next step, if you like.', 'wz.l.short': 'Hex Launcher reads game lists and starts nothing without your command. Switch off the ones you do not need.',
   'wz.l.scanning': 'Looking for launchers...', 
   'wz.l.missing': 'Not found on this computer: {list}.', 'wz.l.none': 'No launchers found. Install any of them and choose "Look again".',
   'wz.l.rescan': 'Look again', 'wz.l.report': 'Games missing? Copy the report', 'wz.l.on': 'Shown', 'wz.l.off': 'Hidden',
@@ -747,7 +753,7 @@ const en = {
   'wz.win.full': 'Full screen', 'wz.win.fullHint': 'Like a console', 'wz.win.window': 'Window', 'wz.win.windowHint': 'Size and place are remembered',
   'wz.win.auto': 'Start with Windows', 'wz.win.autoHint': 'Opens after you sign in',
   'wz.r.title': 'Preparing your library', 'wz.r.text': 'No need to wait: everything carries on in the background.',
-  'wz.r.scan': 'Looking for games', 'wz.r.found': 'Games found: {n}', 'wz.r.scanFail': 'The library could not be scanned. You can try again in settings.',
+  'wz.r.scan': 'Looking for games', 'wz.r.scanned': 'Games', 'wz.r.arts': 'Pictures', 'wz.r.found': 'Games found: {n}', 'wz.r.scanFail': 'The library could not be scanned. You can try again in settings.',
   'wz.r.art': 'Pictures arrive in the background', 'wz.r.artN': '{done} of {total} downloaded', 'wz.r.artOff': 'Picture download is switched off.',
   'wz.r.bg': 'Continue in the background', 'wz.r.doneTitle': 'All set',
   'wz.s.games': 'Found', 'wz.s.accounts': 'Accounts', 'wz.s.noAccounts': 'none yet, sign in from Settings', 'wz.s.pad': 'Gamepad', 'wz.s.padOn': 'connected, ready for the couch', 'wz.s.padOff': 'not found, plug one in anytime',
@@ -790,7 +796,7 @@ const en = {
   'store.importOk': 'Added from Steam: {n}', 'store.importNone': 'No new games in your Steam list', 'store.importPrivate': 'The Steam profile is private or the list is empty',
   'store.importNoSteam': 'Sign in to Steam in Settings to import the list', 'store.importFail': 'Could not get the Steam list',
   'store.claimEpic': 'Claim on Epic ↗', 'store.freeUntil': 'until {date}', 'store.freeFrom': 'from {date}', 'store.freeSoon': 'Free soon', 'store.freeNow': 'Free now',
-  'store.mystery': 'Mystery game', 'store.noFree': 'No free games right now', 'store.noDeals': 'No deals for your region',
+  'store.mystery': 'Mystery game', 'store.mysteryWait': 'Epic names this game when the giveaway starts', 'store.noFree': 'No free games right now', 'store.noDeals': 'No deals for your region',
   'store.owned': 'In library', 'store.ownedHint': 'You already own this game: no need to buy it',
   'store.best': 'Best price for your region', 'store.noBest': 'No suitable offers for region {region}',
   'store.typeKey': 'key', 'store.typeGift': 'gift', 'store.typeOfficial': 'official',
@@ -803,7 +809,7 @@ const en = {
   'store.age': 'updated {n} {u} ago', 'store.ageNow': 'updated just now', 'au.min': 'min', 'au.h': 'h', 'au.d': 'd',
   'store.rates': '≈, CBR rate of {date}', 'store.sold': 'sold: {n}', 'store.sellerGood': '{p}% positive', 'store.regionsOf': 'region: {r}', 'store.regionsMore': 'region: {r} + {n} {w}', 'store.regionUnknown': 'region not stated',
   'store.addWish': 'Add to wishlist', 'store.removeWish': 'Remove from wishlist',
-  'store.offline': 'No connection: showing saved data', 'store.loading': 'Loading...', 'store.pageFail': 'Could not load the game page',
+  'store.offline': 'No connection: showing saved data', 'store.loading': 'Loading...', 'bk.listFail': 'Could not read the backup folder', 'store.pageFail': 'Could not load the game page',
   'store.free0': 'Free', 'store.discount': '-{n}%', 'store.lowNote': 'Low', 'store.sec.reference': 'Reference',
   'store.menu.open': 'Game page', 'store.menu.web': 'Open in the store ↗', 'store.menu.epic': 'Claim on Epic ↗',
   'store.openFail': 'Could not open the link', 'store.wishAdded': 'Added to the wishlist', 'store.wishRemoved': 'Removed from the wishlist',
@@ -919,6 +925,7 @@ const en = {
   'bk.p.library': 'Library', 'bk.p.settings': 'Settings', 'bk.p.settingsHint': 'Replace the current ones. Wallpaper and autostart stay', 'bk.p.wishlist': 'Wishlist', 'bk.p.options': 'Launch and display options',
   'bk.fav': 'favourites: {n}', 'bk.status': 'with a status: {n}', 'bk.played': 'played: {t}', 'bk.custom': 'added by you: {n}', 'bk.customMissing': 'not on this PC: {n}', 'bk.looks': 'own name or pictures: {n}', 'bk.looksMissing': 'pictures not in the file: {n}',
   'bk.how': 'How to restore', 'bk.merge': 'Add to what is here', 'bk.replace': 'Make it like the backup',
+  'bk.own': 'Your own games in this backup', 'bk.own.hint': 'These programs would be started as games. Restore only if you recognise them.', 'bk.own.noName': 'No name', 'bk.own.more': '… and {n} more characters',
   'bk.ef.games': 'games updated: {n}', 'bk.ef.colAdd': 'new collections: {n}', 'bk.ef.cusAdd': 'your games added: {n}', 'bk.ef.keeps': 'nothing is removed', 'bk.ef.lose': 'games losing marks or time: {n}', 'bk.ef.colDel': 'collections removed: {n}', 'bk.ef.cusDel': 'your games removed: {n}', 'bk.ef.wishDel': 'leaving the wishlist: {n}', 'bk.ef.same': 'nothing is lost',
   'bk.do': 'Restore', 'bk.doHint': 'A backup of what is here now is saved first', 'bk.askMerge': 'Add the data from the backup?', 'bk.askReplace': 'Replace the current data with the backup?', 'bk.done': 'Done, your data is restored',
   'bk.unknown': 'Some of the data comes from another version of Hex and is left alone.', 'bk.syncNote': 'Sync is on: the changes reach your other PCs too.',
@@ -928,7 +935,7 @@ const en = {
   'sync.folder': 'Folder', 'sync.now': 'Sync now', 'sync.nowHint': 'Hex does it by itself: after the start, after changes and on exit', 'sync.last': 'last time: {d}',
   'sync.pcs': 'PCs with this folder', 'sync.here': 'This PC', 'sync.seen': 'Last changes: {d}', 'sync.alone': 'No other PC yet. Turn sync on there and choose the same folder.',
   'sync.waiting': 'Files that cannot be read yet: {n}. They are probably still being copied, Hex tries again later.', 'sync.newer': 'Another PC has a newer Hex. Update the launcher here.',
-  'sync.note': 'Settings, wishlist, game saves, passwords and keys are not synced. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
+  'sync.note': 'Settings, wishlist, game saves and passwords are not synced. Store sign-ins move separately: Settings, Accounts. A game added by hand on another PC shows up as not installed. Play time only adds up and never goes down.',
   'sync.e.noFolder': 'The folder is not available now. Your data here is fine, Hex tries again later', 'sync.e.noWrite': 'Cannot write to the folder. Check the permissions and the free space', 'sync.e.safety': 'Could not make a backup, so sync did not start', 'sync.e.inHex': 'This is the folder of Hex itself. Choose another one', 'sync.e.otherProfile': 'Another profile already uses this folder. Choose another one', 'sync.e.failed': 'It did not work. Your data here is fine, Hex tries again later',
   'bk.e.tooBig': 'The file is too large for a Hex backup', 'bk.e.damaged': 'The file is damaged or not fully copied. Nothing was changed', 'bk.e.notOurs': 'This is not a Hex Launcher backup', 'bk.e.newer': 'The backup was made by a newer Hex. Update the launcher', 'bk.e.unreadable': 'Could not open the file', 'bk.e.safety': 'Could not save a backup of the current data, so nothing was changed', 'bk.e.failed': 'It did not work. All your data is as it was',
   'bug.report': 'Report a bug', 'bug.rowHint': 'Your description and the diagnostics report go to the developer: no keys, passwords or game list', 'bug.title': 'What happened?', 'bug.hint': 'Tell what you did and what went wrong. The diagnostics report goes with it: version, system, settings and the end of the log, without keys or passwords', 'bug.ph': 'For example: VALORANT does not start from the library', 'bug.send': 'Send', 'bug.sending': 'Sending the report…', 'bug.sent': 'Report sent {id}. Thank you!', 'bug.fail': 'Could not send: no connection to the server. You can save the diagnostics as a file', 'bug.tooMany': 'Too many reports in a row. Try again in an hour', 'bug.offer': 'Send this report to the developer?', 'bug.sendIt': 'Send with a description', 'bug.notNow': 'Not now', 'set.d.diag': 'Save diagnostics', 'set.d.diagHint': 'A text file for a bug report: no game list, but the last log lines may mention titles and paths. Check it before sending', 'set.d.diagDone': 'Diagnostics saved',
@@ -958,7 +965,7 @@ const en = {
   'lo.exeTitle': 'Executable', 'lo.noExes': 'No suitable files in the game folder', 'lo.saved': 'Launch options saved', 'lo.fail': 'Could not save the launch options',
   'lo.loadFail': 'Could not read the launch options',
   'verify.steam': 'Steam is verifying the files of "{t}"', 'verify.page': 'Opened "{t}" in {app}: verify files is in the game menu', 'verify.fail': 'Could not start the file check',
-  'uninstall.ask': 'Uninstall "{t}"? The launcher will ask you to confirm.', 'uninstall.do': 'Uninstall', 'uninstall.steam': 'Steam will ask you to confirm: "{t}"',
+  'uninstall.ask': 'Uninstall "{t}"? The launcher will ask you to confirm.', 'uninstall.do': 'Uninstall', 'uninstall.client': '{app} will ask you to confirm: "{t}"',
   'uninstall.askWin': 'Uninstall "{t}"? Windows settings will open.', 'uninstall.win': 'Opened "{t}" in Windows settings: press Uninstall there', 'mg.uninstallWin': 'Opens the game in Windows settings',
   'uninstall.page': 'Opened "{t}" in {app}: uninstall is in the game menu', 'uninstall.fail': 'Could not start the uninstall',
   // statistics
@@ -1086,11 +1093,12 @@ const en = {
   'dl.which': 'What to install?', 'dl.t.asking': 'Asking {app} what can be installed...', 'dl.t.held': '{t}: paused', 'dl.t.resumed': '{t}: resuming',
   'dl.issue.upToDate': 'There is no newer version', 'dl.issue.signIn': 'Sign in to {app} again', 'dl.issue.toolFailed': 'Could not get or start butler, the itch.io tool. Check the internet connection and try again',
   'acc.signingInWeb': 'Waiting for sign-in in the browser...', 'acc.itchNote': 'Sign-in opens in your browser, on the itch.io website. To install games, Hex downloads butler once, itch.io\'s own tool (about 10 MB).',
-  'acc.itchKey': 'butler, the itch.io tool, installs the games. It keeps the access key itself, in the Hex data folder.', 'acc.err.butler': 'Could not download or start butler. Check the internet connection and try again',
+  'acc.itchPlain': 'The exception is itch.io: its key lies in the Hex data folder unencrypted.', 'acc.itchKey': 'butler, the itch.io tool, installs the games. It keeps the access key itself, unencrypted, in the Hex data folder.', 'acc.err.butler': 'Could not download or start butler. Check the internet connection and try again',
   'uninstall.askHex': 'Delete "{t}" from the drive? The game files cannot be restored.', 'mg.uninstallHex': 'Hex deletes the game files itself',
   'dl.retry': 'Try again', 'dl.where': 'Where to install?', 'dl.inClient': 'Install in the {app} window', 'dl.restartNote': '{app} will close for a few seconds and come back in the tray.', 'dl.closeNote': 'You will need to quit {app}.',
   'dl.pauseNote': '{app} stays closed while paused. It comes back in the tray when you resume.', 'dl.noPause': 'Only the {app} window can pause it now: a game is running or {app} is busy.',
   'dl.move': 'Move to another drive', 'dl.moveHint': 'The game stays installed, saves are not touched', 'dl.moveWhere': 'Where to move it?', 'dl.noTargets': '{app} has no folder on another drive. Add one in the {app} settings',
+  'play.loading': 'Downloading {p}%', 'dl.t.install': '{t}: installed, ready to play', 'dl.t.update': '{t}: updated', 'dl.t.move': '{t}: moved',
   'dl.t.window': 'Continue in the {app} window', 'dl.t.cancelled': 'Cancelled', 'dl.t.paused': '{t}: paused, {app} is closed', 'dl.t.queued': '{t}: added to downloads', 'dl.t.closed': '{t}: starts when you quit {app}',
   'dl.issue.clientMissing': '{app} was not found on this PC', 'dl.issue.clientDidNotClose': '{app} did not close in time. Nothing was changed', 'dl.issue.unknownFormat': 'Hex does not recognise the files of {app} and changed nothing. Please do this in {app}',
   'dl.issue.noSpace': 'Not enough space on the drive', 'dl.issue.folderTaken': 'That folder already has files in it. Nothing was changed', 'dl.issue.writeFailed': 'The files of {app} could not be written. The previous ones were put back',
@@ -1256,9 +1264,10 @@ const OS_TEXT = {
 };
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
-Object.assign(ru, media.ru); Object.assign(en, media.en);
+Object.assign(ru, media.ru, signin.ru); Object.assign(en, media.en, signin.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
+Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 export const IS_MAC = OS === 'mac';
 if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }

@@ -16,11 +16,12 @@ export const backupError = (e) => { const k = String((e && e.message) || e); ret
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createBackupPages({ rl, show, isPage, rerender }) {
+  let listFailed = false;
   let list = [], busy = '', cur = null, info = null, error = '', replace = false;
   const chosen = new Set();
 
   async function load() {
-    try { list = await api.backupList(); } catch (e) { console.error(e); }
+    try { list = await api.backupList(); listFailed = false; } catch (e) { console.error(e); listFailed = true; }
     rerender();
   }
 
@@ -56,7 +57,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     } catch (e) { console.error(e); toast(backupError(e), 7000); busy = ''; rerender(); }
   }
 
-  const ask = () => openMenu(rl.el('do'), [{ label: t('bk.do'), run: restore }, { label: t('ask.cancel'), run: () => {} }], { title: t(replace ? 'bk.askReplace' : 'bk.askMerge') });
+  const ask = () => openMenu(rl.el('do'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('bk.do'), run: restore }], { title: t(replace ? 'bk.askReplace' : 'bk.askMerge') });
 
   function partText(p) {
     if (p === 'settings') return t('bk.p.settingsHint');
@@ -78,6 +79,16 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     return out.filter(Boolean).join(' · ') || t('bk.ef.same');
   }
 
+  /** The own games the chosen way brings in, with what each would start: a backup from somebody else can name any program. */
+  function ownRows() {
+    const own = chosen.has('library') ? (replace ? info.replace : info.merge).own : [];
+    if (!own.length) return [];
+    const cut = (s, max) => (s.length > max ? s.slice(0, max) + t('bk.own.more', { n: s.length - max }) : s);
+    const cmd = (g) => [g.program, ...g.args].map((a) => (/\s/.test(a) || !a ? `"${a}"` : a)).join(' ');
+    return [{ key: 'h-own', kind: 'head', label: t('bk.own') }, { key: 'own-hint', kind: 'info', quiet: true, label: t('bk.own.hint') },
+      ...own.map((g, i) => ({ key: 'own-' + i, kind: 'item', label: cut(g.title || t('bk.own.noName'), 120), desc: cut(cmd(g), 900) }))];
+  }
+
   const toggle = (p) => { if (chosen.has(p)) chosen.delete(p); else chosen.add(p); rerender(); };
   const pick = (v) => { replace = v; rerender(); };
 
@@ -91,7 +102,8 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     ],
     pages: {
       restore: () => [
-        { key: 'intro', kind: 'info', label: t(list.length ? 'bk.intro' : 'bk.none') },
+        { key: 'intro', kind: 'info', label: t(list.length ? 'bk.intro' : listFailed ? 'bk.listFail' : 'bk.none') },
+        ...(listFailed ? [{ key: 'again', kind: 'action', label: t('cat.retry'), run: load }] : []),
         ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
         { key: 'folder', kind: 'action', label: t('bk.folder'), desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
       ],
@@ -106,6 +118,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
           { key: 'merge', kind: 'radio', label: t('bk.merge'), desc: effectText(false), on: !replace, run: () => pick(false) },
           { key: 'replace', kind: 'radio', label: t('bk.replace'), desc: effectText(true), on: replace, run: () => pick(true) },
         );
+        rows.push(...ownRows());
         if (chosen.size) rows.push({ key: 'do', kind: 'action', label: t('bk.do'), desc: t('bk.doHint'), value: busy === 'restore' ? t('set.d.working') : '', run: ask });
         const notes = [info.unknown + info.skipped > 0 && t('bk.unknown'), info.sync && t('bk.syncNote')].filter(Boolean);
         if (notes.length) rows.push({ key: 'notes', kind: 'info', quiet: true, label: notes.join(' ') });

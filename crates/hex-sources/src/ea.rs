@@ -21,6 +21,8 @@ const LOG_TAIL: u64 = 24 * 1024 * 1024;
 pub struct InstallerData {
     pub title: Option<String>,
     pub content_id: Option<String>,
+    /// All of them: one per edition or region of the game, the account may own any.
+    pub content_ids: Vec<String>,
     /// First `<include>` ending with `.exe` (the game's real executable).
     pub main_exe: Option<String>,
     /// First launcher `<filePath>`, possibly with a `[HKEY_...\Value]` prefix.
@@ -61,13 +63,14 @@ fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
 pub fn parse_installerdata(xml: &str) -> InstallerData {
     let titles = elements(xml, "gameTitle");
     let title = titles.iter().find(|(a, _)| a.contains("\"en_US\"")).or_else(|| titles.first()).map(|(_, t)| xml_unescape(t.trim())).filter(|t| !t.is_empty());
-    let content_id = elements(xml, "contentID").first().map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty());
+    let content_ids: Vec<String> = elements(xml, "contentID").iter().map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+    let content_id = content_ids.first().cloned();
     let main_exe = elements(xml, "include")
         .into_iter()
         .map(|(_, t)| xml_unescape(t.trim()))
         .find(|t| t.to_ascii_lowercase().ends_with(".exe") && !t.contains('/') && !t.contains('\\'));
     let launcher_path = elements(xml, "filePath").first().map(|(_, t)| xml_unescape(t.trim())).filter(|t| !t.is_empty());
-    InstallerData { title, content_id, main_exe, launcher_path }
+    InstallerData { title, content_id, content_ids, main_exe, launcher_path }
 }
 
 /// `(offer_id, slug)` pairs found in EA app log text (JSON fragments such as `"offer_id":"X","slug":"y"`).
@@ -265,9 +268,8 @@ pub fn accept_candidates(cands: Vec<Candidate>) -> Vec<Candidate> {
             }
             continue;
         }
-        let k = key.replace('/', "\\");
-        if k.contains("\\steamapps\\") {
-            report::dropped(&label, "in a Steam library: the Steam copy");
+        if let Some(store) = crate::util::copy_of_other_store(&c.dir, Path::exists) {
+            report::dropped(&label, &format!("the {store} copy: listed there"));
             continue;
         }
         out.push(c);
@@ -288,8 +290,8 @@ pub fn accept_candidates(cands: Vec<Candidate>) -> Vec<Candidate> {
 struct Found {
     game: ScannedGame,
     launcher_exe: Option<PathBuf>,
-    /// `contentID` from installerdata: the id the EA app looks a URL launch up by.
-    content_id: Option<String>,
+    /// `contentID`s from installerdata: the ids the EA app looks a URL launch up by.
+    content_ids: Vec<String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -422,7 +424,7 @@ impl EaSource {
             g.exe_hint = data.main_exe;
             let launcher_exe =
                 data.launcher_path.as_deref().map(|p| win_path(&reg::resolve_reference(p).unwrap_or_else(|| p.to_string()))).filter(|p| p.is_file());
-            out.push(Found { game: g, launcher_exe, content_id: data.content_id });
+            out.push(Found { game: g, launcher_exe, content_ids: data.content_ids });
         }
         out
     }
@@ -472,8 +474,9 @@ impl LibrarySource for EaSource {
         // Prefer the content id: an offer id in `origin2://game/launch` fails with EntitlementNotFound ("downloaded by
         // another user") when the game is owned through a linked account, while the installed copy's content id resolves.
         let found = self.find_all().into_iter().find(|f| f.game.id() == game.id);
-        if let Some(c) = found.as_ref().and_then(|f| f.content_id.as_deref()).filter(|c| safe_uri_id(c)) {
-            return Ok(launch_uri(c));
+        // All of them, comma separated, as Lutris does (lutris/services/ea_app.py, get_launch_arguments).
+        if let Some(ids) = found.as_ref().and_then(|f| join_ids(&f.content_ids)) {
+            return Ok(launch_uri(&ids));
         }
         let id = game.native_id();
         if id.starts_with("Origin.OFR.") && safe_uri_id(id) {
@@ -488,9 +491,12 @@ impl LibrarySource for EaSource {
         }
     }
     fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        // The same link as the start: for a game that is not there the EA app offers its download. Origin's `game/download` is
+        // not known to the EA app (Lutris, ea_app.py).
         let id = game.native_id();
-        if id.starts_with("Origin.OFR.") {
-            Ok(LaunchCmd::uri(format!("origin2://game/download?offerId={id}")))
+        let id = id.strip_prefix("content-").filter(|c| c.chars().all(|c| c.is_ascii_digit())).unwrap_or(id);
+        if safe_uri_id(id) && (id.starts_with("Origin.OFR.") || id.chars().all(|c| c.is_ascii_digit())) {
+            Ok(launch_uri(id))
         } else {
             self.open_launcher_cmd()
         }
@@ -504,6 +510,11 @@ impl LibrarySource for EaSource {
 /// Ids that go into an `origin2://` URL come from files and logs: only plain id characters are let through.
 fn safe_uri_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+fn join_ids(ids: &[String]) -> Option<String> {
+    let ok: Vec<&str> = ids.iter().map(String::as_str).filter(|c| safe_uri_id(c)).take(20).collect();
+    (!ok.is_empty()).then(|| ok.join(","))
 }
 
 fn launch_uri(id: &str) -> LaunchCmd {
@@ -544,6 +555,14 @@ mod tests {
     }
 
     #[test]
+    fn every_content_id_goes_into_the_link() {
+        let d = parse_installerdata("<contentIDs><contentID>1026482</contentID><contentID> 1026484 </contentID><contentID>a&amp;b</contentID></contentIDs>");
+        assert_eq!(d.content_id.as_deref(), Some("1026482"));
+        assert_eq!(join_ids(&d.content_ids).as_deref(), Some("1026482,1026484"));
+        assert_eq!(join_ids(&[]), None);
+    }
+
+    #[test]
     fn offers_from_logs() {
         let log = r#"junk "params":{"dlc_count":0,"id_list":"Origin.OFR.50.0002694","offer_id":"Origin.OFR.50.0002694","slug":"apex-legends","trigger":"x"},"systemUptime":1
             "offer_id":"Origin.OFR.50.0001234","other":1,"slug":"battlefield-2042" "offer_id":"bad""#;
@@ -561,7 +580,7 @@ mod tests {
         let s = EaSource::new();
         let g = Game::merge(ScannedGame::new(Source::Ea, "Origin.OFR.50.9999999", "Hex Not Installed", true), &UserState::default());
         assert_eq!(s.launch_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/launch/?offerIds=Origin.OFR.50.9999999&autoDownload=1"));
-        assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("origin2://game/download?offerId=Origin.OFR.50.9999999"));
+        assert_eq!(s.install_cmd(&g).unwrap(), launch_uri("Origin.OFR.50.9999999"));
         let no_offer = Game::merge(ScannedGame::new(Source::Ea, "zzz-not-installed", "Z", true), &UserState::default());
         assert!(s.launch_cmd(&no_offer).is_err());
     }
@@ -617,6 +636,9 @@ mod content_id_launch {
             root.join("Random"),
             root.join("SteamLibrary").join("steamapps").join("common").join("Apex"),
         );
+        let epic = root.join("Epic Games").join("Fallen Order");
+        mk(&epic, true);
+        std::fs::create_dir_all(epic.join(".egstore")).unwrap();
         mk(&with_data, true);
         mk(&cleanup_only, false);
         mk(&plain, false);
@@ -644,7 +666,7 @@ mod content_id_launch {
         let mut cands = uninstall_candidates(&un);
         assert_eq!(cands.len(), 2, "{cands:?}");
         assert!(cands[0].strong && cands[0].dir == cleanup_only);
-        cands.extend([&with_data, &plain].iter().map(|d| Candidate { dir: (*d).clone(), title: None, strong: false }));
+        cands.extend([&with_data, &plain, &epic].iter().map(|d| Candidate { dir: (*d).clone(), title: None, strong: false }));
         cands.push(Candidate { dir: with_data.clone(), title: Some("Apex Legends".into()), strong: false });
         let ok = accept_candidates(cands);
         let dirs: Vec<&Path> = ok.iter().map(|c| c.dir.as_path()).collect();

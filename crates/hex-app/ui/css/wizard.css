@@ -1,6 +1,7 @@
 /* First-run wizard: calm full-screen steps on a slowly drifting dark background, same left margin as the rest. */
 .wizard { background: #07090e; z-index: 35; overflow: hidden; opacity: 0; transition: opacity 360ms ease; }
 .wizard.shown { opacity: 1; }
+.wizard.at-once { opacity: 1; transition: none; }   /* the very first start: nothing to fade in from */
 .wz-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .wz-bg i { position: absolute; border-radius: 50%; will-change: transform; }
 .wz-bg .a { width: 150%; height: 150%; left: -30%; top: -60%;
@@ -154,3 +155,7 @@
 .wz-chip .lmark { width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: calc(14 * var(--u)); font-size: calc(28 * var(--ut)); background: rgba(255, 255, 255, .16); }
 .wz-chip .lmark svg { width: 62%; height: 62%; }
 .wz-chip.more { padding: 0 calc(26 * var(--u)); color: rgba(255, 255, 255, max(.8, var(--dim))); }
+/* the code of the sign-in transfer: read from one screen, typed on another */
+.wz-code, .st-row[data-key="code"] .st-l { font-variant-numeric: tabular-nums; letter-spacing: .08em; font-weight: 600; user-select: text; }
+.wz-code { margin-top: calc(48 * var(--u)); font-size: calc(112 * var(--ut)); line-height: 1.1; color: #fff; }
+.st-row[data-key="code"] .st-l { font-size: calc(60 * var(--ut)); }

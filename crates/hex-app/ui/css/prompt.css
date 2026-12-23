@@ -1,0 +1,17 @@
+/* A store's question and an itch.io licence (js/parts/prompt.js), in the frame of the `ask` dialog. */
+.prompt { z-index: 57; }
+.prompt .ask-btns { justify-content: flex-start; margin-top: calc(18 * var(--u)); }
+.prompt .pr-game { font-size: calc(34 * var(--ut)); font-weight: 600; color: var(--text); }
+.prompt .pr-pad { padding-top: calc(20 * var(--u)); border-top: calc(2 * var(--u)) solid rgba(255, 255, 255, .14); }
+.prompt.lic .ask-box { width: calc(1700 * var(--u)); }
+.pr-text { max-height: calc(720 * var(--u)); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: calc(28 * var(--u)) calc(34 * var(--u)); border-radius: calc(20 * var(--u));
+  background: rgba(255, 255, 255, .06); border: calc(3 * var(--u)) solid transparent; font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.45; color: #e8e8ea; }
+.pr-text.focus { border-color: rgba(255, 255, 255, .7); }
+.dl-btn .dot { position: absolute; right: calc(22 * var(--u)); top: calc(20 * var(--u)); width: calc(20 * var(--u)); height: calc(20 * var(--u)); border-radius: 50%; background: #fff; }
+.dl-btn .dot[hidden] { display: none; }
+.stage-actions { display: flex; flex-direction: column; align-items: center; gap: calc(20 * var(--u)); }
+.stage-actions[hidden] { display: none; }
+.stage-actions .hint { font-size: calc(32 * var(--ut)); }
+.stage-actions button { padding: calc(12 * var(--u)) calc(26 * var(--u)); border-radius: calc(40 * var(--u)); background: rgba(0, 0, 0, .35); }
+.stage-actions button:hover { background: rgba(255, 255, 255, .16); }
+.stage-pad { font-size: calc(30 * var(--ut)); color: #e8e8ea; text-shadow: var(--shadow-text); }

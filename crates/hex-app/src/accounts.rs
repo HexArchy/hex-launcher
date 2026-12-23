@@ -551,6 +551,29 @@ fn refresh_session(app: &AppHandle, s: Source, epoch: u64) -> Refresh {
     }
 }
 
+/// A code for one more session of the account the store's web profile is signed in to, from a window nobody sees. None when the
+/// store wants something typed. The caller holds the sync lock of the store (sign-in transfer, `signins.rs`).
+pub(crate) fn second_code(app: &AppHandle, s: Source) -> Option<String> {
+    let acc = accounts(app);
+    if s != Source::Gog || !acc.profile_dir(s).exists() {
+        return None;
+    }
+    let nonce = new_nonce();
+    let url = nav::login_url_n(s, &nonce)?;
+    if let Some(w) = app.get_webview_window(&bg_label(s)) {
+        let _ = w.destroy();
+    }
+    let run = open_web(app, s, &url, &bg_label(s), false, &nonce).ok()?;
+    let epoch = acc.epoch(s);
+    let a2 = acc.clone();
+    let out = wait_outcome(app, s, &run, &AtomicBool::new(false), false, &move || a2.epoch(s) != epoch);
+    close_web(&run);
+    match out {
+        Outcome::Code(c) => Some(c),
+        _ => None,
+    }
+}
+
 /// Steam key for a read-only call (friends). If the cached token is dead and `reread` is allowed, it is re-read from the
 /// store's own web profile.
 pub fn steam_key_for_friends(app: &AppHandle, reread: bool) -> Option<Credential> {
@@ -859,6 +882,9 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
             }
         }
     };
+    if crate::commands::client_missing(&state, game.source, &cmd) {
+        return Err(hex_core::SourceError::NotInstalled.to_string());
+    }
     crate::prompts::expect(app, game.source, Some(id), crate::prompts::watch::Why::Install);
     state.launch.run_untracked(&cmd).map_err(|e| e.to_string())?;
     Ok(kind)

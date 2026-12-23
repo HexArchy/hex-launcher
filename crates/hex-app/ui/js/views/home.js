@@ -4,7 +4,7 @@
 // library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, homeGames, homeRows, SPECIAL_LIB } from '../state.js';
+import { state, set, subscribe, homeGames, homeRows, SPECIAL_LIB, feature } from '../state.js';
 import { isPinned, stepPin, endPinMove } from '../homeprefs.js';
 import { play } from '../actions.js';
 import { t, plural } from '../i18n.js';
@@ -24,7 +24,7 @@ export function mountHome(root) {
   });
   const menuOf = (g) => gameMenuItems(g, { page: () => openPage(g.id) });
   /** The library tile's own menu: what is about all the games rather than one. */
-  const libMenu = () => [{ label: t('hint.open'), run: () => set({ screen: 'library' }) }, ...(state.games.length ? [{ label: t('wp.title'), run: openWhatPlay }] : []), { label: t('set.cat.stats'), run: () => openStats() }, { label: t('set.cat.trophies'), run: () => openTrophies() }];
+  const libMenu = () => [{ label: t('hint.open'), run: () => set({ screen: 'library' }) }, ...(state.games.length ? [{ label: t('wp.title'), run: openWhatPlay }] : []), { label: t('set.cat.stats'), run: () => openStats() }, ...(feature('trophies') ? [{ label: t('set.cat.trophies'), run: () => openTrophies() }] : [])];
   const badge = h('span', { class: 'badge' });
   const pinMark = h('span', { class: 'pinmark', hidden: true }, ico('pin'));
   const ttext = h('span', { class: 't' });
@@ -40,7 +40,7 @@ export function mountHome(root) {
   const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', onclick: () => findGames() }, t('home.emptyAct')));
   const emptyBtn = empty.lastChild;
   let onEmpty = true;   // no games yet: the button has the focus, Up goes to the library tile
-  const findGames = () => set({ overlay: 'wizard' });
+  const findGames = () => set({ overlay: 'wizard', wizardStart: 'launchers' });
   const isEmpty = () => !empty.hidden;
   function paintEmpty() { root.classList.toggle('no-games', isEmpty() && onEmpty); emptyBtn.classList.toggle('is-focus', onEmpty); }
 
@@ -185,7 +185,7 @@ export function mountHome(root) {
       row.layout(idx());
       fillInfo();
     }
-    if (keys.has('running')) fillInfo();
+    if (keys.has('running') || keys.has('downloads')) fillInfo();
   });
   paintMode();
   pinSig = pinsNow();

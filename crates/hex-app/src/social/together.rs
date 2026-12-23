@@ -223,7 +223,8 @@ pub fn judge(mine: &str, friend: &str, net: Option<&Net>) -> Verdict {
         return on_store(mine);
     }
     match n.cross {
-        Cross::On if friend != "xbox" || n.xbox => together(),
+        // the note may take something back ("online will follow"), so it is shown
+        Cross::On if friend != "xbox" || n.xbox => Verdict { note: n.note.clone(), ..together() },
         Cross::Limited => match n.only.as_deref() {
             Some(s) if s == mine && s == friend => together(),
             Some(s) if s == friend => on_store(s),

@@ -161,6 +161,11 @@ impl LaunchService {
         self.execute(cmd)
     }
 
+    /// Whether a program with this name runs (from the same snapshots as the games).
+    pub fn program_running(&self, name: &str) -> bool {
+        self.procs.snapshot().iter().any(|p| p.name.eq_ignore_ascii_case(name))
+    }
+
     /// Whether a game is currently launching/running.
     pub fn is_active(&self, game_id: &str) -> bool {
         lock(&self.active).contains(game_id)
@@ -438,6 +443,10 @@ impl Matcher {
         }
     }
 
+    fn matches_dir_or_hint(&self, p: &ProcInfo) -> bool {
+        self.matches_dir(p) || self.matches(p)
+    }
+
     pub fn matches(&self, p: &ProcInfo) -> bool {
         if self.in_package(p) {
             return true;
@@ -451,6 +460,44 @@ impl Matcher {
             None => true,
             Some(h) => hint_matches(&img, h),
         }
+    }
+}
+
+/// Tells from process snapshots whether the game is up. The adapter's exe hint names the game's own process, but it can be wrong
+/// (another DirectX version, a trial, a renamed exe): then any other process of the game's folder that stays is the game. Helpers
+/// ([`crate::quit::is_side_process`]) never are, so one left behind does not keep a finished game running.
+#[derive(Debug, Default)]
+pub struct Watch {
+    /// The hinted process was seen: nothing else counts from now on.
+    hinted: bool,
+    /// Another process of the folder has been there since.
+    other: Option<Instant>,
+}
+
+/// A bootstrap makes way for the hinted exe sooner than this.
+const OTHER_HOLD: Duration = Duration::from_secs(20);
+
+impl Watch {
+    pub fn found(&mut self, now: Instant, matcher: &Matcher, procs: &[ProcInfo], me: u32) -> bool {
+        let mut other = false;
+        for p in procs.iter().filter(|p| p.pid != me && matcher.matches_dir_or_hint(p)) {
+            let (side, hit) = (crate::quit::is_side_process(&p.name), matcher.matches(p));
+            if side {
+                // an anti-cheat bootstrap may be all the adapter knows, so it is not nothing
+                other |= hit && matcher.hint.is_some();
+                continue;
+            }
+            if hit {
+                self.hinted = true;
+                return true;
+            }
+            other = true;
+        }
+        if self.hinted || !other {
+            self.other = None;
+            return false;
+        }
+        now.duration_since(*self.other.get_or_insert(now)) >= OTHER_HOLD
     }
 }
 
@@ -624,8 +671,9 @@ impl Job {
         let me = std::process::id();
         let mut tr = Tracker::new(self.opts.clone(), Instant::now());
         let mut noted = Instant::now();
+        let mut watch = Watch::default();
         loop {
-            let found = self.procs.snapshot().iter().any(|p| p.pid != me && self.matcher.matches(p));
+            let found = watch.found(Instant::now(), &self.matcher, &self.procs.snapshot(), me);
             match tr.tick(Instant::now(), now_unix(), found) {
                 Tick::Idle => {}
                 Tick::Started => {
@@ -793,6 +841,31 @@ mod tests {
         assert!(!m.matches_dir(&procs[0]));
         let m = Matcher::for_game(&game("1", Some(p("C:\\Games")), Some("foo.exe")), &exe_cmd(p("C:\\Games\\foo.exe")));
         assert!(m.matches_dir(&procs[0]) && !m.matches_dir(&procs[1]));
+    }
+
+    #[test]
+    fn helpers_are_not_the_game_and_a_wrong_hint_does_not_lose_it() {
+        let t0 = Instant::now();
+        let dir = Path::new(p("C:\\Games\\Foo"));
+        let of = |names: &[&str]| -> Vec<ProcInfo> {
+            names.iter().enumerate().map(|(i, n)| ProcInfo { pid: 10 + i as u32, name: n.to_string(), image: Some(dir.join(n)) }).collect()
+        };
+        let side = of(&["gamelaunchhelper.exe", "EasyAntiCheat_EOS.exe", "Foo_BE.exe", "LeagueCrashHandler64.exe", "steam.exe"]);
+        // no hint: whatever is no helper is the game, at once
+        let (m, mut w) = (Matcher::new(Some(dir), None), Watch::default());
+        assert!(!w.found(at(t0, 0), &m, &side, 1) && !w.found(at(t0, 100), &m, &side, 1));
+        assert!(w.found(at(t0, 101), &m, &of(&["LeagueClient.exe", "LeagueCrashHandler64.exe"]), 1));
+        // the hint names another exe than the one that runs
+        let m = Matcher::new(Some(dir), Some("foo_dx12.exe"));
+        let mut w = Watch::default();
+        let other = of(&["foo.exe"]);
+        assert!(!w.found(at(t0, 0), &m, &other, 1) && !w.found(at(t0, 19), &m, &other, 1));
+        assert!(w.found(at(t0, 20), &m, &other, 1) && !w.found(at(t0, 22), &m, &[], 1));
+        // the hinted game ran: what it leaves behind is not the game
+        let mut w = Watch::default();
+        assert!(!w.found(at(t0, 0), &m, &of(&["boot.exe"]), 1));
+        assert!(w.found(at(t0, 5), &m, &of(&["boot.exe", "foo_dx12.exe"]), 1));
+        assert!(!w.found(at(t0, 60), &m, &of(&["boot.exe"]), 1) && !w.found(at(t0, 600), &m, &of(&["boot.exe"]), 1));
     }
 
     fn at(t0: Instant, s: u64) -> Instant {

@@ -1,7 +1,7 @@
 // Inviting a friend to a game and joining them: actions shared by the friends panel, the card and Settings. Hex never sends anything:
 // it prepares a text, copies it and opens the platform's own chat.
 import { api } from './ipc.js';
-import { state, set, gameById } from './state.js';
+import { state, set, gameById, pageFromOverlay } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { play } from './actions.js';
@@ -25,7 +25,7 @@ export async function joinFriend(key, gameId) {
   if (state.running[tile.id]) { start().catch((e) => toast(e.said)); return; }   // the game runs already: Steam hands the session to it
   if (Object.keys(state.running).length) { toast(t('soc.e.busy')); return; }
   const c = tile.id === gameId ? tile : (tile.copies || []).find((x) => x.id === gameId);
-  if (!c || !c.installed) { set({ friendsFrom: null, overlay: null, pageId: tile.id, pageFrom: 'home', screen: 'page' }); toast(t('soc.e.install'), 5000); return; }
+  if (!c || !c.installed) { pageFromOverlay(tile.id); toast(t('soc.e.install'), 5000); return; }
   if (state.overlay) set({ friendsFrom: null, overlay: null });
   await play(tile.id, null, tile.id === gameId ? null : { ...tile, id: c.id, source: c.source, installed: true }, start);
 }

@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onGameState, onLibraryChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
-import { installHere, loadHexItch, reloadStores } from './downloads.js';
+import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe } from './state.js';
 import { toast } from './parts/toast.js';
@@ -12,6 +12,8 @@ import { askText, isAskOpen } from './parts/ask.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
+import { licenceGate, promptOfGame, showPrompt } from './prompts.js';
+import { isPromptOpen } from './parts/prompt.js';
 import { buzz } from './haptics.js';
 import { openStage, leave as leaveStage, bindStage } from './parts/stage.js';
 import { started } from './copies.js';
@@ -42,7 +44,7 @@ function untrackLaunch(id) {
 const hasLauncherApp = (g) => !['custom', 'thirdparty', 'hydra'].includes(g.source);
 
 // With a menu, dialog, sheet or keyboard open a help menu would be out of the gamepad's reach or replace the user's menu: use a toast.
-const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen();
+const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPromptOpen();
 
 /** Why the start failed, in plain words; '' when the backend's answer says nothing a player could use. */
 function launchReason(e) {
@@ -135,12 +137,15 @@ export async function play(id, via = null, copy = null, start = null) {
   const tile = gameById(id), g = copy || tile;
   if (!tile) return;
   id = tile.id;
+  const asks = promptOfGame(id);
+  if (asks) return showPrompt(asks);   // the button says "needs your answer"
   if (!g.installed) return install(g.id);
   // the game just closed but the tracker has not said so yet: start again once it has
   if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (state.running[id]) { if (launchPhase(id) === 'stuck') launchHelp(id); return; }
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
+  if (!(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
   if (state.running[id]) return;
   buzz('launch');
   started.set(id, g.id);
@@ -169,6 +174,8 @@ export async function play(id, via = null, copy = null, start = null) {
 export async function install(id, { anyway = false } = {}) {
   const g = gameById(id);
   if (!g) return;
+  const going = downloadOf(g);
+  if (going) { openDownloads(going.id); return; }
   if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   const lack = anyway ? null : shortageOf(id);
   if (lack) {
@@ -309,7 +316,7 @@ export async function accountSignIn(source) {
     const a = await api.signIn(source);
     putAccount(a);
     if (source === 'itch') reloadStores();
-    if (a && a.state === 'signedIn' && !(cur && cur.state === 'signedIn')) toast(t('toast.signedIn', { name: sourceName(source) }));
+    if (a && a.state === 'signedIn') toast(t('toast.signedIn', { name: sourceName(source) }));
   } catch (e) { console.error(e); if (cur) putAccount(cur); errorHelp(t('toast.accFail'), retry(() => accountSignIn(source))); }
 }
 export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }
@@ -410,8 +417,9 @@ export async function removeCollection(name) {
 
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => !!g.installed && MANAGED.includes(g.source);
+const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar'];   // the client asks at once and removes the game
 /** Xbox / Store games are removed on their page in Windows settings. */
-export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || isHexItch(g)));
+export const canUninstall = (g) => canManage(g) || (!!g.installed && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
 /** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */
 export const isHexItch = (g) => state.hexItch.includes(g.id);
 
@@ -430,7 +438,7 @@ export function uninstallGame(id, anchor) {
 
 async function doUninstall(g) {
   const own = isHexItch(g);
-  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : g.source === 'steam' ? t('uninstall.steam', { t: g.title }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
+  try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : ASKS_ITSELF.includes(g.source) ? t('uninstall.client', { t: g.title, app: sourceApp(g.source) }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 
