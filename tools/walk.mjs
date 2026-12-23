@@ -7,6 +7,10 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
+import os from 'node:os';
+
+/** Browsers to run at once: a headless one takes about 1 GB, and other work needs room too. */
+const spare = (most) => Math.max(1, Math.min(most, Math.floor(os.freemem() / 2 ** 30 / 2)));
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return a ? a.split('=').slice(1).join('=') || true : d; };
@@ -15,7 +19,7 @@ const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon'];
 const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
-  'stats', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info',
+  'stats', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_',
   'settings/accounts&fail=get_accounts', 'settings/friends&fail=friends_get_config', 'settings/extras&fail=get_extras', 'settings/profiles&fail=profiles_', 'settings/addons&fail=addons_list', 'settings/notifications&fail=notes_list', 'home/0&manage&fail=get_launch',
@@ -125,7 +129,7 @@ async function walk(b, open, route, lang, put) {
 }
 
 async function main() {
-  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', 6), port = +arg('port', 8950), t0 = Date.now();
+  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), port = +arg('port', 8950), t0 = Date.now();
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
   const both = langs.length > 1, todo = routes.map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
