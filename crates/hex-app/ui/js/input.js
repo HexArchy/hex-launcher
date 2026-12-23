@@ -17,6 +17,7 @@ import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, scrollersIn, MARK } from './nav.js';
 import { padKindOf } from './parts/glyphs.js';
+import { mountTouch } from './touch.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-hero', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
@@ -307,6 +308,18 @@ export function mountInput(v) {   // v: the mounted views by name
     if (dir) wheelNav(dir, e);
   }, { passive: true });
   window.addEventListener('blur', closeMenu);
+
+  // A swipe where nothing scrolls by itself does what the wheel or the arrow on the screen does.
+  const layered = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen() || state.overlay;
+  mountTouch({
+    back: () => { if (layered() || state.screen !== 'home' || state.homeRows) dispatch('back'); },
+    swipe: (dir) => {
+      if (layered()) return;
+      if (state.screen === 'home') { if (state.homeRows) v.home.wheel(dir); else if (dir > 0) v.home.command('down'); }
+      else if (state.screen === 'page') { if (dir > 0) v.page.wheel(1); else if (!v.page.leaveInfo()) leavePage(); }
+      else if (state.screen === 'storepage') { if (dir > 0) v.storepage.wheel(1); else if (!v.storepage.leaveInfo() && v.storepage.atTop()) leavePage(state.storeFrom || 'store'); }
+    },
+  });
 
   // Right stick: lists scroll for real (the focus ring stays), game pages step like the wheel.
   let scroller = null, scrollerAt = 0, armed = true;

@@ -395,6 +395,7 @@ export function mountStorePage(root) {
   const self = {
     open: load,
     inDetails: () => inDetails,
+    leaveInfo() { if (!inDetails) return false; closeDetails(); return true; },
     atBottom: () => right.scrollTop + right.clientHeight >= right.scrollHeight - 4,
     atTop: () => !inDetails && right.scrollTop <= 2,
     wheel(dir) { if (inDetails) return det.command(dir > 0 ? 'down' : 'up'); if (dir > 0 && right.scrollTop + right.clientHeight >= right.scrollHeight - 4) openDetails(); return true; },
