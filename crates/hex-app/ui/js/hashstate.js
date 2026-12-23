@@ -6,6 +6,7 @@ import { unitPx } from './scale.js';
 import { openFilters } from './parts/filtersheet.js';
 import { openLibraryFilters, loadGenres } from './libfilter.js';
 import { openStats } from './views/stats.js';
+import { openMedia } from './media.js';
 
 export function applyHash() {
   const h0 = location.hash;
@@ -55,6 +56,7 @@ export function applyHash() {
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<page>, or add &keys=ArrowDown.Enter
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
+  else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null });   // #media[/<index of a game>] (flags: media10k, medianone, mediafail, mediascan)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/<step>
   else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock, #friends/off
   return view === 'search' ? a || '' : null;

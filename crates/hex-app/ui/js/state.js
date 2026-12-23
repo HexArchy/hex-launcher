@@ -83,6 +83,8 @@ export const state = {
   providers: [],       // addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
   overridden: [],      // integrations whose library an addon answers right now: their built-in games are left out of `games`
   providerGames: [],   // games the overriding addons returned (Game-shaped, `addon.kind === 'provider'`)
+  backdrops: {},       // game id -> the user's own screenshot chosen as its background (js/media.js)
+  mediaOpen: null,     // how the gallery is about to be opened: { game, path, from }
   artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
 };
 
@@ -113,7 +115,8 @@ export function set(patch) {
 export function composeGames(base = state.baseGames) {
   const over = state.overridden, art = state.artOverrides;
   const own = base.filter((g) => !over.includes(g.source)).map((g) => (art[g.id] ? { ...g, ...art[g.id] } : g));
-  return [...own, ...state.providerGames, ...state.addonGames];
+  const all = [...own, ...state.providerGames, ...state.addonGames], mine = state.backdrops;
+  return Object.keys(mine).length ? all.map((g) => (mine[g.id] ? { ...g, hero: mine[g.id], heroes: [{ path: mine[g.id], width: 0, height: 0, kind: 'user' }] } : g)) : all;
 }
 
 export function setLibrary(payload) {

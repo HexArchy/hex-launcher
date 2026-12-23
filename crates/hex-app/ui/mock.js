@@ -8,6 +8,7 @@ import { makeExtraCommands } from './mockextras.js';
 import { makeFriendsCommands } from './mockfriends.js';
 import { makeMcpCommands } from './mockmcp.js';
 import { makeTrophyCommands } from './mocktrophies.js';
+import { makeMediaCommands } from './mockmedia.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeAddonCommands } from './mockaddons.js';
@@ -260,6 +261,7 @@ const commands = {
   ...makeFriendsCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
   ...makeTrophyCommands({ games, find, NOW }),
+  ...makeMediaCommands({ games, NOW, mockShot }),
   ...makeSteamCommands({ games, find, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   get_library: () => library(),

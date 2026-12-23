@@ -1,6 +1,7 @@
 // The only place with user-visible strings. t('key', {n: 3}) -> text in the current language (ru / en).
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
+import * as media from './i18nmedia.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -918,6 +919,7 @@ const OS_TEXT = {
 };
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
+Object.assign(ru, media.ru); Object.assign(en, media.en);
 const DICTS = { ru, en };
 let current = 'ru';
 

@@ -39,7 +39,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
   friends: (c) => c.startsWith('friends_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
-  mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
+  media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
   if (typeof location === 'undefined') return [];
@@ -183,6 +183,13 @@ export const api = {
   getStats: (month) => call('get_stats', { tzOffsetMin: -new Date().getTimezoneOffset(), month: month || null }),
   getPcgw: (id) => call('get_pcgw', { id }).catch(() => null),
   getLocalScreenshots: (id) => call('get_local_screenshots', { id }).catch(() => []),
+  mediaList: (rescan) => call('media_list', { rescan: !!rescan }),
+  mediaGame: (id) => call('media_game', { id }),
+  mediaReveal: (path) => call('media_reveal', { path }),
+  mediaCopy: (path) => call('media_copy', { path }),
+  mediaPoster: (path, jpeg) => call('media_poster', { path, jpeg }),
+  mediaBackdrops: () => call('media_backdrops').catch(() => ({})),
+  mediaSetBackdrop: (id, path) => call('media_set_backdrop', { id, path: path || null }),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
   getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
   steamAccounts: () => call('steam_accounts'),
@@ -318,6 +325,11 @@ export async function onAccountChanged(fn) {
 export async function onFriendsChanged(fn) {
   if (isTauri && FMOCK) return (await import('./mock.js')).mockListen('friends-changed', fn);
   return (await getBackend()).listen('friends-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `media-changed`: the scan for screenshots and clips finished, or found something new. */
+export async function onMediaChanged(fn) {
+  return (await getBackend()).listen('media-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `trophies-changed` (payload: { scan } while the library is read, or { gameId, title, gained: [names], count } after a game). */
