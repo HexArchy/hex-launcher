@@ -28,6 +28,20 @@ pub struct LibraryPayload {
     /// User collection names (also the empty ones), in creation order.
     #[serde(default)]
     pub collections: Vec<String>,
+    /// Smart collections (saved library filters), in creation order.
+    #[serde(default)]
+    pub smart: Vec<SmartCollection>,
+}
+
+/// A saved library filter that updates itself. `rules` is an open map (see "Smart collections" in docs/ARCHITECTURE.md):
+/// a rule a build does not know is ignored and kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartCollection {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub rules: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

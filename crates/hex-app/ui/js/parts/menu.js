@@ -55,7 +55,7 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
     const gart = info ? info.querySelector('.gart') : null;
     if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
   } else {
-    const r = anchor.getBoundingClientRect();
+    const r = (anchor.classList.contains('lcell') && anchor.querySelector('.lface') || anchor).getBoundingClientRect();
     x = align === 'right' ? r.right - bw : r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
     // a long list fits neither under nor over its row: centre it on the row
@@ -72,8 +72,11 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
       else { x = r.right + 18; y = ry; }
     }
   }
+  // a tile stays visible: its menu opens beside it, on the side with room
+  const tile = !at && anchor && anchor.classList.contains('lcell') ? (anchor.querySelector('.lface') || anchor).getBoundingClientRect() : null;
+  if (tile) { const gap = Math.round(24 * unitPx()); x = tile.right + gap + bw <= W - m ? tile.right + gap : tile.left - gap - bw; y = tile.top; }
   // a menu hanging off a control stays inside the content edge (220u from the right)
-  const edge = at ? W - m : W - Math.round(220 * unitPx());
+  const edge = at || tile ? W - m : W - Math.round(220 * unitPx());
   x = Math.max(m, Math.min(edge - bw, x));
   y = Math.max(m, Math.min(H - bh - m, y));
   box.style.transform = `translate(${x}px, ${y}px)`;
@@ -146,10 +149,11 @@ function statusAndCollections(g) {
 }
 
 /** The short "…" menu of one game. Launch options, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
-export function gameMenuItems(g, { page, onPage, onMove } = {}) {
+export function gameMenuItems(g, { page, onPage, onMove, select } = {}) {
   if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
+  if (select) list.push({ label: t('sel.start'), run: select });
   if (state.running[g.id] && state.running[g.id] !== 'closing') list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });

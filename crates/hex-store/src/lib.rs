@@ -4,6 +4,7 @@
 //! `schemaVersion` and is written atomically (temp file + rename).
 
 pub mod artlink;
+mod batch;
 pub mod components;
 pub mod custom;
 pub mod diskuse;
@@ -23,12 +24,14 @@ pub mod playnite;
 pub mod procs;
 pub mod quit;
 pub mod saves;
+pub mod smart;
 pub mod squareart;
 pub mod steamart;
 mod store;
 pub mod suggest;
 pub mod sysdir;
 
+pub use batch::{BatchChange, BatchResult};
 pub use error::StoreError;
 pub use group::normalize_title;
 pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSink};

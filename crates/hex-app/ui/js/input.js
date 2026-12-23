@@ -151,6 +151,8 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'prevTab') return cycleTab(-1);
     if (cmd === 'nextTab') return cycleTab(1);
 
+    if (cmd === 'undo') return v.library.command('undo');
+
     const zi = zoneIndex();
     if (zi >= 0) {
       const ae = document.activeElement;
@@ -192,7 +194,11 @@ export function mountInput(v) {   // v: the mounted views by name
     if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); dispatch('search'); return; }
     if (e.ctrlKey && e.key === ',') { e.preventDefault(); dispatch('settings'); return; }
     if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); dispatch(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && state.undo) { e.preventDefault(); dispatch('undo'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && state.screen === 'library' && !state.overlay) { e.preventDefault(); dispatch('markAll'); return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // Space marks a library tile (multi-select); on a header button it stays the button's own key
+    if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); dispatch('mark'); return; }
     if (e.shiftKey && e.key === 'F10') { e.preventDefault(); dispatch('menu'); return; }
     if (e.key === 'Tab') { root.classList.add('kbd'); return; }
     if (e.key === ' ' && (isCouchOpen() || SPACE_ACCEPTS.has(state.overlay))) { root.classList.add('kbd'); e.preventDefault(); dispatch('accept'); return; }
@@ -310,7 +316,7 @@ function mountGamepad(dispatch, root, stick) {
   let raf = 0, timer = 0, last = 0, activeUntil = 0, stickOn = false, hidKind = null;
   const held = {};
   const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a ~40 Hz timer; active: every frame while buttons or sticks moved lately
-  const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 11: 'system' };
+  const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
   const REPEAT = ['left', 'right', 'up', 'down', 'pageLeft', 'pageRight'];
 
   function poll(t) {
