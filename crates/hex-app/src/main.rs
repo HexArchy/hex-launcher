@@ -5,6 +5,7 @@ mod accounts;
 mod addons;
 mod background;
 mod commands;
+mod copies;
 mod couch;
 mod customgames;
 mod details;
@@ -20,6 +21,7 @@ mod images;
 mod launchopts;
 mod macpads;
 mod mcp;
+mod media;
 mod notify;
 mod platform;
 mod prepare;
@@ -301,6 +303,7 @@ fn main() {
             diag::step("data open");
             setup::heal_autostart();
             app.manage(state);
+            app.manage(media::Media::open(app.handle()));
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the base data root,
             // shared by all profiles together with the logs and the window position.
             let root = hex_store::Paths::default_root();
@@ -439,6 +442,10 @@ fn main() {
             commands::delete_smart_collection,
             commands::update_games,
             commands::undo_update_games,
+            copies::game_copies,
+            copies::set_preferred_copy,
+            copies::separate_copy,
+            copies::join_games,
             details::library_genres,
             details::library_platforms,
             details::mac_compat,
@@ -556,7 +563,13 @@ fn main() {
             customgames::art_candidates,
             customgames::set_art_link,
             extras::get_pcgw,
-            extras::get_local_screenshots,
+            media::media_list,
+            media::media_game,
+            media::media_reveal,
+            media::media_copy,
+            media::media_poster,
+            media::media_backdrops,
+            media::media_set_backdrop,
             extras::get_hltb,
             extras::library_hltb,
             extras::get_achievements,

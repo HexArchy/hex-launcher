@@ -8,6 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+/// A child module: it works on the store's private library file.
+#[path = "copies.rs"]
+pub mod copies;
+
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
 
@@ -188,6 +192,9 @@ struct LibraryFile {
     /// Verdicts of the logo check per background picture (see `logo`): `[length, mtime, is_logo]`. Persisted so that a
     /// wordmark never flashes up at a start before the background check has run again.
     hero_checks: BTreeMap<String, (u64, i64, bool)>,
+    /// Copies the user split, joined or chose to start (see `copies`).
+    #[serde(deserialize_with = "copies::lenient", skip_serializing_if = "copies::CopyRules::is_empty")]
+    copy_rules: copies::CopyRules,
     /// Top-level keys of a newer build, kept and written back so an older build never drops them.
     #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
     extra: BTreeMap<String, serde_json::Value>,
@@ -538,7 +545,7 @@ impl Store {
         m
     }
 
-    /// Fold copies by normalised title. Each group is sorted best-first.
+    /// Fold copies by normalised title, then by the user's own rules (`copies`). Each group is sorted best-first.
     pub(crate) fn groups(&self) -> Vec<Vec<Game>> {
         let mut by_key: BTreeMap<String, Vec<Game>> = BTreeMap::new();
         for g in self.all_copies() {
@@ -547,16 +554,22 @@ impl Store {
             let key = if n.is_empty() { format!("\u{0}{}", g.id) } else { n };
             by_key.entry(key).or_default().push(g);
         }
-        by_key
+        let by_title = by_key
             .into_values()
             .map(|mut v| {
                 v.sort_by(pref_cmp);
                 v
             })
-            .collect()
+            .collect();
+        self.lib.copy_rules.apply(by_title)
     }
 
     fn group_of(&self, id: &str) -> Option<Vec<Game>> {
+        if self.lib.copy_rules.shapes_tiles() {
+            if let Some(g) = self.groups().into_iter().find(|g| g.iter().any(|c| c.id == id)) {
+                return Some(g);
+            }
+        }
         let title = self.effective(id)?.title;
         let key = normalize_title(&title);
         if key.is_empty() {
@@ -564,12 +577,14 @@ impl Store {
         }
         let mut v: Vec<Game> = self.all_copies().into_iter().filter(|g| normalize_title(&g.title) == key).collect();
         v.sort_by(pref_cmp);
+        self.lib.copy_rules.put_front(&mut v);
         Some(v)
     }
 
     /// The tiles the UI shows: one `Game` per distinct title, ordered by id. The tile is the best copy
-    /// (installed first, then launcher order, then most played) with playtime summed over all copies,
-    /// last-played = newest, favourite = any copy, hidden = all copies, and missing art borrowed from the others.
+    /// (installed first, then the user's choice, then launcher order, then most played) with playtime summed over all copies,
+    /// last-played = newest, favourite = any copy, hidden = all copies, collections of all copies, and missing status and art
+    /// borrowed from the others.
     pub fn games(&self) -> Vec<Game> {
         let mut tiles: Vec<Game> = self.groups().iter().map(|m| make_tile(m)).collect();
         tiles.sort_by(|a, b| a.id.cmp(&b.id));
@@ -625,6 +640,7 @@ impl Store {
             let old = baseline || fresh.iter().any(|p| id.starts_with(p.as_str()));
             self.lib.first_seen.entry(id).or_insert(if old { 0 } else { now });
         }
+        self.absorb_new_copies();
     }
 
     /// Apply scan results. A source that failed keeps its previous games. Persists.
@@ -781,6 +797,7 @@ impl Store {
         self.lib.first_seen.remove(id);
         self.lib.art_links.remove(id);
         self.lib.link_tried.remove(id);
+        self.lib.copy_rules.forget(id);
         self.save_library()
     }
 
@@ -1155,6 +1172,15 @@ fn make_tile(members: &[Game]) -> Game {
     t.favorite = members.iter().any(|g| g.favorite);
     t.owned = members.iter().any(|g| g.owned);
     t.hidden = members.iter().all(|g| g.hidden);
+    t.status = members.iter().find_map(|g| g.status.clone());
+    for c in members[1..].iter().flat_map(|g| &g.collections) {
+        if !t.collections.contains(c) {
+            t.collections.push(c.clone());
+        }
+    }
+    if members.len() > 1 {
+        t.copies = members.iter().map(|g| hex_core::CopyRef { id: g.id.clone(), source: g.source, installed: g.installed }).collect();
+    }
     t.cover = members.iter().find_map(|g| g.cover.clone());
     t.square = members.iter().find_map(|g| g.square.clone());
     t.hero = members.iter().find_map(|g| g.hero.clone());

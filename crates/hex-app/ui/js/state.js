@@ -3,6 +3,7 @@ import { api } from './ipc.js';
 import { debounce } from './util.js';
 import { searchTitles, warmTitles } from './searchindex.js';
 import { matcher, rulesOf, needsData } from './rules.js';
+import { tileOfCopy, followTiles } from './copies.js';
 
 export const SPECIAL_LIB = '#lib';
 
@@ -61,7 +62,7 @@ export const state = {
   maximized: false,
   fullscreen: false,
   launchBig: false,    // started with --big-screen: Back on Home offers to leave the mode
-  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | saves
+  overlay: null,       // null | search | settings | wizard | stats | friends | trophies | gametro | manage | artpick | saves | copies
   artPickId: null,     // the game of the "Картинки игры" screen
   manageId: null,      // the game of the "Управление игрой" screen
   prepare: null,       // prepare-progress (first scan, art pass)
@@ -90,6 +91,8 @@ export const state = {
   providers: [],       // addons_providers: who answers for Steam / EA / ... (built-in code or an addon)
   overridden: [],      // integrations whose library an addon answers right now: their built-in games are left out of `games`
   providerGames: [],   // games the overriding addons returned (Game-shaped, `addon.kind === 'provider'`)
+  backdrops: {},       // game id -> the user's own screenshot chosen as its background (js/media.js)
+  mediaOpen: null,     // how the gallery is about to be opened: { game, path, from }
   artOverrides: {},    // game id -> { cover, square, hero, logo } from an addon that overrides only the art of an integration
 };
 
@@ -120,7 +123,8 @@ export function set(patch) {
 export function composeGames(base = state.baseGames) {
   const over = state.overridden, art = state.artOverrides;
   const own = base.filter((g) => !over.includes(g.source)).map((g) => (art[g.id] ? { ...g, ...art[g.id] } : g));
-  return [...own, ...state.providerGames, ...state.addonGames];
+  const all = [...own, ...state.providerGames, ...state.addonGames], mine = state.backdrops;
+  return Object.keys(mine).length ? all.map((g) => (mine[g.id] ? { ...g, hero: mine[g.id], heroes: [{ path: mine[g.id], width: 0, height: 0, kind: 'user' }] } : g)) : all;
 }
 
 export function setLibrary(payload) {
@@ -128,15 +132,17 @@ export function setLibrary(payload) {
   const f = state.libFilter;
   const smart = payload.smart || [];
   if (f.smart && !smart.some((s) => s.id === f.smart)) set({ libFilter: { ...f, smart: null } });
-  set({ baseGames: payload.games, games: composeGames(payload.games), launchers: payload.launchers, collections, smart, libVer: state.libVer + 1, loading: false,
+  const games = composeGames(payload.games);
+  set({ ...followTiles(state, games), baseGames: payload.games, games, launchers: payload.launchers, collections, smart, libVer: state.libVer + 1, loading: false,
     ...(f.collection && !collections.includes(f.collection) ? { libFilter: { ...state.libFilter, collection: null } } : {}) });
 }
 
 // `games` is always replaced, never changed in place, so its identity tells whether the index is current
 let indexed = null, byId = new Map();
+/** A tile by its id or by the id of any of its copies. */
 export const gameById = (id) => {
   if (indexed !== state.games) { indexed = state.games; byId = new Map(); for (const g of indexed) if (!byId.has(g.id)) byId.set(g.id, g); }
-  return byId.get(id) || null;
+  return byId.get(id) || tileOfCopy(indexed, id);
 };
 
 // ---- selectors
@@ -248,8 +254,9 @@ const FRESH_DAYS = 14;
 export function pinnedGames(move = state.homeMove) {
   const ids = move ? move.pins : state.settings.homePins;
   if (!Array.isArray(ids) || !ids.length) return [];
-  const all = new Map(liveAll().map((g) => [g.id, g]));
-  return ids.map((id) => all.get(id)).filter(Boolean);
+  const live = new Set(liveAll());
+  // a pin may name a copy that is no longer its tile's own, and two pinned games may have been joined
+  return [...new Set(ids.map(gameById))].filter((g) => live.has(g));
 }
 
 /** Home top row: pinned games, then the installed ones (all games when nothing is installed). The last played comes first, right after it games that
