@@ -8,6 +8,13 @@ use crate::unix::run_capture;
 use std::time::Duration;
 
 const WAIT: Duration = Duration::from_secs(5);
+/// The first restart or shut down waits for the user's answer to the Automation question.
+const ASK: Duration = Duration::from_secs(120);
+
+fn system_events(verb: &str) -> Result<String> {
+    let script = format!("tell application \"System Events\" to {verb}");
+    run_capture("/usr/bin/osascript", &["-e", &script], ASK).ok_or_else(|| PlatformError::Other(format!("{verb} was not allowed")))
+}
 
 fn run(program: &str, args: &[&str]) -> Result<String> {
     run_capture(program, args, WAIT).ok_or_else(|| PlatformError::Other(format!("{program} failed")))
@@ -50,8 +57,8 @@ impl PowerControl for MacPower {
     fn run(&self, action: PowerAction) -> Result<()> {
         match action {
             PowerAction::Sleep => run("/usr/bin/pmset", &["sleepnow"]),
-            PowerAction::Restart => run("/usr/bin/osascript", &["-e", "tell application \"System Events\" to restart"]),
-            PowerAction::Shutdown => run("/usr/bin/osascript", &["-e", "tell application \"System Events\" to shut down"]),
+            PowerAction::Restart => system_events("restart"),
+            PowerAction::Shutdown => system_events("shut down"),
         }
         .map(drop)
     }
