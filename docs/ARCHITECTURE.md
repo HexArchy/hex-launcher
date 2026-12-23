@@ -1005,6 +1005,6 @@ ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Ever
 * **Start:** the emulator with its own arguments and the path as one argument, no shell; Flatpak and `.app` included. A game whose list has no core chosen in RetroArch is not shown,
   only counted. `exe_hint` holds the emulator's process names joined with `|` (`launch.rs`, `Matcher.names`). The log gets the number of arguments, never the path.
 * **Pictures:** the emulator's own covers first; the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
-* **Left out on purpose:** launch arguments and save copies of the PC game (`manage.js`, `saves.rs`), folder and size.
+* **Left out on purpose:** launch arguments, folder and size, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
 * **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers, hidden when there is no emulator; the row `system`
-  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`.
+  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&lfp=<console>`.
