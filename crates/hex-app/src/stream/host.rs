@@ -155,11 +155,17 @@ fn short(title: &str) -> String {
     title.chars().filter(|c| !c.is_control()).take(MAX_TITLE).collect::<String>().trim().to_string()
 }
 
+/// Those of `ids` that may stand on the list: installed and not hidden, whatever the page asked for.
+fn listed(st: &hex_store::Store, ids: &[String]) -> Vec<(String, String, Option<PathBuf>)> {
+    let may = st.listable_installed();
+    ids.iter().filter(|i| good_id(i) && may.contains(i)).filter_map(|i| st.game(i)).map(|g| (g.id, g.title, g.cover)).collect()
+}
+
 fn entries(app: &AppHandle, ids: &[String]) -> CmdResult<(PathBuf, Vec<Entry>)> {
     let state = app.state::<AppState>();
     let (dir, games) = {
         let st = state.store.lock().map_err(|e| e.to_string())?;
-        let games: Vec<_> = ids.iter().filter(|i| good_id(i)).filter_map(|i| st.game(i)).map(|g| (g.id, g.title, g.cover)).collect();
+        let games = listed(&st, ids);
         (st.paths().root.join(COVERS), games)
     };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -227,6 +233,23 @@ mod tests {
         assert_eq!(v["apps"][3]["elevated"], false);
         vibepollo::remove_from(&d).unwrap();
         assert_eq!(names(&d), ["Desktop", "Hades"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_hidden_game_is_not_put_on_the_list() {
+        use hex_core::{ScannedGame, Source};
+        let d = tmp("hidden");
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
+        let g = |id: &str, on| ScannedGame::new(Source::Epic, id, format!("Game {id}"), on);
+        let info = hex_core::LauncherInfo { installed: true, exe: None };
+        st.apply_scan(vec![hex_sources::ScanReport { source: Source::Epic, info, result: Ok(vec![g("a", true), g("b", true), g("c", false)]) }]).unwrap();
+        let ids = ["epic:a", "epic:b", "epic:c", "epic:zz"].map(String::from);
+        let names = |st: &hex_store::Store| listed(st, &ids).into_iter().map(|x| x.0).collect::<Vec<_>>();
+        assert_eq!(names(&st), ["epic:a", "epic:b"]);
+        st.set_hidden("epic:a", true).unwrap();
+        assert_eq!(names(&st), ["epic:b"], "hidden later: off with the next write");
+        drop(st);
         let _ = std::fs::remove_dir_all(&d);
     }
 

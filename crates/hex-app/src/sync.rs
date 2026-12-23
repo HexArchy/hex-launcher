@@ -115,18 +115,10 @@ pub(crate) fn told(root: &Path) -> (bool, bool) {
 const PC_PART: u64 = 1;
 const MAX_INSTALLED: usize = 20_000;
 
-/// Ids only: never a folder, a size or a name. Sorted, so an unchanged list is an unchanged file.
+/// Ids only: never a folder, a size or a name, and never a hidden game. Sorted, so an unchanged list is an unchanged file.
 fn installed_here(st: &hex_store::Store) -> Vec<String> {
-    let mut v: Vec<String> = Vec::new();
-    for g in st.games() {
-        if g.installed {
-            v.push(g.id);
-        }
-        v.extend(g.copies.into_iter().filter(|c| c.installed).map(|c| c.id));
-    }
+    let mut v = st.listable_installed();
     v.retain(|i| good_installed(i));
-    v.sort();
-    v.dedup();
     v.truncate(MAX_INSTALLED);
     v
 }
@@ -779,6 +771,11 @@ mod tests {
         let before = text(&a);
         a.sync(T + 60_000).unwrap();
         assert_eq!(text(&a), before);
+        // hidden later: gone with the next write, here and for the other PC
+        a.store.lock().unwrap().set_hidden("steam:1", true).unwrap();
+        a.sync(T + 90_000).unwrap();
+        let has = b.sync(T + 90_000).unwrap().others[0].installed.clone().unwrap();
+        assert!(!has.contains("steam:1") && has.len() == 1, "{has:?}");
         a.c.tell = false;
         a.sync(T + 120_000).unwrap();
         assert!(!text(&a).contains("\"pc\""));
