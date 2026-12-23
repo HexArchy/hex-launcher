@@ -1,8 +1,11 @@
 //! The facade: one value holding one implementation per capability.
 
 use crate::caps::*;
+use crate::clouds::CloudFolders;
 use crate::couch::{AudioControl, PowerControl, SystemStatus};
+use crate::desk::{Clipboard, Dialogs};
 use crate::error::Capability;
+use crate::folders::UserFolders;
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -52,6 +55,10 @@ pub struct Parts {
     pub audio: Arc<dyn AudioControl>,
     pub power: Arc<dyn PowerControl>,
     pub status: Arc<dyn SystemStatus>,
+    pub folders: Arc<dyn UserFolders>,
+    pub clouds: Arc<dyn CloudFolders>,
+    pub dialogs: Arc<dyn Dialogs>,
+    pub clipboard: Arc<dyn Clipboard>,
     pub steam: Arc<dyn crate::steam::SteamClient>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
@@ -134,6 +141,20 @@ impl Platform {
     pub fn status(&self) -> &dyn SystemStatus {
         &*self.p.status
     }
+    /// Documents, Videos, settings of programs... and where captures are kept.
+    pub fn folders(&self) -> &dyn UserFolders {
+        &*self.p.folders
+    }
+    /// iCloud Drive, OneDrive, Syncthing...: folders another program keeps the same on several computers.
+    pub fn clouds(&self) -> &dyn CloudFolders {
+        &*self.p.clouds
+    }
+    pub fn dialogs(&self) -> &dyn Dialogs {
+        &*self.p.dialogs
+    }
+    pub fn clipboard(&self) -> &dyn Clipboard {
+        &*self.p.clipboard
+    }
     /// The Steam client as a program: running, what it runs, close, start.
     pub fn steam(&self) -> &dyn crate::steam::SteamClient {
         &*self.p.steam
@@ -172,7 +193,7 @@ impl Platform {
         self
     }
 
-    /// Static answers only (no IO): safe to call on every UI start.
+    /// Cheap answers (no IO beyond asking the desktop once): safe to call on every UI start.
     pub fn capabilities(&self) -> Vec<CapabilityStatus> {
         Capability::ALL
             .iter()
@@ -200,6 +221,10 @@ impl Platform {
                     Capability::Audio => self.p.audio.support(),
                     Capability::Power => self.p.power.support(),
                     Capability::SystemStatus => self.p.status.support(),
+                    Capability::UserFolders => self.p.folders.support(),
+                    Capability::CloudFolders => self.p.clouds.support(),
+                    Capability::Dialogs => self.p.dialogs.support(),
+                    Capability::Clipboard => self.p.clipboard.support(),
                 },
             })
             .collect()
@@ -307,6 +332,10 @@ mod tests {
             audio: Arc::new(crate::couch::DryRun::default()),
             power: Arc::new(Unsupported(Reason::NotImplemented)),
             status: Arc::new(NoStatus),
+            folders: Arc::new(crate::folders::FixedFolders::default()),
+            clouds: Arc::new(crate::clouds::FixedClouds::default()),
+            dialogs: Arc::new(crate::desk::FixedAnswer(Some("/games".into()))),
+            clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
             steam: Arc::new(crate::steam::FakeSteam::default()),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),
@@ -335,6 +364,9 @@ mod tests {
         assert_eq!(p.launcher().spawn(Path::new("/x"), &[], None).unwrap(), 4242);
         assert_eq!(p.system().language(), "ru");
         assert_eq!(p.paths().data_dir(), Path::new("/d"));
+        let w = crate::desk::Window { handle: 0, on_main: &|_| false };
+        assert_eq!(p.dialogs().pick_folder(&w, "t").unwrap().unwrap(), Path::new("/games"));
+        assert!(p.clipboard().copy_file(&w, Path::new("/x"), &|| None).unwrap_err().is_unsupported());
         let sealed = p.sealer().seal(b"x").unwrap();
         assert_eq!(p.sealer().open(&sealed).unwrap(), b"x");
     }

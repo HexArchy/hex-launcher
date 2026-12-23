@@ -7,12 +7,12 @@
 //! Data: `<profile>/media-index.json` (cache) and `<profile>/media-thumbs` (small copies, at most `THUMBS_MAX`). A capture used as a
 //! game's background becomes one of the user's pictures of that game (`artedit`).
 
-mod os;
 mod places;
 mod scan;
 mod serve;
 
 use crate::state::AppState;
+use hex_platform::files::plain;
 use hex_store::persist;
 use scan::{Index, Matcher, Root};
 use serde::{Deserialize, Serialize};
@@ -238,7 +238,7 @@ pub fn media_list(app: AppHandle, rescan: bool) -> CmdResult<MediaList> {
         items,
         scanning: m.scanning.load(Ordering::SeqCst),
         truncated: l.ix.truncated,
-        can_copy: os::CAN_COPY,
+        can_copy: crate::dialogs::can_copy(),
     })
 }
 
@@ -271,12 +271,7 @@ pub fn media_game(app: AppHandle, id: String) -> CmdResult<GameMedia> {
     let mt = matcher(&app, &l.ix);
     let mine: Vec<&scan::Entry> = l.ix.entries.iter().zip(mt.resolve(&l.ix)).filter(|(_, g)| g.is_some_and(|g| *g == id)).map(|(e, _)| e).collect();
     let items = mine.iter().take(LIMIT).map(|e| GameShot { path: l.ix.path_of(e).to_string_lossy().into_owned(), taken_at: e.at, size: e.size }).collect();
-    Ok(GameMedia { items, total: mine.len(), can_copy: os::CAN_COPY })
-}
-
-#[cfg(windows)]
-fn main_hwnd(app: &AppHandle) -> isize {
-    app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize)
+    Ok(GameMedia { items, total: mine.len(), can_copy: crate::dialogs::can_copy() })
 }
 
 fn known(app: &AppHandle, path: &str) -> CmdResult<PathBuf> {
@@ -286,23 +281,19 @@ fn known(app: &AppHandle, path: &str) -> CmdResult<PathBuf> {
 #[tauri::command(async)]
 pub fn media_reveal(app: AppHandle, path: String) -> CmdResult<()> {
     let p = known(&app, &path)?;
-    crate::platform::get().launcher().reveal(&places::plain(&p)).map_err(err)
+    crate::platform::get().launcher().reveal(&plain(&p)).map_err(err)
 }
 
 #[tauri::command(async)]
 pub fn media_copy(app: AppHandle, path: String) -> CmdResult<()> {
     let p = known(&app, &path)?;
-    let rgb =
-        (cfg!(windows) && scan::is_image(&path)).then(|| std::fs::read(&p).ok().and_then(|b| hex_store::images::decode_bytes(&b).ok())).flatten().map(|i| {
-            let i = i.to_rgb8();
-            let (w, h) = (i.width() as usize, i.height() as usize);
-            (i.into_raw(), w, h)
-        });
-    #[cfg(windows)]
-    let hwnd = main_hwnd(&app);
-    #[cfg(not(windows))]
-    let hwnd = 0;
-    os::copy(hwnd, &places::plain(&p), rgb)
+    let picture = || {
+        let bytes = scan::is_image(&path).then(|| std::fs::read(&p).ok()).flatten()?;
+        let i = hex_store::images::decode_bytes(&bytes).ok()?.to_rgb8();
+        let (width, height) = (i.width() as usize, i.height() as usize);
+        Some(hex_platform::desk::Picture { rgb: i.into_raw(), width, height })
+    };
+    crate::dialogs::copy_file(&app, &plain(&p), &picture)
 }
 
 /// A small still of a clip, drawn by the page (there is no video decoder here). Kept with the thumbnails.
@@ -327,7 +318,7 @@ pub fn media_set_backdrop(app: AppHandle, id: String, path: String) -> CmdResult
     if !scan::is_image(&path) {
         return Err("not-image".into());
     }
-    crate::artedit::use_file(&app, &id, hex_store::EditField::Hero, &places::plain(&real))
+    crate::artedit::use_file(&app, &id, hex_store::EditField::Hero, &plain(&real))
 }
 
 #[cfg(test)]

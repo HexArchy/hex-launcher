@@ -7,8 +7,12 @@
 
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
+use crate::clouds::{self, CloudFolder, CloudFolders, Sources};
+use crate::desk::{Clipboard, Dialogs, Files, Picture, Window};
 use crate::error::{PlatformError, Reason, Result};
+use crate::folders::{self, KnownFolders, UserFolders};
 use crate::keyring_store::KeyringStore;
+use crate::macos_desk::{open_panel, Pick};
 use crate::paths::{resolve, FixedPaths, PathEnv};
 use crate::platform::{Os, Parts};
 use crate::secret::KeySealer;
@@ -41,6 +45,10 @@ pub fn parts() -> Parts {
         audio: Arc::new(crate::couch_macos::OsaAudio),
         power: Arc::new(crate::couch_macos::MacPower),
         status: Arc::new(crate::couch_macos::MacStatus),
+        folders: Arc::new(MacFolders),
+        clouds: Arc::new(MacClouds),
+        dialogs: Arc::new(MacDialogs),
+        clipboard: Arc::new(MacClipboard),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         steam: Arc::new(crate::steam_macos::MacSteam),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
@@ -55,6 +63,70 @@ fn gamepad() -> Arc<dyn GamepadIo> {
 #[cfg(not(feature = "hid"))]
 fn gamepad() -> Arc<dyn GamepadIo> {
     Arc::new(Unsupported(Reason::NotImplemented))
+}
+
+// ---- folders, dialogs, clipboard -----------------------------------------------------------------------------------------------------
+
+pub struct MacFolders;
+
+impl UserFolders for MacFolders {
+    fn known(&self) -> KnownFolders {
+        folders::macos(folders::process_env("HOME"))
+    }
+}
+
+pub struct MacClouds;
+
+impl CloudFolders for MacClouds {
+    fn system_cloud(&self) -> Option<&'static str> {
+        Some("iCloud Drive")
+    }
+    fn find(&self) -> Vec<CloudFolder> {
+        clouds::find(Os::Macos, &Sources { folders: MacFolders.known(), ..Default::default() })
+    }
+}
+
+pub struct MacDialogs;
+
+/// AppKit shows panels on the main thread only.
+fn panel(window: &Window, title: &str, what: Pick) -> Result<Option<PathBuf>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let title = title.to_string();
+    let gone = || PlatformError::Other("the window is gone".into());
+    let sent = (window.on_main)(Box::new(move || {
+        let _ = tx.send(open_panel(&title, what));
+    }));
+    if !sent {
+        return Err(gone());
+    }
+    rx.recv().map_err(|_| gone())
+}
+
+impl Dialogs for MacDialogs {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn pick_folder(&self, window: &Window, title: &str) -> Result<Option<PathBuf>> {
+        panel(window, title, Pick::Folder)
+    }
+    fn pick_file(&self, window: &Window, title: &str, _: &str, files: Files) -> Result<Option<PathBuf>> {
+        let what = match files {
+            Files::Games => Pick::Game,
+            Files::Pictures => Pick::Picture,
+        };
+        panel(window, title, what)
+    }
+}
+
+pub struct MacClipboard;
+
+impl Clipboard for MacClipboard {
+    fn support(&self) -> Support {
+        Support::Full
+    }
+    fn copy_file(&self, _: &Window, path: &Path, _: &dyn Fn() -> Option<Picture>) -> Result<()> {
+        crate::macos_desk::copy_file(path).map_err(PlatformError::Other)
+    }
 }
 
 // ---- launching -----------------------------------------------------------------------------------------------------------------------
@@ -199,6 +271,15 @@ impl SystemInfo for MacSystem {
     fn text_scale(&self) -> u32 {
         let v = unix::run_capture("/usr/bin/defaults", &["read", "com.apple.universalaccess", "FontSizeCategory"], Duration::from_secs(3));
         v.map_or(100, |t| parse_text_size(&t))
+    }
+    /// The host name of a Mac changes with the network; this one is set in System Settings.
+    fn computer_name(&self) -> String {
+        static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let ask = || {
+            let n = unix::run_capture("/usr/sbin/scutil", &["--get", "ComputerName"], Duration::from_secs(3)).unwrap_or_default();
+            Some(n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Mac".into())
+        };
+        NAME.get_or_init(ask).clone()
     }
     fn os_line(&self) -> String {
         let v = unix::run_capture("/usr/bin/sw_vers", &["-productVersion"], Duration::from_secs(3)).map(|s| s.trim().to_string()).unwrap_or_default();

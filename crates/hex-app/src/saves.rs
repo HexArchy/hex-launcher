@@ -651,9 +651,8 @@ pub async fn saves_open_backups(id: String) -> CmdResult<()> {
 /// The system's folder dialog. False: cancelled. An unusable folder is an error code.
 #[tauri::command]
 pub async fn saves_pick_folder(app: AppHandle, id: String, title: String) -> CmdResult<bool> {
-    let hwnd = crate::folderpick::owner(&app);
     blocking(move || {
-        let Some(dir) = crate::folderpick::pick_folder(hwnd, &title) else { return Ok(false) };
+        let Some(dir) = crate::dialogs::pick_folder(&app, &title) else { return Ok(false) };
         let ctx = context(&app, &id)?;
         let loc = ctx.guard.check(&Loc::folder(dir)).map_err(|e| e.code().to_string())?;
         measure(&loc).map_err(|e| e.code().to_string())?;
