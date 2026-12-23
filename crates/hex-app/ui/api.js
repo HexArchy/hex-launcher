@@ -40,7 +40,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
   friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
-  media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
+  media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), phone: (c) => c.startsWith('phone_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
   if (typeof location === 'undefined') return [];
@@ -313,6 +313,13 @@ export const api = {
   mcpAudit: (limit) => call('mcp_audit', { limit: limit || 50 }),
   mcpAuditClear: () => call('mcp_audit_clear'),
   mcpAnswer: (id, decision) => call('mcp_answer', { id, decision }),
+  // Hex on the phone (Settings > Phone, js/phone.js): { enabled, active, net: off|on|public|none|busy, knowsPublic, networkSettings, addresses, code: { code, left }|null, devices: [{ id, name, seen, here }], full }
+  phoneStatus: () => call('phone_status'),
+  phoneSetEnabled: (enabled) => call('phone_set_enabled', { enabled: !!enabled }),
+  phoneCode: (show) => call('phone_code', { show: !!show }),
+  phoneRemove: (id) => call('phone_remove', { id }),
+  phoneReport: (report, lang) => call('phone_report', { report, lang }),
+  phoneNetworkSettings: () => call('phone_network_settings'),
   getExtrasSettings: () => call('get_extras_settings'),
   setExtrasSettings: (patch) => call('set_extras_settings', { enabled: null, key: null, profile: null, hltb: null, ...patch }),
   // addons (docs/addons.md)
@@ -522,6 +529,10 @@ export async function onSavesChanged(fn) {
   return (await getBackend()).listen('saves-changed', (e) => fn(e.payload));
 }
 
+/** Hex on the phone. `phone-changed` { active, paired }, `phone-step` { step, screen, overlay, layer }, `phone-text` { field, text, done }, `phone-play` a game id. */
+export async function onPhone(name, fn) {
+  return (await getBackend()).listen('phone-' + name, (e) => fn(e.payload));
+}
 /** Subscribe to `mcp-changed`: the MCP switch, trusted assistants or the audit log changed. */
 export async function onMcpChanged(fn) {
   return (await getBackend()).listen('mcp-changed', (e) => fn(e.payload));

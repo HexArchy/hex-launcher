@@ -30,6 +30,7 @@ import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
 import { createSyncPage } from '../parts/syncrows.js';
 import { createSigninPage } from '../parts/signinrows.js';
+import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
 import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
@@ -92,6 +93,7 @@ export function mountSettings(root) {
   const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts' }, parentFi = {};   // pages below another page, and the row Back returns to
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below);
+  const phone = createPhonePage({ rl, isPage: (p) => page === p, rerender: () => { if (page === 'phone') render(); } });
   let wantKey = null;   // the row a link points at; its page may still be loading
   let keyFrom = false;   // Friends was opened by the key row of the achievements page: Back returns there
   const ap = createAddonPages({ rl, show: (p) => open(p), back: () => goBack(), isDetail: () => page === 'addon', rerender: () => render(), devEntry: () => dev.entry() });
@@ -136,6 +138,7 @@ export function mountSettings(root) {
         part('walls', async () => { data.walls = await api.listWallpapers(); }), part('comp', () => onComp() ? true : loadComponents())]);
     },
     mcp: async () => { try { data.mcp = await api.mcpGet(); } catch (e) { console.error(e); return false; } render(); },
+    phone: () => phone.load(),
     mcplog: async () => { try { data.mcpLog = await api.mcpAudit(60); } catch (e) { console.error(e); return false; } render(); },
   };
   const lost = new Set(), reading = new Set();
@@ -149,7 +152,7 @@ export function mountSettings(root) {
     if (state.overlay === 'settings' && page === p) render();
   }
   // pages that say nothing true before their data is there
-  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, extras: () => !data.extras, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, profiles: () => !data.profiles.length, addons: () => lost.has('addons') && !state.addons.length };
+  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, extras: () => !data.extras, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, phone: () => !phone.ready(), profiles: () => !data.profiles.length, addons: () => lost.has('addons') && !state.addons.length };
   const pageLost = (p, text) => lostRows(text, () => read(p), reading.has(p));
   const blankRows = (p) => (reading.has(p) && !lost.has(p) ? [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }] : pageLost(p, t(p === 'accounts' ? 'acc.none' : 'set.loadFail')));
   // the assistant side changed something (a call was logged, "always allow" was stored): refresh the page that shows it
@@ -193,6 +196,7 @@ export function mountSettings(root) {
       nav('extras', 'set.cat.extras', 'set.cat.extrasHint'),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
       ...(feature('mcp') ? [nav('mcp', 'set.cat.mcp', 'set.cat.mcpHint')] : []),
+      ...(feature('phone') ? [nav('phone', 'set.cat.phone', 'set.cat.phoneHint')] : []),
       { key: 'nav-home', kind: 'nav', label: t('set.cat.home'), desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
@@ -423,6 +427,7 @@ export function mountSettings(root) {
     ...bk.pages,
     sync: () => sync.page(),
     signins: () => signins.page(),
+    phone: () => phone.page(),
 
     extras: () => {
       const x = data.extras;

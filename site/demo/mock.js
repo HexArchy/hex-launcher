@@ -335,7 +335,7 @@ export const HIDDEN = [
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'display_set_pref', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'open_store_download', 'third_party_open', 'third_party_play',
+  'mcp_set_enabled', 'phone_status', 'phone_set_enabled', 'phone_code', 'phone_remove', 'phone_report', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'open_store_download', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {

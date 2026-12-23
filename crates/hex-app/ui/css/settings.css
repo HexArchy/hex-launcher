@@ -50,3 +50,14 @@ html.kbd .st-row.on::after { opacity: .9 !important; }
 .st-row[data-kind="tile"] .st-lead .ico { display: block; width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
 .st-row[data-kind="tile"] .st-l { font-size: calc(33 * var(--ut)); line-height: 1.2; }
 .st-row[data-kind="tile"] .st-v { font-weight: 600; color: #fff; }
+
+/* Settings > Phone: the QR code and beside it what to do */
+.st-qr { display: flex; align-items: center; gap: calc(56 * var(--u)); margin: calc(12 * var(--u)) calc(40 * var(--u)) calc(20 * var(--u)); }
+.st-qr-pic { flex: none; width: calc(400 * var(--u)); height: calc(400 * var(--u)); border-radius: calc(24 * var(--u)); overflow: hidden; background: #fff; }
+.st-qr-pic svg { display: block; width: 100%; height: 100%; fill: #000; stroke: none; }
+.st-qr-tx { display: flex; flex-direction: column; gap: calc(12 * var(--u)); min-width: 0; font-size: calc(30 * var(--ut)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, max(.78, var(--dim))); }
+.st-qr-tx p { margin: 0; font-weight: 400; }
+.st-qr-tx p + p { margin-top: calc(14 * var(--u)); }
+.st-qr-tx b { font-weight: 500; font-size: calc(40 * var(--ut)); color: #fff; font-variant-numeric: tabular-nums; }
+.st-qr-tx .st-qr-code { font-size: calc(56 * var(--ut)); letter-spacing: .06em; }
+.st-qr-tx .quiet { font-size: calc(28 * var(--ut)); color: rgba(255, 255, 255, max(.66, var(--dim))); }

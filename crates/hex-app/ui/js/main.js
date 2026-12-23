@@ -26,6 +26,7 @@ import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
+import { bindPhone } from './phone.js';
 import { lazyView } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountUpdate, loadUpdate } from './parts/update.js';
@@ -134,6 +135,7 @@ async function boot() {
   bindShopEvents();
   bindFriendsEvents();
   bindMcpEvents();
+  bindPhone();
   bindTrophyEvents();
   bindSteamEvents();
   bindDownloads();
