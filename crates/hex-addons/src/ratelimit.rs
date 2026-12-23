@@ -38,15 +38,28 @@ pub struct Limits {
     pub refresh: Bucket,
 }
 
+/// Calls at once and calls per second, by kind of call.
+pub struct Rates {
+    pub any: (u32, f64),
+    pub write: (u32, f64),
+    pub notify: (u32, f64),
+    pub net: (u32, f64),
+    pub log: (u32, f64),
+    pub refresh: (u32, f64),
+}
+
+pub const RATES: Rates = Rates { any: (40, 20.0), write: (20, 5.0), notify: (3, 0.1), net: (5, 0.5), log: (60, 20.0), refresh: (3, 0.1) };
+
 impl Limits {
     pub fn new() -> Limits {
+        let bucket = |(at_once, per_sec)| Bucket::new(at_once, per_sec);
         Limits {
-            any: Bucket::new(40, 20.0),
-            write: Bucket::new(20, 5.0),
-            notify: Bucket::new(3, 0.1),
-            net: Bucket::new(5, 0.5),
-            log: Bucket::new(60, 20.0),
-            refresh: Bucket::new(3, 0.1),
+            any: bucket(RATES.any),
+            write: bucket(RATES.write),
+            notify: bucket(RATES.notify),
+            net: bucket(RATES.net),
+            log: bucket(RATES.log),
+            refresh: bucket(RATES.refresh),
         }
     }
 

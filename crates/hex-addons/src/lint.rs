@@ -43,9 +43,9 @@ impl Report {
     }
 }
 
-const TOP: [&str; 13] =
-    ["$schema", "id", "name", "version", "apiVersion", "author", "description", "icon", "entry", "permissions", "overrides", "contributes", ""];
-const CONTRIBUTES: [&str; 15] = [
+pub(crate) const TOP: [&str; 12] =
+    ["$schema", "id", "name", "version", "apiVersion", "author", "description", "icon", "entry", "permissions", "overrides", "contributes"];
+pub(crate) const CONTRIBUTES: [&str; 16] = [
     "homeSections",
     "gameActions",
     "librarySources",
@@ -61,8 +61,9 @@ const CONTRIBUTES: [&str; 15] = [
     "tasks",
     "stores",
     "events",
+    "locales",
 ];
-const PERMISSIONS: [&str; 20] = [
+pub(crate) const PERMISSIONS: [&str; 20] = [
     "storage",
     "notifications",
     "games.read",
@@ -186,7 +187,7 @@ fn check_manifest(text: &str, r: &mut Report) {
         }
     }
     if let Some(c) = o.get("contributes").and_then(Value::as_object) {
-        for k in c.keys().filter(|k| !CONTRIBUTES.contains(&k.as_str()) && *k != "locales") {
+        for k in c.keys().filter(|k| !CONTRIBUTES.contains(&k.as_str())) {
             r.add(Level::Error, MANIFEST_FILE, Some(&format!("contributes.{k}")), "unknown field", near(k, CONTRIBUTES));
         }
         for e in c.get("events").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {

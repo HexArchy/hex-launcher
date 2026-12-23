@@ -19,10 +19,12 @@ interface HexApi {
 
   info(): Promise<{ apiVersion: number; hostApiVersion: number; version: string }>;
 
-  /** Lines for you, shown in Settings > Add-ons > For developers > Log. `console.log` and friends go there too. (API 2) */
+  /** Lines for you, up to 600 characters each. Read them in Settings > Add-ons > For developers > your add-on > Log. `console.log` and
+   * friends go there too, with any `apiVersion`. Outside developer mode nothing is kept. (API 2) */
   readonly log: Record<'debug' | 'info' | 'warn' | 'error', (...values: unknown[]) => void>;
 
-  /** Ask Hex to request your rows, games and stores again, for example after your data changed. At most once per 10 s. (API 2) */
+  /** Ask Hex to request your rows, games and stores again, for example after your data changed.
+   * A burst of 3, then one per 10 s; more fails with `rate_limited`. (API 2) */
   refresh(): Promise<true>;
 
   readonly permissions: {
@@ -37,6 +39,7 @@ interface HexApi {
   readonly i18n: {
     /** A text from your language files (`contributes.locales`) in the language of Hex. */
     t(key: string, vars?: Record<string, string | number | boolean>): Promise<string>;
+    /** The language of Hex: `en` until Hex has asked a handler something, because the request brings it (an event does not). */
     readonly lang: string;
   };
 
@@ -89,6 +92,8 @@ type HexErrorCode =
   /** The url is not covered by a granted `net:` permission. */
   | 'net_denied'
   | 'not_found'
+  /** The call came with a newer API than `apiVersion` in your manifest. The message says which number to write. */
+  | 'api_version'
   | 'failed';
 
 type HexJson = null | boolean | number | string | HexJson[] | { [key: string]: HexJson };
@@ -136,11 +141,15 @@ interface HexResponse {
   json<T = unknown>(): T;
 }
 
-/** What Hex may open for you: a web page, a store link, or (with `launch.exe`) a program in a folder the user picked. */
+/**
+ * What Hex may open for you once the user pressed something of yours: a web page, a page in a store's client (`steam://store/<id>`,
+ * `com.epicgames.launcher://store/p/<name>`, `goggalaxy://openGameView/<id>`), or with `launch.exe` a program in a folder the user picked.
+ * To start a game of the library name it instead: `game` on a tile, `play` in an answer. A store's own start links pass only for an
+ * add-on that replaces that integration. Links that install, uninstall, buy or open settings never pass.
+ */
 type HexLaunch = { url: string } | { exe: string; args?: string[] };
-/** What an action may answer. Nothing at all is fine too. */
-type HexAction = void | null | { toast?: string; launch?: HexLaunch };
-type HexActionOrPlay = HexAction | { play: string };
+/** What an action may answer. Nothing at all is fine too. `play`: id of an installed library game, Hex starts it. Needs `games.read`. */
+type HexAction = void | null | { toast?: string; launch?: HexLaunch; play?: string };
 
 type HexList<T> = T[] | { items: T[] };
 
@@ -191,7 +200,8 @@ interface HexStoreDownload {
   error?: string;
 }
 
-/** The drive the user chose in Hex (`D:`): its name and free space, nothing about what is on it. */
+/** The place the user chose in Hex: its name and free space, nothing about what is on it. `drive` is a letter on Windows (`D:`) and always
+ * `~`, the home folder, on macOS and Linux. */
 interface HexTarget { drive: string; freeBytes: number | null }
 
 type HexStoreRequest = { store: string; game: string; lang: string };
@@ -209,10 +219,11 @@ type HexNode =
 
 interface HexHandlers {
   'home.section': { request: { section: string; lang: string }; answer: HexList<HexTile> };
-  'tile.activate': { request: { section: string; item: string }; answer: HexActionOrPlay };
-  'game.action': { request: { action: string; game: HexGameRef }; answer: HexActionOrPlay };
+  'tile.activate': { request: { section: string; item: string }; answer: HexAction };
+  'game.action': { request: { action: string; game: HexGameRef }; answer: HexAction };
   'game.panel': { request: { panel: string; game: HexGameRef; action?: string; lang: string }; answer: { ui: HexNode } };
   'library.games': { request: { source: string; lang: string }; answer: HexList<HexTile & { launch: HexLaunch }> };
+  /** A row of offers on Home, off until the user turns it on. Only sources of the kind `deals` are asked. */
   'store.data': {
     request: { source: string; lang: string };
     answer: HexList<{ id: string; title: string; url?: string; art?: HexImage; currency?: string; price?: number; regular?: number }>;
@@ -243,20 +254,22 @@ interface HexHandlers {
   // Replacing a built-in integration: `overrides`.
   'provider.library': { request: { provider: string; lang: string }; answer: HexList<{ id: string; title: string; installed?: boolean; subtitle?: string; art?: HexImage | HexArt; launch?: HexLaunch }> };
   'provider.launch': { request: { provider: string; game: string; lang: string }; answer: { launch: HexLaunch } };
+  /** Asked only when `art` is declared and `library` is not. With `library`, send the pictures there. */
   'provider.art': { request: { provider: string; game: { id: string; title: string }; lang: string }; answer: HexArt };
+  /** Accepted in the manifest, not asked yet. */
   'provider.storeData': { request: { provider: string; query: string; lang: string }; answer: HexList<{ id: string; title: string; url?: string; art?: HexImage; currency?: string; price?: number; regular?: number }> };
 }
 
 interface HexEvents {
   /** Needs `events.library`. `added` and `removed` (ids) come only with `games.read`. */
   'library.changed': { total: number; installed: number; added?: string[]; removed?: string[] };
-  /** Needs `events.games`. */
-  'game.started': { game: HexGameRef };
-  'game.stopped': { game: HexGameRef; seconds: number };
+  /** Needs `events.games`. `game` is null without `games.read`. */
+  'game.started': { game: HexGame | null };
+  'game.stopped': { game: HexGame | null; seconds: number };
   /** Needs `events.downloads`. On every change of state, and at most every 2 s while bytes arrive. */
   'download.changed': {
-    /** Id of the library game. */
-    id: string;
+    /** Id of the library game. Null without `games.read`. */
+    id: string | null;
     /** `steam`, `epic` ..., `custom` for a store of an add-on. */
     source: string | null;
     /** Only with `games.read`. */
