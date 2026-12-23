@@ -18,6 +18,20 @@ pub enum Source {
     Itch,
     Amazon,
     Rockstar,
+    /// VK Play Game Center. This one and the next seven: `hex-sources::more`.
+    VkPlay,
+    /// Wargaming.net Game Center.
+    Wargaming,
+    /// Lesta Game Center.
+    Lesta,
+    Hoyoplay,
+    Humble,
+    Indiegala,
+    Gamejolt,
+    /// Legacy Games.
+    Legacy,
+    /// Minecraft instances of Prism Launcher and MultiMC that were played.
+    Prism,
     Hydra,
     /// Heroic Games Launcher (Linux, macOS): the games it brings that no store source covers (Amazon, sideloaded).
     Heroic,
@@ -32,7 +46,7 @@ pub enum Source {
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 17] = [
+    pub const ALL: [Source; 26] = [
         Source::Steam,
         Source::Epic,
         Source::Ea,
@@ -44,6 +58,15 @@ impl Source {
         Source::Itch,
         Source::Amazon,
         Source::Rockstar,
+        Source::VkPlay,
+        Source::Wargaming,
+        Source::Lesta,
+        Source::Hoyoplay,
+        Source::Humble,
+        Source::Indiegala,
+        Source::Gamejolt,
+        Source::Legacy,
+        Source::Prism,
         Source::Hydra,
         Source::Heroic,
         Source::Lutris,
@@ -66,6 +89,15 @@ impl Source {
             Source::Itch => "itch",
             Source::Amazon => "amazon",
             Source::Rockstar => "rockstar",
+            Source::VkPlay => "vkplay",
+            Source::Wargaming => "wargaming",
+            Source::Lesta => "lesta",
+            Source::Hoyoplay => "hoyoplay",
+            Source::Humble => "humble",
+            Source::Indiegala => "indiegala",
+            Source::Gamejolt => "gamejolt",
+            Source::Legacy => "legacy",
+            Source::Prism => "prism",
             Source::Hydra => "hydra",
             Source::Heroic => "heroic",
             Source::Lutris => "lutris",
@@ -93,6 +125,15 @@ impl Source {
             Source::Itch => "itch.io",
             Source::Amazon => "Amazon Games",
             Source::Rockstar => "Rockstar",
+            Source::VkPlay => "VK Play",
+            Source::Wargaming => "Wargaming",
+            Source::Lesta => "Lesta Games",
+            Source::Hoyoplay => "HoYoPlay",
+            Source::Humble => "Humble App",
+            Source::Indiegala => "IndieGala",
+            Source::Gamejolt => "Game Jolt",
+            Source::Legacy => "Legacy Games",
+            Source::Prism => "Minecraft (Prism, MultiMC)",
             Source::Hydra => "Hydra",
             Source::Heroic => "Heroic",
             Source::Lutris => "Lutris",
@@ -100,6 +141,22 @@ impl Source {
             Source::Thirdparty => "Сторонние лаунчеры",
             Source::Custom => "Свои",
         }
+    }
+
+    /// The launchers of `hex-sources::more`: they show only where they are found, and Hex has no account or download of theirs.
+    pub fn is_small(self) -> bool {
+        matches!(
+            self,
+            Source::VkPlay
+                | Source::Wargaming
+                | Source::Lesta
+                | Source::Hoyoplay
+                | Source::Humble
+                | Source::Indiegala
+                | Source::Gamejolt
+                | Source::Legacy
+                | Source::Prism
+        )
     }
 
     /// Stable game id: `"<source>:<native id>"`, e.g. `steam:578080`.
