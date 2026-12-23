@@ -5,6 +5,7 @@ use crate::content::{clean_text, valid_item_key};
 use crate::host::AddonHost;
 use crate::perms::{event_need, Permission};
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 
 const MAX_IDS: usize = 100;
 
@@ -22,7 +23,7 @@ fn game(v: Option<&Value>, titles: bool) -> Option<Value> {
     Some(json!({ "id": id, "title": text("title"), "source": text("source"), "installed": o.get("installed").and_then(Value::as_bool).unwrap_or(false) }))
 }
 
-fn payload(name: &str, data: &Value, titles: bool) -> Option<Value> {
+fn payload(name: &str, data: &Value, titles: bool, hidden: &HashSet<String>) -> Option<Value> {
     match name {
         "library.changed" => {
             let mut out = Map::new();
@@ -30,8 +31,10 @@ fn payload(name: &str, data: &Value, titles: bool) -> Option<Value> {
             out.insert("installed".into(), count(data.get("installed")).into());
             if titles {
                 for k in ["added", "removed"] {
+                    // a game that was just hidden is still named in `removed`: the addon knew it
+                    let shown = |id: &&str| k == "removed" || !hidden.contains(*id);
                     let ids: Vec<&str> =
-                        data.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).take(MAX_IDS).collect()).unwrap_or_default();
+                        data.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter(shown).take(MAX_IDS).collect();
                     out.insert(k.into(), json!(ids));
                 }
             }
@@ -59,8 +62,13 @@ fn payload(name: &str, data: &Value, titles: bool) -> Option<Value> {
 
 impl AddonHost {
     /// Who hears about `name`, and what each of them gets: enabled addons that declared the event and hold its permission.
-    pub fn event_targets(&self, name: &str, data: &Value) -> Vec<(String, Value)> {
+    /// `hidden`: ids of the games the user hid. No addon hears of those, as in `hex.games.list`.
+    pub fn event_targets(&self, name: &str, data: &Value, hidden: &HashSet<String>) -> Vec<(String, Value)> {
         let Some(need) = event_need(name) else { return Vec::new() };
+        let about = [data.pointer("/game/id"), data.get("id")];
+        if about.into_iter().flatten().filter_map(Value::as_str).any(|id| hidden.contains(id)) {
+            return Vec::new();
+        }
         let g = self.lock();
         g.addons
             .iter()
@@ -70,7 +78,7 @@ impl AddonHost {
                 if !granted.contains(&need) {
                     return None;
                 }
-                Some((id.clone(), payload(name, data, granted.contains(&Permission::GamesRead))?))
+                Some((id.clone(), payload(name, data, granted.contains(&Permission::GamesRead), hidden)?))
             })
             .collect()
     }

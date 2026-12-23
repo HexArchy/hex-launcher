@@ -429,7 +429,7 @@ const ru = {
   'set.x.keyAsk': 'Ключ Steam Web API', 'set.x.keyAskHint': '32 символа, берётся на странице steamcommunity.com/dev/apikey', 'set.x.keySet': 'Задан', 'set.x.keyNone': 'Не задан',
   'set.x.keyWhere': 'Для друзей без входа в Steam. Задаётся на странице «Друзья»',
   'set.x.keyClear': 'Удалить ключ', 'set.x.keyBad': 'Это не похоже на ключ Steam Web API', 'set.x.profileClear': 'Сбросить профиль',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Неофициальный сервис времени прохождения',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Время прохождения. На этот неофициальный сайт уходят названия ваших игр',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Друзья', 'top.friendsIn': 'Друзья, в игре: {n}',
   'fr.title': 'Друзья', 'fr.more': 'Ещё', 'fr.updated': 'Обновлено: {when}', 'fr.loading': 'Загружаю друзей...', 'fr.failed': 'Не удалось загрузить друзей',
@@ -1032,7 +1032,7 @@ const en = {
   'set.x.keyAsk': 'Steam Web API key', 'set.x.keyAskHint': '32 characters, from steamcommunity.com/dev/apikey', 'set.x.keySet': 'Set', 'set.x.keyNone': 'Not set',
   'set.x.keyWhere': 'For friends without a Steam sign-in. Set on the Friends page',
   'set.x.keyClear': 'Remove the key', 'set.x.keyBad': 'That does not look like a Steam Web API key', 'set.x.profileClear': 'Reset the profile',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'An unofficial time-to-beat service',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Time to beat. The names of your games are sent to this unofficial site',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Friends', 'top.friendsIn': 'Friends, in game: {n}',
   'fr.title': 'Friends', 'fr.more': 'More', 'fr.updated': 'Updated: {when}', 'fr.loading': 'Loading friends...', 'fr.failed': 'Could not load friends',
