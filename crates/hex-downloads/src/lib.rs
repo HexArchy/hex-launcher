@@ -20,18 +20,6 @@ pub mod service;
 pub mod steam;
 pub mod steamlog;
 
-use std::path::Path;
-
-/// `D:` on Windows, the path itself elsewhere.
-pub fn drive_of(p: &Path) -> String {
-    let s = p.to_string_lossy();
-    let s = s.strip_prefix(r"\\?\").unwrap_or(&s);
-    match s.as_bytes() {
-        [d, b':', ..] => format!("{}:", d.to_ascii_uppercase() as char),
-        _ => s.to_string(),
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod testdir {
     use std::path::PathBuf;

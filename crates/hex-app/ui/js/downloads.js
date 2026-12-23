@@ -7,6 +7,7 @@ import { sourceApp, fmtSize, fmtDur } from './util.js';
 import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
 import { unitPx } from './scale.js';
+import { needOf } from './room.js';
 
 const BUSY = ['preparing', 'downloading', 'verifying', 'installing'];
 export const isBusy = (d) => BUSY.includes(d.state);
@@ -35,6 +36,7 @@ const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 
 function stateText(d) {
   const app = sourceApp(d.source);
+  if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });
   if (d.state === 'queued') return t('dl.wait.' + (d.wait || 'next'), { app });
   if (d.kind === 'move' && d.state === 'downloading') return d.wait ? t('dl.wait.' + d.wait, { app }) : t('dl.s.moving');
   return t('dl.s.' + d.state);
@@ -51,11 +53,12 @@ export function describe(d) {
 const plain = (e) => (typeof e === 'string' && /^[a-zA-Z]+$/.test(e) ? e : 'storeError');
 
 /** Asks the backend; says what happens next, or what went wrong with the way to the store's own window. */
-async function send(d, action, target = null) {
+async function send(d, action, target = null, size = null) {
   const app = sourceApp(d.source);
   try {
-    const route = await api.downloadsRequest(d.id, action, target);
+    const route = await api.downloadsRequest(d.id, action, target, size);
     if (route === 'clientWindow' && action !== 'openClient') toast(t('dl.t.window', { app }));
+    else if (route === 'clientStops') toast(t('dl.t.paused', { app, t: d.title }));
     else if (action === 'cancel') toast(t('dl.t.cancelled'));
     else if (route !== 'clientWindow') toast(t(route === 'clientClosed' ? 'dl.t.closed' : 'dl.t.queued', { app, t: d.title }));
   } catch (e) {
@@ -82,26 +85,28 @@ export function downloadMenu(d, el) {
   const order = [...d.actions].sort((a, b) => (a.action === 'cancel') - (b.action === 'cancel'));
   const list = order.map((a) => ({ label: label(d, a), run: () => send(d, a.action) }));
   if (!list.length) return;
-  const restart = d.actions.some((a) => a.route === 'clientRestart');
-  openMenu(el, list, { title: restart ? t('dl.restartNote', { app: sourceApp(d.source) }) : d.title });
+  const app = sourceApp(d.source), has = (route) => d.actions.some((a) => a.route === route);
+  // a download that could be paused at another moment: say why not now, the store's own window is in the list
+  const noPause = d.state === 'downloading' && !d.actions.some((a) => a.action === 'pause') && storeInfo(d.source)?.actions.some((a) => a.action === 'pause');
+  const note = has('clientStops') ? 'dl.pauseNote' : has('clientRestart') ? 'dl.restartNote' : noPause ? 'dl.noPause' : null;
+  openMenu(el, list, { title: note ? t(note, { app }) : d.title });
 }
 
-const targetLabel = (x, need) => {
-  const free = x.freeBytes == null ? '' : '  ·  ' + t('dl.free', { s: fmtSize(x.freeBytes) });
-  return x.path + free + (need && x.freeBytes != null && x.freeBytes < need ? '  ·  ' + t('dl.tooSmall') : '');
-};
+const targetLabel = (x) => [x.path, x.freeBytes == null ? null : t('dl.free', { s: fmtSize(x.freeBytes) }), x.fits === false ? t('dl.tooSmall') : null].filter(Boolean).join('  ·  ');
 
 /** Install in Hex when the store allows it. False: the caller opens the store's own dialog. */
 export async function installHere(g, el) {
+  const need = needOf(g.id);
   let plan;
-  try { plan = await api.downloadsPlan(g.id, 'install'); } catch (e) { console.error(e); return false; }
+  try { plan = await api.downloadsPlan(g.id, 'install', need); } catch (e) { console.error(e); return false; }
   if (plan.route === 'clientWindow' || !plan.targets.length) return false;
   const app = sourceApp(g.source);
-  const list = plan.targets.map((x) => ({ label: targetLabel(x, plan.sizeBytes), run: () => send(g, 'install', x.path) }));
+  const list = plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'install', x.path, need) }));
+  if (plan.targets.every((x) => x.fits === false)) list.push({ sep: true, label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) });
   list.push({ sep: true, label: t('dl.inClient', { app }), run: () => api.install(g.id).catch((e) => { console.error(e); toast(t('toast.installFail', { t: g.title })); }) });
   // the button that was pressed, else the middle of the screen (gamepad: nothing has the DOM focus)
   const anchor = el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent);
-  openMenu(anchor || null, list, { ...(anchor ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } }), title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
+  openMenu(anchor || null, list, { index: plan.preferred, ...(anchor ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } }), title: t('dl.where') + (plan.route === 'clientRestart' ? ' ' + t('dl.restartNote', { app }) : '') });
   return true;
 }
 
@@ -114,5 +119,5 @@ export async function moveMenu(id, el) {
   catch (e) { console.error(e); toast(t('dl.issue.' + plain(e), { app }), 4200); return; }
   if (!plan.targets.length) { toast(t('dl.noTargets', { app }), 4200); return; }
   const note = { clientRestart: 'dl.restartNote', clientClosed: 'dl.closeNote' }[plan.route];
-  openMenu(el, plan.targets.map((x) => ({ label: targetLabel(x, plan.sizeBytes), run: () => send(g, 'move', x.path) })), { title: t('dl.moveWhere') + (note ? ' ' + t(note, { app }) : '') });
+  openMenu(el, plan.targets.map((x) => ({ label: targetLabel(x), run: () => send(g, 'move', x.path) })), { index: plan.preferred, title: t('dl.moveWhere') + (note ? ' ' + t(note, { app }) : '') });
 }

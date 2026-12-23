@@ -1,9 +1,10 @@
 //! Steam. Watching: the manifests of every library plus the content log ([`crate::steamlog`]).
 //! Steering: Steam reads its manifests when it starts, so Hex closes it (its own `-shutdown`), changes one manifest and starts it in
-//! the tray; Steam then does the work. A pause of a running download is not offered: closing Steam would itself be the pause.
+//! the tray; Steam then does the work. The pause is Steam's exit itself (no file is changed): the service offers it only while this
+//! is the one thing Steam works on and no game runs.
 
+use crate::acf;
 use crate::steamlog::Log;
-use crate::{acf, drive_of};
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
     DownloadState, DownloadTarget, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
@@ -220,6 +221,7 @@ impl DownloadBackend for SteamBackend {
             actions: vec![
                 a(DownloadAction::Install, ActionRoute::ClientRestart),
                 a(DownloadAction::Update, ActionRoute::ClientRestart),
+                a(DownloadAction::Pause, ActionRoute::ClientStops),
                 a(DownloadAction::Resume, ActionRoute::ClientRestart),
                 a(DownloadAction::Move, ActionRoute::ClientRestart),
                 a(DownloadAction::Cancel, ActionRoute::ClientWindow),
@@ -289,7 +291,7 @@ impl DownloadBackend for SteamBackend {
 
     fn targets(&self) -> Vec<DownloadTarget> {
         let libs = self.libraries();
-        libs.into_iter().enumerate().map(|(i, path)| DownloadTarget { drive: drive_of(&path), path, free_bytes: None, is_default: i == 0 }).collect()
+        libs.into_iter().enumerate().map(|(i, path)| DownloadTarget { path, drive: String::new(), free_bytes: None, fits: None, is_default: i == 0 }).collect()
     }
 
     fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
@@ -301,7 +303,7 @@ impl DownloadBackend for SteamBackend {
             DownloadAction::Move if req.target.is_some() => self.relocate(id, req.target.as_deref()).map(|_| ActionRoute::ClientRestart)?,
             // the folder is not chosen yet
             DownloadAction::Move => self.one(id).map(|_| ActionRoute::ClientRestart)?,
-            DownloadAction::Pause => return Err(DownloadIssue::StartFailed),
+            DownloadAction::Pause => self.one(id).map(|_| ActionRoute::ClientStops)?,
             _ => ActionRoute::ClientWindow,
         })
     }
@@ -316,7 +318,8 @@ impl DownloadBackend for SteamBackend {
             // Steam asks before it deletes
             DownloadAction::Cancel => Ok(uri("uninstall", id)),
             DownloadAction::OpenClient => Ok(BackendStep::Open(LaunchCmd::uri("steam://open/downloads"))),
-            DownloadAction::Pause => Err(DownloadIssue::StartFailed),
+            // a manifest Hex does not understand could not be resumed from Hex either
+            DownloadAction::Pause => self.one(id).map(|_| BackendStep::Close),
         }
     }
 }
@@ -456,6 +459,8 @@ pub(crate) mod tests {
         d.put("lib2/steamapps/appmanifest_4.acf", "{ something new }");
         assert!(b.step(&req(4, DownloadAction::Resume, None)).is_err());
         assert!(b.step(&req(4, DownloadAction::Pause, None)).is_err());
+        d.put("lib2/steamapps/appmanifest_4.acf", &text);
+        assert_eq!(b.step(&req(4, DownloadAction::Pause, None)), Ok(BackendStep::Close));
     }
 
     #[test]

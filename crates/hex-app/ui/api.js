@@ -72,8 +72,8 @@ export const api = {
   // downloads (src/downloads.rs)
   downloadsView: () => call('downloads_view'),
   downloadsStores: () => call('downloads_stores'),
-  downloadsPlan: (id, action) => call('downloads_plan', { id, action }),
-  downloadsRequest: (id, action, target) => call('downloads_request', { id, action, target }),
+  downloadsPlan: (id, action, size = null) => call('downloads_plan', { id, action, size }),
+  downloadsRequest: (id, action, target, size = null) => call('downloads_request', { id, action, target, size }),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
   thirdPartyGroups: () => call('third_party_groups'),

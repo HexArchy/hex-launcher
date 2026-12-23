@@ -14,7 +14,7 @@ const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
 
-export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
+export function openMenu(anchor, list, { at, onclose, title, align, index = 0 } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -83,6 +83,7 @@ export function openMenu(anchor, list, { at, onclose, title, align } = {}) {
   // the box is laid out at 0,0 and moved by its translate, so the origin is in page coordinates, kept inside the menu
   box.style.transformOrigin = `${Math.max(x, Math.min(x + bw, ax))}px ${Math.max(y, Math.min(y + bh, ay))}px`;
   lastAt = { x, y };
+  if (index) focus(index);
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 

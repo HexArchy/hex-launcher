@@ -227,7 +227,7 @@ impl DownloadBackend for EpicBackend {
         let mut v: Vec<PathBuf> = self.items().iter().filter_map(|(_, _, v)| parent(v)).filter(|p| p.is_dir()).collect();
         v.sort();
         v.dedup();
-        v.into_iter().map(|path| DownloadTarget { drive: crate::drive_of(&path), path, free_bytes: None, is_default: false }).collect()
+        v.into_iter().map(|path| DownloadTarget { path, drive: String::new(), free_bytes: None, fits: None, is_default: false }).collect()
     }
 
     fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {

@@ -61,6 +61,8 @@ pub enum ActionRoute {
     ClientRestart,
     /// Nothing, but the client must not be running: Hex cannot close it, the user does.
     ClientClosed,
+    /// The client is closed through its own exit and stays closed until the download is resumed.
+    ClientStops,
     /// The client shows its own window or dialog.
     ClientWindow,
 }
@@ -116,6 +118,8 @@ pub enum DownloadWait {
     CloseClient,
     /// In the store's own queue.
     StoreQueue,
+    /// A pause: the client was asked to exit and is on its way out.
+    ClosingClient,
 }
 
 /// Why something failed. Codes, not text: the UI has the words.
@@ -139,6 +143,8 @@ pub enum DownloadIssue {
     /// The store reports an error of its own.
     StoreError,
     StartFailed,
+    /// The client must not be closed at this moment (a game or something else is running). Nothing was changed.
+    NotNow,
 }
 
 /// One row of the Downloads screen.
@@ -178,8 +184,12 @@ pub struct DownloadItem {
 #[serde(rename_all = "camelCase")]
 pub struct DownloadTarget {
     pub path: PathBuf,
+    /// Name of the drive (`D:`), from the same drive list as the disk space screen. Filled in by the service.
     pub drive: String,
     pub free_bytes: Option<u64>,
+    /// `None`: the size of the game or the free space is not known.
+    #[serde(default)]
+    pub fits: Option<bool>,
     /// The store's own default.
     pub is_default: bool,
 }
@@ -203,6 +213,10 @@ pub struct DownloadPlan {
     pub route: ActionRoute,
     /// Empty: the store asks for the folder itself, or there is nothing to choose.
     pub targets: Vec<DownloadTarget>,
+    /// Index of the target to offer first: the store's default when the game fits there or the size is unknown, otherwise the
+    /// one with the most free space.
+    #[serde(default)]
+    pub preferred: usize,
     /// Bytes needed, when known.
     pub size_bytes: Option<u64>,
 }
@@ -252,6 +266,8 @@ pub enum BackendStep {
     Open(LaunchCmd),
     /// Change these files while the client is closed, then start it in the tray.
     Edit(Vec<FileEdit>),
+    /// Close the client and leave it closed: the store has no other pause that can be reached from outside.
+    Close,
     /// Copy these folders (from, to) while the client may still run, close it, change the files, then delete the old folders.
     Relocate { folders: Vec<(PathBuf, PathBuf)>, edits: Vec<FileEdit> },
 }
