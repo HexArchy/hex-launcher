@@ -107,7 +107,6 @@ function statusText(game, phase) {
   if (st && st.id === game.id && st.pre) return st.pre === 'steam' ? t('stage.preSteam') : st.pre === 'game' ? t('stage.preGame') : promptTitle(st.pre === 'store' ? 'window' : st.pre, game.source);
   if (phase === 'stuck') return t('play.stuck');
   if (st && st.id === game.id && st.from) return t('sm.stage', { pc: st.from });
-  if (phase === 'wait' && !['custom', 'thirdparty', 'hydra'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
   if (phase === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
   return t('play.launching');
 }

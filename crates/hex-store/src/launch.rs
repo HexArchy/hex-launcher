@@ -592,7 +592,6 @@ impl Matcher {
         if self.not.contains(&p.pid) {
             return false;
         }
-        if self.in_package(p) || self.in_others(p) {
         if self.in_package(p) || self.in_others(p) || self.in_names(p) {
             return true;
         }
@@ -619,7 +618,6 @@ impl Matcher {
         if self.not.contains(&p.pid) {
             return false;
         }
-        if self.in_package(p) || self.in_others(p) {
         if self.in_package(p) || self.in_others(p) || self.in_names(p) {
             return true;
         }
