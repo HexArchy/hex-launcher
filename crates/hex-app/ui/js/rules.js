@@ -20,7 +20,7 @@ const RULES = {
   genre: [num, (v, c) => (g) => (c.genres[g.id] || []).some((x) => x.id === v)],
   status: [(v) => Object.hasOwn(STATUS, v), (v) => (g) => STATUS[v](g.status)],
   collection: [str, (v) => (g) => (g.collections || []).includes(v)],
-  text: [str, (v) => { const q = normalize(v.trim()); return (g) => normalize(g.title).includes(q); }],
+  text: [str, (v) => { const q = normalize(v.trim()); return (g) => normalize(g.title).includes(q) || (!!g.originalTitle && normalize(g.originalTitle).includes(q)); }],
   installed: [(v) => typeof v === 'boolean', (v) => (g) => !!g.installed === v],
   favorite: [(v) => typeof v === 'boolean', (v) => (g) => !!g.favorite === v],
   /** Main story, hours. */

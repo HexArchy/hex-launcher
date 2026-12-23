@@ -112,7 +112,7 @@ export function mountFolderScan(root) {
     render();
   }
   async function rename(r) {
-    const v = await askText({ title: t('cg.name'), hint: r.dir, placeholder: r.title, okLabel: t('lo.save'), maxLength: 120, value: r.title });
+    const v = await askText({ title: t('ed.name'), hint: r.dir, placeholder: r.title, okLabel: t('lo.save'), maxLength: 120, value: r.title });
     if (v != null && v !== r.title) edit(r, { title: v });
   }
   async function otherFile(r) {

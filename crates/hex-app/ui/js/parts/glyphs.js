@@ -1,6 +1,6 @@
 // Button glyphs for the hint bar and the on-screen keyboard. Pad glyphs are SVG so the letters sit exactly in the middle; key caps are HTML.
 import { h, ico } from '../dom.js';
-import { t } from '../i18n.js';
+import { t, IS_MAC } from '../i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -29,6 +29,7 @@ const KEY = {
   undo: ['Ctrl Z'], accept: ['Enter'], back: ['Esc'], menu: ['Menu'], search: ['Ctrl F'], tabs: ['Ctrl ←→'], page: ['PgUp PgDn'], filters: ['F2'], settings: ['Ctrl ,'], system: ['F10'],
   move: ['←↑↓→'], scroll: ['Wheel'],
 };
+if (IS_MAC) Object.assign(KEY, { undo: ['⌘ Z'], accept: ['⏎'], back: ['esc'], menu: ['⌘ ⏎'], search: ['⌘ F'], tabs: ['⌘ ←→'], filters: ['⌥ ⌘ F'], settings: ['⌘ ,'], system: ['⇧ ⌘ M'] });
 
 function svg(w, kids, cls) {
   const s = document.createElementNS(NS, 'svg');

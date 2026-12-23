@@ -465,7 +465,7 @@ pub(crate) fn insert_custom(top: &mut Obj, id: &str, title: &str, def: Value) {
 
 /// The same keys as `Store::remove_custom`.
 pub(crate) fn remove_custom(top: &mut Obj, id: &str) {
-    for k in ["custom", "scanned", "user", "art", "firstSeen", "artLinks", "linkTried"] {
+    for k in ["custom", "scanned", "user", "art", "firstSeen", "artLinks", "linkTried", "userEdits"] {
         if let Some(m) = top.get_mut(k).and_then(Value::as_object_mut) {
             m.remove(id);
         }

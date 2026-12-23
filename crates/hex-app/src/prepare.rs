@@ -54,19 +54,18 @@ fn run(app: &AppHandle) {
     let state = app.state::<AppState>();
     let settings = state.store.lock().map(|s| s.settings()).unwrap_or_default();
 
-    // 1. Scan every enabled launcher, one at a time so the UI can name it.
+    // 1. Scan every enabled launcher at the same time; the UI names the one that finished last.
     let enabled: Vec<&dyn hex_core::LibrarySource> =
         state.sources.iter().map(|b| b.as_ref()).filter(|s| !settings.disabled_sources.contains(&s.id())).collect();
     let total = enabled.len() as u32;
-    let mut reports = Vec::new();
-    for (i, s) in enabled.iter().enumerate() {
-        publish(
-            app,
-            PrepareState { phase: PreparePhase::Scanning, done: i as u32, total, label: Some(s.id().display_name().to_string()), offline: false, error: None },
-            false,
-        );
-        reports.push(hex_sources::scan_one(*s));
-    }
+    // counted and published under one lock, so the bar never steps back
+    let finished = std::sync::Mutex::new(0u32);
+    let reports = hex_sources::scan_each(&enabled, |s| {
+        let mut done = finished.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *done += 1;
+        let label = Some(s.display_name().to_string());
+        publish(app, PrepareState { phase: PreparePhase::Scanning, done: *done, total, label, offline: false, error: None }, false);
+    });
     crate::diag::log_detection();
     let scan_error = match state.store.lock() {
         Ok(mut st) => st.apply_scan(reports).err().map(|e| e.to_string()),
@@ -88,7 +87,7 @@ fn run(app: &AppHandle) {
             state.store.clone(),
             root,
             move || {
-                let _ = crate::commands::emit_library_changed(&h1);
+                crate::commands::emit_library_if_changed(&h1);
             },
             move |done, total, label, off| {
                 publish(&h2, PrepareState { phase: PreparePhase::Art, done, total, label, offline: off, error: None }, false);

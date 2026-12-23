@@ -13,11 +13,10 @@ import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
 import { verifyGame, uninstallGame, canManage, canUninstall, openLauncher, openFolder } from '../actions.js';
 import { canMove, moveMenu } from '../downloads.js';
-import { openArtPick } from './artpick.js';
+import { openArtEdit } from './artedit.js';
 import { openCopies, copyNames } from './copies.js';
-import { setBackdrop } from '../media.js';
 import { openSaves } from './saves.js';
-import { renameGame, changeGameFile, removeGame } from '../custom.js';
+import { changeGameFile, removeGame } from '../custom.js';
 import { ownRows, forgetNote } from '../usernote.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
@@ -84,10 +83,6 @@ export function mountManage(root) {
 
   const own = (g) => g.source === 'custom' || g.source === 'hydra';   // started by its own file: no other exe to pick
   const fileName = (p) => String(p || '').split(/[\\/]/).pop();
-  async function rename(g) {
-    const v = await askText({ title: t('cg.name'), hint: t('cg.nameHint'), placeholder: g.title, okLabel: t('lo.save'), maxLength: 120, value: g.title });
-    if (v != null && v.trim() && v.trim() !== g.title) renameGame(g.id, v.trim());
-  }
   async function changeFile(g) {
     let p = null;
     try { p = await api.pickGameFile(t('cg.pickTitle'), t('cg.pickFilter')); } catch (e) { console.error(e); }
@@ -100,19 +95,12 @@ export function mountManage(root) {
   function rowsOf(g) {
     const rows = [];
     const head = (key, label) => rows.push({ key: 'h-' + key, kind: 'head', label });
-    if (own(g)) {
+    if (!g.addon) {
       head('game', t('cg.sec'));
-      if (g.source === 'custom') {
-        rows.push({ key: 'cname', kind: 'action', chev: true, label: t('cg.name'), value: short(g.title, 34), run: () => rename(g) });
-        rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
-      }
-      rows.push({ key: 'art', kind: 'action', chev: true, label: t('cg.art'), desc: t('cg.artHint'), run: () => openArtPick(g.id) });
+      rows.push({ key: 'look', kind: 'action', chev: true, label: t('ed.title'), desc: g.originalTitle ? t('ed.was', { t: short(g.originalTitle, 60) }) : t('ed.rowHint'), run: () => { resume = 'look'; openArtEdit(g.id); } });
+      if (g.source === 'custom') rows.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
     }
-    if (state.backdrops[g.id]) {
-      if (!own(g)) head('game', t('cg.sec'));
-      rows.push({ key: 'backdrop', kind: 'action', label: t('md.resetBg'), run: () => setBackdrop(g.id, null) });
-    }
-    if (!g.addon) { if (!rows.length) head('game', t('cg.sec')); rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); })); }
+    if (!g.addon) rows.push(...ownRows(g, rl, () => { if (state.overlay === 'manage') render(); }));
     if (g.installed && g.source !== 'xbox') {   // Windows starts a packaged game by its app id: no arguments, no other exe
       head('launch', t('mg.launch'));
       if (info) {

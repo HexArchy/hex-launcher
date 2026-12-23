@@ -5,6 +5,7 @@ import { api, onStorageChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t, plural } from '../i18n.js';
 import { fmtSize, fmtLast, sourceName, sourceApp } from '../util.js';
+import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { refresh, openFolder } from '../actions.js';
@@ -130,7 +131,7 @@ export function mountStorage(root) {
     const facts = [sourceName(g.source), d && !only ? (d.name === '/' ? t('dsk.system') : d.name) : null].filter(Boolean).join('  ·  ');
     const extra = g.removing ? t('dsk.waiting', { app: sourceApp(g.source) }) : d && !d.ready ? t('dsk.offline') : g.sharedWith ? t('dsk.shared', { t: short(g.sharedWith, 30) }) : '';
     const el = h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', onclick: () => { focus('games', i, false); gameMenu(g, el); }, onpointerenter: () => focus('games', i, false) },
-      h('span', { class: 'dsk-gn' }, g.title),
+      h('span', { class: 'dsk-gn' }, gameIcon(gameById(g.id)), g.title),
       h('span', { class: 'dsk-gs' }, sizeText(g) || (g.pending && busy() ? t('dsk.counting') : '—')),
       h('span', { class: 'dsk-gi' }, facts, '  ·  ', h('em', null, playedText(g)), extra ? '  ·  ' + extra : ''),
       bar([['g', g.sizeBytes && max ? g.sizeBytes / max : 0]]));

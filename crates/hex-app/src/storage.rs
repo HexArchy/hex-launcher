@@ -223,6 +223,8 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
             count: 0,
         })
         .collect();
+    let named = state.store.lock().map_err(|e| e.to_string())?.shown_titles();
+    let title = |g: &Game| named.get(&g.id).unwrap_or(&g.title).clone();
     let mut opens = HashMap::new();
     let mut games = Vec::with_capacity(snap.entries.len());
     for (e, s) in snap.entries.iter().zip(&snap.sizes) {
@@ -232,7 +234,7 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
         }
         games.push(GameOut {
             id: e.game.id.clone(),
-            title: e.game.title.clone(),
+            title: title(&e.game),
             source: e.game.source,
             drive: e.drive.map(|i| snap.drives[i].id.clone()),
             size_bytes: s.bytes,
@@ -240,7 +242,7 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
             pending: s.todo.is_some(),
             last_played: e.game.last_played,
             playtime_secs: e.game.playtime_secs,
-            shared_with: s.shared.map(|j| snap.entries[j].game.title.clone()),
+            shared_with: s.shared.map(|j| title(&snap.entries[j].game)),
             remove: remove_kind(&state.sources, &e.game, e.drive.is_none_or(|i| snap.drives[i].ready), &mut opens),
             removing: is_removing(&e.game.id),
         });

@@ -11,12 +11,15 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 /// A child module: it works on the store's private library file.
 #[path = "copies.rs"]
 pub mod copies;
+#[path = "useredits.rs"]
+pub mod useredits;
 
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
 
 /// Result of the (disk and decode heavy) stand-in check of one Steam game's covers, see [`Store::pending_cover_jobs`].
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct CoverCheck {
     /// The Steam header picture beside the game's `librarycache` cover.
     pub header: Option<PathBuf>,
@@ -25,7 +28,15 @@ pub struct CoverCheck {
     /// mtime and length of every file the verdict rests on (covers and header) when it was made; a change invalidates it.
     pub stamps: HashMap<PathBuf, Option<FileStamp>>,
     /// Library revision the check ran for; a missing header is looked for again once per revision.
+    #[serde(skip)]
     pub rev: u64,
+}
+
+/// `cover-checks.json`: verdicts kept between starts, so the same pictures are not decoded again every time. A cache: losing it costs time only.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct CoverCheckFile {
+    checks: HashMap<PathBuf, CoverCheck>,
 }
 
 /// Modification time and length of a file (None: it is not there).
@@ -45,6 +56,35 @@ pub struct CoverJob {
     pub rev: u64,
 }
 
+/// A cover that has a verdict (`known`: the files it rests on) or needs one.
+struct CoverLook {
+    job: CoverJob,
+    known: Option<Vec<(PathBuf, Option<FileStamp>)>>,
+}
+
+impl CoverLook {
+    /// No verdict, or one of its files changed. Reads the disk for a known one.
+    fn is_due(&self) -> bool {
+        self.known.as_ref().is_none_or(|files| files.iter().any(|(p, s)| *s != file_stamp(p)))
+    }
+}
+
+/// A background picture and the stamp of its verdict, if any.
+type HeroLook = (PathBuf, Option<(u64, i64)>);
+
+fn hero_is_due((p, known): &HeroLook) -> bool {
+    // not there: nothing to judge
+    crate::logo::stamp(p).is_some_and(|s| *known != Some(s))
+}
+
+fn pending_heroes(looks: Vec<HeroLook>) -> Vec<PathBuf> {
+    looks.into_iter().filter(hero_is_due).map(|l| l.0).collect()
+}
+
+fn pending_covers(looks: Vec<CoverLook>) -> Vec<CoverJob> {
+    looks.into_iter().filter(CoverLook::is_due).map(|l| l.job).collect()
+}
+
 fn is_librarycache(p: &Path) -> bool {
     p.to_string_lossy().to_ascii_lowercase().contains("librarycache")
 }
@@ -59,8 +99,11 @@ pub fn run_cover_job(job: &CoverJob) -> CoverCheck {
         for p in job.covers.iter().map(PathBuf::as_path).chain(std::iter::once(h)) {
             stamps.insert(p.to_path_buf(), file_stamp(p));
         }
+        let head = crate::images::decode(h);
         for c in &job.covers {
-            stand_in.insert(c.clone(), crate::images::is_steam_placeholder_cover_with(c, Some(h)));
+            if !stand_in.contains_key(c) {
+                stand_in.insert(c.clone(), head.as_ref().is_some_and(|h| crate::images::is_stand_in_of(c, h)));
+            }
         }
     }
     CoverCheck { header, stand_in, stamps, rev: job.rev }
@@ -70,7 +113,12 @@ pub fn run_cover_job(job: &CoverJob) -> CoverCheck {
 fn run_pending_hero_checks(store: &SharedStore) -> bool {
     let mut changed = false;
     for _ in 0..64 {
-        let Some(jobs) = store.lock().ok().map(|s| s.pending_hero_jobs()).filter(|j| !j.is_empty()) else { break };
+        // the lock is held for the list only, never for the disk
+        let Some(looks) = store.lock().ok().map(|s| s.hero_looks()) else { break };
+        let jobs = pending_heroes(looks);
+        if jobs.is_empty() {
+            break;
+        }
         // a picture that cannot be decoded would come back for ever without a verdict: count it as art
         let done: Vec<_> = jobs
             .into_iter()
@@ -92,11 +140,24 @@ fn run_pending_hero_checks(store: &SharedStore) -> bool {
 pub fn run_pending_cover_checks(store: &SharedStore) -> bool {
     let mut changed = false;
     for _ in 0..8 {
-        let Some(jobs) = store.lock().ok().map(|s| s.pending_cover_jobs()).filter(|j| !j.is_empty()) else { break };
+        let Some(looks) = store.lock().ok().map(|s| s.cover_looks()) else { break };
+        let jobs = pending_covers(looks);
+        if jobs.is_empty() {
+            break;
+        }
         let done: Vec<_> = jobs.iter().map(|j| (j.key.clone(), run_cover_job(j))).collect();
-        match store.lock() {
-            Ok(mut s) => changed |= s.apply_cover_checks(done),
+        let keep = match store.lock() {
+            Ok(mut s) => {
+                changed |= s.apply_cover_checks(done);
+                (
+                    s.paths.cover_checks(),
+                    CoverCheckFile { checks: s.cover_checks.iter().filter(|c| c.1.header.is_some()).map(|(k, c)| (k.clone(), c.clone())).collect() },
+                )
+            }
             Err(_) => break,
+        };
+        if !keep.1.checks.is_empty() {
+            let _ = persist::write_big_json_atomic(&keep.0, &keep.1);
         }
     }
     changed | run_pending_hero_checks(store)
@@ -142,6 +203,10 @@ impl Paths {
     pub fn settings(&self) -> PathBuf {
         self.root.join("settings.json")
     }
+    /// Cached stand-in verdicts of Steam covers.
+    fn cover_checks(&self) -> PathBuf {
+        self.root.join("cover-checks.json")
+    }
     /// Optional downloadable components (`tools\<id>`).
     pub fn tools(&self) -> PathBuf {
         self.root.join("tools")
@@ -153,6 +218,10 @@ impl Paths {
     /// Cache for downloaded/derived covers.
     pub fn covers(&self) -> PathBuf {
         self.root.join("covers")
+    }
+    /// Pictures the user chose for games (see `useredits`). Unlike the covers they cannot be fetched again.
+    pub fn user_art(&self) -> PathBuf {
+        self.root.join("useart")
     }
 }
 
@@ -199,8 +268,11 @@ struct LibraryFile {
     /// Copies the user split, joined or chose to start (see `copies`).
     #[serde(deserialize_with = "copies::lenient", skip_serializing_if = "copies::CopyRules::is_empty")]
     copy_rules: copies::CopyRules,
+    /// Names and pictures the user gave games, by copy id (see `useredits`).
+    #[serde(deserialize_with = "useredits::lenient", skip_serializing_if = "BTreeMap::is_empty")]
+    user_edits: useredits::UserEdits,
     /// Top-level keys of a newer build, kept and written back so an older build never drops them.
-    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(flatten, deserialize_with = "newer_keys", skip_serializing_if = "BTreeMap::is_empty")]
     extra: BTreeMap<String, serde_json::Value>,
 }
 
@@ -209,6 +281,13 @@ struct LibraryFile {
 struct SettingsFile {
     #[serde(deserialize_with = "readable_settings")]
     settings: Settings,
+}
+
+/// Without `schemaVersion`: that is the file's version, written by every save, and must not be written twice.
+fn newer_keys<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, serde_json::Value>, D::Error> {
+    let mut m = BTreeMap::deserialize(d)?;
+    m.remove("schemaVersion");
+    Ok(m)
 }
 
 /// Game records of a launcher this build does not know (written by a newer one) are left out: a scan or a sync brings them back.
@@ -271,6 +350,7 @@ impl Store {
         let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
         let lib = lib.unwrap_or_default();
+        let checks = persist::read_json::<CoverCheckFile>(&paths.cover_checks()).ok().flatten().unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
         let mut settings = settings.map(|f| f.settings.clamped());
         // Migration: data from before the wizard existed (a library, settings without the flag) counts as set up.
@@ -288,7 +368,7 @@ impl Store {
             settings: settings.unwrap_or_default(),
             errors: HashMap::new(),
             warnings: w1.into_iter().chain(w2).collect(),
-            cover_checks: HashMap::new(),
+            cover_checks: checks.checks.into_iter().filter(|c| c.1.header.is_some()).collect(),
             rev: 0,
             dirty: AtomicBool::new(false),
             changes: AtomicU64::new(0),
@@ -328,6 +408,11 @@ impl Store {
     /// The layers of one game, strongest first: live scan, account (owned), Playnite import.
     fn layers(&self, id: &str) -> Vec<&ScannedGame> {
         [self.lib.scanned.get(id), self.lib.owned.get(id), self.lib.imported.get(id)].into_iter().flatten().collect()
+    }
+
+    /// The strongest layer: it decides title, source and install state.
+    fn strongest(&self, id: &str) -> Option<&ScannedGame> {
+        self.lib.scanned.get(id).or_else(|| self.lib.owned.get(id)).or_else(|| self.lib.imported.get(id))
     }
 
     /// Every id known to any layer.
@@ -387,14 +472,17 @@ impl Store {
     /// Background pictures with no (or an outdated) logo verdict. Pictures of Steam's own library cache and the ones our Steam
     /// pass downloads (`art-*`) are the store's key art and are not looked at. Cheap: one `stat` per picture.
     pub fn pending_hero_jobs(&self) -> Vec<PathBuf> {
+        pending_heroes(self.hero_looks())
+    }
+
+    fn hero_looks(&self) -> Vec<HeroLook> {
         let trusted = |p: &Path| is_librarycache(p) || p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.starts_with("art-"));
         self.hero_candidates()
             .into_iter()
             .filter(|p| !trusted(p))
-            .filter(|p| match (self.lib.hero_checks.get(p.to_string_lossy().as_ref()), crate::logo::stamp(p)) {
-                (_, None) => false, // not there: nothing to judge
-                (Some(c), Some((len, t))) => (c.0, c.1) != (len, t),
-                (None, Some(_)) => true,
+            .map(|p| {
+                let known = self.lib.hero_checks.get(p.to_string_lossy().as_ref()).map(|c| (c.0, c.1));
+                (p, known)
             })
             .collect()
     }
@@ -408,7 +496,8 @@ impl Store {
             let was = self.lib.hero_checks.insert(key, (len, t, logo)).is_some_and(|c| c.2);
             changed |= was != logo;
         }
-        let _ = self.save_library();
+        // written by the next flush: a few hundred new pictures are not worth a rewrite of the library per batch
+        self.mark_dirty();
         changed
     }
 
@@ -417,25 +506,32 @@ impl Store {
         !self.pending_cover_jobs().is_empty() || !self.pending_hero_jobs().is_empty()
     }
 
-    /// Steam games whose stand-in verdict is not known yet (cheap: memory only).
+    /// Steam games whose stand-in verdict is not known yet or out of date (one `stat` per picture).
     pub fn pending_cover_jobs(&self) -> Vec<CoverJob> {
-        let mut jobs: Vec<CoverJob> = Vec::new();
+        pending_covers(self.cover_looks())
+    }
+
+    /// Every distinct cover set with a `librarycache` cover, except those that need no look. Memory only.
+    fn cover_looks(&self) -> Vec<CoverLook> {
+        let mut looks: Vec<CoverLook> = Vec::new();
+        let mut seen: HashSet<Vec<PathBuf>> = HashSet::new();
         for id in self.all_ids() {
             let covers: Vec<PathBuf> = self.layers(id).iter().filter_map(|l| l.cover.clone()).collect();
             let Some(key) = covers.iter().find(|c| is_librarycache(c)).cloned() else { continue };
-            let done = self.cover_checks.get(&key).is_some_and(|c| match &c.header {
+            let known = match self.cover_checks.get(&key) {
                 // no header found: look again after the next library change, not before
-                None => c.rev == self.rev,
-                Some(h) => {
-                    covers.iter().all(|p| c.stand_in.contains_key(p))
-                        && covers.iter().chain(std::iter::once(h)).all(|p| c.stamps.get(p) == Some(&file_stamp(p)))
+                Some(CoverCheck { header: None, rev, .. }) if *rev == self.rev => continue,
+                Some(c @ CoverCheck { header: Some(h), .. }) if covers.iter().all(|p| c.stand_in.contains_key(p)) => {
+                    covers.iter().chain(std::iter::once(h)).map(|p| c.stamps.get(p).map(|s| (p.clone(), *s))).collect()
                 }
-            });
-            if !done && !jobs.iter().any(|j| j.key == key && j.covers == covers) {
-                jobs.push(CoverJob { key, covers, rev: self.rev });
+                _ => None,
+            };
+            // the key is the first librarycache cover of the set, so the set alone tells two jobs apart
+            if seen.insert(covers.clone()) {
+                looks.push(CoverLook { job: CoverJob { key, covers, rev: self.rev }, known });
             }
         }
-        jobs
+        looks
     }
 
     /// Store the results of [`run_cover_job`]; true when a verdict changed what the library shows.
@@ -473,7 +569,7 @@ impl Store {
     }
     /// Whether this very copy is installed.
     pub fn is_installed(&self, id: &str) -> bool {
-        self.effective_base(id).is_some_and(|g| g.installed)
+        self.strongest(id).is_some_and(|g| g.installed)
     }
     /// Downloaded / derived art files that can be fetched again: those the art map points to inside the covers folder.
     pub fn art_cache_files(&self) -> Vec<PathBuf> {
@@ -506,11 +602,11 @@ impl Store {
     }
     /// Ids of every individual copy that is shown (junk imports excluded).
     pub fn copy_ids(&self) -> Vec<String> {
-        self.all_copies().into_iter().map(|g| g.id).collect()
+        self.shown_ids().cloned().collect()
     }
     /// Title of a known copy.
     pub fn title_of(&self, id: &str) -> Option<String> {
-        self.effective_base(id).map(|g| g.title)
+        self.strongest(id).map(|g| g.title.clone())
     }
 
     fn known(&self, id: &str) -> bool {
@@ -551,11 +647,11 @@ impl Store {
             return false;
         }
         let prefix = format!("{}:", s.source.as_str());
-        self.lib.owned.keys().any(|k| k.starts_with(&prefix))
+        self.lib.owned.range(prefix.clone()..).next().is_some_and(|(k, _)| k.starts_with(&prefix))
     }
 
-    /// Every individual copy (one per launcher id), unfolded.
-    fn all_copies_raw(&self) -> Vec<Game> {
+    /// Ids of every real copy, leftovers and junk left out, switched-off launchers INCLUDED.
+    fn real_ids(&self) -> impl Iterator<Item = &String> {
         self.all_ids()
             .into_iter()
             .filter(|id| {
@@ -564,15 +660,21 @@ impl Store {
                     || !self.lib.imported.get(*id).is_some_and(|i| Self::is_junk_import(&i.title))
             })
             .filter(|id| !self.is_unowned_leftover(id))
-            .filter_map(|id| self.merged(id))
-            .collect()
+    }
+
+    /// [`Self::real_ids`] of the enabled launchers.
+    fn shown_ids(&self) -> impl Iterator<Item = &String> {
+        self.real_ids().filter(|id| self.strongest(id).is_some_and(|g| !self.settings.disabled_sources.contains(&g.source)))
+    }
+
+    /// Every individual copy (one per launcher id), unfolded.
+    fn all_copies_raw(&self) -> Vec<Game> {
+        self.real_ids().filter_map(|id| self.merged(id)).collect()
     }
 
     /// Copies of enabled launchers (what the library shows).
     fn all_copies(&self) -> Vec<Game> {
-        let mut v = self.all_copies_raw();
-        v.retain(|g| !self.settings.disabled_sources.contains(&g.source));
-        v
+        self.shown_ids().filter_map(|id| self.merged(id)).collect()
     }
 
     /// `(games, installed)` per launcher, hidden games excluded, INCLUDING switched-off launchers (for the setup wizard).
@@ -588,12 +690,17 @@ impl Store {
 
     /// Fold copies by normalised title, then by the user's own rules (`copies`). Each group is sorted best-first.
     pub(crate) fn groups(&self) -> Vec<Vec<Game>> {
+        self.fold(self.all_copies())
+    }
+
+    fn title_key(&self, id: &str) -> Option<String> {
+        self.strongest(id).map(|g| fold_key(id, &g.title))
+    }
+
+    fn fold(&self, copies: impl IntoIterator<Item = Game>) -> Vec<Vec<Game>> {
         let mut by_key: BTreeMap<String, Vec<Game>> = BTreeMap::new();
-        for g in self.all_copies() {
-            let n = normalize_title(&g.title);
-            // titles without any letters are never merged
-            let key = if n.is_empty() { format!("\u{0}{}", g.id) } else { n };
-            by_key.entry(key).or_default().push(g);
+        for g in copies {
+            by_key.entry(fold_key(&g.id, &g.title)).or_default().push(g);
         }
         let by_title = by_key
             .into_values()
@@ -607,16 +714,20 @@ impl Store {
 
     fn group_of(&self, id: &str) -> Option<Vec<Game>> {
         if self.lib.copy_rules.shapes_tiles() {
-            if let Some(g) = self.groups().into_iter().find(|g| g.iter().any(|c| c.id == id)) {
+            // only the titles a split or join can tie to this one; the rest of the library is not merged for it
+            let start = self.title_key(id)?;
+            let keys = self.lib.copy_rules.linked_keys(start, |i| self.title_key(i));
+            let near = self.shown_ids().filter(|i| self.title_key(i).is_some_and(|k| keys.contains(&k))).filter_map(|i| self.merged(i));
+            if let Some(g) = self.fold(near).into_iter().find(|g| g.iter().any(|c| c.id == id)) {
                 return Some(g);
             }
         }
-        let title = self.effective(id)?.title;
-        let key = normalize_title(&title);
+        let key = normalize_title(&self.strongest(id)?.title);
         if key.is_empty() {
             return self.merged(id).map(|g| vec![g]);
         }
-        let mut v: Vec<Game> = self.all_copies().into_iter().filter(|g| normalize_title(&g.title) == key).collect();
+        let mut v: Vec<Game> =
+            self.shown_ids().filter(|i| self.strongest(i).is_some_and(|g| normalize_title(&g.title) == key)).filter_map(|i| self.merged(i)).collect();
         v.sort_by(pref_cmp);
         self.lib.copy_rules.put_front(&mut v);
         Some(v)
@@ -627,7 +738,7 @@ impl Store {
     /// last-played = newest, favourite = any copy, hidden = all copies, collections of all copies, and missing status and art
     /// borrowed from the others.
     pub fn games(&self) -> Vec<Game> {
-        let mut tiles: Vec<Game> = self.groups().iter().map(|m| make_tile(m)).collect();
+        let mut tiles: Vec<Game> = self.groups().into_iter().map(into_tile).collect();
         tiles.sort_by(|a, b| a.id.cmp(&b.id));
         tiles
     }
@@ -639,7 +750,11 @@ impl Store {
 
     /// One specific copy by its own id (what `play`/`install` act on), with only its own playtime.
     pub fn game(&self, id: &str) -> Option<Game> {
-        self.merged(id)
+        let mut g = self.merged(id)?;
+        if let Some(t) = self.lookup_title(&g) {
+            g.title = t;
+        }
+        Some(g)
     }
 
     /// The tile that contains `id` (same shape as an entry of [`Store::games`]).
@@ -661,8 +776,15 @@ impl Store {
         v
     }
 
+    /// The tiles as they are shown, with the user's own names and pictures (see `useredits`).
+    pub fn shown_games(&self) -> Vec<Game> {
+        let mut tiles: Vec<Game> = self.groups().iter().map(|m| self.shown_tile(m)).collect();
+        tiles.sort_by(|a, b| a.id.cmp(&b.id));
+        tiles
+    }
+
     pub fn library(&self) -> LibraryPayload {
-        let games = self.games();
+        let games = self.shown_games();
         let launchers = summarize_launchers(&games, &self.lib.launchers);
         LibraryPayload { games, launchers, collections: self.lib.collections.clone(), smart: self.smart_collections() }
     }
@@ -870,6 +992,7 @@ impl Store {
     /// Remove several custom games with one write; ids that are not custom games are left alone. Returns how many went.
     pub fn remove_custom_many(&mut self, ids: &[String]) -> Result<usize, StoreError> {
         let mut n = 0;
+        let edits = self.lib.user_edits.clone();
         for id in ids {
             if self.lib.custom.remove(id).is_none() {
                 continue;
@@ -883,9 +1006,11 @@ impl Store {
             self.lib.art_links.remove(id);
             self.lib.link_tried.remove(id);
             self.lib.copy_rules.forget(id);
+            self.lib.user_edits.remove(id);
         }
         if n > 0 {
             self.save_library()?;
+            self.drop_unused(&edits);
         }
         Ok(n)
     }
@@ -941,7 +1066,10 @@ impl Store {
             .filter(|g| !self.lib.art_links.contains_key(&g.id))
             // a miss is remembered 30 days; misses from before the edition-aware match (0.4.2) are asked once more now
             .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| *t < LINK_RULES_SINCE || hex_core::age_secs(now, *t) > 30 * 24 * 3600))
-            .map(|g| (g.id, g.title))
+            .map(|g| {
+                let t = self.lookup_title(&g);
+                (g.id, t.unwrap_or(g.title))
+            })
             .collect()
     }
 
@@ -1139,11 +1267,12 @@ impl Store {
     /// Every recorded play session of every copy: (copy id, title, session). The play log behind the stats screen.
     pub fn all_sessions(&self) -> Vec<(String, String, Session)> {
         let mut out = Vec::new();
+        let named = self.shown_titles();
         for (id, u) in &self.lib.user {
             if u.sessions.is_empty() {
                 continue;
             }
-            let title = self.title_of(id).unwrap_or_else(|| id.clone());
+            let title = named.get(id).cloned().or_else(|| self.title_of(id)).unwrap_or_else(|| id.clone());
             out.extend(u.sessions.iter().map(|s| (id.clone(), title.clone(), *s)));
         }
         out
@@ -1165,7 +1294,7 @@ impl Store {
         self.changes.fetch_add(1, Ordering::SeqCst);
         // cleared first: a change made while the file is written marks it again and is written by the next flush
         self.dirty.store(false, Ordering::SeqCst);
-        let r = persist::write_json_atomic(&self.paths.library(), &self.lib);
+        let r = persist::write_big_json_atomic(&self.paths.library(), &self.lib);
         if r.is_err() {
             self.dirty.store(true, Ordering::SeqCst);
         }
@@ -1254,11 +1383,12 @@ pub struct ImageIndex {
     files: RwLock<HashSet<PathBuf>>,
     covers: PathBuf,
     wallpapers: PathBuf,
+    user_art: PathBuf,
 }
 
 impl ImageIndex {
     fn new(paths: &Paths) -> ImageIndex {
-        ImageIndex { files: RwLock::default(), covers: paths.covers(), wallpapers: paths.wallpapers() }
+        ImageIndex { files: RwLock::default(), covers: paths.covers(), wallpapers: paths.wallpapers(), user_art: paths.user_art() }
     }
 
     fn rebuild(&self, lib: &LibraryFile) {
@@ -1295,7 +1425,8 @@ impl ImageIndex {
         if !ok_ext || path.components().any(|c| c.as_os_str() == "..") || crate::is_unc(path) {
             return false;
         }
-        path.starts_with(&self.covers) || path.starts_with(&self.wallpapers) || self.files.read().unwrap_or_else(PoisonError::into_inner).contains(path)
+        [&self.covers, &self.wallpapers, &self.user_art].iter().any(|d| path.starts_with(d))
+            || self.files.read().unwrap_or_else(PoisonError::into_inner).contains(path)
     }
 }
 
@@ -1327,6 +1458,16 @@ fn fill_custom_paths(g: &mut ScannedGame, d: &crate::custom::CustomDef) {
     }
 }
 
+/// Copies with the same key are one game by title; titles without any letters are never merged.
+fn fold_key(id: &str, title: &str) -> String {
+    let n = normalize_title(title);
+    if n.is_empty() {
+        format!("\u{0}{id}")
+    } else {
+        n
+    }
+}
+
 /// Best copy first: installed, then launcher-bar order, then most played, then id.
 fn pref_cmp(a: &Game, b: &Game) -> std::cmp::Ordering {
     let order = |s: Source| Source::ALL.iter().position(|x| *x == s).unwrap_or(usize::MAX);
@@ -1338,6 +1479,17 @@ fn pref_cmp(a: &Game, b: &Game) -> std::cmp::Ordering {
         .then(order(a.source).cmp(&order(b.source)))
         .then(b.playtime_secs.cmp(&a.playtime_secs))
         .then(a.id.cmp(&b.id))
+}
+
+/// [`make_tile`] without copying a game that has only one copy: its tile is the game itself.
+fn into_tile(mut members: Vec<Game>) -> Game {
+    match members.pop() {
+        Some(only) if members.is_empty() => only,
+        last => {
+            members.extend(last);
+            make_tile(&members)
+        }
+    }
 }
 
 /// A tile's play time is what the client of its first copy counted. Other clients' numbers stay out: they may have counted the
@@ -1767,6 +1919,29 @@ mod tests {
         assert!(st2.is_image_allowed(Path::new("C:\\x\\a.jpg")));
         assert!(!st2.is_image_allowed(Path::new("C:\\x\\b.jpg")));
         assert!(!st2.is_image_allowed(Path::new("C:\\Windows\\win.ini")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn library_file_keeps_newer_fields_and_one_version() {
+        let d = tmp("bigjson");
+        std::fs::create_dir_all(&d).unwrap();
+        let old = r#"{"scanned":{"gog:1":{"source":"gog","nativeId":"1","title":"T","installed":false}},"schemaVersion":1,"fromTheFuture":{"a":[1,2]},
+            "user":{"gog:1":{"favorite":true,"later":5}}}"#;
+        std::fs::write(d.join("library.json"), old).unwrap();
+        Store::open(Paths::new(&d)).unwrap().save().unwrap();
+        let text = std::fs::read_to_string(d.join("library.json")).unwrap();
+        assert_eq!(text.matches("schemaVersion").count(), 1, "{text}");
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!((v["schemaVersion"].as_u64(), v["fromTheFuture"]["a"][1].as_u64()), (Some(1), Some(2)));
+        assert_eq!(v["user"]["gog:1"]["later"].as_u64(), Some(5));
+        assert!(Store::open(Paths::new(&d)).unwrap().game("gog:1").unwrap().favorite);
+        // a key written twice is still a readable file, the last one counts
+        std::fs::write(d.join("library.json"), old.replace("\"schemaVersion\":1,", "\"schemaVersion\":1,\"schemaVersion\":1,")).unwrap();
+        let st = Store::open(Paths::new(&d)).unwrap();
+        assert!(st.game("gog:1").is_some() && st.open_warnings().is_empty());
+        std::fs::write(d.join("library.json"), r#"{"schemaVersion":999,"scanned":[]}"#).unwrap();
+        assert!(matches!(Store::open(Paths::new(&d)), Err(StoreError::NewerSchema { .. })));
         let _ = std::fs::remove_dir_all(&d);
     }
 
