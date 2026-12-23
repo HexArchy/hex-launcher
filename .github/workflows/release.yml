@@ -1,7 +1,8 @@
 # Release: runs only when a v* tag is pushed (protect the v* tags in the repository settings). Never runs on pull requests.
 #
 # Flow:  verify (no secrets) -> plan + build (environment "release": required reviewer, signing secrets) -> publish.
-#   * Windows: NSIS installer (always).
+#   * Windows (always), two files: HexLauncher-Setup-<ver>.exe is what people download (crates/hex-setup, the NSIS installer inside);
+#     HexLauncher-<ver>-windows-x64-plain.exe is that NSIS installer alone, for the updater (latest.json), winget and scripts.
 #   * macOS dmg: signed and notarized when the APPLE_* secrets exist; otherwise an UNSIGNED arm64 dmg (HexLauncher-<ver>-darwin-aarch64-unsigned.dmg,
 #     right-click > Open on first start) that is never listed in latest.json, so the updater never offers it to macOS installs.
 #   * Linux AppImage / deb / rpm: only if the repository variable BUILD_LINUX is "true" (the packages build in ci.yml, job bundle).
@@ -54,6 +55,7 @@ jobs:
           [ "$ver" = "$conf" ] || { echo "::error::tag $TAG != tauri.conf.json version $conf"; exit 1; }
           [ "$ver" = "$ws" ]   || { echo "::error::tag $TAG != Cargo.toml workspace version $ws"; exit 1; }
           grep -q "^## \[$ver\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## [$ver]' section"; exit 1; }
+          node tools/release-notes.mjs "$ver" > /dev/null || { echo "::error::the news for the update card is not ready (### In short, ### Коротко), see the lines above"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::tagged commit is not on master"; exit 1; }
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
@@ -123,6 +125,16 @@ jobs:
           else
             tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"}}'
           fi
+      - name: Picture of an update, packed into the NSIS installer (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=.
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p hex-setup --target ${{ matrix.target }}
+          mkdir -p target/installer
+          cp "target/${{ matrix.target }}/release/hex-setup.exe" target/installer/hex-setup-view.exe
       - name: App Store Connect API key file (macOS notarization)
         if: runner.os == 'macOS' && matrix.unsigned != 'true'
         shell: bash
@@ -152,6 +164,19 @@ jobs:
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=.
           CARGO_BUILD_LOCKED: "true"
         run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config ../../target/ci-config.json
+      - name: Setup program around the NSIS installer (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=.
+        run: |
+          set -euo pipefail
+          nsis=$(ls "target/$TARGET/release/bundle/nsis/"*-setup.exe | head -1)
+          HEX_SETUP_PAYLOAD="$(cygpath -w "$PWD/$nsis")" HEX_SETUP_INSTALLED_BYTES="$(stat -c %s "target/$TARGET/release/hex-launcher.exe")" \
+            cargo build --release --locked -p hex-setup --target "$TARGET"
+          # unpacks its installer, compares the hash, starts nothing
+          "target/$TARGET/release/hex-setup.exe" --check
       - name: Collect with stable file names
         shell: bash
         env:
@@ -169,8 +194,9 @@ jobs:
           }
           case "$PLAT" in
             windows-*)
-              pick "$b/nsis/*-setup.exe"        "HexLauncher-Setup-$VER.exe"
-              pick "$b/nsis/*-setup.exe.sig"    "HexLauncher-Setup-$VER.exe.sig" ;;
+              pick "target/$TARGET/release/hex-setup.exe" "HexLauncher-Setup-$VER.exe"
+              pick "$b/nsis/*-setup.exe"        "HexLauncher-$VER-windows-x64-plain.exe"
+              pick "$b/nsis/*-setup.exe.sig"    "HexLauncher-$VER-windows-x64-plain.exe.sig" ;;
             darwin-*-unsigned)
               pick "$b/dmg/*.dmg"               "HexLauncher-$VER-$PLAT.dmg" ;;
             darwin-*)
@@ -215,8 +241,7 @@ jobs:
       - name: Release notes from CHANGELOG.md
         run: |
           set -euo pipefail
-          awk -v h="## [$VER]" 'index($0,h)==1 {on=1; next} on && /^## \[/ {exit} on {print}' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
-          [ -s release-notes.md ] || { echo "::error::empty CHANGELOG section for $VER"; exit 1; }
+          node tools/release-notes.mjs "$VER" > release-notes.md   # stops when the news is missing in a language
           cat release-notes.md
       - name: latest.json and SHA256SUMS.txt
         run: |
@@ -230,7 +255,7 @@ jobs:
             jq --arg k "$1" --arg u "$base/$2" --rawfile s "$2.sig" \
               '.platforms[$k] = {signature: ($s | rtrimstr("\n")), url: $u}' latest.json > l.tmp && mv l.tmp latest.json
           }
-          add windows-x86_64 "HexLauncher-Setup-$VER.exe"
+          add windows-x86_64 "HexLauncher-$VER-windows-x64-plain.exe"   # NSIS itself: installed versions start it with /P /UPDATE
           add darwin-aarch64 "HexLauncher-$VER-darwin-aarch64.app.tar.gz"
           add darwin-x86_64  "HexLauncher-$VER-darwin-x86_64.app.tar.gz"
           add linux-x86_64   "HexLauncher-$VER-x86_64.AppImage"

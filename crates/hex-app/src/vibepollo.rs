@@ -542,11 +542,13 @@ pub async fn vibepollo_remove() -> CmdResult<VpResult> {
 #[serde(rename_all = "camelCase")]
 pub struct LaunchMode {
     pub big_screen: bool,
+    /// The setup program was told to make no sound: the very first start keeps to that.
+    pub no_sound: bool,
 }
 
 #[tauri::command(async)]
 pub fn get_launch_mode() -> LaunchMode {
-    LaunchMode { big_screen: LAUNCH_BIG.load(Ordering::SeqCst) }
+    LaunchMode { big_screen: LAUNCH_BIG.load(Ordering::SeqCst), no_sound: std::env::args().any(|a| a == "--no-sound") }
 }
 
 /// Brings the window up fullscreen and focused, and the UI goes to Home. Not remembered as the "start fullscreen" choice.

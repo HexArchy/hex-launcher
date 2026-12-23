@@ -63,7 +63,7 @@ export async function openNote(n) {
   else if (n.kind === 'free') tab({ screen: 'store', storeTab: 'free' });
   else if (n.kind === 'found') tab({ screen: 'home', homeJump: 'recent' });
   else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan(null, at && { overlay: 'settings', at }));
-  else if (n.kind === 'update') toast(t('note.updateHint'));
+  else if (n.kind === 'update') import('./parts/update.js').then((m) => m.askAgain());
 }
 
 export async function markAllRead() { try { await api.notesRead(null); await loadNotes(); } catch (e) { console.error(e); } }

@@ -57,6 +57,8 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `stage_begin` | `{id}` | `null` (launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
 | `stage_handoff` | none | `null` (the page has faded to black: the window steps down right below the game's window) |
 | `stage_show` | none | `null` (the window that waits for the user above the launch screen: to the front again; a permission prompt: Hex is minimised so the taskbar can be reached) |
+| `update_view` | none | `{state: UpdateState|null, outcome: {ok, version, notes, place}|null}`: an update question that is open, and once after a restart how the update ended |
+| `update_answer` | `{answer: "taken"|"yes"|"no"|"place"|"seen"|"again"|"page", place?}` | `boolean`, false when there was nothing to answer. `place` is the page's own note of where the user is; `page` opens the page of that release in the browser |
 | `prompts_view` | none | `[{source, id:string|null, title:string|null, kind, canShow}]`: questions the stores ask in their own windows (`src/prompts`) |
 | `prompt_show` | `{source}` | `bool`: that window to the front; `false`: the system refused. With kind `silent` the client is opened |
 | `prompt_dismiss` | `{source}` | `null`: no more waiting; the store's window is left alone |
@@ -279,7 +281,17 @@ entry (and what the installer does).
 `cargo tauri build --bundles nsis` (tauri-cli installed with `cargo install tauri-cli --root target/tools`), config `crates/hex-app/tauri.conf.json` + `crates/hex-app/installer/`:
 per-machine NSIS (`installMode: perMachine`: `C:\Program Files\Hex Launcher`, the installer and every update ask for administrator rights; an old per-user copy in `%LOCALAPPDATA%\Hex Launcher` is removed after install, its shortcuts re-pointed on update), languages Russian + English, start-menu shortcut always, desktop shortcut optional (MUI finish-page checkbox), WebView2 bootstrapper
 download when missing, upgrade in place over an older version, uninstaller asks whether to remove user data (default: keep; asks only about `%USERPROFILE%\.hex-launcher`, deletes nothing else).
-`tools\export-playnite.ps1` and `THIRD-PARTY-NOTICES.txt` are installed next to the exe. Output: `dist\HexLauncher-Setup-<version>.exe`. The installer has no Authenticode signature (README says so).
+`tools\export-playnite.ps1` and `THIRD-PARTY-NOTICES.txt` are installed next to the exe. Output: `dist\HexLauncher-<version>-windows-x64-plain.exe` (this NSIS file: updater, winget, scripts) and
+`dist\HexLauncher-Setup-<version>.exe` (`crates/hex-setup` with the same file inside: what people download). Neither has an Authenticode signature (README says so).
+
+**The setup program** (`crates/hex-setup`, Windows only, no WebView2) is picture and sound; NSIS stays the only thing that writes files, registry and shortcuts.
+`show.rs` is the state machine, `work.rs` the installation behind the trait `Hands` (both tested with fakes), `synth.rs` computes the sounds, `win/` is the system.
+* Any argument that starts with `/` (`/S`, `/D=`, `/P /UPDATE` ...) goes straight to the NSIS file, without a window, and its exit code comes back. `--preview` shows every
+  screen (keys are listed there) and never unpacks or starts anything; `--preview --sounds <folder>` plays other files with the same names. `--check` only verifies the file inside (CI).
+* The NSIS file is unpacked into a new folder only this user can write to, held open against writing, compared by SHA-256, started, and removed afterwards. DLLs come from System32 only.
+* Private switches of `installer/hooks.nsh`: `/HEXUI=<token>` (stages are written to `HKLM\Software\Hex Launcher\Hex Launcher`, `SetupStage` = `<token> <word>`), `/HEXNODESKTOP`, `/HEXRECT=@<file>`.
+* Pictures without a window: `cargo run -p hex-setup --example studio -- screens <dir>` (also `opening`, `finish`, `sounds`, `film`). `ui/media/opening.mp3` is its `opening.wav` at 96 kbit/s.
+* `tools/installer-art.mjs` draws the NSIS bitmaps and the background of the macOS disk image from the same material.
 
 ## Images
 
@@ -827,8 +839,18 @@ Rules that must stay true:
   The UI asks first (Cancel has the focus, a held key or a press within 0.7 s never answers); the backend refuses while a game runs unless `withGame` is set, and a second
   request within 5 s. Restart and shut down never force programs to close and then leave through `sysmod::quit`. `HEX_DRY_RUN` replaces sound and power with `hex_platform::couch::DryRun`
   and keeps the autostart entry in memory.
-* **Updates.** The "update now?" box appears only while the main window is visible and not minimised and no game runs (otherwise retried every 10 minutes);
-  the notification centre always gets the new version first. A failed install shows an error and the check goes on in 6 hours.
+* **Updates.** `updater.rs` tells the page its state (`update-changed`: `null` or `{phase: ask|download|wait|install|refused|failed, version, current, notes, progress: 0..1|null, error}`),
+  `ui/js/parts/update.js` draws it and answers. A page that does not take the question within 8 s gets the system's own box. While the Windows installer works in passive mode, its window
+  is invisible and `hex-setup-view.exe` (hex-setup without a payload, inside the NSIS file) shows the same picture in the place of the window (`<data>/update.at`, written when the window closes). The page shows four stills of that picture
+  (`ui/media/update-0..3.webp`): the download lights three of the five pieces, the installer the other two, and the bar counts the same way.
+  **News:** a release section of `CHANGELOG.md` starts with the same few points twice, under `### In short` and `### Коротко` (at most 6 of 90 characters, the same number in both).
+  `tools/release-notes.mjs <version>` checks that and prints the section; the release workflow and `tools/release.ps1` stop without it. The card shows the block in the language of the user;
+  where it is missing, only the version and a button to the page of the release.
+  **When something goes wrong:** the installer checks the room first and renames the old program (`hex-launcher.<tick>.old`) until the new one is written, so another user of the computer may go on
+  using it. On a failure `.onInstFailed` puts it back and starts it; after success Tauri's template starts the new one. Nothing else starts Hex. NSIS waits for its button after a failure and its window
+  is invisible, so the picture presses it (`crates/hex-setup/src/follow.rs`), leaves when the installer is gone, and ends itself when its own frames stop for 5 s. Without the picture the NSIS window shows itself.
+  `<data>/update.json` keeps version, notes and place for the next start, which reads it once. The question appears only while the main window is visible and not minimised and no game runs (otherwise retried every 10 minutes);
+  the notification centre always gets the new version first, and opening that note asks again. A refused permission or a failure leaves the old version running and says so; the check goes on in 6 hours.
 * **Settings are a patch.** `set_settings` takes a JSON object with only the changed fields (`commands::merge_settings`; unknown keys ignored, `null` clears
   optional fields, `disabledSources`/`onboarded` aliases accepted). The UI sends the view fields from `persistView` and the changed field from `patchSettings`;
   only the newest reply is applied. Autostart is written to the system only when the patch contains it.

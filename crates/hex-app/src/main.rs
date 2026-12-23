@@ -451,6 +451,8 @@ fn main() {
             prompts::prompts_view,
             prompts::prompt_show,
             prompts::prompt_dismiss,
+            updater::update_view,
+            updater::update_answer,
             itch::itch_licence,
             itch::itch_licence_answer,
             downloads::downloads_view,
