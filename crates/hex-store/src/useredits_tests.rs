@@ -55,6 +55,7 @@ fn set(st: &mut Store, id: &str, f: EditField) {
 }
 
 fn files(l: &Lib) -> usize {
+    l.st.sweep_user_art(&Default::default());
     std::fs::read_dir(l.dir.join("useart")).map_or(0, Iterator::count)
 }
 

@@ -17,6 +17,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 /// The largest picture file read.
 pub const MAX_FILE: u64 = 40 * 1024 * 1024;
@@ -307,7 +308,7 @@ impl Store {
         Ok(if ids.iter().any(|i| i == id) { ids } else { vec![id.to_string()] })
     }
 
-    /// Runs a change and saves it; a failed save leaves everything as it was. Files no edit names any more are removed.
+    /// Runs a change and saves it; a failed save leaves everything as it was.
     fn edit_and_save(&mut self, f: impl FnOnce(&mut Self)) -> Result<(), StoreError> {
         let before = self.lib.user_edits.clone();
         f(self);
@@ -315,16 +316,21 @@ impl Store {
             self.lib.user_edits = before;
             return Err(e);
         }
-        self.drop_unused(&before);
+        self.note_unused(&before);
         Ok(())
     }
 
-    pub(super) fn drop_unused(&self, before: &UserEdits) {
-        let used: BTreeSet<&String> = self.lib.user_edits.values().flat_map(UserEdit::pictures).map(|p| &p.file).collect();
-        let gone: BTreeSet<&String> = before.values().flat_map(UserEdit::pictures).map(|p| &p.file).filter(|f| !used.contains(f)).collect();
-        for f in gone {
-            let _ = std::fs::remove_file(self.user_art().join(f));
+    /// A picture no edit names any more is not deleted here: an automatic backup may only name it, and the store knows no backups.
+    pub(super) fn note_unused(&self, before: &UserEdits) {
+        let names = |e: &UserEdits| e.values().flat_map(UserEdit::pictures).map(|p| p.file.clone()).collect::<BTreeSet<_>>();
+        if !names(before).is_subset(&names(&self.lib.user_edits)) {
+            self.unused_art.store(true, Ordering::SeqCst);
         }
+    }
+
+    /// Pictures went out of use since the last call: time for [`Store::sweep_user_art`].
+    pub fn take_unused_art(&self) -> bool {
+        self.unused_art.swap(false, Ordering::SeqCst)
     }
 
     /// Shows the game `id` is in under another name; `None`, an empty name or the launcher's own one brings the original back.
@@ -488,7 +494,7 @@ impl Store {
         Ok(())
     }
 
-    /// Removes pictures that neither an edit nor `keep` names: what restores left behind.
+    /// Removes pictures that neither an edit nor `keep` names: what edits and restores left behind.
     pub fn sweep_user_art(&self, keep: &BTreeSet<String>) {
         let used: BTreeSet<&String> = self.lib.user_edits.values().flat_map(UserEdit::pictures).map(|p| &p.file).collect();
         for f in std::fs::read_dir(self.user_art()).into_iter().flatten().flatten() {
