@@ -51,6 +51,7 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **Larger text and higher contrast** in Settings → Window and startup. Both follow the system at first, so text may look larger after the update if it is enlarged in your system.
 - **Big-screen mode when a controller connects,** if you switch it on.
 - **Add-ons can be whole stores.** The second version of the add-on API brings store add-ons, events and a developer page with the add-on's log ([guide](docs/addons.md)).
+- **Deals from add-ons** can be shown as a row on Home, if you switch it on.
 - **macOS:** Mac shortcuts, a menu bar and trackpad scrolling. **Linux:** the desktop's own file dialogs, a folder list that works in Steam Deck's Game Mode, games added from `.desktop` files and AppImages.
 
 - **A new setup program for Windows.** One screen, honest progress and sound that can be switched off, in Russian and English, with mouse, keyboard or gamepad. The plain installer stays for scripts and winget.
@@ -58,6 +59,7 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **After an update** Hex returns to the screen you were on and shows once what is new, in your language.
 
 ### Changed
+- **Add-ons say what they do.** Permission texts name exactly what an add-on may do and learn, and its messages say which add-on they come from. For authors: calls of the second API need `"apiVersion": 2`, and store start links are replaced by `game` and `play`.
 - **Updates are offered and shown inside Hex,** with the progress of the download; "Later" can be taken back from the notification.
 - **The plain installer, the uninstaller and the macOS disk image** have the look of Hex. Linux packages carry a description for software centres.
 - **The menu opens with every screen as a tile,** and the settings are below in four groups.
@@ -80,6 +82,10 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **Settings could be lost when their file could not be read at start.** Launch options, display choices, profiles and the data of add-ons were replaced with empty ones by the next change. A file that cannot be read is now left alone.
 - **All stores asked to sign in again when the keyring was still locked at start** (Linux).
 - **An add-on disappeared with its settings** when Hex was closed or the PC lost power in the middle of its update.
+- **An add-on could start or install games** in Epic, Ubisoft Connect, GOG Galaxy and Battle.net without the permission to start programs.
+- **An add-on that was allowed to start programs never could.** It works now, after your yes to the exact command.
+- **Add-on folders copied in by hand** were not checked like packages.
+- **Damaged add-on settings** were called restored when they were lost.
 - **A failed or refused update left Hex half closed.**
 - **Rows on Home** from add-ons and recommendations could not be opened.
 - **Adding a shortcut with launch arguments did nothing.**
