@@ -31,6 +31,7 @@
           "xdg-desktop-portal",
           "pulseaudio-utils",
           "libnotify-bin",
+          "wl-clipboard",
           "fonts-noto-core"
         ]
       },
@@ -48,6 +49,7 @@
           "xdg-desktop-portal",
           "pulseaudio-utils",
           "libnotify",
+          "wl-clipboard",
           "google-noto-sans-vf-fonts"
         ]
       }
