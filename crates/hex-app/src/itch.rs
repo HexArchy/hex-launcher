@@ -1,8 +1,8 @@
 //! itch.io through butler: the Tauri side. The work is in `hex_downloads::butler`; this file gives it folders and a browser, and
 //! puts the account card, the removal and the game start in front of it.
 //!
-//! The sign-in needs an application registered at itch.io (https://itch.io/user/settings/oauth-apps, callback
-//! `http://127.0.0.1/callback`). Its client id is public and goes into the build as `HEX_ITCH_CLIENT_ID`. A build without one has no
+//! The sign-in uses the application "hexlauncher", registered at itch.io (https://itch.io/user/settings/oauth-apps, callback
+//! `http://127.0.0.1/callback`). Its client id is public; a fork sets its own with `HEX_ITCH_CLIENT_ID` at build time. An empty one means no
 //! itch.io card, and installs go to the itch app as before.
 
 use crate::state::AppState;
@@ -21,8 +21,11 @@ static CANCEL: AtomicBool = AtomicBool::new(false);
 /// What the card shows besides the account: busy, or what went wrong last.
 static CARD: Mutex<(Option<AccountState>, Option<&'static str>)> = Mutex::new((None, None));
 
+/// Public, not a secret: the sign-in is protected by PKCE.
+const CLIENT_ID: &str = "057c22e30fedeb42064a804a2ad46a10";
+
 fn client_id() -> String {
-    crate::devenv::var("HEX_ITCH_CLIENT_ID").or_else(|| option_env!("HEX_ITCH_CLIENT_ID").map(str::to_string)).unwrap_or_default()
+    crate::devenv::var("HEX_ITCH_CLIENT_ID").or_else(|| option_env!("HEX_ITCH_CLIENT_ID").map(str::to_string)).unwrap_or_else(|| CLIENT_ID.to_string())
 }
 
 fn dir(app: &AppHandle) -> PathBuf {
