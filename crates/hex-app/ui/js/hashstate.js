@@ -16,6 +16,7 @@ import { openMedia } from './media.js';
 import { openWhatPlay } from './views/whatplay.js';
 import { openArrange } from './views/arrange.js';
 import { openStorage } from './views/storage.js';
+import { openPadTest } from './views/padtest.js';
 
 export function applyHash() {
   const h0 = location.hash;
@@ -24,9 +25,20 @@ export function applyHash() {
   if (flag('rows') != null) {   // &rows[=favorites]: a row id, col:<name> for a collection. Every row is on for this session, nothing is saved
     set({ settings: { ...state.settings, homeRows: homeRowConfig().map((r) => ({ ...r, on: true })) }, homeJump: 'rows:' + flag('rows') });
   }
+  if (flag('fakepad') != null) {   // &fakepad[=ps|xbox|switch]: a pad with a few buttons pressed and its sticks pushed
+    const id = { xbox: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', switch: 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)' }[flag('fakepad')] || 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)';
+    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: i === 3 || i === 7, value: i === 3 ? 1 : i === 7 ? 0.6 : 0 }));
+    const pad = { id, index: 0, connected: true, mapping: 'standard', axes: [-0.5, -0.6, 0.08, 0.02], buttons };
+    navigator.getGamepads = () => [pad];
+  }
   if (flag('gamerun') != null) { const g = homeGames()[1]; if (g) set({ running: { [g.id]: 'running' } }); }
   if (flag('system') != null) setTimeout(() => import('./parts/couch.js').then((m) => m.openCouch(flag('system'))), 900);   // over any screen
   if (flag('bug') != null) setTimeout(() => import('./actions.js').then((m) => m.reportBug(flag('bug'))), 900);   // &bug=<text>: what a bug report with this text would send
+  if (/&sm(two|steam)?(?=&|$)/.test(location.hash)) import('./stream.js').then((m) => m.loadStream());   // &sm: the other PC is known at once, for a game's menu
+  if (flag('smrun') != null) setTimeout(() => Promise.all([import('./stream.js'), import('./parts/streamplay.js')]).then(async ([s, p]) => {   // &smrun: play the game in focus from the first PC that offers it (mockstream.js)
+    await s.loadStream(); const g = homeGames().find((x) => x.id === state.focusId) || homeGames()[0], o = s.offersOf(g)[0];
+    if (o) p.playFrom(g, o.pc, o.how);
+  }), 900);
   if (flag('play') != null) setTimeout(() => import('./actions.js').then((m) => m.play(flag('play'))), 900);   // &play=<game id> (mock: &licence, &prelaunch=<kind>)
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
@@ -51,6 +63,7 @@ export function applyHash() {
     if (flag('news') != null && g) setTimeout(() => import('./views/patchnotes.js').then((m) => m.openFor(g.id, +flag('news') || 0)), 250);   // &news[=<n>]: the update notes, the n-th post (mocknews.js)
     if (flag('artedit') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/artedit.js').then((m) => m.openArtEdit(g.id)); }, 1100);   // &artedit
     if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves
+    if (flag('mods') != null && g) setTimeout(() => import('./views/mods.js').then((m) => m.openMods(g.id)), 1100);   // &mods[=<what>] (mockmods.js)
     if (flag('copies') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/copies.js').then((m) => m.openCopies(flag('copies') === 'join')); }, 1100);   // &copies[=join], in #page/<index>
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
@@ -64,9 +77,9 @@ export function applyHash() {
     const list = libraryGames();
     const g = list[+b || 0];
     set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index: the library picks the first tile itself
-    const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
+    const lf = { system: flag('lfp') || null, genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
     if (flag('lfsmart') != null) loadGenres().then(() => { const s = state.smart[+flag('lfsmart') || 0]; if (s) set({ libFilter: { ...state.libFilter, smart: s.id }, libFocusId: null }); });   // &lfsmart=<n>: the n-th smart collection
-    if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null }));
+    if (lf.system || lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null }));
     if (flag('pick') != null) setTimeout(() => set({ sel: new Set(libraryGames().slice(0, +flag('pick') || 0).map((x) => x.id)) }), 600);   // &pick=3: choosing games, the first three marked
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // &sheet
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage
@@ -77,6 +90,7 @@ export function applyHash() {
   } else if (view === 'search') set({ overlay: 'search' });
   else if (view === 'settings') set({ overlay: 'settings', settingsPage: a || null });   // #settings/<page>, or add &keys=ArrowDown.Enter
   else if (view === 'arrange') openArrange();   // #arrange (mock flags: pins, colls)
+  else if (view === 'padtest') openPadTest();   // #padtest
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'whatplay') { if (a) import('./ipc.js').then((m) => m.api.suggestGames({ minutes: +a || null, mode: b || 'any' }, 'english')).then(openWhatPlay); else openWhatPlay(); }   // #whatplay[/<minutes>[/continue|new]]
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
@@ -94,7 +108,7 @@ export function replayKeys() {
   const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
   if (!m) return;
   const seq = m[1].split('.');
-  let t = /&(manage|saves|artedit|copies)/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
+  let t = /&(manage|saves|mods|artedit|copies|sm\w*(?=&|$))/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);

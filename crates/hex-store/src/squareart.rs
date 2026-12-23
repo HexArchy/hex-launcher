@@ -699,6 +699,8 @@ struct Job {
     own: bool,
     /// No usable wide background (none, or a small one): a store lookup is due.
     needs_hero: bool,
+    /// A console game run by an emulator: only pictures that are here already.
+    emulated: bool,
 }
 
 impl Job {
@@ -754,7 +756,12 @@ fn plan(store: &SharedStore) -> Vec<Job> {
     };
     let mut by: BTreeMap<String, Job> = BTreeMap::new();
     for (id, g, installed) in copies {
-        let key = norm(&g.title);
+        let emulated = crate::group::own_tile(&id);
+        // a set of thousands would fill the disk with squares: only what can stand on Home gets one
+        if emulated && g.last_played.is_none() && !g.favorite {
+            continue;
+        }
+        let key = if emulated { format!("\u{1}{id}") } else { norm(&g.title) };
         if key.is_empty() {
             continue;
         }
@@ -775,6 +782,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             recent: 0,
             own: true,
             needs_hero: true,
+            emulated,
         });
         if let Some(d) = steam_dir {
             if !j.ids.iter().any(|i| i.starts_with("steam:")) {
@@ -991,15 +999,19 @@ fn local_phase(store: &SharedStore, jobs: &[Job], rep: &mut Report, on_change: &
 /// One pass over the library. Blocks; the app uses [`spawn_pass`]. `on_change` is called, once the store is saved, while the
 /// composed squares arrive, after every 10 store squares and at the end; never when nothing changed.
 pub fn run_pass(store: &SharedStore, net: Option<Arc<dyn Net>>, opts: &Options, on_change: &(dyn Fn() + Sync)) -> Report {
-    let jobs = plan(store);
+    let mut jobs = plan(store);
     let mut rep = Report { games: jobs.len() as u32, ..Default::default() };
+    let ours = |j: &Job| !j.emulated;
     if opts.heroes_only {
+        jobs.retain(ours);
         if net.filter(|_| opts.network).is_some_and(|net| hero_phase(store, net.as_ref(), &jobs, opts, &mut rep, on_change)) {
             flush(store, on_change);
         }
         return rep;
     }
     local_phase(store, &jobs, &mut rep, on_change);
+    // today's stores sell remakes under the names of console games: their art would be the wrong one
+    jobs.retain(ours);
     // phase B: genuinely square store art, Xbox first and the PlayStation Store second
     let Some(net) = net.filter(|_| opts.network) else { return rep };
     itch_phase(store, net.as_ref(), &jobs, opts, on_change);

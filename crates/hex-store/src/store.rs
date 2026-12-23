@@ -292,10 +292,10 @@ struct SettingsFile {
 }
 
 /// Launchers that Hex up to 0.4.9 does not know. One record of them makes it refuse the whole file and start empty, so they are kept
-/// under a key of their own that it carries along unread. A launcher added later needs no entry: every version since leaves out
-/// what it does not know.
+/// under a key of their own that it carries along unread. The versions since leave out what they do not know, so a launcher added
+/// later is listed only for somebody who goes all the way back.
 fn is_later(s: Source) -> bool {
-    matches!(s, Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar)
+    s.is_small() || matches!(s, Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar | Source::Emulators)
 }
 
 const LATER: &str = "laterLaunchers";
@@ -716,6 +716,20 @@ impl Store {
         }
         out
     }
+    /// Ids of the installed games, copies too, that may be named outside of this PC: the sync file, the list of a streaming program.
+    /// Never a hidden game. Every such list asks here, so a further rule about who may see what belongs into this function.
+    pub fn listable_installed(&self) -> Vec<String> {
+        let hidden = self.hidden_ids();
+        let mut out: Vec<String> = Vec::new();
+        for g in self.games().into_iter().filter(|g| !g.hidden) {
+            out.extend(g.installed.then_some(g.id));
+            out.extend(g.copies.into_iter().filter(|c| c.installed).map(|c| c.id));
+        }
+        out.retain(|id| !hidden.contains(id));
+        out.sort();
+        out.dedup();
+        out
+    }
     /// Titles, folder and program names, and the ids of everything the library holds, hidden games and switched-off launchers
     /// included: what a bug report must not mention.
     pub fn private_words(&self) -> (Vec<String>, Vec<String>) {
@@ -880,11 +894,14 @@ impl Store {
             }
         }
         let key = normalize_title(&self.strongest(id)?.title);
-        if key.is_empty() {
+        if key.is_empty() || crate::group::own_tile(id) {
             return self.sized(id).map(|g| vec![g]);
         }
-        let mut v: Vec<Game> =
-            self.shown_ids().filter(|i| self.strongest(i).is_some_and(|g| normalize_title(&g.title) == key)).filter_map(|i| self.sized(i)).collect();
+        let mut v: Vec<Game> = self
+            .shown_ids()
+            .filter(|i| !crate::group::own_tile(i) && self.strongest(i).is_some_and(|g| normalize_title(&g.title) == key))
+            .filter_map(|i| self.sized(i))
+            .collect();
         v.sort_by(pref_cmp);
         self.lib.copy_rules.put_front(&mut v);
         Some(v)
@@ -1234,22 +1251,34 @@ impl Store {
     pub fn needs_art_link(&self) -> Vec<(String, String)> {
         /// 2026-12-13: Steam title links also take edition names ("... Enhanced", "... The Final Cut"), see `artlink::pick_link`.
         const LINK_RULES_SINCE: i64 = 1_797_120_000;
+        const EMULATED_AT_ONCE: usize = 60;
         let now = now_unix();
-        self.shown_ids()
+        let mut v: Vec<Game> = self
+            .shown_ids()
             .filter(|id| self.may_send_title(std::slice::from_ref(id)))
             .filter_map(|id| self.merged(id))
             .filter(|g| match g.source {
                 Source::Steam => false,
+                // the person named the instance, and no store sells it
+                Source::Prism => false,
                 Source::Hydra => hex_sources::hydra::steam_appid(g.native_id()).is_none(),
                 // a bottle's Steam game carries its app id; its other shortcuts are matched by title
                 Source::Crossover => hex_sources::bottles::steam_appid(g.native_id()).is_none(),
                 // a game with a cover and a background already has its own art: the link would replace it
                 Source::Custom | Source::Thirdparty | Source::Heroic | Source::Lutris => true,
+                // the emulator's own picture of a console game is the right one
+                Source::Emulators => g.cover.is_none(),
                 _ => g.cover.is_none() || g.hero.is_none(),
             })
             .filter(|g| !self.lib.art_links.contains_key(&g.id))
             // a miss is remembered 30 days; misses from before the edition-aware match (0.4.2) are asked once more now
             .filter(|g| self.lib.link_tried.get(&g.id).is_none_or(|t| g.source != Source::Custom && (*t < LINK_RULES_SINCE || hex_core::age_secs(now, *t) > 30 * 24 * 3600)))
+            .collect();
+        // a folder of console games can hold thousands of names: a few at a time, played ones first, and after everything else
+        v.sort_by_key(|g| (g.source == Source::Emulators).then_some(std::cmp::Reverse(g.last_played)));
+        let first = v.iter().position(|g| g.source == Source::Emulators).unwrap_or(v.len());
+        v.truncate(first + EMULATED_AT_ONCE);
+        v.into_iter()
             .map(|g| {
                 let t = self.lookup_title(&g);
                 (g.id, t.unwrap_or(g.title))
@@ -1653,7 +1682,7 @@ fn fill_custom_paths(g: &mut ScannedGame, d: &crate::custom::CustomDef) {
 /// Copies with the same key are one game by title; titles without any letters are never merged.
 fn fold_key(id: &str, title: &str) -> String {
     let n = normalize_title(title);
-    if n.is_empty() {
+    if n.is_empty() || crate::group::own_tile(id) {
         format!("\u{0}{id}")
     } else {
         n
@@ -1869,6 +1898,7 @@ mod tests {
         let scan = |st: &mut Store| st.apply_scan(vec![report(Source::Xbox, Ok(vec![g(Source::Xbox, "a", "Secret"), g(Source::Xbox, "b", "Shown")]))]).unwrap();
         scan(&mut st);
         assert_eq!((st.tile("xbox:a").unwrap().hidden, st.tile("xbox:b").unwrap().hidden), (true, false));
+        assert_eq!(st.listable_installed(), ["epic:b", "xbox:b"], "no copy of a hidden game is named outside of this PC");
         // bought on an account too
         st.set_owned(Source::Gog, vec![g(Source::Gog, "a", "Secret")]).unwrap();
         assert!(st.tile("gog:a").unwrap().hidden);
@@ -1876,6 +1906,44 @@ mod tests {
         st.set_hidden("epic:a", false).unwrap();
         scan(&mut st);
         assert!(!st.tile("epic:a").unwrap().hidden);
+        assert_eq!(st.listable_installed(), ["epic:a", "epic:b", "xbox:a", "xbox:b"], "bought but not installed is not listed");
+        drop(st);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_console_game_is_a_tile_of_its_own_and_keeps_its_own_picture() {
+        let d = tmp("emulated");
+        let emu = |id: &str, title: &str, system: &str| {
+            let mut s = ScannedGame::new(Source::Emulators, id, title, true);
+            s.system = Some(system.into());
+            s
+        };
+        let mut with_cover = emu("ps2.okami", "Okami", "PlayStation 2");
+        with_cover.cover = Some("covers/okami.png".into());
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let steam = ScannedGame::new(Source::Steam, "1", "Final Fantasy X", true);
+        let list = vec![emu("ps2.ffx", "Final Fantasy X", "PlayStation 2"), emu("vita.ffx", "Final Fantasy X", "PS Vita"), with_cover];
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![steam])), report(Source::Emulators, Ok(list))]).unwrap();
+        assert_eq!(st.games().len(), 4);
+        assert_eq!(st.tile("emulators:ps2.ffx").unwrap().system.as_deref(), Some("PlayStation 2"));
+        assert!(st.tile("steam:1").unwrap().copies.is_empty());
+        let titles = crate::steamart::steam_titles(&st);
+        assert_eq!(crate::steamart::appid_for("emulators:ps2.ffx", "Final Fantasy X", &titles), None);
+        let ask: Vec<String> = st.needs_art_link().into_iter().map(|x| x.0).collect();
+        assert_eq!(ask, ["emulators:ps2.ffx", "emulators:vita.ffx"], "a game with a cover of the emulator is not looked up");
+        // favourites are per console, and hiding one leaves the others
+        st.set_favorite("emulators:ps2.ffx", true).unwrap();
+        assert!(!st.tile("steam:1").unwrap().favorite && !st.tile("emulators:vita.ffx").unwrap().favorite);
+        // a folder with thousands of games is asked about little by little, played ones first
+        let many = (0..500).map(|i| {
+            let mut g = emu(&format!("nes.g{i}"), &format!("Game {i}"), "NES");
+            g.last_played = (i == 499).then_some(1_700_000_000);
+            g
+        });
+        st.apply_scan(vec![report(Source::Emulators, Ok(many.collect()))]).unwrap();
+        let ask = st.needs_art_link();
+        assert_eq!((ask.len(), ask[0].0.as_str()), (60, "emulators:nes.g499"));
         drop(st);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -1907,7 +1975,7 @@ mod tests {
         let d = tmp("downgrade");
         let info = || LauncherInfo { installed: true, exe: None };
         let game = |s: Source| ScannedGame::new(s, "1", format!("{s:?}"), true);
-        let all = [Source::Steam, Source::Xbox, Source::Itch, Source::Amazon, Source::Rockstar];
+        let all = [Source::Steam, Source::Xbox, Source::Itch, Source::Amazon, Source::Rockstar, Source::VkPlay, Source::Prism, Source::Emulators];
         let mut st = Store::open(Paths::new(&d)).unwrap();
         st.apply_scan(all.iter().map(|s| ScanReport { source: *s, info: info(), result: Ok(vec![game(*s)]) }).collect()).unwrap();
         st.set_owned(Source::Xbox, vec![ScannedGame::new(Source::Xbox, "2", "Owned", false)]).unwrap();
@@ -1917,7 +1985,7 @@ mod tests {
         st.save().unwrap();
         let ids = |st: &Store| st.all_copies_raw().into_iter().map(|g| (g.id, g.favorite)).collect::<BTreeSet<_>>();
         let before = ids(&st);
-        assert_eq!(before.len(), 6);
+        assert_eq!(before.len(), 9);
         drop(st);
 
         let read = |p: PathBuf| serde_json::from_slice::<serde_json::Value>(&std::fs::read(p).unwrap()).unwrap();

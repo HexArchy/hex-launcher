@@ -434,6 +434,10 @@ pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
     if let Some(n) = id.strip_prefix("steam:") {
         return n.parse::<u32>().ok().filter(|n| *n > 0);
     }
+    // a link of an emulated game is for its pictures: requirements, trophies and updates of the PC version are not about it
+    if hex_store::group::own_tile(id) {
+        return None;
+    }
     let title = st.game(id)?.title;
     // The title map costs O(library), so it is rebuilt only after the library changed.
     static TITLES: std::sync::Mutex<Option<(u64, std::sync::Arc<std::collections::BTreeMap<String, u32>>)>> = std::sync::Mutex::new(None);

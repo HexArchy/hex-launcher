@@ -31,8 +31,10 @@ mod launchopts;
 mod macpads;
 mod mcp;
 mod media;
+mod mods;
 mod news;
 mod notify;
+mod padmouse;
 mod phone;
 mod platform;
 mod prepare;
@@ -50,6 +52,7 @@ mod state;
 mod stats;
 mod steamswitch;
 mod storage;
+mod stream;
 mod suggest;
 mod sync;
 mod syncfolder;
@@ -303,7 +306,7 @@ fn main() {
     }
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
-        std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or("")));
+        std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or(""), args.get(3).map(String::as_str).unwrap_or("")));
     }
     hex_platform::host::prepare();
     if hex_platform::host::game_mode() {
@@ -319,6 +322,7 @@ fn main() {
     if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
         vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    stream::host::ask(&args);
     // diag::init() runs in `setup` because a second start is stopped by the single-instance plugin before that and must not rotate the log.
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -327,6 +331,7 @@ fn main() {
                 return;
             }
             if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
+                stream::host::ask(&args);
                 vibepollo::enter_big_screen(app, true);
                 return;
             }
@@ -566,6 +571,7 @@ fn main() {
             commands::third_party_groups,
             commands::third_party_open,
             commands::third_party_play,
+            commands::emulators_info,
             commands::detect_playnite,
             commands::import_playnite,
             commands::cancel_component,
@@ -615,6 +621,15 @@ fn main() {
             sync::sync_enable,
             sync::sync_now,
             sync::sync_backups,
+            sync::stream_tell,
+            stream::stream_view,
+            stream::stream_start,
+            stream::stream_open,
+            stream::stream_set_mac,
+            stream::stream_reach,
+            stream::stream_wake,
+            stream::stream_wake_stop,
+            stream::host::stream_host_games,
             signins::signin_share_status,
             signins::signin_share_enable,
             signins::signin_share_folder,
@@ -731,6 +746,9 @@ fn main() {
             social::social_set,
             haptics::haptic,
             haptics::haptic_status,
+            padmouse::pad_mouse_view,
+            padmouse::pad_mouse_ask,
+            padmouse::pad_is_ours,
             vibepollo::vibepollo_status,
             vibepollo::vibepollo_add,
             vibepollo::vibepollo_remove,
@@ -753,6 +771,11 @@ fn main() {
             saves::saves_place,
             saves::saves_open_backups,
             saves::saves_pick_folder,
+            mods::mods_info,
+            mods::mods_choose,
+            mods::mods_open,
+            mods::mods_seen,
+            mods::mods_names,
             phone::phone_status,
             phone::phone_set_enabled,
             phone::phone_code,

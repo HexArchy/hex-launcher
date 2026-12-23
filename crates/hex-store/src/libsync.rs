@@ -143,9 +143,13 @@ struct Before {
     replica: Option<Replica>,
 }
 
+pub fn is_path(s: &str) -> bool {
+    s.contains(":\\") || s.contains(":/") && !s.contains("://") || s.starts_with(['/', '\\'])
+}
+
 fn looks_like_path(v: &Value) -> bool {
     match v {
-        Value::String(s) => s.contains(":\\") || s.contains(":/") && !s.contains("://") || s.starts_with(['/', '\\']),
+        Value::String(s) => is_path(s),
         Value::Array(a) => a.iter().any(looks_like_path),
         Value::Object(o) => o.values().any(looks_like_path),
         _ => false,

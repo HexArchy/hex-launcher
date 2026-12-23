@@ -17,6 +17,8 @@ const never = (g) => !g.lastPlayed && (g.playtimeSecs || 0) < 60;
 // rule -> [value is readable, (value, ctx) -> (game) -> bool]
 const RULES = {
   source: [str, (v) => (g) => g.source === v],
+  /** Console of an emulated game, by its name (`PlayStation 2`). */
+  system: [str, (v) => (g) => g.system === v],
   genre: [num, (v, c) => (g) => (c.genres[g.id] || []).some((x) => x.id === v)],
   status: [(v) => Object.hasOwn(STATUS, v), (v) => (g) => STATUS[v](g.status)],
   collection: [str, (v) => (g) => (g.collections || []).includes(v)],

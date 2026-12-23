@@ -34,7 +34,6 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
   let profiles = [{ id: 'default', name: '', active: true }];
   if (!flag('oneprofile')) profiles.push({ id: 'p1', name: 'Аня', active: false });
   const displayPrefs = {};
-  const vp = { installed: flag('vpon') };
   const modes = [240, 180, 120, 100, 75, 60, 48].map((hz) => ({ w: 3840, h: 2160, hz })).concat([165, 144, 120, 60].map((hz) => ({ w: 3200, h: 1800, hz })), [165, 144, 60].map((hz) => ({ w: 2560, h: 1440, hz })), [165, 144, 60].map((hz) => ({ w: 1920, h: 1080, hz })), [60].map((hz) => ({ w: 1600, h: 900, hz })), [60].map((hz) => ({ w: 1280, h: 720, hz })), [60].map((hz) => ({ w: 1024, h: 768, hz })));
 
   // design-time: #...&notify delivers a new note 4 s after start
@@ -91,15 +90,16 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
         features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
       };
     },
-    // design-time: #novp = Vibepollo not installed, #vpon = entry exists, #bigscreen = started with --big-screen
+    // design-time: #bigscreen = started with --big-screen
     get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false }),
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
     // design-time: #nopad = no pad Hex can drive itself, #xpad = an Xbox pad; the page falls back to the Gamepad API on false
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
     mac_pads: async () => (flag('macos') && !flag('nopad') ? [{ name: 'Xbox Wireless Controller', battery: 80, charging: false }, { name: 'DualSense Wireless Controller', battery: 35, charging: true }] : []),
+    // design-time: #nopadmouse = not possible here (Wayland), #macos&noax = the permission is missing
+    pad_mouse_view: async () => { const usable = !flag('nopadmouse'), allowed = usable && !flag('noax'); return { usable, allowed, ready: allowed && getSettings().padMouse }; },
+    pad_mouse_ask: async () => {},
+    pad_is_ours: async () => true,
     haptic_status: async () => (flag('nopad') ? [] : flag('xpad') ? [{ kind: 'xbox', conn: '' }] : [{ kind: 'dualsense', conn: 'usb' }]),
-    vibepollo_status: async () => ({ found: !flag('novp'), name: flag('vpsun') ? 'Sunshine' : 'Vibepollo', installed: vp.installed }),
-    vibepollo_add: async () => { await sleep(700); if (flag('vpfail')) throw 'failed'; if (flag('vpdecline')) throw 'declined'; vp.installed = true; return { status: { found: true, name: 'Vibepollo', installed: true }, elevated: !flag('vpuser') }; },
-    vibepollo_remove: async () => { await sleep(500); vp.installed = false; return { status: { found: true, name: 'Vibepollo', installed: false }, elevated: false }; },
   };
 }

@@ -2,7 +2,8 @@
 //! window of a store could open behind it and never be seen. Here Hex follows the store it has just asked for something, brings that
 //! store's window to the front, says in one line what is waited for, and comes back when it closes.
 //!
-//! The user answers, never Hex: no window is read, clicked, typed into, moved or closed. Which window counts is decided by the
+//! The user answers, never Hex: no window is read, clicked, typed into, moved or closed from here. (With a pad in the hand the user
+//! clicks through `padmouse`, which starts when a window was brought forward here.) Which window counts is decided by the
 //! program's path and parent ([`who`]), when it is raised by [`watch`]; [`steamtasks`] reads what Steam says about it in its log.
 //! Nothing is raised while a game runs or while the user is in another program; the system's permission prompt is only noticed.
 //! The windows come from `hex_platform::ClientWindows`; where that is not there, nothing is followed and the UI says so.
@@ -79,7 +80,7 @@ fn off() -> bool {
     cfg!(test) || crate::devenv::is_set("HEX_DRY_RUN") || crate::devenv::is_set("HEX_OFFSCREEN") || !windows().support().is_usable()
 }
 
-fn source_of(id: &str) -> Option<Source> {
+pub fn source_of(id: &str) -> Option<Source> {
     let (s, _) = id.split_once(':')?;
     Source::ALL.iter().copied().find(|x| x.as_str() == s)
 }
@@ -250,6 +251,9 @@ fn act(app: &AppHandle, ask: &Ask, d: Do) {
         Do::Raise(id) => {
             let r = windows().raise(id);
             crate::diag::note(&format!("prompts: {} window brought forward: {r:?}", ask.source.as_str()));
+            if r == Raised::Front {
+                crate::padmouse::allow(app, ask.source);
+            }
         }
         Do::Return => to_front(app),
         Do::Tell => {
@@ -266,7 +270,7 @@ fn words(app: &AppHandle, s: Source) -> String {
     format!("{} {}", s.display_name(), if ru { "ждёт вашего ответа" } else { "needs your answer" })
 }
 
-fn to_front(app: &AppHandle) {
+pub fn to_front(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         if w.is_visible().unwrap_or(false) {
             let _ = w.unminimize();
@@ -337,7 +341,13 @@ pub fn prompt_show(app: AppHandle, source: Source) -> CmdResult<bool> {
             make_way(&app);
             Ok(true)
         }
-        (_, Some(id)) => Ok(windows().raise(id) == Raised::Front),
+        (_, Some(id)) => {
+            let front = windows().raise(id) == Raised::Front;
+            if front {
+                crate::padmouse::allow(&app, source);
+            }
+            Ok(front)
+        }
         _ => {
             let st = app.state::<AppState>();
             let adapter = st.sources.iter().find(|s| s.id() == source).ok_or("no adapter for this launcher")?;

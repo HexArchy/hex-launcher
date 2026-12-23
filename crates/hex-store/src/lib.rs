@@ -19,6 +19,7 @@ pub mod launch;
 pub mod libdata;
 pub mod libsync;
 pub mod logo;
+pub mod mods;
 pub mod overrides;
 pub mod persist;
 pub mod playlog;

@@ -14,6 +14,12 @@ test('rating: at least, exactly, none', () => {
   assert.equal(ids({ rating: { none: true } }), 'cd');
 });
 
+test('platform: only the games of that console', () => {
+  const list = [{ id: 'a', system: 'PlayStation 2' }, { id: 'b', system: 'PSP' }, { id: 'c' }];
+  assert.deepEqual(list.filter(matcher({ system: 'PSP' }, { genres: {}, hours: {}, now: 0 })).map((g) => g.id), ['b']);
+  assert.deepEqual(rulesOf({ system: null, genre: null }), {});
+});
+
 test('a rating rule of a later version is kept and ignored', () => {
   const rules = { rating: { near: 4 } };
   assert.equal(ids(rules), 'abcd');
