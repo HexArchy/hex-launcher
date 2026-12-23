@@ -83,15 +83,17 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
         let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
-        let reports: Vec<_> = state.sources.iter().filter(|s| !disabled.contains(&s.id())).map(|s| hex_sources::scan_one(s.as_ref())).collect();
+        let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
+        let reports = hex_sources::scan_each(&enabled, |_| {});
         crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
         let before: std::collections::HashSet<String> = st.copy_ids().into_iter().collect();
         st.apply_scan(reports).map_err(err)?;
-        let found = crate::notify::new_games(&before, &st.games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect::<Vec<_>>());
+        let lib = st.library();
+        let found = crate::notify::new_games(&before, &lib.games.iter().map(|g| (g.id.clone(), g.title.clone(), g.added_at.is_some())).collect::<Vec<_>>());
         // a game that appeared after the start (any store) gets the title lookup and the art passes now, not at the next start
         let fresh = st.copy_ids().iter().any(|id| !before.contains(id));
-        Ok::<_, String>((st.library(), found, fresh))
+        Ok::<_, String>((lib, found, fresh))
     })
     .await
     .map_err(err)?
@@ -433,7 +435,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     let handle = app.clone();
     let out = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
-        let reports: Vec<_> = state.sources.iter().map(|s| hex_sources::scan_one(s.as_ref())).collect();
+        let reports = hex_sources::scan_all(&state.sources);
         crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
         let facts: Vec<(Source, bool, Option<String>)> = reports
@@ -480,9 +482,7 @@ pub async fn detection_report(app: AppHandle) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
         if hex_sources::report::is_empty() {
             let state = app.state::<AppState>();
-            for s in state.sources.iter() {
-                let _ = hex_sources::scan_one(s.as_ref());
-            }
+            let _ = hex_sources::scan_all(&state.sources);
         }
         crate::diag::detection_report()
     })
