@@ -11,13 +11,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::{w, HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED, HANDLE, HLOCAL, HWND, LocalFree, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{CloseHandle, LocalFree, ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED, HANDLE, HLOCAL, HWND, WAIT_TIMEOUT};
 use windows::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
-use windows::Win32::Security::{GetTokenInformation, TokenElevation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER};
+use windows::Win32::Security::{
+    GetTokenInformation, TokenElevation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER,
+};
 use windows::Win32::Storage::FileSystem::{CreateDirectoryW, GetDiskFreeSpaceExW, FILE_SHARE_READ};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::LibraryLoader::{FindResourceW, LoadResource, LockResource, SizeofResource};
-use windows::Win32::System::Registry::{RegCloseKey, RegCreateKeyW, RegGetValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY};
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegCreateKeyW, RegGetValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+};
 use windows::Win32::System::Threading::{GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
@@ -33,7 +37,17 @@ fn read(root: HKEY, key: &str, name: &str) -> Option<String> {
     let mut buf = [0u16; 1024];
     let mut len = std::mem::size_of_val(&buf) as u32;
     // SAFETY: the buffer and its length in bytes belong together; the strings are live.
-    let r = unsafe { RegGetValueW(root, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, None, Some(buf.as_mut_ptr().cast()), Some(&mut len)) };
+    let r = unsafe {
+        RegGetValueW(
+            root,
+            &HSTRING::from(key),
+            &HSTRING::from(name),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut len),
+        )
+    };
     r.is_ok().then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]))
 }
 
@@ -94,7 +108,9 @@ fn running() -> bool {
 }
 
 fn webview() -> bool {
-    [(HKEY_LOCAL_MACHINE, format!(r"SOFTWARE\WOW6432Node\{WEBVIEW}")), (HKEY_CURRENT_USER, format!(r"SOFTWARE\{WEBVIEW}"))].iter().any(|(r, k)| read(*r, k, "pv").is_some_and(|v| !v.is_empty() && v != "0.0.0.0"))
+    [(HKEY_LOCAL_MACHINE, format!(r"SOFTWARE\WOW6432Node\{WEBVIEW}")), (HKEY_CURRENT_USER, format!(r"SOFTWARE\{WEBVIEW}"))]
+        .iter()
+        .any(|(r, k)| read(*r, k, "pv").is_some_and(|v| !v.is_empty() && v != "0.0.0.0"))
 }
 
 fn free(dir: &Path) -> Option<u64> {
@@ -115,7 +131,10 @@ fn installed() -> Option<(String, PathBuf, bool)> {
 }
 
 fn default_dir() -> PathBuf {
-    std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles")).map_or_else(|| PathBuf::from(r"C:\Program Files"), PathBuf::from).join(PRODUCT)
+    std::env::var_os("ProgramW6432")
+        .or_else(|| std::env::var_os("ProgramFiles"))
+        .map_or_else(|| PathBuf::from(r"C:\Program Files"), PathBuf::from)
+        .join(PRODUCT)
 }
 
 pub struct Real {
@@ -159,7 +178,17 @@ impl Host for Real {
     fn begin(&mut self, order: &Order) -> Box<dyn Job> {
         let shared = Arc::new(Mutex::new(Report::at(Stage::Unpack)));
         let (tell, order) = (shared.clone(), order.clone());
-        let mut hands = RealHands { window: self.window, closing: std::mem::take(&mut self.closing), token: token(), dir: self.dir.clone(), before: None, file: None, folder: None, process: None, since: Instant::now() };
+        let mut hands = RealHands {
+            window: self.window,
+            closing: std::mem::take(&mut self.closing),
+            token: token(),
+            dir: self.dir.clone(),
+            before: None,
+            file: None,
+            folder: None,
+            process: None,
+            since: Instant::now(),
+        };
         std::thread::spawn(move || {
             log(&format!("setup {} begins, folder {}", env!("CARGO_PKG_VERSION"), hands.dir.display()));
             let end = work::run(&mut hands, &order, &mut |r| *tell.lock().unwrap() = r);
@@ -301,7 +330,13 @@ pub fn unpack(bytes: &[u8], sha: &[u8; 32], under: &Path) -> Result<Unpacked, Op
     // SAFETY: strings, buffers and structures are live for each call; the security descriptor is freed after its only use.
     unsafe {
         let mut sd = PSECURITY_DESCRIPTOR::default();
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(format!("D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")), SDDL_REVISION_1, &mut sd, None).map_err(text)?;
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            &HSTRING::from(format!("D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")),
+            SDDL_REVISION_1,
+            &mut sd,
+            None,
+        )
+        .map_err(text)?;
         let sa = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd.0, bInheritHandle: false.into() };
         let made = CreateDirectoryW(&HSTRING::from(folder.as_path()), Some(&sa));
         let _ = LocalFree(Some(HLOCAL(sd.0)));
@@ -381,7 +416,10 @@ impl Hands for RealHands {
     fn unpack(&mut self) -> Result<(), Option<String>> {
         // SAFETY: no pointers; COM for ShellExecute on this thread.
         unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED | windows::Win32::System::Com::COINIT_DISABLE_OLE1DDE);
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED | windows::Win32::System::Com::COINIT_DISABLE_OLE1DDE,
+            );
         }
         let f = unpack(embedded(), &payload::SHA256, &std::env::temp_dir()).inspect_err(|e| log(&format!("unpacking: {e:?}")))?;
         log("installer unpacked, hash is right");

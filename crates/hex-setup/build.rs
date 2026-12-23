@@ -20,7 +20,10 @@ fn main() {
         }
     }
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let payload = std::env::var("HEX_SETUP_PAYLOAD").ok().filter(|p| !p.is_empty()).map(|p| std::fs::canonicalize(&p).unwrap_or_else(|e| panic!("HEX_SETUP_PAYLOAD {p}: {e}")));
+    let payload = std::env::var("HEX_SETUP_PAYLOAD")
+        .ok()
+        .filter(|p| !p.is_empty())
+        .map(|p| std::fs::canonicalize(&p).unwrap_or_else(|e| panic!("HEX_SETUP_PAYLOAD {p}: {e}")));
     let (sha, len) = match &payload {
         Some(p) => {
             println!("cargo:rerun-if-changed={}", p.display());
@@ -33,7 +36,11 @@ fn main() {
     // what the installed files add up to, for the progress and the check of free space
     println!("cargo:rerun-if-env-changed=HEX_SETUP_INSTALLED_BYTES");
     let installed: u64 = std::env::var("HEX_SETUP_INSTALLED_BYTES").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-    std::fs::write(out.join("payload.rs"), format!("pub const SHA256: [u8; 32] = {sha:?};\npub const LEN: usize = {len};\npub const INSTALLED_BYTES: u64 = {installed};\n")).unwrap();
+    std::fs::write(
+        out.join("payload.rs"),
+        format!("pub const SHA256: [u8; 32] = {sha:?};\npub const LEN: usize = {len};\npub const INSTALLED_BYTES: u64 = {installed};\n"),
+    )
+    .unwrap();
     #[cfg(windows)]
     windows_build::run(&out, payload.as_deref());
 }
@@ -42,7 +49,7 @@ fn main() {
 #[allow(unsafe_code)]
 mod windows_build {
     use std::path::Path;
-    use windows::core::{PCSTR, s};
+    use windows::core::{s, PCSTR};
     use windows::Win32::Graphics::Direct3D::Fxc::{D3DCompile, D3DCOMPILE_OPTIMIZATION_LEVEL3};
     use windows::Win32::Graphics::Direct3D::ID3DBlob;
 
@@ -65,7 +72,19 @@ mod windows_build {
             let (mut code, mut err): (Option<ID3DBlob>, Option<ID3DBlob>) = (None, None);
             // SAFETY: `src` and the zero-terminated names outlive the call; the blobs are owned by the wrappers.
             let r = unsafe {
-                D3DCompile(src.as_ptr().cast(), src.len(), s!("setup.hlsl"), None, None, PCSTR(entry.as_ptr()), if *vertex { s!("vs_4_0") } else { s!("ps_4_0") }, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &mut code, Some(&mut err))
+                D3DCompile(
+                    src.as_ptr().cast(),
+                    src.len(),
+                    s!("setup.hlsl"),
+                    None,
+                    None,
+                    PCSTR(entry.as_ptr()),
+                    if *vertex { s!("vs_4_0") } else { s!("ps_4_0") },
+                    D3DCOMPILE_OPTIMIZATION_LEVEL3,
+                    0,
+                    &mut code,
+                    Some(&mut err),
+                )
             };
             let text = err.map(|b| String::from_utf8_lossy(bytes(&b)).into_owned()).unwrap_or_default();
             assert!(r.is_ok(), "{file}: {text}");
@@ -74,7 +93,12 @@ mod windows_build {
         let mut res = tauri_winres::WindowsResource::new();
         res.set_icon("../hex-app/icons/icon.ico");
         res.set_manifest_file("setup.manifest");
-        res.set("ProductName", "Hex Launcher").set("FileDescription", "Hex Launcher Setup").set("CompanyName", "Hex Launcher").set("LegalCopyright", "Hex Launcher, GPL-3.0-only").set("OriginalFilename", "HexLauncher-Setup.exe").set("InternalName", "hex-setup");
+        res.set("ProductName", "Hex Launcher")
+            .set("FileDescription", "Hex Launcher Setup")
+            .set("CompanyName", "Hex Launcher")
+            .set("LegalCopyright", "Hex Launcher, GPL-3.0-only")
+            .set("OriginalFilename", "HexLauncher-Setup.exe")
+            .set("InternalName", "hex-setup");
         if let Some(p) = payload {
             let p = p.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "\\\\");
             res.append_rc_content(&format!("100 RCDATA \"{p}\"\n"));

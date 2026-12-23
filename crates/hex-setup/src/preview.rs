@@ -17,7 +17,13 @@ impl Default for Pretend {
 
 impl Host for Pretend {
     fn facts(&mut self, dir: Option<&Path>) -> Facts {
-        Facts { installed: self.installed.clone(), dir: dir.map_or_else(|| PathBuf::from(r"C:\Program Files\Hex Launcher"), Path::to_path_buf), running: false, webview: true, free: Some(12 << 20 << 10) }
+        Facts {
+            installed: self.installed.clone(),
+            dir: dir.map_or_else(|| PathBuf::from(r"C:\Program Files\Hex Launcher"), Path::to_path_buf),
+            running: false,
+            webview: true,
+            free: Some(12 << 20 << 10),
+        }
     }
     fn close_hex(&mut self) {}
     fn begin(&mut self, _: &Order) -> Box<dyn Job> {

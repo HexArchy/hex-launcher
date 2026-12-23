@@ -11,6 +11,6 @@ pub mod scene;
 pub mod show;
 pub mod synth;
 pub mod text;
-pub mod work;
 #[cfg(windows)]
 pub mod win;
+pub mod work;

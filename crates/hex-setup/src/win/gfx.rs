@@ -5,15 +5,23 @@ use crate::mesh;
 use crate::scene::{Align, Ink, Mark, Prim, Rect, Scene, H, W};
 use windows::core::{w, Interface, Result, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{DXGI_STATUS_OCCLUDED, HMODULE, HWND, RECT};
-use windows::Win32::Graphics::Direct2D::Common::{D2D1_ALPHA_MODE_IGNORE, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_PIXEL_FORMAT, D2D_RECT_F};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1CreateFactory, ID2D1Factory, ID2D1RenderTarget, ID2D1SolidColorBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D1_ALPHA_MODE_IGNORE, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_PIXEL_FORMAT, D2D_RECT_F,
 };
-use windows::Win32::Graphics::Direct3D::{D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_11_0};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1CreateFactory, ID2D1Factory, ID2D1RenderTarget, ID2D1SolidColorBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+};
+use windows::Win32::Graphics::Direct3D::{
+    D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_11_0,
+};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::Win32::Graphics::Dxgi::{IDXGIDevice1, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT};
+use windows::Win32::Graphics::Dxgi::{
+    IDXGIDevice1, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_DISCARD,
+    DXGI_USAGE_RENDER_TARGET_OUTPUT,
+};
 use windows::Win32::Graphics::Gdi::{GetSysColor, COLOR_BTNFACE, COLOR_WINDOW, COLOR_WINDOWTEXT, SYS_COLOR_INDEX};
 
 const HDR: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
@@ -141,7 +149,15 @@ impl Text {
         }
         // SAFETY: the names are live HSTRINGs.
         let f = unsafe {
-            let f = self.factory.CreateTextFormat(if icon { &self.icons } else { &self.family }, None, DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, w!(""))?;
+            let f = self.factory.CreateTextFormat(
+                if icon { &self.icons } else { &self.family },
+                None,
+                DWRITE_FONT_WEIGHT(weight as i32),
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                size,
+                w!(""),
+            )?;
             f.SetTextAlignment(if centre || icon { DWRITE_TEXT_ALIGNMENT_CENTER } else { DWRITE_TEXT_ALIGNMENT_LEADING })?;
             f.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
             if !icon {
@@ -161,7 +177,17 @@ fn device(kind: D3D_DRIVER_TYPE) -> Result<(ID3D11Device, ID3D11DeviceContext)> 
     let (mut d, mut c) = (None, None);
     // SAFETY: out pointers are live locals; no module handle is passed for a built-in driver type.
     unsafe {
-        D3D11CreateDevice(None, kind, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]), D3D11_SDK_VERSION, Some(&mut d), None, Some(&mut c))?;
+        D3D11CreateDevice(
+            None,
+            kind,
+            HMODULE::default(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]),
+            D3D11_SDK_VERSION,
+            Some(&mut d),
+            None,
+            Some(&mut c),
+        )?;
     }
     Ok((d.unwrap(), c.unwrap()))
 }
@@ -205,25 +231,56 @@ impl Gfx {
                 let mut s = None;
                 device.CreatePixelShader(b, None, Some(&mut s)).map(|()| s.unwrap())
             };
-            let el = |name, format, offset| D3D11_INPUT_ELEMENT_DESC { SemanticName: name, Format: format, AlignedByteOffset: offset, InputSlotClass: D3D11_INPUT_PER_VERTEX_DATA, ..Default::default() };
+            let el = |name, format, offset| D3D11_INPUT_ELEMENT_DESC {
+                SemanticName: name,
+                Format: format,
+                AlignedByteOffset: offset,
+                InputSlotClass: D3D11_INPUT_PER_VERTEX_DATA,
+                ..Default::default()
+            };
             let mut layout = None;
             device.CreateInputLayout(
-                &[el(windows::core::s!("POSITION"), DXGI_FORMAT_R32G32B32_FLOAT, 0), el(windows::core::s!("NORMAL"), DXGI_FORMAT_R32G32B32_FLOAT, 12), el(windows::core::s!("TEXCOORD"), DXGI_FORMAT_R32_FLOAT, 24)],
+                &[
+                    el(windows::core::s!("POSITION"), DXGI_FORMAT_R32G32B32_FLOAT, 0),
+                    el(windows::core::s!("NORMAL"), DXGI_FORMAT_R32G32B32_FLOAT, 12),
+                    el(windows::core::s!("TEXCOORD"), DXGI_FORMAT_R32_FLOAT, 24),
+                ],
                 shader!("mark_vs"),
                 Some(&mut layout),
             )?;
             let verts = mesh::build();
             let mut mesh_buf = None;
             device.CreateBuffer(
-                &D3D11_BUFFER_DESC { ByteWidth: std::mem::size_of_val(verts.as_slice()) as u32, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_VERTEX_BUFFER.0 as u32, ..Default::default() },
+                &D3D11_BUFFER_DESC {
+                    ByteWidth: std::mem::size_of_val(verts.as_slice()) as u32,
+                    Usage: D3D11_USAGE_IMMUTABLE,
+                    BindFlags: D3D11_BIND_VERTEX_BUFFER.0 as u32,
+                    ..Default::default()
+                },
                 Some(&D3D11_SUBRESOURCE_DATA { pSysMem: verts.as_ptr().cast(), ..Default::default() }),
                 Some(&mut mesh_buf),
             )?;
             let mut frame = None;
-            device.CreateBuffer(&D3D11_BUFFER_DESC { ByteWidth: std::mem::size_of::<Frame>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() }, None, Some(&mut frame))?;
+            device.CreateBuffer(
+                &D3D11_BUFFER_DESC {
+                    ByteWidth: std::mem::size_of::<Frame>() as u32,
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+                    ..Default::default()
+                },
+                None,
+                Some(&mut frame),
+            )?;
             let mut sampler = None;
             device.CreateSamplerState(
-                &D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: D3D11_TEXTURE_ADDRESS_CLAMP, AddressV: D3D11_TEXTURE_ADDRESS_CLAMP, AddressW: D3D11_TEXTURE_ADDRESS_CLAMP, MaxLOD: f32::MAX, ..Default::default() },
+                &D3D11_SAMPLER_DESC {
+                    Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
+                    AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
+                    AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
+                    AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
+                    MaxLOD: f32::MAX,
+                    ..Default::default()
+                },
                 Some(&mut sampler),
             )?;
             let mk_blend = |on: bool| {
@@ -242,14 +299,36 @@ impl Gfx {
                 device.CreateBlendState(&d, Some(&mut b)).map(|()| b.unwrap())
             };
             let mut solid = None;
-            device.CreateRasterizerState(&D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_BACK, FrontCounterClockwise: true.into(), DepthClipEnable: true.into(), MultisampleEnable: true.into(), ..Default::default() }, Some(&mut solid))?;
+            device.CreateRasterizerState(
+                &D3D11_RASTERIZER_DESC {
+                    FillMode: D3D11_FILL_SOLID,
+                    CullMode: D3D11_CULL_BACK,
+                    FrontCounterClockwise: true.into(),
+                    DepthClipEnable: true.into(),
+                    MultisampleEnable: true.into(),
+                    ..Default::default()
+                },
+                Some(&mut solid),
+            )?;
             let depth = |on: bool| {
                 let mut s = None;
                 device
-                    .CreateDepthStencilState(&D3D11_DEPTH_STENCIL_DESC { DepthEnable: on.into(), DepthWriteMask: if on { D3D11_DEPTH_WRITE_MASK_ALL } else { D3D11_DEPTH_WRITE_MASK_ZERO }, DepthFunc: D3D11_COMPARISON_LESS_EQUAL, ..Default::default() }, Some(&mut s))
+                    .CreateDepthStencilState(
+                        &D3D11_DEPTH_STENCIL_DESC {
+                            DepthEnable: on.into(),
+                            DepthWriteMask: if on { D3D11_DEPTH_WRITE_MASK_ALL } else { D3D11_DEPTH_WRITE_MASK_ZERO },
+                            DepthFunc: D3D11_COMPARISON_LESS_EQUAL,
+                            ..Default::default()
+                        },
+                        Some(&mut s),
+                    )
                     .map(|()| s.unwrap())
             };
-            let samples = [8u32, 4, 2].into_iter().filter(|&n| !(software && swap.is_some() && n > 4)).find(|&n| device.CheckMultisampleQualityLevels(HDR, n).is_ok_and(|q| q > 0)).unwrap_or(1);
+            let samples = [8u32, 4, 2]
+                .into_iter()
+                .filter(|&n| !(software && swap.is_some() && n > 4))
+                .find(|&n| device.CheckMultisampleQualityLevels(HDR, n).is_ok_and(|q| q > 0))
+                .unwrap_or(1);
             Ok(Gfx {
                 full_vs: vs(shader!("full_vs"))?,
                 space_ps: ps(shader!("space_ps"))?,
@@ -285,7 +364,17 @@ impl Gfx {
 
     fn texture(&self, size: (u32, u32), format: DXGI_FORMAT, samples: u32, bind: D3D11_BIND_FLAG) -> Result<ID3D11Texture2D> {
         let mut t = None;
-        let d = D3D11_TEXTURE2D_DESC { Width: size.0, Height: size.1, MipLevels: 1, ArraySize: 1, Format: format, SampleDesc: DXGI_SAMPLE_DESC { Count: samples, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: bind.0 as u32, ..Default::default() };
+        let d = D3D11_TEXTURE2D_DESC {
+            Width: size.0,
+            Height: size.1,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: format,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: samples, Quality: 0 },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: bind.0 as u32,
+            ..Default::default()
+        };
         // SAFETY: description and out pointer are live locals.
         unsafe { self.device.CreateTexture2D(&d, None, Some(&mut t))? };
         Ok(t.unwrap())
@@ -324,7 +413,12 @@ impl Gfx {
                 None => self.texture(size, OUT, 1, D3D11_BIND_RENDER_TARGET)?,
             };
             let surface: IDXGISurface = texture.cast()?;
-            let props = D2D1_RENDER_TARGET_PROPERTIES { pixelFormat: D2D1_PIXEL_FORMAT { format: OUT, alphaMode: D2D1_ALPHA_MODE_IGNORE }, dpiX: 96.0, dpiY: 96.0, ..Default::default() };
+            let props = D2D1_RENDER_TARGET_PROPERTIES {
+                pixelFormat: D2D1_PIXEL_FORMAT { format: OUT, alphaMode: D2D1_ALPHA_MODE_IGNORE },
+                dpiX: 96.0,
+                dpiY: 96.0,
+                ..Default::default()
+            };
             let d2d = self.d2d.CreateDxgiSurfaceRenderTarget(&surface, &props)?;
             d2d.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = d2d.CreateSolidColorBrush(&D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, None)?;
@@ -338,7 +432,17 @@ impl Gfx {
             let depth_t = self.texture(size, DEPTH, self.samples, D3D11_BIND_DEPTH_STENCIL)?;
             let mut depth = None;
             self.device.CreateDepthStencilView(&depth_t, None, Some(&mut depth))?;
-            self.targets = Some(Targets { size, space_rt: self.rtv(&space)?, space: self.srv(&space)?, ms_rt: self.rtv(&ms)?, ms, depth: depth.unwrap(), flat_srv: self.srv(&flat)?, flat, space_size });
+            self.targets = Some(Targets {
+                size,
+                space_rt: self.rtv(&space)?,
+                space: self.srv(&space)?,
+                ms_rt: self.rtv(&ms)?,
+                ms,
+                depth: depth.unwrap(),
+                flat_srv: self.srv(&flat)?,
+                flat,
+                space_size,
+            });
         }
         Ok(())
     }
@@ -433,10 +537,12 @@ impl Gfx {
     pub fn present(&self) -> Result<bool> {
         match &self.swap {
             // SAFETY: live swap chain.
-            Some(s) => unsafe { {
-                let r = s.Present(1, DXGI_PRESENT(0));
-                r.ok().map(|()| r != DXGI_STATUS_OCCLUDED)
-            }},
+            Some(s) => unsafe {
+                {
+                    let r = s.Present(1, DXGI_PRESENT(0));
+                    r.ok().map(|()| r != DXGI_STATUS_OCCLUDED)
+                }
+            },
             None => Ok(true),
         }
     }
@@ -556,7 +662,8 @@ unsafe fn prim(texts: &mut Text, end: &Final, p: &Prim, contrast: bool, k: f32, 
 /// SAFETY: call between BeginDraw and EndDraw.
 unsafe fn flat_mark(d2d: &ID2D1Factory, end: &Final, m: &Mark, k: f32, o: (f32, f32)) -> Result<()> {
     for i in 0..5 {
-        let pts: Vec<_> = mesh::outline(i).iter().map(|p| windows_numerics::Vector2 { X: (m.x + p[0] * m.r) * k + o.0, Y: (m.y - p[1] * m.r) * k + o.1 }).collect();
+        let pts: Vec<_> =
+            mesh::outline(i).iter().map(|p| windows_numerics::Vector2 { X: (m.x + p[0] * m.r) * k + o.0, Y: (m.y - p[1] * m.r) * k + o.1 }).collect();
         // SAFETY: geometry objects are live locals.
         unsafe {
             let g = d2d.CreatePathGeometry()?;
@@ -601,7 +708,24 @@ fn turn(axis: [f32; 3], a: f32) -> M {
     let [x, y, z] = axis.map(|v| v / l);
     let (s, c) = a.sin_cos();
     let d = 1.0 - c;
-    [x * x * d + c, y * x * d + z * s, z * x * d - y * s, 0.0, x * y * d - z * s, y * y * d + c, z * y * d + x * s, 0.0, x * z * d + y * s, y * z * d - x * s, z * z * d + c, 0.0, 0.0, 0.0, 0.0, 1.0]
+    [
+        x * x * d + c,
+        y * x * d + z * s,
+        z * x * d - y * s,
+        0.0,
+        x * y * d - z * s,
+        y * y * d + c,
+        z * y * d + x * s,
+        0.0,
+        x * z * d + y * s,
+        y * z * d - x * s,
+        z * z * d + c,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+    ]
 }
 
 fn linear(c: u8) -> f32 {
@@ -617,10 +741,19 @@ fn frame(s: &Scene, size: (f32, f32), k: f32, count: f32) -> Frame {
     let (near, far) = (0.6, 16.0);
     let q = far / (far - near);
     let view = [EYE / aspect, 0.0, 0.0, 0.0, 0.0, EYE, 0.0, 0.0, 0.0, 0.0, -q, -1.0, 0.0, 0.0, q * EYE - q * near, EYE];
-    let whole = mul(&shift(centre[0], centre[1], 0.0), &mul(&scale(ring), &mul(&turn([1.0, 0.0, 0.0], m.pitch), &mul(&turn([0.0, 1.0, 0.0], m.yaw), &turn([0.0, 0.0, 1.0], m.roll)))));
+    let whole = mul(
+        &shift(centre[0], centre[1], 0.0),
+        &mul(&scale(ring), &mul(&turn([1.0, 0.0, 0.0], m.pitch), &mul(&turn([0.0, 1.0, 0.0], m.yaw), &turn([0.0, 0.0, 1.0], m.roll)))),
+    );
     let colours = mesh::COLOURS.map(|c| [linear(c[0]), linear(c[1]), linear(c[2]), 1.0]);
     // where the pieces come from: far apart, at different depths, turned
-    const FROM: [([f32; 3], [f32; 3], f32); 5] = [([0.5, 2.1, 1.6], [1.0, 0.3, 0.2], 2.3), ([2.5, 0.7, -3.4], [0.2, 1.0, 0.4], -2.6), ([1.5, -1.7, 2.4], [0.7, -0.6, 0.3], 2.0), ([-1.6, -1.6, -2.6], [0.9, 0.5, -0.4], -2.2), ([-2.5, 0.5, 2.0], [-0.3, 1.0, 0.2], 2.7)];
+    const FROM: [([f32; 3], [f32; 3], f32); 5] = [
+        ([0.5, 2.1, 1.6], [1.0, 0.3, 0.2], 2.3),
+        ([2.5, 0.7, -3.4], [0.2, 1.0, 0.4], -2.6),
+        ([1.5, -1.7, 2.4], [0.7, -0.6, 0.3], 2.0),
+        ([-1.6, -1.6, -2.6], [0.9, 0.5, -0.4], -2.2),
+        ([-2.5, 0.5, 2.0], [-0.3, 1.0, 0.2], 2.7),
+    ];
     let mut f = Frame { view, colour: colours, ..Default::default() };
     let mut tint = [0.0f32; 4];
     for i in 0..5 {
@@ -639,7 +772,27 @@ fn frame(s: &Scene, size: (f32, f32), k: f32, count: f32) -> Frame {
     }
     tint[3] *= m.alpha;
     let r = &s.room;
-    Frame { res: [size.0, size.1], time: r.time, aspect, centre, ring, energy: r.energy, pulse: r.pulse, pulse_r: r.pulse_r, flood: r.flood, travel: r.travel, tint, gather: r.gather, dust: r.dust, frame: count, fade: r.fade, sweep: r.sweep, seed_light: r.spark, pad: [0.0; 2], ..f }
+    Frame {
+        res: [size.0, size.1],
+        time: r.time,
+        aspect,
+        centre,
+        ring,
+        energy: r.energy,
+        pulse: r.pulse,
+        pulse_r: r.pulse_r,
+        flood: r.flood,
+        travel: r.travel,
+        tint,
+        gather: r.gather,
+        dust: r.dust,
+        frame: count,
+        fade: r.fade,
+        sweep: r.sweep,
+        seed_light: r.spark,
+        pad: [0.0; 2],
+        ..f
+    }
 }
 
 /// Size of the client area of a window.

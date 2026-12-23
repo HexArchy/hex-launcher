@@ -45,10 +45,30 @@ pub enum Align {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Prim {
     /// Rounded plate; `line` > 0 draws only its outline.
-    Plate { at: Rect, radius: f32, ink: Ink, alpha: f32, line: f32 },
-    Text { at: Rect, size: f32, weight: u16, ink: Ink, alpha: f32, align: Align, text: String },
+    Plate {
+        at: Rect,
+        radius: f32,
+        ink: Ink,
+        alpha: f32,
+        line: f32,
+    },
+    Text {
+        at: Rect,
+        size: f32,
+        weight: u16,
+        ink: Ink,
+        alpha: f32,
+        align: Align,
+        text: String,
+    },
     /// A sign of the system's icon font.
-    Sign { at: Rect, size: f32, ink: Ink, alpha: f32, code: char },
+    Sign {
+        at: Rect,
+        size: f32,
+        ink: Ink,
+        alpha: f32,
+        code: char,
+    },
 }
 
 /// The mark: place, attitude and the state of its five pieces.

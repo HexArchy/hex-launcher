@@ -7,7 +7,9 @@ use std::path::PathBuf;
 pub enum Mode {
     Show,
     /// Shows everything, does nothing. `sounds`: a folder with other files to listen to.
-    Preview { sounds: Option<PathBuf> },
+    Preview {
+        sounds: Option<PathBuf>,
+    },
     /// The picture of an update, started by the NSIS installer (installer/hooks.nsh).
     Update(Update),
     /// Is the installer inside whole? Unpacks it, compares, removes it and starts nothing (release workflow).
@@ -63,7 +65,8 @@ fn rect(s: &str) -> Option<[i32; 4]> {
 /// The command line after the program's own name, untouched: `/D=` is read by NSIS to the end of the line, without quotes.
 pub fn tail(line: &str) -> &str {
     let line = line.trim_start();
-    let rest = if let Some(q) = line.strip_prefix('"') { q.split_once('"').map_or("", |(_, r)| r) } else { line.split_once([' ', '\t']).map_or("", |(_, r)| r) };
+    let rest =
+        if let Some(q) = line.strip_prefix('"') { q.split_once('"').map_or("", |(_, r)| r) } else { line.split_once([' ', '\t']).map_or("", |(_, r)| r) };
     rest.trim_start()
 }
 
@@ -108,7 +111,20 @@ mod tests {
 
     #[test]
     fn the_picture_of_an_update_reads_its_values() {
-        let m = parse(&v(&["--update-view", "--dir", r"C:\Program Files\Hex Launcher", "--kb", "24000", "--version", "0.5.1", "--token", "77", "--restart", "--at", "-1920,0,1920,1080"]));
+        let m = parse(&v(&[
+            "--update-view",
+            "--dir",
+            r"C:\Program Files\Hex Launcher",
+            "--kb",
+            "24000",
+            "--version",
+            "0.5.1",
+            "--token",
+            "77",
+            "--restart",
+            "--at",
+            "-1920,0,1920,1080",
+        ]));
         let Mode::Update(u) = m else { panic!() };
         assert_eq!((u.kb, u.version.as_str(), u.token.as_str(), u.restart, u.at), (24000, "0.5.1", "77", true, Some([-1920, 0, 1920, 1080])));
         // nonsense is ignored, not obeyed

@@ -39,7 +39,9 @@ pub enum Stage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// `webview`: its installer reported no trouble.
-    Done { webview: bool },
+    Done {
+        webview: bool,
+    },
     Denied,
     NoNetwork,
     Damaged,

@@ -7,8 +7,18 @@ use std::f32::consts::TAU;
 pub const RATE: usize = 48_000;
 pub type Frame = [f32; 2];
 
-pub const ALL: [Sound; 10] =
-    [Sound::Opening, Sound::Focus, Sound::Press, Sound::Milestone(0), Sound::Milestone(1), Sound::Milestone(2), Sound::Milestone(3), Sound::Milestone(4), Sound::Finish, Sound::Error];
+pub const ALL: [Sound; 10] = [
+    Sound::Opening,
+    Sound::Focus,
+    Sound::Press,
+    Sound::Milestone(0),
+    Sound::Milestone(1),
+    Sound::Milestone(2),
+    Sound::Milestone(3),
+    Sound::Milestone(4),
+    Sound::Finish,
+    Sound::Error,
+];
 
 /// Name of the file that can stand in for a sound (`--preview --sounds <folder>`).
 pub fn name(s: Sound) -> &'static str {
@@ -49,7 +59,12 @@ impl Room {
         let (l, r) = ((1.0 - pan).min(1.0), (1.0 + pan).min(1.0));
         let mut env = 1.0f32;
         for (i, (d, w)) in self.dry[start.min(self.send.len())..].iter_mut().zip(&mut self.send[start..]).enumerate() {
-            let a = if (i as f32) < rise { 0.5 - 0.5 * (i as f32 / rise * TAU / 2.0).cos() } else { env *= fall; env };
+            let a = if (i as f32) < rise {
+                0.5 - 0.5 * (i as f32 / rise * TAU / 2.0).cos()
+            } else {
+                env *= fall;
+                env
+            };
             if i as f32 > rise && env < 2e-5 {
                 break;
             }
@@ -64,12 +79,22 @@ impl Room {
 
     /// Struck glass: a pure tone, a few inharmonic partials that die quickly, each a little to its own side.
     fn glass(&mut self, at: f32, n: f32, amp: f32, long: f32, pan: f32) {
-        const P: [(f32, f32, f32); 6] = [(1.0, 1.0, 1.0), (1.0035, 0.45, 0.9), (2.003, 0.26, 0.55), (2.76, 0.085, 0.30), (4.07, 0.040, 0.16), (5.43, 0.018, 0.10)];
+        const P: [(f32, f32, f32); 6] =
+            [(1.0, 1.0, 1.0), (1.0035, 0.45, 0.9), (2.003, 0.26, 0.55), (2.76, 0.085, 0.30), (4.07, 0.040, 0.16), (5.43, 0.018, 0.10)];
         for (i, (ratio, a, d)) in P.into_iter().enumerate() {
             let hz = note(n) * ratio;
             // high notes are softer and shorter, as they are in the world
             let soft = (600.0 / hz.max(600.0)).powf(0.55);
-            self.tone(at, hz, amp * a * soft, 0.006 + 0.002 * i as f32, long * d * soft.sqrt(), pan + if i % 2 == 0 { -0.18 } else { 0.18 }, 0.62, 0.13 * i as f32);
+            self.tone(
+                at,
+                hz,
+                amp * a * soft,
+                0.006 + 0.002 * i as f32,
+                long * d * soft.sqrt(),
+                pan + if i % 2 == 0 { -0.18 } else { 0.18 },
+                0.62,
+                0.13 * i as f32,
+            );
         }
     }
 
@@ -216,7 +241,9 @@ pub fn render(s: Sound) -> Vec<Frame> {
             let at = 1.42;
             r.tone(at - 0.004, 73.4, 0.32, 0.012, 0.26, 0.0, 0.25, 0.0);
             r.pad(at, -17.0, 0.06, 0.08, 1.6);
-            for (i, (n, a)) in [(-12.0, 0.18), (-5.0, 0.12), (4.0, 0.19), (7.0, 0.15), (12.0, 0.18), (14.0, 0.14), (16.0, 0.15), (24.0, 0.09)].into_iter().enumerate() {
+            for (i, (n, a)) in
+                [(-12.0, 0.18), (-5.0, 0.12), (4.0, 0.19), (7.0, 0.15), (12.0, 0.18), (14.0, 0.14), (16.0, 0.15), (24.0, 0.09)].into_iter().enumerate()
+            {
                 r.glass(at + 0.016 * i as f32, n, a, 2.3, [-0.1, 0.2, -0.4, 0.4, -0.6, 0.6, 0.0, -0.3][i]);
             }
             r.close(0.6, 3.8, -11.0)
@@ -260,7 +287,9 @@ mod tests {
     #[test]
     fn the_chord_of_the_opening_comes_with_the_picture() {
         let v = render(Sound::Opening);
-        let loud = |from: f32, to: f32| v[(from * RATE as f32) as usize..(to * RATE as f32) as usize].iter().map(|f| f[0] * f[0] + f[1] * f[1]).sum::<f32>() / (to - from);
+        let loud = |from: f32, to: f32| {
+            v[(from * RATE as f32) as usize..(to * RATE as f32) as usize].iter().map(|f| f[0] * f[0] + f[1] * f[1]).sum::<f32>() / (to - from)
+        };
         assert!(loud(LOCK, LOCK + 0.12) > 1.5 * loud(LOCK - 0.14, LOCK - 0.02));
     }
 }

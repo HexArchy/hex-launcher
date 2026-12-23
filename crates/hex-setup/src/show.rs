@@ -155,7 +155,22 @@ fn place(screen: Screen) -> (f32, f32, f32) {
 
 /// About how wide a text is; exact enough for a button around it.
 fn text_width(s: &str, size: f32) -> f32 {
-    s.chars().map(|c| if "ilIjtf.,:'r ".contains(c) { 0.33 } else if "mwMWшщжюмыфШЩЖЮМЫФ".contains(c) { 0.82 } else if c.is_uppercase() { 0.68 } else if c.is_ascii() { 0.52 } else { 0.57 }).sum::<f32>() * size
+    s.chars()
+        .map(|c| {
+            if "ilIjtf.,:'r ".contains(c) {
+                0.33
+            } else if "mwMWшщжюмыфШЩЖЮМЫФ".contains(c) {
+                0.82
+            } else if c.is_uppercase() {
+                0.68
+            } else if c.is_ascii() {
+                0.52
+            } else {
+                0.57
+            }
+        })
+        .sum::<f32>()
+        * size
 }
 
 impl Show {
@@ -555,12 +570,13 @@ impl Show {
         };
         self.energy.step(energy, 0.9, dt);
         if !calm {
-            self.travel += dt * match self.screen {
-                Screen::Working => 0.075,
-                Screen::Updating => 0.01,
-                Screen::Opening => 0.05,
-                _ => 0.018,
-            };
+            self.travel += dt
+                * match self.screen {
+                    Screen::Working => 0.075,
+                    Screen::Updating => 0.01,
+                    Screen::Opening => 0.05,
+                    _ => 0.018,
+                };
         }
         for (i, g) in self.glow.iter_mut().enumerate() {
             let goal = if i == self.focus { 1.0 } else { 0.0 };
@@ -751,7 +767,12 @@ impl Show {
             Screen::Failed => pair(T::again, Some(T::show_log)),
             Screen::Finish => pair(T::open_hex, Some(T::close)),
         };
-        let sizes: Vec<f32> = row.iter().map(|(_, k, l)| (text_width(l, 21.0) + if *k == Kind::Primary { 104.0 } else { 72.0 }).max(if *k == Kind::Primary { 236.0 } else { 150.0 }).round()).collect();
+        let sizes: Vec<f32> = row
+            .iter()
+            .map(|(_, k, l)| {
+                (text_width(l, 21.0) + if *k == Kind::Primary { 104.0 } else { 72.0 }).max(if *k == Kind::Primary { 236.0 } else { 150.0 }).round()
+            })
+            .collect();
         let total: f32 = sizes.iter().sum::<f32>() + 14.0 * (sizes.len().max(1) - 1) as f32;
         let mut x = if self.screen == Screen::Finish { (W - total) / 2.0 } else { X };
         let y = self.buttons_y();
@@ -830,7 +851,13 @@ impl Show {
         let f = self.glow.get(i).map_or(0.0, |g| g.at) * if self.focus == i { 1.0 } else { 0.6 };
         let ring = if self.ring || self.look.contrast { f } else { 0.0 };
         let held = self.held == Some(w.id);
-        let up = if held { -1.5 } else if self.look.calm { 0.0 } else { f * 1.5 };
+        let up = if held {
+            -1.5
+        } else if self.look.calm {
+            0.0
+        } else {
+            f * 1.5
+        };
         let hot = if self.hover == Some(w.id) || (self.ring && self.focus == i) { f } else { 0.0 };
         let at = w.at.grow(up);
         let plate = |at: Rect, radius, alpha| Prim::Plate { at, radius, ink: Ink::Light, alpha, line: 0.0 };
@@ -839,7 +866,15 @@ impl Show {
             Kind::Primary | Kind::Quiet => {
                 let main = w.kind == Kind::Primary;
                 v.push(plate(at, at.h / 2.0, if main { 0.94 + 0.06 * hot } else { 0.10 + 0.08 * hot }));
-                v.push(text(Rect::new(at.x, at.y, at.w, at.h), 21.0, 600, if main { Ink::Dark } else { Ink::Light }, if main { 1.0 } else { 0.92 }, Align::Centre, w.label.clone()));
+                v.push(text(
+                    Rect::new(at.x, at.y, at.w, at.h),
+                    21.0,
+                    600,
+                    if main { Ink::Dark } else { Ink::Light },
+                    if main { 1.0 } else { 0.92 },
+                    Align::Centre,
+                    w.label.clone(),
+                ));
                 if ring > 0.01 {
                     v.push(Prim::Plate { at: at.grow(6.0), radius: at.h / 2.0 + 6.0, ink: Ink::Light, alpha: 0.95 * ring, line: 2.5 });
                 }
@@ -850,7 +885,13 @@ impl Show {
                     v.push(text(Rect::new(at.x + 26.0, at.y, at.w - 130.0, at.h), 21.0, 400, Ink::Light, 0.96, Align::Left, w.label.clone()));
                     let s = Rect::new(at.x + at.w - 80.0, at.y + at.h / 2.0 - 15.0, 54.0, 30.0);
                     v.push(plate(s, 15.0, if on { 0.96 } else { 0.22 }));
-                    v.push(Prim::Plate { at: Rect::new(if on { s.x + 28.0 } else { s.x + 4.0 }, s.y + 4.0, 22.0, 22.0), radius: 11.0, ink: if on { Ink::Dark } else { Ink::Light }, alpha: 1.0, line: 0.0 });
+                    v.push(Prim::Plate {
+                        at: Rect::new(if on { s.x + 28.0 } else { s.x + 4.0 }, s.y + 4.0, 22.0, 22.0),
+                        radius: 11.0,
+                        ink: if on { Ink::Dark } else { Ink::Light },
+                        alpha: 1.0,
+                        line: 0.0,
+                    });
                 } else {
                     v.push(text(Rect::new(at.x + 26.0, at.y + 7.0, at.w - 170.0, 32.0), 21.0, 400, Ink::Light, 0.96, Align::Left, w.label.clone()));
                     v.push(text(Rect::new(at.x + 26.0, at.y + 36.0, at.w - 170.0, 24.0), 15.0, 400, Ink::Light, 0.66, Align::Left, w.note.clone()));
@@ -883,7 +924,13 @@ impl Show {
             prims.extend(old.iter().cloned().map(|p| veil(p, k, 0.0)));
         }
         // the words come after the mark has begun to move
-        let wait = if self.screen == Screen::Ready && self.last.is_none() { 0.28 } else if self.screen == Screen::Finish { 0.75 } else { 0.10 };
+        let wait = if self.screen == Screen::Ready && self.last.is_none() {
+            0.28
+        } else if self.screen == Screen::Finish {
+            0.75
+        } else {
+            0.10
+        };
         let come = |i: usize| {
             let k = out_cubic(span(self.age, wait + i as f32 * 0.075, wait + 0.55 + i as f32 * 0.075));
             (k, if calm { 0.0 } else { (1.0 - out_quint(span(self.age, wait + i as f32 * 0.075, wait + 0.9 + i as f32 * 0.075))) * 14.0 })
@@ -903,14 +950,26 @@ impl Show {
         for (i, w) in self.widgets().iter().enumerate() {
             let mut own = Vec::new();
             self.draw_widget(w, i, &mut own);
-            let (k, dy) = if w.kind == Kind::Sign { (smooth(span(self.age + if self.last.is_some() || self.screen != Screen::Ready { 1.0 } else { 0.0 }, 0.6, 1.2)), 0.0) } else { come(n) };
+            let (k, dy) = if w.kind == Kind::Sign {
+                (smooth(span(self.age + if self.last.is_some() || self.screen != Screen::Ready { 1.0 } else { 0.0 }, 0.6, 1.2)), 0.0)
+            } else {
+                come(n)
+            };
             prims.extend(own.into_iter().map(|p| veil(p, k, dy)));
             if w.kind != Kind::Sign {
                 n += 1;
             }
         }
         if self.look.preview {
-            prims.push(Prim::Text { at: Rect::new(0.0, 688.0, W, 20.0), size: 14.0, weight: 400, ink: Ink::Light, alpha: 0.55, align: Align::Centre, text: self.t(T::preview) });
+            prims.push(Prim::Text {
+                at: Rect::new(0.0, 688.0, W, 20.0),
+                size: 14.0,
+                weight: 400,
+                ink: Ink::Light,
+                alpha: 0.55,
+                align: Align::Centre,
+                text: self.t(T::preview),
+            });
         }
         let gone = self.leaving.map_or(0.0, |l| clamp01(l.0 / self.leaving_time()));
         if gone > 0.0 {
@@ -932,7 +991,15 @@ impl Show {
         let k = (at / EACH) as usize % lines.len();
         let inside = at % EACH;
         let a = smooth(span(inside, 0.0, 0.7)) * (1.0 - smooth(span(inside, EACH - 0.6, EACH))) * if self.age < 1.0 { 0.0 } else { 1.0 };
-        v.push(Prim::Text { at: Rect::new(X, self.under_status() + 50.0, 640.0, 64.0), size: 19.0, weight: 400, ink: Ink::Light, alpha: 0.62 * a, align: Align::Left, text: self.t(lines[k]) });
+        v.push(Prim::Text {
+            at: Rect::new(X, self.under_status() + 50.0, 640.0, 64.0),
+            size: 19.0,
+            weight: 400,
+            ink: Ink::Light,
+            alpha: 0.62 * a,
+            align: Align::Left,
+            text: self.t(lines[k]),
+        });
         self.draw_line(v);
     }
 
@@ -1013,7 +1080,15 @@ impl Show {
     fn room(&self, gone: f32) -> Room {
         let calm = self.look.calm;
         let opening = self.screen == Screen::Opening;
-        let since_lock = if self.screen == Screen::Updating { -1.0 } else if opening { self.age - LOCK } else if self.time < 8.0 && !calm { self.time - LOCK } else { 99.0 };
+        let since_lock = if self.screen == Screen::Updating {
+            -1.0
+        } else if opening {
+            self.age - LOCK
+        } else if self.time < 8.0 && !calm {
+            self.time - LOCK
+        } else {
+            99.0
+        };
         let mut pulse = (0.0, 1.0);
         let wave = |a: f32, power: f32| if a > 0.0 { (power * (-a * 2.0).exp() * span(a, 0.0, 0.05), 1.0 + 6.5 * out_cubic(a / 2.4)) } else { (0.0, 1.0) };
         if !calm {
@@ -1038,7 +1113,13 @@ impl Show {
             pulse: pulse.0,
             pulse_r: pulse.1,
             flood,
-            spark: if opening && !calm { smooth(span(self.age, 0.02, 0.75)) * (1.0 - smooth(span(self.age, LOCK - 0.12, LOCK + 0.25))) * (0.55 + 0.45 * smooth(span(self.age, 0.5, LOCK))) } else { 0.0 },
+            spark: if opening && !calm {
+                smooth(span(self.age, 0.02, 0.75))
+                    * (1.0 - smooth(span(self.age, LOCK - 0.12, LOCK + 0.25)))
+                    * (0.55 + 0.45 * smooth(span(self.age, 0.5, LOCK)))
+            } else {
+                0.0
+            },
             travel: self.travel,
             gather: if opening && !calm { clamp01(self.age / LOCK * 1.02 + 0.10) } else { 0.0 },
             dust: if calm { 0.0 } else { smooth(span(self.time, LOCK, LOCK + 1.5)) * if self.screen == Screen::Updating { 0.35 } else { 0.8 } },
@@ -1060,7 +1141,8 @@ impl Show {
             self.facts.free = Some(31 << 20);
         }
         if to == Screen::Opening {
-            let (host, look, version, muted) = (std::mem::replace(&mut self.host, Box::new(crate::preview::Nothing)), self.look, self.version.clone(), self.muted);
+            let (host, look, version, muted) =
+                (std::mem::replace(&mut self.host, Box::new(crate::preview::Nothing)), self.look, self.version.clone(), self.muted);
             *self = Show::new(host, &version, look);
             self.muted = muted;
             if muted {
@@ -1190,7 +1272,13 @@ mod tests {
     impl Host for Fake {
         fn facts(&mut self, dir: Option<&Path>) -> Facts {
             let p = self.0.borrow();
-            Facts { installed: p.installed.clone(), dir: dir.map_or(r"C:\Program Files\Hex Launcher".into(), Path::to_path_buf), running: p.running, webview: true, free: p.free }
+            Facts {
+                installed: p.installed.clone(),
+                dir: dir.map_or(r"C:\Program Files\Hex Launcher".into(), Path::to_path_buf),
+                running: p.running,
+                webview: true,
+                free: p.free,
+            }
         }
         fn close_hex(&mut self) {
             self.0.borrow_mut().closed += 1;
@@ -1245,7 +1333,10 @@ mod tests {
         run(&mut s, 2.0);
         assert_eq!(s.screen(), Screen::Finish);
         let sounds: Vec<Sound> = s.effects().into_iter().filter_map(|e| if let Effect::Sound(s) = e { Some(s) } else { None }).collect();
-        assert_eq!(sounds, [Sound::Press, Sound::Milestone(0), Sound::Milestone(1), Sound::Milestone(2), Sound::Milestone(3), Sound::Milestone(4), Sound::Finish]);
+        assert_eq!(
+            sounds,
+            [Sound::Press, Sound::Milestone(0), Sound::Milestone(1), Sound::Milestone(2), Sound::Milestone(3), Sound::Milestone(4), Sound::Finish]
+        );
         s.key(Key::Accept);
         run(&mut s, 1.0);
         let e = s.effects();
@@ -1334,7 +1425,12 @@ mod tests {
     #[test]
     fn an_update_is_silent_and_waits_for_nothing() {
         let pc = Rc::new(RefCell::new(Pc::default()));
-        let mut s = Show::update(Box::new(Fake(pc.clone())), Box::new(FakeJob(pc.clone())), "0.5.1", Look { lang: Lang::En, calm: false, contrast: false, preview: false });
+        let mut s = Show::update(
+            Box::new(Fake(pc.clone())),
+            Box::new(FakeJob(pc.clone())),
+            "0.5.1",
+            Look { lang: Lang::En, calm: false, contrast: false, preview: false },
+        );
         at(&pc, Stage::Files, None);
         run(&mut s, 1.0);
         at(&pc, Stage::Done, Some(Outcome::Done { webview: true }));
@@ -1356,7 +1452,18 @@ mod tests {
     fn every_button_is_on_the_picture_and_none_cover_each_other() {
         for lang in [Lang::Ru, Lang::En] {
             for installed in [None, Some("0.4.9"), Some("0.5.0"), Some("0.6.0")] {
-                for sc in [Screen::Ready, Screen::Options, Screen::Running, Screen::Leave, Screen::Denied, Screen::NoSpace, Screen::NoNetwork, Screen::Damaged, Screen::Failed, Screen::Finish] {
+                for sc in [
+                    Screen::Ready,
+                    Screen::Options,
+                    Screen::Running,
+                    Screen::Leave,
+                    Screen::Denied,
+                    Screen::NoSpace,
+                    Screen::NoNetwork,
+                    Screen::Damaged,
+                    Screen::Failed,
+                    Screen::Finish,
+                ] {
                     let pc = Rc::new(RefCell::new(Pc { installed: installed.map(Into::into), ..Default::default() }));
                     let mut s = Show::new(Box::new(Fake(pc)), "0.5.0", Look { lang, calm: true, contrast: false, preview: false });
                     s.jump(sc, Some(Why::Start("A long reason in the words of Windows, which can take more than one line on this screen".into())));

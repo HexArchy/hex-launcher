@@ -183,23 +183,69 @@ pub fn main() {
                 run(&mut s, 5.0);
                 s
             };
-            one("open-09", &mut || { let mut s = show(lang, None, done.clone(), calm, contrast); run(&mut s, 0.9); s });
-            one("open-13", &mut || { let mut s = show(lang, None, done.clone(), calm, contrast); run(&mut s, 1.3); s });
-            one("open-17", &mut || { let mut s = show(lang, None, done.clone(), calm, contrast); run(&mut s, 1.7); s });
+            one("open-09", &mut || {
+                let mut s = show(lang, None, done.clone(), calm, contrast);
+                run(&mut s, 0.9);
+                s
+            });
+            one("open-13", &mut || {
+                let mut s = show(lang, None, done.clone(), calm, contrast);
+                run(&mut s, 1.3);
+                s
+            });
+            one("open-17", &mut || {
+                let mut s = show(lang, None, done.clone(), calm, contrast);
+                run(&mut s, 1.7);
+                s
+            });
             one("ready", &mut || ready(None, done.clone()));
             one("ready-update", &mut || ready(Some("0.4.9"), done.clone()));
             one("ready-repair", &mut || ready(Some("0.5.0"), done.clone()));
             one("ready-newer", &mut || ready(Some("0.6.0"), done.clone()));
-            one("options", &mut || { let mut s = ready(None, done.clone()); s.jump(Screen::Options, None); s.key(hex_setup::show::Key::Down); run(&mut s, 2.0); s });
+            one("options", &mut || {
+                let mut s = ready(None, done.clone());
+                s.jump(Screen::Options, None);
+                s.key(hex_setup::show::Key::Down);
+                run(&mut s, 2.0);
+                s
+            });
             for (n, t) in [("work-10", 1.6), ("work-50", 3.9), ("work-90", 8.4)] {
-                one(n, &mut || { let mut s = ready(None, done.clone()); s.jump(Screen::Working, None); run(&mut s, t); s });
+                one(n, &mut || {
+                    let mut s = ready(None, done.clone());
+                    s.jump(Screen::Working, None);
+                    run(&mut s, t);
+                    s
+                });
             }
-            one("finish", &mut || { let mut s = ready(None, done.clone()); s.jump(Screen::Working, None); run(&mut s, 17.0); s });
-            for (n, sc, why) in [("running", Screen::Running, None), ("denied", Screen::Denied, None), ("space", Screen::NoSpace, None), ("network", Screen::NoNetwork, None), ("damaged", Screen::Damaged, None), ("failed", Screen::Failed, Some(Why::Locked)), ("leave", Screen::Leave, None)] {
-                one(n, &mut || { let mut s = ready(None, done.clone()); s.jump(sc, why.clone()); run(&mut s, 2.5); s });
+            one("finish", &mut || {
+                let mut s = ready(None, done.clone());
+                s.jump(Screen::Working, None);
+                run(&mut s, 17.0);
+                s
+            });
+            for (n, sc, why) in [
+                ("running", Screen::Running, None),
+                ("denied", Screen::Denied, None),
+                ("space", Screen::NoSpace, None),
+                ("network", Screen::NoNetwork, None),
+                ("damaged", Screen::Damaged, None),
+                ("failed", Screen::Failed, Some(Why::Locked)),
+                ("leave", Screen::Leave, None),
+            ] {
+                one(n, &mut || {
+                    let mut s = ready(None, done.clone());
+                    s.jump(sc, why.clone());
+                    run(&mut s, 2.5);
+                    s
+                });
             }
             one("updating", &mut || {
-                let mut s = Show::update(Box::new(Pretend::default()), Box::new(Script { clock: Clock::Steps(2.0, DT), ends: done.clone() }), "0.5.0", Look { lang, calm, contrast, preview: false });
+                let mut s = Show::update(
+                    Box::new(Pretend::default()),
+                    Box::new(Script { clock: Clock::Steps(2.0, DT), ends: done.clone() }),
+                    "0.5.0",
+                    Look { lang, calm, contrast, preview: false },
+                );
                 run(&mut s, 2.4);
                 s
             });

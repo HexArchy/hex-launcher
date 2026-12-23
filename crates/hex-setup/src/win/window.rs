@@ -20,14 +20,18 @@ use windows::core::{w, Result, BOOL, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, ValidateRect, HBRUSH, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, ValidateRect, HBRUSH, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Accessibility::HIGHCONTRASTW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+use windows::Win32::UI::Shell::{
+    FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const CLASS: PCWSTR = w!("HexLauncherSetup");
@@ -168,15 +172,31 @@ pub fn run(start: Start, lang: Lang) -> Result<i32> {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let module = GetModuleHandleW(None)?;
         let class = if update { UPDATE_CLASS } else { CLASS };
-        let icon = LoadImageW(Some(module.into()), PCWSTR(std::ptr::without_provenance(1)), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED).map(|i| HICON(i.0)).unwrap_or_default();
-        RegisterClassExW(&WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class, hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: icon, hIconSm: icon, hbrBackground: HBRUSH::default(), ..Default::default() });
+        let icon = LoadImageW(Some(module.into()), PCWSTR(std::ptr::without_provenance(1)), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED)
+            .map(|i| HICON(i.0))
+            .unwrap_or_default();
+        RegisterClassExW(&WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(proc),
+            hInstance: module.into(),
+            lpszClassName: class,
+            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            hIcon: icon,
+            hIconSm: icon,
+            hbrBackground: HBRUSH::default(),
+            ..Default::default()
+        });
         let (x, y, w, h) = match &start {
             // over the window Hex had, if that place still exists
             Start::Update(Update { at: Some([x, y, w, h]), .. }) => {
                 let r = RECT { left: *x, top: *y, right: x + w, bottom: y + h };
                 let (work, scale) = work_area(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST));
                 let inside = r.left < work.right && r.right > work.left && r.top < work.bottom && r.bottom > work.top;
-                if inside { (*x, *y, *w, *h) } else { fit(work, scale, 960.0) }
+                if inside {
+                    (*x, *y, *w, *h)
+                } else {
+                    fit(work, scale, 960.0)
+                }
             }
             _ => {
                 let mut p = POINT::default();
@@ -185,7 +205,20 @@ pub fn run(start: Start, lang: Lang) -> Result<i32> {
                 fit(work, scale, if update { 960.0 } else { W })
             }
         };
-        let h = CreateWindowExW(WS_EX_APPWINDOW, class, w!("Hex Launcher"), WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, x, y, w, h, None, None, Some(module.into()), None)?;
+        let h = CreateWindowExW(
+            WS_EX_APPWINDOW,
+            class,
+            w!("Hex Launcher"),
+            WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX,
+            x,
+            y,
+            w,
+            h,
+            None,
+            None,
+            Some(module.into()),
+            None,
+        )?;
         // corners and a dark frame where Windows knows them
         let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, std::ptr::from_ref(&DWMWCP_ROUND).cast(), 4);
         let _ = DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, std::ptr::from_ref(&BOOL(1)).cast(), 4);
@@ -209,7 +242,25 @@ pub fn run(start: Start, lang: Lang) -> Result<i32> {
     gfx.draw(&show.scene(), calm)?;
     gfx.present()?;
     let seen = SEEN.with(Clone::clone);
-    let mut app = App { hwnd, show, gfx: Some(gfx), faults: 0, sound, set: 0, pad: Pad::default(), front: true, drag: None, hidden: false, dirty: true, preview, lang, version, seen, slow: 0.0, quit: None };
+    let mut app = App {
+        hwnd,
+        show,
+        gfx: Some(gfx),
+        faults: 0,
+        sound,
+        set: 0,
+        pad: Pad::default(),
+        front: true,
+        drag: None,
+        hidden: false,
+        dirty: true,
+        preview,
+        lang,
+        version,
+        seen,
+        slow: 0.0,
+        quit: None,
+    };
     // SAFETY: our own window.
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);

@@ -162,9 +162,18 @@ impl Part {
         unsafe {
             let _ = ClientToScreen(hwnd(self.hwnd), &mut o);
         }
-        let at = if self.n == TEXT { crate::scene::Rect::new(104.0, 200.0, 640.0, 160.0) } else { s.widgets.get(self.n).map_or(crate::scene::Rect::new(0.0, 0.0, 0.0, 0.0), |w| w.at) };
+        let at = if self.n == TEXT {
+            crate::scene::Rect::new(104.0, 200.0, 640.0, 160.0)
+        } else {
+            s.widgets.get(self.n).map_or(crate::scene::Rect::new(0.0, 0.0, 0.0, 0.0), |w| w.at)
+        };
         let px = |v: f32| f64::from(v * s.scale);
-        UiaRect { left: f64::from(o.x) + f64::from(s.origin.0) + px(at.x), top: f64::from(o.y) + f64::from(s.origin.1) + px(at.y), width: px(at.w), height: px(at.h) }
+        UiaRect {
+            left: f64::from(o.x) + f64::from(s.origin.0) + px(at.x),
+            top: f64::from(o.y) + f64::from(s.origin.1) + px(at.y),
+            width: px(at.w),
+            height: px(at.h),
+        }
     }
 
     fn press(&self) {
@@ -286,7 +295,13 @@ mod tests {
     #[test]
     fn a_reader_walks_from_the_text_through_the_buttons() {
         let w = |id, kind, label: &str| Widget { id, kind, at: Rect::new(10.0, 20.0, 30.0, 40.0), label: label.into(), note: String::new() };
-        let seen: Shared = Arc::new(Mutex::new(Seen { text: "Hello".into(), widgets: vec![w(Id::Primary, Kind::Primary, "Go"), w(Id::Desktop, Kind::Switch(true), "Icon")], focus: 1, scale: 2.0, origin: (0.0, 0.0) }));
+        let seen: Shared = Arc::new(Mutex::new(Seen {
+            text: "Hello".into(),
+            widgets: vec![w(Id::Primary, Kind::Primary, "Go"), w(Id::Desktop, Kind::Switch(true), "Icon")],
+            focus: 1,
+            scale: 2.0,
+            origin: (0.0, 0.0),
+        }));
         let r: IRawElementProviderFragment = root(0, &seen).to_interface();
         let name = |f: &IRawElementProviderFragment| {
             // SAFETY: live providers of our own.
