@@ -250,8 +250,13 @@ fn restore_looks(d: &Data, v: &Value, replace: bool) -> CmdResult<()> {
 fn sweep_pictures(d: &Data, dir: &Path) {
     let mut keep = BTreeSet::new();
     for b in list_in(dir).into_iter().filter(|b| b.auto) {
-        // a backup that cannot be read may count on any of them
-        let Some(file) = sealed::read_limited(&dir.join(&b.name)).ok().and_then(|x| parse(&x).ok()) else { return };
+        let file = match sealed::read_limited(&dir.join(&b.name)).map_err(|e| e.code().to_string()).and_then(|x| parse(&x)) {
+            Ok(f) => f,
+            // can never be restored, so it needs no pictures
+            Err(e) if e == "damaged" || e == "notOurs" => continue,
+            // may count on any of them
+            Err(_) => return,
+        };
         keep.extend(file.get("looks").and_then(|l| l["pictures"].as_object()).into_iter().flatten().map(|(k, _)| k.clone()));
     }
     if let Ok(st) = d.lib() {
@@ -352,7 +357,20 @@ pub fn safety_backup(d: &Data) -> CmdResult<String> {
     for old in too_old(list_in(&dir), &name) {
         let _ = std::fs::remove_file(dir.join(old));
     }
+    // the last backup that named a picture may be gone now
+    sweep_pictures(d, &dir);
     Ok(name)
+}
+
+/// Deletes pictures an edit took out of use, unless an automatic backup counts on them. In a thread of its own: it reads the backups.
+pub fn sweep_later(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _one = exclusive();
+        if let Ok(d) = Data::of(&app) {
+            sweep_pictures(&d, &backups_dir());
+        }
+    });
 }
 
 /// Automatic backups to delete. Never the one just made: after the clock was set back its name is not the newest.
@@ -869,6 +887,38 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         sweep_pictures(&a.data(), &dir);
         assert_eq!(std::fs::read_dir(a.root.join("useart")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_replaced_or_reset_picture_stays_while_an_automatic_backup_names_it() {
+        let a = Pc::filled("look-kept");
+        let (dir, art) = (a.root.join("b"), a.root.join("useart"));
+        let set = |w| a.data().lib().unwrap().set_user_picture("steam:1", EditField::Cover, &hex_store::prepare_picture(EditField::Cover, &png(w)).unwrap());
+        let count = || std::fs::read_dir(&art).unwrap().count();
+        // what the app does once a second
+        let tick = || {
+            if a.data().lib().unwrap().take_unused_art() {
+                sweep_pictures(&a.data(), &dir);
+            }
+        };
+        set(30).unwrap();
+        set(31).unwrap();
+        tick();
+        assert_eq!(count(), 1, "nothing counts on the first one");
+        let cover = look(&a, "steam:1").cover;
+        let path = write_backup(&a.data(), &dir, 7, "", true).unwrap();
+        set(32).unwrap();
+        tick();
+        a.data().lib().unwrap().reset_user_edit("steam:1", None).unwrap();
+        tick();
+        assert_eq!(count(), 1, "the one of the backup");
+        apply(&a.data(), &parse(&std::fs::read(&path).unwrap()).unwrap(), &all_parts(), true).unwrap();
+        assert_eq!(look(&a, "steam:1").cover, cover);
+        a.data().lib().unwrap().reset_user_edit("steam:1", None).unwrap();
+        // a damaged backup is no reason to keep anything
+        std::fs::write(&path, "{").unwrap();
+        tick();
+        assert_eq!(count(), 0);
     }
 
     #[test]

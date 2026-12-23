@@ -216,10 +216,13 @@ fn start_library_flusher(app: &AppHandle, store: &Arc<Mutex<Store>>) {
         loop {
             std::thread::sleep(flush_pause(failed));
             let Some(store) = weak.upgrade() else { return };
-            let r = match store.lock() {
-                Ok(st) => st.flush().map(|_| ()),
+            let (r, unused) = match store.lock() {
+                Ok(st) => (st.flush().map(|_| ()), st.take_unused_art()),
                 Err(_) => return,
             };
+            if unused {
+                crate::backup::sweep_later(&app);
+            }
             match r {
                 Ok(()) if failed == 0 => {}
                 Ok(()) => {
