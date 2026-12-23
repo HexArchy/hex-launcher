@@ -1,0 +1,206 @@
+// The cost of the UI in numbers, in a headless Edge: the start, and moving around in a very large library.
+//
+//   node tools/perf-ui.mjs start [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=7] [--cpu=4]
+//   node tools/perf-ui.mjs load  [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=3] [--cpu=1] [--minutes=0]
+//
+// The page runs as in the app (`window.__TAURI__` is there, so no mock is part of the start); the answers were recorded from the
+// mock before. With --base both folders take turns, so that other load on the PC meets both. Compare the numbers of one call only:
+// software drawing, 60 Hz and no WebView2 make them unlike those of the app. TEMP decides where the browser profile goes.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { launch } from './site/cdp.mjs';
+
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const [mode = 'start', ...rest] = process.argv.slice(2);
+const opt = Object.fromEntries(rest.map((a) => { const [k, v = '1'] = a.replace(/^--/, '').split(/=(.*)/s); return [k, v]; }));
+const uis = [['new', path.resolve(opt.ui || path.join(here, '../crates/hex-app/ui'))]];
+if (opt.base) uis.unshift(['base', path.resolve(opt.base)]);
+const games = +(opt.games || 3000), runs = +(opt.runs || (mode === 'start' ? 7 : 3)), cpu = +(opt.cpu || (mode === 'start' ? 4 : 1));
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
+const at = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
+
+// ---- the files, and small pictures made here
+const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json' };
+const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const chunk = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]); let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); const len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE((c ^ 0xffffffff) >>> 0); return Buffer.concat([len, b, crc]); };
+const pictures = new Map();
+function picture(name) {   // <w>x<h>-<n>.png
+  if (pictures.has(name)) return pictures.get(name);
+  const [w, h, n] = name.split(/[x\-.]/).map(Number), raw = Buffer.alloc((w * 3 + 1) * h), head = Buffer.alloc(13);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = (x * 160 / w + n * 37) & 255; raw[o + 1] = y * 140 / h; raw[o + 2] = (n * 53) & 127; }
+  head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw, { level: 1 })), chunk('IEND', Buffer.alloc(0))]);
+  pictures.set(name, png);
+  return png;
+}
+const asked = new Map();   // host -> { js: [n, bytes], css: ... }
+const srv = http.createServer((q, r) => {
+  const url = decodeURIComponent(q.url.split('?')[0]), host = q.headers.host.split('.')[0], root = path.join(uis[+host.split('-')[0]]?.[1] || uis[0][1]);
+  if (url.startsWith('/__art/')) { r.writeHead(200, { 'content-type': 'image/png' }); r.end(picture(url.slice(7))); return; }
+  const f = path.join(root, url);
+  if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
+  const body = fs.readFileSync(f), ext = path.extname(f), sum = asked.get(host) || {};
+  const c = sum[ext] || (sum[ext] = [0, 0]); c[0]++; c[1] += body.length; asked.set(host, sum);
+  r.writeHead(200, { 'content-type': TYPE[ext] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(body);
+});
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const port = srv.address().port;
+// every run gets a site of its own: a fresh process, nothing compiled before (`x.localhost` is a site, and a secure context like tauri.localhost)
+let turn = 0;
+const site = (ui) => `${ui}-${++turn}`;
+
+// ---- the page's backend
+/** `n` games on top of the shape of a recorded one; above 3000 the rest are games of emulators. */
+function library(rec, n) {
+  const W = ['Shadow', 'Empire', 'Neon', 'Lost', 'Kingdom', 'Outer', 'Ведьмак', 'Final', 'Star', 'Dead', 'Iron', 'Harbor'];
+  const SYS = ['PlayStation 2', 'GameCube', 'Super Nintendo', 'PSP', 'Mega Drive'], SRC = ['steam', 'steam', 'steam', 'epic', 'gog', 'ea', 'ubisoft'];
+  const now = Math.floor(Date.now() / 1000), t = rec.games[0], list = [];
+  for (let i = 0; i < n; i++) {
+    const emu = i >= 3000, source = emu ? 'emulators' : SRC[i % SRC.length], a = i % 24;
+    const g = { ...t, id: `${source}:${emu ? 'ps2.' : ''}${100000 + i}`, source, title: `${W[i % 12]} ${W[(i * 7 + 3) % 12]} ${i}`, rating: null, installed: emu || i % 3 !== 2, favorite: i % 97 === 0, hidden: false, status: null, collections: [],
+      playtimeSecs: i % 5 ? (i * 977) % 400000 : 0, lastPlayed: i % 4 ? now - i * 5400 : null, addedAt: i % 50 === 7 ? now - (i % 20) * 86400 : null,
+      cover: `/__art/240x360-${a}.png`, square: `/__art/300x300-${a}.png`, hero: emu ? null : `/__art/1280x720-${a}.png`, heroes: [], logo: null, icon: null, exeHint: null };
+    // the page takes http(s) addresses as they are
+    for (const k of ['cover', 'square', 'hero']) if (g[k]) g[k] = 'http://ORIGIN' + g[k];
+    if (emu) g.system = SYS[i % SYS.length]; else delete g.system;
+    list.push(g);
+  }
+  return { ...rec, games: list, launchers: rec.launchers.map((l) => { const m = list.filter((g) => g.source === l.source); return { ...l, gameCount: m.length, installedCount: m.filter((g) => g.installed).length }; }) };
+}
+const STUB = (answers) => `(() => {
+  const A = ${JSON.stringify(answers)}, REC = ${answers ? 'null' : '{}'}, P = window.__p = { calls: [], ready: 0, home: 0, rec: REC, intervals: new Map(), long: [] };
+  const si = window.setInterval, ci = window.clearInterval;
+  window.setInterval = (f, ms, ...a) => { const id = si(f, ms, ...a); P.intervals.set(id, ms); return id; };
+  window.clearInterval = (id) => { P.intervals.delete(id); ci(id); };
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) P.long.push(e.duration); }).observe({ type: 'longtask', buffered: true });
+  const mock = (c, a) => import('/mock.js').then((m) => m.mockInvoke(c, a));
+  const invoke = async (c, a) => {
+    P.calls.push([c, performance.now()]);
+    if (c === 'ui_log') { if (a.kind === 'ready') P.ready = performance.now(); else console.error(a.message); return null; }
+    if (REC) { const r = await mock(c, a); REC[c] = JSON.stringify(r) ?? 'null'; return r; }
+    if (c in A) return JSON.parse(A[c].replaceAll('http://ORIGIN', location.origin));
+    return mock(c, a);
+  };
+  window.__TAURI__ = { core: { invoke }, event: { listen: async () => () => {} } };
+  const look = () => { if (document.querySelector('#home.active .tile')) requestAnimationFrame(() => { P.home = performance.now(); }); else requestAnimationFrame(look); };
+  requestAnimationFrame(look);
+})();`;
+
+const errors = [];
+let page = null, script = null;
+async function open(ui, answers, throttle, hash = '') {
+  if (script) await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
+  await page.send('Page.navigate', { url: 'about:blank' });
+  script = (await page.send('Page.addScriptToEvaluateOnNewDocument', { source: STUB(answers) })).result.identifier;
+  await page.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+  const host = site(ui);
+  page.logs.length = 0;
+  await page.send('Page.navigate', { url: `http://${host}.localhost:${port}/index.html${hash}` });
+  for (let i = 0; i < 400; i++) { await page.sleep(100); if (await page.js('window.__p && __p.ready && __p.home').catch(() => 0)) break; }
+  for (const l of page.logs) if (/error|exception/i.test(l)) errors.push(`${uis[ui][0]}: ${l.slice(0, 200)}`);
+  return host;
+}
+const metrics = async () => Object.fromEntries((await page.send('Performance.getMetrics')).result.metrics.map((m) => [m.name, m.value]));
+
+function table(rows, order) {
+  const names = uis.map((u) => u[0]);
+  console.log('| ' + ['what', ...names].join(' | ') + ' |\n|' + '---|'.repeat(names.length + 1));
+  for (const k of order || Object.keys(rows[0][0])) {
+    console.log(`| ${k} | ` + rows.map((r) => { const v = r.map((x) => x[k]); const f = (x) => (Math.abs(x) >= 100 ? Math.round(x) : +x.toFixed(1)); return Math.min(...v) === Math.max(...v) ? f(v[0]) : `${f(median(v))} (${f(Math.min(...v))}-${f(Math.max(...v))})`; }).join(' | ') + ' |');
+  }
+}
+
+async function start(answers) {
+  const rows = uis.map(() => []);
+  for (let i = 0; i <= runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u, host = await open(v, answers[v], cpu);
+    await page.sleep(300);
+    const m = await metrics(), p = await page.js('({ ready: __p.ready, home: __p.home, calls: __p.calls.length, fcp: performance.getEntriesByName("first-contentful-paint")[0]?.startTime || 0, long: __p.long.reduce((a, b) => a + b, 0) })'), f = asked.get(host);
+    if (i) rows[v].push({ 'ready, ms': p.ready, 'first Home, ms': p.home, 'first paint, ms': p.fcp, 'script, ms': m.ScriptDuration * 1000, 'style, ms': m.RecalcStyleDuration * 1000, 'layout, ms': m.LayoutDuration * 1000, 'long tasks, ms': p.long,
+      'scripts': f['.js'][0], 'scripts, KB': f['.js'][1] / 1024, 'styles': f['.css'][0], 'styles, KB': f['.css'][1] / 1024, 'backend calls': p.calls, 'nodes': m.Nodes, 'listeners': m.JSEventListeners, 'heap, MB': m.JSHeapUsedSize / 1048576 });
+  }
+  console.log(`start, ${games} games, CPU / ${cpu}, median of ${runs} (min-max)\n`);
+  table(rows);
+}
+
+const HOOK = `(() => { const F = window.__f = { t: [], on: false, last: 0 }; const l = (t) => { if (!F.on) return; if (F.last) F.t.push(t - F.last); F.last = t; requestAnimationFrame(l); }; F.go = () => { F.t = []; F.last = 0; F.on = true; requestAnimationFrame(l); }; F.end = () => { F.on = false; return F.t; };
+  const s = window.__s = async () => { const m = await import('/js/state.js'); return m; }; })()`;
+/** Holds a direction: `n` repeats of the key, 33 ms apart, like a pad held to one side. */
+async function hold(key, n) { for (let i = 0; i < n; i++) { page.keyDown(key); await page.sleep(33); } await page.keyUp(key); }
+async function frames(fn) { await page.js('__f.go()'); await fn(); await page.sleep(350); return page.js('__f.end()'); }
+/** Runs `act` in the page and waits for `sel`, to the end of the next frame. */
+const opened = (act, sel) => page.js(`new Promise((ok) => { const t = performance.now(); let end = 0; (async () => { ${act} })(); const look = () => { const e = document.querySelector(${JSON.stringify(sel)}); if (e && !e.hidden) requestAnimationFrame(() => setTimeout(() => ok(performance.now() - t))); else if (performance.now() - t > 8000) ok(-1); else requestAnimationFrame(look); }; look(); })`);
+const go = (patch) => page.js(`__s().then((m) => m.set(${JSON.stringify(patch)}))`);
+const heap = async () => { await page.send('HeapProfiler.collectGarbage'); await page.sleep(200); await page.send('HeapProfiler.collectGarbage'); const m = await metrics(); return { nodes: m.Nodes, listeners: m.JSEventListeners, heap: m.JSHeapUsedSize / 1048576, intervals: await page.js('__p.intervals.size') }; };
+
+async function load(answers) {
+  const rows = uis.map(() => []);
+  for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u, r = {};
+    await open(v, answers[v], cpu);
+    await page.js(HOOK); await page.sleep(6000);   // the idle work after the start is over
+    const m0 = await metrics();
+    const put = (name, t) => { r[name + ' p50, ms'] = at(t, 0.5); r[name + ' p95, ms'] = at(t, 0.95); r[name + ' max, ms'] = Math.max(...t); };
+    await page.key('ArrowRight', 300);
+    put('Home right', await frames(() => hold('ArrowRight', 60)));
+    const m1 = await metrics();
+    r['Home right, script ms'] = (m1.ScriptDuration - m0.ScriptDuration) * 1000; r['Home right, style ms'] = (m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000;
+    put('Home rows', await frames(async () => { await hold('ArrowDown', 8); await hold('ArrowUp', 8); }));
+    r['library opens, ms'] = await opened(`(await __s()).set({ screen: 'library' })`, '#library.active .grid .tile, #library.active .card, #library.active [data-id]');
+    await page.sleep(700); await page.key('ArrowDown', 300);
+    const m2 = await metrics();
+    put('Library down', await frames(() => hold('ArrowDown', 60)));
+    const m3 = await metrics();
+    r['Library down, script ms'] = (m3.ScriptDuration - m2.ScriptDuration) * 1000; r['Library down, layout ms'] = (m3.LayoutDuration + m3.RecalcStyleDuration - m2.LayoutDuration - m2.RecalcStyleDuration) * 1000;
+    r['filter opens, ms'] = await opened(`(await import('/js/libfilter.js')).openLibraryFilters()`, '.fsheet, .filtersheet, .fs-sheet, .sheet');
+    await page.sleep(500); await page.key('Escape', 500);
+    await go({ screen: 'home' }); await page.sleep(800);
+    r['game page opens, ms'] = await opened(`const m = await __s(); m.set({ screen: 'page' })`, '#page.active h1, #page.active .title, #page.active .play, #page.active button');
+    await page.sleep(500); await page.key('Escape', 500);
+    rows[v].push(r);
+  }
+  console.log(`load, ${games} games, CPU / ${cpu}, median of ${runs} (min-max)\n`);
+  table(rows);
+  if (+opt.minutes) await soak(answers);
+}
+
+/** Moves around for some minutes and prints what stays behind. */
+async function soak(answers) {
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, answers[v], 1); await page.js(HOOK); await page.sleep(6000);
+    const end = Date.now() + opt.minutes * 60000; let n = 0;
+    console.log(`\n${uis[v][0]}: moving around for ${opt.minutes} min`);
+    const say = async () => { const h = await heap(); console.log(`  round ${String(n).padStart(3)}  nodes ${h.nodes}  listeners ${h.listeners}  heap ${h.heap.toFixed(1)} MB  intervals ${h.intervals}`); };
+    await say();
+    while (Date.now() < end) {
+      await hold('ArrowRight', 12); await hold('ArrowDown', 3); await hold('ArrowUp', 4);
+      await page.key('Enter', 700); await page.key('Escape', 500);
+      await go({ screen: 'library' }); await page.sleep(500); await hold('ArrowDown', 25);
+      await page.js(`import('/js/libfilter.js').then((m) => m.openLibraryFilters())`); await page.sleep(500); await page.key('Escape', 400);
+      for (const o of ['settings', 'stats', 'downloads', 'trophies']) { await go({ overlay: o }); await page.sleep(500); await page.key('Escape', 300); await go({ overlay: null }); }
+      await go({ screen: 'store' }); await page.sleep(500); await go({ screen: 'home' }); await page.sleep(400);
+      n++; if (n % Math.max(1, Math.round(+opt.every || 8)) === 0) await say();
+    }
+    await say();
+  }
+}
+
+let code = 0;
+try {
+  page = await launch({ port: 9000 + Math.floor(Math.random() * 900), browser: 'edge', width: 1920, height: 1080, args: ['--hide-scrollbars'] });
+  await page.send('Performance.enable'); await page.send('Network.enable'); await page.send('Network.setCacheDisabled', { cacheDisabled: true });
+  const answers = [];
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, null, 1); await page.sleep(6000);
+    const rec = await page.js('__p.rec');
+    rec.get_settings = JSON.stringify({ ...JSON.parse(rec.get_settings), language: 'ru', rescanOnStart: false, onboarded: true, setupDone: true });
+    rec.get_library = JSON.stringify(library(JSON.parse(rec.get_library), games));
+    answers.push(rec);
+  }
+  errors.length = 0;
+  await (mode === 'load' ? load : start)(answers);
+  if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
+} finally { page?.close(); srv.close(); }
+setTimeout(() => process.exit(code), 2500);
