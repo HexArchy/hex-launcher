@@ -249,7 +249,7 @@ mod tests {
         }
     }
 
-    /// What an offline installer writes (value names as in the registry exports users post, e.g. on PCGamingWiki and GOG's forum), no Galaxy:
+    /// HAND-WRITTEN values of an offline install, no Galaxy (`uninstallCommand` is not confirmed on a real PC; without it `unins000.exe` is used):
     /// the game is found, starts from its own program and leaves through its own uninstaller.
     #[test]
     fn a_game_of_an_offline_installer_goes_the_whole_way() {
