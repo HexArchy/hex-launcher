@@ -24,6 +24,7 @@ mod gamelookup;
 mod haptics;
 mod hardware;
 mod images;
+mod itch;
 mod launchopts;
 mod macpads;
 #[cfg(target_os = "macos")]
@@ -38,6 +39,7 @@ mod riotinfo;
 mod saves;
 mod setup;
 mod shop;
+mod signins;
 mod stage;
 mod state;
 mod stats;
@@ -330,6 +332,7 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
         .register_asynchronous_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
+            platform::get().paths().keep_private();
             diag::init();
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {
@@ -421,6 +424,7 @@ fn main() {
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             sync::start_background(app.handle());
+            signins::start_background(app.handle());
             friends::start_background(app.handle());
             folderscan::start_background(app.handle());
             downloads::start_background(app.handle());
@@ -442,6 +446,7 @@ fn main() {
             downloads::downloads_plan,
             downloads::downloads_request,
             downloads::downloads_clear,
+            itch::itch_games,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,
@@ -582,6 +587,16 @@ fn main() {
             sync::sync_choose,
             sync::sync_enable,
             sync::sync_now,
+            signins::signin_share_status,
+            signins::signin_share_enable,
+            signins::signin_share_folder,
+            signins::signin_share_find,
+            signins::signin_share_ask,
+            signins::signin_share_cancel,
+            signins::signin_share_give,
+            signins::signin_share_ignore,
+            signins::signin_share_unlink,
+            signins::signin_share_skip,
             sysmod::list_wallpapers,
             sysmod::open_wallpapers_folder,
             sysmod::notes_list,
@@ -701,6 +716,7 @@ fn main() {
         app.run(|app, event| {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
+                itch::shutdown();
                 sysmod::shutdown_cleanup(app);
             }
             // a click on the Dock icon (or opening the app again) while the window is hidden

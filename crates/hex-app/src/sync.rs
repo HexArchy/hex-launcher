@@ -268,7 +268,27 @@ fn live(f: impl FnOnce(&mut Status)) {
     f(LIVE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Status::default));
 }
 
-fn suggestions() -> Vec<PathBuf> {
+/// The folder of the library sync, on or off: the sign-in transfer (`signins.rs`) starts with it.
+pub(crate) fn folder_of(root: &Path) -> Option<PathBuf> {
+    load_config(root).folder
+}
+
+/// Names of the other PCs that left a library in `folder`.
+pub(crate) fn others_in(root: &Path, folder: &Path) -> Vec<String> {
+    let me = load_config(root).device;
+    let mut v = read_folder(&folder.join(DIR)).map(|f| f.found).unwrap_or_default();
+    v.retain(|f| f.device != me);
+    v.sort_by_key(|f| std::cmp::Reverse(f.at));
+    let mut names = Vec::new();
+    v.into_iter().map(|f| f.label).for_each(|l| {
+        if !names.contains(&l) {
+            names.push(l)
+        }
+    });
+    names
+}
+
+pub(crate) fn suggestions() -> Vec<PathBuf> {
     local_cloud_folders(Path::new(&backup::home()))
 }
 
@@ -283,7 +303,7 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
     Ok(s)
 }
 
-fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
+pub(crate) fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.paths().root.clone())
 }
 
@@ -363,12 +383,12 @@ pub fn on_exit(app: &AppHandle) {
 
 // ---- commands
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
 /// Another profile on this PC, or Hex's own data folder, must not share the folder.
-fn check_folder(base: &Path, root: &Path, folder: &Path) -> CmdResult<()> {
+pub(crate) fn check_folder(base: &Path, root: &Path, folder: &Path) -> CmdResult<()> {
     let norm = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
     if !folder.is_absolute() || !folder.is_dir() {
         return Err("noFolder".into());

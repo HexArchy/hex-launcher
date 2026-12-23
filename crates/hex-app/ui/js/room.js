@@ -16,6 +16,9 @@ export async function checkRoom(g, need) {
   } catch (e) { console.error(e); known.delete(g.id); return null; }
 }
 
+/** Bytes this game needs, when its page has learned it, else null. */
+export const needOf = (id) => (known.get(id) || {}).need || null;
+
 /** The shortage found for this game, else null. */
 export const shortageOf = (id) => { const k = known.get(id); return k && k.room ? k : null; };
 

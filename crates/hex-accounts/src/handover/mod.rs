@@ -18,6 +18,7 @@ use base64::Engine;
 use hex_core::Source;
 use seal::{Code, File, SealError, Step, Waiting};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub const DIR: &str = "hex-signin";
@@ -178,7 +179,10 @@ fn read(dir: &Path) -> Folder {
             continue;
         }
         // locked, half copied: read again at the next run
-        let Ok(bytes) = std::fs::read(&path) else { continue };
+        let mut bytes = Vec::new();
+        if std::fs::File::open(&path).and_then(|f| f.take(MAX_FILE).read_to_end(&mut bytes)).is_err() {
+            continue;
+        }
         match File::parse(&bytes) {
             Ok(Some(file)) => out.files.push(Found { path, file }),
             Err(SealError::Newer) => out.newer = true,
@@ -207,7 +211,7 @@ fn put(dir: &Path, name: &str, bytes: &[u8]) -> Res<()> {
 /// Checked before anything is asked of a store: a session for a file that cannot be written would be lost.
 fn check_write(dir: &Path, id: &str) -> Res<()> {
     let p = dir.join(format!("test-{id}.tmp"));
-    let ok = std::fs::write(&p, b"hex").is_ok();
+    let ok = std::fs::File::create_new(&p).and_then(|mut f| f.write_all(b"hex")).is_ok();
     let _ = std::fs::remove_file(&p);
     ok.then_some(()).ok_or(Fail::NoWrite)
 }
@@ -344,6 +348,10 @@ pub fn give(acc: &Accounts, folder: &Path, id: &str, code: &str, label: &str, no
             None => load.by_hand.push(item),
         }
     }
+    for item in stores.elsewhere() {
+        given.push((item.store.clone(), false));
+        load.by_hand.push(item);
+    }
     if given.is_empty() {
         return Err(Fail::Nothing);
     }
@@ -445,6 +453,11 @@ pub fn tick(acc: &Accounts, folder: &Path, now: i64) -> Res<Tick> {
             }
         }
     }
+    let here = |t: &Item| acc.named_credential(&t.store).is_some();
+    if h.todo.iter().any(here) {
+        let done: Vec<String> = h.todo.iter().filter(|t| here(t)).map(|t| t.store.clone()).collect();
+        acc.transact(|_, h| h.todo.retain(|t| !done.contains(&t.store))).map_err(|_| Fail::NoVault)?;
+    }
     if h.seen.iter().any(|s| s.1 < now) {
         acc.transact(|_, h| h.seen.retain(|s| s.1 >= now)).map_err(|_| Fail::NoVault)?;
     }
@@ -475,7 +488,7 @@ fn take_in(acc: &Accounts, dir: &Path, files: &[Found], w: &Waiting, now: i64, o
         out.damaged = true;
         return Ok(());
     };
-    let known = |k: &String| KEYS.contains(&k.as_str());
+    let known = |k: &String| KEYS.contains(&k.as_str()) || k == "itch";
     // the sign-ins and the end of the transfer are one write: after a crash an answer is never taken in twice, which would put
     // back a key the store has replaced since
     let brought = acc

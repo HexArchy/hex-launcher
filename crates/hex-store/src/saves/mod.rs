@@ -256,6 +256,13 @@ fn list(loc: &Loc) -> Result<Vec<Found>> {
     Ok(out)
 }
 
+/// The files of every location. A file two patterns match (`save*.dat` and `save1.dat`) counts once: a restore moves it once.
+fn list_all<'a>(locs: impl IntoIterator<Item = &'a Loc>) -> Result<Vec<Vec<Found>>> {
+    let mut seen = HashSet::new();
+    let once = |l: &Loc| Ok(list(l)?.into_iter().filter(|f| seen.insert(guard::key(&join(&l.dir, &f.path)))).collect());
+    locs.into_iter().map(once).collect()
+}
+
 /// Size of a location that already passed the guard.
 pub fn measure(loc: &Loc) -> Result<Size> {
     let f = list(loc)?;
@@ -417,7 +424,7 @@ impl SaveStore {
         }
         let mut seen = HashSet::new();
         for f in &m.files {
-            if f.loc >= m.locations.len() || !safe_rel(&f.path) || !seen.insert((f.loc, f.path.to_lowercase())) {
+            if f.loc >= m.locations.len() || !safe_rel(&f.path) || !seen.insert((f.loc, &f.path)) {
                 return Err(bad(&f.path));
             }
             if m.locations[f.loc].files.as_deref().is_some_and(|g| !guard::glob(g, &f.path)) {
@@ -480,7 +487,7 @@ impl SaveStore {
     fn backup_sparing(&self, req: &Request, guard: &Guard, env: &Env, spare: Option<&str>) -> Result<Outcome> {
         self.sweep(req.game_id);
         let locs = Self::usable(req.locs, guard)?;
-        let found = locs.iter().map(list).collect::<Result<Vec<_>>>()?;
+        let found = list_all(&locs)?;
         let files: usize = found.iter().map(Vec::len).sum();
         let bytes: u64 = found.iter().flatten().map(|f| f.size).sum();
         if files == 0 {
@@ -489,7 +496,13 @@ impl SaveStore {
         if files > MAX_FILES || bytes > MAX_BYTES {
             return Err(SaveError::TooBig);
         }
-        if req.kind != Kind::Safety {
+        // the same saves are kept already: a restore that is tried again and again must not push the older safety copies out
+        if req.kind == Kind::Safety {
+            let kept = |m: &Manifest| m.kind == Kind::Safety && self.same(m, &locs, &found) && self.verify(req.game_id, &m.id);
+            if let Some(m) = self.backups(req.game_id).into_iter().find(kept) {
+                return Ok(Outcome::Done(m));
+            }
+        } else {
             if let Some(m) = self.backups(req.game_id).into_iter().find(|m| m.kind != Kind::Safety).filter(|m| self.same(m, &locs, &found)) {
                 return Ok(Outcome::Unchanged(m.id));
             }
@@ -547,8 +560,8 @@ impl SaveStore {
             }
         }
         // a set of saves belongs together: any change meanwhile spoils it
-        for (loc, before) in locs.iter().zip(found) {
-            if list(loc)? != *before {
+        for ((loc, before), now) in locs.iter().zip(found).zip(list_all(locs)?) {
+            if now != *before {
                 return Err(SaveError::Changed(loc.dir.clone()));
             }
         }
@@ -615,12 +628,12 @@ impl SaveStore {
         }
         let mut j = Journal { game_id: game_id.into(), phase: Phase::Stage, safety: safety.as_ref().map(|s| s.id.clone()), works: Vec::new() };
         let n = stamp(id);
-        for (i, l) in m.locations.iter().enumerate() {
+        for (i, (l, old)) in m.locations.iter().zip(list_all(&m.locations)?).enumerate() {
             j.works.push(Work {
                 loc: l.clone(),
                 dir: l.dir.join(format!("{WORK_PREFIX}{n}-{i}")),
                 new: m.files.iter().filter(|f| f.loc == i).cloned().collect(),
-                old: list(l)?.into_iter().map(|f| f.path).collect(),
+                old: old.into_iter().map(|f| f.path).collect(),
             });
         }
         self.save_journal(&j)?;
@@ -649,8 +662,7 @@ impl SaveStore {
             }
         }
         // the last look before anything moves: what is there must be exactly what the safety copy holds
-        for w in &j.works {
-            let now = list(&w.loc)?;
+        for (w, now) in j.works.iter().zip(list_all(j.works.iter().map(|w| &w.loc))?) {
             let kept: Vec<Found> = safety
                 .iter()
                 .flat_map(|s| s.files.iter().filter(|f| s.locations[f.loc] == w.loc))

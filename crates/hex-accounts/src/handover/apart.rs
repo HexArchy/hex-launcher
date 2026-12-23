@@ -11,6 +11,10 @@ pub trait Stores {
     fn http(&self, key: &str) -> Result<Box<dyn Http>>;
     /// An authorization code of the store without anybody typing anything, or None when the page asks to sign in.
     fn code(&self, key: &str) -> Option<String>;
+    /// Sign-ins that are not in our vault (itch.io lives in its own tool): the other device only hears that they exist.
+    fn elsewhere(&self) -> Vec<super::Item> {
+        Vec::new()
+    }
 }
 
 /// Stores whose sign-in can be given to another device. Steam and EA know only the cookies of the browser window: there the

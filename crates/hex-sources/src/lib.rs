@@ -57,6 +57,8 @@ pub struct SourceOptions {
     pub ea_offer_cache: Option<std::path::PathBuf>,
     /// File remembering the launcher picked per third-party group (`<data root>\thirdparty-choice.json`).
     pub thirdparty_choice: Option<std::path::PathBuf>,
+    /// Hex's own itch.io library (`<profile>/itch/library.json`, see [`itch::HexLibrary`]).
+    pub itch_library: Option<std::path::PathBuf>,
 }
 
 /// [`all_sources`] with options.
@@ -78,7 +80,7 @@ pub fn all_sources_with(opts: &SourceOptions) -> Vec<Box<dyn LibrarySource>> {
         Box::new(BattleNetSource::new()),
         Box::new(UbisoftSource::new()),
         Box::new(XboxSource::new()),
-        Box::new(ItchSource),
+        Box::new(opts.itch_library.clone().map_or_else(ItchSource::default, ItchSource::with_hex_library)),
         Box::new(AmazonSource),
         Box::new(RockstarSource),
         Box::new(HydraSource::new()),

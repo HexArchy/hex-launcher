@@ -72,8 +72,9 @@ export const api = {
   // downloads (src/downloads.rs)
   downloadsView: () => call('downloads_view'),
   downloadsStores: () => call('downloads_stores'),
-  downloadsPlan: (id, action) => call('downloads_plan', { id, action }),
-  downloadsRequest: (id, action, target) => call('downloads_request', { id, action, target }),
+  downloadsPlan: (id, action, size = null, variant = null) => call('downloads_plan', { id, action, size, variant }),
+  downloadsRequest: (id, action, target, size = null, variant = null) => call('downloads_request', { id, action, target, size, variant }),
+  itchGames: () => call('itch_games'),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
   thirdPartyGroups: () => call('third_party_groups'),
