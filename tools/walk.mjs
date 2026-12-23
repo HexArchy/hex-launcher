@@ -14,7 +14,7 @@ const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon'];
-const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
   'stats', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_',

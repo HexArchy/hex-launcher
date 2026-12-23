@@ -23,9 +23,9 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 
 ## Core types (hex-core)
 
-* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar hydra heroic lutris crossover thirdparty custom`.
+* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar hydra heroic lutris crossover thirdparty emulators custom`.
   `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, Hydra, Heroic, Lutris, CrossOver, third-party,
-  Custom). `make_id(native) -> "steam:578080"`.
+  emulators, Custom). `make_id(native) -> "steam:578080"`.
 * `Game` (wire, camelCase): the TS block below. Pictures are absolute local file paths, never URLs. Optional fields are present as `null`; the three marked `?` there are left out when empty.
 * `ScannedGame`: what an adapter reports (`source, nativeId, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed?, cover?, hero?, logo?, icon?, exeHint?`),
   no user state. `Game::merge(scanned, &UserState)` takes the newer last-played; play time: section "Play time".
@@ -170,10 +170,10 @@ MCP server settings (`src/mcp.rs`, `docs/mcp.md`): `mcp_get`, `mcp_set_enabled {
 `mcp_answer {id, decision: "once"|"always"|"deny"}` answers an `mcp-confirm` question.
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"emulators"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot"|"storehero"|"user" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
-interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
+interface Game { id:string; source:Source; system?:string /*console of an emulated game*/; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   square:string|null /*square tile art*/; favorite:boolean; hidden:boolean; exeHint:string|null; status:string|null; collections:string[]; rating:number|null; addedAt:number|null;
   originalTitle?:string /*only when the user renamed the game*/; edited?:("title"|"cover"|"hero"|"logo"|"icon")[] /*what the user changed*/;
@@ -189,7 +189,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null }
 ```
 
-`LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party and custom only with games.
+`LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party, emulators and custom only with games.
 Counts exclude hidden games. The UI dims launchers with `gameCount == 0` and moves them to the end.
 
 Events (Tauri `listen`):
@@ -990,3 +990,19 @@ detection in `hex-sources/src/thirdparty/`, `Source::Thirdparty` (wire `thirdpar
   `&mock=thirdparty` inside the real app (`&tp=one` / `&tp=none` for one launcher / nothing found).
 * **UI.** Settings > Launchers: the row "Сторонние лаунчеры" (hidden when nothing is found) opens an accordion: families > launchers, each launchable;
   rows are keyed `tp`, `tpg-<group>`, `tpl-<group>-<launcher>`; works with keyboard and gamepad like the rest of the list.
+
+## Games of emulators
+
+`hex-sources/src/emulators/`: one source (`Source::Emulators`) for RetroArch playlists (`.lpl`), Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, the Ryujinx family and
+ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Every game carries its console's name (`Game.system`), shown where others show the launcher.
+
+* **What is read:** the lists of an emulator and the game folders set in it, nothing else. Games, BIOS files and cores are never searched for, named, linked or fetched. Every file
+  is untrusted: sizes, depth and counts are capped, a broken file gives no games, network-share paths are refused, at most 20 000 games are taken.
+* **One tile per game:** discs, regions and versions of one game on one console are one tile; titles lose the tags of a dump (`title.rs`). The id is `emulators:<system>.<slug>`,
+  made from the file name, so a corrected title keeps favourites and play time. These tiles never fold with PC games of the same title (`group::own_tile`).
+* **Start:** the emulator with its own arguments and the path as one argument, no shell; Flatpak and `.app` included. A game whose list has no core chosen in RetroArch is not shown,
+  only counted. `exe_hint` holds the emulator's process names joined with `|` (`launch.rs`, `Matcher.names`). The log gets the number of arguments, never the path.
+* **Pictures:** the emulator's own covers first; the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
+* **Left out on purpose:** launch arguments and save copies of the PC game (`manage.js`, `saves.rs`), folder and size.
+* **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers, hidden when there is no emulator; the row `system`
+  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`.

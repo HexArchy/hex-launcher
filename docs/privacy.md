@@ -11,6 +11,7 @@ A game's *title* below means its name in your library.
 When you open the page of a hidden game, it is looked up like any other. The accounts you are signed in to know which games you own anyway.
 **Games you added yourself** may have a personal name. It is sent for pictures once, right after you add the game, and only while "Look for pictures by title"
 is on; and when you open the game's page.
+**Games of emulators** are looked up by their cleaned title like any other game; pictures in the background only when the emulator has no cover of its own. File names and folders are not sent.
 
 | when | hosts | what is sent |
 |---|---|---|
