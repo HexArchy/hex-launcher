@@ -5,6 +5,9 @@
 //! Adapters record into the report of the scan running on their thread ([`crate::scan_one`] opens and closes it); outside a scan
 //! every call is a no-op. The text holds paths and game titles only: no account names, ids, tokens or e-mail addresses, and the
 //! user's profile folder is written as `%USERPROFILE%`.
+//!
+//! A store file Hex depends on that is missing, unreadable or in an unknown format is a [`problem`]: those stand at the top of the
+//! text, so that "Hex lost my games" is answered by its first lines. They name a kind of file, never a game or an account.
 
 use hex_core::{LauncherInfo, ScannedGame, Source, SourceError};
 use std::cell::RefCell;
@@ -14,10 +17,12 @@ use std::sync::Mutex;
 
 /// Most lines kept per source (a huge library or a folder full of junk cannot blow the log up).
 const MAX_LINES: usize = 120;
+const MAX_PROBLEMS: usize = 20;
 
 #[derive(Debug, Default)]
 struct Current {
     lines: Vec<String>,
+    problems: Vec<String>,
     read: usize,
     dropped: usize,
     cut: usize,
@@ -27,7 +32,8 @@ thread_local! {
     static CUR: RefCell<Option<Current>> = const { RefCell::new(None) };
 }
 
-static LAST: Mutex<BTreeMap<usize, String>> = Mutex::new(BTreeMap::new());
+/// The report and the problems of each source.
+static LAST: Mutex<BTreeMap<usize, (String, Vec<String>)>> = Mutex::new(BTreeMap::new());
 
 fn push(line: String) {
     CUR.with(|c| {
@@ -60,6 +66,37 @@ pub fn path(what: &str, p: &Path) -> bool {
         push(format!("  {what}: {} [{}]", p.display(), if exists { "exists" } else { "missing" }));
     }
     exists
+}
+
+/// A file of the store that Hex needs and cannot use: which one (its name or pattern, without a game or an account in it) and why.
+pub fn problem(file: &str, why: impl AsRef<str>) {
+    CUR.with(|c| {
+        if let Some(c) = c.borrow_mut().as_mut() {
+            let line = format!("{file}: {}", why.as_ref());
+            if c.problems.len() < MAX_PROBLEMS && !c.problems.contains(&line) {
+                c.problems.push(line);
+            }
+        }
+    });
+}
+
+/// [`problem`] for a file that could not be read.
+pub fn unreadable(file: &str, e: &std::io::Error) {
+    problem(file, if e.kind() == std::io::ErrorKind::NotFound { "missing".into() } else { format!("cannot be read ({:?})", e.kind()) });
+}
+
+#[cfg(test)]
+pub fn problems_of(f: impl FnOnce()) -> Vec<String> {
+    begin();
+    f();
+    CUR.with(|c| c.borrow_mut().take()).unwrap_or_default().problems
+}
+
+/// Of `all` files of one kind `bad` could not be used.
+pub fn not_understood(file: &str, bad: usize, all: usize) {
+    if bad > 0 {
+        problem(file, format!("{bad} of {all} unreadable or in an unknown format"));
+    }
 }
 
 /// A registry key or value that was looked at (`found` = it exists / has a value).
@@ -97,6 +134,9 @@ pub fn dropped(name: &str, why: &str) {
 
 /// Close the report of this thread's scan and keep it as the source's latest.
 pub fn finish(source: Source, info: &LauncherInfo, result: &Result<Vec<ScannedGame>, SourceError>) {
+    if let Err(e @ (SourceError::Io(_) | SourceError::Parse(_) | SourceError::Other(_))) = result {
+        problem("library", e.to_string());
+    }
     let Some(cur) = CUR.with(|c| c.borrow_mut().take()) else { return };
     let mut out = String::new();
     let exe = info.exe.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into());
@@ -110,6 +150,9 @@ pub fn finish(source: Source, info: &LauncherInfo, result: &Result<Vec<ScannedGa
         out.push_str(&format!("; entries read {}, dropped {}", cur.read, cur.dropped));
     }
     out.push('\n');
+    for p in &cur.problems {
+        out.push_str(&format!("  PROBLEM {p}\n"));
+    }
     for l in &cur.lines {
         out.push_str(l);
         out.push('\n');
@@ -125,7 +168,7 @@ pub fn finish(source: Source, info: &LauncherInfo, result: &Result<Vec<ScannedGa
     }
     let idx = Source::ALL.iter().position(|s| *s == source).unwrap_or(usize::MAX);
     if let Ok(mut m) = LAST.lock() {
-        m.insert(idx, out);
+        m.insert(idx, (out, cur.problems.iter().map(|p| format!("{}: {p}", source.display_name())).collect()));
     }
 }
 
@@ -136,7 +179,15 @@ pub fn is_empty() -> bool {
 
 /// The latest report of every source, in launcher order, with the profile folder hidden.
 pub fn render() -> String {
-    let body: String = LAST.lock().map(|m| m.values().cloned().collect()).unwrap_or_default();
+    let mut body = String::new();
+    if let Ok(m) = LAST.lock() {
+        let problems: Vec<&String> = m.values().flat_map(|(_, p)| p).collect();
+        if !problems.is_empty() {
+            body.push_str("store files Hex could not use:\n");
+            problems.iter().for_each(|p| body.push_str(&format!("  {p}\n")));
+        }
+        m.values().for_each(|(text, _)| body.push_str(text));
+    }
     anonymize(&body, std::env::var("USERPROFILE").ok().or_else(|| std::env::var("HOME").ok()).as_deref())
 }
 
@@ -191,13 +242,18 @@ mod tests {
         key("reg", r"HKLM\SOFTWARE\X", false);
         read(3);
         dropped("Some DLC", "DLC");
+        problem("list.vdf", "unknown format");
+        not_understood("*.item", 0, 5);
+        unreadable("other.db", &std::io::Error::from(std::io::ErrorKind::NotFound));
         let mut g = ScannedGame::new(Source::Ubisoft, "5059", "Assassin's Creed", true);
         g.install_dir = Some(r"C:\Users\Bob\Games\AC".into());
         finish(Source::Ubisoft, &LauncherInfo { installed: true, exe: None }, &Ok(vec![g]));
         assert!(!active());
-        let all = LAST.lock().unwrap().values().cloned().collect::<String>();
+        let all = LAST.lock().unwrap().values().map(|x| x.0.clone()).collect::<String>();
         assert!(all.contains("== Ubisoft: launcher found") && all.contains("entries read 3, dropped 1"), "{all}");
         assert!(all.contains("dropped: Some DLC (DLC)") && all.contains("[not found]") && all.contains("game: Assassin's Creed [5059]"), "{all}");
+        let top = render();
+        assert!(top.starts_with("store files Hex could not use:\n  Ubisoft: list.vdf: unknown format\n  Ubisoft: other.db: missing\n=="), "{top}");
         let a = anonymize(&all, Some(r"C:\Users\Bob"));
         assert!(a.contains(r"%USERPROFILE%\Games\AC") && !a.contains("Bob"), "{a}");
         assert_eq!(anonymize(r"d:/users/BOB/x c:\USERS\bob\y", Some(r"C:\Users\Bob")), r"d:/Users/%USERNAME%/x %USERPROFILE%\y");

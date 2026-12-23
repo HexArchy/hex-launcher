@@ -282,10 +282,15 @@ pub fn scan_user_data(root: &Path) -> Vec<ScannedGame> {
     if !report::path("per-user launcher installs", &file) {
         return Vec::new();
     }
-    let Ok(text) = read_text(&file) else {
-        report::note("installations.jsonl unreadable");
-        return Vec::new();
+    let text = match read_text(&file) {
+        Ok(t) => t,
+        Err(e) => {
+            report::unreadable("installations.jsonl", &e);
+            return Vec::new();
+        }
     };
+    let bad = text.lines().map(str::trim).filter(|l| !l.is_empty() && json(l).is_none()).count();
+    report::not_understood("installations.jsonl (lines)", bad, text.lines().count());
     let lines = text.lines().filter(|l| l.contains("\"installationId\"")).count();
     report::read(lines);
     let mut meta: BTreeMap<String, ScannedGame> = BTreeMap::new();
@@ -359,6 +364,7 @@ pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
     let mut rejected: Vec<String> = Vec::new();
     let manifests = data.join("Manifests");
     if report::path("manifests", &manifests) {
+        let (mut all, mut bad) = (0, 0);
         match std::fs::read_dir(&manifests) {
             Ok(rd) => {
                 for e in rd.flatten() {
@@ -367,10 +373,12 @@ pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
                         continue;
                     }
                     report::read(1);
+                    all += 1;
                     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let text = match read_text(&p) {
                         Ok(t) => t,
                         Err(e) => {
+                            bad += 1;
                             report::dropped(&name, &format!("unreadable: {e}"));
                             continue;
                         }
@@ -390,6 +398,7 @@ pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
                         }
                         Err(why) => {
                             let v = json(&text);
+                            bad += usize::from(v.as_ref().and_then(|v| v.get("AppName")).is_none());
                             rejected.extend(v.as_ref().and_then(|v| v.get("AppName")?.as_str().map(str::to_string)));
                             let title = v.and_then(|v| v.get("DisplayName")?.as_str().map(str::to_string)).unwrap_or(name);
                             report::dropped(&title, &why);
@@ -397,19 +406,23 @@ pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
                     }
                 }
             }
-            Err(e) => report::note(format!("manifests folder unreadable: {e}")),
+            Err(e) => report::unreadable("Manifests folder", &e),
         }
+        report::not_understood("Manifests/*.item", bad, all);
     }
     let cat = data.join("Catalog").join("catcache.bin");
     if report::path("owned-games cache", &cat) {
         if let Some(json) = std::fs::read(&cat).ok().and_then(|raw| decode_catcache(&raw)) {
             let owned = parse_catalog(&json);
+            if !matches!(serde_json::from_str::<Value>(&json), Ok(Value::Array(_))) {
+                report::problem("catcache.bin (owned games)", "unknown format");
+            }
             report::note(format!("owned games in the cache: {}", owned.len()));
             for g in owned {
                 by_id.entry(g.native_id.clone()).or_insert(g);
             }
         } else {
-            report::note("owned-games cache: not readable");
+            report::problem("catcache.bin (owned games)", "unreadable or in an unknown format");
         }
     }
     let mut v: Vec<_> = by_id.into_values().collect();
@@ -494,9 +507,12 @@ impl LibrarySource for EpicSource {
                 match read_text(&dat) {
                     Ok(t) => {
                         rejected.retain(|a| !out.iter().any(|g| g.native_id == *a));
+                        if json(&t).is_none_or(|v| !v.get("InstallationList").is_some_and(Value::is_array)) {
+                            report::problem("LauncherInstalled.dat", "unknown format");
+                        }
                         merge_launcher_installed(&mut out, &parse_launcher_installed(&t), &rejected);
                     }
-                    Err(e) => report::note(format!("LauncherInstalled.dat unreadable: {e}")),
+                    Err(e) => report::unreadable("LauncherInstalled.dat", &e),
                 }
             }
         }

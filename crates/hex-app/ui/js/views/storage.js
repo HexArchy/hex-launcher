@@ -61,7 +61,12 @@ export function mountStorage(root) {
 
   function noticeRemoved() {
     for (const [id, w] of waiting) {
-      if (data.games.some((g) => g.id === id)) continue;
+      const g = data.games.find((x) => x.id === id);
+      if (g) {
+        // the backend saw the launcher at it and no longer does: the user said no there
+        if (g.removing) w.seen = true; else if (w.seen) waiting.delete(id);
+        continue;
+      }
       waiting.delete(id);
       const d = data.drives.find((x) => x.id === w.drive);
       toast(d && d.ready ? t('dsk.removedFree', { t: w.title, d: d.name, s: fmtSize(d.free) }) : t('dsk.removed', { t: w.title }), 5000);

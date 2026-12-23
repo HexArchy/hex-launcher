@@ -159,6 +159,7 @@ pub async fn refresh(app: AppHandle) -> CmdResult<LibraryPayload> {
         }
         // the caller gets the library as the answer; the event is for everything else that listens
         let _ = send_library(&app, false);
+        crate::storage::measure_quietly(&app);
         if let Some(first) = found.first() {
             let more = found.len() - 1;
             crate::sysmod::announce(&app, "found", &found.join("|"), first, &if more > 0 { more.to_string() } else { String::new() });

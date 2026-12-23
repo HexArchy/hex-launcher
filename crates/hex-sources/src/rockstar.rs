@@ -109,11 +109,9 @@ impl LibrarySource for RockstarSource {
         if exe().is_none() {
             return Ok(Vec::new());
         }
-        let mut out = games(&reg::uninstall_entries(), |p| p.exists());
+        // a game without a size is measured by the app when no game runs (`hex_store::diskuse`)
+        let out = games(&reg::uninstall_entries(), |p| p.exists());
         report::key("registry", "uninstall entries of Rockstar games", !out.is_empty());
-        for g in out.iter_mut().filter(|g| g.size_bytes.is_none()) {
-            g.size_bytes = g.install_dir.as_deref().map(crate::riot::dir_size).filter(|b| *b > 0);
-        }
         Ok(out)
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {

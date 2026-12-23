@@ -68,17 +68,17 @@ impl LibrarySource for AmazonSource {
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
         let Some(file) = root().map(|r| r.join(r"Data\Games\Sql\GameInstallInfo.sqlite")) else { return Ok(Vec::new()) };
         if !report::path("database", &file) {
+            if exe().is_some() {
+                report::problem("GameInstallInfo.sqlite", "missing");
+            }
             return Ok(Vec::new());
         }
         if exe().is_none() {
             report::note("the Amazon Games app is not installed any more: its games are left out");
             return Ok(Vec::new());
         }
-        let mut out = games(&Db::open(&file)?, &reg::uninstall_entries(), |p| p.is_dir())?;
-        for g in out.iter_mut().filter(|g| g.size_bytes.is_none()) {
-            g.size_bytes = g.install_dir.as_deref().map(crate::riot::dir_size).filter(|b| *b > 0);
-        }
-        Ok(out)
+        // a game without a size is measured by the app when no game runs (`hex_store::diskuse`)
+        games(&Db::open(&file)?, &reg::uninstall_entries(), |p| p.is_dir())
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         play_uri(game.native_id()).map(LaunchCmd::uri).ok_or_else(|| SourceError::Unsupported(format!("bad Amazon id: {}", game.id)))

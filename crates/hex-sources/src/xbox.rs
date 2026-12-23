@@ -18,7 +18,6 @@ use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source
 use hex_platform::packages::{self, AppPackage};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const XBOX_APP: &str = "Microsoft.GamingApp_8wekyb3d8bbwe";
 const GAMING_SERVICES: &str = r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Package";
@@ -268,7 +267,6 @@ impl Pc for RealPc {
 pub struct Found {
     pub game: ScannedGame,
     pub app: String,
-    full_name: String,
 }
 
 fn read_in(dir: &Path, name: &str) -> Option<String> {
@@ -282,7 +280,11 @@ fn game_folders(pc: &dyn Pc) -> BTreeMap<String, (PathBuf, String)> {
         let marker = drive.join(".GamingRoot");
         let mut roots: Vec<PathBuf> = Vec::new();
         if report::path("drive marker", &marker) {
-            roots = std::fs::read(&marker).map(|b| parse_gaming_root(&b)).unwrap_or_default().iter().map(|r| drive.join(r.trim_matches(['\\', '/']))).collect();
+            let names = std::fs::read(&marker).map(|b| parse_gaming_root(&b)).unwrap_or_default();
+            if names.is_empty() {
+                report::problem(".GamingRoot (Xbox game folder of a drive)", "unreadable or in an unknown format");
+            }
+            roots = names.iter().map(|r| drive.join(r.trim_matches(['\\', '/']))).collect();
         }
         for extra in [drive.join("XboxGames"), drive.join("Program Files").join("ModifiableWindowsApps")] {
             if extra.is_dir() && !roots.contains(&extra) {
@@ -341,7 +343,11 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
         }
         let folder = folders.get(&id.to_lowercase());
         let dirs: Vec<&Path> = folder.map(|f| f.0.as_path()).into_iter().chain(p.root.as_deref()).collect();
-        let config = dirs.iter().find_map(|d| read_in(d, "MicrosoftGame.config")).and_then(|x| parse_config(&x));
+        let config = dirs.iter().find_map(|d| read_in(d, "MicrosoftGame.config"));
+        if config.as_ref().is_some_and(|x| parse_config(x).is_none()) {
+            report::problem("MicrosoftGame.config", "unknown format");
+        }
+        let config = config.and_then(|x| parse_config(&x));
         let in_services = services.iter().any(|s| s.eq_ignore_ascii_case(&p.full_name));
         let title_protocol = p.apps.iter().flat_map(|a| &a.protocols).any(|x| is_title_protocol(x));
         let xbox_live = || dirs.iter().any(|d| d.join("xboxservices.config").is_file());
@@ -350,6 +356,9 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
         }
         let name = folder.map_or(id, |f| f.1.as_str());
         let manifest = dirs.iter().find_map(|d| read_in(d, "AppxManifest.xml").or_else(|| read_in(d, "appxmanifest.xml"))).and_then(|x| parse_manifest(&x));
+        if manifest.is_none() && !dirs.is_empty() {
+            report::problem("AppxManifest.xml of an Xbox game", "missing, unreadable or in an unknown format");
+        }
         let registered = pc.registered(&family);
         if !registered.iter().any(|f| f.eq_ignore_ascii_case(&p.full_name)) {
             report::dropped(name, "not installed any more, or an older version");
@@ -388,7 +397,7 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
         g.install_dir = Some(dir.to_path_buf());
         let logos: Vec<String> = config.into_iter().flat_map(|c| c.logos).chain(manifest.into_iter().flat_map(|m| m.logos)).collect();
         g.icon = dirs.iter().find_map(|d| logo_file(d, &logos));
-        out.push(Found { game: g, app, full_name: p.full_name.clone() });
+        out.push(Found { game: g, app });
     }
     out.sort_by_key(|f| f.game.title.to_lowercase());
     out
@@ -399,45 +408,13 @@ fn drive_gone(dir: &Path, exists: impl Fn(&Path) -> bool) -> bool {
     dir.is_absolute() && dir.ancestors().last().is_some_and(|root| !exists(root))
 }
 
-/// Bytes of the files under `dir`. Links are not followed, except that `dir` itself may be one (a package folder often is).
-fn dir_size(dir: &Path) -> u64 {
-    let (mut total, mut todo) = (0u64, vec![dir.to_path_buf()]);
-    while let Some(d) = todo.pop() {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            match e.file_type() {
-                Ok(t) if t.is_dir() => todo.push(e.path()),
-                Ok(t) if t.is_file() => total += e.metadata().map(|m| m.len()).unwrap_or(0),
-                _ => {}
-            }
-        }
-    }
-    total
-}
-
+/// The sizes of its games are measured by the app when no game runs (`hex_store::diskuse`): Windows does not state them.
 #[derive(Debug, Default)]
-pub struct XboxSource {
-    /// Measured folders by package full name: it changes with every update, so a game is measured once per version.
-    sizes: Mutex<BTreeMap<String, u64>>,
-}
+pub struct XboxSource;
 
 impl XboxSource {
     pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn size_of(&self, f: &Found) -> Option<u64> {
-        let dir = f.game.install_dir.as_deref()?;
-        if let Some(n) = self.sizes.lock().ok()?.get(&f.full_name) {
-            return Some(*n);
-        }
-        let n = dir_size(dir);
-        // an unreadable folder is unknown, not empty
-        (n > 0).then(|| {
-            if let Ok(mut m) = self.sizes.lock() {
-                m.insert(f.full_name.clone(), n);
-            }
-            n
-        })
+        Self
     }
 }
 
@@ -468,13 +445,7 @@ impl LibrarySource for XboxSource {
         LauncherInfo { installed: !app.is_empty(), exe: None }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        Ok(discover(&RealPc)
-            .into_iter()
-            .map(|f| {
-                let size = self.size_of(&f);
-                ScannedGame { size_bytes: size, ..f.game }
-            })
-            .collect())
+        Ok(discover(&RealPc).into_iter().map(|f| f.game).collect())
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         let family = game.native_id();
@@ -632,7 +603,6 @@ mod tests {
         );
         assert_eq!(found[1].game.install_dir.as_deref(), Some(content.as_path()));
         assert_eq!(found[1].game.icon.as_deref(), Some(content.join("Images").join("Logo480.png").as_path()));
-        assert!(dir_size(&content) > 100);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

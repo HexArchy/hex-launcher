@@ -4,6 +4,7 @@
 //! `appinfo` type is `Game`. Nothing here talks to the network or reads credentials.
 
 use crate::reg::{self, Hive};
+use crate::report;
 use crate::util::{entry_is_dir, entry_is_file, par_map, win_path};
 use crate::vdf::{self, AppMeta, Vdf};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
@@ -244,14 +245,35 @@ pub struct SteamData {
     pub art_ids: BTreeSet<u32>,
 }
 
+/// Without the list of library folders only the games beside Steam itself are found.
+fn check_library_list(root: &Path) {
+    let files = ["steamapps", "config"].map(|part| crate::util::read_text(&root.join(part).join("libraryfolders.vdf")));
+    if files.iter().flatten().any(|t| !parse_library_folders(t).is_empty()) {
+        return;
+    }
+    const FILE: &str = "libraryfolders.vdf (Steam's library folders)";
+    match files.into_iter().next() {
+        Some(Err(e)) => report::unreadable(FILE, &e),
+        _ => report::problem(FILE, "no folder in it was understood"),
+    }
+}
+
 /// Threads for the many small reads of a scan (manifests, art folders): they wait on the disk and the antivirus, not on the CPU.
 const DISK_THREADS: usize = 6;
 
 pub fn load(root: &Path) -> SteamData {
     let mut d = SteamData { root: root.to_path_buf(), ..Default::default() };
 
+    check_library_list(root);
     for lib in libraries(root) {
-        let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
+        let rd = match std::fs::read_dir(lib.join("steamapps")) {
+            Ok(rd) => rd,
+            Err(e) => {
+                // a library on a disk that is not connected is no fault of a file
+                report::note(format!("library folder {} cannot be read ({:?})", lib.display(), e.kind()));
+                continue;
+            }
+        };
         let files: Vec<PathBuf> = rd
             .flatten()
             .filter(|e| {
@@ -262,18 +284,44 @@ pub fn load(root: &Path) -> SteamData {
             .map(|e| e.path())
             .collect();
         let read = par_map(&files, DISK_THREADS, |p| crate::util::read_text(p).ok().and_then(|t| parse_manifest(&t)));
+        report::not_understood("steamapps/appmanifest_*.acf", read.iter().filter(|m| m.is_none()).count(), read.len());
         d.manifests.extend(read.into_iter().flatten().map(|m| (lib.clone(), m)));
     }
 
-    let info = par_map(&hex_platform::steam::app_info_files(root), DISK_THREADS, |p| std::fs::read(p).ok().and_then(|b| vdf::parse_appinfo(&b).ok()));
+    // without it the games that are not installed have no names and are gone from the library
+    let info = par_map(&hex_platform::steam::app_info_files(root), DISK_THREADS, |p| {
+        let b = std::fs::read(p).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "missing".into() } else { format!("{:?}", e.kind()) })?;
+        vdf::parse_appinfo(&b)
+    });
+    const LIST: &str = "appcache/appinfo (Steam's list of apps)";
+    let all = info.len();
+    let bad: Vec<String> = info.iter().filter_map(|r| r.as_ref().err().cloned()).collect();
+    if let Some(first) = bad.first() {
+        report::problem(LIST, format!("{} of {all} files: {first}", bad.len()));
+    }
     d.meta = info.into_iter().flatten().flatten().collect();
+    if bad.len() < all && d.meta.is_empty() {
+        report::problem(LIST, "no app in it was understood");
+    }
 
+    const TIMES: &str = "userdata/*/config/localconfig.vdf (play time)";
     if let Ok(rd) = std::fs::read_dir(root.join("userdata")) {
         for e in rd.flatten() {
             if e.file_name() == "0" {
                 continue;
             }
-            let Ok(t) = crate::util::read_text(&e.path().join("config").join("localconfig.vdf")) else { continue };
+            let t = match crate::util::read_text(&e.path().join("config").join("localconfig.vdf")) {
+                Ok(t) => t,
+                // an account that was only started once has none
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => {
+                    report::unreadable(TIMES, &e);
+                    continue;
+                }
+            };
+            if vdf::parse_text(&t).is_err() {
+                report::problem(TIMES, "unknown format");
+            }
             for (id, (pt, lp)) in parse_localconfig(&t) {
                 let ent = d.local.entry(id).or_insert((0, 0));
                 ent.0 = ent.0.max(pt);
@@ -429,6 +477,28 @@ mod tests {
         let old = "\"LibraryFolders\" { \"TimeNextStatsReport\" \"1\" \"1\" \"E:\\\\Games\" }";
         assert_eq!(parse_library_folders(old), vec![PathBuf::from(r"E:\Games")]);
         assert!(parse_library_folders("garbage {").is_empty());
+    }
+
+    /// What Hex cannot read is named in the report, by its kind only.
+    #[test]
+    fn broken_files_are_problems() {
+        let d = std::env::temp_dir().join(format!("hex-steam-broken-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let put = |p: &str, t: &str| {
+            std::fs::create_dir_all(d.join(p).parent().unwrap()).unwrap();
+            std::fs::write(d.join(p), t).unwrap();
+        };
+        put("steamapps/appmanifest_10.acf", "\"AppState\" { \"appid\" \"10\" \"name\" \"Secret Game\" \"StateFlags\" \"4\" }");
+        put("steamapps/appmanifest_20.acf", "{\"new\": \"format\"}");
+        put("steamapps/libraryfolders.vdf", "{}");
+        put("appcache/appinfo.vdf", "not the list of apps");
+        put("userdata/12345678/config/localconfig.vdf", "\"a\" {");
+        let p = report::problems_of(|| drop(load(&d))).join("\n");
+        for part in ["1 of 2 unreadable", "libraryfolders.vdf", "appinfo", "localconfig.vdf"] {
+            assert!(p.contains(part), "{part}: {p}");
+        }
+        assert!(!p.contains("Secret") && !p.contains("12345678"), "{p}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
