@@ -289,6 +289,22 @@ pub fn set_in_collection(app: AppHandle, state: State<'_, AppState>, id: String,
     emit_library_changed(&app)
 }
 
+/// One change for many games (multi-select): one save and one `library-changed`, however many games.
+#[tauri::command(async)]
+pub fn update_games(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>, change: hex_store::BatchChange) -> CmdResult<hex_store::BatchResult> {
+    let r = state.store.lock().map_err(err)?.apply_batch(&ids, &change).map_err(err)?;
+    emit_library_changed(&app)?;
+    Ok(r)
+}
+
+/// Undoes the newest `update_games`; returns how many games it was.
+#[tauri::command(async)]
+pub fn undo_update_games(app: AppHandle, state: State<'_, AppState>, token: u64) -> CmdResult<usize> {
+    let n = state.store.lock().map_err(err)?.undo_batch(token).map_err(err)?;
+    emit_library_changed(&app)?;
+    Ok(n)
+}
+
 #[tauri::command(async)]
 pub fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
     let mut s = state.store.lock().map_err(err)?.settings();

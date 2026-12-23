@@ -10,7 +10,7 @@ const BUFFER = 2;      // extra rows above and below the viewport
 // Everything a tile shows must be in the signature: add status / favourite here if tiles ever show them, or reused tiles go stale.
 const sig = (g) => [g.title, g.installed, g.cover, g.source].join('|');
 
-export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null }) {
+export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focusId = () => null, decorate = null }) {
   let list = [];
   let nodes = new Map();       // id -> { el, sig }
   let lo = -1, hi = -1, raf = 0;
@@ -40,6 +40,7 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
         fresh.push(n);
       }
       n.el.classList.toggle('focus', g.id === fid);
+      if (decorate) decorate(n.el, g);
       keep.set(g.id, n);
     }
     nodes = keep;
@@ -81,6 +82,8 @@ export function createVGrid({ scroll, grid, cols = COLS, showSource = true, focu
     paintFocus(id) {
       for (const [gid, n] of nodes) n.el.classList.toggle('focus', gid === id);
     },
+    /** Runs `decorate` on the tiles that are drawn (the rest get it when they scroll in). */
+    redecorate() { for (let i = lo; i < hi; i++) { const n = list[i] && nodes.get(list[i].id); if (n && decorate) decorate(n.el, list[i]); } },
     rendered: () => nodes.size,
     count: () => list.length,
   };

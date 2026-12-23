@@ -63,6 +63,8 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
 | `save_smart_collection` | `{id: string\|null, name, rules}` | `SmartCollection` (created or changed), emits `library-changed`; rejects with `name taken` when an ordinary or smart collection has the name |
 | `delete_smart_collection` | `{id}` | `null`, emits `library-changed` |
+| `update_games` | `{ids, change}`, `change` = `{kind:"favorite"\|"hidden", on}`, `{kind:"status", status: string\|null}` or `{kind:"collection", name, on}` (adding creates a missing collection) | `{token, count}`; one save and one `library-changed` for any number of games, unknown ids are skipped |
+| `undo_update_games` | `{token}` | number of games put back; only the newest `update_games` of this run, only the field it changed |
 | `library_hltb` | `{warm}` | `{enabled, hours: {[gameId]: number}}` main-story hours from the disk cache; `warm` also looks missing games up in the background, one in two minutes, only while the user's switch is on (then `genres-updated`) |
 | `get_settings` | none | `Settings` |
 | `set_settings` | `{settings}` (full object) | `Settings` (clamped, persisted) |

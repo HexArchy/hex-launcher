@@ -22,7 +22,7 @@ export function currentHints() {
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['back', 'hint.close']];
   switch (state.screen) {
     case 'home': return [['accept', 'hint.select'], ['menu', 'hint.menu'], ['search', 'hint.search'], ['tabs', 'hint.tabs'], ['back', state.homeRows ? 'hint.back' : 'hint.exit']];
-    case 'library': return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.done']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', 'hint.open'], ['menu', 'hint.menu'], ['filters', 'hint.filters'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'store': return [['accept', 'hint.open'], ['menu', 'hint.menu'], state.storeTab === 'catalog' && cat.mode === 'grid' ? ['filters', 'hint.filters'] : ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     case 'page': return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
     case 'storepage': return [['accept', 'hint.select'], ['back', 'hint.back']];

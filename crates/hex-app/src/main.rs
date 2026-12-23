@@ -432,6 +432,8 @@ fn main() {
             commands::set_in_collection,
             commands::save_smart_collection,
             commands::delete_smart_collection,
+            commands::update_games,
+            commands::undo_update_games,
             details::library_genres,
             details::library_platforms,
             details::mac_compat,

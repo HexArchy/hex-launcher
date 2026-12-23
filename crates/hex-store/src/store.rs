@@ -218,6 +218,8 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    /// The last multi-select change, for its undo (see `batch`; not persisted).
+    pub(crate) last_batch: Option<crate::batch::Undo>,
 }
 
 impl Store {
@@ -245,6 +247,7 @@ impl Store {
             cover_checks: HashMap::new(),
             rev: 0,
             dirty: AtomicBool::new(false),
+            last_batch: None,
         })
     }
 
@@ -536,7 +539,7 @@ impl Store {
     }
 
     /// Fold copies by normalised title. Each group is sorted best-first.
-    fn groups(&self) -> Vec<Vec<Game>> {
+    pub(crate) fn groups(&self) -> Vec<Vec<Game>> {
         let mut by_key: BTreeMap<String, Vec<Game>> = BTreeMap::new();
         for g in self.all_copies() {
             let n = normalize_title(&g.title);
@@ -949,6 +952,10 @@ impl Store {
         self.mark_dirty();
         Ok(())
     }
+    /// Some game is in the collection.
+    pub(crate) fn collection_used(&self, name: &str) -> bool {
+        self.lib.user.values().any(|u| u.collections.iter().any(|c| c == name))
+    }
     /// Put the whole tile into / take it out of a collection.
     pub fn set_in_collection(&mut self, id: &str, name: &str, on: bool) -> Result<(), StoreError> {
         if !self.lib.collections.iter().any(|c| c == name) {
@@ -1010,7 +1017,7 @@ impl Store {
     /// A user-state change (favourite, hidden, status, collections) is kept in memory and written by the next [`Store::flush`]:
     /// a burst of clicks becomes one write instead of one full rewrite and fsync of the library each. These fields name no image,
     /// so the image allow-list is not rebuilt for them.
-    fn mark_dirty(&self) {
+    pub(crate) fn mark_dirty(&self) {
         self.dirty.store(true, Ordering::SeqCst);
     }
 

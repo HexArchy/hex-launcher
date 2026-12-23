@@ -10,6 +10,7 @@ export function makeLibraryCommands(env) {
   ] : [];
   const HOURS = [4, 8, 12, 18, 26, 45, 70];
   const changed = () => emit('library-changed', library());
+  let token = 0, undo = null;
   return {
     smart: () => structuredClone(smart),
     commands: {
@@ -25,6 +26,27 @@ export function makeLibraryCommands(env) {
         return structuredClone(s);
       },
       delete_smart_collection: async ({ id }) => { smart = smart.filter((s) => s.id !== id); changed(); },
+      update_games: async ({ ids, change: c }) => {
+        const list = ids.map(env.find).filter(Boolean);
+        if (!list.length) throw 'no known games';
+        const old = list.map((g) => [g, { favorite: g.favorite, hidden: g.hidden, status: g.status, collections: [...g.collections] }]), colls = [...env.collections()];
+        if (c.kind === 'collection') {
+          if (c.on && !env.collections().includes(c.name)) env.setCollections([...env.collections(), c.name]);
+          for (const g of list) { g.collections = g.collections.filter((x) => x !== c.name); if (c.on) g.collections.push(c.name); }
+        } else for (const g of list) g[c.kind] = c.kind === 'status' ? c.status : c.on;
+        undo = { token: ++token, old, colls };
+        changed();
+        return { token, count: list.length };
+      },
+      undo_update_games: async ({ token: k }) => {
+        if (!undo || undo.token !== k) throw 'nothing to undo';
+        for (const [g, v] of undo.old) Object.assign(g, v);
+        env.setCollections(undo.colls);
+        const n = undo.old.length;
+        undo = null;
+        changed();
+        return n;
+      },
       library_hltb: async () => ({ enabled: true, hours: Object.fromEntries(games.map((g, i) => [g.id, HOURS[i % HOURS.length]]).filter((x, i) => i % 6 !== 5)) }),
     },
   };
