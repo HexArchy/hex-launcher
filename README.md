@@ -149,7 +149,8 @@ Works on desktop distributions and Steam Deck desktop mode; Proton games are mat
 ## 🔒 Privacy
 
 No ads. No telemetry. The launcher reads other launchers' library files. It changes them only when you ask it to install, update, resume or move a game: then it edits that game's own record in Steam or Epic Games (and moves the game folder), after a backup, and Steam closes for a few seconds and returns in the tray. Purchases, sign-ins and licence agreements stay in the store's own windows. Hex never touches game processes, and keeps account keys in the system's secret store (DPAPI, Keychain, Secret Service).
-It talks to the network only for artwork, game data (Steam, ProtonDB), the stores you signed in to, and update checks (details in the FAQ below).
+It talks to the network only for artwork, game data and prices, the stores you signed in to, update checks, and what add-ons you allow ask for (details in the FAQ below).
+Screenshots, clips and save games are read and backed up on this PC only. Backups hold no sign-ins or keys. Sync between PCs works through a folder you choose: whoever can open that folder can read your list of games, play time and PC names.
 
 ## ❓ FAQ
 
@@ -162,7 +163,7 @@ The macOS app is signed with an Apple Developer ID and notarized by Apple. Smart
 
 <details><summary><b>Does it change my other launchers?</b></summary>
 
-No. It reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
+Only when you ask it to install, update, resume or move a game (see [Privacy](#-privacy)). Otherwise it reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
 
 </details>
 
@@ -194,8 +195,13 @@ Another folder: set `HEX_DATA`, or put a `data` folder next to the program (port
 
 <details><summary><b>What does it send over the network?</b></summary>
 
-Steam artwork and store data (only the game number), ProtonDB summaries on macOS (only the game number), the stores you signed in to (to list owned games), update checks against this repository's releases,
-and, only if you choose, Real-ESRGAN (about 45 MB) and WebView2 downloads. No telemetry, no ads. Offline it works with what is already on your computer.
+- **Game number only:** Steam artwork and store data, PCGamingWiki, ProtonDB summaries on macOS and Linux.
+- **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices of games; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself).
+- **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time.
+- **Nothing about you:** exchange rates from cbr.ru, itch.io covers, update checks against this repository's releases and, only if you choose, Real-ESRGAN (about 45 MB) and WebView2 downloads.
+- **Add-ons:** only the sites an add-on names, and only after you allow it.
+
+No telemetry, no ads. Offline it works with what is already on your computer.
 
 </details>
 
