@@ -16,6 +16,7 @@ import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { fmtDur } from '../util.js';
 import { storeTitle } from '../edits.js';
+import { fitText, fitDetails } from '../parts/willrun.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -26,7 +27,7 @@ const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
 const memo = new Map();   // `${kind}|${id}|${lang}` -> { p: Promise, at }; the backend has the disk cache, this saves round trips
 // what changes while the app runs is asked again after a while
-const LIVE_MS = { mine: 120000, friends: 120000, news: 6 * 3600000 };
+const LIVE_MS = { fit: 60000, mine: 120000, friends: 120000, news: 6 * 3600000 };
 const MEMO_MAX = 160;   // the oldest go first
 function once(kind, id, fn) {
   const k = `${kind}|${id}|${storeLang()}`;
@@ -41,7 +42,7 @@ function once(kind, id, fn) {
 
 export function createDetails({ onUp, onOpenItem = null }) {
   const note = h('div', { class: 'pnote' });
-  const secs = ['fix', 'price', 'about', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
+  const secs = ['fix', 'price', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
@@ -54,7 +55,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   scroller.addEventListener('wheel', manual, { passive: true });
   scroller.addEventListener('pointerdown', manual, { passive: true });
 
-  let cur = null, token = 0, pos = null, active = false, fold = null;   // fold: shows the short description again
+  let cur = null, token = 0, pos = null, active = false, auto = false, folds = {};   // auto: nobody chose this place yet; folds: how each opened text is shown short again
   // the trophies changed (a session ended, a scan step): ask again
   subscribe((keys) => {
     if (keys.has('libVer') && active && cur) loadSessions(cur, token);   // a session of this game may have ended
@@ -96,13 +97,14 @@ export function createDetails({ onUp, onOpenItem = null }) {
     if (!s || !s.btns.length) return false;
     c = Math.max(0, Math.min(s.btns.length - 1, c));
     pos = { key, c };
+    auto = false;
     clearFocus();
     const b = s.btns[c];
     b.classList.add('is-focus');
     if (scroll) scrollRow(s, b);
     return true;
   }
-  const focusFirst = () => { const r = rows()[0]; return r ? focusAt(r.key, 0, { scroll: false }) : false; };
+  const focusFirst = () => { const r = rows()[0]; return r ? (auto = focusAt(r.key, 0, { scroll: false })) : false; };
 
   const card = (cls, ...kids) => h('button', { class: 'pcard ringable ' + cls, type: 'button' }, ...kids);
   const register = (s, btn, fn) => {
@@ -117,7 +119,6 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const s = by.about;
     s.el.textContent = '';
     s.btns = [];
-    fold = null;
     const short = d.shortDescription || d.about[0] || '';
     const parts = [heading(t('det.about'))];
     if (short) parts.push(h('p', { class: 'pshort' }, short));
@@ -130,7 +131,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
       full.hidden = true;
       const tg = card('ptoggle', t('det.full'));
       const show = (on) => { full.hidden = !on; tg.textContent = t(on ? 'det.short' : 'det.full'); };
-      fold = () => show(false);
+      folds.about = () => show(false);
       register(s, tg, () => {
         show(full.hidden);
         requestAnimationFrame(() => pos && focusAt(pos.key, pos.c));
@@ -144,6 +145,20 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const src = { wikipedia: 'det.srcWiki', riot: 'det.srcRiot', epic: 'det.srcEpic', gog: 'det.srcGog' }[d.source];
     if (src) parts.push(h('p', { class: 'pdim psrc' }, t(src)));
     s.el.append(...parts);
+  }
+
+  // library games that were neither played nor installed here: will it run, and the requirements behind the answer
+  function fillFit(r) {
+    const s = by.fit;
+    clearSec(s);
+    if (!r) return;
+    const full = fitDetails(r);
+    const chev = h('span', { class: 'schev' }, ico('chevron'));
+    const row = card('pfit', h('b', null, fitText(r)), full ? chev : null);
+    const show = (on) => { full.hidden = !on; chev.classList.toggle('open', on); };
+    if (full) { show(false); folds.fit = () => show(false); }
+    register(s, row, () => { if (full) { show(full.hidden); requestAnimationFrame(() => pos && focusAt(pos.key, pos.c)); } });
+    s.el.append(heading(t('fit.title')), row, ...(full ? [full] : []));
   }
 
   const thumb = (src) => (src ? h('img', { alt: '', draggable: 'false', decoding: 'async', src }) : h('i', { class: 'pnoimg' }));
@@ -347,7 +362,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
   // after the rows were (re)built, keep the focus where it was or take the first row
   function refocus() {
     if (!active) return;
-    if (pos && by[pos.key].btns.length) focusAt(pos.key, pos.c, { scroll: false });
+    if (pos && by[pos.key].btns.length) { const was = auto; focusAt(pos.key, pos.c, { scroll: false }); auto = was; }
     else { pos = null; focusFirst(); }
   }
 
@@ -355,6 +370,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const my = ++token;
     secs.forEach((s) => { if (s.key !== 'price' && !EXTRA_KEYS.includes(s.key)) { s.el.textContent = ''; s.btns = []; } });
     pos = null;
+    folds = {};
     setNote(t('det.loading'));
     let d;
     try { d = await once('d', game.id, api.getGameDetails); } catch (e) { if (my === token) { console.error(e); setNote(t('det.fail'), t('store.offlineHint'), { label: t('cat.retry'), run: () => load(game) }); refocus(); } return; }
@@ -367,6 +383,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     else {
       setNote('');
       fillAbout(d); fillTrailers(d); fillShots(d);
+      if (auto) pos = null;   // the sessions answered first and took the ring, far below the first row
       refocus();
       enter([by.about.el, by.trailers.el, by.shots.el], 0);
       const steam = game.source === 'steam' || /^steam:/.test(game.id);
@@ -395,6 +412,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     const run = (kind, ask, fill, key) => once(kind, game.id, ask).then((r) => { if (my !== token) return; fill(r); refocus(); }).catch(() => { if (my === token && key) { clearSec(by[key]); refocus(); } });
     if (game.source === 'steam' || /^steam:/.test(game.id)) skeleton(by.pcgw, 'det.pcgw');
     loadSessions(game, my);
+    if (gameById(game.id) && !gameById(game.id).installed) run('fit', api.shopHardware, fillFit);
     if (gameById(game.id)) run('news', api.getGameNews, (posts) => fillNews(posts, game.id));
     run('pcgw', api.getPcgw, fillPcgw, 'pcgw');
     run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
@@ -418,7 +436,7 @@ export function createDetails({ onUp, onOpenItem = null }) {
     viewer.close();
     clearFocus();
     // the next visit starts as the first one did
-    if (fold) fold();
+    Object.values(folds).forEach((f) => f());
     by.reviews.el.querySelectorAll('.rcard.open').forEach((b) => b.classList.remove('open'));
   }
   // the tile of row s whose centre is closest to the focused one on screen; rows differ in tile width and scroll position

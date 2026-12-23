@@ -53,9 +53,14 @@ pub fn sold_memory(bytes: u64) -> Option<u32> {
 impl Machine {
     /// Takes the parts by the names the system gives them.
     pub fn new(os: Os, cpu: Option<&str>, gpus: &[(String, Option<u64>)]) -> Machine {
-        let mut m = Machine { os, os_version: (0, 0, 0), arm: false, ram_gb: None, cpu: cpu.and_then(cpu::own), cards: Vec::new(), strange_card: false, free_gb: None };
+        let mut m =
+            Machine { os, os_version: (0, 0, 0), arm: false, ram_gb: None, cpu: cpu.and_then(cpu::own), cards: Vec::new(), strange_card: false, free_gb: None };
         for (name, vram) in gpus {
-            match gpu::own(name) {
+            let card = gpu::own(name).map(|mut c| {
+                gpu::unnamed_amd(&mut c, cpu.unwrap_or_default());
+                c
+            });
+            match card {
                 // what is set aside for graphics in the processor is not a limit: it takes more when it needs it
                 Some(card) => m.cards.push(OwnCard { vram_gb: vram.filter(|_| !card.integrated).map(|b| b as f32 / (1u64 << 30) as f32), card }),
                 None => m.strange_card = true,
@@ -125,11 +130,7 @@ pub struct Asks {
 
 impl Asks {
     pub fn read(min: &[String], rec: &[String], os: Os, year: Option<u32>) -> Asks {
-        let (mut min, mut rec) = (req::read(min, os), req::read(rec, os));
-        if min == Block::default() {
-            std::mem::swap(&mut min, &mut rec);
-        }
-        Asks { min, rec, year }
+        Asks { min: req::read(min, os), rec: req::read(rec, os), year }
     }
     /// Nothing in it that could be compared.
     pub fn is_empty(&self) -> bool {
@@ -225,7 +226,7 @@ pub fn judge(m: &Machine, a: &Asks) -> Option<Verdict> {
     }
     // Programs for other chips run through a translator here; how well is not written on any page.
     if m.arm && m.os == Os::Windows {
-        return Some(Verdict::of(Level::Unsure, vec![Part::Processor]));
+        return Some(Verdict::of(Level::Unsure, vec![Part::System]));
     }
     // Macs since 10.15 do not start 32-bit programs, and a page that names only older systems does not say which kind it is.
     if m.os == Os::Macos && a.min.os.is_some_and(|v| v < (10, 12)) && a.rec.os.is_none_or(|v| v < (10, 15)) {
@@ -243,6 +244,12 @@ pub fn judge(m: &Machine, a: &Asks) -> Option<Verdict> {
     // memory of the card that is not known does not matter once the card itself is good enough by name
     note(Part::Graphics, a.min.says_graphics, min.graphics);
     note(Part::Processor, a.min.says_cpu, min.processor);
+    if fine.is_empty() && open.is_empty() {
+        // only a recommendation is published: it can say yes, but falling short of it is no shortage
+        let rec = compare(m, &a.rec, a.year);
+        let all = (rec.memory, rec.graphics) == (Some(true), Some(true)) && rec.video_memory != Some(false) && (!a.rec.says_cpu || rec.processor == Some(true));
+        return Some(Verdict::of(if all { Level::Well } else { Level::Unsure }, Vec::new()));
+    }
     if fine.is_empty() {
         return Some(Verdict::of(Level::Unsure, open));
     }
@@ -260,11 +267,12 @@ pub fn judge(m: &Machine, a: &Asks) -> Option<Verdict> {
     }
 
     let rec = compare(m, &a.rec, a.year);
-    let below: Vec<Part> = [(Part::Memory, rec.memory), (Part::Graphics, rec.graphics), (Part::VideoMemory, rec.video_memory), (Part::Processor, rec.processor)]
-        .into_iter()
-        .filter(|(p, x)| *x == Some(false) && !(*p == Part::VideoMemory && rec.graphics == Some(false)))
-        .map(|x| x.0)
-        .collect();
+    let below: Vec<Part> =
+        [(Part::Memory, rec.memory), (Part::Graphics, rec.graphics), (Part::VideoMemory, rec.video_memory), (Part::Processor, rec.processor)]
+            .into_iter()
+            .filter(|(p, x)| *x == Some(false) && !(*p == Part::VideoMemory && rec.graphics == Some(false)))
+            .map(|x| x.0)
+            .collect();
     if !below.is_empty() {
         let numbers = (below == [Part::Memory]).then(|| (a.rec.memory, m.ram_gb.map(|g| g as f32)));
         let (need, have) = numbers.unwrap_or((None, None));

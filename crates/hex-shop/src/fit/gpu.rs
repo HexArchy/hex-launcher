@@ -98,7 +98,13 @@ fn nvidia(n: u32, t: Tail, mx: bool) -> Option<Card> {
     }
     if t.series || matches!(n, 1000 | 1600 | 2000 | 3000 | 4000 | 5000) || (n < 1000 && n % 100 == 0) {
         // "GTX 900 series": the weakest of it to the strongest
-        let g = if n < 100 { n } else if n >= 1000 { n / 100 } else { n / 100 * 100 };
+        let g = if n < 100 {
+            n
+        } else if n >= 1000 {
+            n / 100
+        } else {
+            n / 100 * 100
+        };
         let of = |x: u32| if n < 1000 && n >= 100 { x / 100 * 100 == g && x < 1000 } else { x / 100 == g && x >= 1000 };
         let all = || NVIDIA.iter().filter(|x| of(x.0) && x.1 >= 2);
         if let Some(lo) = all().map(|x| x.1).min() {
@@ -180,7 +186,11 @@ fn radeon(n: u32, t: Tail, line: Line) -> Option<Card> {
         RADEON_R.iter().find(|x| x.0 == n).map(|x| {
             let s = if t.x && x.2 > 0 { x.2 } else { x.1 };
             // "R9 M380X" is another, weaker card
-            if t.m { c(s * 5 / 10, s * 7 / 10) } else { c(s, s) }
+            if t.m {
+                c(s * 5 / 10, s * 7 / 10)
+            } else {
+                c(s, s)
+            }
         })
     };
     let rx = || {
@@ -437,7 +447,8 @@ pub fn own(name: &str) -> Option<Card> {
     if list.is_empty() && !unknown {
         // graphics in the processor, sold without a number
         if text.contains("radeon") && text.contains("graphics") {
-            list.push(Card { integrated: true, dx12: true, ..card(Maker::Amd, 9, 20) });
+            // from the two units of a desktop Ryzen 7000 to a Ryzen Z1 Extreme; `unnamed_amd` narrows it down by the processor
+            list.push(Card { integrated: true, dx12: true, ..card(Maker::Amd, 5, 37) });
         } else if text.contains("intel") && text.contains("graphics") {
             list.push(Card { integrated: true, dx12: true, ..card(Maker::Intel, 9, 34) });
         }
@@ -446,6 +457,24 @@ pub fn own(name: &str) -> Option<Card> {
     let lo = list.iter().map(|c| c.rank.lo).min()?;
     let hi = list.iter().map(|c| c.rank.hi).max()?;
     Some(Card { rank: Rank { lo, hi, ..first.rank }, ..first })
+}
+
+/// "AMD Radeon Graphics" says nothing about the size; the processor it sits in does.
+pub fn unnamed_amd(card: &mut Card, cpu: &str) {
+    if !card.integrated || (card.rank.maker, card.rank.lo, card.rank.hi) != (Maker::Amd, 5, 37) {
+        return;
+    }
+    let text = plain(cpu);
+    let w = words(&text);
+    let Some(i) = w.iter().position(|x| x.num().is_some_and(|n| (2000..10000).contains(&n))) else { return };
+    let (n, laptop) = (w[i].num().unwrap_or(0), w.get(i + 1).is_some_and(|x| x.glued && matches!(x.s.as_str(), "u" | "h" | "hs" | "hx" | "g" | "ge")));
+    let (lo, hi) = match n {
+        2000..=5999 => (9, 20),
+        7000..=7999 if laptop && matches!(n / 10 % 10, 2 | 3) => (6, 20),
+        7000..=9999 if !laptop => (5, 7),
+        _ => return,
+    };
+    card.rank = Rank { lo, hi, ..card.rank };
 }
 
 #[cfg(test)]
@@ -463,7 +492,15 @@ mod tests {
 
     #[test]
     fn the_same_card_however_it_is_written() {
-        for s in ["NVIDIA GeForce GTX 1060", "GTX1060", "Nvidia 1060", "NVIDIA GEFORCE GTX 1060 6 GB", "geforce\u{ae} gtx\u{2122} 1060 (6GB)", "GTX 1060 at 1920x1080", "GTX 1060 @ 1080p 60fps"] {
+        for s in [
+            "NVIDIA GeForce GTX 1060",
+            "GTX1060",
+            "Nvidia 1060",
+            "NVIDIA GEFORCE GTX 1060 6 GB",
+            "geforce\u{ae} gtx\u{2122} 1060 (6GB)",
+            "GTX 1060 at 1920x1080",
+            "GTX 1060 @ 1080p 60fps",
+        ] {
             assert_eq!(one(s), 40, "{s}");
         }
         assert_eq!(one("RTX 3060ti"), 66);
@@ -503,6 +540,14 @@ mod tests {
         assert_eq!(at("Intel HD Graphics"), [(2, 11)]);
         assert!(own("Intel(R) UHD Graphics 770").unwrap().integrated);
         assert!(own("AMD Radeon(TM) Graphics").unwrap().integrated);
+        let sized = |cpu: &str| {
+            let mut c = own("AMD Radeon(TM) Graphics").unwrap();
+            unnamed_amd(&mut c, cpu);
+            (c.rank.lo, c.rank.hi)
+        };
+        assert_eq!(sized("AMD Ryzen 7 5800H with Radeon Graphics"), (9, 20));
+        assert_eq!(sized("AMD Ryzen 7 7800X3D 8-Core Processor"), (5, 7));
+        assert_eq!(sized("AMD Ryzen Z1 Extreme"), (5, 37));
         assert_eq!(own("AMD Radeon 780M Graphics").unwrap().rank.lo, 30);
         assert_eq!(own("NVIDIA GeForce GTX 860M").unwrap().rank.lo, 18, "not AMD's 860M");
         assert_eq!(own("AMD Custom GPU 0405").unwrap().rank.lo, 22);

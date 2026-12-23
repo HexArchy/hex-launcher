@@ -37,12 +37,35 @@ fn main() {
                     println!("{} {} {part} {what} | {line} | {read}", g["id"], g["lang"].as_str().unwrap_or(""));
                 }
             };
-            note("memory", has(&["memory", "оперативная", "arbeitsspeicher", "mémoire", "memoria", "memória", "pamięć", "内存"]), b.memory.is_some(), format!("{:?}", b.memory));
-            note("disk", has(&["storage", "hard", "место", "speicherplatz", "espace", "almacen", "armazen", "miejsce", "存储"]), b.disk.is_some(), format!("{:?}", b.disk));
+            note(
+                "memory",
+                has(&["memory", "оперативная", "arbeitsspeicher", "mémoire", "memoria", "memória", "pamięć", "内存"]),
+                b.memory.is_some(),
+                format!("{:?}", b.memory),
+            );
+            note(
+                "disk",
+                has(&["storage", "hard", "место", "speicherplatz", "espace", "almacen", "armazen", "miejsce", "存储"]),
+                b.disk.is_some(),
+                format!("{:?}", b.disk),
+            );
             let cpus: Vec<_> = b.cpus.iter().map(|c| (c.rank.lo, c.rank.hi)).collect();
-            note("processor", has(&["processor", "процессор", "prozessor", "processeur", "procesador", "processador", "procesor", "处理器"]), !cpus.is_empty(), format!("{cpus:?}"));
-            let g2 = b.graphics.as_ref().map(|g| (g.cards.iter().map(|c| (c.rank.lo, c.rank.hi, c.vram)).collect::<Vec<_>>(), g.vram, g.any, g.feature, g.no_integrated));
-            note("graphics", has(&["graphics", "video card", "видеокарта", "grafik", "graphiques", "gráficos", "placa", "karta", "显卡"]), b.graphics.is_some(), format!("{g2:?}"));
+            note(
+                "processor",
+                has(&["processor", "процессор", "prozessor", "processeur", "procesador", "processador", "procesor", "处理器"]),
+                !cpus.is_empty(),
+                format!("{cpus:?}"),
+            );
+            let g2 = b
+                .graphics
+                .as_ref()
+                .map(|g| (g.cards.iter().map(|c| (c.rank.lo, c.rank.hi, c.vram)).collect::<Vec<_>>(), g.vram, g.any, g.feature, g.no_integrated));
+            note(
+                "graphics",
+                has(&["graphics", "video card", "видеокарта", "grafik", "graphiques", "gráficos", "placa", "karta", "显卡"]),
+                b.graphics.is_some(),
+                format!("{g2:?}"),
+            );
             if os != Os::Linux {
                 note("system", has(&["os", "ос", "betriebs", "syst", "so:", "so *", "操作"]), b.os.is_some(), format!("{:?}", b.os));
             }

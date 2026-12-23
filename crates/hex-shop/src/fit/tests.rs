@@ -62,7 +62,8 @@ fn only_a_minimum() {
     let v = says(&pc("Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz", "Intel(R) UHD Graphics 620", 1, 8), small, "");
     assert_eq!(v.level, Level::Enough);
     // a game that needs a card of its own
-    let v = says(&pc("Intel(R) Core(TM) i5-8250U", "Intel(R) UHD Graphics 620", 1, 8), "Memory: 4 GB RAM | Graphics: Dedicated graphics card with DirectX 11", "");
+    let v =
+        says(&pc("Intel(R) Core(TM) i5-8250U", "Intel(R) UHD Graphics 620", 1, 8), "Memory: 4 GB RAM | Graphics: Dedicated graphics card with DirectX 11", "");
     assert_eq!(v.level, Level::Partly);
 }
 
@@ -80,8 +81,18 @@ fn windows_11_and_macs() {
     let ten = Machine { os_version: (10, 0, 19045), ..pc("AMD Ryzen 7 5800X", "NVIDIA GeForce RTX 3070", 8, 32) };
     assert_eq!(says(&ten, &MIN.replace("Windows 10", "Windows 11"), REC).parts, vec![Part::System]);
     assert_eq!(says(&ten, MIN, REC).level, Level::Well);
-    let mac = Machine { os_version: (15, 2, 0), ram_gb: Some(16), arm: true, free_gb: Some(100), ..Machine::new(Os::Macos, Some("Apple M2"), &[("Apple M2".into(), None)]) };
-    let v = says(&mac, "OS: macOS 12 | Processor: Apple M1 | Memory: 8 GB RAM | Graphics: Apple M1", "OS: macOS 13 | Processor: Apple M1 Pro | Memory: 16 GB RAM | Graphics: Apple M1 Pro");
+    let mac = Machine {
+        os_version: (15, 2, 0),
+        ram_gb: Some(16),
+        arm: true,
+        free_gb: Some(100),
+        ..Machine::new(Os::Macos, Some("Apple M2"), &[("Apple M2".into(), None)])
+    };
+    let v = says(
+        &mac,
+        "OS: macOS 12 | Processor: Apple M1 | Memory: 8 GB RAM | Graphics: Apple M1",
+        "OS: macOS 13 | Processor: Apple M1 Pro | Memory: 16 GB RAM | Graphics: Apple M1 Pro",
+    );
     assert_eq!((v.level, v.parts), (Level::Below, vec![Part::Graphics]));
     assert_eq!(says(&mac, "OS: OS X 10.7 | Processor: Intel Core i5 | Memory: 4 GB RAM", "").level, Level::Unsure);
     assert_eq!(says(&mac, "OS: macOS 26 | Memory: 4 GB RAM", "").parts, vec![Part::System]);
@@ -93,7 +104,11 @@ fn windows_11_and_macs() {
 
 #[test]
 fn a_page_that_contradicts_itself() {
-    let v = says(&pc("AMD Ryzen 7 5800X", "NVIDIA GeForce RTX 2060", 6, 16), "Memory: 16 GB RAM | Graphics: RTX 2060 | Processor: Ryzen 5 3600", "Memory: 8 GB RAM | Graphics: GTX 960 | Processor: Ryzen 5 1600");
+    let v = says(
+        &pc("AMD Ryzen 7 5800X", "NVIDIA GeForce RTX 2060", 6, 16),
+        "Memory: 16 GB RAM | Graphics: RTX 2060 | Processor: Ryzen 5 3600",
+        "Memory: 8 GB RAM | Graphics: GTX 960 | Processor: Ryzen 5 1600",
+    );
     assert_eq!(v.level, Level::Enough);
 }
 
@@ -102,4 +117,12 @@ fn memory_as_sold_and_years() {
     let gb = |g: f64| sold_memory((g * f64::from(1u32 << 30)) as u64);
     assert_eq!((gb(15.9), gb(14.5), gb(13.9), gb(7.7), gb(31.8), gb(16.0)), (Some(16), Some(16), Some(16), Some(8), Some(32), Some(16)));
     assert_eq!((year_of("11 Sep, 2017"), year_of("Coming soon")), (Some(2017), None));
+}
+
+#[test]
+fn only_a_recommendation() {
+    let strong = pc("AMD Ryzen 7 5800X", "NVIDIA GeForce RTX 3070", 8, 32);
+    assert_eq!(says(&strong, "OS: Windows 10", REC).level, Level::Well);
+    let weak = pc("Intel(R) Core(TM) i5-8250U", "Intel(R) UHD Graphics 620", 1, 8);
+    assert_eq!(says(&weak, "OS: Windows 10", REC).level, Level::Unsure, "below a recommendation is not below the minimum");
 }

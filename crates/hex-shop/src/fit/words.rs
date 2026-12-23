@@ -40,7 +40,13 @@ pub fn words(text: &str) -> Vec<Word> {
     while i < c.len() {
         let start = i;
         if c[i].is_ascii_digit() {
-            while i < c.len() && (c[i].is_ascii_digit() || (matches!(c[i], '.' | ',') && c.get(i + 1).is_some_and(char::is_ascii_digit) && !c[start..i].contains(&'.') && !c[start..i].contains(&','))) {
+            while i < c.len()
+                && (c[i].is_ascii_digit()
+                    || (matches!(c[i], '.' | ',')
+                        && c.get(i + 1).is_some_and(char::is_ascii_digit)
+                        && !c[start..i].contains(&'.')
+                        && !c[start..i].contains(&',')))
+            {
                 i += 1;
             }
         } else if c[i].is_alphabetic() {

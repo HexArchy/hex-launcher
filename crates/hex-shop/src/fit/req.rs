@@ -23,64 +23,183 @@ enum Field {
 const LABELS: [(Field, &[&str]); 8] = [
     (
         Field::VideoMemory,
-        &["video memory", "video ram", "vram", "graphics memory", "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}", "grafikspeicher", "dedicated video ram"],
+        &[
+            "video memory",
+            "video ram",
+            "vram",
+            "graphics memory",
+            "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
+            "grafikspeicher",
+            "dedicated video ram",
+        ],
     ),
     (
         Field::Disk,
         &[
-            "storage", "hard drive", "hard disk", "harddisk", "hard-disk", "disk space", "disc space", "disk", "hdd", "free space", "available space", "space", "drive space", "game size", "install size",
+            "storage",
+            "hard drive",
+            "hard disk",
+            "harddisk",
+            "hard-disk",
+            "disk space",
+            "disc space",
+            "disk",
+            "hdd",
+            "free space",
+            "available space",
+            "space",
+            "drive space",
+            "game size",
+            "install size",
             "\u{43c}\u{435}\u{441}\u{442}\u{43e} \u{43d}\u{430} \u{434}\u{438}\u{441}\u{43a}\u{435}", // место на диске
-            "\u{436}\u{435}\u{441}\u{442}\u{43a}\u{438}\u{439} \u{434}\u{438}\u{441}\u{43a}", // жесткий диск
+            "\u{436}\u{435}\u{441}\u{442}\u{43a}\u{438}\u{439} \u{434}\u{438}\u{441}\u{43a}",         // жесткий диск
             "\u{441}\u{432}\u{43e}\u{431}\u{43e}\u{434}\u{43d}\u{43e}\u{435} \u{43c}\u{435}\u{441}\u{442}\u{43e}", // свободное место
             "\u{434}\u{438}\u{441}\u{43a}",
-            "speicherplatz", "festplatte", "espace disque", "disque dur", "almacenamiento", "disco duro", "armazenamento", "miejsce na dysku", "dysk", "archiviazione", "spazio",
-            "\u{5b58}\u{50a8}\u{7a7a}\u{95f4}", "\u{786c}\u{76d8}",
+            "speicherplatz",
+            "festplatte",
+            "espace disque",
+            "disque dur",
+            "almacenamiento",
+            "disco duro",
+            "armazenamento",
+            "miejsce na dysku",
+            "dysk",
+            "archiviazione",
+            "spazio",
+            "\u{5b58}\u{50a8}\u{7a7a}\u{95f4}",
+            "\u{786c}\u{76d8}",
         ],
     ),
     (
         Field::Memory,
         &[
-            "memory", "ram", "system ram", "system memory",
+            "memory",
+            "ram",
+            "system ram",
+            "system memory",
             "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430}\u{44f} \u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}", // оперативная память
             "\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
             "\u{43e}\u{437}\u{443}",
-            "arbeitsspeicher", "m\u{e9}moire", "memoria", "mem\u{f3}ria", "pami\u{119}\u{107}", "\u{5185}\u{5b58}",
+            "arbeitsspeicher",
+            "m\u{e9}moire",
+            "memoria",
+            "mem\u{f3}ria",
+            "pami\u{119}\u{107}",
+            "\u{5185}\u{5b58}",
         ],
     ),
     (
         Field::Cpu,
         &[
-            "processor", "cpu", "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{441}\u{43e}\u{440}", "\u{446}\u{43f}", "prozessor", "processeur", "procesador", "processador", "procesor", "processore", "\u{5904}\u{7406}\u{5668}",
+            "processor",
+            "cpu",
+            "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{441}\u{43e}\u{440}",
+            "\u{446}\u{43f}",
+            "prozessor",
+            "processeur",
+            "procesador",
+            "processador",
+            "procesor",
+            "processore",
+            "\u{5904}\u{7406}\u{5668}",
         ],
     ),
     (
         Field::Graphics,
         &[
-            "graphics", "graphic", "video card", "videocard", "video adapter", "video", "gpu", "display", "3d",
+            "graphics",
+            "graphic",
+            "video card",
+            "videocard",
+            "video adapter",
+            "video",
+            "gpu",
+            "display",
+            "3d",
             "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43a}\u{430}\u{440}\u{442}\u{430}", // видеокарта
             "\u{432}\u{438}\u{434}\u{435}\u{43e}",
             "\u{433}\u{440}\u{430}\u{444}\u{438}\u{43a}\u{430}",
-            "grafik", "graphique", "graphiques", "gr\u{e1}ficos", "tarjeta", "placa de v\u{ed}deo", "karta graficzna", "scheda video", "\u{663e}\u{5361}",
+            "grafik",
+            "graphique",
+            "graphiques",
+            "gr\u{e1}ficos",
+            "tarjeta",
+            "placa de v\u{ed}deo",
+            "karta graficzna",
+            "scheda video",
+            "\u{663e}\u{5361}",
         ],
     ),
     (Field::DirectX, &["directx", "direct x", "dx version"]),
     (
         Field::Os,
         &[
-            "os", "operating system", "supported os", "\u{43e}\u{441}", "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{446}\u{438}\u{43e}\u{43d}\u{43d}\u{430}\u{44f} \u{441}\u{438}\u{441}\u{442}\u{435}\u{43c}\u{430}",
-            "betriebssystem", "syst\u{e8}me d'exploitation", "so", "sistema operativo", "system operacyjny", "\u{64cd}\u{4f5c}\u{7cfb}\u{7edf}", "windows", "macos", "mac os",
+            "os",
+            "operating system",
+            "supported os",
+            "\u{43e}\u{441}",
+            "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{446}\u{438}\u{43e}\u{43d}\u{43d}\u{430}\u{44f} \u{441}\u{438}\u{441}\u{442}\u{435}\u{43c}\u{430}",
+            "betriebssystem",
+            "syst\u{e8}me d'exploitation",
+            "so",
+            "sistema operativo",
+            "system operacyjny",
+            "\u{64cd}\u{4f5c}\u{7cfb}\u{7edf}",
+            "windows",
+            "macos",
+            "mac os",
         ],
     ),
     (
         Field::Other,
         &[
-            "additional", "notes", "network", "sound", "audio", "vr support", "internet", "input", "controller", "online", "other", "peripherals",
+            "additional",
+            "notes",
+            "network",
+            "sound",
+            "audio",
+            "vr support",
+            "internet",
+            "input",
+            "controller",
+            "online",
+            "other",
+            "peripherals",
             "\u{434}\u{43e}\u{43f}\u{43e}\u{43b}\u{43d}\u{438}\u{442}\u{435}\u{43b}\u{44c}\u{43d}\u{43e}", // дополнительно
-            "\u{441}\u{435}\u{442}\u{44c}", "\u{437}\u{432}\u{443}\u{43a}\u{43e}\u{432}\u{430}\u{44f}", "\u{43f}\u{43e}\u{434}\u{434}\u{435}\u{440}\u{436}\u{43a}\u{430}",
-            "minimum", "recommended", "\u{43c}\u{438}\u{43d}\u{438}\u{43c}\u{430}\u{43b}\u{44c}\u{43d}\u{44b}\u{435}", "\u{440}\u{435}\u{43a}\u{43e}\u{43c}\u{435}\u{43d}\u{434}\u{43e}\u{432}\u{430}\u{43d}\u{43d}\u{44b}\u{435}",
-            "mindestanforderungen", "empfohlen", "minimale", "recommand\u{e9}e", "m\u{ed}nimo", "recomendado", "\u{6700}\u{4f4e}\u{914d}\u{7f6e}", "\u{63a8}\u{8350}\u{914d}\u{7f6e}", "konfiguracja",
-            "\u{7f51}\u{7edc}", "\u{58f0}\u{5361}", "\u{9644}\u{6ce8}", "zus\u{e4}tzliche", "netzwerk", "soundkarte", "notes suppl", "r\u{e9}seau", "carte son", "red", "tarjeta de sonido", "notas", "rede", "placa de som", "outras",
-            "sie\u{107}", "karta d\u{17a}wi\u{119}kowa", "dodatkowe",
+            "\u{441}\u{435}\u{442}\u{44c}",
+            "\u{437}\u{432}\u{443}\u{43a}\u{43e}\u{432}\u{430}\u{44f}",
+            "\u{43f}\u{43e}\u{434}\u{434}\u{435}\u{440}\u{436}\u{43a}\u{430}",
+            "minimum",
+            "recommended",
+            "\u{43c}\u{438}\u{43d}\u{438}\u{43c}\u{430}\u{43b}\u{44c}\u{43d}\u{44b}\u{435}",
+            "\u{440}\u{435}\u{43a}\u{43e}\u{43c}\u{435}\u{43d}\u{434}\u{43e}\u{432}\u{430}\u{43d}\u{43d}\u{44b}\u{435}",
+            "mindestanforderungen",
+            "empfohlen",
+            "minimale",
+            "recommand\u{e9}e",
+            "m\u{ed}nimo",
+            "recomendado",
+            "\u{6700}\u{4f4e}\u{914d}\u{7f6e}",
+            "\u{63a8}\u{8350}\u{914d}\u{7f6e}",
+            "konfiguracja",
+            "\u{7f51}\u{7edc}",
+            "\u{58f0}\u{5361}",
+            "\u{9644}\u{6ce8}",
+            "zus\u{e4}tzliche",
+            "netzwerk",
+            "soundkarte",
+            "notes suppl",
+            "r\u{e9}seau",
+            "carte son",
+            "red",
+            "tarjeta de sonido",
+            "notas",
+            "rede",
+            "placa de som",
+            "outras",
+            "sie\u{107}",
+            "karta d\u{17a}wi\u{119}kowa",
+            "dodatkowe",
         ],
     ),
 ];
@@ -143,8 +262,13 @@ fn sane_memory(gb: f32) -> bool {
 
 fn graphics(text: &str, into: &mut Graphics) {
     let (text, refused) = without_refusals(text);
-    let own_chip = |t: &str| ["integrated", "onboard", "on-board", "\u{432}\u{441}\u{442}\u{440}\u{43e}\u{435}\u{43d}", "\u{438}\u{43d}\u{442}\u{435}\u{433}\u{440}"].iter().any(|x| t.contains(x));
-    into.no_integrated |= refused || ["dedicated", "discrete", "\u{434}\u{438}\u{441}\u{43a}\u{440}\u{435}\u{442}"].iter().any(|x| text.contains(x)) && !own_chip(&text);
+    let own_chip = |t: &str| {
+        ["integrated", "onboard", "on-board", "\u{432}\u{441}\u{442}\u{440}\u{43e}\u{435}\u{43d}", "\u{438}\u{43d}\u{442}\u{435}\u{433}\u{440}"]
+            .iter()
+            .any(|x| t.contains(x))
+    };
+    into.no_integrated |=
+        refused || ["dedicated", "discrete", "\u{434}\u{438}\u{441}\u{43a}\u{440}\u{435}\u{442}"].iter().any(|x| text.contains(x)) && !own_chip(&text);
     let (cards, _) = gpu::cards(&text);
     into.cards.extend(cards);
     // "any dedicated card, or Intel UHD 620"
@@ -191,8 +315,16 @@ fn os_version(text: &str, os: Os) -> Option<(u32, u32)> {
             .map(|v| (v, 0)),
         Os::Macos => {
             const NAMES: [(&str, u32, u32); 10] = [
-                ("high sierra", 10, 13), ("sierra", 10, 12), ("el capitan", 10, 11), ("yosemite", 10, 10), ("mojave", 10, 14), ("catalina", 10, 15), ("big sur", 11, 0), ("monterey", 12, 0),
-                ("ventura", 13, 0), ("sonoma", 14, 0),
+                ("high sierra", 10, 13),
+                ("sierra", 10, 12),
+                ("el capitan", 10, 11),
+                ("yosemite", 10, 10),
+                ("mojave", 10, 14),
+                ("catalina", 10, 15),
+                ("big sur", 11, 0),
+                ("monterey", 12, 0),
+                ("ventura", 13, 0),
+                ("sonoma", 14, 0),
             ];
             let number = w.iter().filter_map(|x| {
                 let (a, b) = x.s.split_once('.').unwrap_or((&x.s, "0"));
@@ -242,7 +374,11 @@ pub fn read(lines: &[String], os: Os) -> Block {
                 b.says_memory = true;
                 let w = words(text);
                 // "8 GB RAM, 2 GB VRAM"
-                let a = amounts(&w).into_iter().filter(|(i, _)| !w.get(i + 2).is_some_and(|x| x.s.starts_with("vram") || x.s == "video")).map(|x| x.1).find(|g| sane_memory(*g));
+                let a = amounts(&w)
+                    .into_iter()
+                    .filter(|(i, _)| !w.get(i + 2).is_some_and(|x| x.s.starts_with("vram") || x.s == "video"))
+                    .map(|x| x.1)
+                    .find(|g| sane_memory(*g));
                 b.memory = b.memory.or(a).or_else(|| bare_gb(&w));
             }
             Field::Cpu => {
@@ -316,7 +452,14 @@ mod tests {
 
     #[test]
     fn labels_of_a_few_languages() {
-        let en = of(&["Minimum:", "\u{2022} OS *: Windows 7 / 8.1 / 10", "\u{2022} Processor: Intel Core i5-8400", "\u{2022} Memory: 12 GB RAM", "\u{2022} Graphics: GTX 1060 3 GB", "\u{2022} Storage: 60 GB available space"]);
+        let en = of(&[
+            "Minimum:",
+            "\u{2022} OS *: Windows 7 / 8.1 / 10",
+            "\u{2022} Processor: Intel Core i5-8400",
+            "\u{2022} Memory: 12 GB RAM",
+            "\u{2022} Graphics: GTX 1060 3 GB",
+            "\u{2022} Storage: 60 GB available space",
+        ]);
         assert_eq!((en.memory, en.disk, en.os, en.cpus.len()), (Some(12.0), Some(60.0), Some((7, 0)), 1));
         assert_eq!(en.graphics.unwrap().cards[0].vram, Some(3.0));
         let ru = of(&["\u{41e}\u{421}: Windows 10", "\u{41e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430}\u{44f} \u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}: 8 GB \u{41e}\u{417}\u{423}", "\u{41c}\u{435}\u{441}\u{442}\u{43e} \u{43d}\u{430} \u{434}\u{438}\u{441}\u{43a}\u{435}: 1.5 \u{413}\u{411}", "\u{412}\u{438}\u{434}\u{435}\u{43e}\u{43a}\u{430}\u{440}\u{442}\u{430}: GTX 960"]);

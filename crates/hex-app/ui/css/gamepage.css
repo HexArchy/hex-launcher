@@ -55,6 +55,9 @@
 .pshort { font-size: calc(38 * var(--ut)); font-weight: 400; line-height: 1.38; max-width: calc(1500 * var(--u)); text-shadow: var(--shadow-text); }
 .pfull { margin-top: calc(24 * var(--u)); max-width: calc(1500 * var(--u)); display: flex; flex-direction: column; gap: calc(16 * var(--u)); }
 .pfull p { font-size: calc(32 * var(--ut)); font-weight: 300; line-height: 1.42; color: rgba(255, 255, 255, max(.88, var(--dim))); text-shadow: var(--shadow-text); }
+.pcard.pfit { display: flex; align-items: center; justify-content: space-between; gap: calc(30 * var(--u)); width: 100%; max-width: calc(1500 * var(--u)); min-height: calc(110 * var(--u)); padding: calc(20 * var(--u)) calc(36 * var(--u)); background: rgba(255, 255, 255, .11); font-size: calc(34 * var(--ut)); }
+.pfit b { font-weight: 400; line-height: 1.32; }
+.psect.fit .fitcols { max-width: calc(1500 * var(--u)); margin-top: calc(18 * var(--u)); }
 .ptoggle-row { margin-top: calc(30 * var(--u)); }
 .pcard { display: block; text-align: left; border-radius: calc(26 * var(--u)); overflow: visible; flex: none; transition: transform var(--dur-fast) var(--ease-spring); }
 .pcard::after { border-radius: calc(34 * var(--u)); }

@@ -3,6 +3,7 @@
 // #settings/signins&sgon, #wizard/bring&otherhex: the sign-in transfer (flags in mocksignin.js)
 // #settings/phone&phon: Hex on the phone (flags in mockphone.js)
 // #stats&year=2026[-11][&yp=<page>]: "Your year in games" (flags in mockyear.js).
+// #storepage/<key>, #page/<id of a game that is not installed>&info: "will it run here" with &lowram, lowdisk, lowgpu, newgpu, crossover, proton, deck, nohw (mockshop.js)
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: system[=output|sleep|restart|shutdown] (the system menu over any screen; gamerun: with a game running), rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
@@ -34,7 +35,7 @@ export function applyHash() {
     const list = homeGames();
     const n = b !== undefined ? b : a;   // #home/<n> or #home/<tab>/<n>, the tab is ignored
     const i = n === 'lib' ? -1 : +n || 0;
-    const g = i < 0 ? null : list[Math.min(i, list.length - 1)];
+    const g = i < 0 ? null : state.games.find((x) => x.id === n) || list[Math.min(i, list.length - 1)];   // #page/<game id>: also a game that is not installed
     set(g ? { focusId: g.id, lastGameId: g.id } : { focusId: SPECIAL_LIB, lastGameId: list[0] ? list[0].id : null });
     if (!list.length && i > 0) {   // the library is still loading: apply the index once the games arrive
       const off = subscribe((keys) => {

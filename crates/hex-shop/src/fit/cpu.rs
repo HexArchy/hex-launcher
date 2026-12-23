@@ -183,7 +183,8 @@ pub fn processors(text: &str) -> Vec<Cpu> {
     // "8th gen", "4th generation"
     let gen = (0..w.len()).find_map(|i| {
         let th = w.get(i + 1).filter(|x| matches!(x.s.as_str(), "st" | "nd" | "rd" | "th")).map_or(i, |_| i + 1);
-        let near = w.get(th + 1).is_some_and(|x| x.s.starts_with("gen")) || (th > i && (th + 2..th + 4).any(|k| w.get(k).is_some_and(|x| x.s.starts_with("gen"))));
+        let near =
+            w.get(th + 1).is_some_and(|x| x.s.starts_with("gen")) || (th > i && (th + 2..th + 4).any(|k| w.get(k).is_some_and(|x| x.s.starts_with("gen"))));
         num(i).filter(|g| near && (1..=14).contains(g))
     });
     let mut out: Vec<Cpu> = Vec::new();
@@ -232,7 +233,13 @@ pub fn processors(text: &str) -> Vec<Cpu> {
             }
             "core" if (is(i + 1, "2") && !clock(i + 1)) || is(i + 1, "duo") => {
                 let quad = (i + 1..i + 4).any(|k| is(k, "quad") || is(k, "q") || is(k, "extreme"));
-                out.push(if quad { c(Maker::Intel, 14, 17) } else if is(i + 1, "2") { c(Maker::Intel, 8, 11) } else { c(Maker::Intel, 6, 7) });
+                out.push(if quad {
+                    c(Maker::Intel, 14, 17)
+                } else if is(i + 1, "2") {
+                    c(Maker::Intel, 8, 11)
+                } else {
+                    c(Maker::Intel, 6, 7)
+                });
                 i += if quad && !is(i + 2, "q") { 2 } else { 1 };
             }
             "pentium" => {
@@ -254,7 +261,9 @@ pub fn processors(text: &str) -> Vec<Cpu> {
             "celeron" => out.push(c(Maker::Intel, 2, 12)),
             "atom" => out.push(c(Maker::Intel, 2, 5)),
             // the small chips of cheap laptops and mini PCs
-            "n" if w.get(i + 1).is_some_and(|x| x.glued) && num(i + 1).is_some_and(|n| matches!(n, 95 | 97 | 100 | 150 | 200 | 305)) => out.push(c(Maker::Intel, 24, 30)),
+            "n" if w.get(i + 1).is_some_and(|x| x.glued) && num(i + 1).is_some_and(|n| matches!(n, 95 | 97 | 100 | 150 | 200 | 305)) => {
+                out.push(c(Maker::Intel, 24, 30))
+            }
             "athlon" => {
                 let win = |s: &str| (i + 1..i + 5).any(|k| is(k, s));
                 let s = if win("ii") {
@@ -354,7 +363,9 @@ pub fn processors(text: &str) -> Vec<Cpu> {
             }
             "snapdragon" => out.push(c(Maker::Other, 40, 70)),
             "silicon" => out.push(c(Maker::Apple, APPLE[0], APPLE[0])),
-            "m" if !is(i.wrapping_sub(1), "core") && is(i.wrapping_sub(1), "apple") || !is(i.wrapping_sub(1), "core") && (w.get(i + 1).is_some_and(|x| x.glued) && text.contains("apple")) => {
+            "m" if !is(i.wrapping_sub(1), "core") && is(i.wrapping_sub(1), "apple")
+                || !is(i.wrapping_sub(1), "core") && (w.get(i + 1).is_some_and(|x| x.glued) && text.contains("apple")) =>
+            {
                 if let Some(g) = num(i + 1).filter(|n| (1..=APPLE.len() as u32).contains(n)) {
                     let s = APPLE[g as usize - 1] + 2 * apple_tier(&w, i + 2).min(1) as u16;
                     out.push(c(Maker::Apple, s, s));
@@ -406,17 +417,18 @@ fn by_clock(text: &str, w: &[Word]) -> Option<Cpu> {
         let n = w[i].num().filter(|n| matches!(n, 1..=16))?;
         (i + 1..i + 3).any(|k| w.get(k).is_some_and(|x| x.s.starts_with("core") || x.s.starts_with("\u{44f}\u{434}"))).then_some(n)
     });
-    let cores = if has(&["quad", "4-core", "\u{447}\u{435}\u{442}\u{44b}\u{440}\u{435}\u{445}\u{44a}", "\u{447}\u{435}\u{442}\u{44b}\u{440}\u{451}\u{445}\u{44a}"]) {
-        4
-    } else if has(&["dual", "dual-core", "duo", "\u{434}\u{432}\u{443}\u{445}\u{44a}", "\u{434}\u{432}\u{443}\u{445}\u{44f}", "zweikern", "double c"]) {
-        2
-    } else if has(&["hexa", "six core", "six-core"]) {
-        6
-    } else if has(&["octa", "eight core", "eight-core"]) {
-        8
-    } else {
-        counted.unwrap_or(0)
-    };
+    let cores =
+        if has(&["quad", "4-core", "\u{447}\u{435}\u{442}\u{44b}\u{440}\u{435}\u{445}\u{44a}", "\u{447}\u{435}\u{442}\u{44b}\u{440}\u{451}\u{445}\u{44a}"]) {
+            4
+        } else if has(&["dual", "dual-core", "duo", "\u{434}\u{432}\u{443}\u{445}\u{44a}", "\u{434}\u{432}\u{443}\u{445}\u{44f}", "zweikern", "double c"]) {
+            2
+        } else if has(&["hexa", "six core", "six-core"]) {
+            6
+        } else if has(&["octa", "eight core", "eight-core"]) {
+            8
+        } else {
+            counted.unwrap_or(0)
+        };
     // per GHz: at least a chip of 2006, at most one of 2013
     let (lo, hi) = match (cores, ghz) {
         (0, None) => return None,
@@ -435,8 +447,9 @@ fn by_clock(text: &str, w: &[Word]) -> Option<Cpu> {
 pub fn needs(list: &[Cpu], year: Option<u32>) -> Vec<Rank> {
     list.iter()
         .map(|c| match (c.open, year) {
-            (Some(tier), Some(y)) => Rank { hi: newest(c.rank.maker, tier, y).max(c.rank.lo), ..c.rank },
-            _ => c.rank,
+            // a game without a date is one that is still to come: today's chips
+            (Some(tier), y) => Rank { hi: newest(c.rank.maker, tier, y.unwrap_or(u32::MAX)).max(c.rank.lo), ..c.rank },
+            (None, _) => c.rank,
         })
         .collect()
 }
@@ -495,7 +508,7 @@ mod tests {
     fn a_bare_family_is_bounded_by_the_year() {
         let i5 = processors("intel core i5");
         assert_eq!(needs(&i5, Some(2013))[0].hi, 31);
-        assert_eq!(needs(&i5, None)[0].hi, OPEN);
+        assert_eq!(needs(&i5, None)[0].hi, 82);
         assert_eq!(needs(&processors("ryzen 5"), Some(2018))[0].hi, 46);
     }
 

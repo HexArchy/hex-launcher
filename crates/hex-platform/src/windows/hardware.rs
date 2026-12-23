@@ -64,5 +64,9 @@ fn machine_is_arm() -> bool {
     let (mut process, mut native) = (0u16, 0u16);
     // SAFETY: the pseudo-handle of this process is always valid; both out-pointers are ours.
     let ok = unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, &mut native) };
-    if ok == 0 { cfg!(target_arch = "aarch64") } else { native == IMAGE_FILE_MACHINE_ARM64 }
+    if ok == 0 {
+        cfg!(target_arch = "aarch64")
+    } else {
+        native == IMAGE_FILE_MACHINE_ARM64
+    }
 }

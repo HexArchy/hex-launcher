@@ -76,11 +76,13 @@ pub fn version(text: &str) -> (u32, u32, u32) {
 pub fn read_linux(root: &Path) -> Hardware {
     let text = |p: &str| std::fs::read_to_string(root.join(p)).ok();
     let mut hw = Hardware::new(Os::Linux);
-    hw.cpu = text("proc/cpuinfo").and_then(|t| t.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).and_then(|(_, v)| one_line(v))));
+    hw.cpu =
+        text("proc/cpuinfo").and_then(|t| t.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).and_then(|(_, v)| one_line(v))));
     let dmi = |f: &str| text(&format!("sys/devices/virtual/dmi/id/{f}")).unwrap_or_default().trim().to_string();
     // Jupiter: LCD, Galileo: OLED
     hw.steam_deck = dmi("sys_vendor") == "Valve" && matches!(dmi("product_name").as_str(), "Jupiter" | "Galileo");
-    let mut cards: Vec<_> = std::fs::read_dir(root.join("sys/class/drm")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let mut cards: Vec<_> =
+        std::fs::read_dir(root.join("sys/class/drm")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     cards.retain(|n| n.strip_prefix("card").is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit())));
     cards.sort();
     let mut names = None;

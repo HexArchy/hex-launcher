@@ -266,11 +266,14 @@ html.reduce-motion .scard.skel * { animation: none; }
 .schart .dot { fill: #fff; }
 .schart-l { display: flex; justify-content: space-between; gap: calc(24 * var(--u)); margin-top: calc(14 * var(--u)); font-size: calc(28 * var(--ut)); color: rgba(255, 255, 255, max(.72, var(--dim))); }
 .starget .srow-l b { font-weight: 600; }
-.shw { display: grid; grid-template-columns: calc(210 * var(--u)) 1fr; gap: calc(4 * var(--u)) calc(24 * var(--u)); padding: calc(12 * var(--u)) calc(36 * var(--u)); border-bottom: calc(2 * var(--u)) solid rgba(255, 255, 255, .1); font-size: calc(30 * var(--ut)); }
-.shw b { grid-row: span 2; font-weight: 600; }
-.shw span { font-weight: 400; min-width: 0; overflow-wrap: anywhere; }
-.shw .sdim { font-size: calc(28 * var(--ut)); }
-.shw-v.lowRam, .shw-v.lowGpu, .shw-v.lowDisk { font-weight: 600; }
+.srow.sreq { min-height: calc(100 * var(--u)); }
+.srow.sreq b { font-weight: 400; line-height: 1.32; }
+/* the published requirements: minimum and recommended side by side */
+.fitcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(440 * var(--ut)), 1fr)); gap: calc(30 * var(--u)) calc(48 * var(--u)); padding: calc(14 * var(--u)) calc(36 * var(--u)); }
+.fitcols[hidden] { display: none; }
+.fitcol h4 { font-size: calc(30 * var(--ut)); font-weight: 600; margin-bottom: calc(14 * var(--u)); }
+.fitcol p { font-size: calc(28 * var(--ut)); font-weight: 400; line-height: 1.36; overflow-wrap: anywhere; margin-bottom: calc(14 * var(--u)); }
+.fitcol p span { display: block; color: rgba(255, 255, 255, max(.72, var(--dim))); }
 
 /* filter sheet: yes/no rows are switches; Show is the one white button */
 .fs-btn.primary { background: #fff; color: #0a0a0a; }
