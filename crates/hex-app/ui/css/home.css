@@ -100,7 +100,9 @@
 
 .home-empty { position: absolute; left: calc(230 * var(--u)); top: calc(560 * var(--u)); display: flex; flex-direction: column; gap: calc(14 * var(--u)); text-shadow: var(--shadow-text); }
 .home-empty b { font-size: calc(60 * var(--u)); font-weight: 600; }
-.home-empty span { font-size: calc(34 * var(--u)); font-weight: 400; color: var(--text-dim); }
+.home-empty span { font-size: calc(34 * var(--u)); font-weight: 400; color: var(--text-dim); max-width: calc(1100 * var(--u)); line-height: 1.4; }
+.home-empty .play { width: auto; align-self: flex-start; min-width: calc(424 * var(--u)); padding: 0 calc(56 * var(--u)); margin-top: calc(34 * var(--u)); }
+.home.no-games .tile.focus .ring { opacity: 0; }   /* the button has the ring */
 
 
 /* library tile focused: the last game's backdrop stays, one line says what Enter does */
