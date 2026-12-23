@@ -4,6 +4,7 @@
 import * as media from './i18nmedia.js';
 import * as prompts from './i18nprompts.js';
 import * as update from './i18nupdate.js';
+import * as mods from './i18nmods.js';
 import * as addons from './i18naddons.js';
 import * as signin from './i18nsignin.js';
 import * as places from './i18nplaces.js';
@@ -1286,6 +1287,7 @@ Object.assign(ru, patchnotes.ru); Object.assign(en, patchnotes.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
 Object.assign(ru, update.ru); Object.assign(en, update.en);
+Object.assign(ru, mods.ru); Object.assign(en, mods.en);
 Object.assign(ru, phone.ru); Object.assign(en, phone.en);
 Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
