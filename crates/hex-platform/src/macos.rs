@@ -60,6 +60,12 @@ fn gamepad() -> Arc<dyn GamepadIo> {
 
 pub struct OpenLauncher;
 
+/// False when the pid is no app that takes a quit request. Needs no Automation permission, unlike an AppleScript `quit`.
+fn quit_app(pid: u32) -> bool {
+    use objc2_app_kit::NSRunningApplication;
+    i32::try_from(pid).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier).is_some_and(|a| a.terminate())
+}
+
 /// `ps -axww -o pid=,comm=` lines: `  412 /Applications/Steam.app/Contents/MacOS/steam_osx`.
 pub fn parse_ps(text: &str) -> Vec<ProcInfo> {
     text.lines()
@@ -108,8 +114,11 @@ impl ProcessLauncher for OpenLauncher {
             unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,comm="], Duration::from_secs(5)).ok_or_else(|| PlatformError::Other("ps failed".into()))?;
         Ok(parse_ps(&text))
     }
+    /// Apps get the same request as Cmd+Q sends (they may save and ask); programs without one get SIGTERM.
     fn close_gracefully(&self, pids: &[u32]) -> Result<usize> {
-        Ok(unix::signal(pids, libc::SIGTERM))
+        let me = std::process::id();
+        let (apps, plain): (Vec<u32>, Vec<u32>) = pids.iter().filter(|p| **p > 1 && **p != me).partition(|p| quit_app(**p));
+        Ok(apps.len() + unix::signal(&plain, libc::SIGTERM))
     }
     fn terminate(&self, pids: &[u32]) -> Result<usize> {
         Ok(unix::signal(pids, libc::SIGKILL))
@@ -151,6 +160,19 @@ pub fn parse_apple_languages(text: &str) -> Option<String> {
     text.lines().map(|l| l.trim().trim_matches(|c: char| matches!(c, '(' | ')' | ',' | '"') || c.is_whitespace())).find(|l| !l.is_empty()).map(str::to_string)
 }
 
+/// `FontSizeCategory` (System Settings > Accessibility > Display > Text size): `{ global = XXL; "com.apple.mail" = DEFAULT; }`.
+/// Absent until the user changes it; an unknown word counts as the usual size.
+pub fn parse_text_size(text: &str) -> u32 {
+    let value = text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim().trim_matches('"') == "global").map(|(_, v)| v);
+    let word = value.unwrap_or_default().trim().trim_matches([';', '"']).trim_start_matches("UICTContentSizeCategory").to_ascii_uppercase();
+    match word.as_str() {
+        "XL" => 110,
+        "XXL" => 120,
+        w if w == "XXXL" || w.starts_with("AX") || w.starts_with("ACCESSIBILITY") => 135,
+        _ => 100,
+    }
+}
+
 impl SystemInfo for MacSystem {
     fn language(&self) -> &'static str {
         let first = unix::run_capture("/usr/bin/defaults", &["read", "-g", "AppleLanguages"], Duration::from_secs(3)).and_then(|t| parse_apple_languages(&t));
@@ -159,6 +181,10 @@ impl SystemInfo for MacSystem {
             Some(_) => "en",
             None => unix::language_from_env(|k| std::env::var(k).ok()),
         }
+    }
+    fn text_scale(&self) -> u32 {
+        let v = unix::run_capture("/usr/bin/defaults", &["read", "com.apple.universalaccess", "FontSizeCategory"], Duration::from_secs(3));
+        v.map_or(100, |t| parse_text_size(&t))
     }
     fn os_line(&self) -> String {
         let v = unix::run_capture("/usr/bin/sw_vers", &["-productVersion"], Duration::from_secs(3)).map(|s| s.trim().to_string()).unwrap_or_default();
@@ -272,6 +298,10 @@ mod tests {
         assert_eq!(parse_apple_languages("(\n    \"ru-RU\",\n    en\n)\n").as_deref(), Some("ru-RU"));
         assert_eq!(parse_apple_languages("(\n    \"en-US\"\n)").as_deref(), Some("en-US"));
         assert_eq!(parse_apple_languages("()"), None);
+        assert_eq!(parse_text_size("{\n    \"com.apple.mail\" = XXL;\n    global = DEFAULT;\n}"), 100);
+        assert_eq!(parse_text_size("{\n    global = XXL;\n}"), 120);
+        assert_eq!(parse_text_size("{\n    \"global\" = UICTContentSizeCategoryAccessibilityL;\n}"), 135);
+        assert_eq!(parse_text_size(""), 100);
     }
 
     #[test]

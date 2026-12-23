@@ -239,3 +239,18 @@ fn titles_are_cleaned() {
         assert_eq!(clean_title(from), to, "{from}");
     }
 }
+
+/// Mac games are app bundles: each is one program, nothing inside it is looked at, and only what calls itself a game is ticked.
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_apps_are_programs() {
+    let t = Tmp::new("apps");
+    t.files("Hades/Hades.app/Contents/MacOS/Hades|Hades/Hades.app/Contents/Resources/tool.exe|Hades/Uninstall Hades.app/Contents/Info.plist");
+    t.files("Notes.app/Contents/Info.plist|Celeste.app/Contents/Info.plist");
+    std::fs::write(t.0.join("Celeste.app/Contents/Info.plist"), "<string>public.app-category.adventure-games</string>").unwrap();
+    std::fs::write(t.0.join("Notes.app/Contents/Info.plist"), "<string>public.app-category.productivity</string>").unwrap();
+    let r = run(&t.0, &Known::default());
+    let mut got: Vec<_> = r.found.iter().map(|f| (f.title.as_str(), f.programs[0].rel.as_str(), f.programs.len(), f.sure)).collect();
+    got.sort_by_key(|g| g.0);
+    assert_eq!(got, [("Celeste", "Celeste.app", 1, Sure::Medium), ("Hades", "Hades.app", 1, Sure::High), ("Notes", "Notes.app", 1, Sure::Low)]);
+}

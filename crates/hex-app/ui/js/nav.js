@@ -35,14 +35,29 @@ function cachedScrollers(layer) {
   return scanned;
 }
 
-/** What the user sees of the focus and scroll positions: equal before and after an arrow means it did nothing. */
-export function snapshot(layer) {
-  if (!layer) return '';
+const marksIn = (layer) => {
   const ae = document.activeElement;
   const marks = [...layer.querySelectorAll(MARK)].filter((e) => !e.closest('[inert],[hidden]'));
+  return ae && layer.contains(ae) ? marks.concat(ae) : marks;
+};
+
+/** What the user sees of the focus and scroll positions; `changedSince` compares it with the present. */
+export function snapshot(layer) { return layer ? { marks: marksIn(layer), key: keyOf(layer) } : null; }
+
+/** Did an arrow do anything since `before`? The usual answer (the focus sits on another element) needs no layout; that comes with the frame. */
+export function changedSince(before, layer) {
+  if (!before) return false;
+  const marks = marksIn(layer);
+  // a screen that rebuilt its list has new elements in the same places: only the positions tell
+  if (before.marks.every((e) => e.isConnected) && (marks.length !== before.marks.length || marks.some((e, i) => e !== before.marks[i]))) return true;
+  return keyOf(layer) !== before.key;
+}
+
+function keyOf(layer) {
+  const ae = document.activeElement;
   const rect = (e) => { const r = e.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top); };
   const sc = cachedScrollers(layer).map((e) => Math.round(e.scrollTop) + ':' + Math.round(e.scrollLeft)).join(';');
-  return (ae && layer.contains(ae) ? marks.concat(ae) : marks).map((e) => (e.textContent || '').length + '@' + rect(e)).join('|') + '#' + sc + '#' + (ae && ae.tagName) + (ae && ae.className);
+  return marksIn(layer).map((e) => (e.textContent || '').length + '@' + rect(e)).join('|') + '#' + sc + '#' + (ae && ae.tagName) + (ae && ae.className);
 }
 
 const FOLLOW = { up: -1, left: -1, down: 1, right: 1 };

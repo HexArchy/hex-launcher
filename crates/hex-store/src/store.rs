@@ -5,7 +5,7 @@ use hex_sources::ScanReport;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 /// A child module: it works on the store's private library file.
@@ -260,6 +260,8 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    /// See [`Store::change_count`].
+    changes: AtomicU64,
     /// The last multi-select change, for its undo (see `batch`; not persisted).
     pub(crate) last_batch: Option<crate::batch::Undo>,
 }
@@ -289,6 +291,7 @@ impl Store {
             cover_checks: HashMap::new(),
             rev: 0,
             dirty: AtomicBool::new(false),
+            changes: AtomicU64::new(0),
             last_batch: None,
         })
     }
@@ -1125,6 +1128,7 @@ impl Store {
     }
 
     fn write_library(&self) -> Result<(), StoreError> {
+        self.changes.fetch_add(1, Ordering::SeqCst);
         // cleared first: a change made while the file is written marks it again and is written by the next flush
         self.dirty.store(false, Ordering::SeqCst);
         let r = persist::write_json_atomic(&self.paths.library(), &self.lib);
@@ -1138,6 +1142,7 @@ impl Store {
     /// a burst of clicks becomes one write instead of one full rewrite and fsync of the library each. These fields name no image,
     /// so the image allow-list is not rebuilt for them.
     pub(crate) fn mark_dirty(&self) {
+        self.changes.fetch_add(1, Ordering::SeqCst);
         self.dirty.store(true, Ordering::SeqCst);
     }
 
@@ -1153,6 +1158,48 @@ impl Store {
             return Ok(false);
         }
         self.write_library().map(|()| true)
+    }
+
+    /// `library.json` as JSON, for backup and sync (see `libdata`, `libsync`).
+    pub fn library_value(&self) -> Result<serde_json::Value, StoreError> {
+        Ok(serde_json::to_value(&self.lib)?)
+    }
+
+    /// Puts a changed [`Store::library_value`] in place and writes it. On any error the library stays as it was.
+    pub fn replace_library(&mut self, v: serde_json::Value) -> Result<(), StoreError> {
+        let mut new: LibraryFile = serde_json::from_value(v)?;
+        new.extra.remove("schemaVersion"); // the file's version: every save writes it anew
+        let old = std::mem::replace(&mut self.lib, new);
+        self.rev += 1;
+        if let Err(e) = self.save_library() {
+            self.lib = old;
+            self.images.rebuild(&self.lib);
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// Reads both files again (a restore that failed half way has put the old ones back).
+    pub fn reload(&mut self) -> Result<(), StoreError> {
+        let mut lib = persist::read_json::<LibraryFile>(&self.paths.library())?.unwrap_or_default();
+        lib.extra.remove("schemaVersion");
+        let settings = persist::read_json::<SettingsFile>(&self.paths.settings())?.unwrap_or_default();
+        self.lib = lib;
+        self.settings = settings.settings.clamped();
+        self.rev += 1;
+        self.dirty.store(false, Ordering::SeqCst);
+        self.images.rebuild(&self.lib);
+        Ok(())
+    }
+
+    /// Ids of the copies behind each tile that has more than one.
+    pub fn copy_groups(&self) -> Vec<Vec<String>> {
+        self.groups().into_iter().filter(|g| g.len() > 1).map(|g| g.into_iter().map(|x| x.id).collect()).collect()
+    }
+
+    /// Counts library writes and pending changes: a cheap "did anything happen since".
+    pub fn change_count(&self) -> u64 {
+        self.changes.load(Ordering::SeqCst)
     }
 
     /// Whether the image protocol may serve this file: an image referenced by a known game, or one inside the covers cache.

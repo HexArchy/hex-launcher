@@ -51,6 +51,7 @@ export function mountStore(root) {
   const tabs = h('nav', { class: 'stabs', id: 'store-tabs', 'aria-label': t('tab.store') }, subBtns, stabLine);
   // The underline glides to the active sub-tab; a hidden screen has no layout yet, so it waits for the first real measure.
   function moveStabLine() {
+    if (state.screen !== 'store') return;   // drawn on the way in; measuring a screen nobody sees laid the whole page out at start
     const a = subBtns.find((b) => b.classList.contains('active'));
     if (!a || !tabs.offsetWidth) { stabLine.style.opacity = 0; return; }
     const w = 56 * unitPx();

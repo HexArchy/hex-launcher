@@ -100,7 +100,7 @@
   // ---- focus
   // The app marks "focused" in several ways (DOM focus, .focus on tiles, .is-focus on buttons, .on on list rows): flows.toml may extend this.
   const cfg = { focus: '.focus, .is-focus, button.on, .menu-item.on, .st-row.on, .tr-row.on, .fs-btn.sel' };
-  const LAYERS = ['#menu', '.osk', '.ask', '#fsheet', '.overlay'];
+  const LAYERS = ['.couch', '#menu', '.osk', '.ask', '#fsheet', '.mv', '.overlay'];
   /** The topmost thing the user can interact with: an open menu, keyboard, dialog, sheet or overlay; else the whole page. */
   const layer = () => { for (const s of LAYERS) { const el = [...document.querySelectorAll(s)].find((e) => !e.hidden && e.isConnected && shown(e) && e.children.length); if (el) return el; } return document.body; };
   function focusItems() {

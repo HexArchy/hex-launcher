@@ -28,7 +28,7 @@ pub const EVENT_SCAN: &str = "folder-scan";
 /// A folder was dropped on the window; payload: its path (granted).
 pub const EVENT_DROP: &str = "folder-drop";
 
-const MAX_FOLDERS: usize = 20;
+pub const MAX_FOLDERS: usize = 20;
 const MAX_OFFERED: usize = 5000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -101,7 +101,7 @@ static JOB: LazyLock<Mutex<Job>> = LazyLock::new(Mutex::default);
 static FRESH: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Mutex::default);
 static CHECKED: Mutex<Option<Instant>> = Mutex::new(None);
 /// One reader and writer of `gamefolders.json` at a time.
-static FILE: Mutex<()> = Mutex::new(());
+pub static FILE: Mutex<()> = Mutex::new(());
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -286,77 +286,13 @@ fn real_root(path: &str) -> CmdResult<PathBuf> {
 /// The system's folder dialog. `None`: cancelled.
 #[tauri::command]
 pub async fn folder_pick(app: AppHandle, title: String) -> CmdResult<Option<String>> {
-    #[cfg(windows)]
-    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
-    #[cfg(not(windows))]
-    let hwnd = {
-        let _ = &app;
-        0isize
-    };
-    let picked = tauri::async_runtime::spawn_blocking(move || pick_folder(hwnd, &title)).await.map_err(err)?;
+    let hwnd = crate::folderpick::owner(&app);
+    let picked = tauri::async_runtime::spawn_blocking(move || crate::folderpick::pick_folder(hwnd, &title)).await.map_err(err)?;
     let picked = picked.and_then(|p| p.to_str().map(str::to_string));
     if let Some(p) = &picked {
         grant(p);
     }
     Ok(picked)
-}
-
-#[cfg(windows)]
-#[allow(unsafe_code, reason = "Win32 folder dialog")]
-fn pick_folder(hwnd: isize, title: &str) -> Option<PathBuf> {
-    use std::os::windows::ffi::OsStringExt;
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
-    use windows_sys::Win32::System::Ole::{OleInitialize, OleUninitialize};
-    use windows_sys::Win32::UI::Shell::{
-        SHBrowseForFolderW, SHGetPathFromIDListEx, BIF_NEWDIALOGSTYLE, BIF_NONEWFOLDERBUTTON, BIF_RETURNONLYFSDIRS, BROWSEINFOW,
-    };
-    const LONG: usize = 32768;
-    let t: Vec<u16> = title.replace('\0', " ").encode_utf16().chain([0]).collect();
-    let mut name = [0u16; 260];
-    let mut path = vec![0u16; LONG];
-    // SAFETY: BROWSEINFOW is plain data (all-zero is valid); `t`, `name` (MAX_PATH, as the API asks) and `path` (its length is
-    // passed) outlive the calls; the returned list is freed once; OLE is released only when its start succeeded on this thread.
-    let ok = unsafe {
-        let ole = OleInitialize(std::ptr::null()) >= 0;
-        let mut b: BROWSEINFOW = std::mem::zeroed();
-        b.hwndOwner = hwnd as _;
-        b.pszDisplayName = name.as_mut_ptr();
-        b.lpszTitle = t.as_ptr();
-        b.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_NONEWFOLDERBUTTON;
-        let list = SHBrowseForFolderW(&b);
-        let ok = !list.is_null() && SHGetPathFromIDListEx(list, path.as_mut_ptr(), LONG as u32, 0) != 0;
-        CoTaskMemFree(list.cast());
-        if ole {
-            OleUninitialize();
-        }
-        ok
-    };
-    let n = path.iter().position(|c| *c == 0).unwrap_or(0);
-    (ok && n > 0).then(|| PathBuf::from(std::ffi::OsString::from_wide(&path[..n])))
-}
-
-/// macOS: AppleScript's `choose folder`; the title is an argument, never script source. Linux: GNOME's or KDE's dialog helper.
-#[cfg(not(windows))]
-fn pick_folder(_: isize, title: &str) -> Option<PathBuf> {
-    use std::process::Command;
-    let title = title.replace('\0', " ");
-    let mut c = if cfg!(target_os = "macos") {
-        let mut c = Command::new("/usr/bin/osascript");
-        c.args(["-e", "on run argv", "-e", "return POSIX path of (choose folder with prompt (item 1 of argv))", "-e", "end run"]).arg(&title);
-        c
-    } else if Path::new("/usr/bin/zenity").is_file() {
-        let mut c = Command::new("/usr/bin/zenity");
-        c.args(["--file-selection", "--directory"]).arg(format!("--title={title}"));
-        c
-    } else {
-        let mut c = Command::new("/usr/bin/kdialog");
-        c.args(["--title", &title, "--getexistingdirectory"]);
-        c
-    };
-    let out = c.output().ok().filter(|o| o.status.success())?;
-    let s = String::from_utf8(out.stdout).ok()?;
-    let s = s.trim_end_matches(['\n', '\r']);
-    (!s.is_empty()).then(|| PathBuf::from(s))
 }
 
 /// A folder dropped on the window opens the same review as a picked one.

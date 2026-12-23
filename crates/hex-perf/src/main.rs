@@ -30,6 +30,7 @@ struct Opts {
     soak_min: f64,
     idle_secs: u64,
     games: usize,
+    big_games: usize,
     trace: bool,
     strict: bool,
     port: Option<u16>,
@@ -55,6 +56,9 @@ const ALL: &[&str] = &[
     "screens",
     "overlays",
     "trailer",
+    "big-library",
+    "big-sort",
+    "big-search",
     "idle-visible",
     "idle-visible-nopad",
     "idle-hidden",
@@ -74,6 +78,9 @@ const DEFAULT: &[&str] = &[
     "screens",
     "overlays",
     "trailer",
+    "big-library",
+    "big-sort",
+    "big-search",
     "idle-visible",
     "idle-visible-nopad",
     "idle-hidden",
@@ -90,6 +97,7 @@ fn parse_args(target: &Path) -> Res<Opts> {
         soak_min: 20.0,
         idle_secs: 60,
         games: 150,
+        big_games: 5000,
         trace: false,
         strict: false,
         port: None,
@@ -113,6 +121,7 @@ fn parse_args(target: &Path) -> Res<Opts> {
             "--soak-min" => o.soak_min = val("--soak-min")?.parse()?,
             "--idle-secs" => o.idle_secs = val("--idle-secs")?.parse()?,
             "--games" => o.games = val("--games")?.parse()?,
+            "--big-games" => o.big_games = val("--big-games")?.parse()?,
             "--port" => o.port = Some(val("--port")?.parse()?),
             "--identifier" => o.identifier = val("--identifier")?,
             "--trailer-url" => o.trailer_url = val("--trailer-url")?,
@@ -128,7 +137,7 @@ fn parse_args(target: &Path) -> Res<Opts> {
             "--cores" => o.cores = val("--cores")?.parse()?,
             "--reps" => o.reps = val("--reps")?.parse::<usize>()?.max(1),
             "-h" | "--help" => {
-                println!("hex-perf [scenario ...] [--exe PATH] [--data DIR] [--out DIR] [--label NAME] [--compare results.json] [--trace] [--strict] [--keep] [--cores N] [--reps N]\n  [--soak-min N] [--idle-secs N] [--games N] [--port N] [--window WxH] [--trailer-url URL] [--list]\nscenarios: {}\n(default: all but soak; `all` adds soak)", ALL.join(" "));
+                println!("hex-perf [scenario ...] [--exe PATH] [--data DIR] [--out DIR] [--label NAME] [--compare results.json] [--trace] [--strict] [--keep] [--cores N] [--reps N]\n  [--soak-min N] [--idle-secs N] [--games N] [--big-games N] [--port N] [--window WxH] [--trailer-url URL] [--list]\nscenarios: {}\n(default: all but soak; `all` adds soak)", ALL.join(" "));
                 std::process::exit(0);
             }
             n if !n.starts_with('-') => o.names.push(n.to_string()),
@@ -158,7 +167,11 @@ struct Env<'a> {
 
 impl Env<'_> {
     fn launch(&self, no_throttle: bool, tray: bool) -> Res<(App, u16)> {
-        fixture::prepare(&self.root, self.o.data.as_deref(), &self.work.join("data"), self.o.games, tray)?;
+        self.launch_with(self.o.data.as_deref(), self.o.games, no_throttle, tray)
+    }
+
+    fn launch_with(&self, data: Option<&Path>, games: usize, no_throttle: bool, tray: bool) -> Res<(App, u16)> {
+        fixture::prepare(&self.root, data, &self.work.join("data"), games, tray)?;
         let port = self.o.port.map(Ok).unwrap_or_else(app::free_port)?;
         let app = App::start(&Launch { exe: &self.exe, data: &self.work.join("data"), window: self.o.window, port, no_throttle, tray })?;
         Ok((app, port))
@@ -410,6 +423,20 @@ fn md_table(rows: &[Row]) -> String {
             ));
         }
     }
+    let st: Vec<_> = rows.iter().filter(|r| r.group == "steps").collect();
+    if !st.is_empty() {
+        s.push_str("\n| big library, step -> next frame | ms per step | worst ms | tiles in the DOM | result |\n|---|---|---|---|---|\n");
+        for r in st {
+            let list = r.notes.join(", ");
+            s.push_str(&format!(
+                "| {} | {list} | {} | {} | {} |\n",
+                r.name,
+                fmt(r, "worst_ms", 0),
+                fmt(r, "tiles", 0),
+                if r.fails.is_empty() { "ok" } else { "FAIL" }
+            ));
+        }
+    }
     let id: Vec<_> = rows.iter().filter(|r| r.group == "idle").collect();
     if !id.is_empty() {
         s.push_str("\n| idle | CPU % of 1 core | RSS MB | private MB | renderer MB | GPU proc MB | GPU dedicated MB | GPU shared MB | GPU util % | rAF/s | intervals | running anims |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
@@ -472,6 +499,8 @@ fn compare(prev: &Value, rows: &[Row]) -> String {
             "gpu_dedicated_mb",
             "heap_mb",
             "raf_per_s",
+            "worst_ms",
+            "tiles",
         ] {
             if let (Some(a), Some(b)) = (p["m"][k].as_f64(), r.get(k)) {
                 if (a - b).abs() > 1e-9 {
@@ -512,7 +541,7 @@ fn real_main() -> Res<i32> {
     let mut shared: Option<(App, Run)> = None;
     for name in &o.names {
         eprintln!("== {name}");
-        if name.starts_with("start-") || name.starts_with("idle-") {
+        if ["start-", "idle-", "big-"].iter().any(|p| name.starts_with(p)) {
             // these start their own app: the shared one (same profile folder) must be gone first
             if let Some((mut a, _)) = shared.take() {
                 a.stop();
@@ -602,6 +631,7 @@ impl Env<'_> {
             "idle-visible-nopad" => Ok(vec![self.idle_row("idle-visible-nopad", false, false)?]),
             "idle-hidden" => Ok(vec![self.idle_row("idle-hidden", true, true)?]),
             "idle-anim" => Ok(vec![self.idle_anim_row()?]),
+            "big-library" | "big-sort" | "big-search" => self.big_rows(name),
             _ => {
                 if shared.is_none() {
                     let (app, port) = self.launch(true, false)?;
@@ -647,6 +677,22 @@ impl Env<'_> {
                     }
                 }
             }
+        }
+    }
+
+    /// A very large made-up library (`--big-games`, also when `--data` is given): the work that grows with the number of games.
+    fn big_rows(&self, name: &str) -> Res<Vec<Row>> {
+        let (app, port) = self.launch_with(None, self.o.big_games, true, false)?;
+        let mut run = Run::connect(port, app.pid, self.o.trace, true)?;
+        run.go("home/0", 3000)?;
+        if self.o.cores > 0 {
+            app::limit_cores(app.pid, self.o.cores)?;
+        }
+        let hz = run.cdp.eval("__perf.refresh(120)")?["refreshMs"].as_f64().unwrap_or(16.67);
+        match name {
+            "big-library" => scen::big_library(&mut run, hz),
+            "big-sort" => scen::big_sort(&mut run),
+            _ => scen::big_search(&mut run),
         }
     }
 

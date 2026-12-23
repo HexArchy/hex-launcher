@@ -12,6 +12,8 @@ pub const INPUT_P95_MS: f64 = 50.0;
 pub const LONG_TASK_MS: f64 = 50.0;
 pub const IDLE_CPU_PCT: f64 = 0.5; // of one core, whole process tree, 60 s
 pub const SOAK_GROWTH_PCT: f64 = 5.0;
+pub const STEP_MS: f64 = 50.0; // one key press / sort change in a very large library, to the end of the next frame
+pub const BIG_TILES: f64 = 80.0; // tiles in the DOM however many games match
 pub const RSS_CAP_MB: f64 = 700.0; // app + all WebView2 processes with a 250-game library on Home
 pub const GPU_DEDICATED_CAP_MB: f64 = 400.0;
 
@@ -213,6 +215,52 @@ pub fn library_scroll(run: &mut Run, hz: f64) -> Res<Vec<Row>> {
     row.set("tiles_nodes", snap["nodes"].as_f64().unwrap_or(0.0));
     row.detail["snapshot"] = snap;
     Ok(vec![row])
+}
+
+pub fn big_library(run: &mut Run, hz: f64) -> Res<Vec<Row>> {
+    let mut rows = library_scroll(run, hz)?;
+    rows[0].name = "big-library".into();
+    Ok(rows)
+}
+
+/// Times single steps: each `js` runs in the page, the time ends after the next frame. `tiles` counts the tiles of `scope` after every step.
+fn step_row(run: &mut Run, name: &str, scope: &str, steps: &[(&str, String)]) -> Res<Row> {
+    let mut r = Row::new(name, "steps");
+    let (mut worst, mut tiles) = (0.0f64, 0.0f64);
+    for (label, js) in steps {
+        let ms = run.cdp.eval(&format!("__perf.step(async()=>{{{js}}})"))?.as_f64().unwrap_or(0.0);
+        run.cdp.pump(500)?;
+        let n = run.cdp.eval(&format!("document.querySelectorAll({}).length", js_str(&format!("{scope} .lcell"))))?.as_f64().unwrap_or(0.0);
+        r.set(&format!("ms_{label}"), ms);
+        r.notes.push(format!("{label} {ms:.0}"));
+        worst = worst.max(ms);
+        tiles = tiles.max(n);
+    }
+    r.set("worst_ms", worst);
+    r.set("tiles", tiles);
+    if worst > STEP_MS {
+        r.fails.push(format!("a step took {worst:.0} ms > {STEP_MS} ms"));
+    }
+    if tiles > BIG_TILES {
+        r.fails.push(format!("{tiles} tiles in the DOM > {BIG_TILES}"));
+    }
+    Ok(r)
+}
+
+pub fn big_sort(run: &mut Run) -> Res<Vec<Row>> {
+    run.go("library/all", 2500)?;
+    let steps: Vec<_> =
+        ["name", "time", "size", "recent"].map(|s| (s, format!("const m=await import('/js/state.js');return()=>m.set({{sort:'{s}'}})"))).to_vec();
+    Ok(vec![step_row(run, "big-sort", "#library", &steps)?])
+}
+
+pub fn big_search(run: &mut Run) -> Res<Vec<Row>> {
+    run.go("home/0", 2000)?;
+    run.tap("ctrl+k", 900)?;
+    let steps: Vec<_> = ["p", "pe", "perf game 1", "meridain", "zqx"]
+        .map(|q| (q, format!("const i=document.querySelector('.s-input');return()=>{{i.value={};i.dispatchEvent(new Event('input'))}}", js_str(q))))
+        .to_vec();
+    Ok(vec![step_row(run, "big-search", "#search", &steps)?])
 }
 
 pub fn game_page(run: &mut Run, hz: f64) -> Res<Vec<Row>> {

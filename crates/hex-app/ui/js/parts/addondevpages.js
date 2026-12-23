@@ -1,5 +1,5 @@
 // Settings > Add-ons > For developers: the developer mode switch, add-ons that run from a folder on this PC, their log and their check.
-import { t, locale } from '../i18n.js';
+import { t, locale, IS_MAC } from '../i18n.js';
 import { state } from '../state.js';
 import { api } from '../ipc.js';
 import { openMenu } from './menu.js';
@@ -25,14 +25,14 @@ export function createDevPages({ rl, show, current, rerender, details }) {
     details(r.id);
   }
   async function link() {
-    const path = await askText({ title: t('addon.dev.linkTitle'), hint: t('addon.dev.linkHint'), placeholder: 'D:\\addons\\my-addon', okLabel: t('addon.dev.linkOk'), maxLength: 400 });
+    const path = await askText({ title: t('addon.dev.linkTitle'), hint: t('addon.dev.linkHint'), placeholder: IS_MAC ? '/Users/.../my-addon' : 'D:\\addons\\my-addon', okLabel: t('addon.dev.linkOk'), maxLength: 400 });
     if (!path) return;
     try { await afterLink(await api.addonsDevLink(path)); } catch (e) { fail(e); }
   }
   async function create() {
     const name = await askText({ title: t('addon.dev.newName'), placeholder: 'My add-on', okLabel: t('addon.dev.next'), maxLength: 60 });
     if (!name) return;
-    const path = await askText({ title: t('addon.dev.newFolder'), hint: t('addon.dev.newFolderHint'), placeholder: 'D:\\addons\\my-addon', okLabel: t('addon.dev.create'), maxLength: 400 });
+    const path = await askText({ title: t('addon.dev.newFolder'), hint: t('addon.dev.newFolderHint'), placeholder: IS_MAC ? '/Users/.../my-addon' : 'D:\\addons\\my-addon', okLabel: t('addon.dev.create'), maxLength: 400 });
     if (!path) return;
     try { await afterLink(await api.addonsDevCreate(path, name)); } catch (e) { fail(e); }
   }
