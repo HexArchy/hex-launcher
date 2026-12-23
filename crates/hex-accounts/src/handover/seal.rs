@@ -56,6 +56,14 @@ pub fn random_id() -> Result<String> {
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE_LEN: usize = 12;
 
+fn as_code(c: char) -> char {
+    match c.to_ascii_uppercase() {
+        'O' => '0',
+        'I' | 'L' => '1',
+        c => c,
+    }
+}
+
 /// What the user carries from one screen to the other.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Code(String);
@@ -68,12 +76,7 @@ impl Code {
     /// As people type it: any case, spaces or dashes anywhere, O for 0, I or L for 1.
     pub fn parse(s: &str) -> Option<Code> {
         let mut out = String::new();
-        for c in s.chars().filter(|c| !c.is_whitespace() && !matches!(c, '-' | '–' | '—')) {
-            let c = match c.to_ascii_uppercase() {
-                'O' => '0',
-                'I' | 'L' => '1',
-                c => c,
-            };
+        for c in s.chars().filter(|c| !c.is_whitespace() && !matches!(c, '-' | '–' | '—')).map(as_code) {
             if !c.is_ascii() || !ALPHABET.contains(&(c as u8)) || out.len() == CODE_LEN {
                 return None;
             }
@@ -152,7 +155,7 @@ impl File {
             return Err(SealError::Newer);
         }
         let f: File = serde_json::from_value(v).map_err(|_| SealError::Damaged)?;
-        let ok = f.id.len() == 32 && f.id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) && f.label == clean_label(&f.label);
+        let ok = f.format == FORMAT && f.id.len() == 32 && f.id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) && f.label == clean_label(&f.label);
         if ok {
             Ok(Some(f))
         } else {
@@ -185,8 +188,10 @@ impl File {
     }
 }
 
+/// Also without the marks that turn text around or hide in it: the name comes from a file anybody with the folder can write.
 pub fn clean_label(s: &str) -> String {
-    s.chars().filter(|c| !c.is_control()).take(MAX_LABEL).collect::<String>().trim().to_string()
+    let hidden = |c: char| matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}');
+    s.chars().filter(|c| !c.is_control() && !hidden(*c)).take(MAX_LABEL).collect::<String>().trim().to_string()
 }
 
 fn raw<const N: usize>(s: &str) -> Result<[u8; N]> {
@@ -223,10 +228,14 @@ impl Waiting {
 
 /// New device: a code and the request that goes with it.
 pub fn ask(label: &str, now: i64) -> Result<Waiting> {
+    ask_as(|_| label.to_string(), now)
+}
+
+pub(super) fn ask_as(label: impl FnOnce(&str) -> String, now: i64) -> Result<Waiting> {
     let (code, id, salt) = (Code::new()?, random_id()?, random::<16>()?);
     let (key, psk) = code.keys(&salt, COST)?;
     let (private, public) = Kem::gen_keypair();
-    let mut f = File::new(Step::Ask, &id, now, &clean_label(label));
+    let mut f = File::new(Step::Ask, &id, now, &clean_label(&label(&code.shown())));
     f.salt = B64.encode(salt);
     let f = f.seal_with(&key, &public.to_bytes())?;
     let ask = String::from_utf8(f.bytes()).map_err(|_| SealError::System)?;
@@ -244,6 +253,10 @@ pub struct Opened {
 pub fn open_ask(f: &File, code: &Code) -> Result<Opened> {
     if f.step != Step::Ask {
         return Err(SealError::Damaged);
+    }
+    // the code comes from the other screen. One that stands in the name was put there by whoever wants it typed.
+    if f.label.chars().map(as_code).filter(char::is_ascii_alphanumeric).collect::<String>().contains(&code.0) {
+        return Err(SealError::WrongCode);
     }
     let (key, psk) = code.keys(&raw::<16>(&f.salt)?, COST)?;
     let public = f.open_with(&key).map_err(|_| SealError::WrongCode)?.try_into().map_err(|_| SealError::Damaged)?;
@@ -389,6 +402,8 @@ mod tests {
             assert!(File::parse(&bytes[..n]).is_err(), "cut at {n}");
         }
         assert_eq!(change(&g, "format", 2.into()).err(), Some(SealError::Newer));
+        assert_eq!(change(&g, "format", 0.into()).err(), Some(SealError::Damaged));
+        assert_eq!(clean_label("a\u{202e}b\u{200b}c"), "abc");
         assert!(change(&g, "id", "../x".into()).is_err() && change(&g, "label", "a\nb".into()).is_err());
         assert!(File::parse(b"{\"kind\":\"hex-sync\"}").unwrap().is_none());
     }

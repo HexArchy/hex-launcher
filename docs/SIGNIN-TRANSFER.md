@@ -33,7 +33,7 @@ Sources: [1] DoctorMcKay/node-steam-session, README, `renewRefreshToken`. [2] de
   **second session** and sends that one. Each computer renews its own key and neither can sign the other out.
 
 So the answer is (a) + (c). The new device shows a code. The user types it on the device that is signed in; typing is the
-confirmation. That device makes the second sessions, **proves** them (renew own, renew new, renew own again: `apart.rs`) and puts one
+confirmation. That device makes the second sessions, **proves** them (same account, renew own, renew new, renew own again: `apart.rs`) and puts one
 sealed file into the folder. If a store ends one session because of the other, the device that had the sign-in keeps a working one and
 only the name of the store is sent. The new device takes the file in, deletes both files, and shows what is left to sign in to in one list.
 
@@ -54,7 +54,13 @@ only the name of the store is sent. The new device takes the file in, deletes bo
 
 ## Limits
 
-* The user can be talked into typing a stranger's code. A stranger also needs write access to the folder; the dialog warns.
+* The user can be talked into typing a stranger's code. A stranger also needs write access to the folder; the dialog warns. The name in a
+  request is the stranger's text: marks that hide or turn text are cut out, and a code that stands in the name itself is refused.
+* Whoever can write to the folder can stop a transfer: delete files, fill the folder (200 files are read), or plant requests that are only
+  noise. The same person can delete the "sign out there" note each time Hex writes it; the page then keeps saying that the computer has not answered.
+* A second session that was made but never arrived (the write failed, another store did not answer, the request ran out) stays open at the
+  store until it expires. Nobody has its key.
+* Keys are not wiped from the memory of the running Hex, like all other sign-ins there.
 * **Removing a computer** leaves a sealed note. Hex there signs out when it is opened with the transfer turned on. It cannot reach a computer that
   is lost, stays off, or whose folder is not synced. There only the store helps: Epic and Microsoft have "sign out everywhere", for the
   others change the password.
