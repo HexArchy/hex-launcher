@@ -7,6 +7,10 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
+import os from 'node:os';
+
+/** Browsers to run at once: a headless one takes about 1 GB, and other work needs room too. */
+const spare = (most) => Math.max(1, Math.min(most, Math.floor(os.freemem() / 2 ** 30 / 2)));
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return a ? a.split('=').slice(1).join('=') || true : d; };
@@ -125,7 +129,7 @@ async function walk(b, open, route, lang, put) {
 }
 
 async function main() {
-  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', 6), port = +arg('port', 8950), t0 = Date.now();
+  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), port = +arg('port', 8950), t0 = Date.now();
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
   const both = langs.length > 1, todo = routes.map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
