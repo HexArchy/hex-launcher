@@ -1,11 +1,12 @@
 //! The host: installed addons, their state (enabled, granted permissions, errors, settings), per-addon storage and the single gate every
 //! `hex.*` call passes through ([`AddonHost::call`]).
 
-use crate::content::{self, Item, ItemRules, Launch};
-use crate::manifest::{ext_of, is_image_path, safe_rel_path, Contributes, Manifest, Text, MANIFEST_FILE};
+use crate::content::{self, Item, ItemRules, Launch, NoLaunch, Policy};
+use crate::manifest::{ext_of, is_image_path, safe_rel_path, Contributes, Manifest, Text};
 use crate::net;
 use crate::package;
-use crate::perms::{method_need, Need, Permission, Risk};
+use crate::perms::{method_need, method_since, Need, Permission, Risk};
+use crate::programs;
 use crate::providers::{self, Capability};
 use crate::ratelimit::Limits;
 use crate::registry;
@@ -22,7 +23,7 @@ pub const STRIKE_WINDOW_MS: u64 = 10 * 60 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ApiError {
-    /// `denied` | `disabled` | `unknown_method` | `bad_params` | `rate_limited` | `quota` | `net_denied` | `not_found` | `failed`
+    /// `denied` | `disabled` | `unknown_method` | `bad_params` | `rate_limited` | `quota` | `net_denied` | `not_found` | `api_version` | `link_refused` | `failed`
     pub code: &'static str,
     pub message: String,
 }
@@ -77,7 +78,7 @@ pub(crate) struct AddonState {
     granted: Vec<String>,
     /// Folders the user picked for this addon's programs (`launch.exe` works only inside them).
     exe_roots: Vec<String>,
-    /// `exe` paths whose exact command the user has confirmed once.
+    /// Commands the user has confirmed, each a JSON list of the program and its arguments.
     exe_confirmed: Vec<String>,
     error: Option<String>,
     settings: Map<String, Value>,
@@ -113,7 +114,9 @@ pub(crate) struct Inner {
     /// failures of an overriding addon per built-in integration (timestamps, ms)
     provider_strikes: HashMap<String, Vec<u64>>,
     /// problems with the state file or saving it (shown by the app, never fatal)
-    warnings: Vec<String>,
+    warnings: Vec<Warning>,
+    /// what the package checks said about each folder, until its files change
+    checked: HashMap<String, (u64, Result<Manifest, String>)>,
     /// parsed language files: addon id -> language -> key -> text
     locales: HashMap<String, HashMap<String, BTreeMap<String, String>>>,
     /// last start of a scheduled task `<addon>/<task>`, ms on the app clock
@@ -191,14 +194,6 @@ pub struct ThemeInfo {
     pub vars: BTreeMap<String, String>,
 }
 
-/// An `exe` launch survives only inside a folder the user picked for the addon (`None` roots: no programs at all).
-pub(crate) fn restrict_exe(l: Option<Launch>, roots: &Option<Vec<String>>) -> Option<Launch> {
-    match l {
-        Some(Launch::Exe { ref exe, .. }) if !roots.as_ref().is_some_and(|r| r.iter().any(|x| content::within_root(exe, x))) => None,
-        other => other,
-    }
-}
-
 pub(crate) fn to_json<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
@@ -214,10 +209,40 @@ fn mime_of(path: &str) -> &'static str {
 
 const STATE_FILE: &str = "state.json";
 
-fn note(warnings: &mut Vec<String>, w: String) {
-    eprintln!("hex-addons: {w}");
+/// What happened to the file with the user's choices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WarningKind {
+    /// It was damaged or gone, and the choices before the last change are back.
+    Restored,
+    /// It was damaged and there was no good copy: every addon is off and nothing is allowed.
+    Reset,
+    /// The last change could not be written: it will be gone after a restart.
+    NotSaved,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Warning {
+    pub kind: WarningKind,
+    /// For the log and the curious; the app has its own words for each kind.
+    pub message: String,
+}
+
+fn note(warnings: &mut Vec<Warning>, kind: WarningKind, message: String) {
+    eprintln!("hex-addons: {message}");
+    let w = Warning { kind, message };
     if warnings.len() < 8 && !warnings.contains(&w) {
         warnings.push(w);
+    }
+}
+
+/// Keeps a damaged state file under a name of its own, so that a later damage does not take the place of the first one.
+fn keep_damaged(root: &Path, file: &Path) -> String {
+    let name = |n: usize| if n < 2 { format!("{STATE_FILE}.corrupt") } else { format!("{STATE_FILE}.corrupt-{n}") };
+    let free = (1..=9).map(name).find(|n| !root.join(n).exists()).unwrap_or_else(|| name(9));
+    match std::fs::copy(file, root.join(&free)) {
+        Ok(_) => format!("the damaged file is kept as {free}"),
+        Err(e) => format!("the damaged file could not be kept ({e})"),
     }
 }
 
@@ -242,11 +267,20 @@ fn write_state(root: &Path, text: &str) -> std::io::Result<()> {
     })
 }
 
-fn load_state(root: &Path, warnings: &mut Vec<String>) -> StateFile {
+fn load_state(root: &Path, warnings: &mut Vec<Warning>) -> StateFile {
     let file = root.join(STATE_FILE);
     let bak = root.join(format!("{STATE_FILE}.bak"));
     let parse = |p: &Path| -> Result<StateFile, String> {
-        let s = std::fs::read_to_string(p).map_err(|e| e.to_string())?;
+        // a virus scanner or a backup may hold the file for a moment: that is not damage
+        let mut read = std::fs::read(p);
+        for _ in 0..5 {
+            if read.as_ref().is_ok() || read.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            read = std::fs::read(p);
+        }
+        let s = String::from_utf8(read.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         serde_json::from_str::<StateFile>(s.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
     };
     match std::fs::metadata(&file) {
@@ -254,7 +288,7 @@ fn load_state(root: &Path, warnings: &mut Vec<String>) -> StateFile {
             // no state file: a first run, or one that was lost; a backup (if any) is better than nothing
             return match parse(&bak) {
                 Ok(s) => {
-                    note(warnings, "state.json was missing: restored from state.json.bak".into());
+                    note(warnings, WarningKind::Restored, "state.json was missing: restored from state.json.bak".into());
                     s
                 }
                 Err(_) => StateFile::default(),
@@ -266,17 +300,14 @@ fn load_state(root: &Path, warnings: &mut Vec<String>) -> StateFile {
         Ok(s) => s,
         Err(e) => {
             // keep the damaged file for inspection, whatever happens next
-            let _ = std::fs::copy(&file, root.join(format!("{STATE_FILE}.corrupt")));
+            let kept = keep_damaged(root, &file);
             match parse(&bak) {
                 Ok(s) => {
-                    note(warnings, format!("state.json is damaged ({e}): restored from state.json.bak, the damaged file is kept as state.json.corrupt"));
+                    note(warnings, WarningKind::Restored, format!("state.json is damaged ({e}): restored from state.json.bak, {kept}"));
                     s
                 }
                 Err(_) => {
-                    note(
-                        warnings,
-                        format!("state.json is damaged ({e}) and there is no usable backup: starting empty, the damaged file is kept as state.json.corrupt"),
-                    );
+                    note(warnings, WarningKind::Reset, format!("state.json is damaged ({e}) and there is no usable backup: every addon is off, {kept}"));
                     StateFile::default()
                 }
             }
@@ -288,7 +319,7 @@ impl AddonHost {
     /// Opens (and creates) the addons folder, reads every installed manifest and the saved state.
     ///
     /// A state file that cannot be read or parsed never silently resets the user's choices: the last good copy (`state.json.bak`) is
-    /// restored and a warning recorded ([`AddonHost::warnings`]). If both are damaged, the damaged file is kept as `state.json.corrupt`
+    /// restored and a warning recorded ([`AddonHost::warnings`]). If both are damaged, the damaged file is kept (`state.json.corrupt`)
     /// before a fresh state is started (a missing file is simply a first run).
     pub fn open(root: &Path) -> AddonHost {
         let _ = std::fs::create_dir_all(root);
@@ -315,6 +346,7 @@ impl AddonHost {
                 strikes: HashMap::new(),
                 provider_strikes: HashMap::new(),
                 warnings,
+                checked: HashMap::new(),
                 locales: HashMap::new(),
                 task_runs: HashMap::new(),
             }),
@@ -324,7 +356,7 @@ impl AddonHost {
     }
 
     /// Notes about the state file (restored from the backup, damaged, could not be saved). Empty when all is well.
-    pub fn warnings(&self) -> Vec<String> {
+    pub fn warnings(&self) -> Vec<Warning> {
         self.lock().warnings.clone()
     }
 
@@ -345,41 +377,54 @@ impl AddonHost {
     pub(crate) fn save(&self, g: &mut Inner) {
         let text = match serde_json::to_string_pretty(&g.state) {
             Ok(t) => t,
-            Err(e) => return note(&mut g.warnings, format!("state not saved: {e}")),
+            Err(e) => return note(&mut g.warnings, WarningKind::NotSaved, format!("state not saved: {e}")),
         };
         if let Err(e) = write_state(&self.root, &text) {
-            note(&mut g.warnings, format!("state not saved: {e}"));
+            note(&mut g.warnings, WarningKind::NotSaved, format!("state not saved: {e}"));
         }
     }
 
-    /// Re-reads the folders (an addon dropped into the folder by hand shows up, disabled, with nothing granted).
+    /// Re-reads the folders. An addon dropped into the folder by hand passes the same checks as a package ([`package::read_folder`]) and shows
+    /// up disabled, with nothing granted. The checks run again only for a folder whose files changed.
     pub fn rescan(&self) {
+        let known = self.lock().checked.clone();
+        let mut checked = HashMap::new();
         let mut found = BTreeMap::new();
         let mut broken = Vec::new();
-        if let Ok(rd) = std::fs::read_dir(&self.root) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if name.starts_with('.') || !e.path().is_dir() {
+        for e in std::fs::read_dir(&self.root).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Ok(meta) = std::fs::symlink_metadata(e.path()) else { continue };
+            let link = meta.file_type().is_symlink() && e.path().is_dir();
+            if name.starts_with('.') || !(meta.is_dir() || link) {
+                continue;
+            }
+            let answer = if link {
+                Err("the folder is a link: copy the real folder here, or load it in developer mode".to_string())
+            } else {
+                let sig = crate::dev::signature(&e.path());
+                let answer = match known.get(&name) {
+                    Some((old, a)) if *old == sig => a.clone(),
+                    _ => package::read_folder(&e.path()).map(|p| p.manifest).map_err(|e| e.to_string()),
+                };
+                checked.insert(name.clone(), (sig, answer.clone()));
+                answer
+            };
+            let why = match answer {
+                Ok(m) if m.id == name => {
+                    found.insert(name, m);
                     continue;
                 }
-                let why = match std::fs::read_to_string(e.path().join(MANIFEST_FILE)) {
-                    Err(_) => format!("{MANIFEST_FILE} is missing or not readable"),
-                    Ok(text) => match Manifest::parse(&text) {
-                        Ok(m) if m.id == name => {
-                            found.insert(name, m);
-                            continue;
-                        }
-                        Ok(m) => format!("the folder must be named {}", m.id),
-                        Err(e) => e.to_string(),
-                    },
-                };
-                if broken.len() < 20 {
-                    broken.push(Broken { folder: name, message: why });
-                }
+                Ok(m) => format!("the folder must be named {}", m.id),
+                Err(e) => e,
+            };
+            if broken.len() < 20 {
+                broken.push(Broken { folder: name, message: why });
             }
         }
         let mut g = self.lock();
         let mut changed = false;
+        g.locales.retain(|id, _| known.get(id).map(|k| k.0) == checked.get(id).map(|k| k.0));
+        g.checked = checked;
         g.addons = found;
         g.broken = broken;
         let ids: Vec<String> = g.addons.keys().cloned().collect();
@@ -634,7 +679,7 @@ impl AddonHost {
         let mut g = self.lock();
         if let Some(st) = g.state.addons.get_mut(id) {
             st.enabled = false;
-            st.error = Some(reason.chars().filter(|c| !c.is_control()).take(160).collect());
+            st.error = Some(content::clean_text(&json!(reason), 160).unwrap_or_default());
         }
         Self::drop_theme_of(&mut g, id);
         Self::prune_overrides(&mut g, Some(&format!("the addon was switched off ({reason}): back to the built-in integration")));
@@ -741,7 +786,9 @@ impl AddonHost {
             return Err(ApiError::new("disabled", "the addon is off"));
         }
         let rel = entry.ok_or_else(|| ApiError::new("not_found", "no entry script"))?;
-        std::fs::read_to_string(self.root.join(id).join(&rel)).map_err(|e| ApiError::new("failed", e.to_string()))
+        let file =
+            package::file_in(&self.root.join(id), &rel, package::MAX_ENTRY as u64).ok_or_else(|| ApiError::new("failed", "the script cannot be read"))?;
+        std::fs::read_to_string(file).map_err(|e| ApiError::new("failed", e.to_string()))
     }
 
     /// An image of the package for the protocol handler: only png / jpg / webp under the addon's folder.
@@ -752,11 +799,7 @@ impl AddonHost {
         if !self.lock().addons.contains_key(id) {
             return None;
         }
-        let p = self.root.join(id).join(rel);
-        let meta = std::fs::symlink_metadata(&p).ok()?;
-        if !meta.is_file() || meta.len() > package::MAX_FILE {
-            return None;
-        }
+        let p = package::file_in(&self.root.join(id), rel, package::MAX_FILE)?;
         Some((std::fs::read(&p).ok()?, mime_of(rel)))
     }
 
@@ -766,25 +809,13 @@ impl AddonHost {
     pub fn sanitize(&self, id: &str, kind: &str, value: &Value) -> Result<Vec<Item>, ApiError> {
         let g = self.lock();
         let granted = Self::on_and_granted(&g, id)?;
-        let roots = Self::exe_policy(&g, id);
-        let allow_exe = roots.is_some();
-        let fix = |mut items: Vec<Item>, need_launch: bool| {
-            for it in items.iter_mut() {
-                it.launch = restrict_exe(it.launch.take(), &roots);
-            }
-            if need_launch {
-                items.retain(|it| it.launch.is_some());
-            }
-            items
-        };
+        let policy = Self::policy(&g, id);
+        let rules = |require_launch: bool, allow_game: bool, max: usize| ItemRules { require_launch, policy: &policy, allow_game, max };
         match kind {
-            "tiles" if granted.contains(&Permission::HomeSections) => Ok(fix(
-                content::sanitize_items(value, ItemRules { require_launch: false, allow_exe, allow_game: granted.contains(&Permission::GamesRead), max: 30 }),
-                false,
-            )),
-            "games" if granted.contains(&Permission::LibrarySource) => {
-                Ok(fix(content::sanitize_items(value, ItemRules { require_launch: true, allow_exe, allow_game: false, max: 500 }), true))
+            "tiles" if granted.contains(&Permission::HomeSections) => {
+                Ok(content::sanitize_items(value, rules(false, granted.contains(&Permission::GamesRead), 30)))
             }
+            "games" if granted.contains(&Permission::LibrarySource) => Ok(content::sanitize_items(value, rules(true, false, 500))),
             "tiles" | "games" => Err(ApiError::new("denied", "permission not granted")),
             _ => Err(ApiError::new("bad_params", "unknown kind")),
         }
@@ -799,28 +830,41 @@ impl AddonHost {
             || granted.contains(&Permission::LibrarySource)
             || granted.contains(&Permission::GameActions)
             || granted.contains(&Permission::Commands)
+            || granted.contains(&Permission::StoreData)
             || granted.contains(&Permission::StoreProvider);
         if !wanted && !provider {
             return Err(ApiError::new("denied", "permission not granted"));
         }
-        let roots = Self::exe_policy(&g, id);
-        restrict_exe(content::sanitize_launch(launch, roots.is_some()), &roots).ok_or_else(|| ApiError::new("bad_params", "launch target not allowed"))
+        content::check_launch(launch, &Self::policy(&g, id)).map_err(Self::no_launch)
     }
 
-    /// Programs an addon may start must sit inside a folder the user picked for it, and the permission must be granted.
-    pub(crate) fn exe_policy(g: &Inner, id: &str) -> Option<Vec<String>> {
-        if !Self::declared_granted(g, id).contains(&Permission::LaunchExe) {
-            return None;
+    pub(crate) fn no_launch(why: NoLaunch) -> ApiError {
+        match why {
+            NoLaunch::Refused => ApiError::new("link_refused", crate::links::REFUSED),
+            NoLaunch::Bad => ApiError::new("bad_params", "launch target not allowed"),
         }
-        let roots = g.state.addons.get(id)?.exe_roots.clone();
-        (!roots.is_empty()).then_some(roots)
+    }
+
+    /// What this addon may have opened right now: programs only inside the folders the user picked and only with `launch.exe`, start links
+    /// only of the integrations it answers for.
+    pub(crate) fn policy(g: &Inner, id: &str) -> Policy {
+        let exe = Self::declared_granted(g, id).contains(&Permission::LaunchExe);
+        Policy {
+            roots: g.state.addons.get(id).filter(|_| exe).map(|s| s.exe_roots.clone()).unwrap_or_default(),
+            answers_for: g.state.overrides.iter().filter(|(b, a)| *a == id && Self::override_caps(g, b, a).is_some()).map(|(b, _)| b.clone()).collect(),
+        }
+    }
+
+    /// May its answers name a library game to start?
+    pub(crate) fn may_play(g: &Inner, id: &str) -> bool {
+        Self::declared_granted(g, id).contains(&Permission::GamesRead)
     }
 
     /// The user picks a folder for an addon's programs. Only for an addon that declared `launch.exe`; never a system folder.
     pub fn add_exe_root(&self, id: &str, path: &str) -> Result<(), String> {
-        let path = path.trim().trim_end_matches('\\').to_string();
-        if !content::valid_exe_root(&path) {
-            return Err("this folder cannot be used (an absolute folder outside Windows and system places)".into());
+        let path = programs::trimmed(path.trim()).to_string();
+        if !programs::valid_root(&path) {
+            return Err("this folder cannot be used (pick the folder with the programs: not a whole disk or home folder, not a folder of the system)".into());
         }
         let mut g = self.lock();
         let m = g.addons.get(id).ok_or("not installed")?;
@@ -831,7 +875,7 @@ impl AddonHost {
         if st.exe_roots.len() >= 8 {
             return Err("at most 8 folders".into());
         }
-        if !st.exe_roots.iter().any(|r| r.eq_ignore_ascii_case(&path)) {
+        if !st.exe_roots.iter().any(|r| programs::same(r, &path)) {
             st.exe_roots.push(path);
         }
         self.save(&mut g);
@@ -841,27 +885,40 @@ impl AddonHost {
     pub fn remove_exe_root(&self, id: &str, path: &str) -> Result<(), String> {
         let mut g = self.lock();
         let st = g.state.addons.get_mut(id).ok_or("not installed")?;
-        st.exe_roots.retain(|r| !r.eq_ignore_ascii_case(path.trim_end_matches('\\')));
+        st.exe_roots.retain(|r| !programs::same(r, path));
         // programs confirmed under a removed folder must be confirmed again if the folder returns
         let roots = st.exe_roots.clone();
-        st.exe_confirmed.retain(|e| roots.iter().any(|r| content::within_root(e, r)));
+        st.exe_confirmed.retain(|e| {
+            let program = serde_json::from_str::<Vec<String>>(e).ok().and_then(|c| c.into_iter().next());
+            program.is_some_and(|p| roots.iter().any(|r| programs::within(&p, r)))
+        });
         self.save(&mut g);
         Ok(())
     }
 
-    /// Has the user confirmed the exact program of this addon before? (The first start shows the command and asks.)
-    pub fn exe_confirmed(&self, id: &str, exe: &str) -> bool {
-        self.lock().state.addons.get(id).is_some_and(|s| s.exe_confirmed.iter().any(|e| e.eq_ignore_ascii_case(exe)))
+    /// Has the user confirmed this very command of this addon? Other arguments are another command: a harmless first start must not
+    /// open the way for the same program with different ones.
+    pub fn command_confirmed(&self, id: &str, exe: &str, args: &[String]) -> bool {
+        let key = Self::command_key(exe, args);
+        self.lock().state.addons.get(id).is_some_and(|s| s.exe_confirmed.contains(&key))
     }
 
-    pub fn confirm_exe(&self, id: &str, exe: &str) {
+    pub fn confirm_command(&self, id: &str, exe: &str, args: &[String]) {
+        let key = Self::command_key(exe, args);
         let mut g = self.lock();
         if let Some(st) = g.state.addons.get_mut(id) {
-            if !st.exe_confirmed.iter().any(|e| e.eq_ignore_ascii_case(exe)) && st.exe_confirmed.len() < 64 {
-                st.exe_confirmed.push(exe.to_string());
+            if !st.exe_confirmed.contains(&key) {
+                if st.exe_confirmed.len() >= 64 {
+                    st.exe_confirmed.remove(0);
+                }
+                st.exe_confirmed.push(key);
             }
         }
         self.save(&mut g);
+    }
+
+    fn command_key(exe: &str, args: &[String]) -> String {
+        json!(std::iter::once(exe).chain(args.iter().map(String::as_str)).collect::<Vec<_>>()).to_string()
     }
 
     // ---- the gate
@@ -884,6 +941,11 @@ impl AddonHost {
         }
         let need =
             method_need(method).ok_or_else(|| ApiError::new("unknown_method", format!("no such method: {}", method.chars().take(40).collect::<String>())))?;
+        // the sandbox's own console goes through "log" whatever the version; everything else keeps to the number in the manifest
+        if method != "log" && method_since(method) > manifest.api_version {
+            let since = method_since(method);
+            return Err(ApiError::new("api_version", format!("hex.{method} needs API {since}: write \"apiVersion\": {since} in hexaddon.json")));
+        }
         let granted = Self::declared_granted(&g, id);
         let (version, api) = (manifest.version.clone(), manifest.api_version);
         let declares = |p: &Permission| manifest.declared().contains(p);
@@ -1212,19 +1274,10 @@ impl AddonHost {
         if self.route(builtin, cap).addon.as_deref() != Some(addon) {
             return Err(ApiError::new("denied", "this addon does not answer for that integration"));
         }
-        let roots = Self::exe_policy(&self.lock(), addon);
-        let allow_exe = roots.is_some();
+        let policy = Self::policy(&self.lock(), addon);
         match Capability::parse(cap) {
-            Some(Capability::Library) => {
-                let mut games = providers::sanitize_games(value, allow_exe);
-                for g in games.iter_mut() {
-                    g.launch = restrict_exe(g.launch.take(), &roots);
-                }
-                Ok(to_json(&games))
-            }
-            Some(Capability::Launch) => restrict_exe(providers::sanitize_launch_answer(value, allow_exe), &roots)
-                .map(|l| to_json(&l))
-                .ok_or_else(|| ApiError::new("bad_params", "launch target not allowed")),
+            Some(Capability::Library) => Ok(to_json(&providers::sanitize_games(value, &policy))),
+            Some(Capability::Launch) => providers::sanitize_launch_answer(value, &policy).map(|l| to_json(&l)).map_err(Self::no_launch),
             Some(Capability::Art) => Ok(to_json(&providers::sanitize_art(value))),
             Some(Capability::StoreData) => Ok(to_json(&providers::sanitize_store_items(value))),
             _ => Err(ApiError::new("bad_params", "capability cannot be overridden")),
@@ -1233,7 +1286,8 @@ impl AddonHost {
 
     // ---- rich contributions: answers of panels, store sources, metadata providers and hooks
 
-    /// `"panel"` (UI kit tree), `"store"` (deals / prices), `"metadata"`, `"hook"` (`{ toast }`): each needs its own permission, and the
+    /// `"panel"` (UI kit tree), `"store"` (deals / prices), `"metadata"`, `"hook"` (`{ toast }`), `"command"` and
+    /// `"action"` ([`content::Answer`]): each needs its own permission, and the
     /// answer is reduced to safe data here, never in the page.
     pub fn sanitize_rich(&self, id: &str, kind: &str, value: &Value) -> Result<Value, ApiError> {
         let g = self.lock();
@@ -1258,9 +1312,14 @@ impl AddonHost {
             }
             "command" => {
                 need(Permission::Commands)?;
-                let roots = Self::exe_policy(&g, id);
-                let launch = value.get("launch").and_then(|l| restrict_exe(content::sanitize_launch(l, roots.is_some()), &roots));
-                Ok(json!({ "toast": value.get("toast").and_then(|t| content::clean_text(t, 120)), "launch": launch }))
+                Ok(to_json(&content::sanitize_answer(value, &Self::policy(&g, id), Self::may_play(&g, id))))
+            }
+            // the answer to a press on a tile of its own or on one of its actions
+            "action" => {
+                if ![Permission::HomeSections, Permission::LibrarySource, Permission::GameActions].iter().any(|p| granted.contains(p)) {
+                    return Err(ApiError::new("denied", "permission not granted"));
+                }
+                Ok(to_json(&content::sanitize_answer(value, &Self::policy(&g, id), Self::may_play(&g, id))))
             }
             _ => Err(ApiError::new("bad_params", "unknown kind")),
         }
@@ -1321,11 +1380,8 @@ impl AddonHost {
             let mut all = HashMap::new();
             if let Some(m) = g.addons.get(id) {
                 for (l, rel) in &m.contributes.locales {
-                    let p = root.join(id).join(rel);
-                    let parsed = std::fs::metadata(&p)
-                        .ok()
-                        .filter(|m| m.len() <= 64 * 1024)
-                        .and_then(|_| std::fs::read_to_string(&p).ok())
+                    let parsed = package::file_in(&root.join(id), rel, 64 * 1024)
+                        .and_then(|p| std::fs::read_to_string(p).ok())
                         .and_then(|s| serde_json::from_str::<BTreeMap<String, Value>>(s.trim_start_matches('\u{feff}')).ok())
                         .map(|m| {
                             m.into_iter()
@@ -1755,6 +1811,87 @@ mod tests {
         assert_eq!(l.len(), 1);
         assert!(!l[0].enabled);
     }
+
+    #[test]
+    fn a_folder_dropped_in_by_hand_passes_the_checks_of_a_package() {
+        let e = env("dropchk");
+        let id = "dev.t.dropped";
+        let dir = e.host.root().join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("hexaddon.json"), manifest(id, r#", "entry": "main.js""#)).unwrap();
+        let why = || {
+            e.host.rescan();
+            assert!(e.host.info(id).is_none());
+            e.host.broken()[0].message.clone()
+        };
+        assert!(why().contains("entry main.js is missing"));
+        std::fs::write(dir.join("main.js"), "MZ\u{90}").unwrap();
+        assert!(why().contains("binary content"));
+        std::fs::write(dir.join("main.js"), "1;").unwrap();
+        std::fs::write(dir.join("tool.exe"), "x").unwrap();
+        assert!(why().contains("tool.exe"));
+        std::fs::remove_file(dir.join("tool.exe")).unwrap();
+        std::fs::write(dir.join("big.txt"), vec![b'a'; package::MAX_FILE as usize + 1]).unwrap();
+        assert!(why().contains("too large"));
+        std::fs::remove_file(dir.join("big.txt")).unwrap();
+        e.host.rescan();
+        assert!(e.host.info(id).is_some() && e.host.broken().is_empty());
+        // files changed under a running addon: looked at again, the user's choices stay
+        e.host.set_enabled(id, true).unwrap();
+        std::fs::write(dir.join("evil.dll"), "x").unwrap();
+        assert!(why().contains("evil.dll"));
+        assert_eq!(e.host.entry_source(id).unwrap_err().code, "not_found");
+        std::fs::remove_file(dir.join("evil.dll")).unwrap();
+        e.host.rescan();
+        assert!(e.host.info(id).unwrap().enabled);
+    }
+
+    #[test]
+    fn api_2_methods_name_the_fix_to_an_api_1_addon() {
+        let e = env("api1");
+        let id = full(&e);
+        enable(&e, id);
+        for (m, p) in [("games.get", json!({ "id": "steam:1" })), ("refresh", json!({})), ("permissions.list", json!({}))] {
+            let err = e.host.call(id, m, &p, 0).unwrap_err();
+            assert_eq!(err.code, "api_version", "{m}");
+            assert!(err.message.contains("\"apiVersion\": 2"), "{}", err.message);
+        }
+        for (m, p) in [("games.list", json!({})), ("storage.get", json!({ "key": "a" })), ("host.info", json!({})), ("log", json!({ "text": "x" }))] {
+            assert!(e.host.call(id, m, &p, 0).is_ok(), "{m} worked in 0.4.9");
+        }
+    }
+
+    #[test]
+    fn a_store_start_link_works_only_for_the_integration_the_user_switched_over() {
+        let e = env("startlink");
+        put(&e, "dev.t.epicfix", &EA.replace("\"ea\"", "\"epic\"").replace(":ea", ":epic"), &[("main.js", "1")]);
+        let id = "dev.t.epicfix";
+        e.host.grant_all(id).unwrap();
+        e.host.set_permission(id, "override:epic", true).unwrap();
+        e.host.set_enabled(id, true).unwrap();
+        let start = json!({ "url": "com.epicgames.launcher://apps/Sugar?action=launch&silent=true" });
+        assert_eq!(e.host.check_launch(id, &start).unwrap_err().code, "link_refused", "allowed, but not switched over yet");
+        e.host.set_override("epic", id, true).unwrap();
+        assert!(e.host.check_launch(id, &start).is_ok());
+        assert_eq!(e.host.check_launch(id, &json!({ "url": "steam://run/730" })).unwrap_err().code, "link_refused");
+        assert_eq!(e.host.check_launch(id, &json!({ "url": "com.epicgames.launcher://apps/Sugar?action=install" })).unwrap_err().code, "link_refused");
+        e.host.clear_override("epic").unwrap();
+        assert!(e.host.check_launch(id, &start).is_err());
+    }
+
+    #[test]
+    fn answers_name_a_game_only_with_games_read() {
+        let e = env("answer");
+        let id = full(&e);
+        enable(&e, id);
+        let a = |v: Value| e.host.sanitize_rich(id, "action", &v).unwrap();
+        assert_eq!(a(json!({ "play": "steam:730", "toast": "x\u{202e}y" }))["play"], "steam:730");
+        assert_eq!(a(json!({ "toast": "x\u{202e}y" }))["toast"], "xy");
+        assert_eq!(a(json!({ "launch": { "url": "steam://install/1" } })), json!({ "toast": null, "launch": null, "refused": true, "play": null }));
+        e.host.set_permission(id, "games.read", false).unwrap();
+        assert!(a(json!({ "play": "steam:730" }))["play"].is_null());
+    }
+
     // ---- state file: atomic save, no silent reset
 
     fn state_path(e: &Env) -> PathBuf {
@@ -1791,7 +1928,7 @@ mod tests {
         assert!(info.permissions.iter().filter(|p| p.granted).count() >= 5);
         let w = again.warnings();
         assert_eq!(w.len(), 1, "{w:?}");
-        assert!(w[0].contains("restored from state.json.bak"), "{w:?}");
+        assert_eq!(w[0].kind, WarningKind::Restored);
         assert!(e.host.root().join("state.json.corrupt").is_file(), "the damaged file is kept");
         // and the restored state was written back as a good file
         assert!(serde_json::from_str::<StateFile>(&std::fs::read_to_string(state_path(&e)).unwrap()).is_ok());
@@ -1806,8 +1943,14 @@ mod tests {
         std::fs::write(state_path(&e), "not json at all").unwrap();
         let again = AddonHost::open(e.host.root());
         assert!(!again.info(id).unwrap().enabled);
-        assert!(again.warnings().iter().any(|w| w.contains("no usable backup")), "{:?}", again.warnings());
+        assert_eq!(again.warnings().iter().map(|w| w.kind).collect::<Vec<_>>(), [WarningKind::Reset], "never \"restored\"");
         assert_eq!(std::fs::read_to_string(e.host.root().join("state.json.corrupt")).unwrap(), "not json at all");
+        // a second damage is kept next to the first one
+        let _ = std::fs::remove_file(e.host.root().join("state.json.bak"));
+        std::fs::write(state_path(&e), "again").unwrap();
+        AddonHost::open(e.host.root());
+        assert_eq!(std::fs::read_to_string(e.host.root().join("state.json.corrupt")).unwrap(), "not json at all");
+        assert_eq!(std::fs::read_to_string(e.host.root().join("state.json.corrupt-2")).unwrap(), "again");
     }
 
     #[test]
@@ -2180,16 +2323,23 @@ mod tests {
     fn the_first_start_of_a_program_is_confirmed_once() {
         let e = env("confirm");
         let id = exe_addon(&e);
-        assert!(!e.host.exe_confirmed(id, "C:\\Games\\a\\a.exe"));
-        e.host.confirm_exe(id, "C:\\Games\\a\\a.exe");
-        assert!(e.host.exe_confirmed(id, "c:\\games\\a\\a.exe"));
-        assert!(!e.host.exe_confirmed(id, "C:\\Games\\a\\other.exe"), "per program");
-        assert!(!e.host.exe_confirmed("dev.t.other", "C:\\Games\\a\\a.exe"), "per addon");
-        // it survives a restart
-        assert!(AddonHost::open(e.host.root()).exe_confirmed(id, "C:\\Games\\a\\a.exe"));
+        let (exe, args) = ("C:\\Games\\a\\a.exe", ["-x".to_string()]);
+        assert!(!e.host.command_confirmed(id, exe, &args));
+        e.host.confirm_command(id, exe, &args);
+        assert!(e.host.command_confirmed(id, exe, &args));
+        assert!(!e.host.command_confirmed(id, exe, &["-x".into(), "--other".into()]), "other arguments are another command");
+        assert!(!e.host.command_confirmed(id, "C:\\Games\\a\\other.exe", &args), "per program");
+        assert!(!e.host.command_confirmed("dev.t.other", exe, &args), "per addon");
+        // it survives a restart, and goes with the folder
+        assert!(AddonHost::open(e.host.root()).command_confirmed(id, exe, &args));
+        e.host.add_exe_root(id, "C:\\Games").unwrap();
+        e.host.remove_exe_root(id, "c:\\games\\").unwrap();
+        assert!(!e.host.command_confirmed(id, exe, &args));
         // the command shown to the user is exact, arguments quoted one by one
         let l = Launch::Exe { exe: "C:\\Games\\a\\a.exe".into(), args: vec!["-x".into(), "y z".into()] };
         assert_eq!(l.command_line(), "\"C:\\Games\\a\\a.exe\" \"-x\" \"y z\"");
+        let q = Launch::Exe { exe: "/g/a".into(), args: vec!["a\" \"b".into()] };
+        assert_eq!(q.command_line(), r#""/g/a" "a\" \"b""#, "one argument never looks like two");
     }
 
     #[test]

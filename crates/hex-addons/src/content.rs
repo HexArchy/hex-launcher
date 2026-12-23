@@ -2,6 +2,7 @@
 //! data: image) and an optional launch target. These functions turn whatever the addon returned into that shape and drop what does not fit.
 
 use crate::manifest::is_image_path;
+use crate::{links, programs};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -10,9 +11,6 @@ pub const MAX_ITEMS: usize = 500;
 pub const MAX_TITLE: usize = 80;
 pub const MAX_SUBTITLE: usize = 120;
 pub const MAX_DATA_ART: usize = 150 * 1024;
-/// Link schemes a launch target may use: web pages and the stores' own launchers. Nothing else (no `file:`, `javascript:`, `ms-*:` ...).
-pub const URL_SCHEMES: [&str; 7] = ["https", "http", "steam", "com.epicgames.launcher", "goggalaxy", "uplay", "battlenet"];
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Launch {
@@ -31,7 +29,9 @@ impl Launch {
     pub fn command_line(&self) -> String {
         match self {
             Launch::Url { url } => url.clone(),
-            Launch::Exe { exe, args } => std::iter::once(exe).chain(args.iter()).map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" "),
+            Launch::Exe { exe, args } => {
+                std::iter::once(exe).chain(args.iter()).map(|a| format!("\"{}\"", a.replace('"', "\\\""))).collect::<Vec<_>>().join(" ")
+            }
         }
     }
 }
@@ -45,25 +45,32 @@ pub struct Item {
     /// A path inside the addon's package, or a `data:image/...;base64,` url.
     pub art: Option<String>,
     pub launch: Option<Launch>,
+    /// Its link was a store's link that does more than show a page: a press says so instead of doing nothing.
+    pub refused: bool,
     /// A library game this entry stands for (the UI then shows that game, with its own art). Only with `games.read`.
     pub game: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct ItemRules {
+pub struct ItemRules<'a> {
     /// Library games need something to start; home tiles may be activated by the addon itself.
     pub require_launch: bool,
-    /// The addon holds `launch.exe`.
-    pub allow_exe: bool,
+    pub policy: &'a Policy,
     /// The addon holds `games.read`: it may point at library games.
     pub allow_game: bool,
     pub max: usize,
 }
 
-/// One line of plain text: no control characters, trimmed, cut at `max` characters.
+/// Characters that show nothing but change what the text around them looks like: writing direction, zero width, line separators, tags.
+/// With them a name or a path can be made to read as something else.
+pub fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
+}
+
+/// One line of plain text: no control or invisible characters, trimmed, cut at `max` characters.
 pub fn clean_text(v: &Value, max: usize) -> Option<String> {
     let s = v.as_str()?;
-    let s: String = s.chars().filter(|c| !c.is_control()).collect();
+    let s: String = s.chars().filter(|c| !c.is_control() && !is_invisible(*c)).collect();
     let s = s.trim();
     if s.is_empty() {
         None
@@ -87,121 +94,73 @@ pub(crate) fn valid_item_key(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
 }
 
-pub fn sanitize_launch(v: &Value, allow_exe: bool) -> Option<Launch> {
-    let o = v.as_object()?;
+/// What an addon may have opened right now.
+#[derive(Debug, Clone, Default)]
+pub struct Policy {
+    /// Folders the user picked for its programs. Empty: no programs at all (or `launch.exe` is not granted).
+    pub roots: Vec<String>,
+    /// Integrations it answers for right now (`overrides`): it may start their games with their launcher's own link.
+    pub answers_for: Vec<String>,
+}
+
+/// Why a launch target was not taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoLaunch {
+    /// Not a target Hex knows, or a program outside the folders the user picked.
+    Bad,
+    /// A store's link that does more than show a page (see [`crate::links`]). The user is told so.
+    Refused,
+}
+
+/// `{ url }` or `{ exe, args }`, checked against what this addon may do.
+pub fn check_launch(v: &Value, policy: &Policy) -> Result<Launch, NoLaunch> {
+    let o = v.as_object().ok_or(NoLaunch::Bad)?;
     if let Some(u) = o.get("url").and_then(Value::as_str) {
-        if u.len() > 512 || u.chars().any(|c| c.is_control() || c == ' ' || c == '"') {
-            return None;
-        }
-        let parsed = url::Url::parse(u).ok()?;
-        if !URL_SCHEMES.contains(&parsed.scheme()) || !scheme_target_ok(u, &parsed) {
-            return None;
-        }
-        if matches!(parsed.scheme(), "http" | "https") {
-            match parsed.host() {
-                Some(url::Host::Domain(d)) if crate::net::valid_host_rule(&d.to_ascii_lowercase()) => {}
-                _ => return None,
-            }
-            if !parsed.username().is_empty() || parsed.password().is_some() {
-                return None;
-            }
-        }
-        return Some(Launch::Url { url: parsed.to_string() });
-    }
-    if let Some(e) = o.get("exe").and_then(Value::as_str) {
-        if !allow_exe || !valid_exe_path(e) {
-            return None;
-        }
-        let args = match o.get("args") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::Array(a)) if a.len() <= MAX_ARGS => {
-                let mut v = Vec::new();
-                for x in a {
-                    let s = x.as_str()?;
-                    if s.len() > 200 || s.chars().any(|c| c.is_control()) {
-                        return None;
-                    }
-                    v.push(s.to_string());
-                }
-                v
-            }
-            Some(_) => return None, // a single string would have to be split: not accepted
+        return match links::check(u, &policy.answers_for) {
+            Ok(url) => Ok(Launch::Url { url }),
+            Err(links::LinkError::Refused) => Err(NoLaunch::Refused),
+            Err(links::LinkError::Bad) => Err(NoLaunch::Bad),
         };
-        return Some(Launch::Exe { exe: e.to_string(), args });
     }
-    None
+    program(o, policy).ok_or(NoLaunch::Bad)
+}
+
+fn program(o: &serde_json::Map<String, Value>, policy: &Policy) -> Option<Launch> {
+    let exe = o.get("exe")?.as_str().filter(|e| programs::valid_program(e) && policy.roots.iter().any(|r| programs::within(e, r)))?;
+    let args = match o.get("args") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(a)) if a.len() <= MAX_ARGS => {
+            let ok = |s: &&str| s.len() <= MAX_ARG && !s.chars().any(|c| c.is_control() || is_invisible(c));
+            a.iter().map(|x| x.as_str().filter(ok).map(str::to_string)).collect::<Option<Vec<_>>>()?
+        }
+        Some(_) => return None, // a single string would have to be split: not accepted
+    };
+    Some(Launch::Exe { exe: exe.to_string(), args })
+}
+
+/// What a handler answers to something the user pressed: nothing, a message, a place to open, a game of the library to start.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Answer {
+    pub toast: Option<String>,
+    pub launch: Option<Launch>,
+    /// The link was a store's link that does more than show a page.
+    pub refused: bool,
+    /// Id of a library game, only with `games.read`. Hex starts it like the user's own press on that game.
+    pub play: Option<String>,
+}
+
+pub fn sanitize_answer(v: &Value, policy: &Policy, may_play: bool) -> Answer {
+    let launch = v.get("launch").map(|l| check_launch(l, policy));
+    Answer {
+        toast: v.get("toast").and_then(|t| clean_text(t, 120)),
+        refused: launch == Some(Err(NoLaunch::Refused)),
+        launch: launch.and_then(Result::ok),
+        play: v.get("play").and_then(Value::as_str).filter(|s| may_play && valid_item_key(s)).map(str::to_string),
+    }
 }
 
 pub const MAX_ARGS: usize = 16;
-
-/// Programs an addon may never start, wherever they sit: shells, script hosts and other things that run what they are told.
-pub const BLOCKED_PROGRAMS: [&str; 14] =
-    ["cmd", "powershell", "powershell_ise", "pwsh", "wscript", "cscript", "mshta", "rundll32", "regsvr32", "msiexec", "bash", "wsl", "wslhost", "conhost"];
-
-/// Folders an addon may never start anything from (and the user cannot pick as its program folder).
-pub fn forbidden_dir(p: &str) -> bool {
-    let l = p.to_ascii_lowercase().replace('/', "\\");
-    let rest = l.get(2..).unwrap_or("");
-    rest.starts_with("\\windows\\")
-        || rest == "\\windows"
-        || ["\\system32", "\\syswow64", "\\windowsapps", "\\sysnative"].iter().any(|d| rest.contains(&format!("{d}\\")) || rest.ends_with(d))
-}
-
-/// The program's file name without extension, lower case.
-fn program_name(p: &str) -> String {
-    let f = p.rsplit('\\').next().unwrap_or(p).to_ascii_lowercase();
-    f.strip_suffix(".exe").unwrap_or(&f).to_string()
-}
-
-/// Is `exe` inside `root` (a folder the user picked)? Case-insensitive, whole path components only.
-pub fn within_root(exe: &str, root: &str) -> bool {
-    let (e, r) = (exe.to_ascii_lowercase(), root.trim_end_matches(['\\', '/']).to_ascii_lowercase());
-    !r.is_empty() && e.len() > r.len() + 1 && e.starts_with(&r) && e.as_bytes()[r.len()] == b'\\'
-}
-
-/// An absolute drive path (`C:\...`) with nothing clever in it, outside the system folders.
-fn plain_drive_path(p: &str) -> bool {
-    let b = p.as_bytes();
-    b.len() >= 3
-        && b[0].is_ascii_alphabetic()
-        && p[1..].starts_with(":\\")
-        && !p[2..].contains(':')
-        && !p.contains("..")
-        && !p.contains("\\\\")
-        && !p.chars().any(|c| c.is_control() || matches!(c, '"' | '<' | '>' | '|' | '*' | '?' | '%' | '/'))
-        && !forbidden_dir(p)
-}
-
-/// A folder the user may pick for an addon's programs: an absolute drive path, not a system place.
-pub fn valid_exe_root(p: &str) -> bool {
-    // the last check: not a bare drive root
-    p.len() >= 4 && p.len() <= 240 && plain_drive_path(p) && p[3..].trim_end_matches('\\').contains(|c: char| c != '\\')
-}
-
-/// Store links only: `steam://store/<id>`, `steam://nav/...`; nothing that starts a game or passes arguments (`steam://run/..`,
-/// `rungameid`, the `//` argument form), for any scheme.
-fn scheme_target_ok(raw: &str, u: &url::Url) -> bool {
-    let l = raw.to_ascii_lowercase();
-    if matches!(u.scheme(), "http" | "https") {
-        return true;
-    }
-    if l.contains("rungameid") || l.contains("/run/") || l.ends_with("/run") || l.contains("-applaunch") {
-        return false;
-    }
-    let after = l.split_once("://").map(|x| x.1).unwrap_or("");
-    if after.contains("//") {
-        return false;
-    }
-    if u.scheme() == "steam" {
-        return matches!(u.host_str(), Some("store" | "nav"));
-    }
-    true
-}
-
-/// `C:\Games\x\game.exe`: an absolute drive path to an .exe, nothing clever in it, not a system folder, not an interpreter.
-pub fn valid_exe_path(p: &str) -> bool {
-    p.len() >= 8 && p.len() <= 260 && plain_drive_path(p) && p.to_ascii_lowercase().ends_with(".exe") && !BLOCKED_PROGRAMS.contains(&program_name(p).as_str())
-}
+pub const MAX_ARG: usize = 200;
 
 /// The list in an answer: a bare JSON array, or `{ "items": [...] }`. Anything else is an empty list.
 pub(crate) fn items_of(v: &Value) -> &[Value] {
@@ -228,8 +187,10 @@ pub fn sanitize_items(v: &Value, rules: ItemRules) -> Vec<Item> {
             continue;
         }
         let game = o.get("game").and_then(Value::as_str).filter(|s| rules.allow_game && valid_item_key(s)).map(str::to_string);
-        let launch = o.get("launch").and_then(|l| sanitize_launch(l, rules.allow_exe));
-        if rules.require_launch && launch.is_none() {
+        let launch = o.get("launch").map(|l| check_launch(l, rules.policy));
+        let refused = launch == Some(Err(NoLaunch::Refused));
+        let launch = launch.and_then(Result::ok);
+        if rules.require_launch && launch.is_none() && !refused {
             continue;
         }
         out.push(Item {
@@ -238,6 +199,7 @@ pub fn sanitize_items(v: &Value, rules: ItemRules) -> Vec<Item> {
             subtitle: o.get("subtitle").and_then(|s| clean_text(s, MAX_SUBTITLE)),
             art: o.get("art").and_then(Value::as_str).filter(|a| valid_art(a)).map(str::to_string),
             launch,
+            refused,
             game,
         });
         if out.len() >= rules.max.min(MAX_ITEMS) {
@@ -252,8 +214,12 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const TILES: ItemRules = ItemRules { require_launch: false, allow_exe: false, allow_game: false, max: 30 };
-    const GAMES: ItemRules = ItemRules { require_launch: true, allow_exe: false, allow_game: false, max: 60 };
+    const NONE: Policy = Policy { roots: Vec::new(), answers_for: Vec::new() };
+    const TILES: ItemRules = ItemRules { require_launch: false, policy: &NONE, allow_game: false, max: 30 };
+
+    fn games(policy: &Policy) -> ItemRules<'_> {
+        ItemRules { require_launch: true, policy, allow_game: false, max: 60 }
+    }
 
     #[test]
     fn tiles_keep_text_and_drop_markup_channels() {
@@ -286,107 +252,49 @@ mod tests {
         assert_eq!(sanitize_items(&json!({"items": [{"id":"a","title":"A"}]}), TILES).len(), 1);
     }
 
+    fn game(launch: Value) -> Value {
+        json!([{ "id": "g", "title": "G", "launch": launch }])
+    }
+
     #[test]
-    fn launch_urls() {
-        let g = |u: &str| json!([{ "id": "g", "title": "G", "launch": { "url": u } }]);
-        assert_eq!(sanitize_items(&g("steam://store/730"), GAMES).len(), 1);
-        assert_eq!(sanitize_items(&g("steam://nav/games"), GAMES).len(), 1);
-        assert_eq!(sanitize_items(&g("https://example.com/play"), GAMES).len(), 1);
-        for bad in [
-            "steam://run/730",
-            "steam://run/730//-console",
-            "steam://rungameid/730",
-            "steam://rungameid/730//-windowed",
-            "steam://store/730//-x",
-            "steam://open/console",
-            "com.epicgames.launcher://apps/x//-y",
-            "uplay://launch/1/0//x",
-            "steam://store/1/-applaunch",
-            "javascript:alert(1)",
-            "file:///c:/Windows/System32/calc.exe",
-            "ms-settings:",
-            "http://127.0.0.1/x",
-            "https://localhost/",
-            "https://u:p@example.com/",
-            "ftp://example.com/",
-            "steam://run/1 --x",
-            "cmd.exe",
-        ] {
-            assert!(sanitize_items(&g(bad), GAMES).is_empty(), "{bad}");
+    fn a_refused_store_link_keeps_the_tile_and_says_so() {
+        let g = |u: &str| sanitize_items(&game(json!({ "url": u })), games(&NONE));
+        assert_eq!(g("steam://store/730")[0].launch, Some(Launch::Url { url: "steam://store/730".into() }));
+        assert!(!g("https://example.com/play")[0].refused);
+        let old = g("com.epicgames.launcher://apps/Sugar?action=launch");
+        assert!(old[0].refused && old[0].launch.is_none());
+        for bad in ["javascript:alert(1)", "file:///c:/x.exe", "ms-settings:", "cmd.exe"] {
+            assert!(g(bad).is_empty(), "{bad}");
         }
     }
 
     #[test]
-    fn exe_needs_the_permission_and_a_clean_path() {
-        let g = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": ["-windowed", "-w 1 2"] } }]);
-        assert!(sanitize_items(&g, GAMES).is_empty());
-        let with = ItemRules { allow_exe: true, ..GAMES };
-        let out = sanitize_items(&g, with);
+    fn a_program_needs_a_picked_folder_and_separate_arguments() {
+        let run = |l: Value, p: &Policy| check_launch(&l, p).ok();
+        let p = Policy { roots: vec!["C:\\Games".into(), "/home/me/Games".into()], ..Policy::default() };
+        let ok = json!({ "exe": "C:\\Games\\Foo\\foo.exe", "args": ["-windowed", "-w 1 2"] });
+        assert!(run(ok.clone(), &NONE).is_none());
         // arguments stay separate: "-w 1 2" is ONE argument
-        assert_eq!(out[0].launch, Some(Launch::Exe { exe: "C:\\Games\\Foo\\foo.exe".into(), args: vec!["-windowed".into(), "-w 1 2".into()] }));
-        // a single string (it would need splitting) is not accepted
-        let s = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": "-windowed" } }]);
-        assert!(sanitize_items(&s, with).is_empty());
+        assert_eq!(run(ok, &p), Some(Launch::Exe { exe: "C:\\Games\\Foo\\foo.exe".into(), args: vec!["-windowed".into(), "-w 1 2".into()] }));
+        assert!(run(json!({ "exe": "/home/me/Games/x/run" }), &p).is_some());
         for bad in [
-            "foo.exe",
-            "C:\\Games\\..\\foo.exe",
-            "C:\\Games\\foo.bat",
-            "\\\\server\\share\\a.exe",
-            "C:\\a\\b.exe\" /c calc",
-            "C:/Games/foo.exe",
-            "C:\\%TEMP%\\a.exe",
-            "C:\\a:b\\c.exe",
-            "C:\\a|b\\c.exe",
+            json!({ "exe": "C:\\Games\\Foo\\foo.exe", "args": "-windowed" }),
+            json!({ "exe": "C:\\Games\\Foo\\foo.exe", "args": ["a\nb"] }),
+            json!({ "exe": "C:\\Games\\Foo\\foo.exe", "args": ["a\u{202e}b"] }),
+            json!({ "exe": "C:\\Games\\Foo\\foo.exe", "args": vec!["x"; MAX_ARGS + 1] }),
+            json!({ "exe": "C:\\Other\\foo.exe" }),
+            json!({ "exe": "/home/me/other/run" }),
+            json!({ "exe": "/home/me/Games/bash" }),
         ] {
-            assert!(!valid_exe_path(bad), "{bad}");
+            assert!(run(bad.clone(), &p).is_none(), "{bad}");
         }
-        let ctl = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": ["a\nb"] } }]);
-        assert!(sanitize_items(&ctl, with).is_empty());
-        let many = json!([{ "id": "g", "title": "G", "launch": { "exe": "C:\\Games\\Foo\\foo.exe", "args": vec!["x"; 17] } }]);
-        assert!(sanitize_items(&many, with).is_empty());
     }
 
     #[test]
-    fn system_folders_and_interpreters_are_refused() {
-        for bad in [
-            "C:\\Windows\\System32\\calc.exe",
-            "C:\\Windows\\notepad.exe",
-            "C:\\WINDOWS\\SysWOW64\\x.exe",
-            "D:\\Games\\System32\\x.exe",
-            "C:\\Program Files\\WindowsApps\\a\\b.exe",
-            "C:\\Games\\cmd.exe",
-            "C:\\Games\\PowerShell.exe",
-            "C:\\Games\\pwsh.exe",
-            "C:\\Games\\wscript.exe",
-            "C:\\Games\\cscript.exe",
-            "C:\\Games\\mshta.exe",
-            "C:\\Games\\rundll32.exe",
-            "C:\\Games\\regsvr32.exe",
-            "C:\\Games\\msiexec.exe",
-            "C:\\Games\\bash.exe",
-            "C:\\Games\\wsl.exe",
-            "C:\\Games\\CMD.EXE",
-        ] {
-            assert!(!valid_exe_path(bad), "{bad}");
-        }
-        assert!(valid_exe_path("C:\\Games\\Windows Tycoon\\game.exe"));
-        assert!(valid_exe_path("D:\\Games\\cmdr\\cmdr.exe"));
-    }
-
-    #[test]
-    fn program_folders_are_whole_components() {
-        assert!(within_root("C:\\Games\\Foo\\foo.exe", "C:\\Games"));
-        assert!(within_root("c:\\games\\foo\\foo.exe", "C:\\Games\\"));
-        assert!(!within_root("C:\\GamesEvil\\foo.exe", "C:\\Games"));
-        assert!(!within_root("C:\\Games", "C:\\Games"));
-        assert!(!within_root("D:\\Games\\foo.exe", "C:\\Games"));
-        assert!(!within_root("C:\\a.exe", ""));
-        for ok in ["D:\\Games", "C:\\Users\\me\\Games\\"] {
-            assert!(valid_exe_root(ok), "{ok}");
-        }
-        for bad in ["C:\\", "C:", "C:\\Windows", "C:\\Windows\\Temp", "C:\\x\\System32", "D:\\a\\..\\b", "\\\\srv\\share", "Games", "C:/Games"] {
-            assert!(!valid_exe_root(bad), "{bad}");
-        }
+    fn text_cannot_hide_what_it_says() {
+        assert_eq!(clean_text(&json!("a\u{202e}b\u{200b}c\u{2028}d\u{feff}"), 80).as_deref(), Some("abcd"));
+        assert_eq!(clean_text(&json!("\u{200b}\u{2066}"), 80), None);
+        assert_eq!(clean_text(&json!("👨\u{200d}👩 Привет"), 80).as_deref(), Some("👨\u{200d}👩 Привет"));
     }
 
     #[test]
@@ -403,6 +311,6 @@ mod tests {
     fn tiles_may_have_no_launch() {
         let out = sanitize_items(&json!([{ "id": "a", "title": "A" }]), TILES);
         assert_eq!(out.len(), 1);
-        assert!(sanitize_items(&json!([{ "id": "a", "title": "A" }]), GAMES).is_empty());
+        assert!(sanitize_items(&json!([{ "id": "a", "title": "A" }]), games(&NONE)).is_empty());
     }
 }

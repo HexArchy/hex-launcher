@@ -43,9 +43,9 @@ impl Report {
     }
 }
 
-const TOP: [&str; 13] =
-    ["$schema", "id", "name", "version", "apiVersion", "author", "description", "icon", "entry", "permissions", "overrides", "contributes", ""];
-const CONTRIBUTES: [&str; 15] = [
+pub(crate) const TOP: [&str; 12] =
+    ["$schema", "id", "name", "version", "apiVersion", "author", "description", "icon", "entry", "permissions", "overrides", "contributes"];
+pub(crate) const CONTRIBUTES: [&str; 16] = [
     "homeSections",
     "gameActions",
     "librarySources",
@@ -61,8 +61,9 @@ const CONTRIBUTES: [&str; 15] = [
     "tasks",
     "stores",
     "events",
+    "locales",
 ];
-const PERMISSIONS: [&str; 19] = [
+pub(crate) const PERMISSIONS: [&str; 20] = [
     "storage",
     "notifications",
     "games.read",
@@ -82,6 +83,7 @@ const PERMISSIONS: [&str; 19] = [
     "events.library",
     "events.games",
     "events.downloads",
+    "store.provider",
 ];
 
 fn distance(a: &str, b: &str) -> usize {
@@ -178,14 +180,14 @@ fn check_manifest(text: &str, r: &mut Report) {
                 let hint = if s.starts_with("net") {
                     Some("Write the host only, like \"net:api.example.com\" or \"net:*.example.com\": no https://, no path, no local address.".into())
                 } else {
-                    near(s, PERMISSIONS.into_iter().chain(["store.provider"]))
+                    near(s, PERMISSIONS)
                 };
                 r.add(Level::Error, MANIFEST_FILE, Some("permissions"), format!("unknown permission \"{s}\""), hint);
             }
         }
     }
     if let Some(c) = o.get("contributes").and_then(Value::as_object) {
-        for k in c.keys().filter(|k| !CONTRIBUTES.contains(&k.as_str()) && *k != "locales") {
+        for k in c.keys().filter(|k| !CONTRIBUTES.contains(&k.as_str())) {
             r.add(Level::Error, MANIFEST_FILE, Some(&format!("contributes.{k}")), "unknown field", near(k, CONTRIBUTES));
         }
         for e in c.get("events").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
@@ -312,6 +314,22 @@ fn check_code(p: &package::Package, r: &mut Report) {
                 format!("the script uses {} without the permission", used.trim_end_matches(['.', '('])),
                 Some(format!("Add \"{perm}\" to \"permissions\" in hexaddon.json.")),
             );
+        }
+    }
+    if m.api_version < 2 {
+        for used in ["hex.events.", "hex.log.", "hex.permissions.", "hex.refresh(", "hex.games.get("] {
+            if code.contains(used) {
+                let what = used.trim_end_matches(['.', '(']);
+                r.add(Level::Warning, entry, None, format!("{what} needs API 2"), Some("Write \"apiVersion\": 2 in hexaddon.json.".into()));
+            }
+        }
+    }
+    let low = code.to_lowercase();
+    if c.provider.is_none() {
+        for link in ["steam://run", "steam://install", "steam://open", "?action=launch", "?action=install", "uplay://", "battlenet://"] {
+            if low.contains(link) {
+                r.add(Level::Warning, entry, None, format!("Hex does not open links like {link}"), Some(crate::links::REFUSED.into()));
+            }
         }
     }
     for line in code.lines().map(str::trim_start) {

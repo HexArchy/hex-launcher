@@ -19,6 +19,7 @@ export const rowLabel = (id) => {
 };
 
 function hintOf(g) {
+  if (g.addon) return g.addon.subtitle || '';   // an add-on's own second line: a price, a reason
   if (!g.installed) return sourceName(g.source);
   // a time only Hex Launcher saw would read as the whole time played, so show the launcher's name instead
   return g.playtimeSecs >= 60 && !playtimeInfo(g).own ? fmtPlaytime(g.playtimeSecs) : sourceName(g.source);

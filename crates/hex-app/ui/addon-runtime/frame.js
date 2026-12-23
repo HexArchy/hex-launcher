@@ -35,7 +35,10 @@ function workerMain(boot) {
     if (v instanceof Error) return explain(v);
     try { const s = JSON.stringify(v); return s === undefined ? String(v) : s; } catch (e) { return String(v); }
   };
-  const write = (level) => (...args) => { if (boot.dev) call('log', { level, text: args.map(show).join(' ').slice(0, 600) }).catch(() => {}); };
+  let lines = 0, second = 0;
+  // more than 200 lines a second are lost here: Hex keeps far fewer, and a talkative add-on must not look like a flood
+  const quiet = () => { const s = Math.floor(Date.now() / 1000); if (s !== second) { second = s; lines = 0; } return ++lines > 200; };
+  const write = (level) => (...args) => { if (boot.dev && !quiet()) call('log', { level, text: args.map(show).join(' ').slice(0, 600) }).catch(() => {}); };
   for (const [name, level] of [['log', 'info'], ['info', 'info'], ['debug', 'debug'], ['warn', 'warn'], ['error', 'error']]) {
     const old = console[name].bind(console), log = write(level);
     console[name] = (...args) => { old(...args); log(...args); };
@@ -45,6 +48,9 @@ function workerMain(boot) {
   for (const n of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches', 'BroadcastChannel', 'SharedWorker', 'Worker']) {
     try { Object.defineProperty(self, n, { value: undefined, configurable: false, writable: false }); } catch (e) { /* already fixed */ }
   }
+
+  // What came with API 2 answers an API 1 add-on with the fix. (`hex.apiVersion` tells which one it runs under.)
+  const since2 = (name, fn) => (boot.api >= 2 ? fn : () => { throw Object.assign(new Error('hex.' + name + ' needs API 2: write "apiVersion": 2 in hexaddon.json'), { code: 'api_version' }); });
 
   const hex = Object.freeze({
     apiVersion: boot.api,
@@ -56,19 +62,19 @@ function workerMain(boot) {
     },
     /** hex.events.on('game.started', ({ game }) => ...): things that happen. Each name must be listed in contributes.events. */
     events: Object.freeze({
-      on(name, fn) {
+      on: since2('events.on', (name, fn) => {
         if (!boot.events.includes(name)) throw new Error('hex.events.on: ' + name + ' is not listed in "contributes.events" of hexaddon.json');
         if (typeof fn !== 'function') throw new Error('hex.events.on: the second argument must be a function');
         if (!listeners.has(name)) listeners.set(name, new Set());
         listeners.get(name).add(fn);
         return () => { listeners.get(name).delete(fn); };
-      },
+      }),
     }),
-    log: Object.freeze({ debug: write('debug'), info: write('info'), warn: write('warn'), error: write('error') }),
-    refresh: () => call('refresh'),
+    log: Object.freeze({ debug: since2('log.debug', write('debug')), info: since2('log.info', write('info')), warn: since2('log.warn', write('warn')), error: since2('log.error', write('error')) }),
+    refresh: since2('refresh', () => call('refresh')),
     permissions: Object.freeze({
-      list: () => call('permissions.list'),
-      has: (name) => call('permissions.list').then((l) => l.includes(name)),
+      list: since2('permissions.list', () => call('permissions.list')),
+      has: since2('permissions.has', (name) => call('permissions.list').then((l) => l.includes(name))),
     }),
     info: () => call('host.info'),
     /** hex.i18n.t('key', { name: 'x' }): a text from the addon's own language files (contributes.locales), in the UI language. */
@@ -77,7 +83,7 @@ function workerMain(boot) {
       get lang() { return lang; },
     }),
     storage: Object.freeze({
-      get: (key, fallback) => call('storage.get', { key }).then((v) => (v === null && fallback !== undefined ? fallback : v)),
+      get: (key, fallback) => call('storage.get', { key }).then((v) => (v === null && fallback !== undefined && boot.api >= 2 ? fallback : v)),
       set: (key, value) => call('storage.set', { key, value }),
       remove: (key) => call('storage.remove', { key }),
       keys: () => call('storage.keys'),
@@ -85,7 +91,7 @@ function workerMain(boot) {
     settings: Object.freeze({ get: () => call('settings.get') }),
     toast: (text) => call('toast', { text }),
     notify: (title, body) => call('notify', { title, body }),
-    games: Object.freeze({ list: () => call('games.list'), get: (id) => call('games.get', { id }) }),
+    games: Object.freeze({ list: () => call('games.list'), get: since2('games.get', (id) => call('games.get', { id })) }),
     net: Object.freeze({
       /** hex.net.fetch(url, { method, headers, body }) -> { status, ok, text, json() }. Only hosts declared as net:<host> permissions. */
       fetch: (url, opts) => call('net.fetch', Object.assign({ url }, opts || {})).then((r) => Object.freeze({ ...r, json: () => JSON.parse(r.text) })),
@@ -123,6 +129,30 @@ function workerMain(boot) {
   const toHost = (m) => parent.postMessage(m, '*');
   let worker = null;
 
+  // What a worker sends is relayed only while it stays reasonable. A flood would keep the launcher's page busy although the worker itself
+  // still answers, so the watchdog would see nothing wrong.
+  const MAX_PER_SECOND = 1000, MAX_ANSWER = 16 * 1024 * 1024;
+  const KINDS = ['call', 'result', 'ready', 'pong', 'fatal'];
+  let count = 0, since = 0;
+
+  function stop(error) {
+    worker.onmessage = worker.onerror = null;
+    worker.terminate();
+    toHost({ t: 'fatal', error });
+  }
+  function relay(d) {
+    const now = Date.now();
+    if (now - since >= 1000) { since = now; count = 0; }
+    if (++count > MAX_PER_SECOND) return stop('more than ' + MAX_PER_SECOND + ' messages in one second');
+    if (!d || typeof d !== 'object' || !KINDS.includes(d.t)) return;
+    if (d.t === 'result' || d.t === 'call') {
+      let size;
+      try { size = (JSON.stringify(d) || '').length; } catch (e) { size = Infinity; }
+      if (size > MAX_ANSWER) return stop('an answer larger than 16 MB, or not plain data');
+    }
+    toHost(d);
+  }
+
   function start(m) {
     if (worker) return;
     const boot = { api: m.api || 1, events: m.events || [], file: m.file || 'main.js', dev: !!m.dev, offset: 0 };
@@ -136,7 +166,7 @@ function workerMain(boot) {
     try {
       worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     } catch (e) { toHost({ t: 'fatal', error: 'could not start: ' + String((e && e.message) || e) }); return; }
-    worker.onmessage = (ev) => { const d = ev.data; if (d && typeof d === 'object') toHost(d); };
+    worker.onmessage = (ev) => relay(ev.data);
     worker.onerror = (ev) => { ev.preventDefault && ev.preventDefault(); toHost({ t: 'fatal', error: String(ev.message || 'script error') + (ev.lineno > boot.offset ? ' (' + boot.file + ':' + (ev.lineno - boot.offset) + ')' : '') }); };
   }
 

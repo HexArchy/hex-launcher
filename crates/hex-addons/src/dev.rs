@@ -31,7 +31,7 @@ pub struct Reload {
 }
 
 /// Changes when any file the package would contain changes (name, size or time).
-fn signature(dir: &Path) -> u64 {
+pub(crate) fn signature(dir: &Path) -> u64 {
     fn walk(dir: &Path, depth: usize, left: &mut usize, h: &mut impl Hasher) {
         let mut items: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().collect();
         items.sort_by_key(|e| e.file_name());
@@ -392,7 +392,7 @@ mod tests {
         let none = Default::default();
         assert!(e.host.event_targets("game.started", &data, &none).is_empty(), "not granted");
         e.host.set_permission(ID, "events.games", true).unwrap();
-        assert_eq!(e.host.event_targets("game.started", &data, &none), [(ID.to_string(), json!({ "game": { "id": "steam:1" } }))]);
+        assert_eq!(e.host.event_targets("game.started", &data, &none), [(ID.to_string(), json!({ "game": null }))], "an id names the game");
         e.host.set_permission(ID, "games.read", true).unwrap();
         let full = e.host.event_targets("game.started", &data, &none)[0].1.to_string();
         assert!(full.contains("\"T\"") && !full.contains("secret") && !full.contains("user"));

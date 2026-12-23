@@ -10,7 +10,8 @@ function shuffle(list) {
   return a;
 }
 
-// The host asks for the row whenever Home needs it. `game` points at a real library game: Hex shows it with its own art
+// Hex asks for the row at start, after a change of the add-on, its settings or its permissions, and when Settings > Add-ons opens. It
+// keeps the answer in between, so opening Home does not shuffle again. `game` points at a real library game: Hex shows it with its own art
 // and plays it when the tile is chosen, so this addon never needs to touch art or launch commands.
 hex.on('home.section', async () => {
   const { count, installedOnly } = await hex.settings.get();

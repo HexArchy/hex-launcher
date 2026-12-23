@@ -115,7 +115,7 @@ export function makeAddonCommands() {
       if (!(kind === 'tiles' ? has('home.sections') : has('library.source'))) throw { code: 'denied', message: 'permission not granted' };
       const list = Array.isArray(value) ? value : (value && value.items) || [];
       return list.filter((x) => x && typeof x.id === 'string' && x.title).slice(0, kind === 'tiles' ? 30 : 500).map((x) => ({
-        id: clip(x.id, 64), title: clip(x.title, 80), subtitle: x.subtitle ? clip(x.subtitle, 120) : null, art: null, launch: x.launch && x.launch.url && /^(https?|steam):/.test(x.launch.url) ? { kind: 'url', url: x.launch.url } : null,
+        id: clip(x.id, 64), title: clip(x.title, 80), subtitle: x.subtitle ? clip(x.subtitle, 120) : null, art: null, ...mockLink(x.launch),
         game: has('games.read') && x.game ? clip(x.game, 64) : null }));
     },
     addons_launch: () => {},
@@ -144,7 +144,7 @@ export function makeAddonCommands() {
       const list = Array.isArray(value) ? value : (value && value.items) || [];
       if (kind === 'library') return list.map((g) => ({ id: g.id, title: clip(g.title, 80), subtitle: g.subtitle || null, installed: !!g.installed, updateAvailable: !!g.updateAvailable, version: g.version || null, sizeBytes: g.sizeBytes || null, art: { cover: null, square: null, hero: null, logo: null, icon: null } }));
       if (kind === 'downloads') return list.map((d) => ({ title: null, kind: 'install', issue: null, error: null, bytesDone: null, bytesTotal: null, speedBps: null, etaSecs: null, ...d }));
-      return { toast: (value && value.toast) || null, launch: null };
+      return { toast: (value && value.toast) || null, launch: null, refused: false, play: null };
     },
     addons_drives: () => [{ drive: 'C:', freeBytes: 86 * 1024 ** 3 }, { drive: 'D:', freeBytes: 412 * 1024 ** 3 }],
     addons_dev_get: () => dev,
@@ -188,11 +188,11 @@ export function makeAddonCommands() {
       const list = Array.isArray(value) ? value : (value && value.items) || [];
       return list.filter((x) => x && typeof x.id === 'string' && x.title).map((x) => ({ id: clip(x.id, 64), title: clip(x.title, 80), installed: !!x.installed, subtitle: x.subtitle ? clip(x.subtitle, 120) : null, art: { cover: null, square: null, hero: null, logo: null, icon: null }, launch: null }));
     },
-    addons_sanitize_rich: ({ value }) => value,
+    addons_sanitize_rich: ({ kind, value }) => (kind === 'action' || kind === 'command' ? { toast: (value && value.toast) || null, ...mockLink(value && value.launch), play: (value && value.play) || null } : value),
     addons_tasks_due: () => [],
     addons_warnings: () => [],
     addons_wallpaper_apply: () => { throw 'no wallpapers in the preview'; },
-    addons_add_exe_root: ({ id, path }) => { const a = need(id); if (!/^[A-Za-z]:\\/.test(path) || /windows/i.test(path)) throw 'this folder cannot be used'; a.exeRoots = [...(a.exeRoots || []), path]; },
+    addons_add_exe_root: ({ id, path }) => { const a = need(id); if (!/^([A-Za-z]:\\|\/)[^\\/]/.test(path) || /windows/i.test(path)) throw 'this folder cannot be used'; a.exeRoots = [...(a.exeRoots || []), path]; },
     addons_remove_exe_root: ({ id, path }) => { const a = need(id); a.exeRoots = (a.exeRoots || []).filter((r) => r !== path); },
   };
 }
@@ -227,6 +227,12 @@ function mockShop(method, { game }) {
   return method === 'store.launch' ? { toast: g.title } : {};
 }
 
+/** A link of an addon as the real host sees it, roughly: pages open, everything else of a store is refused. */
+const mockLink = (l) => {
+  const url = (l && l.url) || '', ok = /^(https?:\/\/|steam:\/\/store\/\d+$)/.test(url);
+  return { launch: ok ? { kind: 'url', url } : null, refused: !!url && !ok };
+};
+
 /** What the sample addons answer when the host asks them (the real ones run in the sandbox: examples/addons/*). */
 export async function mockHandle(id, method, params) {
   if (flag('addonslow') && id === 'dev.hex.random-game') await new Promise(() => {});
@@ -244,7 +250,7 @@ export async function mockHandle(id, method, params) {
     return {};
   }
   if (id === 'dev.hex.mock-store') return mockShop(method, params);
-  if (id === 'dev.example.my-addon' && method === 'home.section') return [{ id: 'one', title: 'Hello from your add-on' }, { id: 'two', title: 'Open a page', subtitle: 'example.com', launch: { url: 'https://example.com' } }];
+  if (id === 'dev.example.my-addon' && method === 'home.section') return [{ id: 'one', title: 'Hello from your add-on' }, { id: 'two', title: 'Open a page', subtitle: 'example.com', launch: { url: 'https://example.com' } }, { id: 'old', title: 'A link that starts a game', launch: { url: 'uplay://launch/635/0' } }];
   if (id === 'dev.example.shortcuts' && method === 'library.games') {
     return [{ id: 'docs', title: 'Hex Launcher: docs', subtitle: 'Ссылка', launch: { url: 'https://example.com/docs' } }];
   }

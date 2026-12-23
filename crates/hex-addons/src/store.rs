@@ -2,8 +2,8 @@
 //! handlers answer. The addon never starts, writes or downloads anything through Hex: it says what its own service is doing, and names a
 //! launch target that passes the same checks as every other one.
 
-use crate::content::{clean_text, items_of, sanitize_launch, valid_item_key, Launch};
-use crate::host::{restrict_exe, to_json, AddonHost, ApiError};
+use crate::content::{clean_text, items_of, sanitize_answer, valid_item_key};
+use crate::host::{to_json, AddonHost, ApiError};
 use crate::perms::Permission;
 use crate::providers::{sanitize_art, ArtSet};
 use serde::Serialize;
@@ -200,17 +200,6 @@ pub fn sanitize_downloads(v: &Value) -> Vec<StoreDownload> {
     out
 }
 
-/// What an action handler answers: nothing (it is under way), a message, or a place to continue (a store page, a program with `launch.exe`).
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct ActionAnswer {
-    pub toast: Option<String>,
-    pub launch: Option<Launch>,
-}
-
-pub fn sanitize_action(v: &Value, allow_exe: bool) -> ActionAnswer {
-    ActionAnswer { toast: v.get("toast").and_then(|t| clean_text(t, 120)), launch: v.get("launch").and_then(|l| sanitize_launch(l, allow_exe)) }
-}
-
 impl AddonHost {
     /// What a store of an addon answered, reduced to plain data: `library`, `downloads`, or an action of the user (`install`, `pause` ...).
     /// Refused unless the addon is on, holds `store.provider` and declared the capability for this store.
@@ -232,12 +221,7 @@ impl AddonHost {
         Ok(match kind {
             "library" => to_json(&sanitize_library(value)),
             "downloads" => to_json(&sanitize_downloads(value)),
-            _ => {
-                let roots = Self::exe_policy(&g, id);
-                let mut a = sanitize_action(value, roots.is_some());
-                a.launch = restrict_exe(a.launch, &roots);
-                to_json(&a)
-            }
+            _ => to_json(&sanitize_answer(value, &Self::policy(&g, id), Self::may_play(&g, id))),
         })
     }
 }
@@ -304,9 +288,10 @@ mod tests {
 
     #[test]
     fn action_answers_only_open_checked_targets() {
-        assert!(sanitize_action(&json!({ "launch": { "url": "file:///C:/x.exe" } }), true).launch.is_none());
-        assert!(sanitize_action(&json!({ "launch": { "exe": "C:\\Games\\a.exe" } }), false).launch.is_none());
-        assert!(sanitize_action(&json!({ "launch": { "url": "https://example.com/a" } }), false).launch.is_some());
-        assert_eq!(sanitize_action(&Value::Null, false), ActionAnswer { toast: None, launch: None });
+        let answer = |v: Value| sanitize_answer(&v, &Default::default(), false);
+        assert!(answer(json!({ "launch": { "url": "file:///C:/x.exe" } })).launch.is_none());
+        assert!(answer(json!({ "launch": { "exe": "C:\\Games\\a.exe" } })).launch.is_none());
+        assert!(answer(json!({ "launch": { "url": "https://example.com/a" } })).launch.is_some());
+        assert_eq!(answer(Value::Null), Default::default());
     }
 }

@@ -12,7 +12,7 @@
   "overrides": ["ea"],
   "permissions": ["override:ea"],
   "contributes": {
-    "provider": { "capabilities": ["library", "launch", "art"] },
+    "provider": { "capabilities": ["library", "launch"] },
     "locales": { "ru": "locales/ru.json", "en": "locales/en.json" }
   }
 }

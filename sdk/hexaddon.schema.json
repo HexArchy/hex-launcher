@@ -3,77 +3,33 @@
  "title": "Hex Launcher add-on manifest",
  "type": "object",
  "additionalProperties": false,
- "required": [
-  "id",
-  "name",
-  "version",
-  "apiVersion",
-  "author"
- ],
+ "required": [ "id", "name", "version", "apiVersion", "author" ],
  "properties": {
-  "$schema": {
-   "type": "string"
-  },
+  "$schema": { "type": "string" },
   "id": {
    "description": "Reverse-dns, lower case: dev.yourname.my-addon",
    "type": "string",
    "minLength": 5,
    "maxLength": 64,
-   "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+   "pattern": "^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?)+$"
   },
-  "name": {
-   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-   "oneOf": [
-    {
-     "type": "string"
-    },
-    {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    }
-   ]
-  },
+  "name": { "$ref": "#/definitions/text48" },
   "version": {
    "type": "string",
-   "description": "Semantic version: 1.2.3",
-   "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+   "maxLength": 40,
+   "description": "Semantic version: 1.2.3 or 1.2.3-beta.1",
+   "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
   },
-  "apiVersion": {
-   "description": "The hex API version the add-on is written for",
-   "enum": [
-    1,
-    2
-   ]
-  },
-  "author": {
-   "type": "string",
-   "minLength": 1,
-   "maxLength": 64
-  },
-  "description": {
-   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-   "oneOf": [
-    {
-     "type": "string"
-    },
-    {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    }
-   ]
-  },
-  "icon": {
-   "type": "string",
-   "pattern": "\\.(png|jpe?g|webp)$"
-  },
+  "apiVersion": { "description": "The hex API version the add-on is written for", "enum": [ 1, 2 ] },
+  "author": { "type": "string", "maxLength": 64, "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+  "description": { "$ref": "#/definitions/text240" },
+  "icon": { "$ref": "#/definitions/image" },
   "entry": {
    "type": "string",
-   "pattern": "\\.js$",
-   "description": "The script. Not needed for themes, wallpapers and settings."
+   "maxLength": 120,
+   "pattern": "^(?![. /])(?!.*[\\\\:<>|?*\"])(?!.*//)(?!.*/[. ])(?!.*[. ]/)[^/].*\\.([Jj][Ss])$",
+   "not": { "pattern": "(^|/)([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9])(\\.|/)" },
+   "description": "The script. Not needed for themes, wallpapers, settings and language files."
   },
   "permissions": {
    "type": "array",
@@ -81,90 +37,31 @@
    "uniqueItems": true,
    "items": {
     "anyOf": [
-     {
-      "const": "storage",
-      "description": "hex.storage: a small store of its own"
-     },
-     {
-      "const": "notifications",
-      "description": "hex.toast and hex.notify"
-     },
-     {
-      "const": "games.read",
-      "description": "Titles of the library"
-     },
-     {
-      "const": "games.activity",
-      "description": "Play time, last played, favourites (needs games.read, API 2)"
-     },
-     {
-      "const": "home.sections",
-      "description": "Rows on Home"
-     },
-     {
-      "const": "game.actions",
-      "description": "Items in Manage game"
-     },
-     {
-      "const": "game.panels",
-      "description": "Blocks in Manage game"
-     },
-     {
-      "const": "library.source",
-      "description": "Games in the library"
-     },
-     {
-      "const": "theme",
-      "description": "Colour themes"
-     },
-     {
-      "const": "wallpapers",
-      "description": "Wallpapers"
-     },
-     {
-      "const": "store.data",
-      "description": "Prices and deals"
-     },
-     {
-      "const": "metadata",
-      "description": "Game details (needs games.read)"
-     },
-     {
-      "const": "launch.hooks",
-      "description": "Code before and after a game starts"
-     },
-     {
-      "const": "commands",
-      "description": "Buttons on the add-on page"
-     },
-     {
-      "const": "background",
-      "description": "Scheduled tasks"
-     },
-     {
-      "const": "launch.exe",
-      "description": "Start programs in folders the user picked"
-     },
-     {
-      "const": "store.provider",
-      "description": "A store of its own (API 2)"
-     },
-     {
-      "const": "events.library",
-      "description": "library.changed (API 2)"
-     },
-     {
-      "const": "events.games",
-      "description": "game.started and game.stopped (API 2)"
-     },
-     {
-      "const": "events.downloads",
-      "description": "download.changed (API 2)"
-     },
+     { "const": "storage", "description": "hex.storage: a small store of its own" },
+     { "const": "notifications", "description": "hex.toast and hex.notify" },
+     { "const": "games.read", "description": "Titles of the library, and naming a game that Hex starts when the user presses" },
+     { "const": "games.activity", "description": "Play time, last played, favourites (needs games.read, API 2)" },
+     { "const": "home.sections", "description": "Rows on Home" },
+     { "const": "game.actions", "description": "Items in Manage game" },
+     { "const": "game.panels", "description": "Blocks in Manage game" },
+     { "const": "library.source", "description": "Games in the library" },
+     { "const": "theme", "description": "Colour themes" },
+     { "const": "wallpapers", "description": "Wallpapers" },
+     { "const": "store.data", "description": "A row of deals on Home" },
+     { "const": "metadata", "description": "Game details (needs games.read)" },
+     { "const": "launch.hooks", "description": "Code before and after a game starts" },
+     { "const": "commands", "description": "Buttons on the add-on page" },
+     { "const": "background", "description": "Scheduled tasks" },
+     { "const": "launch.exe", "description": "Start programs in folders the user picked (asked before the first start)" },
+     { "const": "store.provider", "description": "A store of its own (API 2)" },
+     { "const": "events.library", "description": "library.changed (API 2)" },
+     { "const": "events.games", "description": "game.started and game.stopped (API 2)" },
+     { "const": "events.downloads", "description": "download.changed (API 2)" },
      {
       "type": "string",
-      "pattern": "^net:(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$",
-      "description": "net:api.example.com"
+      "pattern": "^net:(\\*\\.)?([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+(?!\\d+$)[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$",
+      "description": "net:api.example.com. A public name, never an address",
+      "not": { "pattern": "\\.(localhost|local|localdomain|internal|lan|home|corp|intranet)$" }
      },
      {
       "enum": [
@@ -184,19 +81,9 @@
   "overrides": {
    "type": "array",
    "maxItems": 4,
-   "items": {
-    "enum": [
-     "steam",
-     "epic",
-     "ea",
-     "gog",
-     "ubisoft",
-     "battlenet",
-     "xbox",
-     "hydra"
-    ]
-   },
-   "description": "Built-in integrations this add-on can replace"
+   "items": { "enum": [ "steam", "epic", "ea", "gog", "ubisoft", "battlenet", "xbox", "hydra" ] },
+   "description": "Built-in integrations this add-on can replace",
+   "uniqueItems": true
   },
   "contributes": {
    "type": "object",
@@ -211,21 +98,8 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "title"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "title": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       }
-      }
+      "required": [ "id", "title" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "title": { "$ref": "#/definitions/text48" } }
      }
     },
     "gameActions": {
@@ -235,21 +109,8 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "title"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "title": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       }
-      }
+      "required": [ "id", "title" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "title": { "$ref": "#/definitions/text48" } }
      }
     },
     "gamePanels": {
@@ -259,21 +120,8 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "title"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "title": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       }
-      }
+      "required": [ "id", "title" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "title": { "$ref": "#/definitions/text48" } }
      }
     },
     "librarySources": {
@@ -283,21 +131,8 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "title"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "title": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       }
-      }
+      "required": [ "id", "title" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "title": { "$ref": "#/definitions/text48" } }
      }
     },
     "stores": {
@@ -307,28 +142,20 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "name",
-       "capabilities"
-      ],
+      "required": [ "id", "name", "capabilities" ],
       "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "name": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       },
+       "id": { "$ref": "#/definitions/itemId" },
+       "name": { "$ref": "#/definitions/text32" },
        "capabilities": {
         "type": "array",
         "uniqueItems": true,
-        "contains": { "const": "library"
-        },
-        "items": { "enum": [ "library", "launch", "install", "update", "uninstall", "pause", "cancel", "progress", "move", "driveChoice" ]
-        }
+        "contains": { "const": "library" },
+        "items": { "enum": [ "library", "launch", "install", "update", "uninstall", "pause", "cancel", "progress", "move", "driveChoice" ] },
+        "description": "What it can do; \"library\" is required. pause, cancel and progress need install or update, driveChoice needs install or move",
+        "allOf": [
+         { "if": { "contains": { "enum": [ "pause", "cancel", "progress" ] } }, "then": { "contains": { "enum": [ "install", "update" ] } } },
+         { "if": { "contains": { "enum": [ "driveChoice" ] } }, "then": { "contains": { "enum": [ "install", "move" ] } } }
+        ]
        }
       }
      }
@@ -336,14 +163,7 @@
     "events": {
      "type": "array",
      "uniqueItems": true,
-     "items": {
-      "enum": [
-       "library.changed",
-       "game.started",
-       "game.stopped",
-       "download.changed"
-      ]
-     },
+     "items": { "enum": [ "library.changed", "game.started", "game.stopped", "download.changed" ] },
      "description": "What hex.events.on may listen to (API 2)"
     },
     "themes": {
@@ -353,26 +173,23 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "name",
-       "vars"
-      ],
+      "required": [ "id", "name", "vars" ],
       "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "name": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       },
+       "id": { "$ref": "#/definitions/itemId" },
+       "name": { "$ref": "#/definitions/text32" },
        "vars": {
         "type": "object",
         "additionalProperties": false,
-        "properties": { "--bg-base": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }, "--bg-layer": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }, "--bg-plain": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }, "--bg-settings": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }, "--accent": { "type": "string", "pattern": "^\\d{1,3} \\d{1,3} \\d{1,3}$" }, "--accent-ink": { "type": "string", "pattern": "^\\d{1,3} \\d{1,3} \\d{1,3}$" }, "--tint": { "type": "string", "pattern": "^\\d{1,3} \\d{1,3} \\d{1,3}$" }
-        }
+        "properties": {
+         "--bg-base": { "$ref": "#/definitions/colour" },
+         "--bg-layer": { "$ref": "#/definitions/colour" },
+         "--bg-plain": { "$ref": "#/definitions/colour" },
+         "--bg-settings": { "$ref": "#/definitions/colour" },
+         "--accent": { "$ref": "#/definitions/channels" },
+         "--accent-ink": { "$ref": "#/definitions/channels" },
+         "--tint": { "$ref": "#/definitions/channels" }
+        },
+        "minProperties": 1
        }
       }
      }
@@ -384,55 +201,19 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "name",
-       "image"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "name": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       },
-       "image": {
-        "type": "string",
-        "pattern": "\\.(png|jpe?g|webp)$"
-       }
-      }
+      "required": [ "id", "name", "image" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "name": { "$ref": "#/definitions/text48" }, "image": { "$ref": "#/definitions/image" } }
      }
     },
     "storeSources": {
      "type": "array",
-     "description": "Prices and deals (store.data)",
+     "description": "Offers (store.data). \"deals\" is a row on Home; \"prices\" is accepted and not asked yet",
      "maxItems": 8,
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "title",
-       "kind"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "title": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       },
-       "kind": {
-        "enum": [ "deals", "prices"
-        ]
-       }
-      }
+      "required": [ "id", "title", "kind" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "title": { "$ref": "#/definitions/text48" }, "kind": { "enum": [ "deals", "prices" ] } }
      }
     },
     "metadata": {
@@ -442,21 +223,8 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "title"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "title": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       }
-      }
+      "required": [ "id", "title" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "title": { "$ref": "#/definitions/text48" } }
      }
     },
     "launchHooks": {
@@ -466,24 +234,11 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "when"
-      ],
+      "required": [ "id", "when" ],
       "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "when": {
-        "enum": [ "before", "after"
-        ]
-       },
-       "timeoutMs": {
-        "type": "integer",
-        "minimum": 100,
-        "maximum": 3000
-       }
+       "id": { "$ref": "#/definitions/itemId" },
+       "when": { "enum": [ "before", "after" ] },
+       "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 3000 }
       }
      }
     },
@@ -494,21 +249,8 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "title"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "title": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       }
-      }
+      "required": [ "id", "title" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "title": { "$ref": "#/definitions/text48" } }
      }
     },
     "tasks": {
@@ -518,46 +260,27 @@
      "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-       "id",
-       "everyMinutes"
-      ],
-      "properties": {
-       "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9_-]{1,32}$"
-       },
-       "everyMinutes": {
-        "type": "integer",
-        "minimum": 15,
-        "maximum": 1440
-       }
-      }
+      "required": [ "id", "everyMinutes" ],
+      "properties": { "id": { "$ref": "#/definitions/itemId" }, "everyMinutes": { "type": "integer", "minimum": 15, "maximum": 1440 } }
      }
     },
     "locales": {
      "type": "object",
      "description": "Language files for hex.i18n.t",
+     "maxProperties": 8,
+     "propertyNames": { "pattern": "^[A-Za-z-]{2,5}$" },
      "additionalProperties": {
       "type": "string",
-      "pattern": "\\.json$"
+      "maxLength": 120,
+      "pattern": "^(?![. /])(?!.*[\\\\:<>|?*\"])(?!.*//)(?!.*/[. ])(?!.*[. ]/)[^/].*\\.([Jj][Ss][Oo][Nn])$",
+      "not": { "pattern": "(^|/)([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9])(\\.|/)" }
      }
     },
     "provider": {
      "type": "object",
      "additionalProperties": false,
-     "required": [
-      "capabilities"
-     ],
-     "properties": {
-      "capabilities": {
-       "type": "array",
-       "items": {
-        "enum": [ "library", "launch", "art", "storeData"
-        ]
-       }
-      }
-     }
+     "required": [ "capabilities" ],
+     "properties": { "capabilities": { "type": "array", "items": { "enum": [ "library", "launch", "art", "storeData" ] }, "uniqueItems": true, "minItems": 1 } }
     },
     "settings": {
      "type": "array",
@@ -565,50 +288,321 @@
      "maxItems": 24,
      "items": {
       "type": "object",
-      "required": [
-       "key",
-       "type",
-       "label"
-      ],
+      "required": [ "key", "type", "label" ],
       "additionalProperties": false,
       "properties": {
-       "key": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9_-]{1,32}$"
-       },
-       "type": {
-        "enum": [ "toggle", "number", "choice", "text"
-        ]
-       },
-       "label": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       },
-       "description": {
-        "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }",
-        "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }
-        ]
-       },
+       "key": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$" },
+       "type": { "enum": [ "toggle", "number", "choice", "text" ] },
+       "label": { "$ref": "#/definitions/text60" },
+       "description": { "$ref": "#/definitions/text160" },
        "default": {},
-       "min": {
-        "type": "number"
-       },
-       "max": {
-        "type": "number"
-       },
-       "maxLength": {
-        "type": "integer"
-       },
+       "min": { "type": "number" },
+       "max": { "type": "number" },
+       "maxLength": { "type": "integer", "minimum": 0, "description": "Of a text: 1 to 500, 200 when left out" },
        "options": {
         "type": "array",
-        "items": { "type": "object", "additionalProperties": false, "required": [ "value", "label" ], "properties": { "value": { "type": "string" }, "label": { "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }", "oneOf": [ { "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } } ] } }
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [ "value", "label" ],
+         "properties": {
+          "value": { "type": "string", "minLength": 1, "maxLength": 64, "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+          "label": { "$ref": "#/definitions/text48" }
+         }
         }
        }
-      }
+      },
+      "allOf": [
+       {
+        "if": { "properties": { "type": { "const": "toggle" } }, "required": [ "type" ] },
+        "then": { "properties": { "default": { "type": "boolean" } } }
+       },
+       {
+        "if": { "properties": { "type": { "const": "number" } }, "required": [ "type" ] },
+        "then": { "properties": { "default": { "type": "number" } } }
+       },
+       {
+        "if": { "properties": { "type": { "const": "text" } }, "required": [ "type" ] },
+        "then": { "properties": { "default": { "type": "string", "maxLength": 500 }, "maxLength": { "minimum": 1, "maximum": 500 } } }
+       },
+       {
+        "if": { "properties": { "type": { "const": "choice" } }, "required": [ "type" ] },
+        "then": { "required": [ "options" ], "properties": { "default": { "type": "string" }, "options": { "minItems": 1, "maxItems": 16 } } }
+       }
+      ]
      }
     }
    }
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "homeSections" ], "properties": { "homeSections": { "minItems": 1 } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "home.sections" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "gameActions" ], "properties": { "gameActions": { "minItems": 1 } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "game.actions" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "librarySources" ], "properties": { "librarySources": { "minItems": 1 } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "library.source" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "gamePanels" ], "properties": { "gamePanels": { "minItems": 1 } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "game.panels" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "storeSources" ], "properties": { "storeSources": { "minItems": 1 } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "store.data" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "metadata" ], "properties": { "metadata": { "minItems": 1 } } } }
+   },
+   "then": {
+    "required": [ "permissions", "entry" ],
+    "properties": { "permissions": { "allOf": [ { "contains": { "const": "metadata" } }, { "contains": { "const": "games.read" } } ] } }
+   }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "launchHooks" ], "properties": { "launchHooks": { "minItems": 1 } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "launch.hooks" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "commands" ], "properties": { "commands": { "minItems": 1 } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "commands" } } ] } } }
+  },
+  {
+   "if": { "required": [ "contributes" ], "properties": { "contributes": { "required": [ "tasks" ], "properties": { "tasks": { "minItems": 1 } } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "background" } } ] } } }
+  },
+  {
+   "if": { "required": [ "contributes" ], "properties": { "contributes": { "required": [ "stores" ], "properties": { "stores": { "minItems": 1 } } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "store.provider" } } ] } } }
+  },
+  {
+   "if": { "required": [ "contributes" ], "properties": { "contributes": { "required": [ "themes" ], "properties": { "themes": { "minItems": 1 } } } } },
+   "then": { "required": [ "permissions" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "theme" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "wallpapers" ], "properties": { "wallpapers": { "minItems": 1 } } } }
+   },
+   "then": { "required": [ "permissions" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "wallpapers" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "events" ], "properties": { "events": { "contains": { "const": "library.changed" } } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "events.library" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "events" ], "properties": { "events": { "contains": { "const": "game.started" } } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "events.games" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "events" ], "properties": { "events": { "contains": { "const": "game.stopped" } } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "events.games" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "contributes" ],
+    "properties": { "contributes": { "required": [ "events" ], "properties": { "events": { "contains": { "const": "download.changed" } } } } }
+   },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "events.downloads" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "games.activity" ] } } } },
+   "then": { "required": [ "permissions" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "games.read" } } ] } } }
+  },
+  {
+   "if": {
+    "required": [ "permissions" ],
+    "properties": { "permissions": { "contains": { "enum": [ "games.activity", "events.library", "events.games", "events.downloads", "store.provider" ] } } }
+   },
+   "then": { "properties": { "apiVersion": { "enum": [ 2 ] } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "steam" } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "override:steam" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "override:steam" ] } } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "steam" } } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "epic" } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "override:epic" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "override:epic" ] } } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "epic" } } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "ea" } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "override:ea" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "override:ea" ] } } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "ea" } } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "gog" } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "override:gog" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "override:gog" ] } } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "gog" } } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "ubisoft" } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "override:ubisoft" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "override:ubisoft" ] } } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "ubisoft" } } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "battlenet" } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "override:battlenet" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "override:battlenet" ] } } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "battlenet" } } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "xbox" } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "override:xbox" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "override:xbox" ] } } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "xbox" } } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "hydra" } } } },
+   "then": { "required": [ "permissions", "entry" ], "properties": { "permissions": { "allOf": [ { "contains": { "const": "override:hydra" } } ] } } }
+  },
+  {
+   "if": { "required": [ "permissions" ], "properties": { "permissions": { "contains": { "enum": [ "override:hydra" ] } } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "contains": { "const": "hydra" } } } }
+  },
+  {
+   "if": { "required": [ "overrides" ], "properties": { "overrides": { "minItems": 1 } } },
+   "then": { "required": [ "contributes" ], "properties": { "contributes": { "required": [ "provider" ] } } }
+  },
+  {
+   "if": { "required": [ "contributes" ], "properties": { "contributes": { "required": [ "provider" ] } } },
+   "then": { "required": [ "overrides" ], "properties": { "overrides": { "minItems": 1 } } }
+  }
+ ],
+ "definitions": {
+  "itemId": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$", "description": "a-z 0-9 _ -, up to 32, each once in its list" },
+  "text32": {
+   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }. Up to 32 characters",
+   "oneOf": [
+    { "type": "string", "maxLength": 32, "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+    {
+     "type": "object",
+     "maxProperties": 8,
+     "minProperties": 1,
+     "propertyNames": { "pattern": "^[A-Za-z-]{2,5}$" },
+     "additionalProperties": { "type": "string", "maxLength": 32, "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } }
+    }
+   ]
+  },
+  "text48": {
+   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }. Up to 48 characters",
+   "oneOf": [
+    { "type": "string", "maxLength": 48, "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+    {
+     "type": "object",
+     "maxProperties": 8,
+     "minProperties": 1,
+     "propertyNames": { "pattern": "^[A-Za-z-]{2,5}$" },
+     "additionalProperties": { "type": "string", "maxLength": 48, "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } }
+    }
+   ]
+  },
+  "text60": {
+   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }. Up to 60 characters",
+   "oneOf": [
+    { "type": "string", "maxLength": 60, "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+    {
+     "type": "object",
+     "maxProperties": 8,
+     "minProperties": 1,
+     "propertyNames": { "pattern": "^[A-Za-z-]{2,5}$" },
+     "additionalProperties": { "type": "string", "maxLength": 60, "pattern": "\\S", "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } }
+    }
+   ]
+  },
+  "text160": {
+   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }. Up to 160 characters",
+   "oneOf": [
+    { "type": "string", "maxLength": 160, "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+    {
+     "type": "object",
+     "maxProperties": 8,
+     "propertyNames": { "pattern": "^[A-Za-z-]{2,5}$" },
+     "additionalProperties": { "type": "string", "maxLength": 160, "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } }
+    }
+   ]
+  },
+  "text240": {
+   "description": "Plain text, or one per language: { \"en\": \"...\", \"ru\": \"...\" }. Up to 240 characters",
+   "oneOf": [
+    { "type": "string", "maxLength": 240, "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } },
+    {
+     "type": "object",
+     "maxProperties": 8,
+     "propertyNames": { "pattern": "^[A-Za-z-]{2,5}$" },
+     "additionalProperties": { "type": "string", "maxLength": 240, "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]" } }
+    }
+   ]
+  },
+  "image": {
+   "type": "string",
+   "maxLength": 120,
+   "pattern": "^(?![. /])(?!.*[\\\\:<>|?*\"])(?!.*//)(?!.*/[. ])(?!.*[. ]/)[^/].*\\.([Pp][Nn][Gg]|[Jj][Pp][Ee]?[Gg]|[Ww][Ee][Bb][Pp])$",
+   "not": { "pattern": "(^|/)([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9])(\\.|/)" },
+   "description": "A png, jpg or webp inside the package"
+  },
+  "colour": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "description": "#rgb or #rrggbb" },
+  "channels": {
+   "type": "string",
+   "pattern": "^((25[0-5]|2[0-4]\\d|[01]?\\d?\\d) ){2}(25[0-5]|2[0-4]\\d|[01]?\\d?\\d)$",
+   "description": "R G B, 0-255 each, one space between"
   }
  }
 }

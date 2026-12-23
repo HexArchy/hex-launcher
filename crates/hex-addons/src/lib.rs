@@ -16,12 +16,14 @@ pub mod content;
 pub mod dev;
 pub mod events;
 pub mod host;
+pub mod links;
 pub mod lint;
 pub mod logs;
 pub mod manifest;
 pub mod net;
 pub mod package;
 pub mod perms;
+pub mod programs;
 pub mod providers;
 pub mod ratelimit;
 pub mod registry;
@@ -29,6 +31,8 @@ pub mod schema;
 pub mod semver;
 pub mod storage;
 pub mod store;
+#[cfg(test)]
+mod sync;
 pub mod theme;
 pub mod uikit;
 

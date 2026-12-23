@@ -55,13 +55,29 @@ pub fn is_private_ip(ip: &IpAddr) -> bool {
                 || v.is_broadcast()
                 || (o[0] == 100 && (64..128).contains(&o[1]))
                 || o[0] == 0
+                || o[0] >= 240
+                || (o[0] == 192 && o[1] == 0 && (o[2] == 0 || o[2] == 2))
+                || (o[0] == 198 && (o[1] == 18 || o[1] == 19 || (o[1] == 51 && o[2] == 100)))
+                || (o[0] == 203 && o[1] == 0 && o[2] == 113)
         }
         IpAddr::V6(v) => {
             if let Some(m) = v.to_ipv4_mapped() {
                 return is_private_ip(&IpAddr::V4(m));
             }
             let s = v.segments();
-            v.is_loopback() || v.is_unspecified() || v.is_multicast() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80
+            let v4 = |a: u16, b: u16| is_private_ip(&IpAddr::V4((u32::from(a) << 16 | u32::from(b)).into()));
+            // addresses that carry an IPv4 address inside: NAT64 (64:ff9b::/96), 6to4 (2002::/16), the old ::a.b.c.d
+            if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] || (s[..6] == [0; 6] && s[6] != 0) {
+                return v4(s[6], s[7]);
+            }
+            if s[0] == 0x2002 {
+                return v4(s[1], s[2]);
+            }
+            // Teredo, the local-use NAT64 range and the documentation range lead nowhere public
+            if (s[0] == 0x2001 && (s[1] == 0 || s[1] == 0x0db8)) || (s[0] == 0x64 && s[1] == 0xff9b) {
+                return true;
+            }
+            v.is_loopback() || v.is_unspecified() || v.is_multicast() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xff80) == 0xfe80
         }
     }
 }
@@ -239,11 +255,33 @@ mod tests {
 
     #[test]
     fn private_addresses() {
-        for ip in ["127.0.0.1", "10.1.2.3", "192.168.0.9", "172.16.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fc00::1", "fe80::1", "::ffff:10.0.0.1"]
-        {
+        for ip in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.0.9",
+            "172.16.0.1",
+            "169.254.1.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fc00::1",
+            "fe80::1",
+            "::ffff:10.0.0.1",
+            "240.0.0.1",
+            "198.18.0.1",
+            "192.0.0.1",
+            "203.0.113.9",
+            "64:ff9b::a00:1",
+            "2002:7f00:1::",
+            "::7f00:1",
+            "64:ff9b:1::1",
+            "2001:db8::1",
+            "2001::1",
+            "fec0::1",
+        ] {
             assert!(is_private_ip(&ip.parse().unwrap()), "{ip}");
         }
-        for ip in ["8.8.8.8", "1.1.1.1", "2606:4700::1111"] {
+        for ip in ["8.8.8.8", "1.1.1.1", "192.0.66.2", "2606:4700::1111", "2001:4860:4860::8888", "64:ff9b::808:808"] {
             assert!(!is_private_ip(&ip.parse().unwrap()), "{ip}");
         }
     }

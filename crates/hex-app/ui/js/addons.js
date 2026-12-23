@@ -114,10 +114,12 @@ async function onCall(b, m) {
   }
 }
 
-/** toast / notify from an addon: one quiet line, always with the addon's name in front. */
+/** Who a message is from: the word "add-on" and its name, so that no add-on can speak as Hex, whatever it calls itself. */
+export const speaker = (id) => { const a = addonById(id); return t('addon.from', { n: a ? loc(a.name) : id }); };
+
+/** toast / notify from an addon: one quiet line, always with its speaker in front. */
 function showEffect(id, fx) {
-  const a = addonById(id);
-  const who = a ? loc(a.name) : id;
+  const who = speaker(id);
   if (fx.kind === 'toast') toast(who + ' · ' + fx.text);
   else if (fx.kind === 'refresh') refreshContent(id);
   else if (fx.kind === 'notify') toast(who + ' · ' + fx.title + (fx.body ? ': ' + fx.body : ''), 5000);
@@ -148,7 +150,7 @@ function onMessage(e) {
       if (m.ok) p.resolve(m.value);
       else {
         if (state.addonDev) api.addonsDevNote(b.id, 'error', p.method + ': ' + String(m.where || m.error || 'failed').slice(0, 400)).catch(() => {});
-        p.reject(Object.assign(new Error(String(m.error || 'failed').replace(/[\u0000-\u001f]/g, ' ').slice(0, 160)), { fromAddon: true }));
+        p.reject(Object.assign(new Error(String(m.error || 'failed').replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').slice(0, 160)), { fromAddon: true }));
       }
       break;
     }
@@ -194,6 +196,8 @@ export function note(a, method, raw, kept) {
     const lost = given.find((x) => !kept.some((k) => k.id === (x && x.id)));
     say(`${given.length - kept.length} of ${given.length} entries were dropped, for example ${String(JSON.stringify(lost)).slice(0, 200)}. An entry needs an id (letters, digits, . _ : -), a title, and where required a launch target Hex allows.`);
   }
+  const bad = kept.find((k) => k.refused);
+  if (bad) say(`the link of "${bad.id}" is not opened: it does more than show a page. To start a game of the library answer { game: "<id>" } on the tile or { play: "<id>" } (needs games.read)`);
 }
 
 // ---------------------------------------------------------------- list, content
@@ -221,6 +225,7 @@ export async function loadAddons(only) {
   seenVer.clear();
   for (const a of list) seenVer.set(a.id, a.version);
   try { set({ addonBroken: await api.addonsBroken() }); } catch (e) { console.error(e); }
+  api.addonsWarnings().then(tellWarnings).catch(() => {});
   await loadProviders();
   syncTasks();
   forgetStores();
@@ -230,11 +235,17 @@ export async function loadAddons(only) {
   return true;
 }
 
+/** What happened to the file with the user's choices about add-ons, each kind once and in its own words (restored, lost, not saved). */
+const warned = new Set();
+function tellWarnings(list) {
+  for (const w of list || []) if (!warned.has(w.kind)) { warned.add(w.kind); toast(t('addon.state.' + w.kind), 9000); }
+}
+
 /** A deal of a store source as a tile: "-50% · 7.50 EUR" under the title, the https page of the offer as its target. */
-function storeTile(a, sourceId, it) {
+export function storeTile(a, sourceId, it) {
   const price = it.price != null && it.currency ? `${it.price.toFixed(2)} ${it.currency}` : '';
   const sub = [it.discount ? `−${it.discount}%` : '', price].filter(Boolean).join(' · ');
-  return toGame(a, 'home', sourceId, { id: it.id, title: it.title, subtitle: sub, art: it.art, launch: it.url ? { url: it.url } : null });
+  return toGame(a, 'deal', sourceId, { id: it.id, title: it.title, subtitle: sub, art: it.art, launch: it.url ? { url: it.url } : null });
 }
 
 /** One list item (a tile or a library game of an addon) as a Game-shaped object the Home row and the library can draw. */
@@ -246,7 +257,7 @@ function toGame(a, kind, sourceId, it) {
   const art = artUrl(a.id, it.art);
   return {
     id: `addon:${a.id}:${kind}:${sourceId}:${it.id}`,
-    addon: { id: a.id, kind, source: sourceId, itemId: it.id, launch: it.launch || null, subtitle: it.subtitle || '' },
+    addon: { id: a.id, kind, source: sourceId, itemId: it.id, launch: it.launch || null, refused: !!it.refused, subtitle: it.subtitle || '' },
     source: 'custom', title: it.title, installed: true, owned: true, installDir: null, sizeBytes: null, playtimeSecs: 0, lastPlayed: null,
     cover: art, square: art, hero: null, heroes: [], logo: null, icon: null, favorite: false, hidden: false, status: null, collections: [], addedAt: null, exeHint: null,
   };
@@ -254,24 +265,31 @@ function toGame(a, kind, sourceId, it) {
 
 // ---------------------------------------------------------------- opening a launch target
 
-/** Asks before a program of an addon starts for the first time: the exact command, once per (addon, program). */
-function confirmCommand(cmd) {
+/** Asks before a program of an addon starts for the first time: whose it is and the whole command, once per command. */
+function confirmCommand(id, cmd) {
   return new Promise((resolve) => {
-    openMenu(document.body, [
-      { label: cmd.length > 90 ? cmd.slice(0, 90) + '…' : cmd, run: () => resolve(false) },
-      { label: t('addon.exe.run'), sep: true, run: () => resolve(true) },
+    openMenu(null, [
       { label: t('ask.cancel'), run: () => resolve(false) },
-    ], { at: { x: Math.round(innerWidth / 2 - 220), y: Math.round(innerHeight / 4) }, title: t('addon.exe.ask'), onclose: () => resolve(false) });
+      { label: t('addon.exe.run'), run: () => resolve(true) },
+    ], { full: true, title: t('addon.exe.ask', { n: loc((addonById(id) || {}).name) || id }) + '\n\n' + cmd, onclose: () => setTimeout(resolve, 0, false) });   // the menu closes before the chosen item runs
   });
 }
 
-/** A web page or launcher link opens at once; a program needs the user's yes on its first start (the backend insists on it). */
+/** Why something the user pressed did not open, in the user's words. */
+export function whyNot(e) {
+  const m = String((e && e.message) || e), code = (e && e.code) || '';
+  if (code === 'link_refused' || m.startsWith('link_refused')) return t('addon.linkRefused');
+  if (/program/.test(m)) return t('addon.exe.fail');
+  return t('addon.failed');
+}
+
+/** A page opens at once; a program needs the user's yes on its first start (the backend insists on it). */
 export async function openTarget(id, launch) {
   try { await api.addonsLaunch(id, launch); }
   catch (e) {
     const m = String((e && e.message) || e);
     if (!m.startsWith('needs_confirm:')) throw e;
-    if (await confirmCommand(m.slice('needs_confirm:'.length))) await api.addonsLaunch(id, launch, true);
+    if (await confirmCommand(id, m.slice('needs_confirm:'.length))) await api.addonsLaunch(id, launch, true);
   }
 }
 
@@ -453,20 +471,27 @@ export async function activateAddonGame(g) {
   if (x.kind === 'provider') { await launchProviderGame(x, g); return true; }
   try {
     if (x.launch) { await openTarget(x.id, x.launch); return true; }
+    if (x.refused) { toast(t('addon.linkRefused'), 5000); return true; }
+    if (x.kind === 'deal') return true;   // an offer without a page
     const r = await invoke(x.id, 'tile.activate', { section: x.source, item: x.itemId });
     await applyResult(x.id, r);
-  } catch (e) { console.warn('addon activate', e && e.message); toast(t('addon.failed')); }
+  } catch (e) { console.warn('addon activate', e && e.message); toast(whyNot(e)); }
   return true;
 }
 
-/** What an addon handler may answer to an action: { toast }, { play: <library game id> } (needs games.read), { launch: {url} }. */
-async function applyResult(id, r) {
-  if (!r || typeof r !== 'object') return;
-  const a = addonById(id);
-  const who = a ? loc(a.name) : id;
-  if (typeof r.toast === 'string') toast(who + ' · ' + r.toast.replace(/[\u0000-\u001f]/g, ' ').slice(0, 120));
-  if (r.launch && typeof r.launch === 'object') await openTarget(id, r.launch);
-  if (typeof r.play === 'string' && a && granted(a, 'games.read') && gameById(r.play)) (await import('./actions.js')).play(r.play);
+/** What an addon handler may answer to something the user pressed: { toast }, { launch }, { play: <library game id> } (needs games.read). */
+const applyResult = async (id, r) => follow(id, await api.addonsSanitizeRich(id, 'action', r || {}));
+
+/** Does what a checked answer says. Only ever called right after a press of the user. */
+export async function follow(id, r) {
+  if (r.toast) toast(speaker(id) + ' · ' + r.toast);
+  if (r.refused) toast(t('addon.linkRefused'), 5000);
+  if (r.launch) await openTarget(id, r.launch);
+  if (r.play) {
+    const g = gameById(r.play);
+    if (g && g.installed && !g.hidden && !g.addon) (await import('./actions.js')).play(g.id);   // never an install: that takes a press on the game itself
+    else toast(t('addon.noGame'));
+  }
 }
 
 /** Actions addons add to "Управление игрой": [{ addon, id, label }]. */
@@ -483,7 +508,7 @@ export async function runGameAction(act, g) {
   const a = addonById(act.addon);
   const game = a && granted(a, 'games.read') ? { id: g.id, title: g.title, source: g.source, installed: !!g.installed } : { id: g.id };
   try { await applyResult(act.addon, await invoke(act.addon, 'game.action', { action: act.id, game })); }
-  catch (e) { console.warn('addon action', e && e.message); toast(t('addon.failed')); }
+  catch (e) { console.warn('addon action', e && e.message); toast(whyNot(e)); }
 }
 
 // ---------------------------------------------------------------- rich capabilities: panels, metadata, commands, hooks, tasks, wallpapers
@@ -558,14 +583,12 @@ export function panelRows(entry, act, keyBase) {
   return rows;
 }
 
-/** A command of an addon (shown on its page in Settings). Answers: { toast, launch }. */
+/** A command of an addon (shown on its page in Settings). Answers like an action: { toast, launch, play }. */
 export async function runCommand(a, c) {
   try {
     const raw = await invoke(a.id, 'command.run', { command: c.id, lang: lang() });
-    const r = await api.addonsSanitizeRich(a.id, 'command', raw);
-    if (r.toast) toast(loc(a.name) + ' · ' + r.toast);
-    if (r.launch) await openTarget(a.id, r.launch);
-  } catch (e) { console.warn('addon command', e && e.message); toast(t('addon.failed')); }
+    await follow(a.id, await api.addonsSanitizeRich(a.id, 'command', raw || {}));
+  } catch (e) { console.warn('addon command', e && e.message); toast(whyNot(e)); }
 }
 
 /** Launch hooks. "before" hooks share a budget of 3 s and never block the launch beyond it; failures are ignored (a slow one is struck
@@ -583,7 +606,7 @@ export async function runLaunchHooks(when, g) {
     try {
       const raw = await invoke(a.id, 'launch.' + when, { hook: h.id, game: gameArg(a, g), lang: lang() }, ms);
       const r = await api.addonsSanitizeRich(a.id, 'hook', raw);
-      if (r.toast) toast(loc(a.name) + ' · ' + r.toast);
+      if (r.toast) toast(speaker(a.id) + ' · ' + r.toast);
     } catch (e) { console.warn('addon hook', a.id, e && e.message); }
   };
   if (when === 'after') { todo.forEach((x) => one(x, Math.min(x.h.timeoutMs || 1500, 3000))); return; }
@@ -680,6 +703,6 @@ export async function setSetting(id, key, value) {
 /** Boot: the list, then (after the first screen is up) the sandboxes and their content. */
 export function bootAddons() {
   loadAddonTheme();
-  const go = async () => { await bootDev(); loadAddons(); bindAddonEvents(); api.addonsWarnings().then((w) => { if (w && w.length) toast(t('addon.stateWarn'), 7000); }).catch(() => {}); };
+  const go = async () => { await bootDev(); loadAddons(); bindAddonEvents(); };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 800);
 }

@@ -183,6 +183,33 @@ pub fn method_need(method: &str) -> Option<Need> {
     })
 }
 
+/// The `apiVersion` a method needs. API 2 added `games.get`, `refresh`, `permissions.*`, `log` and the events.
+pub fn method_since(method: &str) -> u32 {
+    match method {
+        "games.get" | "refresh" | "permissions.list" | "log" => 2,
+        _ => 1,
+    }
+}
+
+/// Every method an addon can call, for the documents and the tests that keep them in step.
+pub const METHODS: [&str; 15] = [
+    "storage.get",
+    "storage.set",
+    "storage.remove",
+    "storage.keys",
+    "notify",
+    "toast",
+    "games.list",
+    "games.get",
+    "net.fetch",
+    "settings.get",
+    "log",
+    "host.info",
+    "i18n.t",
+    "permissions.list",
+    "refresh",
+];
+
 /// The messages the host sends INTO an addon (the addon registers handlers with `hex.on`). Used to refuse anything else.
 pub const HOST_METHODS: [&str; 25] = [
     "home.section",

@@ -25,6 +25,25 @@ pub fn runnable(_: &Path) -> bool {
     false
 }
 
+/// Can this very file be started as a program here? Windows: an `.exe`. macOS: an application (`.app` with something inside) or a file that
+/// may be executed. Linux: a file that may be executed ([`runnable`]).
+#[cfg(windows)]
+pub fn startable(p: &Path) -> bool {
+    p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+}
+#[cfg(target_os = "linux")]
+pub fn startable(p: &Path) -> bool {
+    runnable(p)
+}
+#[cfg(target_os = "macos")]
+pub fn startable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    if p.is_dir() {
+        return p.extension().is_some_and(|e| e == "app") && p.join("Contents/Info.plist").is_file();
+    }
+    std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
 /// The folder under the name the process list uses. On Linux the kernel names a program by its real path, and `/home` is a link on
 /// Fedora Atomic, a library may be one anywhere.
 pub fn process_path(p: &Path) -> PathBuf {
@@ -97,6 +116,28 @@ mod tests {
         assert_eq!(d.args, ["--fast", "100%"]);
         assert!(parse_desktop("[Desktop Entry]\nType=Link\nURL=https://x\n").is_none());
         assert!(parse_desktop("Exec=/bin/x\n").is_none());
+    }
+
+    /// Runs on every system: this test program itself may be started, a text file and a folder may not.
+    #[test]
+    fn startable_programs() {
+        assert!(startable(&std::env::current_exe().unwrap()));
+        let dir = std::env::temp_dir().join(format!("hex-start-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        assert!(!startable(&dir.join("notes.txt")) && !startable(&dir) && !startable(&dir.join("gone.exe")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_application_needs_its_info() {
+        let app = std::env::temp_dir().join(format!("hex-app-{}/Game.app", std::process::id()));
+        std::fs::create_dir_all(app.join("Contents")).unwrap();
+        assert!(!startable(&app));
+        std::fs::write(app.join("Contents/Info.plist"), "x").unwrap();
+        assert!(startable(&app));
+        let _ = std::fs::remove_dir_all(app.parent().unwrap());
     }
 
     #[cfg(target_os = "linux")]
