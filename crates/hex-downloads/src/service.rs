@@ -42,6 +42,11 @@ pub trait Host: Send + Sync {
     fn free_bytes(&self, p: &Path) -> Option<u64>;
     /// Short name of the drive a folder is on. Called under the state lock: may answer from a list read earlier.
     fn drive_name(&self, p: &Path) -> String;
+    /// The store asks the user something right now: the game it is about, or an empty id when that is not known. Its client is not
+    /// closed then, the question would be lost. Cheap: called under the state lock.
+    fn question(&self, _: Source) -> Option<String> {
+        None
+    }
     fn title(&self, game_id: &str) -> Option<String>;
     fn wait(&self, d: Duration);
     fn changed(&self, view: &DownloadsView);
@@ -195,6 +200,10 @@ impl DownloadService {
     pub fn view(&self) -> DownloadsView {
         self.lock().view.clone()
     }
+    /// A question of a store came or went: the rows say so at once.
+    pub fn questions_changed(&self) {
+        self.publish(&mut self.lock(), None);
+    }
     pub fn stores(&self) -> Vec<BackendInfo> {
         self.backends.iter().map(|b| b.info()).collect()
     }
@@ -282,6 +291,7 @@ impl DownloadService {
             && s.saved.queue.iter().all(|q| q.source != source)
             && self.backend(source).is_some_and(|b| !b.busy_elsewhere())
             && !self.host.game_running()
+            && self.host.question(source).is_none()
     }
 
     fn pause(&self, b: &dyn DownloadBackend, req: &DownloadRequest) -> Result<(), DownloadIssue> {
@@ -319,7 +329,7 @@ impl DownloadService {
         let now = b.watch(true).map_err(|_| DownloadIssue::UnknownFormat)?;
         let mut busy = now.iter().filter(|o| o.state.is_busy());
         let only = busy.next().is_some_and(|o| o.native_id == req.native_id && o.state == DownloadState::Downloading) && busy.next().is_none();
-        if !only || b.busy_elsewhere() || self.host.game_running_now() {
+        if !only || b.busy_elsewhere() || self.host.game_running_now() || self.host.question(req.source).is_some() {
             return Err(DownloadIssue::NotNow);
         }
         self.exit(req.source)
@@ -575,6 +585,12 @@ impl DownloadService {
         }
         let mut active: Vec<DownloadItem> = s.saved.known.values().map(|k| k.item.clone()).filter(|i| own.iter().all(|o| o.id != i.id)).collect();
         active.extend(own);
+        for i in &mut active {
+            if !i.state.is_over() && self.host.question(i.source).is_some_and(|id| id == i.id) {
+                i.wait = Some(DownloadWait::YourAnswer);
+                i.eta_secs = None;
+            }
+        }
         // a pause that closes the client is offered only while that is safe; opening the store's window always is
         for i in &mut active {
             let closes = |a: &ActionSupport| a.action == DownloadAction::Pause && a.route == ActionRoute::ClientStops;
@@ -613,6 +629,9 @@ impl DownloadService {
         let b = self.backend(s)?;
         if !self.host.client_running(s) {
             return None;
+        }
+        if self.host.question(s).is_some() {
+            return Some(DownloadWait::YourAnswer);
         }
         // an unreadable store counts as busy
         let busy = b.watch(true).map_or(true, |v| v.iter().any(|o| o.state.is_busy()));
@@ -931,6 +950,7 @@ mod tests {
         game: AtomicBool,
         /// A game only the process list shows.
         outside: AtomicBool,
+        asks: Mutex<Option<String>>,
         stuck: bool,
         free: u64,
         polls: AtomicU32,
@@ -945,6 +965,7 @@ mod tests {
                 running: true.into(),
                 game: false.into(),
                 outside: false.into(),
+                asks: Mutex::default(),
                 stuck: false,
                 free: 1 << 40,
                 polls: 0.into(),
@@ -993,6 +1014,9 @@ mod tests {
         }
         fn free_bytes(&self, _: &Path) -> Option<u64> {
             Some(self.free)
+        }
+        fn question(&self, _: Source) -> Option<String> {
+            self.asks.lock().unwrap().clone()
         }
         fn title(&self, _: &str) -> Option<String> {
             None
@@ -1289,6 +1313,31 @@ mod tests {
         assert!(can_pause(&s));
         s.request(req(77, DownloadAction::Install, None)).unwrap();
         assert!(!can_pause(&s));
+    }
+
+    /// Closing the client would take the question away with it.
+    #[test]
+    fn an_open_question_is_on_the_row_and_keeps_the_client_open() {
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        d.put("steam/logs/content_log.txt", LOG);
+        assert!(can_pause(&s));
+        *f.asks.lock().unwrap() = Some("steam:2".into());
+        assert_eq!(s.request(req(2, DownloadAction::Pause, None)), Err(DownloadIssue::NotNow));
+        s.questions_changed();
+        assert_eq!(s.view().active[0].wait, Some(DownloadWait::YourAnswer));
+        assert!(!can_pause(&s));
+        // a question about something else is not this row's, but the client stays open for it too
+        *f.asks.lock().unwrap() = Some(String::new());
+        assert!(!can_pause(&s));
+        assert_eq!(s.view().active[0].wait, None);
+        s.request(req(77, DownloadAction::Install, None)).unwrap();
+        d.put("steam/logs/content_log.txt", "");
+        s.run_next();
+        assert_eq!(f.calls(), "");
+        *f.asks.lock().unwrap() = None;
+        assert!(s.blocked(Source::Steam) != Some(DownloadWait::YourAnswer));
     }
 
     #[test]

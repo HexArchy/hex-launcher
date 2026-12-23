@@ -310,10 +310,15 @@ pub fn install(app: AppHandle, id: String) -> CmdResult<String> {
     crate::accounts::install_game_impl(&app, &id).map(String::from).map_err(err)
 }
 
-#[tauri::command(async)]
-pub fn open_launcher(state: State<'_, AppState>, source: Source) -> CmdResult<()> {
-    let cmd = source_of(&state, source)?.open_launcher_cmd().map_err(err)?;
+pub fn open_client(state: &AppState, source: Source) -> CmdResult<()> {
+    let cmd = source_of(state, source)?.open_launcher_cmd().map_err(err)?;
     state.launch.run_untracked(&cmd).map_err(err)
+}
+
+#[tauri::command(async)]
+pub fn open_launcher(app: AppHandle, state: State<'_, AppState>, source: Source) -> CmdResult<()> {
+    crate::prompts::expect(&app, source, None, crate::prompts::watch::Why::Open);
+    open_client(&state, source)
 }
 
 /// Opens the install folder in Explorer.

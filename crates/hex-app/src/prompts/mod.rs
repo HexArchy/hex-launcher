@@ -1,0 +1,476 @@
+//! Questions the stores ask: an agreement, an install folder, a sign-in, a missing component. Hex is in front in full screen, so a
+//! window of a store could open behind it and never be seen. Here Hex follows the store it has just asked for something, brings that
+//! store's window to the front, says in one line what is waited for, and comes back when it closes.
+//!
+//! The user answers, never Hex: no window is read, clicked, typed into, moved or closed. Which window counts is decided by the
+//! program's path and parent ([`who`]), when it is raised by [`watch`]; [`steamtasks`] reads what Steam says about it in its log.
+//! Nothing is raised while a game runs or while the user is in another program; the system's permission prompt is only noticed.
+//! The windows come from `hex_platform::ClientWindows`; where that is not there, nothing is followed and the UI says so.
+
+pub mod steamtasks;
+pub mod watch;
+pub mod who;
+
+use crate::commands::CmdResult;
+use crate::state::AppState;
+use hex_core::{DownloadsView, Source};
+use hex_platform::clientwin::{ClientProc, ClientWindow, Raised};
+use hex_platform::{ClientWindows, Support};
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager};
+use watch::{Ask, Before, Do, End, Kind, Look, Watch, Why};
+use who::Role;
+
+const EVENT: &str = "prompts-changed";
+
+/// One question, for the UI.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Prompt {
+    pub source: Source,
+    pub id: Option<String>,
+    pub title: Option<String>,
+    pub kind: Kind,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Changed {
+    items: Vec<Prompt>,
+    /// The store's client closed with its question open.
+    died: Option<Source>,
+}
+
+struct Desk {
+    watches: BTreeMap<&'static str, Watch>,
+    /// What the UI was told last.
+    shown: Vec<Prompt>,
+    /// Games the stores download now.
+    working: Vec<String>,
+}
+
+static DESK: Mutex<Desk> = Mutex::new(Desk { watches: BTreeMap::new(), shown: Vec::new(), working: Vec::new() });
+static RUNS: AtomicBool = AtomicBool::new(false);
+/// Hex made itself small to show the taskbar with the blinking permission prompt, and has to come back.
+static SMALL: AtomicBool = AtomicBool::new(false);
+
+fn with<T>(f: impl FnOnce(&mut Desk) -> T) -> T {
+    f(&mut DESK.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+fn windows() -> &'static dyn ClientWindows {
+    crate::platform::get().client_windows()
+}
+
+/// Tests, dry runs and the off-screen checks never touch the desktop.
+fn off() -> bool {
+    cfg!(test) || crate::devenv::is_set("HEX_DRY_RUN") || crate::devenv::is_set("HEX_OFFSCREEN") || !windows().support().is_usable()
+}
+
+fn source_of(id: &str) -> Option<Source> {
+    let (s, _) = id.split_once(':')?;
+    Source::ALL.iter().copied().find(|x| x.as_str() == s)
+}
+
+/// The windows of the store, front to back, and whether its client is up.
+fn store_windows(w: &dyn ClientWindows, s: Source, procs: &[ClientProc]) -> (Vec<(ClientWindow, Role)>, bool) {
+    let roles = who::roles(s, procs);
+    let pids: Vec<u32> = roles.keys().copied().collect();
+    let up = roles.values().any(|r| *r == Role::Client);
+    (w.windows(&pids).into_iter().filter_map(|x| Some((x, *roles.get(&x.pid)?))).collect(), up)
+}
+
+/// Hex is about to ask this store for something. Call it before the command goes out: the windows open now are not questions.
+pub fn expect(app: &AppHandle, source: Source, game: Option<&str>, why: Why) {
+    if off() {
+        return;
+    }
+    // looking at the client does not end the wait for an answer
+    if matches!(why, Why::Open | Why::Chat) && with(|d| d.watches.get(source.as_str()).is_some_and(|w| w.window().is_some())) {
+        return;
+    }
+    let title = game.and_then(|id| app.state::<AppState>().store.lock().ok()?.shown_title(id));
+    let agreement = why == Why::Install && game.is_some_and(|id| crate::downloads::has_agreement(app, id));
+    let (open, up) = store_windows(windows(), source, &windows().procs());
+    let ask = Ask { source, game: game.map(str::to_string), title, why, kind: agreement.then_some(Kind::Agreement) };
+    crate::diag::note(&format!("prompts: watching {} ({why:?})", source.as_str()));
+    let mut w = Watch::new(ask, &open, up, Instant::now());
+    w.exact = windows().support() == Support::Full;
+    with(|d| d.watches.insert(source.as_str(), w));
+    run(app);
+}
+
+/// The launch screen gave up on a store's window: the wait goes on here.
+pub fn after_launch(app: &AppHandle, id: &str) {
+    if let Some(s) = source_of(id) {
+        expect(app, s, Some(id), Why::Play);
+    }
+}
+
+/// The downloads changed. A store that works may bring up a question by itself.
+pub fn downloads(app: &AppHandle, view: &DownloadsView) {
+    let busy: Vec<_> = view.active.iter().filter(|i| i.state.is_busy()).collect();
+    let watched = with(|d| {
+        d.working = busy.iter().map(|i| i.id.clone()).collect();
+        d.watches.keys().copied().collect::<Vec<_>>()
+    });
+    if let Some(i) = busy.iter().find(|i| i.source != Source::Itch && !watched.contains(&i.source.as_str())) {
+        // called under the download service's lock, and looking at the desktop takes a moment
+        let (app, source, id) = (app.clone(), i.source, i.id.clone());
+        let _ = std::thread::Builder::new().name("hex-prompts-start".into()).spawn(move || expect(&app, source, Some(&id), Why::Download));
+    }
+}
+
+/// The game an open question of this store is about, or an empty text when that is not known.
+pub fn question(s: Source) -> Option<String> {
+    with(|d| d.shown.iter().find(|p| p.source == s && p.kind != Kind::Silent).map(|p| p.id.clone().unwrap_or_default()))
+}
+
+fn run(app: &AppHandle) {
+    if RUNS.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let a = app.clone();
+    let t = std::thread::Builder::new().name("hex-prompts".into()).spawn(move || {
+        let mut slow = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(if slow { 2000 } else { 300 }));
+            match look(&a) {
+                Some(s) => slow = s,
+                None => break,
+            }
+        }
+    });
+    if t.is_err() {
+        RUNS.store(false, Ordering::SeqCst);
+    }
+}
+
+fn game_runs(app: &AppHandle, w: &Ask) -> bool {
+    let st = app.state::<AppState>();
+    // a launch that waits for the store's answer is no running game yet
+    let ours = match (&w.game, w.why) {
+        (Some(id), Why::Play) => !st.launch.game_pids(id).is_empty(),
+        _ => st.launch.any_active() || crate::stage::is_showing(),
+    };
+    ours || crate::steamswitch::steam_running_app(app) != 0
+}
+
+/// One look at the desktop. `None`: nothing is left to follow; `Some(true)`: there is no hurry.
+fn look(app: &AppHandle) -> Option<bool> {
+    let all: Vec<(&'static str, Ask, bool)> = with(|d| d.watches.iter().map(|(k, w)| (*k, w.ask.clone(), w.window().is_some())).collect());
+    let sys = windows();
+    let procs = sys.procs();
+    let permission = sys.permission_asked(&procs);
+    let (mut died, mut slow, mut signed_out) = (None, true, false);
+    for (key, ask, open) in all {
+        let (list, client) = store_windows(sys, ask.source, &procs);
+        let front = match sys.foreground() {
+            None => Before::Nothing,
+            Some(f) if f.pid == std::process::id() => Before::Hex,
+            Some(f) if list.iter().any(|(w, _)| w.pid == f.pid) => Before::Store(f.id),
+            Some(_) => Before::Other,
+        };
+        let game = game_runs(app, &ask);
+        signed_out |= open && ask.source == Source::Steam && crate::steamswitch::nobody_signed_in(app);
+        let steps = with(|d| {
+            let working = ask.game.as_ref().is_some_and(|g| d.working.contains(g));
+            // dismissed in the meantime
+            let Some(w) = d.watches.get_mut(key) else { return Vec::new() };
+            let steps = w.step(&Look { now: Instant::now(), windows: &list, front, game, permission, client, working });
+            slow &= working && w.window().is_none();
+            steps
+        });
+        for s in steps {
+            act(app, &ask, s);
+        }
+        with(|d| {
+            if let Some(end) = d.watches.get(key).and_then(Watch::end) {
+                d.watches.remove(key);
+                died = (end == End::Died).then_some(ask.source).or(died);
+            }
+        });
+    }
+    if !permission {
+        come_back(app);
+    }
+    publish(app, signed_out, died);
+    // under the lock, so an `expect` right now either is seen here or starts a new thread
+    let over = with(|d| {
+        let over = d.watches.is_empty();
+        if over {
+            RUNS.store(false, Ordering::SeqCst);
+        }
+        over
+    });
+    (!over).then_some(slow)
+}
+
+fn act(app: &AppHandle, ask: &Ask, d: Do) {
+    match d {
+        Do::Raise(id) => {
+            let r = windows().raise(id);
+            crate::diag::note(&format!("prompts: {} window brought forward: {r:?}", ask.source.as_str()));
+        }
+        Do::Return => to_front(app),
+        Do::Tell => {
+            let st = app.state::<AppState>();
+            if st.shop.settings().notify_toast && !st.launch.any_active() {
+                let _ = crate::platform::get().notifier().notify("Hex Launcher", &words(app, ask.source));
+            }
+        }
+    }
+}
+
+fn words(app: &AppHandle, s: Source) -> String {
+    let ru = crate::accounts::app_is_ru(app);
+    format!("{} {}", s.display_name(), if ru { "ждёт вашего ответа" } else { "needs your answer" })
+}
+
+fn to_front(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        if w.is_visible().unwrap_or(false) {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    }
+}
+
+/// Hex gets small, so the taskbar with the blinking permission prompt can be reached. [`come_back`] when the prompt is over.
+pub fn make_way(app: &AppHandle) {
+    if off() {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        SMALL.store(true, Ordering::SeqCst);
+        let _ = w.minimize();
+    }
+}
+
+pub fn come_back(app: &AppHandle) {
+    if SMALL.swap(false, Ordering::SeqCst) {
+        to_front(app);
+    }
+}
+
+/// Tells the UI and the downloads when the questions are not the same as before.
+fn publish(app: &AppHandle, signed_out: bool, died: Option<Source>) {
+    let now = Instant::now();
+    let (items, changed) = with(|d| {
+        let item = |w: &Watch| {
+            let kind = w.kind(now, signed_out && w.ask.source == Source::Steam)?;
+            Some(Prompt { source: w.ask.source, id: w.ask.game.clone(), title: w.ask.title.clone(), kind })
+        };
+        let items: Vec<Prompt> = d.watches.values().filter_map(item).collect();
+        let changed = items != d.shown;
+        d.shown.clone_from(&items);
+        (items, changed)
+    });
+    if !changed && died.is_none() {
+        return;
+    }
+    crate::sysmod::tray_tip(app, items.first().map(|p| words(app, p.source)).as_deref());
+    let _ = app.emit(EVENT, Changed { items, died });
+    if changed {
+        crate::downloads::questions_changed();
+    }
+}
+
+#[tauri::command(async)]
+pub fn prompts_view() -> Vec<Prompt> {
+    with(|d| d.shown.clone())
+}
+
+/// The user wants to see the question. False: the system kept Hex in front (the window blinks in the taskbar).
+#[tauri::command(async)]
+pub fn prompt_show(app: AppHandle, source: Source) -> CmdResult<bool> {
+    if off() {
+        return Ok(false);
+    }
+    let (kind, window, game) = with(|d| {
+        let kind = d.shown.iter().find(|p| p.source == source).map(|p| p.kind);
+        let w = d.watches.get(source.as_str());
+        (kind, w.and_then(Watch::window), w.and_then(|w| w.ask.game.clone()))
+    });
+    match (kind, window) {
+        // the prompt belongs to the system: Hex only gets out of the way, so its button in the taskbar can be reached
+        (Some(Kind::Admin), _) => {
+            make_way(&app);
+            Ok(true)
+        }
+        (_, Some(id)) => Ok(windows().raise(id) == Raised::Front),
+        _ => {
+            let st = app.state::<AppState>();
+            let adapter = st.sources.iter().find(|s| s.id() == source).ok_or("no adapter for this launcher")?;
+            let cmd = adapter.open_launcher_cmd().map_err(|e| e.to_string())?;
+            expect(&app, source, game.as_deref(), Why::Install);
+            st.launch.run_untracked(&cmd).map_err(|e| e.to_string())?;
+            Ok(true)
+        }
+    }
+}
+
+/// The store was not asked for anything after all: Hex did it by itself.
+pub fn nothing_asked(app: &AppHandle, source: Source) {
+    with(|d| d.watches.remove(source.as_str()));
+    publish(app, false, None);
+}
+
+/// The user does not want to wait. The store's window is left as it is: only the user closes it.
+#[tauri::command(async)]
+pub fn prompt_dismiss(app: AppHandle, source: Source) {
+    nothing_asked(&app, source);
+}
+
+/// What the launch screen needs to know about the store of the game it starts.
+pub struct LaunchEyes {
+    source: Option<Source>,
+    console: Option<steamtasks::Console>,
+    asked: Option<(steamtasks::Task, Instant)>,
+    installers: HashMap<u64, Instant>,
+    /// Windows from before the launch, where "minimised" says little (see `Watch::exact`).
+    before: Option<Vec<u64>>,
+    at: Option<Instant>,
+    last: Seen,
+    open: Vec<(u64, Role)>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Seen {
+    /// The window that wants the user, and what it asks.
+    pub window: Option<(u64, Kind)>,
+    pub permission: bool,
+}
+
+/// An installer's box that stays this long wants something (or takes so long that the user should see it).
+const INSTALLER_STAYS: Duration = Duration::from_secs(8);
+
+impl LaunchEyes {
+    pub fn new(app: &AppHandle, id: &str) -> LaunchEyes {
+        let source = source_of(id).filter(|_| !off());
+        let appid = id.strip_prefix("steam:").and_then(|n| n.parse().ok()).filter(|_| source.is_some());
+        let root = appid.and_then(|_| hex_store::steamart::steam_root_from(&app.state::<AppState>().sources));
+        let console = root.zip(appid).map(|(r, a)| steamtasks::Console::new(&r, a));
+        let vague = source.filter(|_| windows().support() != Support::Full);
+        let before = vague.map(|s| store_windows(windows(), s, &windows().procs()).0.iter().map(|(w, _)| w.id).collect());
+        LaunchEyes { source, console, asked: None, installers: HashMap::new(), before, at: None, last: Seen::default(), open: Vec::new() }
+    }
+
+    /// This question is not over: its window is there, and Steam still waits for the answer.
+    pub fn still(&self, id: u64) -> bool {
+        self.open.iter().any(|(w, r)| *w == id && (*r == Role::Installer || self.asked.is_some()))
+    }
+
+    pub fn look(&mut self, now: Instant) -> Seen {
+        let Some(source) = self.source else { return Seen::default() };
+        if self.at.is_some_and(|t| now.duration_since(t) < Duration::from_millis(400)) {
+            return self.last;
+        }
+        self.at = Some(now);
+        let w = windows();
+        let procs = w.procs();
+        let (list, _) = store_windows(w, source, &procs);
+        self.open = list.iter().map(|(w, r)| (w.id, *r)).collect();
+        let task = self.console.as_mut().and_then(steamtasks::Console::waiting);
+        self.last = Seen { window: self.choose(now, &list, task), permission: w.permission_asked(&procs) };
+        self.last
+    }
+
+    fn choose(&mut self, now: Instant, list: &[(ClientWindow, Role)], task: Option<steamtasks::Task>) -> Option<(u64, Kind)> {
+        self.installers.retain(|id, _| list.iter().any(|(w, _)| w.id == *id));
+        self.asked = task.map(|t| (t, self.asked.filter(|(o, _)| *o == t).map_or(now, |(_, at)| at)));
+        let old = self.before.take();
+        let counts = |w: &ClientWindow| old.as_ref().map_or(!w.minimised, |b| !b.contains(&w.id));
+        let mut found = None;
+        for (w, _) in list.iter().filter(|(w, r)| *r == Role::Installer && counts(w)) {
+            if now.duration_since(*self.installers.entry(w.id).or_insert(now)) >= INSTALLER_STAYS {
+                found = found.or(Some((w.id, Kind::Installer)));
+            }
+        }
+        if let (None, Some((t, since))) = (found, self.asked) {
+            // Steam opens each question in a window of its own, in front of its others; the big one is its library
+            let small = list.iter().find(|(w, r)| *r == Role::Client && counts(w) && w.cover < 0.5);
+            found = small.filter(|_| now.duration_since(since) >= t.hold).map(|(w, _)| (w.id, t.kind));
+        }
+        self.before = old;
+        found
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_platform::clientwin::FakeWindows;
+    use who::proc;
+
+    fn win(id: u64, pid: u32, cover: f32) -> ClientWindow {
+        ClientWindow { id, pid, width: 600, height: 400, cover, minimised: false }
+    }
+
+    #[test]
+    fn only_the_stores_windows_are_seen() {
+        let f = FakeWindows::default();
+        let procs = vec![
+            proc(1, 0, r"C:\Steam\steam.exe"),
+            proc(2, 1, r"C:\Steam\steamapps\common\_CommonRedist\vcredist\vc_redist.x64.exe"),
+            proc(3, 0, r"C:\Tools\Steam helper tool\editor.exe"),
+        ];
+        f.state().windows = vec![win(30, 3, 0.2), win(10, 1, 0.2), win(20, 2, 0.1)];
+        let (list, up) = store_windows(&f, Source::Steam, &procs);
+        assert!(up);
+        assert_eq!(list.iter().map(|(w, r)| (w.id, *r)).collect::<Vec<_>>(), [(10, Role::Client), (20, Role::Installer)]);
+        assert!(!store_windows(&f, Source::Epic, &procs).1);
+    }
+
+    fn eyes(before: Option<Vec<u64>>) -> LaunchEyes {
+        LaunchEyes {
+            source: Some(Source::Steam),
+            console: None,
+            asked: None,
+            installers: HashMap::new(),
+            before,
+            at: None,
+            last: Seen::default(),
+            open: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_launch_screen_makes_way_for_a_real_question_only() {
+        let t0 = Instant::now();
+        let at = |ms| t0 + Duration::from_millis(ms);
+        let task = |kind, ms| Some(steamtasks::Task { kind, hold: Duration::from_millis(ms) });
+        let list = [(win(1, 1, 0.8), Role::Client), (win(2, 1, 0.1), Role::Client)];
+        let mut e = eyes(None);
+        assert_eq!(e.choose(at(0), &list, None), None, "Steam's 'launching' box is no question");
+        assert_eq!(e.choose(at(100), &list, task(Kind::Agreement, 400)), None);
+        assert_eq!(e.choose(at(600), &list, task(Kind::Agreement, 400)), Some((2, Kind::Agreement)));
+        // the next question starts its own clock
+        assert_eq!(e.choose(at(700), &list, task(Kind::LaunchChoice, 400)), None);
+        assert_eq!(e.choose(at(1200), &list, task(Kind::LaunchChoice, 400)), Some((2, Kind::LaunchChoice)));
+        assert_eq!(e.choose(at(1300), &list, None), None);
+        // macOS: "minimised" is any window on another Space, so the one that was not there before counts
+        let mut hidden = list;
+        hidden[1].0.minimised = true;
+        for (before, want) in [(vec![1], Some((2, Kind::Cloud))), (vec![1, 2], None)] {
+            let mut e = eyes(Some(before));
+            e.choose(at(0), &hidden, task(Kind::Cloud, 0));
+            assert_eq!(e.choose(at(100), &hidden, task(Kind::Cloud, 0)), want);
+        }
+    }
+
+    #[test]
+    fn an_installer_under_the_launch_screen_shows_when_it_stays() {
+        let t0 = Instant::now();
+        let list = [(win(5, 2, 0.1), Role::Installer)];
+        let mut e = eyes(None);
+        assert_eq!(e.choose(t0, &list, None), None);
+        assert_eq!(e.choose(t0 + Duration::from_secs(5), &list, None), None);
+        assert_eq!(e.choose(t0 + Duration::from_secs(9), &list, None), Some((5, Kind::Installer)));
+        assert_eq!(e.choose(t0 + Duration::from_secs(10), &[], None), None);
+    }
+}

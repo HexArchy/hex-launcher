@@ -68,6 +68,14 @@ export const api = {
   stageBegin: (id) => call('stage_begin', { id }),
   stageHandoff: () => call('stage_handoff'),
   stageEnd: () => call('stage_end'),
+  stageShow: () => call('stage_show'),
+
+  // questions of the stores in their own windows (src/prompts), licences of itch.io games (src/itch.rs)
+  promptsView: () => call('prompts_view'),
+  promptShow: (source) => call('prompt_show', { source }),
+  promptDismiss: (source) => call('prompt_dismiss', { source }),
+  itchLicence: (id) => call('itch_licence', { id }),
+  itchLicenceAnswer: (id, accept) => call('itch_licence_answer', { id, accept }),
   install: (id) => call('install', { id }),
   // downloads (src/downloads.rs)
   downloadsView: () => call('downloads_view'),
@@ -432,6 +440,11 @@ export async function onMediaChanged(fn) {
 export async function onTrophiesChanged(fn) {
   if (isTauri && TMOCK) return (await import('./mock.js')).mockListen('trophies-changed', fn);
   return (await getBackend()).listen('trophies-changed', (e) => fn(e.payload));
+}
+
+/** Subscribe to `prompts-changed` (payload: { items: [{ source, id, title, kind }], died: Source | null }). */
+export async function onPromptsChanged(fn) {
+  return (await getBackend()).listen('prompts-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `downloads-changed` (payload: the same object as `downloads_view`). */
