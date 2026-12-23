@@ -130,6 +130,17 @@ pub struct Replica {
     pub rev: u64,
     mine: View,
     pub doc: Doc,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<Box<Before>>,
+}
+
+/// What the last change of the library started from, in case the library could not be written.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Before {
+    lib_rev: u64,
+    /// `None`: this PC was joining.
+    replica: Option<Replica>,
 }
 
 fn looks_like_path(v: &Value) -> bool {
@@ -485,17 +496,23 @@ fn apply_play(u: &mut Obj, before: Option<&GameDoc>, g: &GameDoc, now: i64) {
 
 pub struct Outcome {
     pub replica: Replica,
-    /// The library to save, when it differs. Save the replica first: if the second write is lost, the next run sees an older
-    /// library and puts the state of the replica into it again.
+    /// The library to save, when it differs. Save the replica first: if the second write is lost, the next run finds the library
+    /// this one started from, and goes on from [`Before`].
     pub library: Option<Value>,
 }
 
 /// One run. `replica`: of the last run, `None` when this PC joins. `others`: the docs found in the folder, this PC's own included.
 /// `groups`: ids of the copies behind each tile. `now` in ms.
 pub fn run(lib: &Value, replica: Option<&Replica>, others: &[Doc], groups: &[Vec<String>], dev: &str, now: i64) -> Outcome {
+    let lib_rev = lib[REV].as_u64().unwrap_or(0);
+    let top = replica.map_or(0, |r| r.rev).max(lib_rev);
+    let replica = match replica.and_then(|r| r.before.as_deref().filter(|b| b.lib_rev == lib_rev && lib_rev < r.rev)) {
+        Some(b) => b.replica.as_ref(),
+        None => replica,
+    };
     let how = match replica {
         None => Trust::New,
-        Some(r) if lib[REV].as_u64().unwrap_or(0) < r.rev => Trust::Old,
+        Some(r) if lib_rev < r.rev => Trust::Old,
         Some(_) => Trust::Known,
     };
     let start = replica.map(|r| r.doc.clone()).unwrap_or_default();
@@ -513,13 +530,16 @@ pub fn run(lib: &Value, replica: Option<&Replica>, others: &[Doc], groups: &[Vec
     }
     let mut out = lib.clone();
     apply(&mut out, &local, &mut doc, groups, how != Trust::Known, now);
-    let rev = replica.map_or(0, |r| r.rev).max(lib[REV].as_u64().unwrap_or(0));
     let differs = out != *lib || how != Trust::Known;
-    let rev = if differs { rev + 1 } else { rev };
-    if differs {
-        out[REV] = rev.into();
-    }
-    Outcome { replica: Replica { rev, mine: view(&out), doc }, library: differs.then_some(out) }
+    let (rev, before) = if differs {
+        out[REV] = (top + 1).into();
+        let replica = replica.map(|r| Replica { before: None, ..r.clone() });
+        (top + 1, Some(Box::new(Before { lib_rev, replica })))
+    } else {
+        // the library follows from this replica, whatever a run that failed had in mind
+        (lib_rev.max(replica.map_or(0, |r| r.rev)), replica.and_then(|r| r.before.clone()))
+    };
+    Outcome { replica: Replica { rev, mine: view(&out), doc, before }, library: differs.then_some(out) }
 }
 
 #[cfg(test)]
@@ -692,6 +712,44 @@ mod tests {
         f.clear();
         both(&mut a, &mut b, &mut f, T + 5000);
         assert_eq!(b.seen(), good);
+    }
+
+    #[test]
+    fn edits_after_a_library_write_that_failed_are_not_reverted() {
+        for joining in [false, true] {
+            let mut f = BTreeMap::new();
+            let user = json!({ "steam:1": { "status": "playing", "playtimeSecs": 100 }, "steam:2": { "favorite": true } });
+            let mut a = Pc::new("a", lib(user, json!([])));
+            let mut b = Pc::new("b", lib(json!({}), json!([])));
+            if joining {
+                a.sync(&mut f, T);
+            } else {
+                both(&mut a, &mut b, &mut f, T);
+            }
+            a.u("steam:1")["status"] = "done".into();
+            a.sync(&mut f, T + 10);
+            // twice: the replica is saved, the library is not, and the folder is not reached
+            for n in 0..2 {
+                let (old, mut away) = (b.lib.clone(), f.clone());
+                b.sync(&mut away, T + 20 + n);
+                assert_ne!(b.lib, old);
+                b.lib = old;
+            }
+            // the user goes on with what they see
+            b.u("steam:2")["favorite"] = false.into();
+            b.u("steam:2")["status"] = "later".into();
+            b.u("steam:3")["favorite"] = true.into();
+            both(&mut b, &mut a, &mut f, T + 100);
+            for p in [&mut a, &mut b] {
+                assert_eq!(p.u("steam:1")["status"], "done", "{joining}");
+                assert_eq!(p.u("steam:2")["status"], "later", "{joining}");
+                assert_eq!(p.u("steam:3")["favorite"], true);
+                assert_eq!(p.time("steam:1"), 100);
+                if !joining {
+                    assert_ne!(p.u("steam:2")["favorite"], true);
+                }
+            }
+        }
     }
 
     #[test]
