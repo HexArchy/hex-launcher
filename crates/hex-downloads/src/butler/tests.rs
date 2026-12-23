@@ -447,6 +447,27 @@ fn signs_in_through_the_browser_and_keeps_no_secret() {
 }
 
 #[test]
+fn a_forgotten_key_is_wiped_from_the_file() {
+    let d = Dir::new("itch");
+    let f = Fake::new(&d);
+    let i = itch(&d, &f);
+    i.sync(1).unwrap();
+    // what butler's file looks like after its row was deleted
+    let db = d.put("itch/butler.db", "head....KEYKEYKEYKEYKEYKEY....tail KEYKEYKEYKEYKEYKEY");
+    lock(&i.gone).push("KEYKEYKEYKEYKEYKEY".into());
+    i.erase();
+    assert!(std::fs::read_to_string(&db).unwrap().contains("KEY"), "not while butler runs");
+    let wal = d.put("itch/butler.db-wal", "log");
+    i.stop();
+    assert!(std::fs::read_to_string(&db).unwrap().contains("KEY"), "not under an open log");
+    std::fs::remove_file(wal).unwrap();
+    i.sign_out().unwrap();
+    let now = std::fs::read_to_string(&db).unwrap();
+    assert!(!now.contains("KEY") && now.starts_with("head....\0") && now.contains("....tail \0") && now.len() == 53, "{now:?}");
+    assert!(lock(&i.gone).is_empty() && i.running().is_none());
+}
+
+#[test]
 fn butler_ends_when_idle_and_with_hex() {
     let d = Dir::new("itch");
     let f = Fake::new(&d);
