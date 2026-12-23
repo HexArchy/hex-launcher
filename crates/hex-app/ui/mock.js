@@ -114,6 +114,7 @@ const games = RAW.map(([source, native, title, installed, gb, hours, ago, favori
   id: `${source}:${native}`,
   source,
   title,
+  rating: [5, null, 4, null, null, 3, 5][i] || null,
   installed,
   installDir: installed ? `D:\\Games\\${title.replace(/[^\w ]/g, '')}` : null,
   sizeBytes: installed ? gb * 1024 ** 3 : null,
@@ -172,7 +173,9 @@ if (location.hash.includes('real')) {
   } catch { /* no dump: keep the fake games */ }
 }
 
+const notes = { [games[0].id]: 'Остановился перед боссом. Попробовать лук вместо меча' };   // private notes, never part of a game record
 let settings = {
+  setupOffer: /[&#]offer(?=&|$)/.test(location.hash) ? 'new' : '',   // design-time &offer: the steps left out of the first start
   view: 'home', segment: 'installed', sort: 'recent', launcher: null,
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
@@ -377,6 +380,9 @@ const commands = {
   open_folder: async ({ id }) => { if (!find(id)?.installDir) throw 'game has no install folder'; },
   set_favorite: async ({ id, favorite }) => { const g = find(id); if (!g) throw 'unknown game'; g.favorite = favorite; emit('library-changed', library()); },
   set_hidden: async ({ id, hidden }) => { const g = find(id); if (!g) throw 'unknown game'; g.hidden = hidden; emit('library-changed', library()); },
+  set_rating: async ({ id, rating }) => { const g = find(id); if (!g) throw 'unknown game'; if (rating != null && !(rating >= 1 && rating <= 5)) throw 'rating is 1 to 5'; g.rating = rating || null; emit('library-changed', library()); },
+  game_note: async ({ id }) => notes[id] || null,
+  set_game_note: async ({ id, note }) => { notes[id] = String(note || '').trim().slice(0, 1000); },
   set_status: async ({ id, status }) => { const g = find(id); if (!g) throw 'unknown game'; if (status && !['playing', 'done', 'planned', 'dropped'].includes(status)) throw 'unknown status'; g.status = status || null; emit('library-changed', library()); },
   create_collection: async ({ name }) => {
     const n = String(name).split(/\s+/).filter(Boolean).join(' ');

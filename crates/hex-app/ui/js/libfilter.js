@@ -74,6 +74,7 @@ export function currentRules() {
 
 const rangeText = (r, unit) => t(r.min == null ? 'r.to' : r.max == null ? 'r.from' : 'r.span', { a: r.min, b: r.max, n: r.min ?? r.max, u: t(unit) });
 const playedText = (v) => (v.never ? t('lf.never') : v.withinDays ? (v.withinDays === 30 ? t('lf.month') : t('lf.within', { n: v.withinDays })) : v.notForDays === 180 ? t('lf.halfYear') : t('lf.notFor', { n: v.notForDays }));
+const ratingText = (v) => (v.none ? t('my.none') : v.min === v.max || (v.min === 5 && v.max == null) ? t('lf.rateIs', { n: v.min }) : v.max == null ? t('lf.rateFrom', { n: v.min }) : v.min == null ? t('lf.rateTo', { n: v.max }) : t('lf.rateSpan', { a: v.min, b: v.max }));
 const genreName = (id) => (knownGenres().find((x) => x.id === id) || { name: '#' + id }).name;
 
 /** A rule set in words, one part per rule. */
@@ -83,6 +84,7 @@ function parts(r) {
   if (r.source) out.push(sourceShort(r.source));
   if (r.genre != null) out.push(genreName(r.genre));
   if (r.status) out.push(statusLabel(r.status));
+  if (r.rating) out.push(ratingText(r.rating));
   if (r.collection) out.push(r.collection);
   if (r.timeToBeat) out.push(rangeText(r.timeToBeat, 'r.hours'));
   if (r.played) out.push(playedText(r.played));
@@ -100,6 +102,7 @@ export function filterSummary() {
 }
 
 const HOURS = [{ max: 5 }, { max: 10 }, { min: 10, max: 30 }, { min: 30 }];
+const RATED = [{ min: 5 }, { min: 4 }, { min: 3 }, { none: true }];
 const PLAYED = [{ never: true }, { withinDays: 30 }, { notForDays: 180 }];
 const SIZES = [{ max: 10 }, { min: 10, max: 50 }, { min: 50 }, { min: 100 }];
 /** The choices of a row; a value saved by another build that is not among them is offered too. */
@@ -115,6 +118,7 @@ function sheetRows(draft, choice, edit) {
     ...(edit ? [row('installed', 'lf.installed', [true, false], (v) => t(v ? 'lf.instYes' : 'lf.instNo'), 'lf.anyI')] : []),
     row('genre', 'lf.genre', knownGenres().map((g) => g.id), genreName),
     row('status', 'lf.status', ['open', ...STATUSES], statusLabel),
+    row('rating', 'lf.rating', RATED, ratingText, 'lf.anyF'),
     choice('collection', t('lf.collection'), coll, () => (draft.smart ? { smart: draft.smart } : draft.collection ? { name: draft.collection } : null),
       (v) => { draft.collection = (v && v.name) || null; draft.smart = (v && v.smart) || null; }, (v) => (!v ? t('lf.anyF') : v.name || (smartById(v.smart) || {}).name || '')),
     ...(state.hltbOn || draft.timeToBeat || Object.keys(state.hours).length ? [row('timeToBeat', 'lf.ttb', HOURS, (v) => rangeText(v, 'r.hours'), 'lf.anyN')] : []),

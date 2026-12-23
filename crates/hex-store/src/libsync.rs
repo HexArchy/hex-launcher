@@ -14,7 +14,7 @@
 //! - A library that is older than the replica (reset, or put back from `.bak`) never counts as "the user deleted all this".
 
 use crate::custom::{is_valid_def, AWAY};
-use crate::libdata::{good_id, good_name, insert_custom, is_blank, remove_custom, secret_name, sessions_json, sessions_of, slot, sum, Obj};
+use crate::libdata::{good_id, good_name, insert_custom, is_blank, remove_custom, secret_name, sessions_json, sessions_of, slot, sum, Obj, OWN_WORDS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,7 +79,7 @@ const CUSTOM: &str = "custom";
 const ART: &str = "art";
 /// Fields that belong to a tile, not to one copy of a game: `Store` sets them on all copies, so must a change from elsewhere.
 fn of_tile(f: &str) -> bool {
-    matches!(f, "favorite" | "hidden" | "status") || f.starts_with("in:")
+    matches!(f, "favorite" | "hidden" | "status" | "rating" | "note") || f.starts_with("in:")
 }
 
 impl Doc {
@@ -153,7 +153,7 @@ fn view(lib: &Value) -> View {
         let f = out.fields.entry(id.clone()).or_default();
         for (k, v) in u {
             let own = matches!(k.as_str(), "playtimeSecs" | "sessions" | "lastPlayed" | "collections");
-            if !own && !is_blank(v) && !k.starts_with("in:") && !secret_name(k) && !looks_like_path(v) {
+            if !own && !is_blank(v) && !k.starts_with("in:") && !secret_name(k) && (k == OWN_WORDS || !looks_like_path(v)) {
                 f.insert(k.clone(), v.clone());
             }
         }
@@ -439,9 +439,10 @@ fn apply_fields(u: &mut Obj, before: Option<&GameDoc>, g: &GameDoc, doc: &Doc) {
             && !secret_name(k)
             && !matches!(k.as_str(), "playtimeSecs" | "sessions" | "lastPlayed" | "collections")
         {
-            // a value of a type this version cannot read is not taken
+            // a value this version cannot read is not taken: it would be lost on the next save, and that would look like a deletion
             let old = u.insert(k.clone(), r.2.clone());
-            if r.2.is_null() || serde_json::from_value::<hex_core::UserState>(Value::Object(u.clone())).is_err() {
+            let kept = || serde_json::to_value(serde_json::from_value::<hex_core::UserState>(Value::Object(u.clone())).ok()?).ok()?.get(k).cloned();
+            if r.2.is_null() || kept().as_ref() != Some(&r.2) {
                 u.remove(k);
                 if let Some(o) = old.filter(|_| !r.2.is_null()) {
                     u.insert(k.clone(), o);
@@ -662,6 +663,21 @@ mod tests {
         b.u("steam:1").as_object_mut().unwrap().remove("status");
         both(&mut a, &mut b, &mut f, T + 3000);
         assert!(is_blank(&a.lib["user"]["steam:1"]["status"]));
+    }
+
+    #[test]
+    fn rating_and_note_travel_to_every_copy_and_an_unreadable_one_is_left_alone() {
+        let mut f = BTreeMap::new();
+        let mut a = Pc::new("a", lib(json!({ "steam:1": { "rating": 4, "note": "/home/ann/saves: start here" } }), json!([])));
+        let mut b = Pc::new("b", lib(json!({}), json!([])));
+        both(&mut a, &mut b, &mut f, T);
+        assert_eq!((&b.lib["user"]["steam:1"]["rating"], &b.lib["user"]["steam:1"]["note"]), (&json!(4), &json!("/home/ann/saves: start here")));
+        a.u("steam:1")["rating"] = json!(9);
+        both(&mut a, &mut b, &mut f, T + 1000);
+        assert_eq!(b.lib["user"]["steam:1"]["rating"], 4);
+        a.u("steam:1").as_object_mut().unwrap().remove("note");
+        both(&mut a, &mut b, &mut f, T + 2000);
+        assert!(is_blank(&b.lib["user"]["steam:1"]["note"]));
     }
 
     #[test]
