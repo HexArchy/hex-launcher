@@ -128,6 +128,8 @@ there. Permission `store.provider`.
 "contributes": { "stores": [{ "id": "main", "name": "My store", "capabilities": ["library", "launch", "install", "pause", "cancel", "progress"] }] }
 ```
 
+Downloads of your store stand in the common Downloads screen and count in the top bar, with the actions you declared.
+
 Declare only what works: Hex shows exactly those actions, and calls nothing else.
 
 | capability | handlers | |

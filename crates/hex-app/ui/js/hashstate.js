@@ -69,6 +69,7 @@ export function applyHash() {
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'whatplay') { if (a) import('./ipc.js').then((m) => m.api.suggestGames({ minutes: +a || null, mode: b || 'any' }, 'english')).then(openWhatPlay); else openWhatPlay(); }   // #whatplay[/<minutes>[/continue|new]]
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
+  else if (view === 'downloads') set({ overlay: 'downloads' });   // #downloads (flags: dlnone, dlquiet, dlclosed)
   else if (view === 'media') openMedia({ game: a ? homeGames()[+a].id : null });   // #media[/<index of a game>] (flags: media10k, medianone, mediafail, mediascan)
   else if (view === 'storage') openStorage();   // #storage (mock flags: dskempty, dskfail, dskpaused; &room on game pages)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/<step>

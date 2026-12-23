@@ -1,8 +1,8 @@
 // Stores provided by addons (`contributes.stores`, docs/addons.md): their games, the user's actions, and their downloads. The addon only
 // answers questions in its sandbox; every answer goes through `addons_store_answer` first, and only declared capabilities are offered.
 //
-// `state.addonDownloads` holds the downloads in the shape of `DownloadItem` (hex-core), so a screen that lists the built-in downloads can
-// show these next to them; `storeAction(gameId, action)` is what its buttons call.
+// `state.addonDownloads` holds the downloads in the shape of `DownloadItem` (hex-core) plus `store` (the store's name), `error` and `retry`.
+// The Downloads screen (js/downloads.js) shows them next to the built-in ones; `storeAction(gameId, action)` is what its buttons call.
 import { api } from './ipc.js';
 import { state, set, gameById } from './state.js';
 import { lang, t } from './i18n.js';
@@ -21,6 +21,7 @@ const key = (addon, store) => addon + '/' + store;
 const gameKey = (addon, store, game) => `addon:${addon}:store:${store}:${game}`;
 const watched = new Set();     // stores with something under way
 const lists = new Map();       // key -> DownloadItem[]
+const cleared = new Map();     // download id -> finishedAt of the result the user cleared from the list
 const told = new Map();        // download id -> { state, at }: what listeners last heard
 
 export const storesOf = (a) => (a && a.enabled && a.hasEntry && hasPerm(a, 'store.provider') ? a.contributes.stores || [] : []);
@@ -69,7 +70,7 @@ function actionsFor(s, d) {
 
 function publish() {
   const now = [];
-  for (const [k, items] of lists) { const [addon, store] = k.split('/'); if (storeDef(addonById(addon), store)) now.push(...items); else lists.delete(k); }
+  for (const [k, items] of lists) { const [addon, store] = k.split('/'); if (storeDef(addonById(addon), store)) now.push(...items.filter((d) => cleared.get(d.id) !== d.finishedAt || !d.finishedAt)); else lists.delete(k); }
   set({ addonDownloads: now });
 }
 
@@ -92,7 +93,7 @@ async function askDownloads(a, s) {
   const items = got.map((d) => {
     const id = gameKey(a.id, s.id, d.game), was = before.find((x) => x.id === id), g = gameById(id);
     return {
-      id, source: 'custom', title: d.title || (g && g.title) || d.game, kind: d.kind, state: d.state, wait: d.state === 'queued' ? 'storeQueue' : null, issue: d.issue, error: d.error,
+      id, source: 'custom', store: loc(s.name), retry: can(s, d.kind), title: d.title || (g && g.title) || d.game, kind: d.kind, state: d.state, wait: null, issue: d.issue, error: d.error,
       bytesDone: d.bytesDone, bytesTotal: d.bytesTotal, estimated: false, speedBps: d.speedBps, etaSecs: d.etaSecs, folder: null, drive: null, external: false,
       actions: actionsFor(s, d), startedAt: was ? was.startedAt : Math.round(Date.now() / 1000),
       finishedAt: OVER.includes(d.state) ? (was && was.finishedAt) || Math.round(Date.now() / 1000) : null,
@@ -124,6 +125,12 @@ async function tick() {
 
 /** One timer, and only while a store has something under way. */
 function wake() { if (watched.size && !timer && !asking) timer = setTimeout(tick, POLL); }
+
+/** "Clear recent": results leave the list; the addon may still name them for a while. */
+export function clearStoreDownloads() {
+  for (const items of lists.values()) for (const d of items) if (d.finishedAt) cleared.set(d.id, d.finishedAt);
+  publish();
+}
 
 /** An addon was switched off, removed or reloaded: what it said no longer counts. */
 export function forgetStores() { publish(); }

@@ -82,7 +82,12 @@ impl EpicSource {
             None => program_data().map(|p| p.join("Epic").join("UnrealEngineLauncher").join("LauncherInstalled.dat")),
         }
     }
-    fn exe() -> Option<PathBuf> {
+    /// What the download service looks at: the `.item` folder and `LauncherInstalled.dat` of the classic launcher, the data folder
+    /// of the per-user one. Only those that exist.
+    pub fn state_files(&self) -> (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) {
+        (self.data().map(|d| d.join("Manifests")).filter(|p| p.is_dir()), self.installed_dat().filter(|p| p.is_file()), self.user_data())
+    }
+    pub fn exe() -> Option<PathBuf> {
         let from_handler = reg::protocol_command("com.epicgames.launcher").and_then(|c| exe_from_command(&c));
         let tail = ["Epic Games", "Launcher", "Portal", "Binaries"];
         let mut defaults: Vec<PathBuf> = Vec::new();

@@ -1,0 +1,241 @@
+//! Downloads: the Tauri side. The queue, the polling and every write to a store's files are in `hex-downloads`; this file gives
+//! it the real processes, games and links ([`RealHost`]) and the commands. Nothing is closed or started under `HEX_DRY_RUN` or tests.
+
+use crate::state::AppState;
+use crate::steamswitch::RealEnv;
+use hex_accounts::steamswitch::SteamEnv;
+use hex_core::{
+    ActionRoute, BackendInfo, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadPlan, DownloadRequest, DownloadsView, LaunchCmd, Source,
+    EVENT_DOWNLOADS_CHANGED,
+};
+use hex_downloads::official::Official;
+use hex_downloads::service::{DownloadService, Host};
+use hex_downloads::{battlenet::BattleNetBackend, epic::EpicBackend, riot::RiotBackend, steam::SteamBackend};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager};
+
+type CmdResult<T> = Result<T, String>;
+
+/// The first look waits until the window is up and the start-up work is over.
+const START_DELAY: Duration = Duration::from_secs(5);
+
+static SERVICE: OnceLock<Arc<DownloadService>> = OnceLock::new();
+
+struct RealHost {
+    app: AppHandle,
+    steam: Option<RealEnv>,
+    /// Names of the running processes, kept for a second: several stores are asked in one look.
+    procs: Mutex<Option<(Instant, Vec<String>)>>,
+}
+
+fn client_names(s: Source) -> &'static [&'static str] {
+    match s {
+        Source::Epic => &["epicgameslauncher.exe", "epicgameslauncher"],
+        Source::Riot => &["riotclientservices.exe"],
+        Source::BattleNet => &["battle.net.exe"],
+        // only opened, never watched. No catch-all: a new store has to be decided on here and in `backend_for`
+        Source::Steam | Source::Gog | Source::Ea | Source::Ubisoft | Source::Itch | Source::Amazon | Source::Rockstar => &[],
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => &[],
+    }
+}
+
+/// Clients are neither closed nor started by tests and dry runs.
+fn hands_off() -> io::Result<()> {
+    if cfg!(test) || crate::devenv::is_set("HEX_DRY_RUN") {
+        return Err(io::Error::other("dry run"));
+    }
+    Ok(())
+}
+
+impl Host for RealHost {
+    fn client_running(&self, s: Source) -> bool {
+        if s == Source::Steam {
+            return self.steam.as_ref().is_some_and(SteamEnv::running);
+        }
+        let mut c = self.procs.lock().unwrap_or_else(PoisonError::into_inner);
+        if c.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(1)) {
+            let all = crate::platform::get().launcher().processes().unwrap_or_default();
+            *c = Some((Instant::now(), all.into_iter().map(|p| p.name.to_ascii_lowercase()).collect()));
+        }
+        c.as_ref().is_some_and(|(_, names)| names.iter().any(|n| client_names(s).contains(&n.as_str())))
+    }
+    fn game_running(&self) -> bool {
+        self.app.state::<AppState>().launch.any_active() || self.steam.as_ref().is_some_and(|s| s.running() && s.running_app_id() != 0)
+    }
+    fn exit_client(&self, s: Source) -> io::Result<()> {
+        hands_off()?;
+        match (&self.steam, s) {
+            (Some(e), Source::Steam) => e.shutdown(),
+            _ => Err(io::Error::other("this client has no exit command")),
+        }
+    }
+    fn start_quiet(&self, s: Source) -> io::Result<()> {
+        hands_off()?;
+        match (&self.steam, s) {
+            (Some(e), Source::Steam) => e.start(true),
+            _ => Ok(()),
+        }
+    }
+    fn open(&self, cmd: &LaunchCmd) -> Result<(), String> {
+        self.app.state::<AppState>().launch.run_untracked(cmd).map_err(|e| e.to_string())
+    }
+    fn free_bytes(&self, p: &Path) -> Option<u64> {
+        crate::platform::get().system().free_bytes(p).ok()
+    }
+    fn title(&self, id: &str) -> Option<String> {
+        self.app.state::<AppState>().store.lock().ok()?.game(id).map(|g| g.title)
+    }
+    fn wait(&self, d: Duration) {
+        std::thread::sleep(d);
+    }
+    fn changed(&self, view: &DownloadsView) {
+        let _ = self.app.emit(EVENT_DOWNLOADS_CHANGED, view);
+    }
+    fn finished(&self, item: &DownloadItem) {
+        crate::diag::note(&format!("download finished: {}", item.id));
+        // the game is installed or lives elsewhere now: read the libraries again
+        let app = self.app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = crate::commands::refresh(app).await;
+        });
+    }
+    fn now(&self) -> i64 {
+        hex_store::now_unix()
+    }
+}
+
+/// The store's own install link, or its window.
+fn official(app: &AppHandle, source: Source) -> Official {
+    let (a, b) = (app.clone(), app.clone());
+    let installed = app.state::<AppState>().sources.iter().find(|s| s.id() == source).is_some_and(|s| s.detect().installed);
+    Official {
+        source,
+        installed,
+        install: Box::new(move |q| {
+            if let Some(c) = hex_accounts::urls::install_cmd(source, &q.native_id) {
+                return Some(c);
+            }
+            let st = a.state::<AppState>();
+            let game = st.store.lock().ok()?.game(&q.id)?;
+            st.sources.iter().find(|s| s.id() == source)?.install_cmd(&game).ok()
+        }),
+        open: Box::new(move |_| b.state::<AppState>().sources.iter().find(|s| s.id() == source)?.open_launcher_cmd().ok()),
+    }
+}
+
+/// Exhaustive on purpose: a new source does not compile until someone decides how it downloads. `official` is the safe answer.
+fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<Box<dyn DownloadBackend>> {
+    Some(match s {
+        Source::Steam => Box::new(SteamBackend::new(steam_root.map(Path::to_path_buf))),
+        Source::Epic => {
+            let (manifests, installed_dat, user) = hex_sources::EpicSource::new().state_files();
+            let official = official(app, s);
+            Box::new(EpicBackend { installed: official.installed, manifests, installed_dat, user, official })
+        }
+        Source::Riot => {
+            let riot = hex_sources::RiotSource::new();
+            Box::new(RiotBackend { metadata: riot.metadata_dir(), client: riot.client_exe(), official: official(app, s) })
+        }
+        Source::BattleNet => {
+            let db = hex_sources::util::program_data().map(|p| p.join("Battle.net").join("Agent").join("product.db"));
+            Box::new(BattleNetBackend { db, official: official(app, s), cache: Mutex::default() })
+        }
+        Source::Gog | Source::Ea | Source::Ubisoft | Source::Itch | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
+        // other launchers' libraries and the user's own files: nothing to download from here
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => return None,
+    })
+}
+
+fn service(app: &AppHandle) -> Arc<DownloadService> {
+    SERVICE
+        .get_or_init(|| {
+            let st = app.state::<AppState>();
+            let steam_root = hex_store::steamart::steam_root_from(&st.sources);
+            let backends = Source::ALL.iter().filter_map(|&s| backend_for(app, s, steam_root.as_deref())).collect();
+            let dir: PathBuf = st.store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|_| hex_store::Paths::default_root());
+            let host = RealHost { app: app.clone(), steam: steam_root.map(RealEnv::new), procs: Mutex::default() };
+            Arc::new(DownloadService::new(Arc::new(host), backends, dir))
+        })
+        .clone()
+}
+
+pub fn start_background(app: &AppHandle) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("hex-downloads-start".into()).spawn(move || {
+        std::thread::sleep(START_DELAY);
+        service(&app).start(crate::background::is_background);
+    });
+}
+
+/// Errors reach the UI as codes (`noSpace`); it has the words.
+fn code(i: DownloadIssue) -> String {
+    serde_json::to_value(i).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+}
+
+fn request_for(app: &AppHandle, id: &str, action: DownloadAction, target: Option<PathBuf>) -> CmdResult<DownloadRequest> {
+    let game = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.game(id);
+    let (source, native) = id.split_once(':').ok_or("unknown game")?;
+    let source = Source::ALL.iter().copied().find(|s| s.as_str() == source).ok_or("unknown game")?;
+    Ok(DownloadRequest {
+        id: id.to_string(),
+        source,
+        native_id: native.to_string(),
+        title: game.as_ref().map_or_else(|| native.to_string(), |g| g.title.clone()),
+        action,
+        target,
+        owned: game.as_ref().is_some_and(|g| g.owned || g.installed),
+        install_dir: game.as_ref().and_then(|g| g.install_dir.clone()),
+        size_bytes: game.and_then(|g| g.size_bytes),
+        at: 0,
+    })
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn downloads_view(app: AppHandle) -> CmdResult<DownloadsView> {
+    blocking(move || Ok(service(&app).view())).await
+}
+
+/// What each store supports on this PC.
+#[tauri::command]
+pub async fn downloads_stores(app: AppHandle) -> CmdResult<Vec<BackendInfo>> {
+    blocking(move || Ok(service(&app).stores())).await
+}
+
+/// What an action would do and which folders can be chosen. Changes nothing.
+#[tauri::command]
+pub async fn downloads_plan(app: AppHandle, id: String, action: DownloadAction) -> CmdResult<DownloadPlan> {
+    blocking(move || service(&app).plan(&request_for(&app, &id, action, None)?).map_err(code)).await
+}
+
+/// `target` is one of the folders of the plan; anything else is refused by the backend.
+#[tauri::command]
+pub async fn downloads_request(app: AppHandle, id: String, action: DownloadAction, target: Option<PathBuf>) -> CmdResult<ActionRoute> {
+    blocking(move || service(&app).request(request_for(&app, &id, action, target)?).map_err(code)).await
+}
+
+#[tauri::command]
+pub async fn downloads_clear(app: AppHandle) -> CmdResult<()> {
+    blocking(move || {
+        service(&app).clear_recent();
+        Ok(())
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn issues_are_codes_and_tests_touch_no_client() {
+        assert_eq!(code(DownloadIssue::ClientDidNotClose), "clientDidNotClose");
+        assert!(hands_off().is_err());
+    }
+}
