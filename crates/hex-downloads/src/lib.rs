@@ -22,13 +22,16 @@ pub mod steamlog;
 
 use std::path::Path;
 
-/// `D:` on Windows, the path itself elsewhere.
+/// `D:` on Windows; elsewhere the name of the disk (`SD` for `/run/media/deck/SD/x`), or the folder for the system disk.
 pub fn drive_of(p: &Path) -> String {
     let s = p.to_string_lossy();
     let s = s.strip_prefix(r"\\?\").unwrap_or(&s);
     match s.as_bytes() {
         [d, b':', ..] => format!("{}:", d.to_ascii_uppercase() as char),
-        _ => s.to_string(),
+        _ => {
+            let os = hex_platform::Os::current();
+            hex_platform::drives::detached_root(os, p).map_or_else(|| s.to_string(), |d| hex_platform::drives::short_name(os, &d))
+        }
     }
 }
 
