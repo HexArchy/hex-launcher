@@ -11,7 +11,8 @@ import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
 import { openFolderScan } from './folderscan.js';
 import { openLibraryFilters, resetLibraryFilters, libraryFiltersActive, filterSummary, filterCount, loadGenres } from '../libfilter.js';
-import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, undoSelect, countText } from '../select.js';
+import { selecting, canSelect, startSelect, stopSelect, toggleSelect, addToSelection, setSelection, selectMenu, countText } from '../select.js';
+import { undoLast } from '../undo.js';
 import { saveSmart, smartMenu, collectionsMenu } from '../smart.js';
 
 const SEGMENTS = [['installed', 'lib.installed'], ['all', 'lib.all'], ['favorites', 'lib.favorites'], ['hidden', 'lib.hidden']];
@@ -231,7 +232,7 @@ export function mountLibrary(root) {
     prepare: catchUp,
     command(cmd) {
       const i = idx();
-      if (cmd === 'undo') { undoSelect(); return true; }
+      if (cmd === 'undo') { undoLast(); return true; }
       if (selecting()) {
         if (cmd === 'accept' || cmd === 'mark') { if (list[i]) mark(list[i].id); return true; }
         if (cmd === 'menu') { selectMenu(grid.querySelector('.lcell.focus') || selAct); return true; }

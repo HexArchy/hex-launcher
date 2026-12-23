@@ -14,12 +14,14 @@ import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
 import * as family from './i18nfamily.js';
+import * as ambient from './i18nambient.js';
 import * as stores from './i18nstores.js';
 import * as stream from './i18nstream.js';
 import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
+import * as next from './i18nnext.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -1293,8 +1295,10 @@ Object.assign(ru, phone.ru); Object.assign(en, phone.en);
 Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 Object.assign(ru, family.ru); Object.assign(en, family.en);
+Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
+Object.assign(ru, next.ru); Object.assign(en, next.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

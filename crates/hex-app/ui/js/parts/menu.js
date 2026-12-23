@@ -1,5 +1,5 @@
 // Popup menu: a glass list with a white focused row.
-import { h } from '../dom.js';
+import { h, reducedMotion } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, STATUSES, isChild } from '../state.js';
 import { sourceApp } from '../util.js';
@@ -9,6 +9,7 @@ import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, 
 import { reveal } from '../nav.js';
 import { storeMenuItems } from '../addonstores.js';
 import { isPinned, togglePin } from '../homeprefs.js';
+import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
 
 let items = [], idx = 0, open = false, onClose = null, lastAt = null;
@@ -95,10 +96,21 @@ export function openMenu(anchor, list, { at, onclose, title, align, full, index 
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 
+/** The closed menu goes the way it came; it is out of the page's logic at once. */
+function fadeAway(box) {
+  const left = h('div', { class: 'menu', 'aria-hidden': 'true' }, box);
+  left.inert = true;
+  root().after(left);
+  setTimeout(() => left.remove(), 300);   // a hidden window ends no animation
+  box.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: .97 }], { duration: 110, easing: 'ease-out', fill: 'forwards' }).onfinish = () => left.remove();
+}
+
 export function closeMenu() {
   if (!open) return;
   open = false;
+  const box = root().querySelector('.menu-list');
   root().hidden = true;
+  if (box && !reducedMotion()) fadeAway(box);
   root().textContent = '';
   const cb = onClose; onClose = null;
   cb && cb();
@@ -157,9 +169,10 @@ function confirmRemove(name) {
     { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
 }
 
-/** Status first, then the collections: one list, one picker. */
+/** Status first, then the list of what to play next, then the collections: one list, one picker. */
 function statusAndCollections(g) {
   const st = statusItems(g), co = collectionItems(g);
+  if (!g.hidden) st.push({ label: t('nx.title'), sep: true, check: isNext(g), run: () => (isNext(g) ? removeNext(g.id) : addNext(g.id)) });
   if (co.length) co[0] = { ...co[0], sep: true };
   return [...st, ...co];
 }

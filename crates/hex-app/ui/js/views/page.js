@@ -14,6 +14,7 @@ import { dateText } from '../parts/priceline.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
 import { ownedGameFor } from '../friends.js';
+import { createNoteLine } from '../parts/noteline.js';
 import { checkRoom, shortageText } from '../room.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts } from '../steam.js';
 
@@ -50,7 +51,8 @@ export function mountPage(root) {
   const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
   // too little room for the install: says so before the button is pressed
   const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => openStorage() });
-  sec.append(tline, fline, rline);
+  const note = createNoteLine((l, on) => showLine(l, on)), nline = note.el;
+  sec.append(nline, tline, fline, rline);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
@@ -63,7 +65,7 @@ export function mountPage(root) {
   let inDetails = false;
   let fi = 0;   // 0 play, 1 more, 2 quit (only while the game runs)
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
-  const lines = [tline, fline, rline];
+  const lines = [nline, tline, fline, rline];
   let line = null;   // the line under the facts that has the focus instead of a button
   const paintFocus = () => { btns().forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
   const setFocus = (i) => { fi = i; line = null; paintFocus(); };
@@ -75,6 +77,7 @@ export function mountPage(root) {
   block.buttons.forEach((b, j) => b.addEventListener('pointerenter', () => !inDetails && setFocus(j)));
   quit.addEventListener('pointerenter', () => !inDetails && setFocus(2));
 
+  const setDirect = (on) => { direct = on; root.classList.toggle('direct', on); };
   function openDetails() {
     const g = gameById(state.pageId);
     if (!g || inDetails || state.screen !== 'page') return;
@@ -225,6 +228,7 @@ export function mountPage(root) {
     v.launcher.textContent = originName(g);
     colSize.hidden = colFolder.hidden = !!g.system;   // the files belong to the emulator's own folders
     v.folder.textContent = g.installDir || t('info.notInstalled');
+    note.fill(g);
     fillTro(g);
     fillOwner(g);
     fillHltb(g);
@@ -232,17 +236,19 @@ export function mountPage(root) {
     if (animate) enter([ptop, sec], 0);
   }
   subscribe((keys) => {
-    if (keys.has('pageId') && !keys.has('screen')) direct = false;
+    if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
     if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) block.update(cg); }
+    if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) note.fill(cg); }   // back from "Manage game", where the note can change
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
     if (keys.has('screen')) {
       direct = false;
       if (state.screen === 'page') {
+        setDirect(!!state.pageInfo);   // the class stays while the page fades out again
         closeDetails(); setFocus(0); fill();
-        if (state.pageInfo) { direct = true; openDetails(); }
+        if (direct) openDetails();
       } else { closeDetails(); if (state.screen !== 'storepage' && !(state.pageOver && state.pageOver.on === state.screen)) state.pageOver = null; }
       if (state.pageInfo) set({ pageInfo: false });
     }
@@ -268,6 +274,7 @@ export function mountPage(root) {
         case 'right': if (!line) setFocus(Math.min(btns().length - 1, fi + 1)); return true;
         case 'accept': (line || btns()[fi]).click(); return true;
         case 'menu': block.more.click(); return true;
+        case 'filters': if (!nline.hidden) note.edit(); return true;
         case 'up': if (line) { const l = nextLine(-1); if (l) setLine(l); else setFocus(fi); return true; }   // falls through
         case 'back': leavePage(); return true;
         case 'down': { const l = nextLine(1); if (l) setLine(l); else openDetails(); return true; }

@@ -41,6 +41,7 @@ export function applyHash() {
     if (o) p.playFrom(g, o.pc, o.how);
   }), 900);
   if (flag('play') != null) setTimeout(() => import('./actions.js').then((m) => m.play(flag('play'))), 900);   // &play=<game id> (mock: &licence, &prelaunch=<kind>)
+  if (flag('idle') != null) setTimeout(() => import('./parts/idle.js').then((m) => m.start(true)), 900);   // &idle: the idle screen now (mock: &idleshots, &lowbattery)
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
   if (view === 'home' || view === 'page') {

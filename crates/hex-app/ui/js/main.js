@@ -2,6 +2,7 @@
 import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { mountParallax } from './parts/parallax.js';
 import { staggerIn } from './parts/stagger.js';
+import { landOnTile } from './parts/fly.js';
 import { loadGenres } from './libfilter.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, refresh, loadComponents, loadThirdParty } from './actions.js';
@@ -35,6 +36,7 @@ import { mountUpdate, loadUpdate } from './parts/update.js';
 import { mountHints } from './parts/hints.js';
 import { mountAnnounce } from './parts/announce.js';
 import { mountQuiet } from './parts/quiet.js';
+import { mountIdle } from './parts/idle.js';
 import { startPreload } from './preload.js';
 import { setUiScale, setTextSize } from './scale.js';
 import { applyTheme } from './theme.js';
@@ -113,6 +115,7 @@ async function boot() {
   const kidgames = lazyView('overlay', 'kidgames', () => import('./views/kidgames.js'), 'mountKidGames');
   const folderscan = mountFolderScan($('folderscan'));
   const mods = lazyView('overlay', 'mods', () => import('./views/mods.js'), 'mountMods');
+  mountIdle();   // before the input: what wakes the interface does nothing else
   mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan, kidgames, patchnotes, mods, padtest });
   mountHints($('hints'));
   mountQuiet();
@@ -121,9 +124,11 @@ async function boot() {
   const lazyScreens = { store, storepage };
   const syncScreen = () => {
     app.dataset.screen = state.screen;
+    if (!['page', 'storepage'].includes(state.screen)) app.dataset.top = state.screen;
     const was = Object.entries(screens).find(([, el]) => el.classList.contains('active'));
     for (const [k, el] of Object.entries(screens)) { el.classList.toggle('active', k === state.screen); el.inert = k !== state.screen; }
     renderTop();
+    if (was && was[0] === 'page' && state.screen === 'library') landOnTile($('library').querySelector('.lcell.focus'));
     // tiles stagger in after the content is rendered, but not when Back returns from a game / store page
     if (!was || (was[0] !== state.screen && !['page', 'storepage'].includes(was[0]))) { const el = screens[state.screen]; Promise.resolve(lazyScreens[state.screen]?.ready()).then(() => requestAnimationFrame(() => staggerIn(el))); }
   };

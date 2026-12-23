@@ -1430,7 +1430,9 @@ impl Store {
             }
         }
         for gid in self.group_ids(id)? {
-            self.user_mut(&gid)?.status = status.map(str::to_string);
+            let u = self.user_mut(&gid)?;
+            crate::playnext::status_changes(u, status);
+            u.status = status.map(str::to_string);
         }
         self.mark_dirty();
         Ok(())
@@ -1818,6 +1820,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.hidden = members.iter().all(|g| g.hidden);
     t.status = members.iter().find_map(|g| g.status.clone());
     t.rating = members.iter().find_map(|g| g.rating);
+    t.play_next = members.iter().find_map(|g| g.play_next);
     for c in members[1..].iter().flat_map(|g| &g.collections) {
         if !t.collections.contains(c) {
             t.collections.push(c.clone());

@@ -71,6 +71,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("set_favorite", Arg::Game),
     ("set_hidden", Arg::Game),
     ("set_status", Arg::Game),
+    ("set_play_next", Arg::Game),
     ("set_rating", Arg::Game),
     ("game_note", Arg::Game),
     ("set_game_note", Arg::Game),
@@ -127,6 +128,7 @@ pub const LOOKS: &[&str] = &[
     "homePins",
     "bigScreen",
     "startFullscreen",
+    "idleScreen",
 ];
 
 /// Refusals the page has words for.
