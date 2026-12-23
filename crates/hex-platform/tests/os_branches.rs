@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Crates that are not part of the app the user gets.
-const TOOLS: &[&str] = &["hex-platform", "hex-e2e", "hex-perf", "hex-dev", "hex-mcp-dev"];
+const TOOLS: &[&str] = &["hex-platform", "hex-e2e", "hex-perf", "hex-dev", "hex-mcp-dev", "hex-setup"];
 const MARKS: &[&str] = &[
     "cfg(windows)",
     "cfg(unix)",

@@ -6,6 +6,7 @@ import { isAskOpen } from './ask.js';
 import { isOskOpen } from './osk.js';
 import { isJoinFocused } from './joincard.js';
 import { isPromptOpen, promptHints } from './prompt.js';
+import { isUpdateOpen, updateHints } from './update.js';
 import { isCouchOpen, couchHints } from './couch.js';
 import { hintNodes } from './glyphs.js';
 import { cat } from '../catalog.js';
@@ -14,6 +15,7 @@ import { mediaHints } from '../media.js';
 /** Hints for the current context: [[button, label key], ...]. */
 export function currentHints() {
   if (isCouchOpen()) return couchHints();
+  if (isUpdateOpen()) return updateHints();
   if (isOskOpen()) return [];   // the keyboard has its own line
   if (isAskOpen()) return [['accept', 'hint.select'], ['back', 'hint.cancel']];
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', 'hint.change'], ['filters', 'hint.apply'], ['back', 'hint.back']];

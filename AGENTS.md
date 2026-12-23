@@ -16,6 +16,7 @@ Hex Launcher is a console-style game launcher. Rust workspace + Tauri 2, the UI 
 | `crates/hex-addons` | addon manifest, permissions, sandbox gate, registry |
 | `crates/hex-platform` | OS layer: capability traits and the Windows / Linux / macOS adapters |
 | `crates/hex-app` | Tauri shell: commands in `src/`, UI in `ui/` (`js/views`, `js/parts`, `js/i18n.js`, `mock*.js`) |
+| `crates/hex-setup` | the Windows setup program (picture and sound around the NSIS installer) and the picture of an update; `studio` example draws it without a window |
 | `crates/hex-mcp` | the app's MCP server for AI assistants |
 | `crates/hex-mcp-dev` | MCP server for developing this repo (`.mcp.json`) |
 | `crates/hex-e2e`, `crates/hex-perf` | UI end-to-end tests and the performance harness (both drive the selftest build) |
@@ -71,4 +72,4 @@ Never look at the user's screen and never start the installed launcher. Use a **
 * Work on a branch, commit only your own paths, write messages that say what and why. Do not push, merge, tag or release unless asked.
 * Code, comments and commit messages in English.
 * Working-tree files are CRLF on Windows (`core.autocrlf`); keep each file's line endings. Do not edit `Cargo.lock` by hand.
-* Every release needs a `## [x.y.z]` section in `CHANGELOG.md`: the release notes are taken from it.
+* Every release needs a `## [x.y.z]` section in `CHANGELOG.md`: the release notes are taken from it. It starts with `### In short` and `### Коротко`, the same few points in both; `node tools/release-notes.mjs <x.y.z>` checks it.

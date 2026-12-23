@@ -1,0 +1,197 @@
+// The program's own update (src/updater.rs): the question and the news as a card in the frame of parts/ask.js, the download and
+// "Updating Hex" as one calm full-window picture. The Windows installer goes on with the same picture (crates/hex-setup), so the two meet
+// without a jump. Nothing here waits for an animation, and Back always leaves: an update that runs goes on without its picture.
+import { h } from '../dom.js';
+import { api, onBackendEvent } from '../ipc.js';
+import { state, set, subscribe, gameById } from '../state.js';
+import { t, lang } from '../i18n.js';
+import { unitPx } from '../scale.js';
+import { shortNotes } from '../notes.js';
+import { isMenuOpen } from './menu.js';
+import { isSheetOpen } from './filtersheet.js';
+import { isAskOpen } from './ask.js';
+import { isPromptOpen } from './prompt.js';
+import { isStageOpen } from './stage.js';
+import { toast } from './toast.js';
+
+let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
+let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
+let full = null, bar = null, line = null, pieces = [], away = false, retry = false;
+
+export const isUpdateOpen = () => !!card || !!(full && !full.hidden && !away);
+export const updateHints = () => (card ? [['accept', 'hint.select'], ['back', 'hint.close']] : [['back', 'hint.close']]);
+
+const answer = (a, place) => api.updateAnswer(a, place).catch(() => false);
+/** Where the user is, to come back to after the restart. */
+const place = () => ({ screen: state.screen === 'storepage' ? 'store' : state.screen, pageId: state.pageId, pageFrom: state.pageFrom, focusId: state.focusId, fullscreen: !!state.fullscreen });
+
+const paint = () => card.btns.forEach((b, i) => b.classList.toggle('focus', i === f));
+const button = (label, run, cls = '') => h('button', { class: 'cbtn ' + cls, type: 'button', tabindex: '-1', onclick: run }, label);
+
+function openCard(key, title, body, btns, back) {
+  if (card && card.key === key) return;
+  if (!root) {
+    root = h('div', { class: 'ask upd', hidden: true, role: 'dialog' });
+    root.addEventListener('pointerdown', (e) => { if (e.target === root && card) card.back(); });
+    document.getElementById('app').append(root);
+  }
+  card = { key, btns, back, list: body.find((x) => x && x.classList.contains('upd-news')) || null };
+  f = 0;
+  root.setAttribute('aria-label', title);
+  root.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), ...body.filter(Boolean), h('div', { class: 'ask-btns' }, btns)));
+  root.hidden = false;
+  document.documentElement.classList.add('ask-open');
+  paint();
+  requestAnimationFrame(() => { if (card) root.classList.add('shown'); });
+  set({ card: key });
+}
+function closeCard() {
+  if (!card) return;
+  card = null;
+  root.classList.remove('shown');
+  document.documentElement.classList.remove('ask-open');
+  setTimeout(() => { if (!card) root.hidden = true; }, 180);
+  set({ card: null });
+}
+
+const MOST = 6;
+/** The news in the user's language, or null: foreign words are not shown (`changes` offers the page of the release). */
+function newsList(text) {
+  const { intro, items } = shortNotes(text, lang());
+  if (!intro && !items.length) return null;
+  const rest = items.length - MOST;
+  return h('div', { class: 'upd-news' }, intro ? h('p', null, intro) : null,
+    items.length ? h('ul', null, items.slice(0, MOST).map((s) => h('li', null, s)), rest > 0 ? h('li', { class: 'more' }, t('upd.more', { n: rest })) : null) : null);
+}
+
+const changes = (list) => (list ? [list, []] : [h('p', null, t('upd.elsewhere')), [button(t('upd.page'), () => answer('page'), 'ghost')]]);
+
+function askCard() {
+  const [body, link] = changes(newsList(upd.notes));
+  const later = () => { answer('no'); upd = null; sync(); toast(t('upd.later')); };
+  openCard('upd-ask', t('upd.title', { v: upd.version }), [h('p', null, t('upd.sub', { v: upd.current })), body],
+    [button(t('upd.yes'), () => { away = false; answer('yes', place()); }), button(t('upd.no'), later, 'ghost'), ...link], later);
+}
+function badCard() {
+  const close = () => { answer('seen'); upd = null; sync(); };
+  const refused = upd.phase === 'refused';
+  openCard('upd-' + upd.phase, t(refused ? 'upd.refused' : 'upd.failed'),
+    [h('p', null, t(refused ? 'upd.refusedText' : 'upd.failedText', { v: upd.version, c: upd.current })), !refused && upd.error ? h('p', { class: 'upd-why' }, t('upd.why', { e: upd.error })) : null],
+    [button(t('upd.again'), () => { close(); retry = true; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
+}
+function newsCard() {
+  const n = news;
+  const close = () => { news = null; sync(); };
+  const title = n.ok ? t('upd.done', { v: n.version }) : t('upd.failed');
+  const [body, link] = n.ok ? changes(newsList(n.notes)) : [h('p', null, t('upd.undone')), []];
+  openCard('upd-news', title, [body],
+    n.ok ? [button(t('upd.ok'), close), ...link] : [button(t('upd.again'), () => { close(); retry = true; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
+}
+
+/** The download is the first three of the five pieces, the installer goes on with the other two (DOWNLOAD in crates/hex-setup/src/show.rs). */
+const LIT = 3, SHARE = LIT / 5;
+
+/** The picture of the update that runs. The bar and the pieces show bytes that arrived, never a guess. Four stills of the installer's own
+ *  picture lie on each other (tools/installer-art.mjs), each with one more piece lit: the same glass, light and room before and after. */
+function picture() {
+  if (!full) {
+    bar = h('i');
+    line = h('p', { class: 'upd-line' });
+    pieces = Array.from({ length: LIT + 1 }, (_, i) => h('img', { src: `media/update-${i}.webp`, alt: '', draggable: 'false' }));
+    full = h('div', { class: 'upd-full', role: 'status', hidden: true }, h('div', { class: 'upd-room', 'aria-hidden': 'true' }, pieces), h('h1', null, t('upd.now')), line, h('div', { class: 'upd-bar', 'aria-hidden': 'true' }, bar), h('p', { class: 'upd-admin' }));
+    document.getElementById('app').append(full);
+  }
+  const { phase, version: v, progress } = upd;
+  full.querySelector('h1').textContent = t('upd.now');
+  const text = t({ download: 'upd.download', wait: 'upd.wait', install: 'upd.install' }[phase], { v });
+  if (line.textContent !== text) line.textContent = text;   // a screen reader hears it once, not with every step of the bar
+  full.querySelector('.upd-admin').textContent = state.platform && state.platform.os === 'windows' ? t('upd.admin') : '';
+  const got = phase === 'download' ? progress : 1;
+  bar.parentElement.classList.toggle('off', got == null);
+  bar.style.transform = `scaleX(${(got ?? 0) * SHARE})`;
+  pieces.forEach((p, i) => { if (i) p.style.opacity = Math.min(1, Math.max(0, (got ?? 0) * LIT - i + 1)); });
+  if (phase === 'install') away = false;   // the program is about to close: say why
+  if (away || !full.hidden) return;
+  full.hidden = false;
+  void full.offsetWidth;
+  full.classList.add('shown');
+  set({ card: 'upd-run' });
+}
+function closePicture() {
+  if (!full || full.hidden) return;
+  full.classList.remove('shown');
+  setTimeout(() => { if (!full.classList.contains('shown')) full.hidden = true; }, 260);
+  set({ card: null });
+}
+
+const RUNNING = ['download', 'wait', 'install'];
+function sync() {
+  const running = upd && RUNNING.includes(upd.phase);
+  if (running && !isStageOpen()) picture(); else closePicture();
+  const want = running ? null : upd || news;
+  if (!want) { closeCard(); return; }
+  // a dialog, the first setup or the launch screen has its own say first
+  if (isStageOpen() || state.overlay === 'wizard' || (!card && (isMenuOpen() || isSheetOpen() || isAskOpen() || isPromptOpen()))) { if (isStageOpen()) closeCard(); return; }
+  if (!upd) newsCard(); else if (upd.phase === 'ask') askCard(); else badCard();
+}
+
+export function updateCommand(cmd) {
+  if (!card) {
+    if (cmd === 'back') { away = true; closePicture(); toast(t('upd.away')); }
+    return true;
+  }
+  if (cmd === 'back') { card.back(); return true; }
+  if (cmd === 'left') f = Math.max(0, f - 1);
+  else if (cmd === 'right') f = Math.min(card.btns.length - 1, f + 1);
+  else if (cmd === 'up' || cmd === 'down') updateScroll((cmd === 'up' ? -90 : 90) * unitPx());
+  else if (cmd === 'accept') { card.btns[f].click(); return true; }
+  paint();
+  return true;
+}
+/** Right stick and the arrows: the list, when it is longer than the card. */
+export function updateScroll(px) { if (card && card.list) card.list.scrollTop += px; }
+
+/** The notification of an update that was put off. */
+export async function askAgain() {
+  if (upd) { away = false; sync(); return; }
+  if (await answer('again')) toast(t('note.updateHint'));
+}
+
+function take(s) {
+  upd = s;
+  if (s && s.phase === 'ask') {
+    answer('taken');   // seen, even if a dialog has to be closed first: the backend must not open its own box
+    if (retry) { retry = false; away = false; answer('yes', place()); return; }
+  }
+  if (s && s.phase === 'wait' && !away) { away = true; toast(t('upd.wait', { v: s.version }), 6000); }   // it can take hours: out of the way
+  sync();
+}
+
+/** Back to where the update was started from. Called before the first screen is drawn. */
+export function restorePlace(p) {
+  if (!p || typeof p !== 'object') return;
+  if (p.fullscreen && !state.fullscreen) { set({ fullscreen: true }); api.windowSetFullscreen(true).catch(() => {}); }
+  if (gameById(p.focusId)) set({ focusId: p.focusId, lastGameId: p.focusId });
+  if (p.screen === 'page' && gameById(p.pageId)) set({ pageId: p.pageId, pageFrom: p.pageFrom === 'library' ? 'library' : 'home', screen: 'page' });
+  else if (p.screen === 'library' || p.screen === 'store') set({ screen: p.screen });
+}
+
+/** What the page needs before it draws: how the last update ended. */
+export async function loadUpdate() {
+  const v = await api.updateView().catch(() => null);
+  if (v && v.outcome) { news = v.outcome; restorePlace(v.outcome.place); }
+  if (v && v.state) upd = v.state;
+  return !!(v && v.outcome);
+}
+
+export function mountUpdate() {
+  onBackendEvent('update-changed', take);
+  let moved = 0;
+  subscribe((keys) => {
+    if (upd && RUNNING.includes(upd.phase) && (keys.has('screen') || keys.has('pageId') || keys.has('focusId'))) { clearTimeout(moved); moved = setTimeout(() => answer('place', place()), 300); }
+    if ((upd || news) && (keys.has('stage') || keys.has('overlay'))) sync();
+  });
+  // a menu that was open when the question came has no event of its own
+  setInterval(() => { if ((upd || news) && !card) sync(); }, 700);
+  if (upd) take(upd); else sync();
+}

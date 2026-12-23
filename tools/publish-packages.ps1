@@ -47,7 +47,8 @@ $t = New-TemporaryFile
 Invoke-Gh release download $tag --repo $repo --pattern SHA256SUMS.txt --output $t --clobber | Out-Null
 Get-Content $t | ForEach-Object { if ($_ -match '^([0-9a-f]{64})\s+\*?(\S+)$') { $sums[$Matches[2]] = $Matches[1] } }
 Remove-Item $t
-$exe = "HexLauncher-Setup-$Version.exe"; $arm = "HexLauncher-$Version-darwin-aarch64.dmg"; $intel = "HexLauncher-$Version-darwin-x86_64.dmg"
+# winget runs its installer silently and knows NSIS: it gets the plain file, not the one with the picture around it
+$exe = "HexLauncher-$Version-windows-x64-plain.exe"; $arm = "HexLauncher-$Version-darwin-aarch64.dmg"; $intel = "HexLauncher-$Version-darwin-x86_64.dmg"
 foreach ($n in $exe, $arm, $intel) { if (-not $sums[$n]) { throw "no sha256 for $n in SHA256SUMS.txt of $tag" } }
 $date = (Invoke-Gh release view $tag --repo $repo --json publishedAt --jq .publishedAt).Substring(0, 10)
 
@@ -62,6 +63,7 @@ else { Set-File 'HexArchy/homebrew-tap' 'Casks/hex-launcher.rb' 'main' $new $cas
 # ---- winget
 function Convert-Manifest($text, $from) {
     $text -replace [regex]::Escape($from), $Version `
+        -replace [regex]::Escape("HexLauncher-Setup-$Version.exe"), $exe `
         -replace '(?m)^(\s*InstallerSha256:\s*)\S+', "`${1}$($sums[$exe].ToUpper())" `
         -replace '(?m)^(ReleaseDate:\s*)\S+', "`${1}$date"
 }

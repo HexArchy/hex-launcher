@@ -92,7 +92,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
       };
     },
     // design-time: #novp = Vibepollo not installed, #vpon = entry exists, #bigscreen = started with --big-screen
-    get_launch_mode: async () => ({ bigScreen: flag('bigscreen') }),
+    get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false }),
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
     // design-time: #nopad = no pad Hex can drive itself, #xpad = an Xbox pad; the page falls back to the Gamepad API on false
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },

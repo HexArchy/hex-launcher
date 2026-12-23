@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What GNOME Software, KDE Discover and others show. Put in place by tauri.linux.conf.json. -->
+<component type="desktop-application">
+  <id>io.github.hexarchy.HexLauncher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Hex Launcher</name>
+  <summary>The games of all your launchers in one place</summary>
+  <summary xml:lang="ru">Игры из всех ваших лаунчеров в одном месте</summary>
+  <developer id="io.github.hexarchy">
+    <name>HexArchy</name>
+  </developer>
+  <description>
+    <p>Hex Launcher is a home screen for games in the manner of a console. It finds the games of the launchers on your computer and puts them into one library.</p>
+    <p xml:lang="ru">Hex Launcher это домашний экран для игр в духе консоли. Он находит игры лаунчеров на вашем компьютере и собирает их в одну библиотеку.</p>
+    <ul>
+      <li>Works with a gamepad, a keyboard and a mouse</li>
+      <li xml:lang="ru">Работает с геймпада, клавиатуры и мыши</li>
+      <li>Play time, trophies, friends and a store page with prices and free games</li>
+      <li xml:lang="ru">Время в играх, трофеи, друзья и магазин с ценами и бесплатными играми</li>
+      <li>Your library stays on this computer, there is no Hex account</li>
+      <li xml:lang="ru">Библиотека хранится на этом компьютере, аккаунт Hex не нужен</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">Hex Launcher.desktop</launchable>
+  <icon type="stock">hex-launcher</icon>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <url type="homepage">https://hexarchy.github.io/hex-launcher/</url>
+  <url type="bugtracker">https://github.com/HexArchy/hex-launcher/issues</url>
+  <url type="vcs-browser">https://github.com/HexArchy/hex-launcher</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Home</caption>
+      <caption xml:lang="ru">Главная</caption>
+      <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/home.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Library</caption>
+      <caption xml:lang="ru">Библиотека</caption>
+      <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/library.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Game page</caption>
+      <caption xml:lang="ru">Страница игры</caption>
+      <image>https://raw.githubusercontent.com/HexArchy/hex-launcher/master/docs/media/game.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#d9dbe4</color>
+    <color type="primary" scheme_preference="dark">#15161c</color>
+  </branding>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-info">mild</content_attribute>
+  </content_rating>
+  <supports>
+    <control>gamepad</control>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+</component>

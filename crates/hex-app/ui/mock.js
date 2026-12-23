@@ -21,6 +21,7 @@ import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
 import { makeDownloadCommands } from './mockdownloads.js';
 import { makePromptCommands } from './mockprompts.js';
+import { makeUpdateCommands } from './mockupdate.js';
 import { makeStorageCommands } from './mockstorage.js';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -294,6 +295,7 @@ const commands = {
   ...makeFriendsCommands({ emit, games: () => library().games }),
   ...makeDownloadCommands({ find, emit, NOW, library: () => library() }),
   ...makePromptCommands({ find, emit }),
+  ...makeUpdateCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),

@@ -1965,6 +1965,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "hex-setup"
+version = "0.4.9"
+dependencies = [
+ "png",
+ "sha2 0.10.9",
+ "tauri-winres",
+ "windows",
+ "windows-core",
+ "windows-numerics",
+]
+
+[[package]]
 name = "hex-shop"
 version = "0.4.9"
 dependencies = [

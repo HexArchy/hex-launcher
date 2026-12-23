@@ -138,6 +138,7 @@ Hex Launcher сам находит игры всех лаунчеров на к�
 | | файл | требования |
 |---|---|---|
 | 🪟 **Windows** | `HexLauncher-Setup-x.y.z.exe` | Windows 10 / 11, 64-бит |
+| 🪟 **Windows**, для скриптов и администраторов | `HexLauncher-x.y.z-windows-x64-plain.exe` | обычный установщик без оформления: `/S` ставит тихо |
 | 🍎 **macOS**, Apple Silicon (M1 и новее) | `HexLauncher-x.y.z-darwin-aarch64.dmg` | macOS 11 Big Sur и новее |
 | 🍎 **macOS**, Intel | `HexLauncher-x.y.z-darwin-x86_64.dmg` | macOS 11 Big Sur и новее |
 | 🐧 **Linux**, любой дистрибутив | `HexLauncher-x.y.z-x86_64.AppImage` | x86-64, WebKitGTK 4.1 |
