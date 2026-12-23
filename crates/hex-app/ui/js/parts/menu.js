@@ -148,12 +148,11 @@ function statusAndCollections(g) {
   return [...st, ...co];
 }
 
-/** The short "…" menu of one game. Launch options, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
+/** The short "…" menu of one game. Launch options, the folder, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
 export function gameMenuItems(g, { page, onPage, onMove, select } = {}) {
   if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
-  if (select) list.push({ label: t('sel.start'), run: select });
   if (state.running[g.id] && state.running[g.id] !== 'closing') list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
   if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
@@ -161,7 +160,7 @@ export function gameMenuItems(g, { page, onPage, onMove, select } = {}) {
   list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
   if (onMove) list.push({ label: t('menu.pinMove'), run: onMove });
   list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });
-  if (g.installDir) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
+  if (select) list.push({ label: t('sel.start'), run: select });
   list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
   list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
   return list;
