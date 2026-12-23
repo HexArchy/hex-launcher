@@ -2,7 +2,7 @@
 // `mockHandle` (called by js/addons.js instead of the iframe) plays the part of the sample addons from examples/addons.
 // Design-time flags in the hash: #noaddons (empty list), #addonslow (the random-game addon never answers: shows the timeout path), &aupd (three
 // signed add-ons with updates; the third does not start and the old version comes back), &acat (a catalogue; &acat=lost: it does not open),
-// &aother / &aolder (installing a file asks: another author, an older version), &akey (the author's key exists).
+// &aother / &aolder (an install asks: another author, an older version), &akey (the author's key exists).
 
 const H = location.hash;
 const flag = (f) => H.includes(f);
@@ -111,14 +111,17 @@ export function makeAddonCommands() {
   const themes = () => addons.filter((a) => a.enabled && a.permissions.some((p) => p.name === 'theme' && p.granted)).flatMap((a) => a.contributes.themes.map((t) => themeInfo(a, t)));
   const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
   const store = {};
+  const asks = (older, otherAuthor) => {
+    if (flag('aother') && !otherAuthor) throw 'ask:other_author:dev.hex.random-game';
+    if (flag('aolder') && !older) throw 'ask:older:dev.hex.random-game:1.0.0';
+  };
 
   return {
     addons_list: () => JSON.parse(JSON.stringify(addons.map((a) => ({ fingerprint: null, updateHost: null, whatsNew: '', ...a })))),
     addons_install: async ({ path, older, otherAuthor }) => {
       if (!String(path || '').trim()) throw 'empty path';
       if (/bad/i.test(path)) throw 'file type not allowed in an addon: tool.exe';
-      if (flag('aother') && !otherAuthor) throw 'ask:other_author:dev.hex.random-game';
-      if (flag('aolder') && !older) throw 'ask:older:dev.hex.random-game:1.0.0';
+      asks(older, otherAuthor);
       const a = { id: 'dev.example.imported', name: 'Imported', version: '1.0.0', apiVersion: 1, author: 'Someone', description: 'An addon installed from a file',
         icon: null, hasEntry: true, enabled: false, error: null, storageBytes: 0, permissions: [perm('storage', false), perm('notifications', false)],
         contributes: { homeSections: [], gameActions: [], librarySources: [], themes: [], settings: [] }, settings: {} };
@@ -215,7 +218,8 @@ export function makeAddonCommands() {
       await later(400);
       return { ...x, whatsNew: { ru: 'Новые строки каждую неделю', en: 'New lines every week' }, picture: id === 'dev.example.clock' ? CLOCK : null, permissions: [perm('home.sections', false), perm('net:quotes.example.com', false, 'medium', 'quotes.example.com')], fingerprint: 'e04b 7719 c5a8 21fd 6630', updateHost: 'ada.example.com', installed: !!find(id) };
     },
-    addons_catalog_install: ({ id }) => {
+    addons_catalog_install: ({ id, older, otherAuthor }) => {
+      asks(older, otherAuthor);
       const x = shelf().find((y) => y.id === id);
       addons = [...addons, { ...CLOCKS(), ...x, icon: null, enabled: false, permissions: [perm('home.sections', false), perm('net:quotes.example.com', false, 'medium', 'quotes.example.com')] }];
       return { id, name: x.name, version: x.version, replaced: null, signed: true, needsGrant: ['home.sections', 'net:quotes.example.com'] };
