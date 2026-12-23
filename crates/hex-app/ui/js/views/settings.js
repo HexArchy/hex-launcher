@@ -58,10 +58,27 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
   openMenu(anchor, [{ label: t('set.shop.find') + '…', run: find }, ...first.map((v, i) => ({ ...item(v), sep: i === 0 })), ...rest.map((v, i) => ({ ...item(v), sep: i === 0 }))], { title, align: 'right' });
 }
 
+/** The first page in five groups. A page that is not listed here lands in the "extra" group. */
+const SECTIONS = [
+  ['games', ['launchers', 'accounts', 'library', 'shop', 'friends']],
+  ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
+  ['activity', ['notifications', 'stats', 'trophies']],
+  ['extra', []],
+  ['app', ['profiles', 'data', 'setup', 'quit', 'sandbox', 'about']],
+];
+function sectioned(rows) {
+  const id = (r) => r.key.replace(/^nav-/, '');
+  const known = new Set(SECTIONS.flatMap(([, ids]) => ids));
+  return SECTIONS.flatMap(([sec, ids]) => {
+    const own = sec === 'extra' ? rows.filter((r) => !known.has(id(r))) : ids.map((k) => rows.find((r) => id(r) === k)).filter(Boolean);
+    return own.length ? [{ key: 'sec-' + sec, kind: 'head', label: t('set.sec.' + sec) }, ...own] : [];
+  });
+}
+
 export function mountSettings(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => goBack() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('set.title'));
-  const list = h('div', { class: 'st-list', role: 'list' });
+  const list = h('div', { class: 'st-list', role: 'group' });
   root.append(back, title, list);
 
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, homeMove = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
@@ -125,7 +142,7 @@ export function mountSettings(root) {
 
   // ---- page definitions
   const pages = {
-    root: () => [
+    root: () => sectioned([
       nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
       nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
       nav('friends', 'set.cat.friends', 'set.cat.friendsHint'),
@@ -147,7 +164,7 @@ export function mountSettings(root) {
       { key: 'quit', kind: 'action', label: t('set.cat.quit'), run: () => api.quitApp().catch(() => {}) },
       ...(state.env && state.env.sandboxOff ? [{ key: 'sandbox', kind: 'info', label: t('set.sandboxOff') }] : []),
       ...(state.env ? [{ key: 'about', kind: 'info', quiet: true, label: t('set.about', { v: state.env.version }) + (state.env.dataDir ? '  ·  ' + t('set.dataDir', { dir: state.env.dataDir }) : '') }] : []),
-    ],
+    ]),
 
     launchers: () => {
       const map = new Map(state.launchers.map((l) => [l.source, l]));

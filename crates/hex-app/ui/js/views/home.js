@@ -31,7 +31,12 @@ export function mountHome(root) {
   });
   const card = createInfoCard();
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
-  const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')));
+  const empty = h('div', { class: 'home-empty', hidden: true }, h('b', null, t('home.empty')), h('span', null, t('home.emptyHint')), h('button', { class: 'play ringable is-focus', type: 'button', onclick: () => findGames() }, t('home.emptyAct')));
+  const emptyBtn = empty.lastChild;
+  let onEmpty = true;   // no games yet: the button has the focus, Up goes to the library tile
+  const findGames = () => set({ overlay: 'wizard' });
+  const isEmpty = () => !empty.hidden;
+  function paintEmpty() { root.classList.toggle('no-games', isEmpty() && onEmpty); emptyBtn.classList.toggle('is-focus', onEmpty); }
 
   let heroId = null;   // the hero's focus while the rows are open
   const rows = createHomeRows({
@@ -117,6 +122,7 @@ export function mountHome(root) {
     }
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);
+    paintEmpty();
   }
 
   function rebuild() {
@@ -171,6 +177,11 @@ export function mountHome(root) {
   return {
     command(cmd) {
       if (state.homeRows) return rows.command(cmd);
+      if (isEmpty()) {
+        if (cmd === 'accept' && onEmpty) { findGames(); return true; }
+        if ((cmd === 'up' && onEmpty) || (cmd === 'down' && !onEmpty)) { onEmpty = !onEmpty; paintEmpty(); return true; }
+        if (cmd === 'down') return true;
+      }
       const i = idx();
       switch (cmd) {
         case 'left': focusIndex(i - 1); return true;

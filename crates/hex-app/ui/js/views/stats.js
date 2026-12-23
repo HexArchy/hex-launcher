@@ -79,7 +79,7 @@ export function mountStats(root) {
     games.push({ el, run });
     return el;
   }
-  const tile = (big, small, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, big), h('span', { class: 'stt-s' }, small || ' '));
+  const tile = (big, small, label) => h('div', { class: 'stt-tile' }, h('span', { class: 'stt-l' }, label), h('b', { class: 'stt-big' }, big), small ? h('span', { class: 'stt-s' }, small) : null);
 
   function dayChart(days) {
     const W = 1000, H = 300, P = 8, n = days.length, max = Math.max(1, ...days.map((d) => d.secs));
@@ -133,8 +133,8 @@ export function mountStats(root) {
     const m = d.monthly;
     // the picker lives in the top row (see render); here: numbers, days of the month, top games
     if (!m.sessions) return [h('p', { class: 'stt-none big' }, t('stats.noMonth', { m: monthName(m.month) }))];
-    const tiles = h('div', { class: 'stt-tiles four' }, tile(fmtDur(m.secs), '', t('stats.played')), tile(String(m.sessions), plural('u.session', m.sessions), t('stats.sessionsL')),
-      tile(String(m.activeDays), plural('u.day', m.activeDays), t('stats.activeDays')), tile(String(m.games), plural('u.game', m.games), t('stats.games')));
+    const tiles = h('div', { class: 'stt-tiles four' }, tile(fmtDur(m.secs), '', t('stats.played')), tile(String(m.sessions), '', t('stats.sessionsL')),
+      tile(String(m.activeDays), '', t('stats.activeDays')), tile(String(m.games), '', t('stats.games')));
     const left = h('div', { class: 'stt-col' }, h('section', { class: 'stt-sec' }, h('h2', null, t('stats.perDayMonth')), dayChart(m.days)));
     const right = h('div', { class: 'stt-col' }, gamesBlock(m.top.slice(0, 6), t('stats.monthTop')));
     return [tiles, h('div', { class: 'stt-cols' }, left, right)];

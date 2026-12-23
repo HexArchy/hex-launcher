@@ -141,12 +141,17 @@ export function mountStore(root) {
       }
       return;
     }
+    const sections = [['cat.topSellers', f.topSellers, { sort: 'popular' }], ['cat.new', f.newReleases, { sort: 'new' }], ['cat.soon', f.comingSoon, { comingSoon: true, releasedOnly: false }]];
+    // the catalogue itself is empty: say so first, the rows below it (viewed lately, other stores) stay usable
+    if (!sections.some(([, items]) => items && items.length) && !(f.genres || []).length) {
+      const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
+      list.append(e.el); cells.push(e.row);
+    }
     if (recent.length) {
       const row = uniq(recent).map((it) => itemCell(it));
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.recent')), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }
-    const sections = [['cat.topSellers', f.topSellers, { sort: 'popular' }], ['cat.new', f.newReleases, { sort: 'new' }], ['cat.soon', f.comingSoon, { comingSoon: true, releasedOnly: false }]];
     for (const [title, items, patch] of sections) {
       if (!items || !items.length) continue;
       const row = uniq(items).map(catCell);
@@ -167,10 +172,6 @@ export function mountStore(root) {
       const wrap = h('div', { class: 'cgenres' }, genres.map((g) => g.el));
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.genres')), wrap));
       for (let i = 0; i < genres.length; i += 6) cells.push(genres.slice(i, i + 6));
-    }
-    if (!cells.length) {
-      const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
-      list.append(e.el); cells = [e.row];
     }
   }
 
@@ -227,7 +228,7 @@ export function mountStore(root) {
     const items = home.free || [];
     const keep = (home.deals || []).filter((d) => d.discountPercent >= 100);
     if (!items.length && !keep.length) {
-      const e = emptyBlock(t('store.noFree'), home.offline ? t('store.offlineHint') : null, home.offline ? [{ label: t('cat.retry'), run: retry }] : []);
+      const e = emptyBlock(t(home.offline ? 'cat.offline' : 'store.noFree'), home.offline ? t('store.offlineHint') : null, home.offline ? [{ label: t('cat.retry'), run: retry }] : []);
       list.append(e.el); cells = [e.row];
     } else {
       // "this week" holds what is free now; announced games get their own section
@@ -260,7 +261,7 @@ export function mountStore(root) {
   function renderDeals(home) {
     const all = home.deals || [];
     if (!all.length) {
-      const e = emptyBlock(t('store.noDeals'), home.offline ? t('store.offlineHint') : null, home.offline ? [{ label: t('cat.retry'), run: retry }] : []);
+      const e = emptyBlock(t(home.offline ? 'cat.offline' : 'store.noDeals'), home.offline ? t('store.offlineHint') : null, home.offline ? [{ label: t('cat.retry'), run: retry }] : []);
       list.append(e.el); cells = [e.row]; renderSales(); return;
     }
     const sortBtn = pill('cbtn', t('cat.sortBy', { s: t('store.dsort.' + dealsView.sort) }), ico('chevron', 'down'));
@@ -407,7 +408,7 @@ export function mountStore(root) {
     if (!found) {
       const sig = tab + (tab === 'catalog' ? cat.mode : '');
       if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place
-      else { fr = 0; fc = 0; }
+      else { fr = tab === 'deals' && cells[1] && cells[1][0] && cells[1][0].item ? 1 : 0; fc = 0; }   // deals open on the first deal, not on its sorting
     }
   }
 
@@ -461,7 +462,7 @@ export function mountStore(root) {
   let libStale = false;
   subscribe((keys) => {
     const own = keys.has('storeTab') || keys.has('store') || keys.has('catVer');
-    if (own || (keys.has('libVer') && state.screen === 'store')) { libStale = false; render(keys.has('storeTab')); }
+    if (own || (keys.has('libVer') && state.screen === 'store')) { libStale = false; if (keys.has('storeTab')) focusKey = null; render(keys.has('storeTab')); }   // another tab starts at its top, whoever switched it
     else if (keys.has('libVer')) libStale = true;
     if (keys.has('shopSettings')) delete auxAt.cat;
     if (keys.has('screen') && state.screen === 'store') {
