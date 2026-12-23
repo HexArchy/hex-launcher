@@ -9,6 +9,8 @@ use std::path::Path;
 
 const DAY: i64 = 86400;
 const KEEP_DAYS: i64 = 400;
+/// A release found later than this (the app was not open for weeks) is no news.
+const RELEASE_NEWS_DAYS: i64 = 14;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +38,9 @@ pub struct WishEntry {
     pub target: Option<Money>,
     /// The current dip below the target was already announced (re-armed when the price goes back above).
     pub target_notified: bool,
+    /// Seen on the wishlist while it was not out yet: the day it comes out is told, once.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub awaited: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -235,6 +240,27 @@ impl Wishlist {
         true
     }
 
+    /// The game is not out yet: from now on its release is worth a notice. `false` when that was known.
+    pub fn await_release(&mut self, key: &str) -> bool {
+        match self.items.iter_mut().find(|e| e.key == key && !e.awaited) {
+            Some(e) => {
+                e.awaited = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The game is out since `at`. `true` once, when it was awaited and the day is recent.
+    pub fn note_release(&mut self, key: &str, at: i64, now: i64) -> bool {
+        let Some(e) = self.items.iter_mut().find(|e| e.key == key && e.awaited) else { return false };
+        if at > now {
+            return false;
+        }
+        e.awaited = false;
+        now - at <= RELEASE_NEWS_DAYS * DAY
+    }
+
     /// Free games not seen yet; sets the badge when there are some.
     pub fn note_free(&mut self, now_free_keys: &[String], now: i64) -> Vec<String> {
         let fresh: Vec<String> = now_free_keys.iter().filter(|k| !self.seen_free.contains(k)).cloned().collect();
@@ -329,6 +355,22 @@ mod tests {
         w.check_drops("RU", 450);
         w.record_price("steam:1", "RU", &Money::rub(700), 500);
         assert!(w.check_drops("RU", 550).iter().any(|d| d.target), "re-armed after a rise");
+    }
+
+    #[test]
+    fn a_release_is_told_once_and_only_when_it_was_awaited() {
+        let mut w = Wishlist::default();
+        w.add("steam:1", "A", 0);
+        w.add("steam:2", "Old", 0);
+        let now = 100 * DAY;
+        assert!(!w.note_release("steam:2", 50 * DAY, now), "it was out when it was added");
+        assert!(w.await_release("steam:1") && !w.await_release("steam:1") && !w.await_release("steam:9"));
+        assert!(!w.note_release("steam:1", now + 5, now), "a date ahead");
+        assert!(w.note_release("steam:1", now - DAY, now));
+        assert!(!w.note_release("steam:1", now - DAY, now + DAY), "once");
+        assert!(w.await_release("steam:2"));
+        assert!(!w.note_release("steam:2", now - 60 * DAY, now), "found after weeks: no news");
+        assert!(w.badge_since.is_none());
     }
 
     #[test]

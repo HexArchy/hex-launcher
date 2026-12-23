@@ -1,0 +1,24 @@
+[package]
+name = "hex-phone"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Hex on the phone: the page, the small server for the home network, pairing and the fixed list of commands (docs/phone.md)"
+
+[dependencies]
+hex-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+getrandom = "0.3"
+# request heads; already in the build through hyper
+httparse = "1"
+# the same cryptography as the sign-in transfer (hpke, chacha) and the assistant's handshake (hmac, sha2)
+hpke = { version = "0.15", default-features = false, features = ["alloc", "x25519", "chacha", "getrandom"] }
+chacha20poly1305 = "0.10"
+hmac = "0.12"
+sha2 = "0.10"
+
+[lints]
+workspace = true

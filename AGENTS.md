@@ -13,11 +13,13 @@ Hex Launcher is a console-style game launcher. Rust workspace + Tauri 2, the UI 
 | `crates/hex-store` | persistence, scan merge, art pipeline, launch service |
 | `crates/hex-accounts` | store sign-in, key vault, owned games, friends, trophies |
 | `crates/hex-shop` | store tab: prices, free games, wishlist |
-| `crates/hex-addons` | addon manifest, permissions, sandbox gate, registry |
+| `crates/hex-addons` | addon manifest, permissions, sandbox gate, signatures, updates, catalogue |
+| `crates/hex-addon-cli` | `hex-addon`, the command line for add-on authors (same rules, same code) |
 | `crates/hex-platform` | OS layer: capability traits and the Windows / Linux / macOS adapters |
 | `crates/hex-app` | Tauri shell: commands in `src/`, UI in `ui/` (`js/views`, `js/parts`, `js/i18n.js`, `mock*.js`) |
 | `crates/hex-setup` | the Windows setup program (picture and sound around the NSIS installer) and the picture of an update; `studio` example draws it without a window |
 | `crates/hex-mcp` | the app's MCP server for AI assistants |
+| `crates/hex-phone` | Hex on the phone: the page (`web/`), the server for the home network, pairing, the fixed list of commands; read `docs/phone.md` first |
 | `crates/hex-mcp-dev` | MCP server for developing this repo (`.mcp.json`) |
 | `crates/hex-e2e`, `crates/hex-perf` | UI end-to-end tests and the performance harness (both drive the selftest build) |
 | `site/` | the public site and browser demo: `tools/build-site.ps1 -Out <dir>` builds it, the result is committed to `gh-pages`; the helpers in `tools/site/*.mjs` need node 22+. Demo games share the `hexarchy.github.io` origin, so give a game's storage its own key when it clashes |
@@ -34,6 +36,7 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 npm install --no-save && npx eslint .     # JS lint; node is used only for this and the site helpers
+node tools/phone-page.mjs                 # the phone page in a headless browser against the real server on 127.0.0.1 (not in CI)
 node tools/site/check-demo.mjs            # a new command in ui/api.js needs an answer (or a place in HIDDEN) in site/demo/mock.js
 cargo run -p hex-e2e -- --build           # UI end-to-end tests (Windows; see docs/testing.md)
 ```

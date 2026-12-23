@@ -26,6 +26,7 @@ import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
+import { bindPhone } from './phone.js';
 import { lazyView } from './lazy.js';
 import { mountInput } from './input.js';
 import { mountUpdate, loadUpdate } from './parts/update.js';
@@ -81,6 +82,7 @@ async function boot() {
   const trophies = lazyView('overlay', 'trophies', () => import('./views/trophies.js'), 'mountTrophies');
   const media = lazyView('overlay', 'media', () => import('./views/media.js'), 'mountMedia');
   const gametro = lazyView('overlay', 'gametro', () => import('./views/gametro.js'), 'mountGameTrophies');
+  const patchnotes = lazyView('overlay', 'patchnotes', () => import('./views/patchnotes.js'), 'mountPatchNotes');
   const downloads = lazyView('overlay', 'downloads', () => import('./views/downloads.js'), 'mountDownloads');
   const wizard = lazyView('overlay', 'wizard', () => import('./views/wizard.js'), 'mountWizard');
   const friends = lazyView('overlay', 'friends', () => import('./views/friends.js'), 'mountFriends');
@@ -95,7 +97,7 @@ async function boot() {
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
   const folderscan = mountFolderScan($('folderscan'));
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, patchnotes, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 
@@ -134,6 +136,7 @@ async function boot() {
   bindShopEvents();
   bindFriendsEvents();
   bindMcpEvents();
+  bindPhone();
   bindTrophyEvents();
   bindSteamEvents();
   bindDownloads();

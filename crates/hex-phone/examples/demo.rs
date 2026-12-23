@@ -1,0 +1,163 @@
+//! The phone page with made-up games, on 127.0.0.1 only: `cargo run -p hex-phone --example demo [folder with pictures]`.
+//! Prints the address with a code; lines on stdin change what Hex "shows": `home`, `settings`, `ask`, `away`, `game`, `stop`, `code`, `kick`.
+//! Everything the phone does is printed. tools/phone-page.mjs drives it.
+#![allow(clippy::unwrap_used, clippy::print_stdout)]
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_platform::lan::LanNet;
+use hex_platform::secret::{KeySealer, MemoryStore};
+use std::io::BufRead;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+const TITLES: [&str; 12] = [
+    "Hades II",
+    "Baldur's Gate 3",
+    "Balatro",
+    "Cyberpunk 2077",
+    "Disco Elysium",
+    "ELDEN RING",
+    "Factorio",
+    "Hollow Knight: Silksong",
+    "Outer Wilds",
+    "Stardew Valley",
+    "The Witcher 3: Wild Hunt",
+    "Vampire Survivors",
+];
+
+struct Demo {
+    ui: Mutex<Ui>,
+    game: Mutex<bool>,
+    volume: Mutex<Volume>,
+    lang: String,
+    pictures: Vec<PathBuf>,
+}
+
+impl Demo {
+    fn card(&self, i: usize) -> GameCard {
+        let note =
+            if i == 0 { "Собрать пепел для котла. Дальше пробую лук и третий круг без щита." } else { "" };
+        GameCard {
+            id: format!("demo:{i}"),
+            title: TITLES[i % 12].into(),
+            installed: i % 4 != 3,
+            favorite: false,
+            minutes: (i as u64 * 517) % 4000,
+            note: note.into(),
+        }
+    }
+    fn screen(&self, overlay: &str, layer: &str, field: Option<Field>) {
+        *self.ui.lock().unwrap() = Ui { front: true, screen: "home".into(), overlay: overlay.into(), layer: layer.into(), field, ..Ui::default() };
+    }
+}
+
+impl Backend for Demo {
+    fn ui(&self) -> Ui {
+        self.ui.lock().unwrap().clone()
+    }
+    fn lang(&self) -> String {
+        self.lang.clone()
+    }
+    fn game_active(&self) -> bool {
+        *self.game.lock().unwrap()
+    }
+    fn playing(&self) -> Vec<Playing> {
+        let g = self.card(0);
+        self.game_active().then_some(Playing { id: g.id, title: g.title, starting: false, secs: 4385, note: g.note }).into_iter().collect()
+    }
+    fn games(&self, text: &str, installed: bool, from: usize, count: usize) -> (usize, Vec<GameCard>) {
+        let t = text.to_lowercase();
+        let all: Vec<GameCard> = (0..120).map(|i| self.card(i)).filter(|g| (g.installed || !installed) && g.title.to_lowercase().contains(&t)).collect();
+        (all.len(), all.into_iter().skip(from).take(count).collect())
+    }
+    fn game(&self, id: &str) -> Option<GameCard> {
+        id.strip_prefix("demo:")?.parse().ok().filter(|i| *i < 120).map(|i| self.card(i))
+    }
+    fn picture(&self, id: &str, wide: bool) -> Option<(&'static str, Vec<u8>)> {
+        let i: usize = id.strip_prefix("demo:")?.parse().ok()?;
+        let fit: Vec<&PathBuf> = self.pictures.iter().filter(|p| p.to_string_lossy().contains("wide") == wide).collect();
+        let p = fit.get(i % fit.len().max(1))?;
+        let kind = if p.extension()? == "png" { "image/png" } else { "image/jpeg" };
+        Some((kind, std::fs::read(p).ok()?))
+    }
+    fn volume(&self) -> Option<Volume> {
+        Some(*self.volume.lock().unwrap())
+    }
+    fn power(&self) -> PowerCan {
+        PowerCan { sleep: true, shutdown: true }
+    }
+    fn step(&self, step: Step, _: &Ui) {
+        println!("step {step:?}");
+    }
+    fn text(&self, field: u64, text: &str, done: bool) {
+        println!("text {field} {text:?} {done}");
+    }
+    fn play(&self, id: &str) -> bool {
+        println!("play {id}");
+        true
+    }
+    fn set_volume(&self, level: u8) -> bool {
+        println!("volume {level}");
+        self.volume.lock().unwrap().level = level;
+        true
+    }
+    fn set_muted(&self, muted: bool) -> bool {
+        println!("mute {muted}");
+        self.volume.lock().unwrap().muted = muted;
+        true
+    }
+    fn run_power(&self, action: Action, with_game: bool) -> bool {
+        println!("power {action:?} {with_game}");
+        true
+    }
+    fn changed(&self, paired: Option<&str>) {
+        if let Some(name) = paired {
+            println!("paired {name}");
+        }
+    }
+    fn now(&self) -> i64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let pictures = args.first().and_then(|d| std::fs::read_dir(d).ok()).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    let demo = Arc::new(Demo {
+        ui: Mutex::default(),
+        game: Mutex::new(false),
+        volume: Mutex::new(Volume { level: 46, muted: false }),
+        lang: args.get(1).cloned().unwrap_or_else(|| "ru".into()),
+        pictures,
+    });
+    demo.screen("", "", None);
+    let file = std::env::temp_dir().join(format!("hex-phone-demo-{}.bin", std::process::id()));
+    let phone = Phone::new(demo.clone(), &file, Arc::new(KeySealer::new(MemoryStore::default())), "demo", Limits::default());
+    for e in phone.listen_on(&[LanNet::this_pc()], 0) {
+        println!("error {e}");
+    }
+    let code = || {
+        phone.show_code();
+        let v = phone.view();
+        println!("open http://{}/#k={}", v.addresses[0], v.code.unwrap().code);
+    };
+    code();
+    let field = |id: u64, label: &str, value: &str| Some(Field { id, label: label.into(), value: value.into(), max: 60, lines: false });
+    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+        match line.trim() {
+            "home" => demo.screen("", "", None),
+            "settings" => demo.screen("settings", "ask", field(5, "Ключ Steam", "secret")),
+            "ask" => demo.screen("search", "", field(6, "Поиск", "")),
+            "away" => *demo.ui.lock().unwrap() = Ui::default(),
+            "game" => *demo.game.lock().unwrap() = true,
+            "stop" => *demo.game.lock().unwrap() = false,
+            "code" => code(),
+            "kick" => phone.view().devices.iter().for_each(|d| {
+                phone.remove(&d.id);
+            }),
+            _ => break,
+        }
+        phone.poke();
+    }
+    phone.stop();
+    let _ = std::fs::remove_file(file);
+}

@@ -235,6 +235,17 @@ impl ShopService {
                 self.save(&w);
             }
         }
+        let releases = steam::releases(ctx, &ids, &region, network);
+        if network {
+            let mut w = self.lock();
+            let mut changed = false;
+            for id in releases.iter().filter(|(_, r)| r.coming_soon).map(|(id, _)| id) {
+                changed |= w.await_release(&format!("steam:{id}"));
+            }
+            if changed {
+                self.save(&w);
+            }
+        }
         let w = self.lock().clone();
         let giveaways: HashMap<String, FreeGame> = epic_free(ctx, false)
             .into_iter()
@@ -252,8 +263,14 @@ impl ShopService {
                 let past = raw.map(|r| self.past_prices(&region, &e.key, r, ctx.now)).unwrap_or_default();
                 let low = past.low.zip(raw).map(|((m, _), r)| Money::new(m, &r.currency));
                 let drop = last_drop(e, &region, ctx.now);
+                let out = appid.and_then(|id| releases.get(&id)).cloned();
                 let item = match appid {
-                    Some(id) => steam_item(id, &e.title, price.clone(), owned, true),
+                    Some(id) => StoreItem {
+                        coming_soon: out.as_ref().is_some_and(|r| r.coming_soon),
+                        release_at: out.as_ref().and_then(|r| r.release_at),
+                        release_by: out.and_then(|r| r.release_by),
+                        ..steam_item(id, &e.title, price.clone(), owned, true)
+                    },
                     None => StoreItem {
                         key: e.key.clone(),
                         title: e.title.clone(),
@@ -324,6 +341,7 @@ impl ShopService {
             if let Some(r) = it.steam_app_id.and_then(|id| rel.get(&id)) {
                 it.coming_soon = r.coming_soon;
                 it.release_at = r.release_at;
+                it.release_by = r.release_by.clone();
             }
         }
     }
@@ -667,6 +685,7 @@ impl ShopService {
             report.drops.extend(next.drops);
             report.wish_free.extend(next.wish_free);
             report.new_free.extend(next.new_free);
+            report.released.extend(next.released);
             report.badge = next.badge;
         }
         self.checked_at.store(self.now(), Ordering::SeqCst);
@@ -703,8 +722,15 @@ impl ShopService {
                     wish_free.push(DropInfo { key: f.key.clone(), title: i.item.title.clone(), from, to, target: false });
                 }
             }
+            let mut released = Vec::new();
+            for i in wishes.iter().filter(|i| !i.item.coming_soon) {
+                let Some(at) = i.item.release_at else { continue };
+                if w.note_release(&i.item.key, at, ctx.now) && !i.item.ownership.owned {
+                    released.push((i.item.key.clone(), i.item.title.clone()));
+                }
+            }
             self.save(&w);
-            DropReport { drops, wish_free, new_free, badge: w.badge_since.is_some() }
+            DropReport { drops, wish_free, new_free, released, badge: w.badge_since.is_some() }
         })
     }
 }
