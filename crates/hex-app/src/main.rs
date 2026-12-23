@@ -5,6 +5,7 @@ mod accounts;
 mod addons;
 mod addons_dev;
 mod background;
+mod backup;
 mod commands;
 mod copies;
 mod couch;
@@ -15,6 +16,7 @@ mod diag;
 mod display;
 mod downloads;
 mod extras;
+mod folderpick;
 mod folderscan;
 mod friends;
 mod gamelookup;
@@ -39,6 +41,7 @@ mod stats;
 mod steamswitch;
 mod storage;
 mod suggest;
+mod sync;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -404,6 +407,7 @@ fn main() {
             saves::start(app.handle());
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
+            sync::start_background(app.handle());
             friends::start_background(app.handle());
             folderscan::start_background(app.handle());
             downloads::start_background(app.handle());
@@ -556,10 +560,15 @@ fn main() {
             sysmod::clear_cache,
             sysmod::export_diagnostics,
             sysmod::send_bug_report,
-            sysmod::export_settings,
-            sysmod::import_settings,
-            sysmod::list_backups,
-            sysmod::open_backups_folder,
+            backup::backup_create,
+            backup::backup_list,
+            backup::backup_open_folder,
+            backup::backup_preview,
+            backup::backup_restore,
+            sync::sync_status,
+            sync::sync_choose,
+            sync::sync_enable,
+            sync::sync_now,
             sysmod::list_wallpapers,
             sysmod::open_wallpapers_folder,
             sysmod::notes_list,
