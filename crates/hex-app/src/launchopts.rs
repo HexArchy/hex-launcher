@@ -378,7 +378,15 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
         // These start from their own file: no other exe to pick, no folder scan.
         let own_file = matches!(
             g.source,
-            Source::Custom | Source::Xbox | Source::Prism | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover
+            Source::Custom
+                | Source::Xbox
+                | Source::Prism
+                | Source::Hydra
+                | Source::Thirdparty
+                | Source::Emulators
+                | Source::Heroic
+                | Source::Lutris
+                | Source::Crossover
         );
         let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
         let direct = args_direct(&state, &g);

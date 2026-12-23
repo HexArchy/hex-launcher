@@ -27,6 +27,11 @@ export function applyHash() {
   if (flag('gamerun') != null) { const g = homeGames()[1]; if (g) set({ running: { [g.id]: 'running' } }); }
   if (flag('system') != null) setTimeout(() => import('./parts/couch.js').then((m) => m.openCouch(flag('system'))), 900);   // over any screen
   if (flag('bug') != null) setTimeout(() => import('./actions.js').then((m) => m.reportBug(flag('bug'))), 900);   // &bug=<text>: what a bug report with this text would send
+  if (/&sm(two|steam)?(?=&|$)/.test(location.hash)) import('./stream.js').then((m) => m.loadStream());   // &sm: the other PC is known at once, for a game's menu
+  if (flag('smrun') != null) setTimeout(() => Promise.all([import('./stream.js'), import('./parts/streamplay.js')]).then(async ([s, p]) => {   // &smrun: play the game in focus from the first PC that offers it (mockstream.js)
+    await s.loadStream(); const g = homeGames().find((x) => x.id === state.focusId) || homeGames()[0], o = s.offersOf(g)[0];
+    if (o) p.playFrom(g, o.pc, o.how);
+  }), 900);
   if (flag('play') != null) setTimeout(() => import('./actions.js').then((m) => m.play(flag('play'))), 900);   // &play=<game id> (mock: &licence, &prelaunch=<kind>)
   const [view, a, b] = decodeURIComponent(location.hash.slice(1)).split('&')[0].split('/');
   if (!view) return;
@@ -65,9 +70,9 @@ export function applyHash() {
     const list = libraryGames();
     const g = list[+b || 0];
     set({ screen: 'library', libFocusId: g && b ? g.id : null });   // no index: the library picks the first tile itself
-    const lf = { genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
+    const lf = { system: flag('lfp') || null, genre: flag('lfg') != null ? +flag('lfg') : null, status: flag('lfs'), collection: flag('lfc'), text: flag('lft') || '' };
     if (flag('lfsmart') != null) loadGenres().then(() => { const s = state.smart[+flag('lfsmart') || 0]; if (s) set({ libFilter: { ...state.libFilter, smart: s.id }, libFocusId: null }); });   // &lfsmart=<n>: the n-th smart collection
-    if (lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null }));
+    if (lf.system || lf.genre != null || lf.status || lf.collection || lf.text) loadGenres().then(() => set({ libFilter: { ...state.libFilter, ...lf }, libFocusId: null }));
     if (flag('pick') != null) setTimeout(() => set({ sel: new Set(libraryGames().slice(0, +flag('pick') || 0).map((x) => x.id)) }), 600);   // &pick=3: choosing games, the first three marked
     if (flag('sheet') != null) loadGenres().then(() => setTimeout(openLibraryFilters, 700));   // &sheet
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage
@@ -95,7 +100,7 @@ export function replayKeys() {
   const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
   if (!m) return;
   const seq = m[1].split('.');
-  let t = /&(manage|saves|mods|artedit|copies)/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
+  let t = /&(manage|saves|mods|artedit|copies|sm\w*(?=&|$))/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);

@@ -771,6 +771,7 @@ fn parse_store(s: Source) -> Result<Source, String> {
                 | Source::Xbox
                 | Source::Hydra
                 | Source::Thirdparty
+                | Source::Emulators
                 | Source::Heroic
                 | Source::Lutris
                 | Source::Rockstar

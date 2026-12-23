@@ -83,6 +83,8 @@ pub struct LaunchService {
     /// Matcher of every game started by `play` (used by `quit_game` only while the game is active).
     matchers: Arc<Mutex<HashMap<String, Matcher>>>,
     pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
+    /// Games whose last start was [`LaunchService::play_through`].
+    away: Mutex<HashSet<String>>,
     shutdown: Arc<AtomicBool>,
     /// Tracker threads, joined by `shutdown_and_wait`.
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
@@ -101,6 +103,7 @@ impl LaunchService {
             active: Arc::default(),
             matchers: Arc::default(),
             pres: Arc::default(),
+            away: Mutex::default(),
             shutdown: Arc::default(),
             threads: Mutex::default(),
         }
@@ -114,46 +117,75 @@ impl LaunchService {
     /// [`Self::play`]. `also`: install folders of the same game from other stores. A game of one store may start through another
     /// client (Epic and Steam copies of EA games), which then runs the copy it has installed itself.
     pub fn play_with(&self, game: &Game, cmd: &LaunchCmd, also: &[PathBuf]) -> Result<(), LaunchError> {
+        self.start(&game.id, cmd, Matcher::for_game(game, cmd).with_others(also), None)
+    }
+
+    /// Plays a game of another PC: `cmd` starts a program that shows it here, and the game is "running" while that program is.
+    /// One that was open before does not count. The session is recorded only with `through.count`.
+    pub fn play_through(&self, id: &str, cmd: &LaunchCmd, through: &Through) -> Result<(), LaunchError> {
+        let mut m = Matcher::new(Some(&through.dir), Some(&through.exe));
+        m.dir_trusted = false; // /usr/bin: only the program itself may be closed
+        m.quit_exe = m.hint.clone();
+        m.not = self.procs.snapshot().iter().filter(|p| m.matches(p)).map(|p| p.pid).collect();
+        self.start(id, cmd, m, Some(through.count))
+    }
+
+    /// Whether the last start of this game was [`Self::play_through`]: what is set for the game on this PC is not meant then.
+    pub fn is_away(&self, game_id: &str) -> bool {
+        lock(&self.away).contains(game_id)
+    }
+
+    fn start(&self, id: &str, cmd: &LaunchCmd, matcher: Matcher, through: Option<bool>) -> Result<(), LaunchError> {
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(LaunchError::Start("the launcher is closing".into()));
         }
         {
             let mut a = lock(&self.active);
-            if !a.insert(game.id.clone()) {
-                return Err(LaunchError::AlreadyRunning(game.id.clone()));
+            if !a.insert(id.to_string()) {
+                return Err(LaunchError::AlreadyRunning(id.to_string()));
+            }
+            let mut away = lock(&self.away);
+            if through.is_some() {
+                away.insert(id.to_string());
+            } else {
+                away.remove(id);
             }
         }
-        let matcher = Matcher::for_game(game, cmd).with_others(also);
         let pres = Arc::new(Pres::before(&matcher, &self.procs.snapshot()));
         if let Err(e) = self.execute(cmd) {
-            lock(&self.active).remove(&game.id);
+            lock(&self.active).remove(id);
             return Err(e);
         }
-        self.sink.state(GameStateEvent { id: game.id.clone(), state: GameRunState::Launching });
+        self.sink.state(GameStateEvent { id: id.to_string(), state: GameRunState::Launching });
 
-        lock(&self.pres).insert(game.id.clone(), pres.clone());
-        lock(&self.matchers).insert(game.id.clone(), matcher.clone());
+        lock(&self.pres).insert(id.to_string(), pres.clone());
+        lock(&self.matchers).insert(id.to_string(), matcher.clone());
+        let mut opts = self.opts.clone();
+        if through.is_some() {
+            opts.start_timeout = opts.start_timeout.min(THROUGH_START);
+        }
         let job = Job {
-            id: game.id.clone(),
+            id: id.to_string(),
+            count: through.unwrap_or(true),
             matcher,
             pres,
             sink: self.sink.clone(),
             procs: self.procs.clone(),
-            opts: self.opts.clone(),
+            opts,
             active: self.active.clone(),
             matchers: self.matchers.clone(),
             all_pres: self.pres.clone(),
             shutdown: self.shutdown.clone(),
         };
-        let spawned = std::thread::Builder::new().name(format!("hex-track-{}", game.id)).spawn(move || job.run());
+        let spawned = std::thread::Builder::new().name(format!("hex-track-{id}")).spawn(move || job.run());
         let spawned = spawned.map(|h| {
             let mut t = lock(&self.threads);
             t.retain(|h| !h.is_finished());
             t.push(h);
         });
         if let Err(e) = spawned {
-            lock(&self.active).remove(&game.id);
-            self.sink.state(GameStateEvent { id: game.id.clone(), state: GameRunState::Stopped });
+            lock(&self.active).remove(id);
+            self.sink.state(GameStateEvent { id: id.to_string(), state: GameRunState::Stopped });
             return Err(LaunchError::Start(format!("cannot start tracker thread: {e}")));
         }
         Ok(())
@@ -299,6 +331,19 @@ fn validate(cmd: &LaunchCmd) -> Result<(), LaunchError> {
     Ok(())
 }
 
+/// The program that shows a game of another PC here (Moonlight).
+#[derive(Debug, Clone)]
+pub struct Through {
+    /// Its images lie in this folder and have this file name.
+    pub dir: PathBuf,
+    pub exe: String,
+    /// Record the session here. False when the other PC counts it.
+    pub count: bool,
+}
+
+/// Such a program is there at once or not at all.
+const THROUGH_START: Duration = Duration::from_secs(20);
+
 /// Decides whether a process belongs to the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Matcher {
@@ -316,6 +361,11 @@ pub struct Matcher {
     package: Option<(String, String)>,
     /// Folders of the same game in other stores (`play_with`), normalised like `dir`.
     also: Vec<String>,
+    /// Processes that were there before and are something else.
+    not: Vec<u32>,
+    /// An emulated game: lowercase file names of the emulator's process. Where it lies says nothing (a Flatpak runs from `/app/bin`, an
+    /// AppImage from a mount), and the program that was started may only hand over (`flatpak`, `open`).
+    names: Vec<String>,
 }
 
 /// Which pre-launchers belong to a launch.
@@ -451,6 +501,8 @@ impl Matcher {
             quit_exe: None,
             package: None,
             also: Vec::new(),
+            not: Vec::new(),
+            names: Vec::new(),
         }
     }
 
@@ -486,6 +538,10 @@ impl Matcher {
     }
 
     fn for_game(game: &Game, cmd: &LaunchCmd) -> Matcher {
+        if game.source == hex_core::Source::Emulators {
+            let names = game.exe_hint.as_deref().unwrap_or_default().split('|').filter(|n| !n.is_empty()).map(str::to_lowercase).collect();
+            return Matcher { names, ..Matcher::new(None, None) };
+        }
         // started by Explorer, whose own folder (Windows) must never stand for the game
         if game.source == hex_core::Source::Xbox {
             return Matcher { package: package_of(cmd), ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
@@ -515,7 +571,12 @@ impl Matcher {
     }
 
     pub fn can_track(&self) -> bool {
-        self.dir.is_some() || self.package.is_some() || !self.also.is_empty()
+        self.dir.is_some() || self.package.is_some() || !self.also.is_empty() || !self.names.is_empty()
+    }
+
+    fn in_names(&self, p: &ProcInfo) -> bool {
+        let Some(n) = p.image.as_deref().and_then(Path::file_name) else { return false };
+        !self.names.is_empty() && self.names.contains(&n.to_string_lossy().to_lowercase())
     }
 
     /// The process runs from the game's package folder.
@@ -528,7 +589,10 @@ impl Matcher {
 
     /// Like [`Matcher::matches`] but ignores the exe hint: any process of the game folder (used to close a game).
     pub fn matches_dir(&self, p: &ProcInfo) -> bool {
-        if self.in_package(p) || self.in_others(p) {
+        if self.not.contains(&p.pid) {
+            return false;
+        }
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -551,7 +615,10 @@ impl Matcher {
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {
-        if self.in_package(p) || self.in_others(p) {
+        if self.not.contains(&p.pid) {
+            return false;
+        }
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -743,6 +810,8 @@ impl Tracker {
 
 struct Job {
     id: String,
+    /// False: another PC records this session.
+    count: bool,
     matcher: Matcher,
     pres: Arc<Pres>,
     sink: Arc<dyn LaunchSink>,
@@ -759,14 +828,24 @@ impl Job {
         self.sink.state(GameStateEvent { id: self.id.clone(), state });
     }
 
+    fn session(&self, s: Option<Session>) {
+        if let Some(s) = s.filter(|_| self.count) {
+            self.sink.session(&self.id, s);
+        }
+    }
+
+    fn checkpoint(&self, open: Option<Session>) {
+        if self.count {
+            self.sink.checkpoint(&self.id, open);
+        }
+    }
+
     fn finish(&self, session: Option<Session>) {
         lock(&self.active).remove(&self.id);
         lock(&self.matchers).remove(&self.id);
         lock(&self.all_pres).remove(&self.id);
-        if let Some(s) = session {
-            self.sink.session(&self.id, s);
-        }
-        self.sink.checkpoint(&self.id, None);
+        self.session(session);
+        self.checkpoint(None);
         self.emit(GameRunState::Stopped);
     }
 
@@ -801,20 +880,18 @@ impl Job {
             match tr.tick(now, now_unix(), found) {
                 Tick::Idle => {}
                 Tick::Started => {
-                    self.sink.checkpoint(&self.id, tr.open_session());
+                    self.checkpoint(tr.open_session());
                     self.emit(GameRunState::Running);
                 }
                 Tick::Split(s) => {
-                    if let Some(s) = s {
-                        self.sink.session(&self.id, s);
-                    }
-                    self.sink.checkpoint(&self.id, tr.open_session());
+                    self.session(s);
+                    self.checkpoint(tr.open_session());
                 }
                 Tick::Stopped(s) => return self.finish(s),
             }
             if tr.is_running() && noted.elapsed() >= self.opts.checkpoint {
                 noted = Instant::now();
-                self.sink.checkpoint(&self.id, tr.open_session());
+                self.checkpoint(tr.open_session());
             }
             if !self.nap(self.opts.poll) {
                 let s = tr.abort();
@@ -965,6 +1042,20 @@ mod tests {
         assert!(!m.matches_dir(&procs[0]));
         let m = Matcher::for_game(&game("1", Some(p("C:\\Games")), Some("foo.exe")), &exe_cmd(p("C:\\Games\\foo.exe")));
         assert!(m.matches_dir(&procs[0]) && !m.matches_dir(&procs[1]));
+    }
+
+    #[test]
+    fn an_emulated_game_is_followed_by_the_name_of_the_emulator() {
+        let mut g = game("1", None, Some("pcsx2-qt|pcsx2|pcsx2-v2.appimage"));
+        g.source = hex_core::Source::Emulators;
+        let m = Matcher::for_game(&g, &exe_cmd("flatpak"));
+        assert!(m.can_track());
+        for good in [p("C:\\app\\bin\\pcsx2-qt"), p("D:\\x\\PCSX2-v2.AppImage")] {
+            assert!(m.matches(&proc(1, good)) && m.matches_dir(&proc(1, good)), "{good}");
+        }
+        assert!(!m.matches_dir_or_hint(&proc(2, p("C:\\app\\bin\\flatpak"))) && !m.matches_dir_or_hint(&proc(3, p("C:\\pcsx2-qt\\other"))));
+        g.exe_hint = None;
+        assert!(!Matcher::for_game(&g, &exe_cmd("flatpak")).can_track());
     }
 
     #[test]
@@ -1179,6 +1270,31 @@ mod tests {
         drop(s);
         // can be played again afterwards
         svc.play(&g, &cmd).unwrap();
+    }
+
+    /// Moonlight stands for the game of the other PC; one that was open before is nobody's game, and only one PC counts.
+    #[test]
+    fn a_game_of_another_pc_runs_as_long_as_its_window() {
+        for count in [true, false] {
+            let rec = Arc::new(Rec::default());
+            let moon = p("C:\\Program Files\\Moonlight Game Streaming\\Moonlight.exe");
+            let procs = Arc::new(Fake(Mutex::new(vec![proc(5, moon)])));
+            let svc = LaunchService::with_options(rec.clone(), fast(), procs.clone());
+            let through = Through { dir: Path::new(moon).parent().unwrap().into(), exe: "Moonlight.exe".into(), count };
+            svc.play_through("steam:1", &LaunchCmd::exe(moon, vec!["stream".into()]), &through).unwrap();
+            assert!(svc.is_away("steam:1") && svc.is_active("steam:1"));
+            std::thread::sleep(Duration::from_millis(40));
+            assert!(svc.game_pids("steam:1").is_empty(), "the window that was open before");
+            assert!(!rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
+            procs.0.lock().unwrap().push(proc(11, moon));
+            wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
+            assert_eq!(svc.game_pids("steam:1"), [11]);
+            procs.0.lock().unwrap().retain(|p| p.pid != 11);
+            wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Stopped")));
+            assert_eq!(rec.sessions.lock().unwrap().len(), usize::from(count));
+            svc.play(&game("1", Some(p("C:\\Games\\Foo")), None), &LaunchCmd::exe(p("C:\\x.exe"), vec![])).unwrap();
+            assert!(!svc.is_away("steam:1"), "played here again");
+        }
     }
 
     const RED: &str = "C:\\Users\\x\\AppData\\Local\\Programs\\CD Projekt Red\\REDlauncher\\REDlauncher.exe";

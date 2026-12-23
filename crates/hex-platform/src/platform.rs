@@ -53,6 +53,7 @@ pub struct Parts {
     pub elevation: Arc<dyn Elevation>,
     pub system: Arc<dyn SystemInfo>,
     pub streaming: Arc<dyn StreamingHost>,
+    pub moonlight: Arc<dyn crate::StreamClient>,
     pub audio: Arc<dyn AudioControl>,
     pub power: Arc<dyn PowerControl>,
     pub status: Arc<dyn SystemStatus>,
@@ -134,6 +135,10 @@ impl Platform {
     }
     pub fn streaming(&self) -> &dyn StreamingHost {
         &*self.p.streaming
+    }
+    /// Moonlight: plays a game from another PC.
+    pub fn moonlight(&self) -> &dyn crate::StreamClient {
+        &*self.p.moonlight
     }
     pub fn audio(&self) -> &dyn AudioControl {
         &*self.p.audio
@@ -229,6 +234,7 @@ impl Platform {
                         }
                     }
                     Capability::StreamingHost => self.p.streaming.support(),
+                    Capability::StreamClient => self.p.moonlight.support(),
                     Capability::Audio => self.p.audio.support(),
                     Capability::Power => self.p.power.support(),
                     Capability::SystemStatus => self.p.status.support(),
@@ -342,6 +348,7 @@ mod tests {
             elevation: Arc::new(Unsupported(Reason::NotOnThisOs)),
             system: Arc::new(FakeSystem),
             streaming: Arc::new(Unsupported(Reason::NotImplemented)),
+            moonlight: Arc::new(crate::moonlight::FakeClient::default()),
             audio: Arc::new(crate::couch::DryRun::default()),
             power: Arc::new(Unsupported(Reason::NotImplemented)),
             status: Arc::new(NoStatus),

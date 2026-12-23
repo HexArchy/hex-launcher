@@ -20,6 +20,7 @@ pub enum Capability {
     SystemInfo,
     StoreLocator,
     StreamingHost,
+    StreamClient,
     Audio,
     Power,
     SystemStatus,
@@ -32,7 +33,7 @@ pub enum Capability {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 21] = [
+    pub const ALL: [Capability; 22] = [
         Capability::SecretStore,
         Capability::Paths,
         Capability::ProcessLauncher,
@@ -45,6 +46,7 @@ impl Capability {
         Capability::SystemInfo,
         Capability::StoreLocator,
         Capability::StreamingHost,
+        Capability::StreamClient,
         Capability::Audio,
         Capability::Power,
         Capability::SystemStatus,

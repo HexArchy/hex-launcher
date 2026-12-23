@@ -21,6 +21,7 @@ import { bindPrompts } from './prompts.js';
 import { mountPrompts } from './parts/prompt.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
+import { bindStream } from './stream.js';
 import { mountCustomDrop } from './custom.js';
 import { mountPathPicker } from './parts/pathpicker.js';
 import { mountFolderScan } from './views/folderscan.js';
@@ -155,6 +156,7 @@ async function boot() {
   loadDisplay();
   bootAddons();
   loadStore();   // not awaited: the Store tab fills in later
+  bindStream();
 
   let typed = null;
   try {

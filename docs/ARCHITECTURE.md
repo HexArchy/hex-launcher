@@ -25,9 +25,9 @@ A signature in `hex-core` or a `pub` item listed here is a contract. If a change
 
 ## Core types (hex-core)
 
-* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar vkplay wargaming lesta hoyoplay humble indiegala gamejolt legacy prism hydra heroic lutris crossover thirdparty custom`.
+* `Source` enum, wire = lowercase string: `steam epic ea riot gog battlenet ubisoft xbox itch amazon rockstar vkplay wargaming lesta hoyoplay humble indiegala gamejolt legacy prism hydra heroic lutris crossover thirdparty emulators custom`.
   `Source::ALL` is the launcher-bar order (Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft, Xbox, itch.io, Amazon Games, Rockstar, VK Play, Wargaming, Lesta, HoYoPlay, Humble, IndieGala, Game Jolt, Legacy Games, Prism/MultiMC instances, Hydra, Heroic, Lutris, CrossOver, third-party,
-  Custom). `make_id(native) -> "steam:578080"`.
+  emulators, Custom). `make_id(native) -> "steam:578080"`.
 * `Game` (wire, camelCase): the TS block below. Pictures are absolute local file paths, never URLs. Optional fields are present as `null`; the three marked `?` there are left out when empty.
 * `ScannedGame`: what an adapter reports (`source, nativeId, title, installed, installDir?, sizeBytes?, playtimeSecs, lastPlayed?, cover?, hero?, logo?, icon?, exeHint?`),
   no user state. `Game::merge(scanned, &UserState)` takes the newer last-played; play time: section "Play time".
@@ -56,7 +56,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `get_library` | none | `LibraryPayload` |
 | `refresh` | none | `LibraryPayload` (rescans all launchers off the UI thread, emits `library-changed`) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
-| `stage_begin` | `{id}` | `null` (launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
+| `stage_begin` | `{id, away?}` | `null` (`away`: the game runs on another PC, the window to wait for is the streaming program's; launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
 | `stage_handoff` | none | `null` (the page has faded to black: the window steps down right below the game's window) |
 | `stage_show` | none | `null` (the window that waits for the user above the launch screen: to the front again; a permission prompt: Hex is minimised so the taskbar can be reached) |
 | `update_view` | none | `{state: UpdateState|null, outcome: {ok, version, notes, place}|null}`: an update question that is open, and once after a restart how the update ended |
@@ -134,9 +134,10 @@ Library, game page and system commands without a section of their own (the rest 
 | `haptic_status` | none | `{kind, conn}[]` |
 | `display_info` | none | `{hdrSupported, hdrOn, current: {w, h, hz}\|null, modes[], prefs: {[gameId]: {hdr, mode}}}` |
 | `display_set_pref` | `{id, pref: {hdr, mode}\|null}` | `null` |
-| `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen}` / `null` |
-| `vibepollo_status` | none | `{found, name, installed}` |
-| `vibepollo_add` / `vibepollo_remove` | none | `{status, elevated}` |
+| `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen, play?}` (`play`: a game id from `--play=`, given once) / `null` |
+| `vibepollo_status` | none | `{found, name, installed, games: id[], ownList}` (`ownList`: its configuration names another list of apps, which Hex leaves alone) |
+| `vibepollo_add` / `vibepollo_remove` | none | `{status, elevated}` (remove takes the single games off too) |
+| `stream_*` | | see [Playing from another PC](#playing-from-another-pc) |
 | `list_wallpapers` / `open_wallpapers_folder` | none | `{name, path}[]` / `null` |
 | `notes_list` | none | `{items[{id, kind, title, body, at, read, key}], unread}`: the notification centre, at most 100 |
 | `notes_read` / `notes_clear` | `{id: number\|null}` (null: all) / none | unread count / `null` |
@@ -179,10 +180,10 @@ Hex on the phone (`src/phone.rs`, `docs/phone.md`): `phone_status`, `phone_set_e
 `phone_network_settings` opens the network page of Windows. The phone's own requests are not commands of this list: they end in the `phone-*` events below.
 
 ```ts
-type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"vkplay"|"wargaming"|"lesta"|"hoyoplay"|"humble"|"indiegala"|"gamejolt"|"legacy"|"prism"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
+type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"vkplay"|"wargaming"|"lesta"|"hoyoplay"|"humble"|"indiegala"|"gamejolt"|"legacy"|"prism"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"emulators"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot"|"storehero"|"user" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
-interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
+interface Game { id:string; source:Source; system?:string /*console of an emulated game*/; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   square:string|null /*square tile art*/; favorite:boolean; hidden:boolean; exeHint:string|null; status:string|null; collections:string[]; rating:number|null; addedAt:number|null;
   originalTitle?:string /*only when the user renamed the game*/; edited?:("title"|"cover"|"hero"|"logo"|"icon")[] /*what the user changed*/;
@@ -198,7 +199,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null }
 ```
 
-`LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar, the launchers of `hex-sources::more` and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party and custom only with games.
+`LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar, the launchers of `hex-sources::more` and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party, emulators and custom only with games.
 Counts exclude hidden games. The UI dims launchers with `gameCount == 0` and moves them to the end.
 
 Events (Tauri `listen`):
@@ -214,7 +215,7 @@ Events (Tauri `listen`):
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 | `genres-updated` | a number; cached genres or play times (HowLongToBeat) grew, read them again |
 | `window-fullscreen` | `bool` |
-| `big-screen` | `{launch}`: big-screen mode was asked for |
+| `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
@@ -938,7 +939,7 @@ Rules that must stay true:
 * **Vibepollo entry and elevation.** `apps.json` of Sunshine/Apollo/Vibepollo sits in an admin-owned folder, but the entry we add points at `hex-launcher.exe`,
   which is in a folder the user can write to. If the host started entries elevated or as SYSTEM, anything that replaced our exe would run with those rights.
   So the entry is explicitly unelevated (`"elevated": false` on the app and on its prep command; asserted in a test) and the help text must not suggest
-  changing that. Only the file write itself may ask for UAC (`--vibepollo add|remove` re-run through `runas` when `apps.json` is not writable): that helper edits
+  changing that. Only the file write itself may ask for UAC (`--vibepollo add|remove|games` re-run through `runas` when `apps.json` is not writable): that helper edits
   `apps.json` and nothing else. Users who run the host as a service with "Run as administrator" forced for all apps should install Hex Launcher to
   `Program Files` (admin-writable only) before adding the entry.
 
@@ -1006,6 +1007,32 @@ Off by default, no server. `hex-store/src/libsync.rs` has the merge rules as pur
 
 Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Event `sync-changed` (no payload): a run started or ended.
 
+## Playing from another PC
+
+Code: `hex-app/src/stream/` (`mod.rs` what is offered and the start, `wake.rs` Wake-on-LAN, `host.rs` single games on the host's list), `hex-platform/src/moonlight.rs` (`StreamClient`),
+`hex-app/src/vibepollo.rs` (the "Hex Launcher" entry), `ui/js/stream.js` (which PC for which game), `ui/js/parts/streamplay.js` (the wait and the start), `ui/js/parts/streamrows.js` (Settings).
+There is no streaming protocol and no pairing of our own: Moonlight does both.
+
+- **Moonlight's settings are read, never written**: per paired PC the id, name, network card address, addresses and list of apps. The file also holds its private key; the reader takes named values only and that is not one of them.
+  Start: `moonlight stream <id of the PC> <app>`, no shell; an app whose name would read as an option is not offered. The process ends with the session, so it is what the launch service watches.
+- **What is offered**: an app with the game's name → the game; else, when the PC says it has the game, its "Hex Launcher" or "Desktop"; when it says nothing, those only for a game that is not here. A synced PC without Moonlight: Steam games,
+  through the game's page in Steam, where the user presses Stream (Steam documents no link that starts a stream from a chosen PC).
+- **What the other PC has** comes from its sync file: `"pc": {"v": 1, "installed": [ids]}`, written only with `stream_tell` on. Ids only; an id that looks like a path is left out. `Store::listable_installed` decides what may be named outside of this PC (never a hidden game), for this list and for the host's; a further rule belongs there; another `v` is ignored; older versions of Hex skip the key.
+- **Waking**: Moonlight's port is tried first; a magic packet goes out only from a home-network address, to its broadcast address, every 10 s for two minutes at most, until the user stops it. The address is the one Moonlight learnt or the one typed (`stream.json`).
+- **Play time is counted once**, by the PC the game runs on when Hex is there; that reaches this one through sync. This PC counts only a game started by its own name on a host without Hex. Trophies, saves and the display mode of this PC are left alone in every case.
+- **Single games on the host's list** start `hex-launcher.exe --big-screen --play=<id>`; only entries with Hex's own mark are changed or removed.
+
+| Command | Args | Returns |
+|---|---|---|
+| `stream_view` | none | `{client, pcs: {id, name, paired, hex, desktop, games, known, has, steam, wake, mac}[], sync, tell, others}` (`games`: offered by name, `has`: installed there, `known`: it says so) |
+| `stream_start` | `pc`, `how` = `game`, `hex`, `desktop`, `steam`, `id?` | null; errors `gone`, `noMoonlight`, `notPaired`, `failed` |
+| `stream_open` | none | null; opens Moonlight |
+| `stream_reach` | `pc` | `up`, `asleep` (can be woken) or `silent` |
+| `stream_wake` / `stream_wake_stop` | `pc` / none | `up`, `late` or `stopped` / null |
+| `stream_set_mac` | `pc`, `mac` (empty: forget it) | the view; error `badMac` |
+| `stream_tell` | `on` | null |
+| `stream_host_games` | `ids` (the whole list) | `{status, elevated}`; errors `tooMany`, `declined`, `failed` |
+
 ## Add-ons
 
 See [addons.md](addons.md) (developer guide, API reference, permission model, signatures, update file and catalogue formats). Code: crate `hex-addons` (manifest, permissions, the `AddonHost::call` gate, storage, package checks `package.rs`, signatures `sign.rs`, the files read from the web `registry.rs`, updates `updates.rs`, packing `author.rs`; pure and tested, the web comes in as a function), `crates/hex-app/src/addons.rs` (Tauri commands, the `hexaddon://` protocol that serves the sandbox frame, fetch, launch), `ui/js/addons.js` (sandbox frames, timeouts, content), `ui/addon-runtime/frame.js` (the frame / worker relay). Samples: `examples/addons/`.
@@ -1026,7 +1053,7 @@ Commands: `addons_list`, `addons_install(path, older, otherAuthor)` (rejects wit
 * **Navigation**: the main window may only navigate to its own pages (`nav_allowed` in `main.rs`). CSP has `object-src 'none'; base-uri 'none'; form-action 'none'` and `frame-src` limited to `hexaddon` and `https://www.youtube-nocookie.com` (sandboxed trailer iframe); `connect-src` adds only the three Steam video hosts (DASH segments), `media-src` adds `blob:` (MSE).
 * **Per-window command ACL (not done)**: every command is allowed for the `main` window through `capabilities/default.json`; remote sign-in windows cannot call commands in Tauri 2.13
   (they are remote origins and have no capability). A `tauri_build` app manifest listing the ~290 commands would add a second list to keep in sync with `main.rs`; it was left out on purpose.
-* **Elevated helper** (`--vibepollo add|remove`): first call is `SetDefaultDllDirectories(System32)`; in a release build it runs only from `Program Files` or `%LOCALAPPDATA%\Hex Launcher`.
+* **Elevated helper** (`--vibepollo add|remove|games <list>`; the list is checked again on the other side: ids of a fixed alphabet, 40 at most): first call is `SetDefaultDllDirectories(System32)`; in a release build it runs only from `Program Files` or `%LOCALAPPDATA%\Hex Launcher`.
   Installs are per-machine (Program Files, not user-writable) since 0.4.6; the `%LOCALAPPDATA%` location is still accepted for copies installed before that. Adding the entry through the host's local API is not done.
 * **Windows programs** (`rundll32`, `powershell`, `explorer`, `expand`, `icacls`, `whoami`) are started by absolute path (`hex_store::sysdir`). The WebView2 bootstrapper must have the exact Microsoft subject.
 * **Test switches** (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, ...) work only in debug and `local.hex.selftest*` builds (`devenv.rs`).
@@ -1058,3 +1085,19 @@ detection in `hex-sources/src/thirdparty/`, `Source::Thirdparty` (wire `thirdpar
   `&mock=thirdparty` inside the real app (`&tp=one` / `&tp=none` for one launcher / nothing found).
 * **UI.** Settings > Launchers: the row "Сторонние лаунчеры" (hidden when nothing is found) opens an accordion: families > launchers, each launchable;
   rows are keyed `tp`, `tpg-<group>`, `tpl-<group>-<launcher>`; works with keyboard and gamepad like the rest of the list.
+
+## Games of emulators
+
+`hex-sources/src/emulators/`: one source (`Source::Emulators`) for RetroArch playlists (`.lpl`), Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, the Ryujinx family and
+ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Every game carries its console's name (`Game.system`), shown where others show the launcher.
+
+* **What is read:** the lists of an emulator and the game folders set in it, nothing else. Games, BIOS files and cores are never searched for, named, linked or fetched. Every file
+  is untrusted: sizes, depth and counts are capped, a broken file gives no games, network-share paths are refused, at most 20 000 games are taken.
+* **One tile per game:** discs, regions and versions of one game on one console are one tile; titles lose the tags of a dump (`title.rs`). The id is `emulators:<system>.<slug>`,
+  made from the file name, so a corrected title keeps favourites and play time. These tiles never fold with PC games of the same title (`group::own_tile`).
+* **Start:** the emulator with its own arguments and the path as one argument, no shell; Flatpak and `.app` included. A game whose list has no core chosen in RetroArch is not shown,
+  only counted. `exe_hint` holds the emulator's process names joined with `|` (`launch.rs`, `Matcher.names`). The log gets the number of arguments, never the path.
+* **Pictures:** the emulator's own covers first; the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
+* **Left out on purpose:** launch arguments, folder and size, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
+* **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers, hidden when there is no emulator; the row `system`
+  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&lfp=<console>`.

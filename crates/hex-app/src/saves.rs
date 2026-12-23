@@ -99,6 +99,10 @@ fn edit_game(id: &str, f: impl FnOnce(&mut GameCfg)) -> CmdResult<()> {
 }
 
 fn auto_on(c: &Cfg, id: &str) -> bool {
+    // the save folders are those of the PC game with that title; an emulator keeps its own
+    if id.starts_with("emulators:") {
+        return false;
+    }
     c.games.get(id).and_then(|g| g.auto).unwrap_or(c.auto_all)
 }
 

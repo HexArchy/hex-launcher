@@ -43,7 +43,7 @@ fn programs(s: Source) -> (&'static [&'static str], &'static [&'static str]) {
         // the launcher shows the start of the game in its own window, which is never in the way for long
         Source::Prism => (&[], &[]),
         // other launchers' libraries and the user's own files have no client that could ask
-        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => (&[], &[]),
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Emulators | Source::Custom => (&[], &[]),
     }
 }
 

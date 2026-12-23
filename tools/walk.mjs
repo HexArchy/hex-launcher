@@ -17,8 +17,8 @@ const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.s
 const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
-const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon'];
-const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
+const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/launchers&emus&emuwait', 'library/all&emus&sheet', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
   'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
   'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_',
@@ -94,7 +94,8 @@ async function walk(b, open, route, lang, put) {
   else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
   const undo = await press('L3');
   if (undo.place !== s.place || undo.layers !== s.layers || undo.focus !== s.focus) put('L3 changes something with nothing to undo');
-  if (!s.focus) { if (s.controls) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers) put('Back does nothing'); return 1; }
+  // a page with nothing to press: Back is known by what it shows, for a settings page and the settings root are the same place
+  if (!s.focus) { if (s.controls) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers && x.text === s.text) put('Back does nothing'); return 1; }
   for (let i = 0; i < MAX_ROWS; i++) {
     const key = s.nr + '|' + s.focus;
     if (done.has(key)) break;

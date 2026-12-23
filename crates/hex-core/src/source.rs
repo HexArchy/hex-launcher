@@ -41,12 +41,14 @@ pub enum Source {
     Crossover,
     /// A game family played through several third-party launchers (Minecraft): one tile per detected group, see `thirdparty.rs`.
     Thirdparty,
+    /// Games of the console emulators found on this computer; the console is `Game::system`. See `hex-sources::emulators`.
+    Emulators,
     Custom,
 }
 
 impl Source {
     /// Every source, in launcher-bar order (Custom last).
-    pub const ALL: [Source; 26] = [
+    pub const ALL: [Source; 27] = [
         Source::Steam,
         Source::Epic,
         Source::Ea,
@@ -72,6 +74,7 @@ impl Source {
         Source::Lutris,
         Source::Crossover,
         Source::Thirdparty,
+        Source::Emulators,
         Source::Custom,
     ];
 
@@ -103,6 +106,7 @@ impl Source {
             Source::Lutris => "lutris",
             Source::Crossover => "crossover",
             Source::Thirdparty => "thirdparty",
+            Source::Emulators => "emulators",
             Source::Custom => "custom",
         }
     }
@@ -139,6 +143,7 @@ impl Source {
             Source::Lutris => "Lutris",
             Source::Crossover => "CrossOver",
             Source::Thirdparty => "Сторонние лаунчеры",
+            Source::Emulators => "Эмуляторы",
             Source::Custom => "Свои",
         }
     }

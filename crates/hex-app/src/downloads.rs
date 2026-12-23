@@ -73,7 +73,7 @@ fn client_names(s: Source) -> &'static [&'static str] {
         | Source::Gamejolt
         | Source::Legacy
         | Source::Prism => &[],
-        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => &[],
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Emulators | Source::Custom => &[],
     }
 }
 
@@ -108,7 +108,11 @@ impl Host for RealHost {
         let dirs: Vec<PathBuf> = match self.app.state::<AppState>().store.lock() {
             Ok(st) => {
                 let games = st.copy_ids().iter().filter_map(|id| st.game(id)).filter(|g| g.installed).collect::<Vec<_>>();
-                games.into_iter().filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty)).filter_map(|g| g.install_dir).collect()
+                games
+                    .into_iter()
+                    .filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty | Source::Emulators))
+                    .filter_map(|g| g.install_dir)
+                    .collect()
             }
             Err(_) => return true,
         };
@@ -220,7 +224,7 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
         | Source::Gamejolt
         | Source::Legacy
         | Source::Prism => return None,
-        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => return None,
+        Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Emulators | Source::Custom => return None,
     })
 }
 
