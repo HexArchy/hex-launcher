@@ -65,6 +65,10 @@ Every command returns a Promise; errors reject with a plain string (English diag
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
+| `game_copies` | `{id}` | `CopyInfo[]` (`id, source, title, installed, installDir, sizeBytes, playtimeSecs, lastPlayed, front, preferred`; the copy Play starts first) |
+| `set_preferred_copy` | `{id, on}` | `null`, emits `library-changed` (`on: false`: back to the automatic choice) |
+| `separate_copy` | `{id}` | `null`, emits `library-changed` (undoes a join, else splits a same-title copy off) |
+| `join_games` | `{id, other}` | `null`, emits `library-changed` |
 | `get_settings` | none | `Settings` |
 | `set_settings` | `{settings}` (full object) | `Settings` (clamped, persisted) |
 | `window_minimize` / `window_close` | none | `null` |
@@ -81,7 +85,8 @@ interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upsca
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
-  favorite:boolean; hidden:boolean; exeHint:string|null }
+  favorite:boolean; hidden:boolean; exeHint:string|null;
+  copies?:{ id:string; source:Source; installed:boolean }[] /*only on a tile with several copies, the tile's own id first*/ }
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"; sort:"recent"|"name"|"time"|"size";
@@ -433,6 +438,17 @@ One merged friends list from the accounts the user is signed in with (Steam, Epi
 * **UI**: top-bar friends icon (hidden while off) with the number of friends in game; right-side panel (`#friends` overlay): "В игре" (art + title), "В сети", "Не в сети" (collapsed); Enter / X on a friend = menu (Написать, Профиль, Открыть игру when the library has the game by Steam appid or title, Это тот же человек…, Это разные люди). Wizard step "Друзья" after "Аккаунты" (applied only when the step was visited) and Settings > Друзья show the same list (`ui/js/parts/friendplats.js`): one row per platform (Steam, Xbox, Epic Games, EA) with icon, name, status and either "Войти" (the platform's normal sign-in; no switch while the account is not connected) or the switch. The dot of a friend in game is a solid dot with a ring. mock: `ui/mockfriends.js`.
 * **Design-time flags**: `#friends&fmock` (panel from the mock inside the real app), `/off` (offline group open), `&nofriends`, `&nofacc`, `&fempty`, `&ferr`, `&floading`, `#wizard/friends`, `#settings/friends`.
 
+## Screenshots and clips (gallery, game page row) - contract
+
+The user's own captures from all games in one place. `hex-app/src/media/`: `places.rs` (where the folders are), `scan.rs` (walk, index, matching), `serve.rs` (the `heximg:` side), `os.rs` (clipboard). UI: `js/media.js`, `views/media.js` (overlay `media`), `parts/mediagrid.js`, `parts/mediaviewer.js`, `js/i18nmedia.js`; mock `mockmedia.js`, route `#media[/<game index>]` (flags `media10k`, `medianone`, `mediafail`, `mediascan`).
+
+* **Sources**: Steam `userdata/*/760`, the Xbox Game Bar folder, NVIDIA (only files with its own name pattern) and AMD `Radeon ReLive`. No other folder is looked at. Links and cloud-only files are skipped; 50,000 files at most.
+* **Matching**: the Steam app id of the path, or a folder / file name equal to a library title after normalising. Anything else is "Other"; nothing is guessed.
+* **Commands** (camelCase): `media_list(rescan) -> { dirs, sep, games, items: [[dir, name, takenAt, size, game | -1]], scanning, truncated, canCopy }` (newest first), `media_game(id) -> { items: [{ path, takenAt, size }] (40 at most), total }`, `media_reveal(path)`, `media_copy(path)`, `media_poster(path, jpeg)`, `media_backdrops() -> { id: path }`, `media_set_backdrop(id, path | null)`. Event `media-changed`.
+* **Safety**: every path from the page must be in the index, and its canonical path must still lie inside its source folder. The page cannot name a folder. No capture is changed, deleted or uploaded; a chosen background is a copy in `backdrops/`.
+* **Cost**: the walk runs on a low-priority thread and waits while the launcher is in the background. `media-index.json` gives the list at once on the next start; `media-thumbs` holds at most 200 MB. Clips go out in 2 MB ranges. Stills of clips are drawn by the page one at a time, never while a game runs.
+* **Test switch**: `HEX_MEDIA_HOME=<dir>` (test builds) replaces the profile with `<dir>/Videos` and `<dir>/Steam`; with `HEX_WINDOW` and without it nothing is scanned.
+
 ## Trophies (game page line, details row, overview screen) - contract
 
 Steam achievements shown the console way. Pure logic (parsing, tiers, joining, the fetch order) is `hex-accounts::trophies`; `hex-app/src/trophies.rs` keeps the identity, the disk cache, the rate gate, the library scan and the commands.
@@ -491,6 +507,8 @@ Commands: `steam_accounts`, `steam_game_owner(id)`, `steam_switch(steamId, playI
 * **Stats**: `get_stats(tzOffsetMin, month?)` returns `monthly` (a `MonthView` for `YYYY-MM`, default the current month) and `months` (months
   with data plus the current one, newest first). The year-in-review parts are gone.
 
+## Copies of one game
+`hex-store/src/copies.rs`: titles fold copies into tiles; `CopyRules` (`copyRules` in `library.json`, absent until used) hold what the user changed: `preferred`, `split`, `joined`. Rules name copy ids and stay while a copy is away. A tile's id is the id of the copy Play starts, so it can change: the UI finds a tile by any of its copies' ids (`gameById`) and moves open screens, focus and running games to the new id (`ui/js/copies.js`). User state stays per copy; a tile shows favourite, collections and play time of all of them. A chosen copy that is not installed never hides an installed one.
 ## Game saves (backup and restore)
 
 Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex-app/src/saves.rs`. Screen: `ui/js/views/saves.js`, opened from Manage game; mock route `#page/<i>&saves` with `&savesnone`, `&saveslarge`, `&savesrun`, `&savesfail`.

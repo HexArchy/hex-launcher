@@ -13,6 +13,8 @@ import { displayItems, allModeItems, prefText } from '../system.js';
 import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../steam.js';
 import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
 import { openArtPick } from './artpick.js';
+import { openCopies, copyNames } from './copies.js';
+import { setBackdrop } from '../media.js';
 import { openSaves } from './saves.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
@@ -104,6 +106,10 @@ export function mountManage(root) {
       }
       rows.push({ key: 'art', kind: 'action', chev: true, label: t('cg.art'), desc: t('cg.artHint'), run: () => openArtPick(g.id) });
     }
+    if (state.backdrops[g.id]) {
+      if (!own(g)) head('game', t('cg.sec'));
+      rows.push({ key: 'backdrop', kind: 'action', label: t('md.resetBg'), run: () => setBackdrop(g.id, null) });
+    }
     if (g.installed) {
       head('launch', t('mg.launch'));
       if (info) {
@@ -126,6 +132,11 @@ export function mountManage(root) {
       const cur = steamActive() || steamList()[0], many = canSwitchSteam();
       rows.push({ key: 'acc', kind: 'action', avatar: cur, chev: many, label: t('sw.row'), desc: many ? t('sw.rowHint') : t('sw.only'), value: cur ? cur.name : '',
         run: () => (many ? openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) : toast(t('sw.only'))) });
+    }
+    if (!g.addon) {
+      head('copies', t('cp.sec'));
+      rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }),
+        run: () => { resume = 'copies'; openCopies(!g.copies); } });
     }
     const acts = gameActionRows();   // items add-ons put here (Settings > Add-ons)
     if (acts.length) { head('addons', t('mg.addons')); for (const a of acts) rows.push({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) }); }
@@ -169,7 +180,7 @@ export function mountManage(root) {
 
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));
-      } else root.classList.remove('shown');
+      } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
     } else if (state.overlay === 'manage' && !game()) leave();
     else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer'))) render();
   });
