@@ -33,7 +33,7 @@ export function mountStats(root) {
   let hist = null, histFailed = false;
   let data = null, loading = false, failed = false, page = 'overview', month = null;   // month: 'YYYY-MM' of the month view (null = the current one)
   let again = 0;      // fi to go back to once the numbers are there
-  const resume = () => { if (again) { fi = again; again = 0; } };
+  const resume = () => { if (again && data && (page !== 'history' || hist)) { fi = again; again = 0; } };
   let fi = 0;         // 0..n-1: segment row buttons, then the game rows
   let segs = [], games = [];   // focusable elements: [{ el, run }]
 
@@ -49,7 +49,7 @@ export function mountStats(root) {
     if (!bad) data = d; failed = bad;
     loading = false;
     if (month == null && data) month = data.monthly.month;
-    if (page !== 'history') resume();
+    resume();
     render(true);
   }
 
@@ -148,7 +148,7 @@ export function mountStats(root) {
 
   function historyView() {
     if (histFailed) return [h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => { histFailed = false; render(); loadHistory(); })];
-    if (!hist) return [h('p', { class: 'stt-none big' }, t('det.loading'))];
+    if (!hist) return [h('p', { class: 'stt-none big' }, t('store.loading'))];
     return [historyDays(hist, (el, x) => {
       const i = games.length, run = () => openGame(x);
       el.addEventListener('click', () => { fi = segs.length + i; paint(); run(); });
@@ -186,7 +186,7 @@ export function mountStats(root) {
       arrow(1, i > 0);
     }
     body.replaceChildren();
-    if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('det.loading')));
+    if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('store.loading')));
     else if (failed || !data) body.append(h('p', { class: 'stt-none big' }, t('stats.loadFail')), action(t('cat.retry'), () => load()));
     else if (!data.totalSessions) body.append(h('p', { class: 'stt-none big' }, t('stats.empty')), action(t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
     else {

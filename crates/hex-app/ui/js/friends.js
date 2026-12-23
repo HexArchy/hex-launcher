@@ -96,7 +96,8 @@ export function bindFriendsEvents() {
 }
 
 /** `from`: 'settings' when Back should return to the menu. */
-export const openFriends = (from = null) => set({ friendsFrom: from, overlay: 'friends' });
+/** `from`: the overlay Back returns to; `at`: its page and row, when it is not the menu tile. */
+export const openFriends = (from = null, at = null) => set({ friendsFrom: from, friendsAt: at, overlay: 'friends' });
 
 const key = (s) => normalize(String(s || '')).replace(/[™®©]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 

@@ -3,6 +3,7 @@
 import { h, ico } from '../dom.js';
 import { onMediaChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
+import { toast } from '../parts/toast.js';
 import { t, locale } from '../i18n.js';
 import { setMediaHints, loadMedia, mediaMenu, whenText, gameTitle } from '../media.js';
 import { createMediaGrid } from '../parts/mediagrid.js';
@@ -39,6 +40,7 @@ export function mountMedia(root) {
     try { d = await loadMedia(rescan); } catch (e) { console.error(e); }
     if (my !== ticket || state.overlay !== 'media') return;
     failed = !d && !data;
+    if (rescan && d && !d.scanning) toast(t('toast.upToDate'));
     const same = d && data && d.items.length === data.items.length && d.items.every((x, i) => { const o = data.items[i]; return x.path === o.path && x.game === o.game && x.at === o.at; });
     if (d) data = same ? { ...d, items: data.items } : d;
     if (direct && data) {

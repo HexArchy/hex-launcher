@@ -24,6 +24,7 @@ export const state = {
   screen: 'home',      // home (Games tab) | store | storepage | page | library
   pageFrom: 'home',    // where Esc on the game page returns to
   pageOver: null,      // the overlay a game page was opened from (search, statistics, ...): { overlay, at }; Back opens it again
+  friendsAt: null,     // the page and row of the overlay Friends was opened from
   overlayAt: null,     // what that overlay puts its focus on when it opens again (it reads and clears this)
   pageId: null,
   storeTab: 'wishlist',// store sub-tab: wishlist | free | deals

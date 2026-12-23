@@ -231,6 +231,7 @@ export function mountInput(v) {   // v: the mounted views by name
 
   const unkbd = (deliberate) => { if (setMode('mouse', deliberate)) root.classList.remove('kbd'); };
   window.addEventListener('pointerdown', () => unkbd(true), true);
+  window.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDefault(); dispatch('back'); } });   // the side button of the mouse
   // Real movement only: net displacement within a short window. Content scrolling under a still cursor produces none.
   let lx = null, ly = 0, ax = 0, ay = 0, anchorAt = 0;   // last point, and the anchor the displacement is measured from
   const mouseMoved = (e) => {

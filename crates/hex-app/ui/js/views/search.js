@@ -28,7 +28,7 @@ export function mountSearch(root) {
   const storeNote = h('div', { class: 's-note', hidden: true });
   const note = h('div', { class: 'lib-empty' });
   const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, qrow, libHead, grid, storeHead, sgrid, storeNote, note);
-  root.append(bar, scroll);
+  root.append(h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => set({ overlay: null }) }, ico('back')), bar, scroll);
   // one letter matches most of a big library: only the rows in view are built
   let libFocus = null;             // id of the focused library tile
   const vg = createVGrid({ scroll, grid, showSource: false, offset: () => grid.offsetTop, focusId: () => libFocus });

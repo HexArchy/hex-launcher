@@ -29,7 +29,7 @@ export function mountFriends(root) {
   let data = null, loading = false, failed = false, offOpen = false, fi = 0, timer = 0, ticket = 0;
   let rows = [];   // focusable: [{ el, run, menu, person }]; rows[0] is the "…" button
 
-  const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list' } : { overlay: null }); };
+  const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list', overlayAt: state.friendsAt } : { overlay: null, overlayAt: null }); };
   // pictures shown once already: a rebuilt row shows them at once, without the fade
   const seenAv = new Set();
   const artPick = new Map();   // game title -> the art source that loaded last time (the fallback chain is not walked again)

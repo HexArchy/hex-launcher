@@ -223,7 +223,7 @@ export function mountSettings(root) {
       if (c.platforms.some((p) => p.platform === 'xbox' && p.connected)) rows.push({ key: 'xbox-out', kind: 'action', label: t('set.f.xboxOut'), run: () => confirm(rl.el('xbox-out'), t('set.f.xboxOutAsk'), t('set.f.xboxOut'), xboxSignOut) });
       rows.push({ key: 'xbox-note', kind: 'info', quiet: true, label: t('set.f.xboxNote') });
       if (c.linked) rows.push({ key: 'linked', kind: 'info', quiet: true, label: t('set.f.linked', { n: c.linked }) });
-      if (c.enabled) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => openFriends('settings') });
+      if (c.enabled) rows.push({ key: 'open', kind: 'action', label: t('set.f.open'), run: () => openFriends('settings', { page: 'friends', key: 'open' }) });
       return rows;
     },
 
@@ -548,7 +548,7 @@ export function mountSettings(root) {
         const at = takeOverlayAt();   // back from the screen a row opened: the same page and row
         const want = at ? at.page : state.settingsPage; state.settingsPage = null;
         page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
-        if (want && pages[want]) { if (PARENT[want]) open(PARENT[want]); open(want); }
+        if (want && pages[want]) { rl.focusKey('nav-' + (PARENT[want] || want)); if (PARENT[want]) open(PARENT[want]); open(want); }
         else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
         if (at && at.key) rl.focusKey(at.key);
         requestAnimationFrame(() => root.classList.add('shown'));

@@ -310,7 +310,7 @@ export async function accountSignIn(source) {
     const a = await api.signIn(source);
     putAccount(a);
     if (source === 'itch') reloadStores();
-    if (a && a.state === 'signedIn' && !(cur && cur.state === 'signedIn')) toast(t('toast.signedIn', { name: sourceName(source) }));
+    if (a && a.state === 'signedIn') toast(t('toast.signedIn', { name: sourceName(source) }));
   } catch (e) { console.error(e); if (cur) putAccount(cur); errorHelp(t('toast.accFail'), retry(() => accountSignIn(source))); }
 }
 export async function accountCancel() { try { await api.cancelSignIn(); } catch (e) { console.error(e); } }

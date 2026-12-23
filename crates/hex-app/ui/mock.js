@@ -477,6 +477,9 @@ setSteamPlay((id) => commands.play({ id }));
 export async function mockInvoke(cmd, args = {}) {
   const fn = commands[cmd];
   if (!fn) throw `unknown command: ${cmd}`;
+  const named = (k) => (new RegExp('[&#]' + k + '=([a-z0-9_.]+)').exec(location.hash) || ['', ''])[1].split('.').some((x) => x && cmd.startsWith(x));
+  if (named('fail')) throw 'mock: failed';   // &fail=get_stats.media_: every command that starts so fails
+  if (named('hang')) await new Promise(() => {});   // &hang=...: it never answers
   return fn(args);
 }
 

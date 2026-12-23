@@ -3,6 +3,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
+import { toast } from '../parts/toast.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, tierName, tlang, cup, lineText, trophyIcon, rarityText } from '../trophies.js';
 import { reveal } from '../nav.js';
@@ -36,6 +37,7 @@ export function mountTrophies(root) {
     failed = err && !data;   // a refresh that fails keeps the overview already shown
     loading = false;
     render(mode !== 'view');
+    if (mode === 'rescan' && (err || !d.scanning)) toast(t(err ? 'tro.loadFail' : 'toast.upToDate'));
   }
 
   function leave() { set(from ? { overlay: 'settings', settingsPage: 'trophies' } : { overlay: null }); }
@@ -83,7 +85,7 @@ export function mountTrophies(root) {
     title.textContent = t('tro.title');
     const keep = scroller.scrollTop;
     items = []; tools.replaceChildren(); body.replaceChildren();
-    if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('det.loading')));
+    if (loading && !data) body.append(h('p', { class: 'stt-none big' }, t('store.loading')));
     else if (failed || !data) { body.append(h('p', { class: 'stt-none big' }, t('tro.loadFail'))); body.append(action(t('cat.retry'), () => load('scan'))); }
     else if (!data.available) {
       body.append(h('p', { class: 'stt-none big' }, t('tro.noAccount')), h('p', { class: 'stt-none flush' }, t('tro.noAccountHint')));

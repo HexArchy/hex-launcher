@@ -153,7 +153,7 @@ export function mountStorage(root) {
     if (!data) {
       driveList.replaceChildren();
       head.textContent = '';
-      gameList.replaceChildren(h('p', { class: 'stt-none big' }, t(failed ? 'dsk.fail' : 'det.loading')));
+      gameList.replaceChildren(h('p', { class: 'stt-none big' }, t(failed ? 'dsk.fail' : 'store.loading')));
       els = { tool: failed ? [tool] : [], drives: [], games: [] }; shown = []; zone = 'tool';
       paint(false);
       return;

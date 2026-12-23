@@ -160,7 +160,7 @@ export function mountWhatPlay(root) {
       emptyBtn = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: run }, label);
       row.replaceChildren(h('div', { class: 'wp-empty' }, h('p', null, text), emptyBtn));
       if (zone !== 'ask') zone = 'empty';
-    } else row.replaceChildren(h('p', { class: 'wp-wait' }, t('det.loading')));
+    } else row.replaceChildren(h('p', { class: 'wp-wait' }, t('store.loading')));
     paint();
     if (animate) enter(cards.map((c) => c.el), 0);
   }

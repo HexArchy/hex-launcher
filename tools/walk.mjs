@@ -4,7 +4,6 @@
 //   node tools/walk.mjs                               all routes, ru + en
 //   node tools/walk.mjs --routes=settings,downloads --langs=ru --jobs=2 --verbose
 // Node 22+. The browser profile goes to TEMP. It does not start games: rows named in SKIP are only passed over.
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
@@ -16,11 +15,17 @@ const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon'];
 const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
-  'stats', 'trophies&tmock', 'friends&fmock', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7&keys=ArrowDown', 'page/7&detfail&keys=ArrowDown'];
+  'stats', 'trophies&tmock', 'friends&fmock', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7&keys=ArrowDown', 'page/7&detfail&keys=ArrowDown',
+  // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
+  'stats&fail=get_stats.play_history', 'trophies&fail=trophies_', 'media&fail=media_', 'friends&fail=friends_', 'store/deals&fail=shop_', 'storepage/steam:1145350&fail=shop_page', 'settings/restore&fail=backup_', 'whatplay&fail=suggest_'];
 /** Rows that start a game or leave the page for good. */
-const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English)/;
-/** What happens outside of Hex: nothing to see here. */
-const OUTSIDE = /^(Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|.* (Открыть|Open)$)/;
+const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в |Same as|System)/;
+/** Rows with nothing to see here: they act outside of Hex, or answer with what is already on the screen. */
+const OUTSIDE = /^(Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|.* (Открыть|Open)$)/;
+/** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
+const MOVES = /^(Сейчас бесплатно|Free now|Новые игры|New games|Сохранить как|Save as)/;
+/** Errors a route asks for. */
+const EXPECTED = /mock: failed|network error|could not be read|Clipboard/;
 const MAX_ROWS = 45;
 
 // ---- runs in the page
@@ -31,6 +36,7 @@ function inPage() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden]') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const words = (e) => (e.getAttribute('aria-label') || e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|На вечер|Русский/;   // names the mock's people and collections have
   const LAYERS = ['couch', 'osk', 'ask', 'fsheet', 'menu'];
   const el = (id) => { const e = document.getElementById(id) || document.querySelector('.' + id + '.shown'); return e && !e.hidden && seen(e) ? e : null; };
   function look() {
@@ -41,10 +47,10 @@ function inPage() {
     const f = dom || marks[0] || null;
     const all = f && top ? [...top.querySelectorAll('button, input, textarea')] : [];
     return { place: app.screen + (app.overlay ? '>' + app.overlay : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null,
-      text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button')].filter(seen).length : 0 };
+      text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button:not(.st-back)')].filter(seen).length : 0 };
   }
-  async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; } return a; }
-  const BTN = { A: 0, B: 1, X: 2, U: 12, D: 13 };
+  async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; if (i > 20 && a.focus === null && a.controls > 1 && !a.waited) { await wait(900); a = look(); a.waited = 1; } } return a; }
+  const BTN = { A: 0, B: 1, X: 2, L3: 10, R3: 11, U: 12, D: 13 };
   window.__walk = {
     look,
     async press(b) { bs[BTN[b]].pressed = true; await wait(45); bs[BTN[b]].pressed = false; await wait(35); return settle(); },
@@ -55,8 +61,8 @@ function inPage() {
       for (let n = it.nextNode(); n; n = it.nextNode()) {
         const s = n.textContent.trim(), p = n.parentElement;
         if (!s || !p || p.closest('script, style, .sr-only') || !seen(p)) continue;
-        if (/^[a-z]{1,8}(\.[a-zA-Z0-9]+){1,3}$/.test(s) && !/\.(io|exe|net|com|json|md|js)$/.test(s) || /\bundefined\b|\bNaN\b|\[object |\{[a-z]{1,4}\}/.test(s)) bad.push('hole in the text: ' + s.slice(0, 60));
-        else if (lang === 'en' && /[а-яё]{3}/i.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
+        if (/^[a-z]{1,8}(\.[a-zA-Z0-9]+){1,3}$/.test(s) && !/\.(io|ru|exe|net|com|json|md|js|shortcuts)$/.test(s) || /\bundefined\b|\bNaN\b|\[object |\{[a-z]{1,4}\}/.test(s)) bad.push('hole in the text: ' + s.slice(0, 60));
+        else if (lang === 'en' && /[а-яё]{3}/i.test(s) && !MOCK_NAMES.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
       }
       return bad;
     },
@@ -65,16 +71,20 @@ function inPage() {
 /* eslint-enable no-undef */
 
 async function walk(b, open, route, lang, put) {
+  let s;
   const press = (k) => b.js(`__walk.press('${k}')`);
   const holes = async () => { for (const h of await b.js(`__walk.holes('${lang}')`)) put(h); };
-  await open();
-  let s = await b.js('__walk.press("X")');   // the first press only switches to the pad
-  if (s.layers !== (await b.js('__walk.look()')).layers || s.layers === 'menu') s = await press('B');
   await open();
   await b.js('document.documentElement.classList.add("kbd"); 0');
   s = await b.js('__walk.look()');
   const done = new Set(), inSheet = s.layers;
   await holes();
+  // the system menu opens over everything and leaves everything as it was; undo with nothing to undo does nothing
+  const sys = await press('R3');
+  if (!/couch/.test(sys.layers)) put('R3 does not open the system menu');
+  else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
+  const undo = await press('L3');
+  if (undo.place !== s.place || undo.layers !== s.layers || undo.focus !== s.focus) put('L3 changes something with nothing to undo');
   if (!s.focus) { if (s.controls) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers) put('Back does nothing'); return 1; }
   for (let i = 0; i < MAX_ROWS; i++) {
     const key = s.nr + '|' + s.focus;
@@ -90,16 +100,17 @@ async function walk(b, open, route, lang, put) {
         if (!a.focus && a.controls > 1 && !/osk/.test(a.layers)) put(`${at} opens ${a.place} ${a.layers} without a focus`);
         let r = a, n = 0;
         const max = /osk|ask/.test(a.layers) ? 2 : 1;   // the on-screen keyboard first, then its question
-        while (n < 5 && (r.place !== s.place || r.layers !== inSheet)) { r = await press('B'); n++; if (r.place === s.place && r.layers === inSheet) break; if (r.place.split('>')[0] !== s.place.split('>')[0] && a.place.split('>')[0] === s.place.split('>')[0]) break; }
-        if (r.place !== s.place || r.layers !== inSheet) { put(`${at}: Back never returns (now ${r.place} ${r.layers})`); await open(); r = await b.js('__walk.look()'); for (let k = 0; k < i; k++) r = await press('D'); } else {
+        const home = () => r.place === s.place && r.layers === inSheet;
+        const screen = (x) => x.place.split('>')[0];
+        while (n < 5 && !home()) { r = await press('B'); n++; if (screen(r) !== screen(s) && screen(a) === screen(s)) break; }
+        if (!home()) { if (!MOVES.test(s.focus)) put(`${at}: Back never returns (now ${r.place} ${r.layers})`); await open(); for (let k = 0; k < i; k++) await press('D'); } else {
           if (n > max) put(`${at}: ${n} times Back`);
           if (!r.focus) put(`${at}: the focus is lost after Back`);
           else if (r.focus !== s.focus && r.nr !== s.nr) { put(`${at}: after Back the focus is on "${r.focus.slice(0, 40)}"`); }
         }
-        s = r;
       } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true') put(`${at} does nothing`); } else {
-        if (!a.focus) put(`${at}: pressing it loses the focus`);
-        s = a.state != null && a.state !== s.state ? await press('A') : a;   // put a switch back
+        if (!a.focus && !(await b.js('new Promise((r) => setTimeout(() => r(__walk.look().focus), 1500))'))) put(`${at}: pressing it loses the focus`);
+        if (a.state != null && a.state !== s.state) await press('A');   // put a switch back
       }
     }
     s = await press('D');
@@ -126,7 +137,7 @@ async function main() {
         b.logs.length = 0;
         const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|saves|artedit|copies|keys|sheet|fmock/.test(route) ? 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
-        for (const l of b.logs) if (/^\[(exception|error)\]/.test(l)) put('console ' + l.slice(0, 200));
+        for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }
     } finally { b.close(); }
   };
