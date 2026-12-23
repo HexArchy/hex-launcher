@@ -2,6 +2,7 @@
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
+import * as edits from './i18nedit.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -355,7 +356,7 @@ const ru = {
   'cg.err.missing': 'файл не найден', 'cg.err.kind': 'нужен .exe, ярлык или ссылка на игру', 'cg.err.lnk': 'у ярлыка нет программы', 'cg.err.other': 'что-то пошло не так',
   'cg.dropRejected': 'Перетащите .exe, ярлык или ссылку на игру', 'cg.artOffline': 'Нет сети: картинки подберём позже',
   'cg.artNone': 'Картинки не нашлись. Их можно выбрать в «Управление игрой»', 'cg.saved': 'Сохранено', 'cg.removed': '«{title}» убрана из библиотеки', 'cg.running': 'Игра запущена',
-  'cg.sec': 'Игра в библиотеке', 'cg.name': 'Название', 'cg.nameHint': 'Так игра называется в библиотеке', 'cg.file': 'Файл запуска', 'cg.art': 'Картинки', 'cg.artHint': 'Выбрать, чьи картинки показывать',
+  'cg.sec': 'Игра в библиотеке', 'cg.file': 'Файл запуска',
   'cg.remove': 'Убрать из библиотеки', 'cg.removeHint': 'Файл игры не удаляется', 'cg.removeAsk': 'Убрать «{title}» из библиотеки?', 'cg.removeYes': 'Убрать', 'cg.removeNo': 'Оставить',
   'ap.title': 'Картинки игры', 'ap.searching': 'Ищем…', 'ap.intro': 'Выберите игру, чьи картинки показывать', 'ap.none': 'По запросу «{q}» ничего не найдено', 'ap.offline': 'Нет сети. Попробуйте позже',
   'ap.other': 'Искать другое название', 'ap.searchTitle': 'Поиск картинок', 'ap.searchHint': 'Название игры, как в Steam', 'ap.search': 'Искать', 'ap.clear': 'Убрать картинки Steam',
@@ -890,7 +891,7 @@ const en = {
   'cg.err.missing': 'file not found', 'cg.err.kind': 'pick an .exe, a shortcut or a game link', 'cg.err.lnk': 'the shortcut has no program', 'cg.err.other': 'something went wrong',
   'cg.dropRejected': 'Drop an .exe, a shortcut or a game link', 'cg.artOffline': 'No network: pictures will be found later',
   'cg.artNone': 'No pictures found. Pick them in "Manage game"', 'cg.saved': 'Saved', 'cg.removed': '"{title}" removed from the library', 'cg.running': 'The game is running',
-  'cg.sec': 'Game in the library', 'cg.name': 'Name', 'cg.nameHint': 'How the game is called in the library', 'cg.file': 'Launch file', 'cg.art': 'Pictures', 'cg.artHint': 'Choose whose pictures to show',
+  'cg.sec': 'Game in the library', 'cg.file': 'Launch file',
   'cg.remove': 'Remove from library', 'cg.removeHint': 'The game file is not deleted', 'cg.removeAsk': 'Remove "{title}" from the library?', 'cg.removeYes': 'Remove', 'cg.removeNo': 'Keep',
   'ap.title': 'Game pictures', 'ap.searching': 'Searching…', 'ap.intro': 'Choose the game whose pictures to show', 'ap.none': 'Nothing found for "{q}"', 'ap.offline': 'No network. Try again later',
   'ap.other': 'Search another name', 'ap.searchTitle': 'Find pictures', 'ap.searchHint': 'The game name as it is on Steam', 'ap.search': 'Search', 'ap.clear': 'Remove Steam pictures',
@@ -1117,6 +1118,7 @@ const OS_TEXT = {
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
+Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 const DICTS = { ru, en };
 let current = 'ru';
 

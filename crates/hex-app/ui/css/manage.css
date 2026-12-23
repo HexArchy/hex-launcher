@@ -14,3 +14,11 @@
 .st-thumb { display: block; width: calc(210 * var(--u)); height: calc(79 * var(--u)); object-fit: cover; border-radius: calc(12 * var(--u)); background: rgba(255, 255, 255, .08); }
 .artpick .st-sub { position: absolute; left: calc(230 * var(--u)); top: calc(134 * var(--u)); width: calc(1500 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .artpick .st-list { top: calc(210 * var(--u)); }
+/* "Название и картинки": every picture whole in a box of one size, so the labels line up */
+.artedit .st-thumb { width: calc(168 * var(--u)); height: calc(94 * var(--u)); object-fit: contain; }
+.artedit .st-thumb[data-shape="hero"] { object-fit: cover; }
+.artedit .st-thumb[data-shape="logo"] { padding: calc(8 * var(--u)); box-sizing: border-box; }
+/* a game's icon before its name in a list (parts/art.js) */
+.gicon { display: inline-block; width: calc(40 * var(--u)); height: calc(40 * var(--u)); margin-right: calc(16 * var(--u)); vertical-align: calc(-8 * var(--u)); border-radius: calc(8 * var(--u)); overflow: hidden; background: rgba(255, 255, 255, .08); }
+.gicon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.gicon.art img { object-fit: cover; object-position: 50% 30%; }

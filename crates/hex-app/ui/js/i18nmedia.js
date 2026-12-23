@@ -6,7 +6,7 @@ export const ru = {
   'md.empty': 'Пока ничего нет', 'md.emptyHint': 'Снимки и записи Steam, Xbox Game Bar, NVIDIA и AMD появятся здесь сами', 'md.emptyGame': 'В этой игре снимков пока нет', 'md.all': 'Показать все', 'md.allN': 'Все: {n}',
   'md.fail': 'Не удалось открыть галерею', 'md.rescan': 'Обновить',
   'md.open': 'Открыть', 'md.useBg': 'Сделать фоном игры', 'md.resetBg': 'Вернуть обычный фон', 'md.reveal': 'Показать в папке', 'md.copy': 'Скопировать',
-  'md.copied': 'Скопировано', 'md.copyFail': 'Не удалось скопировать', 'md.revealFail': 'Не удалось открыть папку', 'md.bgSet': 'Фон игры изменён', 'md.bgReset': 'Обычный фон вернулся', 'md.bgFail': 'Не удалось изменить фон',
+  'md.copied': 'Скопировано', 'md.copyFail': 'Не удалось скопировать', 'md.revealFail': 'Не удалось открыть папку', 'md.bgSet': 'Фон игры изменён',
   'md.broken': 'Этот файл не открывается', 'md.brokenVideo': 'Это видео здесь не воспроизводится. Его можно открыть из папки', 'md.prev': 'Предыдущий', 'md.next': 'Следующий', 'md.seek': 'Перемотка', 'md.clip': 'Клип',
   'hint.group': 'Группа', 'hint.zoom': 'Масштаб', 'hint.playPause': 'Пауза', 'hint.flip': 'Листать',
 };
@@ -17,7 +17,7 @@ export const en = {
   'md.empty': 'Nothing here yet', 'md.emptyHint': 'Captures made with Steam, Xbox Game Bar, NVIDIA or AMD show up here by themselves', 'md.emptyGame': 'No captures of this game yet', 'md.all': 'Show all', 'md.allN': 'All: {n}',
   'md.fail': 'Could not open the gallery', 'md.rescan': 'Refresh',
   'md.open': 'Open', 'md.useBg': 'Use as game background', 'md.resetBg': 'Restore the usual background', 'md.reveal': 'Show in folder', 'md.copy': 'Copy',
-  'md.copied': 'Copied', 'md.copyFail': 'Could not copy', 'md.revealFail': 'Could not open the folder', 'md.bgSet': 'Game background changed', 'md.bgReset': 'The usual background is back', 'md.bgFail': 'Could not change the background',
+  'md.copied': 'Copied', 'md.copyFail': 'Could not copy', 'md.revealFail': 'Could not open the folder', 'md.bgSet': 'Game background changed',
   'md.broken': 'This file cannot be shown', 'md.brokenVideo': 'This video cannot be played here. You can open it from its folder', 'md.prev': 'Previous', 'md.next': 'Next', 'md.seek': 'Seek', 'md.clip': 'Clip',
   'hint.group': 'Group', 'hint.zoom': 'Zoom', 'hint.playPause': 'Pause', 'hint.flip': 'Browse',
 };

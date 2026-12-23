@@ -599,6 +599,13 @@ visual = false
 skip = ["walk", "clip", "text", "ellipsis", "textsize", "i18n", "back", "focus"]   # the pick list comes from the network: the first frames have only the search button, the reach run checks the focus
 settle_ms = 2200
 
+[[screen]]
+name = "reach-page-edit"
+route = "library/all/0&artedit=1"
+wait_for = "#artedit"
+variants = ["&kbd", "&pad"]
+visual = false
+
 # ---- reach: true exceptions (mouse-only twins of keys, carousels moved by script)
 
 [[allow]]

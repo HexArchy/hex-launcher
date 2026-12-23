@@ -40,6 +40,7 @@ const SPACE_ACCEPTS = new Set([
   'friends',
   'manage',
   'artpick',
+  'artedit',
   'arrange',
   'storage',
   'saves',
@@ -140,6 +141,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'friends') return v.friends.command(cmd);
     if (state.overlay === 'manage') return v.manage.command(cmd);
     if (state.overlay === 'artpick') return v.artpick.command(cmd);
+    if (state.overlay === 'artedit') return v.artedit.command(cmd);
     if (state.overlay === 'copies') return v.copies.command(cmd);
     if (state.overlay === 'whatplay') return v.whatplay.command(cmd);
     if (state.overlay === 'arrange') return v.arrange.command(cmd);

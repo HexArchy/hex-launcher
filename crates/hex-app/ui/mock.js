@@ -14,6 +14,7 @@ import { makeMediaCommands } from './mockmedia.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
+import { makeEdits } from './mockedit.js';
 import { makeSavesCommands } from './mocksaves.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
@@ -189,11 +190,12 @@ function emit(event, payload) {
   (listeners.get(event) || []).forEach((fn) => fn({ event, payload }));
 }
 
+const edits = makeEdits({ games, find: (id) => find(id), emit, library: () => library(), art });
 const libMock = makeLibraryCommands({ games, find: (id) => find(id), library: () => library(), emit, collections: () => collections, setCollections: (v) => { collections = v; } });
 function library() {
   const off = settings.disabledSources || [];
   const all = games.filter((g) => !off.includes(g.source));
-  if (realLaunchers) return { games: structuredClone(games), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
+  if (realLaunchers) return { games: edits.shown(structuredClone(games)), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
   const launchers = ORDER.map((s) => {
     const mine = all.filter((g) => g.source === s && !g.hidden);
     return {
@@ -201,7 +203,7 @@ function library() {
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
   }).filter((l) => !['custom', 'rockstar', 'amazon', 'itch', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
-  return { games: structuredClone(all), launchers, collections: [...collections], smart: libMock.smart() };
+  return { games: edits.shown(structuredClone(all)), launchers, collections: [...collections], smart: libMock.smart() };
 }
 
 const find = (id) => games.find((g) => g.id === id) || games.find((g) => g.copies && g.copies.some((c) => c.id === id));
@@ -284,7 +286,8 @@ const commands = {
   ...makeMcpCommands({ emit, NOW }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
-  ...makeMediaCommands({ games, NOW, mockShot }),
+  ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero }),
+  ...edits.commands,
   ...makeSteamCommands({ games, find, emit }),
   ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),

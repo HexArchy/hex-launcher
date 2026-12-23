@@ -4,6 +4,7 @@ import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
 import { launcherGlyph } from './launchermark.js';
 import { unitPx } from '../scale.js';
+import { isEdited } from '../edits.js';
 
 const CORS = location.protocol !== 'file:';   // file:// design previews cannot use CORS
 
@@ -245,6 +246,7 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
       }
       // a cover that says nothing (blank, or a lone glyph on flat colour) falls through to the next candidate
       const a = img.naturalWidth >= 24 ? analyze(img, 'c:' + src) : null;
+      if (isEdited(game, 'cover') && kind === 'cover') { img.classList.add('fade-in'); return; }   // the user chose it: shown as it is
       if (img.naturalWidth < 24 || (a && a.sd < 9 && a.detail < 0.02)) { next(i + 1); return; }
       if (a && a.detail < 0.06) face.append(h('span', { class: 'cap' }, game.title));
       img.classList.add('fade-in');
@@ -254,6 +256,13 @@ export function fillFace(face, game, { lazy = true, square = false } = {}) {
   };
   next(0);
   return face;
+}
+
+/** The small picture before a game's name in a list: its icon, else its tile art. */
+export function gameIcon(g) {
+  const p = g && (g.icon || g.square || g.cover), el = h('span', { class: 'gicon' + (g && g.icon ? '' : ' art'), 'aria-hidden': 'true' });
+  if (p) { const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy', src: imgUrl(p, 96) }); img.onerror = () => img.remove(); el.append(img); }
+  return el;
 }
 
 /** The first picture a tile of `game` would load, so it can be warmed up ahead of time. */
