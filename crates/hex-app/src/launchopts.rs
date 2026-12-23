@@ -274,7 +274,7 @@ pub fn manage_uri(source: Source, native_id: &str, what: Manage) -> Option<Strin
 }
 
 /// The command behind verify / uninstall: a launcher link, or the game's page in Windows settings for an Xbox / Store game.
-fn manage_cmd(source: Source, native_id: &str, what: Manage) -> Option<LaunchCmd> {
+pub(crate) fn manage_cmd(source: Source, native_id: &str, what: Manage) -> Option<LaunchCmd> {
     match (source, what) {
         (Source::Xbox, Manage::Uninstall) => hex_sources::xbox::uninstall_cmd(native_id),
         _ => manage_uri(source, native_id, what).map(LaunchCmd::uri),
