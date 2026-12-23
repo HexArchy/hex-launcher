@@ -35,8 +35,21 @@ pub struct Package {
     pub files: Vec<(String, Vec<u8>)>,
 }
 
+/// Programs and archives whatever they are called: Windows, Linux, macOS (both byte orders, 32 and 64 bit, universal), WebAssembly, zip.
 fn looks_native(b: &[u8]) -> bool {
-    b.starts_with(b"MZ") || b.starts_with(b"\x7fELF") || b.starts_with(b"\xcf\xfa\xed\xfe") || b.starts_with(b"\0asm") || b.starts_with(b"PK\x03\x04")
+    const HEADS: [&[u8]; 10] = [
+        b"MZ",
+        b"\x7fELF",
+        b"\xcf\xfa\xed\xfe",
+        b"\xce\xfa\xed\xfe",
+        b"\xfe\xed\xfa\xcf",
+        b"\xfe\xed\xfa\xce",
+        b"\xca\xfe\xba\xbe",
+        b"\xca\xfe\xba\xbf",
+        b"\0asm",
+        b"PK\x03\x04",
+    ];
+    HEADS.iter().any(|h| b.starts_with(h))
 }
 
 /// Checks a set of files and builds the package.
@@ -62,7 +75,8 @@ pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageE
         if !safe_rel_path(p) {
             return Err(PackageError::Path(p.clone()));
         }
-        if !seen.insert(p.to_ascii_lowercase()) {
+        // Windows and macOS take names that differ only in capitals for one file
+        if !seen.insert(p.to_lowercase()) {
             return Err(PackageError::Path(format!("{p} twice")));
         }
         if !ALLOWED_EXTS.contains(&ext_of(p).as_str()) {
@@ -109,6 +123,16 @@ pub fn from_files(mut files: Vec<(String, Vec<u8>)>) -> Result<Package, PackageE
         }
     }
     Ok(Package { manifest, files })
+}
+
+/// A file of an installed package, only when it really lies inside the package's folder (no link leads out of it) and is not too large.
+pub(crate) fn file_in(dir: &Path, rel: &str, max: u64) -> Option<std::path::PathBuf> {
+    if !safe_rel_path(rel) {
+        return None;
+    }
+    let (base, file) = (std::fs::canonicalize(dir).ok()?, std::fs::canonicalize(dir.join(rel)).ok()?);
+    let meta = std::fs::metadata(&file).ok()?;
+    (file.starts_with(&base) && meta.is_file() && meta.len() <= max).then_some(file)
 }
 
 /// Files an addon's author keeps next to the code (types, sources, tool settings, finished packages). They are left out when a folder is
@@ -317,13 +341,18 @@ mod tests {
         // a binary renamed to .js / .png / .json
         assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("a.js", b"MZ\x90\0")]), Err(PackageError::FileType(_))));
         assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("a.png", b"\x7fELF....")]), Err(PackageError::FileType(_))));
-        assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("a.json", b"PK\x03\x04..")]), Err(PackageError::FileType(_))));
+        for head in [&b"PK\x03\x04.."[..], b"\xca\xfe\xba\xbe..", b"\xfe\xed\xfa\xcf.."] {
+            assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("a.json", head)]), Err(PackageError::FileType(_))));
+        }
+        assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), ("Ä.js", b"1"), ("ä.js", b"2")]), Err(PackageError::Path(_))), "one file on Windows and macOS");
     }
 
     #[test]
     fn refuses_unsafe_paths() {
         let m = manifest("dev.t.x", "");
-        for bad in ["../x.js", "/x.js", "a/../../x.js", "C:/x.js", "a\\b.js"] {
+        for bad in
+            ["../x.js", "/x.js", "a/../../x.js", "C:/x.js", "a\\b.js", "con.js", "img/COM1.png", "nul.tar.js", "a?.js", "a /b.js", " a.js", "a\u{202e}b.js"]
+        {
             assert!(matches!(pkg(&[("hexaddon.json", m.as_bytes()), (bad, b"x")]), Err(PackageError::Path(_))), "{bad}");
         }
     }

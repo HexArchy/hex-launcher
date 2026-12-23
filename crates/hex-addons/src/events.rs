@@ -13,11 +13,12 @@ fn count(v: Option<&Value>) -> u64 {
     v.and_then(Value::as_u64).unwrap_or(0).min(1_000_000)
 }
 
+/// Without `games.read` a listener hears that a game started, not which one: an id like `steam:730` names it as well as its title does.
 fn game(v: Option<&Value>, titles: bool) -> Option<Value> {
     let o = v?.as_object()?;
     let id = o.get("id")?.as_str().filter(|s| !s.is_empty() && s.len() <= 200 && !s.chars().any(char::is_control))?;
     if !titles {
-        return Some(json!({ "id": id }));
+        return Some(Value::Null);
     }
     let text = |k: &str| o.get(k).and_then(|t| clean_text(t, 120));
     Some(json!({ "id": id, "title": text("title"), "source": text("source"), "installed": o.get("installed").and_then(Value::as_bool).unwrap_or(false) }))
@@ -49,9 +50,11 @@ fn payload(name: &str, data: &Value, titles: bool, hidden: &HashSet<String>) -> 
             let mut v = serde_json::to_value(crate::store::sanitize_download(from, id)?).ok()?;
             let o = v.as_object_mut()?;
             o.remove("game");
-            o.insert("id".into(), json!(id));
-            if !titles {
+            if titles {
+                o.insert("id".into(), json!(id));
+            } else {
                 o.remove("title");
+                o.insert("id".into(), Value::Null);
             }
             o.insert("source".into(), json!(from.get("source").and_then(Value::as_str).filter(|s| valid_item_key(s))));
             Some(v)

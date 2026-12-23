@@ -61,8 +61,8 @@ impl Text {
         if required && (all.is_empty() || all.iter().any(|s| s.trim().is_empty())) {
             return bad(field, "must not be empty");
         }
-        if all.iter().any(|s| s.chars().count() > max || s.chars().any(|c| c.is_control())) {
-            return bad(field, &format!("at most {max} characters, no control characters"));
+        if all.iter().any(|s| s.chars().count() > max || s.chars().any(|c| c.is_control() || crate::content::is_invisible(c))) {
+            return bad(field, &format!("at most {max} characters, no control or invisible characters"));
         }
         Ok(())
     }
@@ -236,12 +236,21 @@ pub fn valid_item_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 32 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
-/// A path inside the package: relative, `/` separated, no `..`, no hidden or empty parts, no drive letters.
+/// A path inside the package that means the same file on Windows, macOS and Linux: relative, `/` separated, no `..`, no hidden or empty
+/// parts, no drive letters, none of the names and signs Windows keeps for itself.
 pub fn safe_rel_path(p: &str) -> bool {
-    if p.is_empty() || p.len() > 120 || p.starts_with('/') || p.contains('\\') || p.contains(':') || p.chars().any(|c| c.is_control()) {
+    let odd = |c: char| c.is_control() || crate::content::is_invisible(c) || matches!(c, '\\' | ':' | '<' | '>' | '|' | '?' | '*' | '"');
+    if p.is_empty() || p.len() > 120 || p.chars().any(odd) {
         return false;
     }
-    p.split('/').all(|c| !c.is_empty() && c != "." && c != ".." && !c.starts_with('.') && !c.ends_with('.') && !c.ends_with(' '))
+    p.split('/').all(|c| !c.is_empty() && !c.starts_with(['.', ' ']) && !c.ends_with(['.', ' ']) && !is_device(c))
+}
+
+/// `con.js`, `COM1.png`: devices on Windows, whatever the ending.
+fn is_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_lowercase();
+    ["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&stem.as_str())
+        || ["com", "lpt"].iter().any(|d| stem.strip_prefix(d).is_some_and(|n| n.chars().count() == 1 && n.chars().all(|c| "0123456789¹²³".contains(c))))
 }
 
 pub fn ext_of(p: &str) -> String {
@@ -296,8 +305,8 @@ impl Manifest {
             return bad("apiVersion", &format!("needs a newer Hex Launcher (API {}, this one has {})", self.api_version, crate::API_VERSION));
         }
         let author = self.author.trim();
-        if author.is_empty() || author.chars().count() > 64 || author.chars().any(|c| c.is_control()) {
-            return bad("author", "1 to 64 characters");
+        if author.is_empty() || author.chars().count() > 64 || author.chars().any(|c| c.is_control() || crate::content::is_invisible(c)) {
+            return bad("author", "1 to 64 characters, no control or invisible ones");
         }
         if let Some(i) = &self.icon {
             if !is_image_path(i) {

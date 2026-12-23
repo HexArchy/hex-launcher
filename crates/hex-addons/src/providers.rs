@@ -5,7 +5,7 @@
 //! when the addon fails or times out. This file holds the static facts (ids, capabilities) and the sanitisers for what a provider returns;
 //! the routing state lives in `host.rs`.
 
-use crate::content::{clean_text, items_of, sanitize_launch, valid_art, valid_item_key, Launch};
+use crate::content::{check_launch, clean_text, items_of, valid_art, valid_item_key, Launch, NoLaunch, Policy};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -193,7 +193,7 @@ pub fn sanitize_art(v: &Value) -> ArtSet {
 }
 
 /// A provider's library: `{ items: [{ id, title, installed?, subtitle?, art?: {cover, ...}, launch? }] }` (or a bare array).
-pub fn sanitize_games(v: &Value, allow_exe: bool) -> Vec<ProviderGame> {
+pub fn sanitize_games(v: &Value, policy: &Policy) -> Vec<ProviderGame> {
     let arr = items_of(v);
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
@@ -215,7 +215,7 @@ pub fn sanitize_games(v: &Value, allow_exe: bool) -> Vec<ProviderGame> {
             installed: o.get("installed").and_then(Value::as_bool).unwrap_or(false),
             subtitle: o.get("subtitle").and_then(|s| clean_text(s, crate::content::MAX_SUBTITLE)),
             art,
-            launch: o.get("launch").and_then(|l| sanitize_launch(l, allow_exe)),
+            launch: o.get("launch").and_then(|l| check_launch(l, policy).ok()),
         });
         if out.len() >= MAX_PROVIDER_GAMES {
             break;
@@ -225,8 +225,8 @@ pub fn sanitize_games(v: &Value, allow_exe: bool) -> Vec<ProviderGame> {
 }
 
 /// `provider.launch` answer: `{ launch: { url } | { exe, args } }`. The host starts it; the addon never does.
-pub fn sanitize_launch_answer(v: &Value, allow_exe: bool) -> Option<Launch> {
-    sanitize_launch(v.get("launch")?, allow_exe)
+pub fn sanitize_launch_answer(v: &Value, policy: &Policy) -> Result<Launch, NoLaunch> {
+    check_launch(v.get("launch").ok_or(NoLaunch::Bad)?, policy)
 }
 
 fn money(v: Option<&Value>) -> Option<f64> {
@@ -253,7 +253,7 @@ pub fn sanitize_store_items(v: &Value) -> Vec<StoreItem> {
             (Some(p), Some(r)) if r > p && r > 0.0 => Some((((r - p) / r) * 100.0).round().clamp(1.0, 100.0) as u8),
             _ => None,
         };
-        let url = o.get("url").and_then(|u| sanitize_launch(&serde_json::json!({ "url": u }), false)).and_then(|l| match l {
+        let url = o.get("url").and_then(|u| check_launch(&serde_json::json!({ "url": u }), &Policy::default()).ok()).and_then(|l| match l {
             Launch::Url { url } if url.starts_with("https://") => Some(url),
             _ => None,
         });
@@ -334,16 +334,16 @@ mod tests {
             { "id": "b", "title": "B", "art": "img/b.png", "launch": { "url": "https://example.com/b" } },
             { "id": "c", "title": "C", "launch": { "exe": "C:\\Games\\c.exe" } },
             { "id": "a", "title": "dup" }, { "id": "bad id", "title": "x" }, { "title": "no id" } ] });
-        let g = sanitize_games(&v, false);
+        let g = sanitize_games(&v, &Policy::default());
         let ids: Vec<&str> = g.iter().map(|x| x.id.as_str()).collect();
         assert_eq!(ids, ["a", "b", "c"]);
         assert!(g[0].installed && g[0].art.cover.as_deref() == Some("img/a.png") && g[0].art.hero.is_none());
         assert!(g[0].launch.is_none(), "unknown url schemes are dropped");
         assert_eq!(g[1].art.cover.as_deref(), Some("img/b.png"));
         assert!(g[2].launch.is_none());
-        assert!(sanitize_games(&v, true)[2].launch.is_some());
-        assert!(sanitize_launch_answer(&json!({ "launch": { "url": "javascript:alert(1)" } }), true).is_none());
-        assert!(sanitize_launch_answer(&json!({ "launch": { "url": "steam://store/1" } }), false).is_some());
+        assert!(sanitize_games(&v, &Policy { roots: vec!["C:\\Games".into()], ..Default::default() })[2].launch.is_some());
+        assert!(sanitize_launch_answer(&json!({ "launch": { "url": "javascript:alert(1)" } }), &Policy::default()).is_err());
+        assert!(sanitize_launch_answer(&json!({ "launch": { "url": "steam://store/1" } }), &Policy::default()).is_ok());
     }
 
     #[test]
