@@ -18,6 +18,7 @@ import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
 import { makeEdits } from './mockedit.js';
 import { makeSavesCommands } from './mocksaves.js';
+import { makeModsCommands } from './mockmods.js';
 import { makeFolderCommands } from './mockfolders.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
@@ -325,6 +326,7 @@ const commands = {
   ...makeSteamCommands({ games, find, emit }),
   ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),
+  ...makeModsCommands({ find, NOW }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
   ...makeNewsCommands({ find, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),

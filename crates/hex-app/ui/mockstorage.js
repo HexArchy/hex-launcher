@@ -8,6 +8,7 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
   const ON_C = new Set(['epic', 'custom']);
   const AGO = { 'steam:1174180': 560, 'steam:2358720': 205, 'epic:Sugar': 410 };
   const MEASURED = { 'gog:1207658924': 51.3, 'hydra:steam:367520': 9.1, 'hydra:steam:1145360': 15.2, 'custom:c1': 0.9 };
+  const MODS = { 'steam:1245620': 6.2 };   // GB of mods outside of the game's folder
   const measured = new Map(), removing = new Set();
   let measure = { state: 'idle', done: 0, total: 0 }, run = 0;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,7 +18,7 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
   const rows = () => games.filter((g) => g.installed && g.source !== 'thirdparty' && !flag('dskempty')).map((g) => {
     const own = g.id in MEASURED;
     return {
-      id: g.id, title: g.title, source: g.source, drive: driveOf(g), sizeBytes: own ? measured.get(g.id) ?? null : g.sizeBytes, partial: false, pending: own && !measured.has(g.id),
+      id: g.id, title: g.title, source: g.source, drive: driveOf(g), sizeBytes: own ? measured.get(g.id) ?? null : g.sizeBytes + (MODS[g.id] || 0) * GB, modsBytes: g.id in MODS ? MODS[g.id] * GB : null, partial: false, pending: own && !measured.has(g.id),
       lastPlayed: g.id in AGO ? NOW - AGO[g.id] * DAY : g.lastPlayed, playtimeSecs: g.playtimeSecs, sharedWith: null,
       remove: driveOf(g) === 'F:\\' || g.source === 'custom' ? 'none' : hexItch(g) ? 'hex' : ['steam', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'].includes(g.source) ? 'direct' : g.source === 'legacy' ? 'setup' : g.source === 'gog' ? 'page' : 'launcher', removing: removing.has(g.id),
     };

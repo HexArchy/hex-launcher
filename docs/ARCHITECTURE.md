@@ -70,7 +70,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `install` | `{id}` | `"installer"` (the store's install dialog was requested) or `"launcher"` (no install link for this store: only its launcher was opened) |
 | `open_launcher` | `{source}` | `null` |
 | `open_folder` | `{id}` | `null` (the file manager on `installDir`) |
-| `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first (disk space screen, `storage.rs`) |
+| `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first; `sizeBytes` includes `modsBytes`, mods outside of the game's folder (disk space screen, `storage.rs`) |
 | `storage_measure` / `storage_cancel` | `{force}` / none | `null` (measures game folders whose manifest has no size: one idle-priority thread, waits while a game runs, cached in `disk-sizes.json`; the same thread runs quietly 20 s after a library scan, and the library's `sizeBytes` takes a measured size when the launcher states none) |
 | `storage_remove` | `{id}` | `"direct" \| "page" \| "setup" \| "launcher"`: how the game's own launcher was asked (`setup`: a GOG game without Galaxy, its own `unins000.exe`); Hex deletes nothing, it watches for the game to go and rescans |
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
@@ -350,7 +350,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `mcp.json`, `mcp-token.bin`, `mcp-audit.jsonl`; `secrets/` (Windows) | `mcp.rs`; `hex-platform` |
 | profile | `phone.json`, `phone.bin` (paired phones, sealed) | `phone.rs`, `hex-phone` |
 | | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
-| | `display-prefs.json`, `launch-options.json`, `notifications.json`, `extras.json` | `hex-app` |
+| | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json` | `hex-app` |
 | | `accounts.dat` (sealed), `accounts-cache.json`, `signin-share.json` | `hex-accounts`, `signins.rs` |
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json`, `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
@@ -860,6 +860,39 @@ Rules that must stay true:
 - Paths go through `Guard`: absolute, no `..`, no network paths, no links out of the folder, never a drive root, home, Documents, AppData or another shared folder as a whole.
 - "Running" is decided from the process list, Hex's own launches and Steam's `RunningAppID`; no process is ever opened. While a restore runs, Play is refused.
 - Registry saves are not copied, and the screen says so.
+
+## Mods of a game
+
+Reading: `hex-store::mods` (no Tauri, no network, writes nothing; fixtures for every format in `mods/tests.rs`). Where the programs are: `hex-platform::modtools`. App side: `hex-app/src/mods.rs`.
+Screen: `ui/js/views/mods.js`, opened from its row in Manage game, which is there only when something was found or the chosen setup is gone. Mock route `#home/<i>&mods[=<what>]` (`mockmods.js`).
+
+| Command | Args | Returns |
+|---|---|---|
+| `mods_info` | `id` | `{ waiting, groups: [{ id, kind, name, detail?, mods: [{ name, version?, off, item? }], on, total, bytes?, always, manager, folder }], ways: [{ id, mods, name, detail? }], chosen, gone, warning }`; `waiting`: a game runs, nothing was read |
+| `mods_names` | `id` | `{ [Workshop item]: name or null }` from the cache (14 days) or Steam; `null`: Steam does not show the item |
+| `mods_choose` | `id, way` | - ; `way` is an id of `ways`, "" the plain start |
+| `mods_open` | `id, group, what: "manager" / "folder" / "workshop", item?` | - |
+| `mods_seen` | `id, key` | - ; the warning is not said again |
+
+| found | read from | started with |
+|---|---|---|
+| Steam Workshop | `steamapps/workshop/appworkshop_<app>.acf`, `content/<app>/` | always loaded by the game |
+| Mod Organizer 2 | `ModOrganizer.ini` (global and portable instances), `profiles/*/modlist.txt` | `ModOrganizer.exe -i <instance> -p <profile> run -e <title>` |
+| Vortex | `vortex.deployment*.json` in the game's folder, `__vortex_staging_folder` | no documented way; what it deployed loads by itself |
+| r2modman, Thunderstore Mod Manager | `profiles/<name>/mods.yml` | Doorstop arguments that point at the profile; Windows, once the manager has put Doorstop into the game's folder |
+| Prism Launcher, MultiMC | `instance.cfg`, `mmc-pack.json`, `mods/` | `--launch <instance>`, while the Minecraft tile starts that launcher |
+| BepInEx | `BepInEx/plugins`, `doorstop_config.ini` | loaded by itself; Doorstop argument for one start without it (or with it, when its settings switch it off) |
+| SMAPI | `Mods/**/manifest.json` | `StardewModdingAPI.exe`; elsewhere its installer replaces the start script, so always |
+| REDmod | `mods/*/info.json` | `-modded` |
+| UE4SS, `~mods` folders of Unreal games, loaders of the official Minecraft launcher | their folders | always loaded |
+
+Rules that must stay true:
+- No file of a game, a manager or a loader is changed, and no single mod is switched. A way is only another program, another file of the game or arguments.
+- The choice is `mods` in `launch-options.json`. It belongs to this PC: a backup leaves it out, and restoring one keeps what is here. At the start the way is looked up again; if it is gone, the game does not start and the UI offers the page, because saves made with mods can be damaged without them.
+- The page sends names of groups and ways, never a path or a command.
+- A warning is a fact from local files: an anti-cheat's own files beside a loader, or a loader older than `LastUpdated` of the game's manifest. `mods-seen.json` keeps what was read; a later update of the game is said again.
+- All files are untrusted: sizes, counts and depth have limits (`mods/files.rs`), names lose control characters, the walk follows no link, network shares are never opened, and the reading stops when a game starts.
+- Mods outside of the game's folder (Workshop, staging folder, profiles) are part of its size in Disk space (`modsBytes`).
 
 ## State, exit and security rules (audit 2026-12-12)
 

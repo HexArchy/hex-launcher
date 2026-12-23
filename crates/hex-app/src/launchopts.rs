@@ -26,18 +26,24 @@ pub struct Opts {
     pub exe: Option<String>,
     /// Start the game without its own pre-launcher, with the argument the pre-launcher takes for that (`skip_arg`).
     pub skip_launcher: bool,
+    /// How it starts with or without its mods (`hex_store::mods::Way`); None = the plain start. Holds for this PC only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mods: Option<String>,
 }
 
 impl Opts {
     pub fn is_empty(&self) -> bool {
-        self.args.trim().is_empty() && self.exe.is_none() && !self.skip_launcher
+        self.args.trim().is_empty() && self.exe.is_none() && !self.skip_launcher && self.mods.is_none()
     }
 }
 
 /// True when the game starts through `steam://run/<id>//<args>`. Steam asks the user to confirm that launch every time,
 /// and that question cannot be turned off.
 pub fn asks_steam(game: &Game, o: &Opts) -> bool {
-    (o.exe.is_none() || !PICKS_EXE) && !args_text(game, o).is_empty()
+    match crate::mods::adds(o) {
+        crate::mods::Adds::Program => false,
+        a => (o.exe.is_none() || !PICKS_EXE) && (a == crate::mods::Adds::Args || !args_text(game, o).is_empty()),
+    }
 }
 
 /// The argument that makes a game's own pre-launcher start the game at once, when the folder has one. That is
@@ -180,7 +186,7 @@ fn is_noise(name: &str) -> bool {
 
 /// Only Windows starts an `.exe` by itself. Elsewhere Steam, Heroic or Lutris start the game, and a choice that came with a library
 /// from another computer is not used.
-const PICKS_EXE: bool = matches!(hex_platform::Os::current(), hex_platform::Os::Windows);
+pub(crate) const PICKS_EXE: bool = matches!(hex_platform::Os::current(), hex_platform::Os::Windows);
 
 /// `.exe` files inside the install folder (two levels deep at most), relative paths with `/`, shortest first.
 pub fn list_exes(dir: &Path) -> Vec<String> {
@@ -236,6 +242,14 @@ fn pct(s: &str) -> String {
         }
     }
     o
+}
+
+/// Arguments reach the game without a chosen exe: Steam passes them on, and so does a start of the game's own file.
+pub(crate) fn args_direct(state: &AppState, g: &Game) -> bool {
+    g.source == Source::Steam
+        || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&g.id).is_some_and(|d| d.is_exe())).unwrap_or(false))
+        || (!client_starts(g.source)
+            && matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(g).ok()), Some(LaunchCmd::Exe { .. })))
 }
 
 /// Stores whose client is an exe called with the game's name: arguments cannot be passed on to the game.
@@ -367,10 +381,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             Source::Custom | Source::Xbox | Source::Prism | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover
         );
         let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
-        let direct = g.source == Source::Steam
-            || (g.source == Source::Custom && state.store.lock().map(|s| s.custom_def(&id).is_some_and(|d| d.is_exe())).unwrap_or(false))
-            || (!client_starts(g.source)
-                && matches!(state.sources.iter().find(|s| s.id() == g.source).and_then(|s| s.launch_cmd(&g).ok()), Some(LaunchCmd::Exe { .. })));
+        let direct = args_direct(&state, &g);
         let uninstall = manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some();
         let skip = g.install_dir.as_deref().filter(|_| direct && !own_file).and_then(skip_arg).map(str::to_string);
         Ok(LaunchInfo {
@@ -393,7 +404,8 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
 #[tauri::command(async)]
 pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, exe: Option<String>, skip: Option<bool>) -> CmdResult<()> {
     // Without `skip` (an older page) the stored choice stays.
-    let skip_launcher = skip.unwrap_or_else(|| state.launch_opts.get(&id).is_some_and(|o| o.skip_launcher));
+    let old = state.launch_opts.get(&id).unwrap_or_default();
+    let skip_launcher = skip.unwrap_or(old.skip_launcher);
     let g = game_of(&state, &id)?;
     let args = clean_args(&args)?;
     let exe = match exe.filter(|e| !e.trim().is_empty()) {
@@ -404,7 +416,7 @@ pub fn set_launch_options(state: State<'_, AppState>, id: String, args: String, 
         }
         None => None,
     };
-    state.launch_opts.set(&id, Opts { args, exe, skip_launcher })
+    state.launch_opts.set(&id, Opts { args, exe, skip_launcher, mods: old.mods })
 }
 
 fn manage(app: &tauri::AppHandle, state: &AppState, id: &str, what: Manage) -> CmdResult<()> {
@@ -548,6 +560,8 @@ mod tests {
         assert_eq!(skip_arg(&n), None);
         let g = game(Source::Steam, "377160", Some(&n));
         assert!(!asks_steam(&g, &Opts { skip_launcher: true, ..Default::default() }), "no pre-launcher left: Steam asks nothing");
+        let mods = |m: &str| Opts { mods: Some(m.into()), ..Default::default() };
+        assert!(asks_steam(&g, &mods("off")) && !asks_steam(&g, &mods("mo2||Main")), "mods as arguments are asked about, another program is not");
         assert_eq!(
             apply(LaunchCmd::uri("steam://rungameid/377160"), &g, &Opts { skip_launcher: true, ..Default::default() }),
             LaunchCmd::uri("steam://rungameid/377160")
