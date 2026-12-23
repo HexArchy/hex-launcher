@@ -244,7 +244,7 @@ impl Walk<'_> {
                 continue;
             }
             let Ok(m) = e.metadata() else { continue };
-            if m.len() == 0 || hex_platform::clouds::is_offline(&m) || !self.seen.insert(e.path()) {
+            if m.len() == 0 || hex_platform::files::is_offline(&m) || !self.seen.insert(e.path()) {
                 continue;
             }
             if self.ix.entries.len() >= MAX_FILES {

@@ -6,9 +6,7 @@
 //! half copied, damaged or locked is left out and read at the next run. No file of another PC is ever changed or deleted.
 
 use crate::backup::{self, Data};
-use crate::folderpick::pick_folder;
 use crate::state::AppState;
-use hex_platform::clouds::{computer_name, local_cloud_folders};
 use hex_store::libsync::{self, Doc, Replica};
 use hex_store::sealed::{self, BadFile};
 use hex_store::{now_unix, persist};
@@ -47,7 +45,7 @@ pub struct Config {
 
 fn load_config(root: &Path) -> Config {
     let mut c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).unwrap_or_default();
-    let machine = format!("{}|{}", computer_name(), root.display()).to_lowercase();
+    let machine = format!("{}|{}", crate::platform::get().system().computer_name(), root.display()).to_lowercase();
     let id_ok = c.device.len() == 16 && c.device.chars().all(|x| x.is_ascii_hexdigit());
     if !id_ok || c.machine != machine {
         let mut b = [0u8; 8];
@@ -207,7 +205,7 @@ fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResul
         for (k, v) in [("kind", json!("hex-sync")), ("version", json!(env!("CARGO_PKG_VERSION"))), ("format", json!(FORMAT)), ("minFormat", json!(1))] {
             o.insert(k.into(), v);
         }
-        for (k, v) in [("device", json!(c.device)), ("label", json!(computer_name())), ("at", json!(at)), ("doc", json!(doc))] {
+        for (k, v) in [("device", json!(c.device)), ("label", json!(crate::platform::get().system().computer_name())), ("at", json!(at)), ("doc", json!(doc))] {
             o.insert(k.into(), v);
         }
         let bytes = sealed::seal(o).map_err(|e| fail(&e))?;
@@ -221,7 +219,7 @@ fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResul
             *e = Device { label: f.label.clone(), at: f.at, here: false };
         }
     }
-    by_id.insert(c.device.clone(), Device { label: computer_name(), at, here: true });
+    by_id.insert(c.device.clone(), Device { label: crate::platform::get().system().computer_name(), at, here: true });
     let mut devices: Vec<Device> = by_id.into_values().collect();
     devices.sort_by_key(|x| (!x.here, -x.at));
     Ok(Report { changed, devices, waiting: files.waiting, newer: files.newer })
@@ -269,7 +267,7 @@ fn live(f: impl FnOnce(&mut Status)) {
 }
 
 fn suggestions() -> Vec<PathBuf> {
-    local_cloud_folders(Path::new(&backup::home()))
+    crate::platform::get().clouds().find().into_iter().map(|c| c.path).collect()
 }
 
 fn status(app: &AppHandle) -> CmdResult<Status> {
@@ -394,11 +392,10 @@ pub async fn sync_status(app: AppHandle) -> CmdResult<Status> {
 /// Chooses the folder: one of the suggestions, or (without `path`) the system dialog with `title`. Turns sync on and runs it.
 #[tauri::command]
 pub async fn sync_choose(app: AppHandle, path: Option<String>, title: String) -> CmdResult<Status> {
-    let hwnd = crate::folderpick::owner(&app);
     blocking(move || {
         let folder = match path {
             Some(p) => suggestions().into_iter().find(|s| s.to_string_lossy() == p).ok_or("noFolder")?,
-            None => match pick_folder(hwnd, &title) {
+            None => match crate::dialogs::pick_folder(&app, &title) {
                 Some(p) => p,
                 None => return status(&app),
             },

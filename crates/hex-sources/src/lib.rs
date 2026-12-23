@@ -16,7 +16,7 @@ pub mod gog;
 pub mod heroic;
 pub mod hydra;
 pub mod itch;
-pub mod reg;
+pub use hex_platform::reg;
 pub mod report;
 pub mod riot;
 pub mod rockstar;

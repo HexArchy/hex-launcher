@@ -48,6 +48,8 @@ pub struct Features {
     pub steam_switch: bool,
     /// Big-screen mode when a controller is connected.
     pub pad_watch: bool,
+    /// The system can show a dialog to choose a file or a folder (not in Steam Deck's Game Mode).
+    pub dialogs: bool,
 }
 
 /// Pure: the answer for a platform value (tests build it from fakes).
@@ -68,6 +70,7 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
         accounts: usable(Capability::SecretStore),
         steam_switch: !p.steam().is_our_host(),
         pad_watch: p.gamepad().plugged().is_some(),
+        dialogs: usable(Capability::Dialogs),
     };
     let mut caps = caps;
     if windows {

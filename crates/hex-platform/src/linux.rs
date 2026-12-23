@@ -8,7 +8,10 @@
 
 use crate::autostart::{file_for, FileAutostart, Flavor};
 use crate::caps::*;
-use crate::error::{PlatformError, Reason, Result};
+use crate::clouds::{self, CloudFolder, CloudFolders, Sources};
+use crate::desk::{Dialogs, Files, Window};
+use crate::error::{Capability, PlatformError, Reason, Result};
+use crate::folders::{self, KnownFolders, UserFolders};
 use crate::gamepad::hidraw::Hidraw;
 use crate::keyring_store::KeyringStore;
 use crate::paths::{resolve, FixedPaths, PathEnv};
@@ -44,6 +47,10 @@ pub fn parts() -> Parts {
         audio: Arc::new(crate::couch_linux::Pactl),
         power: Arc::new(crate::couch_linux::Logind),
         status: Arc::new(crate::couch_linux::SysfsStatus),
+        folders: Arc::new(LinuxFolders),
+        clouds: Arc::new(LinuxClouds),
+        dialogs: Arc::new(LinuxDialogs),
+        clipboard: Arc::new(Unsupported(Reason::NotImplemented)),
         streaming: Arc::new(Sunshine { os: Os::Linux, home: home.clone(), xdg_config: xdg_config.clone() }),
         steam: Arc::new(crate::steam_linux::LinuxSteam),
         stores: stores_for(Os::Linux)
@@ -61,6 +68,66 @@ pub fn parts() -> Parts {
 /// Is `program` on `PATH`?
 pub(crate) fn which(program: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(program)).find(|c| c.is_file()))
+}
+
+// ---- folders and dialogs -------------------------------------------------------------------------------------------------------------
+
+pub struct LinuxFolders;
+
+impl UserFolders for LinuxFolders {
+    fn known(&self) -> KnownFolders {
+        let env = folders::process_env;
+        let home = env("HOME");
+        let config = env("XDG_CONFIG_HOME").or_else(|| Some(home.as_ref()?.join(".config")));
+        let text = config.and_then(|c| std::fs::read_to_string(c.join("user-dirs.dirs")).ok()).unwrap_or_default();
+        folders::linux(home, &env, &text)
+    }
+}
+
+pub struct LinuxClouds;
+
+impl CloudFolders for LinuxClouds {
+    fn find(&self) -> Vec<CloudFolder> {
+        let mounts = std::fs::read_to_string("/proc/self/mountinfo").map(|t| clouds::mounts(&t)).unwrap_or_default();
+        clouds::find(Os::Linux, &Sources { folders: LinuxFolders.known(), mounts, ..Default::default() })
+    }
+}
+
+pub struct LinuxDialogs;
+
+impl Dialogs for LinuxDialogs {
+    fn support(&self) -> Support {
+        if crate::desktop::can_pick_folder() {
+            Support::Full
+        } else {
+            Support::Unsupported(Reason::MissingDependency)
+        }
+    }
+    fn pick_folder(&self, _: &Window, title: &str) -> Result<Option<PathBuf>> {
+        Ok(crate::desktop::pick_folder(title))
+    }
+    /// GNOME's or KDE's dialog helper.
+    fn pick_file(&self, _: &Window, title: &str, filter: &str, files: Files) -> Result<Option<PathBuf>> {
+        let clean = |s: &str| s.replace(['\0', '|'], " ");
+        let kinds = match files {
+            Files::Games => "*",
+            Files::Pictures => "*.png *.jpg *.jpeg *.ico *.icns *.PNG *.JPG *.JPEG",
+        };
+        let mut c = if which("zenity").is_some() {
+            let mut c = crate::host::host_command("zenity");
+            c.arg("--file-selection").arg(format!("--title={}", clean(title))).arg(format!("--file-filter={} | {kinds}", clean(filter)));
+            c
+        } else if which("kdialog").is_some() {
+            let mut c = crate::host::host_command("kdialog");
+            c.args(["--title", &clean(title), "--getopenfilename"]).arg(folders::process_env("HOME").unwrap_or_else(|| "/".into())).arg(kinds);
+            c
+        } else {
+            return Err(PlatformError::unsupported(Capability::Dialogs, Reason::MissingDependency));
+        };
+        let out = c.output()?;
+        let path = String::from_utf8_lossy(&out.stdout).trim_end_matches(['\n', '\r']).to_string();
+        Ok((out.status.success() && path.starts_with('/')).then(|| PathBuf::from(path)))
+    }
 }
 
 // ---- launching -----------------------------------------------------------------------------------------------------------------------
@@ -312,6 +379,14 @@ pub fn parse_meminfo(text: &str) -> Option<u64> {
 impl SystemInfo for LinuxSystem {
     fn language(&self) -> &'static str {
         unix::language_from_env(|k| std::env::var(k).ok())
+    }
+    /// Two computers set up the same way are both called "steamdeck".
+    fn machine_key(&self) -> String {
+        let id = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
+        match id.trim() {
+            "" => self.computer_name(),
+            id => format!("linux-{id}"),
+        }
     }
     fn os_line(&self) -> String {
         let name = std::fs::read_to_string("/etc/os-release").ok().and_then(|t| parse_os_release(&t)).unwrap_or_else(|| "Linux".into());
