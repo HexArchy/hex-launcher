@@ -76,7 +76,7 @@ texts! {
     back: "Назад", "Back";
 
     denied_title: "Нужно ваше разрешение", "It needs your permission";
-    denied_line: "Hex ставится для всех пользователей этого компьютера,\nпоэтому Windows спрашивает разрешение.\nПока ничего не изменилось.", "Hex is installed for everyone on this computer,\nthat is why Windows asks. Nothing has changed so far.";
+    denied_line: "Hex ставится для всех на этом компьютере,\nпоэтому Windows спрашивает разрешение.\nПока ничего не изменилось.", "Hex is installed for everyone on this computer,\nthat is why Windows asks. Nothing has changed so far.";
     again: "Попробовать ещё раз", "Try again";
 
     space_title: "Не хватает места", "Not enough room";
