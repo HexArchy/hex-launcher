@@ -299,6 +299,16 @@ const ru = {
   'prof.delete': 'Удалить профиль', 'prof.deleteAsk': 'Удалить профиль «{name}» и все его данные? Игры на диске не затрагиваются.', 'prof.deleteDo': 'Удалить',
   'menu.display': 'Экран на время игры…', 'disp.title': 'Экран на время игры', 'disp.none': 'Не менять', 'disp.more': 'Другие режимы…', 'disp.hdr': 'Включить HDR', 'disp.hz': 'Гц',
   'disp.saved': 'Сохранено: после игры экран вернётся как был', 'disp.off': 'Экран не будет меняться',
+  // disk space (views/storage.js, room.js)
+  'dsk.title': 'Место на дисках', 'dsk.hint': 'Что занимает диски и какие игры можно удалить', 'dsk.refresh': 'Обновить', 'dsk.stop': 'Остановить подсчёт',
+  'dsk.measuring': 'Считаю размер папок: {d} из {n}', 'dsk.paused': 'Подсчёт ждёт: идёт игра', 'dsk.counting': 'Считаю…', 'dsk.system': 'Системный диск',
+  'dsk.free': 'Свободно {s}', 'dsk.games': 'Игры {s}', 'dsk.other': 'Остальное {s}', 'dsk.total': 'Всего {s}', 'dsk.offline': 'Диск отключён', 'dsk.noAnswer': 'Диск не отвечает',
+  'dsk.allGames': 'Установленные игры', 'dsk.gamesOn': 'Игры на диске {d}', 'dsk.none': 'Установленных игр не найдено', 'dsk.noneHere': 'На этом диске игр нет', 'dsk.fail': 'Не удалось прочитать диски',
+  'dsk.played': 'Последний запуск: {w}', 'dsk.noDate': 'Нет данных о запусках', 'dsk.shared': 'в одной папке с «{t}»', 'dsk.waiting': 'ждёт удаления в {app}',
+  'dsk.remove': 'Удалить игру', 'dsk.removeIn': 'Удалить в {app}', 'dsk.ask': 'Удалить «{t}» через {app}?', 'dsk.askFree': 'Освободится около {s}.', 'dsk.askShared': 'Папка общая с «{t}»: места может не прибавиться.',
+  'dsk.openedApp': 'Открываю {app}: удалите там «{t}»', 'dsk.removed': '«{t}» удалена', 'dsk.removedFree': '«{t}» удалена. На {d} свободно {s}', 'dsk.isRunning': 'Сначала закройте «{t}»',
+  'dsk.offlineHint': '«{t}»: подключите диск, чтобы управлять игрой',
+  'dsk.short': 'Мало места: на {d} свободно {f}, нужно около {n}.', 'dsk.fits': 'Поместится на диск {d}', 'dsk.makeRoom': 'Освободить место', 'dsk.installAnyway': 'Всё равно установить',
   // launch options, verify files, uninstall
   'menu.launch': 'Параметры запуска', 'menu.verify': 'Проверить файлы', 'menu.uninstall': 'Удалить игру',
   'lo.args': 'Аргументы: {v}', 'lo.exe': 'Файл запуска: {v}', 'lo.none': 'нет', 'lo.auto': 'как в лаунчере', 'lo.reset': 'Сбросить параметры',
@@ -755,6 +765,16 @@ const en = {
   'prof.delete': 'Delete the profile', 'prof.deleteAsk': 'Delete the profile "{name}" and all its data? Games on disk are not touched.', 'prof.deleteDo': 'Delete',
   'menu.display': 'Screen while playing…', 'disp.title': 'Screen while playing', 'disp.none': 'Do not change', 'disp.more': 'Other modes…', 'disp.hdr': 'Turn HDR on', 'disp.hz': 'Hz',
   'disp.saved': 'Saved: the screen goes back to normal after the game', 'disp.off': 'The screen will not be changed',
+  // disk space (views/storage.js, room.js)
+  'dsk.title': 'Disk space', 'dsk.hint': 'What fills your drives and which games can go', 'dsk.refresh': 'Refresh', 'dsk.stop': 'Stop measuring',
+  'dsk.measuring': 'Measuring folders: {d} of {n}', 'dsk.paused': 'Measuring waits: a game is running', 'dsk.counting': 'Measuring…', 'dsk.system': 'System drive',
+  'dsk.free': '{s} free', 'dsk.games': 'Games {s}', 'dsk.other': 'Other {s}', 'dsk.total': '{s} in total', 'dsk.offline': 'Drive disconnected', 'dsk.noAnswer': 'Drive does not answer',
+  'dsk.allGames': 'Installed games', 'dsk.gamesOn': 'Games on {d}', 'dsk.none': 'No installed games found', 'dsk.noneHere': 'No games on this drive', 'dsk.fail': 'Could not read the drives',
+  'dsk.played': 'Last played: {w}', 'dsk.noDate': 'No play data', 'dsk.shared': 'in one folder with "{t}"', 'dsk.waiting': 'waiting for {app} to remove it',
+  'dsk.remove': 'Uninstall', 'dsk.removeIn': 'Uninstall in {app}', 'dsk.ask': 'Uninstall "{t}" with {app}?', 'dsk.askFree': 'About {s} will be freed.', 'dsk.askShared': 'It shares a folder with "{t}", so little may be freed.',
+  'dsk.openedApp': 'Opening {app}: uninstall "{t}" there', 'dsk.removed': '"{t}" was uninstalled', 'dsk.removedFree': '"{t}" was uninstalled. {d} has {s} free', 'dsk.isRunning': 'Close "{t}" first',
+  'dsk.offlineHint': '"{t}": connect the drive to manage the game',
+  'dsk.short': 'Low on space: {d} has {f} free, about {n} is needed.', 'dsk.fits': 'It fits on {d}', 'dsk.makeRoom': 'Free up space', 'dsk.installAnyway': 'Install anyway',
   // launch options, verify files, uninstall
   'menu.launch': 'Launch options', 'menu.verify': 'Verify files', 'menu.uninstall': 'Uninstall',
   'lo.args': 'Arguments: {v}', 'lo.exe': 'Executable: {v}', 'lo.none': 'none', 'lo.auto': 'as the launcher does', 'lo.reset': 'Reset options',

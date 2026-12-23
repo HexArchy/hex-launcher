@@ -12,6 +12,7 @@ import { makeTrophyCommands } from './mocktrophies.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
 import { makeAddonCommands } from './mockaddons.js';
+import { makeStorageCommands } from './mockstorage.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -275,6 +276,7 @@ const commands = {
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeSteamCommands({ games, find, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
+  ...makeStorageCommands({ games, find, emit, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

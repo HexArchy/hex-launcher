@@ -5,6 +5,7 @@ import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount
 import { play, refresh } from '../actions.js';
 import { t } from '../i18n.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
+import { openStorage } from './storage.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 import { addGameFlow } from '../custom.js';
@@ -48,7 +49,7 @@ export function mountLibrary(root) {
 
   // the "…" of the library: things that are not about the list itself
   function openMore(anchor) {
-    openMenu(anchor, [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
+    openMenu(anchor, [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('lib.rescan'), run: () => refresh() }, { label: t('dsk.title'), run: () => openStorage() }], { title: t('lib.more') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);

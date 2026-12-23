@@ -19,6 +19,7 @@ export function currentHints() {
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'stats') return [['move', 'hint.section'], ['accept', 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'whatplay') return [['accept', 'hint.select'], ['menu', 'wp.another'], ['back', 'hint.back']];
+  if (state.overlay === 'storage') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'gametro') return [['accept', 'hint.open'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.menu'], ['back', 'hint.close']];

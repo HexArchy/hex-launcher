@@ -67,6 +67,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 | Store sign-ins (secrets) | DPAPI ✓ | Secret Service ✓ (GNOME Keyring, KWallet 6, KeePassXC) | ◐ KWallet in Desktop Mode; Game Mode may have no unlocked wallet, then sign-in asks again | Keychain ✓ |
 | Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open` | ✓ | ✓ `open` |
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
+| Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | Per-game HDR / resolution | ✓ | — (no common API) | — (gamescope handles it per game) | — (no public HDR switch) |
 | Haptics, DualSense / DS4 | ✓ HID | ✓ `/dev/hidraw` (needs Steam's udev rules) | ◐ external pads only; built-in controls go through Steam Input | ✓ hidapi (IOKit) |
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |

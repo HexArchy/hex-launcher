@@ -6,6 +6,7 @@
 pub mod artlink;
 pub mod components;
 pub mod custom;
+pub mod diskuse;
 pub mod enhance;
 mod error;
 pub mod group;

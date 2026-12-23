@@ -19,6 +19,7 @@ import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from 
 import { UI_SCALES } from '../scale.js';
 import { openStats } from './stats.js';
 import { openArrange } from './arrange.js';
+import { openStorage } from './storage.js';
 import { loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
@@ -61,7 +62,7 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
 
 /** The first page in five groups. A page that is not listed here lands in the "extra" group. */
 const SECTIONS = [
-  ['games', ['launchers', 'accounts', 'library', 'shop', 'friends']],
+  ['games', ['launchers', 'accounts', 'library', 'storage', 'shop', 'friends']],
   ['look', ['home', 'pictures', 'language', 'window', 'gamepad']],
   ['activity', ['notifications', 'stats', 'trophies']],
   ['extra', []],
@@ -155,6 +156,7 @@ export function mountSettings(root) {
       { key: 'nav-stats', kind: 'nav', label: t('set.cat.stats'), desc: t('set.cat.statsHint'), run: () => openStats('settings') },
       { key: 'nav-trophies', kind: 'nav', label: t('set.cat.trophies'), desc: t('set.cat.trophiesHint'), run: () => openTrophies() },
       { key: 'nav-home', kind: 'nav', label: t('set.cat.home'), desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
+      { key: 'nav-storage', kind: 'nav', label: t('dsk.title'), desc: t('dsk.hint'), run: () => openStorage('settings') },
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
       nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
       nav('window', 'set.cat.window', 'set.cat.windowHint'),

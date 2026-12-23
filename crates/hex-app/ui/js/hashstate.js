@@ -1,4 +1,4 @@
-// Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #arrange, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>].
+// Design-time only (mock backend): #page/<index>&manage (the "Управление игрой" screen; also on #library/...), #trophies, #page/<index>&tmock (trophies line and details), #home/<index>, #page/<index>, #stats, #arrange, #friends[/off]&fmock (friends panel from the mock), #wizard[/friends], #settings/extras, #library/<segment>, #store/<wishlist[/ask]|free|deals|catalog[/grid|/sheet]>, #storepage/<steam:appid>, #search/<text>, #settings[/<page>], #storage.
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
@@ -9,6 +9,7 @@ import { openLibraryFilters, loadGenres } from './libfilter.js';
 import { openStats } from './views/stats.js';
 import { openWhatPlay } from './views/whatplay.js';
 import { openArrange } from './views/arrange.js';
+import { openStorage } from './views/storage.js';
 
 export function applyHash() {
   const h0 = location.hash;
@@ -62,6 +63,7 @@ export function applyHash() {
   else if (view === 'stats') openStats(a === 'settings' ? 'settings' : null);   // #stats[/settings], &month=2026-11, &keys=ArrowRight for the months page
   else if (view === 'whatplay') { if (a) import('./ipc.js').then((m) => m.api.suggestGames({ minutes: +a || null, mode: b || 'any' }, 'english')).then(openWhatPlay); else openWhatPlay(); }   // #whatplay[/<minutes>[/continue|new]]
   else if (view === 'trophies') set({ overlay: 'trophies' });   // #trophies (flags: notroacct, troempty, tscan, notrophy)
+  else if (view === 'storage') openStorage();   // #storage (mock flags: dskempty, dskfail, dskpaused; &room on game pages)
   else if (view === 'wizard') set({ overlay: 'wizard', wizardStart: a || null });   // #wizard/<step>
   else if (view === 'friends') { friendsDesign(a); }   // #friends&fmock, #friends/off
   return view === 'search' ? a || '' : null;

@@ -6,6 +6,7 @@ import { toast } from './parts/toast.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
+import { shortageOf, shortageText } from './room.js';
 import { askText, isAskOpen } from './parts/ask.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isOskOpen } from './parts/osk.js';
@@ -153,11 +154,20 @@ export async function play(id, via = null) {
   }
 }
 
-export async function install(id) {
+export async function install(id, { anyway = false } = {}) {
   const g = gameById(id);
   if (!g) return;
+  const lack = anyway ? null : shortageOf(id);
+  if (lack) {
+    openMenu(document.querySelector('.screen.active .play') || document.body, [
+      { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) },
+      { label: t('dsk.installAnyway'), run: () => install(id, { anyway: true }) },
+      { label: t('ask.cancel'), run: () => {} },
+    ], { title: shortageText(lack) });
+    return;
+  }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
-  catch (e) { console.error(e); errorHelp(t('toast.installFail', { t: g.title }), retry(() => install(id))); }
+  catch (e) { console.error(e); errorHelp(t('toast.installFail', { t: g.title }), retry(() => install(id, { anyway: true }))); }
 }
 
 export async function openLauncher(source) {

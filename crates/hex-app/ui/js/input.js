@@ -122,6 +122,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'artpick') return v.artpick.command(cmd);
     if (state.overlay === 'whatplay') return v.whatplay.command(cmd);
     if (state.overlay === 'arrange') return v.arrange.command(cmd);
+    if (state.overlay === 'storage') return v.storage.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;
     if (cmd === 'settings') return set({ overlay: 'settings' }), true;

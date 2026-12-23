@@ -31,6 +31,7 @@ mod state;
 mod stats;
 mod steamswitch;
 mod suggest;
+mod storage;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -524,6 +525,11 @@ fn main() {
             launchopts::set_launch_options,
             launchopts::game_verify,
             launchopts::game_uninstall,
+            storage::storage_overview,
+            storage::storage_measure,
+            storage::storage_cancel,
+            storage::storage_remove,
+            storage::storage_room,
             stats::get_stats,
             stats::play_history,
             stats::game_sessions,
