@@ -3,10 +3,11 @@
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
 import { state, set, subscribe, launcherFound, launcherGameCount, onMac, feature, takeOverlayAt } from '../state.js';
-import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, openThirdParty } from '../actions.js';
+import { saveDiag, reportBug, copyDetectionReport, patchSettings, refresh, installComponent, cancelComponent, removeComponent, setLauncherEnabled, setAutostart, loadAccounts, loadThirdParty, loadComponents, openThirdParty } from '../actions.js';
 import { accountRows, accountDetailRows, platformAccounts } from '../parts/accplat.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
+import { lostRows } from '../parts/lost.js';
 import { createRows } from '../parts/rows.js';
 import { saveShopSettings, loadRates, shopSources } from '../shop.js';
 import { REGION_CURRENCY } from '../regions.js';
@@ -98,9 +99,19 @@ export function mountSettings(root) {
   const devFi = {};   // page -> the row to come back to
   const dev = createDevPages({ rl, current: () => page, rerender: () => render(), details: (id) => { page = 'addons'; ap.openDetail(id); },
     show: (p) => { devFi[page] = rl.fi; page = p; rl.fi = 0; render(true); } });
-  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await loadThirdParty(); } catch (e) { console.error(e); } scanning = false; render(); };
+  const rescan = async () => { if (scanning) return; scanning = true; render(); try { await api.detectLaunchers(); await part('tp', loadThirdParty); } catch (e) { console.error(e); toast(t('set.l.scanFail')); } scanning = false; render(); };
   // data of the pages that ask the backend when opened (re-rendered when the answer comes)
-  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: [] };
+  const data = { themes: [], activeTheme: null, cache: null, profiles: [], walls: [], busy: '', extras: null, vp: null, vpNote: '', pads: null, macPads: null, mcp: null, mcpLog: null };
+  // A page of several parts: each is read on its own, and one that failed has a row in its place.
+  const parts = new Set();
+  const part = async (k, fn) => {
+    let ok = false;
+    try { ok = (await fn()) !== false; } catch (e) { console.error(e); }
+    if (ok) parts.delete(k); else parts.add(k);
+    render();
+  };
+  const partRow = (p, k, label) => (parts.has(k) ? [{ key: 'part-' + k, kind: 'action', label, desc: t('set.partFail'), value: t(reading.has(p) ? 'store.loading' : 'cat.retry'), run: () => read(p) }] : []);
+  // A loader answers false when the read failed. `lost` keeps those pages, `reading` the ones whose answer is still on its way.
   const load = {
     gamepad: async () => {
       try { data.pads = await api.hapticStatus(); } catch (e) { data.pads = []; }
@@ -109,26 +120,46 @@ export function mountSettings(root) {
       render();
     },
     window: async () => { try { data.vp = await api.vibepolloStatus(); } catch (e) { data.vp = null; } render(); },
-    data: async () => { try { data.cache = await api.cacheInfo(); data.saves = await api.savesSettings(); } catch (e) { console.error(e); } sync.load(); try { await bk.load(); } catch (e) { console.error(e); } render(); },
-    profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); } render(); },
-    launchers: () => loadThirdParty(),
+    data: async () => {
+      sync.load();
+      await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
+    },
+    profiles: async () => { try { data.profiles = await api.profilesList(); } catch (e) { console.error(e); return false; } render(); },
+    launchers: async () => { await part('tp', loadThirdParty); },
     notifications: () => loadNotes(),
-    friends: () => { loadFriendsCfg(); loadSteamKey(); },
-    accounts: () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); },
-    extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); } render(); },
+    friends: async () => { loadSteamKey(); await loadFriendsCfg(); },
+    accounts: async () => { loadSteamAccounts(true); loadFriendsCfg(); signins.load(); await loadAccounts(); },
+    extras: async () => { try { data.extras = await api.getExtrasSettings(); } catch (e) { console.error(e); return false; } render(); },
     addons: () => loadAddons(),
-    pictures: async () => { try { data.themes = await api.addonsThemes(); data.activeTheme = await api.addonsActiveTheme(); } catch (e) { console.error(e); } try { data.walls = await api.listWallpapers(); } catch (e) { console.error(e); } render(); },
-    mcp: async () => { try { data.mcp = await api.mcpGet(); } catch (e) { console.error(e); } render(); },
-    mcplog: async () => { try { data.mcpLog = await api.mcpAudit(60); } catch (e) { console.error(e); } render(); },
+    pictures: async () => {
+      await Promise.all([part('themes', async () => { [data.themes, data.activeTheme] = await Promise.all([api.addonsThemes(), api.addonsActiveTheme()]); }),
+        part('walls', async () => { data.walls = await api.listWallpapers(); }), part('comp', () => onComp() ? true : loadComponents())]);
+    },
+    mcp: async () => { try { data.mcp = await api.mcpGet(); } catch (e) { console.error(e); return false; } render(); },
+    mcplog: async () => { try { data.mcpLog = await api.mcpAudit(60); } catch (e) { console.error(e); return false; } render(); },
   };
+  const lost = new Set(), reading = new Set();
+  async function read(p) {
+    if (!load[p] || reading.has(p)) return;
+    reading.add(p);
+    if (lost.has(p) || parts.size) render();   // tried again: the row says so
+    const ok = await load[p]();
+    reading.delete(p);
+    if (ok === false) lost.add(p); else lost.delete(p);
+    if (state.overlay === 'settings' && page === p) render();
+  }
+  // pages that say nothing true before their data is there
+  const blank = { accounts: () => !state.accounts.length, friends: () => !state.friendsCfg, extras: () => !data.extras, mcp: () => !data.mcp, mcplog: () => !data.mcpLog, profiles: () => !data.profiles.length, addons: () => lost.has('addons') && !state.addons.length };
+  const pageLost = (p, text) => lostRows(text, () => read(p), reading.has(p));
+  const blankRows = (p) => (reading.has(p) && !lost.has(p) ? [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }] : pageLost(p, t(p === 'accounts' ? 'acc.none' : 'set.loadFail')));
   // the assistant side changed something (a call was logged, "always allow" was stored): refresh the page that shows it
   onMcpChanged(() => { if (state.overlay === 'settings' && (page === 'mcp' || page === 'mcplog')) load[page](); });
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: t('ask.cancel'), run: () => {} }, { label: doLabel, run }], { title });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); load.extras(); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
-  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); if (p === 'signins') signins.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; render(true); if (load[p]) load[p](); };
+  const goBack = () => { if (page === 'friends' && keyFrom) { keyFrom = false; page = 'extras'; wantKey = 'key'; render(true); read('extras'); } else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
+  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); if (p === 'signins') signins.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; lost.delete(p); read(p); render(true); };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
 
@@ -189,7 +220,7 @@ export function mountSettings(root) {
         rows.push({ key: 'l-' + s, kind: 'toggle', lead: s, label: sourceName(s), desc: off.has(s) ? t('wz.l.off') : gamesCountText(n),
           on: !off.has(s), run: () => setLauncherEnabled(s, off.has(s)) });
       }
-      rows.push(...thirdPartyRows());
+      rows.push(...thirdPartyRows(), ...partRow('launchers', 'tp', t('set.l.tp')));
       if (missing.length) rows.push({ key: 'missing', kind: 'info', quiet: true, label: t('set.l.missing') + ': ' + missing.join(', ') });
       rows.push({ key: 'rescan', kind: 'action', label: t('set.l.rescan'), value: scanning ? t('set.lib.scanning') : '', run: rescan });
       rows.push({ key: 'report', kind: 'action', label: t('set.l.report'), desc: t('set.l.reportHint'), run: copyDetectionReport });
@@ -211,7 +242,6 @@ export function mountSettings(root) {
     friends: () => {
       const c = state.friendsCfg;
       const rows = [{ key: 'intro', kind: 'info', label: t('wz.f.local') }];
-      if (!c) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('wz.f.master'), desc: t('wz.f.masterHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) });
       if (c.enabled) {
         rows.push({ key: 'social', kind: 'toggle', label: t('soc.set'), desc: t('soc.setHint'), on: c.social, run: () => setSocial({ on: !c.social }) });
@@ -245,9 +275,11 @@ export function mountSettings(root) {
         { key: 'theme', kind: 'action', chev: true, label: t('set.p.theme'), desc: t('set.p.themeHint'), value: data.activeTheme ? loc(data.activeTheme.name) : t('theme.' + (s.theme || 'dark')),
           run: () => openMenu(rl.el('theme'), [...THEMES.map((x) => ({ label: mark(!data.activeTheme && (s.theme || 'dark') === x, t('theme.' + x)), run: () => pickTheme(x) })),
             ...data.themes.map((th) => ({ label: mark(!!data.activeTheme && data.activeTheme.addon === th.addon && data.activeTheme.id === th.id, loc(th.addonName) + '  ·  ' + loc(th.name)), run: () => pickAddonTheme(th) }))], { title: t('set.p.theme') }) },
+        ...partRow('pictures', 'themes', t('set.p.addonThemes')),
         { key: 'accent', kind: 'action', chev: true, label: t('set.p.accent'), desc: t('set.p.accentHint'), value: t('accent.' + (s.accent || 'white')),
           run: () => openMenu(rl.el('accent'), ACCENTS.map((x) => ({ label: mark((s.accent || 'white') === x, t('accent.' + x)), run: () => patchSettings({ accent: x }) })), { title: t('set.p.accent') }) },
         { key: 'wall', kind: 'action', chev: true, label: t('set.p.wall'), desc: t('set.p.wallHint'), value: wp, run: () => wallpaperMenu() },
+        ...partRow('pictures', 'walls', t('set.p.wallList')),
         { key: 'steam', kind: 'toggle', label: t('set.p.steam'), desc: t('set.p.steamHint'), on: s.downloadArt !== false, run: () => patchSettings({ downloadArt: !(s.downloadArt !== false) }) },
         { key: 'ai', kind: 'toggle', label: t('set.p.ai'), desc: noVulkan ? t('set.p.noVulkan') : t('set.p.aiHint'), on: aiOn && !noVulkan,
           run: () => {
@@ -258,6 +290,7 @@ export function mountSettings(root) {
             else installComponent(AI);
           } },
       ];
+      if (!c && parts.has('comp')) return [...rows, ...partRow('pictures', 'comp', t('set.p.net'))];
       const status = busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : ready ? t('set.p.ready') : failed ? t('set.p.retry') : t('set.p.netGet', { mb });
       rows.push({ key: 'comp', kind: 'action', label: t('set.p.net'), value: status, bar: busy ? c.progress : null,
         desc: failed ? plainError(c.error) : ready ? t('set.p.removeHint') : busy ? t('set.p.cancelHint') : t('set.p.compFacts', { mb }),
@@ -356,7 +389,8 @@ export function mountSettings(root) {
       ];
       if (n.unread) rows.push({ key: 'readall', kind: 'action', label: t('set.n.readAll'), run: () => markAllRead() });
       if (n.items.length) rows.push({ key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) });
-      if (!n.items.length) rows.push({ key: 'none', kind: 'info', label: t('set.n.none') });
+      if (!n.items.length && lost.has('notifications')) rows.push(...pageLost('notifications', t('set.n.fail')));
+      else if (!n.items.length) rows.push({ key: 'none', kind: 'info', label: t('set.n.none') });
       for (const x of n.items.slice(0, 30)) rows.push({ key: 'note-' + x.id, kind: 'action', chev: true, label: noteText(x), desc: noteAge(x), value: x.read ? '' : t('set.n.new'), run: () => openNote(x) });
       rows.push({ key: 'about', kind: 'info', quiet: true, label: t('set.n.about') });
       return rows;
@@ -374,10 +408,12 @@ export function mountSettings(root) {
       return [
         ...bk.dataRows(),
         sync.dataRow(),
-        ...(data.saves ? [{ key: 'saves', kind: 'toggle', label: t('set.d.saves'), desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
+        ...(data.saves && !parts.has('saves') ? [{ key: 'saves', kind: 'toggle', label: t('set.d.saves'), desc: t('set.d.savesHint'), on: data.saves.autoAll, run: () => { data.saves.autoAll = !data.saves.autoAll; render(); api.savesSet({ autoAll: data.saves.autoAll }).catch((e) => { console.error(e); data.saves.autoAll = !data.saves.autoAll; toast(t('toast.saveFail')); render(); }); } }] : []),
+        ...partRow('data', 'saves', t('set.d.saves')),
         { key: 'h-pc', kind: 'head', label: t('bk.headOther') },
         { key: 'c-store', kind: 'action', label: t('set.d.clearStore'), desc: t('set.d.clearStoreHint'), value: c ? sizeText(c.storeBytes) : '', run: () => confirm(rl.el('c-store'), t('set.d.clearAsk', { what: t('set.d.storeWhat') }), t('set.d.clearDo'), () => clearCache('store')) },
         { key: 'c-art', kind: 'action', label: t('set.d.clearArt'), desc: t('set.d.clearArtHint'), value: c ? sizeText(c.artBytes) : '', run: () => confirm(rl.el('c-art'), t('set.d.clearAsk', { what: t('set.d.artWhat') }), t('set.d.clearDo'), () => clearCache('art')) },
+        ...partRow('data', 'cache', t('set.d.cacheSize')),
         { key: 'bug', kind: 'action', label: t('bug.report'), desc: t('bug.rowHint'), run: () => reportBug() },
         { key: 'diag', kind: 'action', label: t('set.d.diag'), desc: t('set.d.diagHint'), value: data.busy === 'diag' ? t('set.d.working') : '', run: () => exportDiag() },
         bk.folderNote(),
@@ -388,7 +424,7 @@ export function mountSettings(root) {
     signins: () => signins.page(),
 
     extras: () => {
-      const x = data.extras || { enabled: false, hasKey: false, profile: '', hltb: false };
+      const x = data.extras;
       return [
         { key: 'intro', kind: 'info', label: t('set.x.intro') },
         { key: 'ach', kind: 'toggle', label: t('set.x.ach'), desc: t('set.x.achHint'), on: !!x.enabled, run: () => saveExtras({ enabled: !x.enabled }) },
@@ -405,7 +441,6 @@ export function mountSettings(root) {
     mcp: () => {
       const m = data.mcp;
       const rows = [{ key: 'intro', kind: 'info', label: t('set.mcp.intro') }];
-      if (!m) return [...rows, { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       rows.push({ key: 'master', kind: 'toggle', label: t('set.mcp.master'), desc: m.error ? t('set.mcp.err', { e: m.error }) : m.enabled ? t('set.mcp.on') : t('set.mcp.off'), on: m.enabled, run: () => mcpSet({ enable: !m.enabled }) });
       if (m.enabled) {
         rows.push({ key: 'copy', kind: 'action', chev: true, label: t('set.mcp.copy'), desc: t('set.mcp.copyHint'), run: () => mcpCopyMenu(m) });
@@ -546,7 +581,7 @@ export function mountSettings(root) {
     const key = page || 'root';
     title.textContent = page === 'addon' ? ap.title() : DEV_UP[page] ? dev.title(page) : page === 'account' ? accNow.name : page === 'restoreone' ? bk.title() : page ? t('set.cat.' + page) : t('top.menu');
     if (!page) offerSeen();
-    rl.render(pages[key](), { scope: key, animate });
+    rl.render(blank[page] && blank[page]() ? blankRows(page) : pages[key](), { scope: key, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
   }
 
@@ -557,13 +592,13 @@ export function mountSettings(root) {
       if (on) {
         const at = takeOverlayAt();   // back from the screen a row opened: the same page and row
         const want = at ? at.page : state.settingsPage; state.settingsPage = null;
-        page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); loadAccounts(); load.profiles(); render(true);
+        page = null; keyFrom = false; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); lost.clear(); parts.clear(); loadAccounts(); read('profiles'); render(true);
         if (want && pages[want]) { rl.focusKey('nav-' + (PARENT[want] || want)); if (PARENT[want]) open(PARENT[want]); open(want); }
         else if (want) rl.focusKey('nav-' + want);   // back from a screen of its own
         if (at && at.key) rl.focusKey(at.key);
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('addonVer') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 

@@ -16,8 +16,33 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-fn read_json(p: &Path) -> Option<Value> {
-    serde_json::from_slice(&std::fs::read(p).ok()?).ok()
+/// Hears of a file that is there and cannot be used: its name and why.
+type Problem<'a> = &'a mut dyn FnMut(&str, &str);
+
+const UNKNOWN: &str = "unknown format";
+
+/// A file Heroic has not written yet (nobody signed in to that store) is no problem.
+fn read_json(root: &Path, file: &str, problem: Problem) -> Option<Value> {
+    match std::fs::read(root.join(file)) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|_| problem(file, UNKNOWN)).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            problem(file, &format!("cannot be read ({:?})", e.kind()));
+            None
+        }
+    }
+}
+
+/// The list `key` of a settings file; Heroic writes the file without it as long as there is nothing to list.
+fn list<'v>(v: &'v Value, key: &str, file: &str, problem: Problem) -> &'v [Value] {
+    match v.get(key) {
+        Some(Value::Array(a)) => a,
+        None if v.is_object() => &[],
+        _ => {
+            problem(file, UNKNOWN);
+            &[]
+        }
+    }
 }
 
 fn s(v: &Value, k: &str) -> Option<String> {
@@ -38,10 +63,10 @@ fn platform(v: &Value) -> Option<String> {
 }
 
 /// `{ games: [...] }` or `{ library: [...] }` -> app_name -> title.
-fn titles(paths: &[PathBuf]) -> HashMap<String, String> {
+fn titles(root: &Path, files: &[&str], problem: Problem) -> HashMap<String, String> {
     let mut m = HashMap::new();
-    for p in paths {
-        let Some(v) = read_json(p) else { continue };
+    for f in files {
+        let Some(v) = read_json(root, f, problem) else { continue };
         for key in ["games", "library"] {
             for g in v.get(key).and_then(Value::as_array).into_iter().flatten() {
                 if let (Some(id), Some(t)) = (s(g, "app_name").or_else(|| s(g, "appName")), s(g, "title")) {
@@ -59,8 +84,13 @@ fn play_secs(times: &Value, id: &str) -> u64 {
     entry.and_then(|e| e.get("totalPlayed")).and_then(Value::as_f64).map_or(0, |m| (m.max(0.0) * 60.0) as u64)
 }
 
-pub fn read_epic(root: &Path) -> Vec<ExternalGame> {
-    let Some(Value::Object(map)) = read_json(&root.join("legendaryConfig/legendary/installed.json")) else { return Vec::new() };
+pub fn read_epic(root: &Path, problem: Problem) -> Vec<ExternalGame> {
+    const FILE: &str = "legendaryConfig/legendary/installed.json";
+    let Some(v) = read_json(root, FILE, problem) else { return Vec::new() };
+    let Value::Object(map) = v else {
+        problem(FILE, UNKNOWN);
+        return Vec::new();
+    };
     map.iter()
         .filter(|(_, g)| !g.get("is_dlc").and_then(Value::as_bool).unwrap_or(false))
         .map(|(key, g)| {
@@ -80,13 +110,12 @@ pub fn read_epic(root: &Path) -> Vec<ExternalGame> {
         .collect()
 }
 
-pub fn read_gog(root: &Path) -> Vec<ExternalGame> {
-    let Some(v) = read_json(&root.join("gog_store/installed.json")) else { return Vec::new() };
-    let names = titles(&[root.join("store_cache/gog_library.json"), root.join("gog_store/library.json")]);
-    v.get("installed")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+pub fn read_gog(root: &Path, problem: Problem) -> Vec<ExternalGame> {
+    const FILE: &str = "gog_store/installed.json";
+    let Some(v) = read_json(root, FILE, problem) else { return Vec::new() };
+    let names = titles(root, &["store_cache/gog_library.json", "gog_store/library.json"], problem);
+    list(&v, "installed", FILE, problem)
+        .iter()
         .filter(|g| !g.get("is_dlc").and_then(Value::as_bool).unwrap_or(false))
         .filter_map(|g| {
             let id = s(g, "appName")?;
@@ -105,9 +134,14 @@ pub fn read_gog(root: &Path) -> Vec<ExternalGame> {
         .collect()
 }
 
-pub fn read_amazon(root: &Path) -> Vec<ExternalGame> {
-    let Some(Value::Array(list)) = read_json(&root.join("nile_config/nile/installed.json")) else { return Vec::new() };
-    let names = titles(&[root.join("store_cache/nile_library.json")]);
+pub fn read_amazon(root: &Path, problem: Problem) -> Vec<ExternalGame> {
+    const FILE: &str = "nile_config/nile/installed.json";
+    let Some(v) = read_json(root, FILE, problem) else { return Vec::new() };
+    let Value::Array(list) = v else {
+        problem(FILE, UNKNOWN);
+        return Vec::new();
+    };
+    let names = titles(root, &["store_cache/nile_library.json"], problem);
     list.iter()
         .filter_map(|g| {
             let id = s(g, "id")?;
@@ -126,12 +160,11 @@ pub fn read_amazon(root: &Path) -> Vec<ExternalGame> {
         .collect()
 }
 
-pub fn read_sideload(root: &Path) -> Vec<ExternalGame> {
-    let Some(v) = read_json(&root.join("sideload_apps/library.json")) else { return Vec::new() };
-    v.get("games")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+pub fn read_sideload(root: &Path, problem: Problem) -> Vec<ExternalGame> {
+    const FILE: &str = "sideload_apps/library.json";
+    let Some(v) = read_json(root, FILE, problem) else { return Vec::new() };
+    list(&v, "games", FILE, problem)
+        .iter()
         .filter(|g| g.get("is_installed").and_then(Value::as_bool).unwrap_or(true))
         .filter_map(|g| {
             let id = s(g, "app_name")?;
@@ -150,13 +183,13 @@ pub fn read_sideload(root: &Path) -> Vec<ExternalGame> {
         .collect()
 }
 
-/// Every installed Heroic game, sorted by title. Missing or damaged files just give fewer games.
-pub fn read_library(root: &Path) -> Vec<ExternalGame> {
-    let mut all = read_epic(root);
-    all.extend(read_gog(root));
-    all.extend(read_amazon(root));
-    all.extend(read_sideload(root));
-    let times = read_json(&root.join("store/timestamp.json")).unwrap_or_default();
+/// Every installed Heroic game, sorted by title. Missing or damaged files just give fewer games; `problem` hears of the damaged ones.
+pub fn read_library(root: &Path, problem: Problem) -> Vec<ExternalGame> {
+    let mut all = read_epic(root, problem);
+    all.extend(read_gog(root, problem));
+    all.extend(read_amazon(root, problem));
+    all.extend(read_sideload(root, problem));
+    let times = read_json(root, "store/timestamp.json", problem).unwrap_or_default();
     all.iter_mut().for_each(|g| g.playtime_secs = play_secs(&times, &g.id));
     all.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then(a.id.cmp(&b.id)));
     all
@@ -200,7 +233,7 @@ mod tests {
     #[test]
     fn reads_all_four_libraries() {
         let r = fixture();
-        let games = read_library(&r);
+        let games = read_library(&r, &mut |f, why| panic!("{f}: {why}"));
         let ids: Vec<_> = games.iter().map(|g| (g.origin.as_str(), g.id.as_str(), g.title.as_str())).collect();
         assert_eq!(
             ids,
@@ -228,10 +261,23 @@ mod tests {
     fn missing_or_broken_files_give_nothing() {
         let r = std::env::temp_dir().join(format!("hexplat-heroic-empty-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&r);
-        assert!(read_library(&r).is_empty());
-        std::fs::create_dir_all(r.join("gog_store")).unwrap();
+        let read = || {
+            let mut bad = Vec::new();
+            assert!(read_library(&r, &mut |f, why| bad.push(format!("{f}: {why}"))).is_empty());
+            bad
+        };
+        assert!(read().is_empty(), "never used is no problem");
+        for d in ["gog_store", "sideload_apps", "nile_config/nile", "legendaryConfig/legendary/installed.json"] {
+            std::fs::create_dir_all(r.join(d)).unwrap();
+        }
+        std::fs::write(r.join("gog_store/installed.json"), "{}").unwrap();
+        std::fs::write(r.join("nile_config/nile/installed.json"), "[]").unwrap();
+        std::fs::write(r.join("sideload_apps/library.json"), r#"{"games":{}}"#).unwrap();
+        let bad = read();
+        assert!(bad[0].starts_with("legendaryConfig/legendary/installed.json: cannot be read ("), "{bad:?}");
+        assert_eq!(bad[1..], ["sideload_apps/library.json: unknown format"]);
         std::fs::write(r.join("gog_store/installed.json"), "{not json").unwrap();
-        assert!(read_library(&r).is_empty());
+        assert!(read().contains(&"gog_store/installed.json: unknown format".to_string()));
         let _ = std::fs::remove_dir_all(&r);
     }
 }

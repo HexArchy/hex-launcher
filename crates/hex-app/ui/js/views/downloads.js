@@ -6,7 +6,8 @@ import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from 
 import { t } from '../i18n.js';
 import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
-import { allDownloads, describe, downloadMenu, retryAction, isBusy } from '../downloads.js';
+import { lostRows } from '../parts/lost.js';
+import { allDownloads, describe, downloadMenu, retryAction, isBusy, readDownloads, reloadStores } from '../downloads.js';
 import { promptTitle, showLabel, showPrompt } from '../prompts.js';
 import { clearStoreDownloads } from '../addonstores.js';
 
@@ -19,7 +20,7 @@ export function mountDownloads(root) {
 
   function row(d, sec) {
     const key = sec + d.id;
-    const r = { key, kind: 'action', lead: d.source, label: d.title, desc: describe(d) };
+    const r = { key, kind: 'action', lead: d.store ? 'addon' : d.source, label: d.title, desc: describe(d) };
     const asks = !d.store && state.prompts.find((p) => p.source === d.source && (p.id === d.id || (!p.id && d.wait === 'yourAnswer')));
     if (asks) return { ...r, desc: promptTitle(asks.kind, asks.source), value: showLabel(asks), run: () => showPrompt(asks) };
     if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, run: () => a.run(rl.el(key)) } : r; }
@@ -30,6 +31,9 @@ export function mountDownloads(root) {
     if (isBusy(d) && d.bytesTotal) r.bar = Math.min(1, (d.bytesDone || 0) / d.bytesTotal);
     return { ...r, chev: true, run: () => downloadMenu(d, rl.el(key)) };
   }
+
+  let lost = false;   // stays while the list is asked for again
+  const retry = () => { readDownloads(); if (!state.dlStores.length) reloadStores(); };
 
   function rows() {
     const { active, recent } = allDownloads();
@@ -43,7 +47,9 @@ export function mountDownloads(root) {
     section('next', t('dl.next'), next);
     section('recent', t('dl.recent'), recent);
     if (recent.length) out.push({ key: 'clear', kind: 'action', label: t('dl.clear'), run: () => { clearStoreDownloads(); api.downloadsClear().catch((e) => console.error(e)); } });
-    if (!active.length && !recent.length && !loose.length) out.push({ key: 'none', kind: 'info', label: t('dl.none') });
+    if (state.dlRead !== 'wait') lost = state.dlRead === 'lost';
+    if (lost) out.unshift(...lostRows(t(out.length ? 'dl.old' : 'dl.lost'), retry, state.dlRead === 'wait'));
+    else if (!out.length) out.push(state.dlRead === 'wait' ? { key: 'wait', kind: 'info', quiet: true, label: t('store.loading') } : { key: 'none', kind: 'info', label: t('dl.none') });
     return out;
   }
   const render = (animate = false) => rl.render(rows(), { scope: 'downloads', animate });
@@ -52,9 +58,9 @@ export function mountDownloads(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'downloads';
       root.hidden = !on;
-      if (on) { rl.fi = 0; rl.reset(); render(true); const at = takeOverlayAt(); if (at) ['now', 'next', 'recent'].forEach((s) => rl.focusKey(s + at)); requestAnimationFrame(() => root.classList.add('shown')); }
+      if (on) { if (state.dlRead === 'lost') { lost = true; retry(); } rl.fi = 0; rl.reset(); render(true); const at = takeOverlayAt(); if (at) ['now', 'next', 'recent'].forEach((s) => rl.focusKey(s + at)); requestAnimationFrame(() => root.classList.add('shown')); }
       else root.classList.remove('shown');
-    } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads'))) render();
+    } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('dlRead') || keys.has('prompts') || keys.has('addonDownloads'))) render();
   });
 
   return {

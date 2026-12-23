@@ -2,7 +2,7 @@
 import { api, onNotesChanged, onBigScreen, onLibrarySave, onBackendEvent } from './ipc.js';
 import { isStageOpen } from './parts/stage.js';
 import { closeMenu } from './parts/menu.js';
-import { state, set } from './state.js';
+import { state, set, screenFromOverlay } from './state.js';
 import { toast } from './parts/toast.js';
 import { openStorePage } from './shop.js';
 import { fmtLastPlayed } from './util.js';
@@ -11,7 +11,7 @@ import { t } from './i18n.js';
 // ---- notification centre
 
 export async function loadNotes() {
-  try { set({ notes: await api.notesList() }); } catch (e) { console.error(e); }
+  try { set({ notes: await api.notesList() }); return true; } catch (e) { console.error(e); return false; }
 }
 
 /** One line for a note: the backend stores facts (kind, game title, a price / count), the words come from here. */
@@ -54,13 +54,15 @@ export function bindBigScreen() {
   window.addEventListener('gamepadconnected', () => { if (state.settings.bigScreenOnPad && !state.fullscreen) api.enterBigScreen().catch(() => {}); });
 }
 
-/** Mark read and go where the note points. */
+/** Mark read and go where the note points. From the list of notes Back returns to the note, wherever it led. */
 export async function openNote(n) {
   if (!n.read) api.notesRead(n.id).then(loadNotes).catch(() => {});
-  if (n.kind === 'price' && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title, null, state.overlay === 'settings' ? { page: 'notifications', key: 'note-' + n.id } : null);
-  else if (n.kind === 'free') set({ overlay: null, screen: 'store', storeTab: 'free' });
-  else if (n.kind === 'found') set({ overlay: null, screen: 'home', homeJump: 'recent' });
-  else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan());
+  const at = state.overlay === 'settings' ? { page: 'notifications', key: 'note-' + n.id } : null;
+  const tab = (patch) => (at ? screenFromOverlay(patch, at) : set({ ...patch, overlay: null }));
+  if (n.kind === 'price' && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title, null, at);
+  else if (n.kind === 'free') tab({ screen: 'store', storeTab: 'free' });
+  else if (n.kind === 'found') tab({ screen: 'home', homeJump: 'recent' });
+  else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan(null, at && { overlay: 'settings', at }));
   else if (n.kind === 'update') import('./parts/update.js').then((m) => m.askAgain());
 }
 

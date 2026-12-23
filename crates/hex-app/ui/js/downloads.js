@@ -45,10 +45,18 @@ function tellEnded(before, now) {
 }
 
 export async function bindDownloads() {
-  onDownloadsChanged((v) => { tellEnded(state.downloads, v); set({ downloads: v }); });
-  try { set({ downloads: await api.downloadsView(), dlStores: await api.downloadsStores() }); }
-  catch (e) { console.error(e); }
+  onDownloadsChanged((v) => { news++; tellEnded(state.downloads, v); set({ downloads: v, dlRead: 'ok' }); });
+  readDownloads();
+  reloadStores();
   loadHexItch();
+}
+let news = 0;   // lists the backend sent by itself: newer than a read that began before
+/** Reads the list; when that fails the last known one stays. */
+export async function readDownloads() {
+  const at = news;
+  set({ dlRead: 'wait' });
+  try { const v = await api.downloadsView(); if (at === news) set({ downloads: v, dlRead: 'ok' }); }
+  catch (e) { console.error(e); if (at === news) set({ dlRead: 'lost' }); }
 }
 
 /** Which itch.io games are Hex's own installs. */

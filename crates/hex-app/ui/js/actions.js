@@ -247,7 +247,7 @@ export async function patchSettings(patch) {
 }
 
 export async function loadComponents() {
-  try { const list = await api.getComponents(); set({ components: Object.fromEntries(list.map((c) => [c.id, c])) }); } catch (e) { console.error(e); }
+  try { const list = await api.getComponents(); set({ components: Object.fromEntries(list.map((c) => [c.id, c])) }); return true; } catch (e) { console.error(e); return false; }
 }
 
 export async function installComponent(id) {
@@ -311,7 +311,7 @@ function putAccount(a) {
 }
 
 export async function loadAccounts() {
-  try { set({ accounts: (await api.getAccounts()) || [] }); } catch (e) { console.error(e); }
+  try { set({ accounts: (await api.getAccounts()) || [], accLost: false }); } catch (e) { console.error(e); set({ accLost: !state.accounts.length }); }
 }
 
 /** Opens the store's login window; resolves when it is closed. */
@@ -452,8 +452,9 @@ async function doUninstall(g, setup) {
 // ---- third-party launchers (Minecraft and other families): one library tile, several launchers
 
 /** Looks for launcher groups on this PC. Never throws. */
+/** False when the read failed. */
 export async function loadThirdParty() {
-  try { set({ thirdParty: (await api.thirdPartyGroups()) || [] }); } catch (e) { console.error(e); }
+  try { set({ thirdParty: (await api.thirdPartyGroups()) || [] }); return true; } catch (e) { console.error(e); return false; }
 }
 
 const groupOf = (g) => state.thirdParty.find((x) => 'thirdparty:' + x.id === g.id) || null;

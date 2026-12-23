@@ -2,7 +2,7 @@
 // Focus moves between top bar, hero button and sub-tabs (zones, driven by input.js) and the content cells (driven here).
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, subscribe, backToOverlay } from '../state.js';
 import { t } from '../i18n.js';
 import { createStoreCard, fillStoreFace, storeArt, ownedText } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
@@ -138,19 +138,10 @@ export function mountStore(root) {
   function skeletons(n) { return Array.from({ length: n }, () => h('span', { class: 'scard skel', 'aria-hidden': 'true' }, h('span', { class: 'sfwrap' }, h('span', { class: 'sface' })), h('span', { class: 'sname' }), h('span', { class: 'smeta' }))); }
 
   function renderFront() {
-    const f = cat.front;
-    if (!f) {
-      if (cat.frontFailed) {
-        const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
-        list.append(e.el); cells = [e.row];
-      } else {
-        list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.topSellers')), h('div', { class: 'crow-items' }, skeletons(4))));
-      }
-      return;
-    }
+    const f = cat.front || {}, waiting = !cat.front && !cat.frontFailed;   // what other sources have sent shows meanwhile
     const sections = [['cat.topSellers', f.topSellers, { sort: 'popular' }], ['cat.new', f.newReleases, { sort: 'new' }], ['cat.soon', f.comingSoon, { comingSoon: true, releasedOnly: false }]];
     // the catalogue itself is empty: say so first, the rows below it (viewed lately, other stores) stay usable
-    if (!sections.some(([, items]) => items && items.length) && !(f.genres || []).length) {
+    if (!waiting && !sections.some(([, items]) => items && items.length) && !(f.genres || []).length) {
       const e = emptyBlock(t('cat.offline'), t('cat.offlineHint'), [{ label: t('cat.retry'), run: () => loadFront(true) }]);
       list.append(e.el); cells.push(e.row);
     }
@@ -159,6 +150,7 @@ export function mountStore(root) {
       list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.recent')), h('div', { class: 'crow-items' }, row.map((c) => c.el))));
       cells.push(row);
     }
+    if (waiting) list.append(h('section', { class: 'crow' }, h('h3', null, t('cat.topSellers')), h('div', { class: 'crow-items' }, skeletons(4))));
     for (const [title, items, patch] of sections) {
       if (!items || !items.length) continue;
       const row = uniq(items).map(catCell);
@@ -320,12 +312,12 @@ export function mountStore(root) {
     let changed = false;
     if (tab === 'catalog' && due('cat', 45)) {
       const s = state.shopSettings || {};
+      const show = () => { if (state.storeTab === tab && cat.mode === 'front' && state.screen === 'store') render(); };   // each row as it comes: one of them may take long
       await Promise.all([
-        api.shopRecent().then((r) => { recent = r || []; }).catch(() => {}),
-        s.gogCatalog !== false && (s.sources || {}).gog !== false ? api.shopCatalogExtra('gog').then((r) => { extras.gog = r || []; }).catch(() => {}) : (extras.gog = []),
-        s.epicCatalog && (s.sources || {}).epic !== false ? api.shopCatalogExtra('epic').then((r) => { extras.epic = r || []; }).catch(() => {}) : (extras.epic = []),
+        api.shopRecent().then((r) => { recent = r || []; show(); }).catch(() => {}),
+        s.gogCatalog !== false && (s.sources || {}).gog !== false ? api.shopCatalogExtra('gog').then((r) => { extras.gog = r || []; show(); }).catch(() => {}) : (extras.gog = []),
+        s.epicCatalog && (s.sources || {}).epic !== false ? api.shopCatalogExtra('epic').then((r) => { extras.epic = r || []; show(); }).catch(() => {}) : (extras.epic = []),
       ]);
-      changed = true;
     } else if (tab === 'free' && due('free', 120)) {
       try {
         const q = { ...defaultQuery(), freeToPlay: true, hideOwned: true, sort: 'popular' };
@@ -377,7 +369,7 @@ export function mountStore(root) {
     cells = [];
     list.className = 'sbody ' + tab + (tab === 'catalog' ? ' ' + cat.mode : '');
     list.replaceChildren();
-    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
+    note.hidden = tab === 'catalog' ? !(cat.mode === 'grid' && cat.stale && !cat.offline) : !(home && !home.lost && (home.offline || (home.failed && home.failed.length) || home.updatedAt));
     if (tab !== 'catalog' && home) note.textContent = [home.offline ? t('store.offline') : home.failed && home.failed.length ? t('store.oneFailed', { store: home.failed[0] === 'epic' ? 'Epic Games' : 'Steam' }) : null, home.updatedAt ? ageText(home.updatedAt) : null].filter(Boolean).join(' · ');
     else note.textContent = t('store.offline');
     if (!home && tab !== 'catalog') { list.append(...skeletons(8)); return; }
@@ -385,7 +377,10 @@ export function mountStore(root) {
       renderCatalog();
     } else if (tab === 'wishlist') {
       const items = sortWish(home.wishlist || []);
-      if (!items.length) {
+      if (!items.length && home.lost) {
+        const e = emptyBlock(t('cat.offline'), t('store.offlineHint'), [{ label: t('cat.retry'), run: retry }]);
+        list.append(e.el); cells = [e.row];
+      } else if (!items.length) {
         const buttons = [];
         if (home.steamSignedIn) buttons.push({ label: t('store.importSteam'), run: () => importSteamWishlist() });
         buttons.push({ label: t('store.importLink'), run: importProfileLink });
@@ -509,7 +504,8 @@ export function mountStore(root) {
         case 'menu': { const c = cur(); const m = c && c.menu && c.menu(); if (m) openMenu(c.el, m); return true; }
         case 'back':
           if (state.storeTab === 'catalog' && cat.mode === 'grid') { focusKey = null; backToFront(); return true; }
-          set({ screen: 'home' }); return true;
+          if (!backToOverlay()) set({ screen: 'home' });
+          return true;
         case 'filters': if (state.storeTab !== 'catalog' || cat.mode !== 'grid') return false; openSheet(); return true;   // the front has no filters
         default: return false;
       }

@@ -8,6 +8,10 @@ use crate::service::{steam_app_id, steam_item, ShopService};
 use crate::types::*;
 use crate::wishlist::Wishlist;
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+/// How long the front page goes on asking for its smaller parts.
+const FRONT_PATIENCE: Duration = Duration::from_secs(15);
 
 fn lang_ok(l: &str) -> bool {
     matches!(l, "ru" | "en")
@@ -131,6 +135,9 @@ impl ShopService {
             return Err("lang must be ru or en".into());
         }
         let wl = self.lock().clone();
+        // three requests in a row, each with its own long timeout: after a slow one the rest comes from the cache, so the rows that arrived are shown
+        let began = Instant::now();
+        let more = || network && began.elapsed() < FRONT_PATIENCE;
         Ok(self.with_ctx(network, |ctx| {
             let region = ctx.settings.region.clone();
             let f = catalog::featured(ctx, &region, lang, network);
@@ -139,7 +146,7 @@ impl ShopService {
             let f = f.value.unwrap_or_default();
             // Russian rows: Steam's Russian name can be an unrelated Latin title (see `prefer_english_name`); the English list is cached too
             let en: HashMap<u32, String> = if lang == "ru" {
-                let e = catalog::featured(ctx, &region, "en", network).value.unwrap_or_default();
+                let e = catalog::featured(ctx, &region, "en", more()).value.unwrap_or_default();
                 e.top_sellers.iter().chain(&e.new_releases).chain(&e.coming_soon).map(|i| (i.id, i.name.clone())).collect()
             } else {
                 HashMap::new()
@@ -164,7 +171,7 @@ impl ShopService {
                     .collect()
             };
             let genres = {
-                let tags = catalog::tag_list(ctx, lang, network).value.unwrap_or_default();
+                let tags = catalog::tag_list(ctx, lang, more()).value.unwrap_or_default();
                 GENRE_IDS.iter().take(8).filter_map(|id| tags.iter().find(|t| t.id == *id).cloned()).collect()
             };
             StoreFront {

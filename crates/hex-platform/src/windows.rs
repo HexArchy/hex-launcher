@@ -247,7 +247,7 @@ impl ProcessLauncher for WinLauncher {
         Ok(())
     }
     fn reveal(&self, path: &Path) -> Result<()> {
-        std::process::Command::new(sysdir::explorer()).arg(format!("/select,{}", path.display())).spawn()?;
+        std::process::Command::new(sysdir::explorer()).raw_arg(select_arg(path)?).spawn()?;
         Ok(())
     }
     fn spawn_tool(&self, exe: &Path, args: &[String], cwd: Option<&Path>) -> Result<std::process::Child> {
@@ -414,6 +414,16 @@ impl SystemInfo for WinSystem {
     }
 }
 
+/// Explorer reads its own command line: the quotes belong around the path, not around the whole switch,
+/// or a path with spaces or commas opens the wrong folder.
+fn select_arg(path: &Path) -> Result<String> {
+    let p = path.display().to_string();
+    if p.contains('"') {
+        return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput).into());
+    }
+    Ok(format!("/select,\"{p}\""))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,5 +491,15 @@ mod tests {
         for c in [Capability::DisplayControl, Capability::Notifier, Capability::Elevation, Capability::StreamingHost, Capability::Autostart] {
             assert!(p.supports(c), "{c:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::*;
+    #[test]
+    fn explorer_gets_quotes_around_the_path_only() {
+        assert_eq!(select_arg(Path::new(r"D:\My Games\a, b.exe")).unwrap(), r#"/select,"D:\My Games\a, b.exe""#);
+        assert!(select_arg(Path::new(r#"D:\a" /root,b"#)).is_err());
     }
 }

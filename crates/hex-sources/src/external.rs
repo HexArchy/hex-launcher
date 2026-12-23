@@ -3,6 +3,7 @@
 //! Games start through the launcher (`heroic://launch?...`, `lutris:rungameid/<id>`). Read-only; nothing here runs anything.
 //! Heroic's Epic and GOG games are not here: they merge into the Epic / GOG sources (`heroic.rs`).
 
+use crate::report;
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use hex_platform::{ExternalGame, Platform, StoreId};
 
@@ -25,7 +26,7 @@ impl ExternalSource {
             return Vec::new();
         }
         let Some(loc) = Platform::shared().store(self.store) else { return Vec::new() };
-        let games: Vec<ExternalGame> = loc.games().unwrap_or_default();
+        let games: Vec<ExternalGame> = loc.games(&mut |file, why| report::problem(file, why)).unwrap_or_default();
         games.into_iter().filter_map(|g| g.to_scanned()).filter(|(g, _)| g.source == self.source).collect()
     }
 }

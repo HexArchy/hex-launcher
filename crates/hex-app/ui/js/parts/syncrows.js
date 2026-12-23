@@ -2,6 +2,7 @@
 import { t } from '../i18n.js';
 import { api, onSyncChanged } from '../ipc.js';
 import { folderName, pickCloud } from './cloudpick.js';
+import { lostRows } from './lost.js';
 import { toast } from './toast.js';
 import { dateText } from './backuprows.js';
 
@@ -11,9 +12,16 @@ const errorText = (e) => { const k = String((e && e.message) || e); return t('sy
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createSyncPage({ rl, show, isPage, rerender }) {
   let s = null, busy = false;
+  let lost = false, reading = false, turn = 0;   // lost: the last look at the state failed
 
   async function load() {
-    try { s = await api.syncStatus(); } catch (e) { console.error(e); }
+    const my = ++turn;
+    reading = true;
+    if (lost) rerender();   // tried again: the row says so
+    let bad = false;
+    try { const n = await api.syncStatus(); if (my === turn) s = n; } catch (e) { console.error(e); bad = true; }
+    if (my !== turn) return;   // a newer answer is there or on its way
+    reading = false; lost = bad;
     rerender();
   }
   onSyncChanged(() => { if (!busy && (isPage('sync') || isPage('data'))) load(); });
@@ -21,7 +29,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
   async function act(call) {
     if (busy) return;
     busy = true; rerender();
-    try { s = await call(); } catch (e) { console.error(e); toast(errorText(e), 7000); }
+    try { s = await call(); turn++; lost = reading = false; } catch (e) { console.error(e); toast(errorText(e), 7000); }
     busy = false; rerender();
   }
 
@@ -33,15 +41,17 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
   const chooseMenu = (key) => pickCloud({ at: rl.el(key), offers: offers(), folder: s.folder, title: t('sync.pick'), choose });
   const flip = () => (s.enabled ? act(() => api.syncEnable(false)) : s.folder ? act(() => api.syncEnable(true)) : chooseMenu('on'));
 
-  const stateText = () => (busy || s.running ? t('set.d.working') : s.lastOk ? t('sync.last', { d: dateText(s.lastOk) }) : '');
+  const stateText = () => (busy || (s.running && !lost) ? t('set.d.working') : s.lastOk ? t('sync.last', { d: dateText(s.lastOk) }) : '');
 
   return {
     load,
-    dataRow: () => ({ key: 'bk-sync', kind: 'nav', label: t('set.cat.sync'), desc: t('sync.rowHint'), value: s ? t(s.enabled ? 'sync.on' : 'sync.off') : '', run: () => show('sync') }),
+    dataRow: () => ({ key: 'bk-sync', kind: 'nav', label: t('set.cat.sync'), desc: t('sync.rowHint'), value: s ? t(s.enabled ? 'sync.on' : 'sync.off') : lost ? t('set.partFail') : '', run: () => show('sync') }),
     page: () => {
-      if (!s) return [{ key: 'wait', kind: 'info', label: t('set.d.working') }];
+      const bad = lost ? lostRows(t('sync.lost'), load, reading) : [];
+      if (!s) return lost ? bad : [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
       const rows = [
         { key: 'intro', kind: 'info', label: t('sync.intro') },
+        ...bad,
         { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t('sync.switchHint'), on: s.enabled, run: flip },
       ];
       if (!s.folder && adviceText()) rows.push({ key: 'advice', kind: 'info', quiet: true, label: adviceText() });

@@ -34,8 +34,12 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
   }
 
   async function openOne(b) {
-    cur = b; info = null; error = ''; replace = false; chosen.clear();
     show('restoreone');
+    await preview(b);
+  }
+  async function preview(b) {
+    cur = b; info = null; error = ''; replace = false; chosen.clear();
+    if (isPage('restoreone')) rerender();
     try {
       const p = await api.backupPreview(b.name);
       if (cur !== b) return;
@@ -98,7 +102,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     dataRows: () => [
       { key: 'h-bk', kind: 'head', label: t('bk.head') },
       { key: 'bk-make', kind: 'action', label: t('bk.make'), desc: t('bk.makeHint'), value: busy === 'make' ? t('set.d.working') : '', run: make },
-      { key: 'bk-restore', kind: 'nav', label: t('set.cat.restore'), desc: t('bk.restoreHint'), value: list.length ? String(list.length) : '', run: () => show('restore') },
+      { key: 'bk-restore', kind: 'nav', label: t('set.cat.restore'), desc: t('bk.restoreHint'), value: listFailed ? t('set.partFail') : list.length ? String(list.length) : '', run: () => show('restore') },
     ],
     pages: {
       restore: () => [
@@ -108,7 +112,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
         { key: 'folder', kind: 'action', label: t('bk.folder'), desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
       ],
       restoreone: () => {
-        if (error) return [{ key: 'err', kind: 'info', label: error }, { key: 'folder', kind: 'action', label: t('bk.folder'), run: () => api.backupOpenFolder().catch(() => {}) }];
+        if (error) return [{ key: 'err', kind: 'info', label: error }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => preview(cur) }, { key: 'folder', kind: 'action', label: t('bk.folder'), run: () => api.backupOpenFolder().catch(() => {}) }];
         if (!info) return [{ key: 'wait', kind: 'info', label: t('bk.reading') }];
         const parts = PARTS.filter((p) => info.parts.includes(p));
         const rows = [{ key: 'from', kind: 'info', quiet: true, label: [info.version && t('bk.from', { v: info.version }), info.profile && t('bk.profile', { n: info.profile })].filter(Boolean).join(' · ') || t('bk.oldFile') }];

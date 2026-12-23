@@ -150,6 +150,22 @@ pub fn default_iface(route: &str) -> Option<String> {
         .map(|(_, i)| i)
 }
 
+/// The same for `/proc/net/ipv6_route`: destination, its length, source, its length, next hop, metric, references, uses, flags, interface,
+/// the numbers in hex. The kernel keeps a "no way out" default on `lo`.
+pub fn default_iface6(route: &str) -> Option<String> {
+    const REJECT: u32 = 0x200;
+    let hex = |s: &str| u32::from_str_radix(s, 16).unwrap_or(u32::MAX);
+    route
+        .lines()
+        .filter_map(|l| {
+            let c: Vec<&str> = l.split_whitespace().collect();
+            let default = c.len() > 9 && c[0].bytes().all(|b| b == b'0') && c[1] == "00" && hex(c[8]) & REJECT == 0 && c[9] != "lo";
+            default.then(|| (hex(c[5]), c[9].to_string()))
+        })
+        .min()
+        .map(|(_, i)| i)
+}
+
 impl SystemStatus for SysfsStatus {
     fn battery(&self) -> Option<Battery> {
         batteries(Path::new("/sys/class/power_supply")).0
@@ -159,7 +175,9 @@ impl SystemStatus for SysfsStatus {
     }
     fn network(&self) -> Option<Network> {
         let route = std::fs::read_to_string("/proc/net/route").ok()?;
-        let Some(iface) = default_iface(&route) else { return Some(Network { kind: NetworkKind::Offline, internet: false }) };
+        // a network without IPv4 has its way out in the other table only
+        let v6 = || default_iface6(&std::fs::read_to_string("/proc/net/ipv6_route").ok()?);
+        let Some(iface) = default_iface(&route).or_else(v6) else { return Some(Network { kind: NetworkKind::Offline, internet: false }) };
         let dir = Path::new("/sys/class/net").join(&iface);
         let kind = if dir.join("wireless").is_dir() {
             NetworkKind::Wifi
@@ -198,5 +216,17 @@ mod tests {
         let t = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\nwlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\neth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\n";
         assert_eq!(default_iface(t).as_deref(), Some("eth0"));
         assert_eq!(default_iface("Iface\n"), None);
+    }
+
+    #[test]
+    fn default_route_without_ipv4() {
+        const ANY: &str = "00000000000000000000000000000000";
+        let line = |to: &str, len: &str, metric: &str, flags: &str, dev: &str| {
+            format!("{to} {len} {ANY} 00 fe800000000000000000000000000001 {metric} 00000001 00000000 {flags} {dev:>8}\n")
+        };
+        let none = line(ANY, "00", "ffffffff", "00200200", "lo") + &line("fe800000000000000000000000000000", "40", "00000100", "00000001", "eth0");
+        assert_eq!(default_iface6(&none), None);
+        let t = none + &line(ANY, "00", "00000258", "00000003", "wlan0") + &line(ANY, "00", "00000064", "00000003", "eth0");
+        assert_eq!(default_iface6(&t).as_deref(), Some("eth0"));
     }
 }

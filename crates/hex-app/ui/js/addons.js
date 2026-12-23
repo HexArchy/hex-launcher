@@ -211,8 +211,8 @@ const seenVer = new Map();   // addon id -> installed version (a changed version
 
 /** Reloads the list. `only` = the addon that changed (its content is asked again, the others keep their last answer). */
 export async function loadAddons(only) {
-  let list = [];
-  try { list = await api.addonsList(); } catch (e) { console.error(e); }
+  let list;
+  try { list = await api.addonsList(); } catch (e) { console.error(e); return false; }   // the running add-ons stay as they are
   set({ addons: list, addonVer: state.addonVer + 1 });
   for (const b of [...boxes.values()]) {
     const a = list.find((x) => x.id === b.id);
@@ -227,6 +227,7 @@ export async function loadAddons(only) {
 
   loadAddonTheme();   // the backend drops a theme addon that was switched off, so its colours must go too
   refreshContent(only);
+  return true;
 }
 
 /** A deal of a store source as a tile: "-50% · 7.50 EUR" under the title, the https page of the offer as its target. */

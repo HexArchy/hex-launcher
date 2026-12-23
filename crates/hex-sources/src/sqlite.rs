@@ -5,6 +5,7 @@
 //! blocked; a copy taken in the middle of a write is noticed and taken again. Only the tables asked for are
 //! decoded: an adapter must never ask for one with sign-in keys (itch keeps them in `profiles`). Format: <https://www.sqlite.org/fileformat2.html>.
 
+use crate::report;
 use hex_core::SourceError;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -329,6 +330,9 @@ impl Db {
         let root = def.get(3).and_then(Value::int).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad("root page"))?;
         let (cols, rowid) = columns(&def.get(4).and_then(Value::text).unwrap_or_default());
         let at: Vec<Option<usize>> = want.iter().map(|w| cols.iter().position(|c| c.eq_ignore_ascii_case(w))).collect();
+        for (w, _) in want.iter().zip(&at).filter(|(_, a)| a.is_none()) {
+            report::problem(&format!("database table {table}"), format!("no column {w}"));
+        }
         let rows = self.rows(root)?.into_iter().map(|(id, mut r)| {
             at.iter()
                 .map(|i| match i {
