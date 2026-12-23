@@ -29,6 +29,10 @@ pub trait Http: Send + Sync {
     fn post_json(&self, _url: &str, _headers: &[(&str, &str)], _body: &str) -> Result<Vec<u8>, NetError> {
         Err(NetError::Blocked)
     }
+    /// POST form fields, for the few reads of Steam that take their question this way.
+    fn post_form(&self, _url: &str, _fields: &[(&str, &str)]) -> Result<Vec<u8>, NetError> {
+        Err(NetError::Blocked)
+    }
 }
 
 const HOSTS: [&str; 16] = [
@@ -208,6 +212,15 @@ fn resolve(base: &str, loc: &str) -> String {
 }
 
 impl Http for UreqHttp {
+    fn post_form(&self, url: &str, fields: &[(&str, &str)]) -> Result<Vec<u8>, NetError> {
+        if !allowed(url) {
+            return Err(NetError::Blocked);
+        }
+        if is_steam(url) && !(if is_background() { self.steam_bg.acquire() } else { self.steam.acquire() }) {
+            return Err(NetError::Capped);
+        }
+        read_body(self.agent.post(url).send_form(fields).map_err(map_error)?)
+    }
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Vec<u8>, NetError> {
         if !allowed(url) {
             return Err(NetError::Blocked);

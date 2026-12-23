@@ -459,6 +459,8 @@ fn threat_10_many_and_slow_connections() {
     let at = Instant::now();
     held[0].write_all(b"GET / HTTP/1.1\r\n").unwrap();
     let mut slow = held.remove(0);
+    // now: macOS refuses it on a connection the server has closed
+    slow.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
     let drip = std::thread::spawn(move || {
         for _ in 0..40 {
             if slow.write_all(b"X").is_err() {
@@ -466,7 +468,6 @@ fn threat_10_many_and_slow_connections() {
             }
             std::thread::sleep(Duration::from_millis(40));
         }
-        slow.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut b = [0u8; 64];
         slow.read(&mut b).unwrap_or(0)
     });

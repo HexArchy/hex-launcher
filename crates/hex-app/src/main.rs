@@ -31,6 +31,7 @@ mod launchopts;
 mod macpads;
 mod mcp;
 mod media;
+mod mods;
 mod news;
 mod notify;
 mod padmouse;
@@ -756,6 +757,11 @@ fn main() {
             saves::saves_place,
             saves::saves_open_backups,
             saves::saves_pick_folder,
+            mods::mods_info,
+            mods::mods_choose,
+            mods::mods_open,
+            mods::mods_seen,
+            mods::mods_names,
             phone::phone_status,
             phone::phone_set_enabled,
             phone::phone_code,

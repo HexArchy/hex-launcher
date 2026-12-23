@@ -265,6 +265,12 @@ export const api = {
   savesPlace: (id, key, what) => call('saves_place', { id, key, what }),
   savesOpenBackups: (id) => call('saves_open_backups', { id }),
   savesPickFolder: (id, title) => call('saves_pick_folder', { id, title }),
+  // mods of a game (src/mods.rs)
+  modsInfo: (id) => call('mods_info', { id }),
+  modsNames: (id) => call('mods_names', { id }),
+  modsChoose: (id, way) => call('mods_choose', { id, way }),
+  modsOpen: (id, group, what, item) => call('mods_open', { id, group, what, item: item || null }),
+  modsSeen: (id, key) => call('mods_seen', { id, key }),
   getPcgw: (id) => call('get_pcgw', { id }),
   mediaList: (rescan) => call('media_list', { rescan: !!rescan }),
   mediaGame: (id) => call('media_game', { id }),

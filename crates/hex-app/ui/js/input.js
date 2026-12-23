@@ -50,6 +50,7 @@ const SPACE_ACCEPTS = new Set([
   'padtest',
   'storage',
   'saves',
+  'mods',
   'copies',
   'media',
   'downloads',
@@ -167,6 +168,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'padtest') return v.padtest.command(cmd);
     if (state.overlay === 'storage') return v.storage.command(cmd);
     if (state.overlay === 'saves') return v.saves.command(cmd);
+    if (state.overlay === 'mods') return v.mods.command(cmd);
     if (state.overlay === 'folderscan') return v.folderscan.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;

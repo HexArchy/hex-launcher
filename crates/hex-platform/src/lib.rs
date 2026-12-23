@@ -35,6 +35,7 @@ pub mod gamefiles;
 pub mod gamepad;
 pub mod host;
 pub mod lan;
+pub mod modtools;
 pub mod packages;
 pub mod padread;
 #[cfg(target_os = "linux")]
@@ -48,6 +49,7 @@ mod pointer_linux;
 #[cfg(target_os = "macos")]
 mod pointer_macos;
 pub mod prefixes;
+pub mod qini;
 pub mod reg;
 pub mod secret;
 pub mod steam;

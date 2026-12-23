@@ -322,6 +322,8 @@ Object.assign(own, makeDemoShop({ games, emit, NOW }));
 export const CORE = ['prompts_view', 'update_view', 'get_components', 'get_data_notices', 'get_launch_mode', 'list_wallpapers', 'window_minimize', 'window_toggle_maximize', 'window_is_maximized', 'window_set_fullscreen', 'window_close'];
 /** The way to these is hidden in the demo (feature switches in pc.js, `visibleRows`, nothing signed in, no add-ons). */
 export const HIDDEN = [
+  // no game of the demo has mods
+  'mods_names', 'mods_choose', 'mods_open', 'mods_seen',
   // the statistics of the demo cover a few weeks: no year to tell
   'year_review', 'year_trophies', 'year_picture_save', 'year_picture_copy', 'year_picture_show', 'year_picture_can_copy',
   // the demo does not update itself

@@ -24,6 +24,7 @@ is on; and when you open the game's page.
 | Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title |
 | Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
+| "Mods" of a Steam game with Workshop items, when you open that page; the answer is kept for two weeks | `api.steampowered.com` | numbers of the Workshop items |
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
 | "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `*.steamstatic.com` (pictures inside the notes) | app number |
 | macOS: "On Mac" label | `www.protondb.com` | app number |
