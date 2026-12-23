@@ -10,11 +10,14 @@ pub mod custom;
 pub mod diskuse;
 pub mod enhance;
 mod error;
+pub mod folderscan;
 pub mod group;
 pub mod heroes;
 pub mod images;
 pub mod itchart;
 pub mod launch;
+pub mod libdata;
+pub mod libsync;
 pub mod logo;
 pub mod overrides;
 pub mod persist;
@@ -23,12 +26,14 @@ pub mod playnite;
 pub mod procs;
 pub mod quit;
 pub mod saves;
+pub mod sealed;
 pub mod smart;
 pub mod squareart;
 pub mod steamart;
 mod store;
 pub mod suggest;
 pub mod sysdir;
+pub mod undo;
 
 pub use batch::{BatchChange, BatchResult};
 pub use error::StoreError;
@@ -36,6 +41,7 @@ pub use group::normalize_title;
 pub use launch::{LaunchError, LaunchOptions, LaunchService, LaunchSink, StoreSink};
 pub use playnite::{ImportOptions, ImportReport};
 pub use store::copies::CopyInfo;
+pub use store::useredits::{prepare_icon_from_cover, prepare_picture, read_picture, EditField};
 pub use store::{now_unix, run_pending_cover_checks, ArtSet, ImageIndex, Paths, SharedStore, Store};
 
 /// A network path (`\\server\share`, `\\?\UNC\...`, `//host/x`). Never served, launched or added: opening one leaks NTLM hashes over SMB.

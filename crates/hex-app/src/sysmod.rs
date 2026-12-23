@@ -1,12 +1,11 @@
-//! System features: caches, diagnostics, backup of settings and wishlist, wallpapers, notification centre, profiles,
+//! System features: caches, diagnostics, wallpapers, notification centre, profiles,
 //! per-game display settings, tray. Pure (tested) helpers come first, Tauri commands below.
 
 use crate::display::{self, Pref};
 use crate::notify::NoteList;
 use crate::state::AppState;
-use hex_core::Settings;
-use hex_shop::ShopBackup;
-use serde::{Deserialize, Serialize};
+
+use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -82,60 +81,8 @@ pub fn clear_store_cache(root: &Path) {
     }
 }
 
-// ---- backup file ----------------------------------------------------------------------------------------------------------------
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct BackupFile {
-    pub app: String,
-    pub version: String,
-    pub created_at: i64,
-    pub settings: Option<Settings>,
-    pub shop: Option<ShopBackup>,
-    pub display: BTreeMap<String, Pref>,
-}
-
-impl Default for BackupFile {
-    fn default() -> Self {
-        BackupFile { app: "hex-launcher".into(), version: String::new(), created_at: 0, settings: None, shop: None, display: BTreeMap::new() }
-    }
-}
-
-pub const BACKUP_MAX_BYTES: usize = 4 * 1024 * 1024;
-
-/// Machine-specific parts of the settings are not carried over: the autostart entry and the wallpaper path.
-pub fn portable_settings(mut s: Settings) -> Settings {
-    s.wallpaper = None;
-    s.autostart = false;
-    s
-}
-
-/// Applies imported settings onto the current ones. The machine-specific parts and the "wizard done" flag stay as they are.
-pub fn merge_imported(cur: &Settings, imported: Settings) -> Settings {
-    let mut s = imported.clamped();
-    s.autostart = cur.autostart;
-    s.wallpaper = cur.wallpaper.clone();
-    s.setup_done = cur.setup_done;
-    s
-}
-
-pub fn parse_backup(bytes: &[u8]) -> Result<BackupFile, String> {
-    if bytes.len() > BACKUP_MAX_BYTES {
-        return Err("backup file too large".into());
-    }
-    let f: BackupFile = serde_json::from_slice(bytes).map_err(|_| "not a Hex Launcher backup".to_string())?;
-    if f.app != "hex-launcher" {
-        return Err("not a Hex Launcher backup".into());
-    }
-    Ok(f)
-}
-
-/// A plain file name of ours inside the backups folder: no folders, no tricks.
-pub fn valid_backup_name(n: &str) -> bool {
-    n.len() <= 80 && n.starts_with("hex-backup-") && n.ends_with(".json") && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_')
-}
-
-fn stamp(at: i64) -> String {
+/// For file names of backups and reports.
+pub fn stamp(at: i64) -> String {
     // yyyymmdd-hhmmss in UTC, without a date crate
     let days = at.div_euclid(86400);
     let secs = at.rem_euclid(86400);
@@ -168,34 +115,6 @@ pub fn redact(s: &str, home: &str, user: &str) -> String {
     out
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BackupEntry {
-    pub name: String,
-    pub at: i64,
-    pub size: u64,
-}
-
-fn list_backups_in(dir: &Path) -> Vec<BackupEntry> {
-    let mut v: Vec<BackupEntry> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().to_string();
-            let m = e.metadata().ok()?;
-            (valid_backup_name(&name) && m.is_file()).then(|| BackupEntry {
-                at: m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0),
-                size: m.len(),
-                name,
-            })
-        })
-        .collect();
-    v.sort_by(|a, b| b.at.cmp(&a.at).then(b.name.cmp(&a.name)));
-    v.truncate(8);
-    v
-}
-
 // ---- notification text for the Windows toast -----------------------------------------------------------------------------------
 
 pub fn toast_text(ru: bool, kind: &str, title: &str, body: &str) -> (String, String) {
@@ -206,6 +125,8 @@ pub fn toast_text(ru: bool, kind: &str, title: &str, body: &str) -> (String, Str
         ("free", false) => ("Free game".into(), title.to_string()),
         ("found", true) => ("Найдены новые игры".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
         ("found", false) => ("New games found".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
+        ("folder", true) => ("Новые игры в вашей папке".into(), if body.is_empty() { title.to_string() } else { format!("{title} и ещё {body}") }),
+        ("folder", false) => ("New games in your folder".into(), if body.is_empty() { title.to_string() } else { format!("{title} and {body} more") }),
         ("update", true) => ("Доступно обновление".into(), format!("Hex Launcher {title}")),
         _ => ("Update available".into(), format!("Hex Launcher {title}")),
     }
@@ -322,6 +243,7 @@ pub fn shutdown_cleanup(app: &AppHandle) {
             Err(_) => crate::diag::step("library save on exit skipped: store lock poisoned"),
             Ok(Ok(_)) => {}
         }
+        crate::sync::on_exit(app);
     }
     restore_display();
     crate::haptics::shutdown();
@@ -353,7 +275,7 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         let open = MenuItem::with_id(app, "open", open_l, true, None::<&str>)?;
         let quit_item = MenuItem::with_id(app, "quit", quit_l, true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&open, &quit_item])?;
-        let mut b = TrayIconBuilder::with_id(TRAY_ID).tooltip("Hex Launcher").menu(&menu).show_menu_on_left_click(false);
+        let mut b = TrayIconBuilder::with_id(TRAY_ID).tooltip("Hex Launcher").menu(&menu).show_menu_on_left_click(cfg!(target_os = "macos"));
         if let Some(icon) = app.default_window_icon() {
             b = b.icon(icon.clone());
         }
@@ -364,7 +286,10 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         })
         .on_tray_icon_event(|tray, ev| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
-                show_main(tray.app_handle());
+                // in the menu bar a click opens the menu
+                if !cfg!(target_os = "macos") {
+                    show_main(tray.app_handle());
+                }
             }
         })
         .build(app)?;
@@ -511,7 +436,7 @@ fn reveal(path: &Path) {
     let _ = crate::platform::get().launcher().reveal(path);
 }
 
-fn open_dir(dir: &Path) {
+pub fn open_dir(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     let _ = crate::platform::get().launcher().open_path(dir);
 }
@@ -644,93 +569,6 @@ fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
     let home = crate::platform::get().paths().home_dir().map(|h| h.display().to_string()).unwrap_or_default();
     let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default();
     Ok(redact(&out, &home, &user))
-}
-
-/// Writes settings + wishlist (+ per-game display choices) to `<data>\backups\hex-backup-<time>.json` and shows it in Explorer.
-#[tauri::command]
-pub async fn export_settings(app: AppHandle) -> CmdResult<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let mut settings = state.store.lock().map_err(err)?.settings();
-        settings.autostart = crate::setup::autostart_enabled();
-        let now = hex_store::now_unix();
-        let file = BackupFile {
-            version: env!("CARGO_PKG_VERSION").into(),
-            created_at: now,
-            settings: Some(portable_settings(settings)),
-            shop: Some(state.shop.export_backup()),
-            display: state.display_prefs.all(),
-            ..Default::default()
-        };
-        let dir = backups_dir();
-        std::fs::create_dir_all(&dir).map_err(err)?;
-        let path = dir.join(format!("hex-backup-{}.json", stamp(now)));
-        std::fs::write(&path, serde_json::to_vec_pretty(&file).map_err(err)?).map_err(err)?;
-        reveal(&path);
-        Ok::<_, String>(path.display().to_string())
-    })
-    .await
-    .map_err(err)?
-}
-
-#[tauri::command(async)]
-pub fn list_backups() -> Vec<BackupEntry> {
-    list_backups_in(&backups_dir())
-}
-
-#[tauri::command]
-pub fn open_backups_folder() {
-    open_dir(&backups_dir());
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportReport {
-    pub settings: Settings,
-    pub wishlist_added: u32,
-    pub wishlist_updated: u32,
-}
-
-/// Restores settings and merges the wishlist from one of the files in the backups folder (by file name only).
-#[tauri::command]
-pub async fn import_settings(app: AppHandle, name: String) -> CmdResult<ImportReport> {
-    if !valid_backup_name(&name) {
-        return Err("bad file name".into());
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        let bytes = std::fs::read(backups_dir().join(&name)).map_err(err)?;
-        let file = parse_backup(&bytes)?;
-        let state = app.state::<AppState>();
-        let mut merged;
-        if let Some(s) = file.settings {
-            let mut st = state.store.lock().map_err(err)?;
-            let cur = st.settings();
-            merged = st.set_settings(merge_imported(&cur, s)).map_err(err)?;
-        } else {
-            merged = state.store.lock().map_err(err)?.settings();
-        }
-        merged.autostart = crate::setup::autostart_enabled();
-        {
-            let a = app.clone();
-            let on = merged.tray;
-            let _ = app.run_on_main_thread(move || sync_tray(&a, on));
-        }
-        let (mut added, mut updated) = (0, 0);
-        if let Some(shop) = &file.shop {
-            let r = state.shop.import_backup(shop);
-            added = r.added;
-            updated = r.updated;
-        }
-        if !file.display.is_empty() {
-            let mut all = state.display_prefs.all();
-            all.extend(file.display);
-            state.display_prefs.replace(all)?;
-        }
-        let _ = app.emit("shop-changed", serde_json::json!({ "what": "wishlist" }));
-        Ok::<_, String>(ImportReport { settings: merged, wishlist_added: added, wishlist_updated: updated })
-    })
-    .await
-    .map_err(err)?
 }
 
 // ---- wallpapers ---------------------------------------------------------------------------------------------------------------
@@ -878,56 +716,6 @@ mod tests {
     }
 
     #[test]
-    fn backup_names_and_parsing() {
-        assert!(valid_backup_name("hex-backup-20261212-101500.json"));
-        for bad in ["../hex-backup-1.json", "hex-backup-1.json\\..\\x", "other.json", "hex-backup-1.txt", "hex-backup-/x.json", "C:\\hex-backup-1.json", ""] {
-            assert!(!valid_backup_name(bad), "{bad}");
-        }
-        assert!(parse_backup(b"{}").is_ok(), "the marker defaults to ours: an empty object is an empty backup");
-        assert!(parse_backup(br#"{"app":"other"}"#).is_err());
-        assert!(parse_backup(b"not json").is_err());
-        assert!(parse_backup(&vec![b' '; BACKUP_MAX_BYTES + 1]).is_err());
-    }
-
-    #[test]
-    fn import_keeps_machine_specific_settings() {
-        let cur = Settings { autostart: true, wallpaper: Some("C:\\w\\a.png".into()), setup_done: true, ..Default::default() };
-        let theirs = portable_settings(Settings {
-            theme: "black".into(),
-            accent: "grey".into(),
-            tray: true,
-            language: "en".into(),
-            ui_scale: 120,
-            setup_done: false,
-            autostart: false,
-            ..Default::default()
-        });
-        let m = merge_imported(&cur, theirs);
-        assert_eq!((m.theme.as_str(), m.accent.as_str(), m.tray, m.language.as_str(), m.ui_scale), ("black", "grey", true, "en", 120));
-        assert!(m.autostart && m.setup_done);
-        assert_eq!(m.wallpaper.as_deref(), Some("C:\\w\\a.png"));
-        let bogus = merge_imported(&cur, Settings { theme: "x".into(), ui_scale: 9999, ..Default::default() });
-        assert_eq!((bogus.theme.as_str(), bogus.ui_scale), ("dark", Settings::UI_SCALE_MAX), "an imported file is clamped like any setting");
-    }
-
-    #[test]
-    fn backup_roundtrip_through_json() {
-        let mut display = BTreeMap::new();
-        display.insert("steam:1".to_string(), Pref { hdr: true, mode: None });
-        let f = BackupFile {
-            version: "0.3.0".into(),
-            created_at: 5,
-            settings: Some(Settings::default()),
-            shop: Some(ShopBackup::default()),
-            display,
-            ..Default::default()
-        };
-        let back = parse_backup(&serde_json::to_vec(&f).unwrap()).unwrap();
-        assert_eq!(back.display.len(), 1);
-        assert_eq!(back.settings.unwrap().theme, "dark");
-    }
-
-    #[test]
     fn timestamp_and_redaction() {
         assert_eq!(stamp(0), "19700101-000000");
         assert_eq!(stamp(1_797_076_800), "20261212-120000");
@@ -962,18 +750,6 @@ mod tests {
         assert!(sanitize_wallpaper(&dir, Some(dir.join("..").join("b.png").display().to_string())).is_none());
         assert!(sanitize_wallpaper(&dir, Some(dir.join("missing.png").display().to_string())).is_none());
         assert!(sanitize_wallpaper(&dir, None).is_none());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn backup_list_is_newest_first_and_ignores_strangers() {
-        let d = tmp("list");
-        for n in ["hex-backup-20261201-000000.json", "hex-backup-20261202-000000.json", "notes.txt", "hex-backup-bad name.json"] {
-            std::fs::write(d.join(n), b"{}").unwrap();
-        }
-        let l = list_backups_in(&d);
-        assert_eq!(l.len(), 2);
-        assert!(l[0].name >= l[1].name || l[0].at >= l[1].at);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

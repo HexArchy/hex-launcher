@@ -1,0 +1,118 @@
+// Settings > Data and backup: make a backup, the list of backups, and one backup with what is in it and what restoring would change.
+// Nothing is changed before "Restore" is pressed and confirmed. Sync between PCs: syncrows.js.
+import { t, plural, locale } from '../i18n.js';
+import { state, set } from '../state.js';
+import { api } from '../ipc.js';
+import { fmtSize, fmtPlaytime, gamesCountText } from '../util.js';
+import { openMenu } from './menu.js';
+import { toast } from './toast.js';
+
+const PARTS = ['library', 'settings', 'wishlist', 'options'];
+const ERRORS = ['tooBig', 'damaged', 'notOurs', 'newer', 'unreadable', 'safety', 'failed'];
+const sizeText = (b) => (b < 1048576 ? t('bk.kb', { n: Math.max(1, Math.round(b / 1024)) }) : fmtSize(b));
+const n = (key, count) => t('bk.count', { n: count, w: plural(key, count) });
+export const dateText = (at) => new Date(at * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+export const backupError = (e) => { const k = String((e && e.message) || e); return t('bk.e.' + (ERRORS.includes(k) ? k : 'failed')); };
+
+/** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
+export function createBackupPages({ rl, show, isPage, rerender }) {
+  let list = [], busy = '', cur = null, info = null, error = '', replace = false;
+  const chosen = new Set();
+
+  async function load() {
+    try { list = await api.backupList(); } catch (e) { console.error(e); }
+    rerender();
+  }
+
+  async function make() {
+    if (busy) return;
+    busy = 'make'; rerender();
+    try { await api.backupCreate(); toast(t('bk.made')); } catch (e) { console.error(e); toast(t('bk.makeFail')); }
+    busy = '';
+    await load();
+  }
+
+  async function openOne(b) {
+    cur = b; info = null; error = ''; replace = false; chosen.clear();
+    show('restoreone');
+    try {
+      const p = await api.backupPreview(b.name);
+      if (cur !== b) return;
+      info = p;
+      p.parts.forEach((x) => chosen.add(x));
+    } catch (e) { console.error(e); if (cur !== b) return; error = backupError(e); }
+    if (isPage('restoreone')) { rl.reset(); rerender(); }
+  }
+
+  async function restore() {
+    if (busy || !cur) return;
+    busy = 'restore'; rerender();
+    try {
+      const r = await api.backupRestore(cur.name, [...chosen], replace);
+      busy = 'done'; rerender();   // still busy: the page starts again in a moment
+      toast(t('bk.done'), 4000);
+      set({ settings: { ...r.settings } });
+      setTimeout(() => location.reload(), 1200);   // language and size are applied once, at start
+    } catch (e) { console.error(e); toast(backupError(e), 7000); busy = ''; rerender(); }
+  }
+
+  const ask = () => openMenu(rl.el('do'), [{ label: t('bk.do'), run: restore }, { label: t('ask.cancel'), run: () => {} }], { title: t(replace ? 'bk.askReplace' : 'bk.askMerge') });
+
+  function partText(p) {
+    if (p === 'settings') return t('bk.p.settingsHint');
+    if (p === 'wishlist') return gamesCountText(info.wishlist);
+    if (p === 'options') return gamesCountText(info.options);
+    const c = info.library || {};
+    return [gamesCountText(c.games || 0), c.favorites && t('bk.fav', { n: c.favorites }), c.statuses && t('bk.status', { n: c.statuses }), c.collections && n('u.collection', c.collections),
+      c.playSecs >= 60 && t('bk.played', { t: fmtPlaytime(c.playSecs) }), c.custom && t('bk.custom', { n: c.custom }), c.customMissing && t('bk.customMissing', { n: c.customMissing }),
+      info.looks && t('bk.looks', { n: info.looks }), info.looksMissing && t('bk.looksMissing', { n: info.looksMissing })].filter(Boolean).join(' · ');
+  }
+
+  /** What the way of restoring does to the chosen parts. */
+  function effectText(all) {
+    const e = all ? info.replace : info.merge, lib = chosen.has('library') && info.library;
+    const out = lib ? [e.games && t('bk.ef.games', { n: e.games }), e.collectionsAdded && t('bk.ef.colAdd', { n: e.collectionsAdded }), e.customAdded && t('bk.ef.cusAdd', { n: e.customAdded })] : [];
+    if (!all) return [...out.filter(Boolean), t('bk.ef.keeps')].join(' · ');
+    if (lib) out.push(e.gamesLosing && t('bk.ef.lose', { n: e.gamesLosing }), e.collectionsRemoved && t('bk.ef.colDel', { n: e.collectionsRemoved }), e.customRemoved && t('bk.ef.cusDel', { n: e.customRemoved }));
+    if (chosen.has('wishlist')) out.push(info.wishlistRemoved && t('bk.ef.wishDel', { n: info.wishlistRemoved }));
+    return out.filter(Boolean).join(' · ') || t('bk.ef.same');
+  }
+
+  const toggle = (p) => { if (chosen.has(p)) chosen.delete(p); else chosen.add(p); rerender(); };
+  const pick = (v) => { replace = v; rerender(); };
+
+  return {
+    load,
+    /** Rows of the page "Data and backup". */
+    dataRows: () => [
+      { key: 'h-bk', kind: 'head', label: t('bk.head') },
+      { key: 'bk-make', kind: 'action', label: t('bk.make'), desc: t('bk.makeHint'), value: busy === 'make' ? t('set.d.working') : '', run: make },
+      { key: 'bk-restore', kind: 'nav', label: t('set.cat.restore'), desc: t('bk.restoreHint'), value: list.length ? String(list.length) : '', run: () => show('restore') },
+    ],
+    pages: {
+      restore: () => [
+        { key: 'intro', kind: 'info', label: t(list.length ? 'bk.intro' : 'bk.none') },
+        ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
+        { key: 'folder', kind: 'action', label: t('bk.folder'), desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
+      ],
+      restoreone: () => {
+        if (error) return [{ key: 'err', kind: 'info', label: error }, { key: 'folder', kind: 'action', label: t('bk.folder'), run: () => api.backupOpenFolder().catch(() => {}) }];
+        if (!info) return [{ key: 'wait', kind: 'info', label: t('bk.reading') }];
+        const parts = PARTS.filter((p) => info.parts.includes(p));
+        const rows = [{ key: 'from', kind: 'info', quiet: true, label: [info.version && t('bk.from', { v: info.version }), info.profile && t('bk.profile', { n: info.profile })].filter(Boolean).join(' · ') || t('bk.oldFile') }];
+        for (const p of parts) rows.push({ key: 'p-' + p, kind: 'toggle', label: t('bk.p.' + p), desc: partText(p), on: chosen.has(p), run: () => toggle(p) });
+        if (parts.some((p) => p !== 'settings')) rows.push(
+          { key: 'h-how', kind: 'head', label: t('bk.how') },
+          { key: 'merge', kind: 'radio', label: t('bk.merge'), desc: effectText(false), on: !replace, run: () => pick(false) },
+          { key: 'replace', kind: 'radio', label: t('bk.replace'), desc: effectText(true), on: replace, run: () => pick(true) },
+        );
+        if (chosen.size) rows.push({ key: 'do', kind: 'action', label: t('bk.do'), desc: t('bk.doHint'), value: busy === 'restore' ? t('set.d.working') : '', run: ask });
+        const notes = [info.unknown + info.skipped > 0 && t('bk.unknown'), info.sync && t('bk.syncNote')].filter(Boolean);
+        if (notes.length) rows.push({ key: 'notes', kind: 'info', quiet: true, label: notes.join(' ') });
+        return rows;
+      },
+    },
+    title: () => (cur ? dateText(cur.at) : t('set.cat.restore')),
+    folderNote: () => ({ key: 'note', kind: 'info', quiet: true, label: t('bk.note', { dir: ((state.env && state.env.dataDir) || '') + (/^[/~]/.test((state.env && state.env.dataDir) || '') ? '/backups' : '\\backups') }) }),
+  };
+}

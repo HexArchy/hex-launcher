@@ -384,7 +384,7 @@ fn candidates(app: &AppHandle, with_stats: &HashSet<u32>) -> Vec<Cand> {
     let games = {
         let state = app.state::<AppState>();
         let Ok(st) = state.store.lock() else { return Vec::new() };
-        st.games()
+        st.shown_games()
     };
     let mut seen = HashSet::new();
     let mut out = Vec::new();
@@ -528,7 +528,7 @@ pub fn on_session_end(app: &AppHandle, game_id: &str) {
         match fetch_store(&app, &w, appid, lang) {
             Ok(new) => {
                 let names = new.as_ref().map(|n| gained(old.as_ref(), n)).unwrap_or_default();
-                let title = app.state::<AppState>().store.lock().ok().and_then(|s| s.title_of(&game_id)).unwrap_or_default();
+                let title = app.state::<AppState>().store.lock().ok().and_then(|s| s.shown_title(&game_id)).unwrap_or_default();
                 emit(&app, serde_json::json!({ "gameId": game_id, "title": title, "gained": names.iter().take(3).collect::<Vec<_>>(), "count": names.len() }));
             }
             Err(Fail::Net) => mark_failed(FAIL_KEY),

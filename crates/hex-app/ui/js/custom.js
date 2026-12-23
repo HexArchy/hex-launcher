@@ -37,7 +37,7 @@ function confirmCommand(pv) {
     let done = false;
     const end = (v) => { if (!done) { done = true; resolve(v); } };
     openMenu(null, [{ label: t('ask.cancel'), run: () => end(false) }, { label: t('cg.confirmAdd'), run: () => end(true) }],
-      { title: t('cg.confirmAsk', { title: pv.title, cmd: pv.target + ' ' + pv.args }), onclose: () => setTimeout(() => end(false), 0) });
+      { full: true, title: t('cg.confirmAsk', { title: pv.title, cmd: pv.target + ' ' + pv.args }), onclose: () => setTimeout(() => end(false), 0) });
   });
 }
 
@@ -65,9 +65,6 @@ export function mountCustomDrop() {
   }).catch(() => {});
 }
 
-export async function renameGame(id, title) {
-  try { await api.updateCustomGame(id, title, null); toast(t('cg.saved')); } catch (e) { console.error(e); toast(t('cg.fail')); }
-}
 export async function changeGameFile(id, path) {
   try { await api.updateCustomGame(id, null, path); toast(t('cg.saved')); } catch (e) { console.error(e); toast(t('cg.fail') + ': ' + t('cg.err.' + reason(e))); }
 }

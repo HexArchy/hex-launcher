@@ -110,7 +110,31 @@ pub fn scan_one(s: &dyn LibrarySource) -> ScanReport {
 /// Probe and scan every source, isolating failures: an `Err` or even a panic in one adapter becomes
 /// that source's `result` and never affects the others.
 pub fn scan_all(sources: &[Box<dyn LibrarySource>]) -> Vec<ScanReport> {
-    sources.iter().map(|s| scan_one(s.as_ref())).collect()
+    let list: Vec<&dyn LibrarySource> = sources.iter().map(|s| s.as_ref()).collect();
+    scan_each(&list, |_| {})
+}
+
+/// [`scan_all`] for a chosen set. The sources are read at the same time (each on its own thread), the reports come back in the
+/// order given. `on_done` hears about every source as it finishes, on that source's thread.
+pub fn scan_each(sources: &[&dyn LibrarySource], on_done: impl Fn(Source) + Sync) -> Vec<ScanReport> {
+    let one = |s: &dyn LibrarySource| {
+        let r = scan_one(s);
+        on_done(r.source);
+        r
+    };
+    std::thread::scope(|sc| {
+        let hs: Vec<_> = sources.iter().map(|s| sc.spawn(|| one(*s))).collect();
+        hs.into_iter()
+            .zip(sources)
+            .map(|(h, s)| {
+                h.join().unwrap_or_else(|_| ScanReport {
+                    source: s.id(),
+                    info: LauncherInfo::default(),
+                    result: Err(SourceError::Other("scan thread panicked".into())),
+                })
+            })
+            .collect()
+    })
 }
 
 #[cfg(test)]

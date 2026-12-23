@@ -1,6 +1,9 @@
 // Mock of the system commands (caches, diagnostics, backup, wallpapers, notes, profiles, display), see crates/hex-app/src/sysmod.rs.
 // Design-time: #nonotes, #nodisplay, #oneprofile, #nobackups, #nowalls.
 
+import { makeBackupCommands } from './mockbackup.js';
+import { makeSyncCommands } from './mocksync.js';
+
 const H = location.hash;
 const flag = (f) => H.includes(f);
 const MB = 1024 * 1024;
@@ -23,7 +26,6 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
   let cache = { storeBytes: 38 * MB + 400 * 1024, artBytes: 912 * MB };
   let profiles = [{ id: 'default', name: '', active: true }];
   if (!flag('oneprofile')) profiles.push({ id: 'p1', name: 'Аня', active: false });
-  let backups = flag('nobackups') ? [] : [{ name: 'hex-backup-20261210-190500.json', at: NOW - 2 * D, size: 9400 }];
   const displayPrefs = {};
   const vp = { installed: flag('vpon') };
   const modes = [240, 180, 120, 100, 75, 60, 48].map((hz) => ({ w: 3840, h: 2160, hz })).concat([165, 144, 120, 60].map((hz) => ({ w: 3200, h: 1800, hz })), [165, 144, 60].map((hz) => ({ w: 2560, h: 1440, hz })), [165, 144, 60].map((hz) => ({ w: 1920, h: 1080, hz })), [60].map((hz) => ({ w: 1600, h: 900, hz })), [60].map((hz) => ({ w: 1280, h: 720, hz })), [60].map((hz) => ({ w: 1024, h: 768, hz })));
@@ -42,20 +44,8 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings }) {
     },
     export_diagnostics: async () => { await sleep(400); return 'C:\\Users\\you\\.hex-launcher\\backups\\hex-diagnostics-20261212-120000.txt'; },
     send_bug_report: async ({ text }) => { await sleep(700); if (flag('offline')) throw new Error('report not sent: io'); return '20261214-021500-' + (String(text || '').length % 10) + 'a3f9c'; },
-    export_settings: async () => {
-      await sleep(300);
-      const name = 'hex-backup-20261212-120000.json';
-      backups = [{ name, at: NOW, size: 9800 }, ...backups.filter((b) => b.name !== name)].slice(0, 8);
-      return 'C:\\Users\\you\\.hex-launcher\\backups\\' + name;
-    },
-    list_backups: async () => backups.map((b) => ({ ...b })),
-    open_backups_folder: async () => {},
-    import_settings: async ({ name }) => {
-      if (!backups.some((b) => b.name === name)) throw 'No such file';
-      await sleep(400);
-      setSettings({ theme: 'graphite', accent: 'grey' });
-      return { settings: getSettings(), wishlistAdded: 2, wishlistUpdated: 1 };
-    },
+    ...makeBackupCommands({ NOW, getSettings, setSettings }),
+    ...makeSyncCommands({ emit, NOW }),
     list_wallpapers: async () => WALLS.map((w) => ({ ...w })),
     open_wallpapers_folder: async () => {},
     notes_list: async () => ({ items: notes.map((n) => ({ ...n })), unread: unread() }),

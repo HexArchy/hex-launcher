@@ -164,10 +164,15 @@ export const api = {
   clearCache: (kind) => call('clear_cache', { kind }),
   exportDiagnostics: () => call('export_diagnostics'),
   sendBugReport: (text, withDiagnostics = true) => call('send_bug_report', { text, withDiagnostics }),
-  exportSettings: () => call('export_settings'),
-  importSettings: (name) => call('import_settings', { name }),
-  listBackups: () => call('list_backups'),
-  openBackupsFolder: () => call('open_backups_folder'),
+  backupCreate: () => call('backup_create'),
+  backupList: () => call('backup_list'),
+  backupOpenFolder: () => call('backup_open_folder'),
+  backupPreview: (name) => call('backup_preview', { name }),
+  syncStatus: () => call('sync_status'),
+  syncChoose: (path, title) => call('sync_choose', { path, title }),
+  syncEnable: (on) => call('sync_enable', { on }),
+  syncNow: () => call('sync_now'),
+  backupRestore: (name, parts, replace) => call('backup_restore', { name, parts, replace }),
   listWallpapers: () => call('list_wallpapers'),
   openWallpapersFolder: () => call('open_wallpapers_folder'),
   notesList: () => call('notes_list'),
@@ -228,8 +233,7 @@ export const api = {
   mediaReveal: (path) => call('media_reveal', { path }),
   mediaCopy: (path) => call('media_copy', { path }),
   mediaPoster: (path, jpeg) => call('media_poster', { path, jpeg }),
-  mediaBackdrops: () => call('media_backdrops').catch(() => ({})),
-  mediaSetBackdrop: (id, path) => call('media_set_backdrop', { id, path: path || null }),
+  mediaSetBackdrop: (id, path) => call('media_set_backdrop', { id, path }),
   getHltb: (id, title) => call('get_hltb', { id, title: title || null }).catch(() => null),
   getAchievements: (id, lang) => call('get_achievements', { id, lang }).catch(() => null),
   steamAccounts: () => call('steam_accounts'),
@@ -255,8 +259,21 @@ export const api = {
   updateCustomGame: (id, title, path) => call('update_custom_game', { id, title: title ?? null, path: path || null }),
   removeCustomGame: (id) => call('remove_custom_game', { id }),
   getCustomInfo: (id) => call('get_custom_info', { id }).catch(() => null),
+  folderList: () => call('folder_list'),
+  folderForget: (path) => call('folder_forget', { path }),
+  folderPick: (title) => call('folder_pick', { title }),
+  folderScanStart: (path) => call('folder_scan_start', { path }),
+  folderScanState: () => call('folder_scan_state'),
+  folderScanCancel: () => call('folder_scan_cancel'),
+  folderScanEdit: (id, { title, program, path }) => call('folder_scan_edit', { id, title: title ?? null, program: program ?? null, path: path ?? null }),
+  folderScanAdd: (ids) => call('folder_scan_add', { ids }),
+  folderScanUndo: () => call('folder_scan_undo'),
   artCandidates: (id, query, auto) => call('art_candidates', { id, query: query || null, auto: !!auto }),
   setArtLink: (id, appid) => call('set_art_link', { id, appid: appid ?? null }),
+  setUserTitle: (id, title) => call('set_user_title', { id, title: title || null }),
+  pickUserArt: (id, kind, title, filter) => call('pick_user_art', { id, kind, title, filter }),
+  setUserArtFromSteam: (id, kind, appid) => call('set_user_art_from_steam', { id, kind, appid }),
+  resetUserEdit: (id, kind) => call('reset_user_edit', { id, kind: kind || null }),
   mcpGet: () => call('mcp_get'),
   mcpSetEnabled: (enabled) => call('mcp_set_enabled', { enabled: !!enabled }),
   mcpRevoke: () => call('mcp_revoke'),
@@ -424,9 +441,24 @@ export async function onCustomDrop(fn) {
   return (await getBackend()).listen('custom-drop', (e) => fn(e.payload));
 }
 
+/** Subscribe to `folder-scan` (payload: { phase, done, total }): progress of the folder search; any phase but `scan` means "ask for the state again". */
+export async function onFolderScan(fn) {
+  return (await getBackend()).listen('folder-scan', (e) => fn(e.payload));
+}
+
+/** Subscribe to `folder-drop` (payload: the path of a folder dropped on the window). */
+export async function onFolderDrop(fn) {
+  return (await getBackend()).listen('folder-drop', (e) => fn(e.payload));
+}
+
 /** Subscribe to `mcp-confirm` (payload: { id, client, gameId, title }): an AI assistant asks to start a game; answer with api.mcpAnswer. */
 export async function onMcpConfirm(fn) {
   return (await getBackend()).listen('mcp-confirm', (e) => fn(e.payload));
+}
+
+/** Subscribe to `sync-changed`: a sync between PCs started or ended. */
+export async function onSyncChanged(fn) {
+  return (await getBackend()).listen('sync-changed', () => fn());
 }
 
 /** Subscribe to `library-save` (payload: { ok }): library changes cannot be written to the disk (full, read-only), or can again. */

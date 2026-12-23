@@ -15,11 +15,11 @@ import { mountPage } from './views/page.js';
 import { mountLibrary } from './views/library.js';
 import { mountSearch } from './views/search.js';
 import { loadStore, loadShopSettings, bindShopEvents } from './shop.js';
-import { loadBackdrops } from './media.js';
 import { bindDownloads } from './downloads.js';
 import { bindTrophyEvents } from './trophies.js';
 import { bindSteamEvents, loadSteamAccounts } from './steam.js';
 import { mountCustomDrop } from './custom.js';
+import { mountFolderScan } from './views/folderscan.js';
 import { bindFriendsEvents } from './friends.js';
 import { bindMcpEvents } from './mcp.js';
 import { lazyView } from './lazy.js';
@@ -77,13 +77,15 @@ async function boot() {
   const friends = lazyView('overlay', 'friends', () => import('./views/friends.js'), 'mountFriends');
   const manage = lazyView('overlay', 'manage', () => import('./views/manage.js'), 'mountManage');
   const artpick = lazyView('overlay', 'artpick', () => import('./views/artpick.js'), 'mountArtPick');
+  const artedit = lazyView('overlay', 'artedit', () => import('./views/artedit.js'), 'mountArtEdit');
   const copies = lazyView('overlay', 'copies', () => import('./views/copies.js'), 'mountCopies');
   mountCustomDrop();
   const arrange = lazyView('overlay', 'arrange', () => import('./views/arrange.js'), 'mountArrange');
   mountAnnounce($('app'));
   const storage = lazyView('overlay', 'storage', () => import('./views/storage.js'), 'mountStorage');
   const saves = lazyView('overlay', 'saves', () => import('./views/saves.js'), 'mountSaves');
-  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, copies, arrange, whatplay, storage, saves, media, downloads });
+  const folderscan = mountFolderScan($('folderscan'));
+  mountInput({ home, page, library, store, storepage, search, settings: settingsView, stats, trophies, gametro, wizard, friends, manage, artpick, artedit, copies, arrange, whatplay, storage, saves, media, downloads, folderscan });
   mountHints($('hints'));
   mountQuiet();
 
@@ -115,7 +117,6 @@ async function boot() {
   bindFriendsEvents();
   bindMcpEvents();
   bindTrophyEvents();
-  loadBackdrops();
   bindSteamEvents();
   bindDownloads();
   loadSteamAccounts();

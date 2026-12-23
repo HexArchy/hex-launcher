@@ -22,8 +22,8 @@ const FILLER = new Set(['the', 'of', 'and', 'a', 'in', 'edition']);
 const words = (s) => normalize(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !FILLER.has(w));
 /** Library games whose title starts like this one's ("Game" and "Game: Definitive Edition"), the closest first. */
 function similar(g) {
-  const mine = words(g.title);
-  const near = (x) => { const w = words(x.title); let n = 0; while (n < w.length && w[n] === mine[n]) n++; return n && n / Math.max(w.length, mine.length); };
+  const mine = words(g.originalTitle || g.title);
+  const near = (x) => { const w = words(x.originalTitle || x.title); let n = 0; while (n < w.length && w[n] === mine[n]) n++; return n && n / Math.max(w.length, mine.length); };
   return state.games.map((x) => ({ x, s: x.addon || x.id === g.id ? 0 : near(x) })).filter((r) => r.s > 0).sort((a, b) => b.s - a.s || a.x.title.localeCompare(b.x.title)).slice(0, 8).map((r) => r.x);
 }
 
@@ -88,7 +88,7 @@ export function mountCopies(root) {
   function listRows(g) {
     if (failed) return [{ key: 'fail', kind: 'info', quiet: true, label: t('cp.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: load }];
     const join = { key: 'join', kind: 'action', chev: true, label: t('cp.join'), desc: t('cp.joinHint'), run: () => show('join') };
-    if (!copies) return [{ key: 'intro', kind: 'info', label: t('fr.loading') }, join];
+    if (!copies) return [{ key: 'intro', kind: 'info', label: t('store.loading') }, join];
     return [{ key: 'intro', kind: 'info', label: t('cp.intro') }, ...copies.map((c) => copyRow(c, g)), join];
   }
 

@@ -128,6 +128,7 @@ impl AppState {
     pub fn init(app: AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
         // the active profile's folder (the default profile is the data root itself)
         let base = Paths::default_root();
+        crate::backup::recover_at_start(&crate::profiles::active_root(&base));
         let store = Arc::new(Mutex::new(Store::open(Paths::new(crate::profiles::active_root(&base)))?));
         // a crash or a power cut while a game ran left its session in the journal; before the flusher, which may save the library
         let open = {
@@ -158,7 +159,7 @@ impl AppState {
             components.clone(),
             Arc::new(move || l2.any_active()),
             Arc::new(move || {
-                let _ = crate::commands::emit_library_changed(&a2);
+                crate::commands::emit_library_if_changed(&a2);
             }),
         );
         let root = store.lock().map_err(|_| "store lock")?.paths().root.clone();
@@ -250,7 +251,7 @@ pub fn start_art_pass(app: &AppHandle) {
         let (store, handle) = (state.store.clone(), app.clone());
         std::thread::spawn(move || {
             if hex_store::steamart::apply_local_overrides(&store) {
-                let _ = crate::commands::emit_library_changed(&handle);
+                crate::commands::emit_library_if_changed(&handle);
             }
         });
     }
@@ -263,13 +264,13 @@ pub fn start_art_pass(app: &AppHandle) {
         // with downloads allowed the store squares are fetched in parallel with the Steam pass (recent and installed games first)
         let network = !no_art && settings.download_art;
         let _ = hex_store::squareart::spawn_pass_with(state.store.clone(), network, false, move || {
-            let _ = crate::commands::emit_library_changed(&handle);
+            crate::commands::emit_library_if_changed(&handle);
         });
         if network {
             // wide Xbox / PlayStation backgrounds of installed and played non-Steam games (Fortnite, VALORANT, ...), beside the Steam pass
             let handle = app.clone();
             let _ = hex_store::squareart::spawn_hero_pass(state.store.clone(), move || {
-                let _ = crate::commands::emit_library_changed(&handle);
+                crate::commands::emit_library_if_changed(&handle);
             });
         }
     }
@@ -287,7 +288,7 @@ pub fn start_art_pass(app: &AppHandle) {
     let root = hex_store::steamart::steam_root_from(&state.sources);
     let handle = app.clone();
     let pass = hex_store::steamart::spawn_pass(state.store.clone(), root, move || {
-        let _ = crate::commands::emit_library_changed(&handle);
+        crate::commands::emit_library_if_changed(&handle);
     });
     // then the enhancer (Lanczos, or the AI upscaler when installed and enabled), installed games first
     let art = state.art.clone();
@@ -312,7 +313,7 @@ pub fn start_square_pass(app: &AppHandle, network: bool) {
     let handle = app.clone();
     let guard = PassGuard::new();
     let pass = hex_store::squareart::spawn_pass_with(state.store.clone(), network, network, move || {
-        let _ = crate::commands::emit_library_changed(&handle);
+        crate::commands::emit_library_if_changed(&handle);
     });
     let again = app.clone();
     std::thread::spawn(move || {

@@ -5,6 +5,7 @@ import { api } from '../ipc.js';
 import { state, set, subscribe } from '../state.js';
 import { t, plural, locale } from '../i18n.js';
 import { fmtDur } from '../util.js';
+import { gameIcon } from '../parts/art.js';
 import { reveal } from '../nav.js';
 import { historyDays } from './history.js';
 
@@ -76,8 +77,9 @@ export function mountStats(root) {
     else set({ overlay: null });
   }
 
+  const gameOf = (row) => state.games.find((x) => x.id === row.id) || state.games.find((x) => x.title.toLowerCase() === row.title.toLowerCase());
   function openGame(row) {
-    const g = state.games.find((x) => x.id === row.id) || state.games.find((x) => x.title.toLowerCase() === row.title.toLowerCase());
+    const g = gameOf(row);
     if (!g) return;
     set({ overlay: null, pageId: g.id, pageFrom: 'home', screen: 'page' });
   }
@@ -109,7 +111,7 @@ export function mountStats(root) {
 
   function gameRow(g, max, i) {
     const el = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { fi = segs.length + i; paint(); openGame(g); } },
-      h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)),
+      h('span', { class: 'stt-gn' }, gameIcon(gameOf(g)), g.title), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)),
       h('span', { class: 'stt-bar' }, h('i', { style: `width:${Math.max(3, (g.secs / max) * 100)}%` })));
     el.addEventListener('pointerenter', () => { fi = segs.length + i; paint(); });
     games.push({ el, run: () => openGame(g) });
