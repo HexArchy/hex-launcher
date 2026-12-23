@@ -91,6 +91,7 @@ pub fn parse_free(bytes: &[u8], lang: &str, now: i64) -> Vec<FreeGame> {
             store: "epic".into(),
             ownership: Ownership::default(),
             mystery,
+            in_wishlist: false,
         };
         // free now: a current offer paying 0 % AND the current price really is 0 (ordinary sales also sit in promotionalOffers)
         let now_win = free_windows(e, "promotionalOffers")
@@ -272,6 +273,7 @@ mod tests {
             store: "epic".into(),
             ownership: Ownership::default(),
             mystery: false,
+            in_wishlist: false,
         };
         let v = vec![g(FreeState::Now, Some(0), Some(100)), g(FreeState::Upcoming, Some(150), Some(300))];
         assert_eq!(rederive(v.clone(), 50).len(), 2);
