@@ -1,13 +1,11 @@
 // Home: tile row, title line, logo + Play, info row (the hero). Down or the chevron opens the game's info (the game page's
 // second screen); on the library tile they open the Library.
-// The list of rows (homerows.js) is there only when the user turned rows on (Settings > Home, or an add-on brought one): Down on the
+// The list of rows (homerows.js: collections, add-ons) is there only when the user turned one on in Settings > Home: Down on the
 // library tile, View / F2 or the "rows" button open it. Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, homeGames, homeRows, pinnedGames, SPECIAL_LIB } from '../state.js';
 import { isPinned, startPinMove, stepPin, endPinMove } from '../homeprefs.js';
-import { loadRecs, recommendedTags, recsItems } from '../recs.js';
-import { loadGenres } from '../libfilter.js';
 import { play } from '../actions.js';
 import { t, plural } from '../i18n.js';
 import { createRow } from './row.js';
@@ -40,9 +38,9 @@ export function mountHome(root) {
 
   let heroId = null;   // the hero's focus while the rows are open
   const rows = createHomeRows({
-    onActivate: (e) => { if (e.game) play(e.id); else openStore(e.item); },
+    onActivate: (e) => play(e.id),
     onMenu: (g, o) => openMenu(o.anchor || null, gameMenuItems(g, { page: () => openPage(g.id) }), o.at ? { at: o.at } : {}),
-    onFocus: (e) => { if (e.game) set({ focusId: e.id, lastGameId: e.id }); },
+    onFocus: (e) => { set({ focusId: e.id, lastGameId: e.id }); },
     onExit: () => showHero(),
   });
   const heroEls = [row.el, titleline, libLine, block.el, card.el, peek, more, empty];
@@ -72,7 +70,6 @@ export function mountHome(root) {
 
   function openPage(id) { if (String(id).startsWith('addon:')) return;   // an addon's tile has no game page
     set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
-  function openStore(item) { set({ overlay: null, storePageKey: item.key, storePageTitle: item.title, storeFrom: 'home', screen: 'storepage' }); }
 
   function showHero(jump) {
     if (jump === 'recent') { const g = entries.find((x) => x.game && x.id === newestId()); if (g) set({ focusId: g.id, lastGameId: g.id }); }
@@ -82,8 +79,9 @@ export function mountHome(root) {
   }
   /** The list of rows, on row `id` when there is one. */
   function openRows(id) {
+    const was = entries[idx()].id;   // before the list takes the focus
     if (state.homeMove || !rows.enter(id)) return false;
-    heroId = entries[idx()].id;
+    heroId = was;
     set({ homeRows: true });
     return true;
   }
@@ -149,15 +147,8 @@ export function mountHome(root) {
     fillInfo();
   }
 
-  /** The recommendations row asks the store only while it is on and there are genres to go on. */
-  function wantRecs() {
-    const on = (state.settings.homeRows || []).some((r) => r.id === 'recs' && r.on);
-    if (!on) return;
-    loadGenres().then(() => { if (recommendedTags().length) loadRecs(); });
-  }
   function refreshRows() {
-    wantRecs();
-    const n = state.homeRows ? rows.refresh() : homeRows(recsItems().length > 0).length;
+    const n = state.homeRows ? rows.refresh() : homeRows().length;
     if (!n && state.homeRows) showHero();
     more.hidden = !n;
     set({ homeRowsReady: n > 0 });
@@ -173,7 +164,7 @@ export function mountHome(root) {
     }
     if (state.homeMove && ((keys.has('screen') && state.screen !== 'home') || (keys.has('overlay') && state.overlay))) endPinMove();
     if (keys.has('homeRows')) paintMode();
-    if (keys.has('libVer') || keys.has('settings') || keys.has('recsVer') || keys.has('addonSections') || keys.has('homeRows')) refreshRows();
+    if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) refreshRows();
     const order = keys.has('libVer') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
     if (order) { pinSig = pinsNow(); rebuild(); }
     if (state.homeRows || order) return;

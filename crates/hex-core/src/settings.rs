@@ -80,7 +80,7 @@ pub struct Settings {
     pub accent: String,
     /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
     pub wallpaper: Option<String>,
-    /// Home rows under the hero (Продолжить, Избранное, ...): the order the user chose and which ones are on.
+    /// Home rows under the hero (collections, add-on rows): the order the user chose and which ones are on.
     /// Empty = the built-in defaults; ids the UI does not know (a deleted collection) are ignored there.
     pub home_rows: Vec<HomeRowPref>,
     /// Games pinned to the front of Home's tile row, in the user's order. Ids that are not in the library right now are kept.
@@ -90,7 +90,7 @@ pub struct Settings {
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 
-/// One Home row in the user's order: a built-in id (`favorites`, `recent`, `back`, ...), `col:<collection>` or `addon:<id>:<section>`.
+/// One Home row in the user's order: `col:<collection>`, `addon:<id>:<section>` or an id another feature registered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HomeRowPref {
     pub id: String,
@@ -291,8 +291,7 @@ mod tests {
     fn home_pins_load_clamp_and_survive_an_unknown_row() {
         let old: Settings = serde_json::from_str(r#"{"homeRows":[{"id":"continue","on":true}]}"#).unwrap();
         assert!(old.home_pins.is_empty(), "settings files from before pinned games still load");
-        let s: Settings =
-            serde_json::from_str(r#"{"homePins":["steam:1","epic:x"," ","steam:1"],"homeRows":[{"id":"future:row","on":true}]}"#).unwrap();
+        let s: Settings = serde_json::from_str(r#"{"homePins":["steam:1","epic:x"," ","steam:1"],"homeRows":[{"id":"future:row","on":true}]}"#).unwrap();
         let s = s.clamped();
         assert_eq!(s.home_pins, ["steam:1", "epic:x"]);
         assert_eq!(s.home_rows[0].id, "future:row", "a row of a newer version is not dropped");

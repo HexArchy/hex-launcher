@@ -4,11 +4,9 @@ import { h, ico } from '../dom.js';
 import { state, set, subscribe, homeGames, homeRowConfig, homeRowGames, pinnedGames, isColRow, isAddonRow, extraRow } from '../state.js';
 import { saveRows, savePinOrder, toggleRow, togglePin, moved } from '../homeprefs.js';
 import { patchSettings } from '../actions.js';
-import { recsItems } from '../recs.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu } from '../parts/menu.js';
 import { fillFace } from '../parts/art.js';
-import { fillStoreFace, itemArt } from '../parts/storecard.js';
 import { rowLabel } from './homerows.js';
 import { unitPx } from '../scale.js';
 import { sourceName } from '../util.js';
@@ -68,11 +66,16 @@ export function mountArrange(root) {
   function describe(id, n) {
     const x = extraRow(id);
     if (x && x.hint) return x.hint;
-    if (id === 'recs') return t('set.h.recsHint');
     const kind = isColRow(id) ? t('set.h.col') + '  ·  ' : isAddonRow(id) ? t('set.h.fromAddon') + '  ·  ' : '';
     return kind + (n ? `${n} ${plural('u.game', n)}` : t('set.h.empty'));
   }
 
+  const rowRows = (mark, done) => {
+    const cfg = homeRowConfig();
+    if (!cfg.length) return [{ key: 'norows', kind: 'info', quiet: true, label: t('set.h.noRows') }];
+    return [{ key: 'intro', kind: 'info', quiet: true, label: t('set.h.intro') },
+      ...cfg.map((c) => mark({ key: 'hr-' + c.id, kind: 'toggle', on: c.on, label: rowLabel(c.id), desc: describe(c.id, homeRowGames(c.id).length), run: done(() => toggleRow(c.id)) }))];
+  };
   function rows() {
     const mark = (r) => (moving === r.key ? { ...r, desc: t('set.h.moving'), value: t('set.h.move') } : r);
     const done = (fn) => () => { if (moving) { moving = null; render(); } else fn(); };
@@ -82,17 +85,16 @@ export function mountArrange(root) {
       ...(pins.length ? pins.map((g) => mark({ key: 'pin-' + g.id, kind: 'action', lead: g.source, label: g.title, desc: sourceName(g.source), run: done(() => pinMenu(g)) }))
         : [{ key: 'nopins', kind: 'info', quiet: true, label: t('set.h.noPins') }]),
       { key: 'h-rows', kind: 'head', label: t('set.h.rows') },
-      ...homeRowConfig().map((c) => mark({ key: 'hr-' + c.id, kind: 'toggle', on: c.on, label: rowLabel(c.id), desc: describe(c.id, homeRowGames(c.id).length), run: done(() => toggleRow(c.id)) })),
-      { key: 'intro', kind: 'info', quiet: true, label: t('set.h.intro') },
-      { key: 'reset', kind: 'action', label: t('set.h.reset'), run: done(resetMenu) },
+      ...rowRows(mark, done),
+      ...(pins.length || (state.settings.homeRows || []).length ? [{ key: 'reset', kind: 'action', label: t('set.h.reset'), run: done(resetMenu) }] : []),
     ];
   }
 
   // ---- the picture: tiles and rows keep their element, so a new order slides (transform only)
   const tiles = new Map(), strips = new Map();
-  function tile(cls, e) {
+  function tile(cls, g) {
     const face = h('span', { class: 'face' });
-    if (e.game) fillFace(face, e.game, { square: cls === 'sq' }); else fillStoreFace(face, itemArt(e.item), e.item.title);
+    fillFace(face, g, { square: cls === 'sq' });
     return h('span', { class: 'ar-tile ' + cls }, face);
   }
   function prune(map, live) { for (const [k, x] of [...map]) if (!live.has(k)) { x.el.remove(); map.delete(k); } }
@@ -102,21 +104,20 @@ export function mountArrange(root) {
     prune(tiles, new Set(games.map((g) => g.id)));
     games.forEach((g, i) => {
       let x = tiles.get(g.id);
-      if (!x) { x = { el: tile('sq', { game: g }) }; tiles.set(g.id, x); top.append(x.el); }
+      if (!x) { x = { el: tile('sq', g) }; tiles.set(g.id, x); top.append(x.el); }
       x.el.classList.toggle('first', i === 0);
       x.el.classList.toggle('pin', pins.has(g.id));
       x.el.style.transform = `translate3d(calc(var(--u) * ${i ? 74 + i * 96 : 0}), 0, 0)`;
     });
 
-    const on = homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, entries: (r.id === 'recs' ? recsItems().map((item) => ({ id: item.key, item })) : homeRowGames(r.id).map((game) => ({ id: game.id, game }))).slice(0, ROW_TILES) }))
-      .filter((r) => r.entries.length);
+    const on = homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id).slice(0, ROW_TILES) })).filter((r) => r.games.length);
     prune(strips, new Set(on.map((r) => r.id)));
     const cur = (rl.current() || {}).key, at = on.findIndex((r) => 'hr-' + r.id === cur);
     on.forEach((r, i) => {
-      const sig = r.entries.map((e) => e.id).join('|');
+      const sig = r.games.map((g) => g.id).join('|');
       let x = strips.get(r.id);
       if (x && x.sig !== sig) { x.el.remove(); x = null; }
-      if (!x) { x = { sig, el: h('div', { class: 'ar-row' }, h('b', null, rowLabel(r.id)), h('div', { class: 'ar-strip' }, r.entries.map((e) => tile('wide', e)))) }; strips.set(r.id, x); rowsBox.append(x.el); }
+      if (!x) { x = { sig, el: h('div', { class: 'ar-row' }, h('b', null, rowLabel(r.id)), h('div', { class: 'ar-strip' }, r.games.map((g) => tile('wide', g)))) }; strips.set(r.id, x); rowsBox.append(x.el); }
       x.el.style.transform = `translate3d(0, calc(var(--u) * ${i * ROW_H}), 0)`;
       x.el.classList.toggle('cur', i === at);
     });
@@ -170,7 +171,7 @@ export function mountArrange(root) {
         root.classList.remove('shown');
         prune(tiles, new Set()); prune(strips, new Set());   // no pictures kept for a closed screen
       }
-    } else if (state.overlay === 'arrange' && ['settings', 'libVer', 'recsVer', 'addonSections'].some((k) => keys.has(k))) render();
+    } else if (state.overlay === 'arrange' && ['settings', 'libVer', 'addonSections'].some((k) => keys.has(k))) render();
   });
 
   return {
@@ -183,7 +184,7 @@ export function mountArrange(root) {
       }
       follow = null;
       if (cmd === 'menu') { startMove((rl.current() || {}).key); return true; }
-      if (rl.command(cmd)) { paintPreview(); return true; }
+      if (rl.current() && rl.command(cmd)) { paintPreview(); return true; }   // with no pins and no rows there is nothing to focus
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },

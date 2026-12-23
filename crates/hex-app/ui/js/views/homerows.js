@@ -3,11 +3,9 @@
 // the backdrop should show.
 import { h, ico } from '../dom.js';
 import { state, homeRows, extraRow } from '../state.js';
-import { recsItems } from '../recs.js';
 import { fillFace } from '../parts/art.js';
-import { fillStoreFace, itemArt } from '../parts/storecard.js';
 import { t, plural } from '../i18n.js';
-import { fmtLastPlayed, fmtPlaytime, playtimeInfo, sourceName } from '../util.js';
+import { fmtPlaytime, playtimeInfo, sourceName } from '../util.js';
 import { dragSteps } from '../parts/dragscroll.js';
 import { unitPx } from '../scale.js';
 
@@ -17,13 +15,10 @@ const T_BEHIND = 3, T_AHEAD = 4;                  // tiles kept around the visib
 
 export const rowLabel = (id) => {
   const x = extraRow(id);
-  return x ? x.label : id.startsWith('col:') ? id.slice(4) : id.startsWith('addon:') ? (state.addonSections[id] || {}).title || '' : t('hr.' + id);
+  return x ? x.label : id.startsWith('col:') ? id.slice(4) : id.startsWith('addon:') ? (state.addonSections[id] || {}).title || '' : id;
 };
 
-function hintOf(id, e) {
-  const g = e.game;
-  if (!g) return '';
-  if (id === 'back') return fmtLastPlayed(g.lastPlayed);
+function hintOf(g) {
   if (!g.installed) return sourceName(g.source);
   // a time only Hex Launcher saw would read as the whole time played, so show the launcher's name instead
   return g.playtimeSecs >= 60 && !playtimeInfo(g).own ? fmtPlaytime(g.playtimeSecs) : sourceName(g.source);
@@ -34,17 +29,14 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
   const up = h('button', { class: 'hr-up ringable', type: 'button', onclick: () => onExit() }, ico('chevron'), h('span', null, t('hr.up')));
   const el = h('div', { class: 'hrows', role: 'region', 'aria-label': t('hr.title') }, h('i', { class: 'hr-scrim' }), h('div', { class: 'hr-view' }, list), up);
 
-  let rows = [];                 // [{ id, label, entries: [{ id, game | item }] }]
+  let rows = [];                 // [{ id, label, entries: [{ id, game }] }]
   let r = 0;                     // focused row
   const foc = new Map();         // row id -> focused tile index
   const scr = new Map();         // row id -> index of the first visible tile
   const nodes = new Map();       // row id -> { el, track, tiles: Map(i -> el), sig }
 
   function collect() {
-    const next = homeRows(recsItems().length > 0).map((x) => ({
-      id: x.id, label: rowLabel(x.id),
-      entries: x.id === 'recs' ? recsItems().map((item) => ({ id: item.key, item })) : x.games.map((g) => ({ id: g.id, game: g })),
-    })).filter((x) => x.entries.length);
+    const next = homeRows().map((x) => ({ id: x.id, label: rowLabel(x.id), entries: x.games.map((g) => ({ id: g.id, game: g })) }));
     const keep = rows[r] && rows[r].id;
     rows = next;
     const k = rows.findIndex((x) => x.id === keep);
@@ -59,9 +51,9 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
   function makeTile(row, i) {
     const e = row.entries[i];
     const face = h('span', { class: 'face' });
-    const title = e.game ? e.game.title : e.item.title;
-    if (e.game) fillFace(face, e.game); else fillStoreFace(face, itemArt(e.item), e.item.title);
-    const hint = hintOf(row.id, e);
+    const title = e.game.title;
+    fillFace(face, e.game);
+    const hint = hintOf(e.game);
     const b = h('button', { class: 'wtile', type: 'button', role: 'option', 'aria-label': title, tabindex: '-1', dataset: { i, id: e.id } },
       h('span', { class: 'wt-in' }, face, h('span', { class: 'wt-ring' })),
       h('span', { class: 'wt-t' }, title), h('span', { class: 'wt-h' }, hint));
@@ -73,7 +65,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
   function makeRow(row, ri) {
     const track = h('div', { class: 'hr-track', role: 'listbox', 'aria-label': row.label });
     const n = row.entries.length;
-    const head = h('div', { class: 'hr-head' }, h('b', null, row.label), h('span', null, row.id === 'recs' ? '' : `${n} ${plural('u.game', n)}`));
+    const head = h('div', { class: 'hr-head' }, h('b', null, row.label), h('span', null, `${n} ${plural('u.game', n)}`));
     const rowEl = h('section', { class: 'hr-row', dataset: { id: row.id } }, head, h('div', { class: 'hr-wrap' }, track));
     // dragging along the row moves its focus tile by tile
     dragSteps(rowEl.querySelector('.hr-wrap'), { pitch: () => PITCH * unitPx(), step: (d) => { const k = rows.findIndex((x) => x.id === row.id); if (k >= 0) focusAt(k, (foc.get(row.id) || 0) + d); } });
@@ -140,7 +132,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
   function activate() { const c = cur(); if (c) onActivate(c.entry, c.row); }
   function menu(at) {
     const c = cur();
-    if (!c || !c.entry.game) return;
+    if (!c) return;
     const nd = nodes.get(c.row.id), tl = nd && nd.tiles.get(c.i);
     onMenu(c.entry.game, at ? { at } : { anchor: tl ? tl.querySelector('.wt-in') : null });
   }

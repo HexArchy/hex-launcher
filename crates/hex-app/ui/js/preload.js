@@ -51,7 +51,7 @@ export function warmFront(prio = 0) {
 /** The first tiles of every Home row in the shape Home draws them, then the heroes of the games in reach. */
 export function warmHome(prio = 0) {
   const urls = [];
-  const rows = homeRows(false);
+  const rows = homeRows();
   const seen = new Set();
   const add = (g, sq) => { const s = tileSrc(g, sq); if (s && !seen.has(s)) { seen.add(s); urls.push(s); } };
   const top = recentlyPlayed(LIMITS.home);

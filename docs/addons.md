@@ -118,7 +118,7 @@ a permission that is declared but not granted fails with `denied`.
 
 `contributes.homeSections: [{ "id": "random", "title": "..." }]`, permission `home.sections`, handler `home.section`.
 
-The row appears in the list of rows on Home (Down on the Library tile, View / F2 on any game) and in Settings > Home, where the user can switch it off or move it. Handler input `{ section, lang }`, answer
+The user turns the row on in Settings > Home (off by default); it then opens with Down on the Library tile or View / F2 on any game. Handler input `{ section, lang }`, answer
 `{ items: [tile, ...] }` (or a bare array), up to 30 tiles:
 
 ```js
