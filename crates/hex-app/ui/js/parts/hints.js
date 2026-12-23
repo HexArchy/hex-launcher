@@ -30,14 +30,16 @@ export function currentHints() {
   if (state.overlay === 'arrange') return [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.more'], ['back', 'hint.back']];
   if (state.overlay === 'downloads' && !document.querySelector('#downloads .st-row.on')) return [['back', 'hint.back']];
-  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'kidgames') return [['accept', 'hint.mark'], ['back', 'hint.done']];
+  if (state.overlay === 'settings' || state.overlay === 'manage' || state.overlay === 'artpick' || state.overlay === 'artedit' || state.overlay === 'saves' || state.overlay === 'mods' || state.overlay === 'downloads') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'folderscan') return [['accept', 'hint.select'], ...(document.querySelector('#folderscan .st-row.on .st-more:not([hidden])') ? [['menu', 'hint.more']] : []), ['back', 'hint.back']];
+  if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [['move', 'yr.h.page'], ...(document.querySelector('#stats .yr-keep') ? [['accept', 'hint.select']] : []), ['back', 'hint.back']];
   if (state.overlay === 'stats') return [['move', 'hint.section'], ['accept', 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'whatplay') return [['accept', 'hint.select'], ['menu', 'wp.another'], ['back', 'hint.back']];
   if (state.overlay === 'storage') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'trophies') return [['accept', 'hint.open'], ['back', 'hint.back']];
   if (state.overlay === 'media') return mediaHints();
+  if (state.overlay === 'patchnotes') return [['move', 'news.hint'], ...[['.pn-end .cbtn', 'news.steam'], ['.pn-nav .next', 'news.older'], ['.pn-nav .vbtn', 'news.newer']].filter(([s]) => document.querySelector(s + '.focus')).slice(0, 1).map(([, k]) => ['accept', k]), ['back', 'hint.back']];
   if (state.overlay === 'gametro') return [['accept', 'hint.open'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
   if (state.overlay === 'friends' && document.querySelector('#friends .fr-panel.sub')) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'friends') return [['accept', 'hint.open'], ['menu', 'hint.actions'], ['back', 'hint.close']];

@@ -205,7 +205,10 @@ pub(crate) fn play_impl(state: &AppState, id: &str) -> CmdResult<()> {
     let described = describe_launch(game.source, &cmd);
     let with_opts = opts.is_some();
     if let Some(o) = opts {
-        cmd = crate::launchopts::apply(cmd, &game, &o);
+        cmd = match crate::mods::start(state, &game, cmd, o)? {
+            crate::mods::Started::As(c) => c,
+            crate::mods::Started::With(c, o) => crate::launchopts::apply(c, &game, &o),
+        };
     }
     // A Riot game: Riot's own copy, or one another store lists (Epic's VALORANT), which is now started by the Riot Client too.
     let riot_native = match game.source {

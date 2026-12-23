@@ -271,21 +271,12 @@ impl Backend for AppBackend {
     }
 
     fn stats(&self, year: Option<i32>, tz_offset_min: i32) -> Result<Value, String> {
-        let rows: Vec<crate::stats::Row> = self
-            .state()
-            .store
-            .lock()
-            .map_err(|_| "library is busy".to_string())?
-            .all_sessions()
-            .into_iter()
-            .map(|(id, title, s)| crate::stats::Row { id, title, start: s.start, secs: s.secs })
-            .collect();
-        let now = hex_store::now_unix();
-        let tz = tz_offset_min.clamp(-840, 840);
-        let s = crate::stats::build(&rows, now, tz, None);
+        let log = self.state().store.lock().map_err(|_| "library is busy".to_string())?.play_log();
+        let zone = hex_store::zone::Zone::fixed(tz_offset_min);
+        let s = crate::stats::build(&log, hex_store::now_unix(), &zone, None);
         // The per-month breakdown of one year (default: the current one) comes from the monthly views.
         let y = year.unwrap_or_else(|| s.monthly.month.get(..4).and_then(|v| v.parse().ok()).unwrap_or(1970));
-        let months: Vec<crate::stats::MonthView> = (1..=12).map(|m| crate::stats::build(&rows, now, tz, Some(&format!("{y:04}-{m:02}"))).monthly).collect();
+        let months = crate::stats::year_months(&log, &zone, y);
         let p = |x: &crate::stats::Period| json!({ "minutes": x.secs / 60, "sessions": x.sessions, "games": x.games });
         let top =
             |t: &[crate::stats::TopGame]| t.iter().map(|g| json!({ "title": g.title, "minutes": g.secs / 60, "sessions": g.sessions })).collect::<Vec<_>>();

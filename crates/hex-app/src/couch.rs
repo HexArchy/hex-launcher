@@ -28,6 +28,14 @@ fn power() -> &'static dyn PowerControl {
     }
 }
 
+/// For the phone page (phone.rs): the same sound and power as the system menu, the stand-in included.
+pub(crate) fn sound() -> Option<AudioState> {
+    audio().state().ok()
+}
+pub(crate) fn abilities() -> PowerAbilities {
+    power().abilities()
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CouchStatus {

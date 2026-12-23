@@ -2,6 +2,8 @@
 // #wizard&opening[=<ms>]: the opening before the first screen, playing or held at that moment. &upd[=<phase>]: the program's own update (mockupdate.js)
 // #settings/signins&sgon, #wizard/bring&otherhex: the sign-in transfer (flags in mocksignin.js)
 // #settings/profiles&kidparent, #home/0&child, #home/0&locked, #library/all&hidlock, #kidgames&kidparent: PINs and child profiles (flags in mockfamily.js)
+// #settings/phone&phon: Hex on the phone (flags in mockphone.js)
+// #stats&year=2026[-11][&yp=<page>]: "Your year in games" (flags in mockyear.js).
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: system[=output|sleep|restart|shutdown] (the system menu over any screen; gamerun: with a game running), rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
 import { state, set, setLibrary, homeGames, homeRowConfig, libraryGames, SPECIAL_LIB, subscribe } from './state.js';
@@ -47,8 +49,10 @@ export function applyHash() {
     }
     if (view === 'page' && g) set({ pageId: g.id, pageFrom: 'home', screen: 'page', pageInfo: flag('info') != null });   // &info: its second screen
     if (flag('manage') != null && g) setTimeout(() => import('./views/manage.js').then((m) => m.openManage(g.id)), 1100);   // &manage, add &keys=... to walk it
+    if (flag('news') != null && g) setTimeout(() => import('./views/patchnotes.js').then((m) => m.openFor(g.id, +flag('news') || 0)), 250);   // &news[=<n>]: the update notes, the n-th post (mocknews.js)
     if (flag('artedit') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/artedit.js').then((m) => m.openArtEdit(g.id)); }, 1100);   // &artedit
     if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves
+    if (flag('mods') != null && g) setTimeout(() => import('./views/mods.js').then((m) => m.openMods(g.id)), 1100);   // &mods[=<what>] (mockmods.js)
     if (flag('copies') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/copies.js').then((m) => m.openCopies(flag('copies') === 'join')); }, 1100);   // &copies[=join], in #page/<index>
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
@@ -94,7 +98,7 @@ export function replayKeys() {
   const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
   if (!m) return;
   const seq = m[1].split('.');
-  let t = /&(manage|saves|artedit|copies)/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
+  let t = /&(manage|saves|mods|artedit|copies)/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);

@@ -6,8 +6,10 @@ import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
 import { makePlayCommands } from './mockplay.js';
+import { makeYearCommands } from './mockyear.js';
 import { makeFriendsCommands } from './mockfriends.js';
 import { makeMcpCommands } from './mockmcp.js';
+import { makePhoneCommands } from './mockphone.js';
 import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
 import { makeMediaCommands } from './mockmedia.js';
@@ -16,6 +18,7 @@ import { makeCustomCommands } from './mockcustom.js';
 import { makeCopyCommands } from './mockcopies.js';
 import { makeEdits } from './mockedit.js';
 import { makeSavesCommands } from './mocksaves.js';
+import { makeModsCommands } from './mockmods.js';
 import { makeFolderCommands } from './mockfolders.js';
 import { makeAddonCommands } from './mockaddons.js';
 import { makeLibraryCommands } from './mocklibrary.js';
@@ -23,6 +26,7 @@ import { makeDownloadCommands } from './mockdownloads.js';
 import { makePromptCommands } from './mockprompts.js';
 import { makeUpdateCommands } from './mockupdate.js';
 import { makeStorageCommands } from './mockstorage.js';
+import { makeNewsCommands } from './mocknews.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
@@ -288,17 +292,23 @@ function mockReviews(g) {
     items: txt.map((text, n) => ({ text, up: n !== 1 && n !== 2, hours: [212, 38, 6, 540][n] })) };
 }
 
+const extra = makeExtraCommands({ games, find, NOW, emit }), year = makeYearCommands({ games });
 const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, library: () => everything(), onFamily: (f) => { family = f; }, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...makeExtraCommands({ games, find, NOW, emit }),
+  ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
+  ...extra,
   ...makePlayCommands({ games, find, NOW }),
+  ...year.commands,
+  get_stats: async (a) => { const s = await extra.get_stats(a); return { ...s, ...year.told(s.monthly.month) }; },
   ...makeAddonCommands(),
   ...makeFriendsCommands({ emit, games: () => library().games }),
   ...makeDownloadCommands({ find, emit, NOW, library: () => library() }),
   ...makePromptCommands({ find, emit }),
   ...makeUpdateCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
+  ...makePhoneCommands({ emit, NOW }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero }),
@@ -306,7 +316,9 @@ const commands = {
   ...makeSteamCommands({ games, find, emit }),
   ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),
+  ...makeModsCommands({ find, NOW }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
+  ...makeNewsCommands({ find, NOW }),
   ...makeStorageCommands({ games, find, emit, library, NOW }),
   ...makeFolderCommands({ games, emit, library, NOW }),
   get_library: () => library(),

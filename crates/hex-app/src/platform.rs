@@ -50,6 +50,8 @@ pub struct Features {
     pub pad_watch: bool,
     /// The system can show a dialog to choose a file or a folder (not in Steam Deck's Game Mode).
     pub dialogs: bool,
+    /// Hex on the phone: a page for the home network.
+    pub phone: bool,
     /// Hex has a window beside others and may start with the session (not in Steam Deck's Game Mode).
     pub windowed: bool,
 }
@@ -73,6 +75,7 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
         steam_switch: !p.steam().is_our_host(),
         pad_watch: p.gamepad().plugged().is_some(),
         dialogs: usable(Capability::Dialogs),
+        phone: usable(Capability::Lan) && usable(Capability::SecretStore),
         windowed: !hex_platform::host::game_mode(),
     };
     let mut caps = caps;

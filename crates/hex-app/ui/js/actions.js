@@ -49,8 +49,10 @@ const launcherMissing = (source) => { const l = launcherInfo(source); return !!l
 const helpBusy = () => isMenuOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPromptOpen();
 
 /** Why the start failed, in plain words; '' when the backend's answer says nothing a player could use. */
+const NO_MODS = /mod setup is not there/;
 function launchReason(e) {
   const s = String(e && e.message || e || '').toLowerCase();
+  if (NO_MODS.test(s)) return t('launch.why.mods');
   if (/not installed/.test(s)) return t('launch.why.launcher');
   if (/os error [23]\b|cannot find|not found|no such file|has no file/.test(s)) return t('launch.why.file');
   if (/os error (5|740|1223)\b|access is denied|elevation|cancell?ed by the user/.test(s)) return t('launch.why.denied');
@@ -64,6 +66,7 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
   const list = [];
+  if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
   if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
   if (!isChild()) {

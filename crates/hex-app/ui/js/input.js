@@ -50,11 +50,16 @@ const SPACE_ACCEPTS = new Set([
   'arrange',
   'storage',
   'saves',
+  'mods',
   'copies',
   'kidgames',
   'media',
   'downloads',
 ]);
+
+let remote = () => false;
+/** A step from the phone (js/phone.js): the same as a key or a button. */
+export const remoteCommand = (cmd) => remote(cmd);
 
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
@@ -132,6 +137,9 @@ export function mountInput(v) {   // v: the mounted views by name
     return edgeScroll(layer, cmd) || handled;
   }
 
+  // no key was pressed here, so the mode stays; only the focus must be seen
+  remote = (cmd) => { if (state.input === 'mouse') setMode('kbd', true); root.classList.add('kbd'); return dispatch(cmd); };
+
   function dispatchInner(cmd) {
     if (isStageOpen()) return stageCommand(cmd);
     if (isUpdateOpen()) return updateCommand(cmd);
@@ -151,6 +159,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'downloads') return v.downloads.command(cmd);
     if (state.overlay === 'media') return v.media.command(cmd);
     if (state.overlay === 'gametro') return v.gametro.command(cmd);
+    if (state.overlay === 'patchnotes') return v.patchnotes.command(cmd);
     if (state.overlay === 'friends') return v.friends.command(cmd);
     if (state.overlay === 'manage') return v.manage.command(cmd);
     if (state.overlay === 'artpick') return v.artpick.command(cmd);
@@ -161,6 +170,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.overlay === 'storage') return v.storage.command(cmd);
     if (state.overlay === 'saves') return v.saves.command(cmd);
     if (state.overlay === 'kidgames') return v.kidgames.command(cmd);
+    if (state.overlay === 'mods') return v.mods.command(cmd);
     if (state.overlay === 'folderscan') return v.folderscan.command(cmd);
     if (state.overlay === 'search') return v.search.command(cmd);
     if (cmd === 'search') return v.search.open(), true;

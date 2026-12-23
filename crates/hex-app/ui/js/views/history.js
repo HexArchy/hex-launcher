@@ -3,6 +3,7 @@
 import { h } from '../dom.js';
 import { t, plural, locale } from '../i18n.js';
 import { fmtDur } from '../util.js';
+import { gameIcon } from '../parts/art.js';
 
 const time = (ts) => new Date(ts * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -21,11 +22,25 @@ export function dayTitle(date) {
 export const sessionWhen = (s) => `${dayTitle(iso(new Date(s.start * 1000)))}, ${time(s.start)}`;
 export const sessionsText = (n) => t('stats.sessions', { n, w: plural('u.session', n) });
 
-/** The day list. `add(el, item)` makes a row reachable by keyboard and pad. */
-export function historyDays(data, add) {
-  const days = data.days.map((d) => h('section', { class: 'hist-day' },
+/** What a row of the log is called; a game that left the library without a trace has no name any more. */
+export const titleOf = (x) => x.title || t('hist.gone');
+
+const ROWS = 40;   // sessions put on the page at a time: 60 days can be thousands of them
+
+/** The day list, built as far as it is looked at. `add(el, item)` makes a row reachable by keyboard and pad; `more()` builds the next days and says whether there were any. */
+export function historyDays(data, gameOf, add) {
+  let next = 0;
+  const el = h('div', { class: 'hist' });
+  const day = (d) => h('section', { class: 'hist-day' },
     h('h2', null, dayTitle(d.date), h('span', null, fmtDur(d.secs))),
     d.items.map((x) => add(h('button', { class: 'hist-row ringable', type: 'button' },
-      h('span', { class: 'hist-t' }, x.continued ? t('hist.night') : time(x.start)), h('span', { class: 'hist-n' }, x.title), h('b', null, fmtDur(x.secs))), x))));
-  return h('div', { class: 'hist' }, days, data.more ? h('p', { class: 'stt-none' }, t('hist.more')) : null);
+      gameIcon(gameOf(x)), h('span', { class: 'hist-n' }, titleOf(x)), h('span', { class: 'hist-t' }, x.continued ? t('hist.night') : time(x.start)), h('b', null, fmtDur(x.secs))), x)));
+  function more() {
+    if (next >= data.days.length) return false;
+    for (let n = 0; next < data.days.length && n < ROWS; next++) { n += data.days[next].items.length; el.append(day(data.days[next])); }
+    if (next >= data.days.length && data.more) el.append(h('p', { class: 'stt-none' }, t('hist.more')));
+    return true;
+  }
+  more();
+  return { el, more };
 }

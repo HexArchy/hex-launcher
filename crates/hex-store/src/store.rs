@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 /// A child module: it works on the store's private library file.
 #[path = "copies.rs"]
 pub mod copies;
+#[path = "playrows.rs"]
+pub mod playrows;
 #[path = "useredits.rs"]
 pub mod useredits;
 

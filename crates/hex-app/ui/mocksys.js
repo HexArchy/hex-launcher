@@ -21,7 +21,7 @@ const REPORT = ['Hex Launcher diagnostics', 'version: 0.4.9', 'created: 20261212
   'accounts (state only):', '  steam: SignedIn', '  epic: Expired', '', 'log (last 300 lines; titles, folders, names and keys are replaced):',
   ...Array.from({ length: 12 }, (_, i) => `[${String(1200 + i * 340).padStart(6)} ms] play steam:#${i + 1}: starting <game> -> ${i % 3 ? 'started' : 'failed: <path> (os error 5)'}`)].join('\n');
 
-export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, onFamily }) {
+export function makeSysCommands({ emit, NOW, getSettings, setSettings, library = () => ({ games: [] }), onFamily = () => {} }) {
   const H1 = 3600, D = 86400;
   let nextId = 10;
   let notes = flag('nonotes') ? [] : [
@@ -94,7 +94,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
         capabilities: [],
         // #linux&deck: Game Mode of a Steam Deck
-        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
+        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), windowed: !flag('deck') },
       };
     },
     // design-time: #novp = Vibepollo not installed, #vpon = entry exists, #bigscreen = started with --big-screen

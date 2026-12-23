@@ -10,6 +10,7 @@ import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
+import { dateText } from '../parts/priceline.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
 import { ownedGameFor } from '../friends.js';
@@ -31,6 +32,8 @@ export function mountPage(root) {
   const col = (label, b, cls = '') => h('div', { class: 'k ' + cls }, h('span', null, label), b);
   const colTime = col(t('info.time'), v.time);
   const colLast = col(t('info.last'), v.last);
+  const updNote = h('em', { class: 'kn', hidden: true });
+  colLast.append(updNote);
   const colHltb = col(t('info.hltb'), v.hltb);
   colHltb.hidden = true;
   const ownName = h('b'), ownNote = h('em', { hidden: true });
@@ -112,6 +115,19 @@ export function mountPage(root) {
       const cur = gameById(state.pageId);
       if (cur && cur.id === g.id) fillSize(cur);
     }).catch(() => storeSize.delete(g.id));
+  }
+
+  // an installed Steam game that was updated since it was last played: one quiet line under that date, from Steam's own file
+  let updFor = null;
+  function fillUpdated(g) {
+    if (updFor !== g.id) updNote.hidden = true;
+    updFor = g.id;
+    if (g.source !== 'steam' || !g.installed || !g.lastPlayed) { updNote.hidden = true; return; }
+    api.updatedSincePlayed(g.id).then((at) => {
+      if (updFor !== g.id) return;
+      updNote.textContent = at ? t('news.updated', { date: dateText(at) }) : '';
+      updNote.hidden = !at;
+    }).catch(() => { if (updFor === g.id) updNote.hidden = true; });
   }
 
   let troFor = null;
@@ -202,6 +218,7 @@ export function mountPage(root) {
     colTime.hidden = !pt.text;
     v.last.textContent = fmtLast(g);
     colLast.hidden = !v.last.textContent;
+    fillUpdated(g);
     fillSize(g);
     v.launcher.textContent = sourceName(g.source);
     v.folder.textContent = g.installDir || t('info.notInstalled');

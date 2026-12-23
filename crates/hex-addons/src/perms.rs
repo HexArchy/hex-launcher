@@ -99,6 +99,11 @@ impl Permission {
         })
     }
 
+    /// The two that reach outside the addon, starting programs and replacing an integration: never part of an "allow all", each has its own yes.
+    pub fn alone(&self) -> bool {
+        matches!(self, Permission::LaunchExe | Permission::Override(_))
+    }
+
     pub fn risk(&self) -> Risk {
         match self {
             Permission::LaunchExe | Permission::Override(_) => Risk::High,

@@ -7,9 +7,7 @@
 
 use crate::state::AppState;
 use hex_addons::content::Launch;
-use hex_addons::net::http_get;
-use hex_addons::registry::{self, Update};
-use hex_addons::{AddonInfo, ApiError, InstallOutcome, Outcome};
+use hex_addons::{AddonInfo, ApiError, InstallOutcome, Outcome, Yes};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
@@ -132,10 +130,11 @@ pub async fn addons_list(app: tauri::AppHandle) -> Result<Vec<AddonInfo>, String
     .map_err(to_str)
 }
 
+/// `ask:other_author:<id>` and `ask:older:<id>:<version>` are questions for the user; their yes comes back in the two flags.
 #[tauri::command]
-pub async fn addons_install(app: tauri::AppHandle, path: String) -> Result<InstallOutcome, String> {
+pub async fn addons_install(app: tauri::AppHandle, path: String, older: bool, other_author: bool) -> Result<InstallOutcome, String> {
     let p = std::path::PathBuf::from(path.trim().trim_matches('"'));
-    tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().addons.install_path(&p)).await.map_err(to_str)?
+    tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().addons.install_path(&p, Yes { older, other_author })).await.map_err(to_str)?
 }
 
 #[tauri::command]
@@ -391,48 +390,6 @@ pub fn addons_open_folder(state: State<'_, AppState>) -> Result<(), String> {
     let dir = state.addons.root().to_path_buf();
     let _ = std::fs::create_dir_all(&dir);
     crate::platform::get().launcher().open_path(&dir).map_err(to_str)
-}
-
-// ---- registry (hidden: HEX_ADDONS_REGISTRY=<https url of an index.json>)
-
-fn registry_url() -> Option<String> {
-    crate::devenv::var("HEX_ADDONS_REGISTRY").filter(|u| u.starts_with("https://"))
-}
-
-fn fetch_index(url: &str) -> Result<registry::Index, String> {
-    let text = String::from_utf8(http_get(url, registry::MAX_INDEX as u64)?).map_err(to_str)?;
-    registry::parse_index(&text).map_err(to_str)
-}
-
-/// Newer versions of the installed addons in the registry index. Off (an error) unless the hidden flag is set.
-#[tauri::command]
-pub async fn addons_check_updates(app: tauri::AppHandle) -> Result<Vec<Update>, String> {
-    let url = registry_url().ok_or("registry is not enabled")?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let index = fetch_index(&url)?;
-        let installed = app.state::<AppState>().addons.versions();
-        Ok(registry::check_updates(&index, &installed))
-    })
-    .await
-    .map_err(to_str)?
-}
-
-/// Downloads, verifies (sha-256, publisher signature) and installs one update from the registry. Hidden like the check.
-#[tauri::command]
-pub async fn addons_update(app: tauri::AppHandle, id: String) -> Result<InstallOutcome, String> {
-    let url = registry_url().ok_or("registry is not enabled")?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let index = fetch_index(&url)?;
-        let entry = index.addons.iter().find(|a| a.id == id).ok_or("not in the registry")?;
-        let rel = registry::latest_compatible(entry).ok_or("no compatible version")?;
-        let bytes = http_get(&rel.url, registry::MAX_ARCHIVE)?;
-        let keys: Vec<String> = index.publishers.get(&entry.publisher).map(|p| p.keys.clone()).unwrap_or_default();
-        let trusted: Vec<String> = registry::BUILTIN_TRUSTED_KEYS.iter().map(ToString::to_string).collect();
-        registry::verify_archive(&bytes, &id, rel, &keys, &trusted, true).map_err(to_str)?;
-        app.state::<AppState>().addons.install_registry(&bytes, &id, &rel.version)
-    })
-    .await
-    .map_err(to_str)?
 }
 
 #[cfg(test)]

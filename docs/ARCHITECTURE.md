@@ -13,9 +13,11 @@ This document holds the contracts between the crates, the backend and the UI. Bu
 | `hex-accounts` | store accounts: key vault, login-window navigation policy, per-store clients (Steam, Epic, GOG, EA beta), owned games, play times, friends, trophies, Steam account switch, sign-in transfer. No Tauri, no UI | core, sources, platform |
 | `hex-downloads` | downloads, updates and moves per store: backends, one queue, safe writes to launcher files, butler for itch.io | core, sources, store, platform |
 | `hex-shop` | store tab: prices, free games, wishlist (`docs/store-spec.md`) | core, store |
-| `hex-addons` | addon manifest, permissions, `AddonHost::call` gate, registry (`docs/addons.md`) | none |
+| `hex-addons` | addon manifest, permissions, `AddonHost::call` gate, signatures, updates, catalogue (`docs/addons.md`) | none |
+| `hex-addon-cli` | `hex-addon`, the command line for authors: new, check, test, key, pack, sign, verify | addons, platform |
 | `hex-platform` | OS capability traits and adapters (`docs/platform.md`) | core |
 | `hex-mcp` | MCP server for AI assistants (`docs/mcp.md`); the app plugs its data in through a trait | none |
+| `hex-phone` | Hex on the phone: page, home-network server, pairing, fixed command list (`docs/phone.md`); the app plugs its data in through a trait | platform |
 | `hex-app` | Tauri shell: thin commands, events, `heximg` and `hexaddon` protocols, `ui/` | all of the above |
 | `hex-mcp-dev`, `hex-e2e`, `hex-perf` | development tools: dev MCP server, UI tests, performance harness (`docs/testing.md`) | none |
 
@@ -68,7 +70,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `install` | `{id}` | `"installer"` (the store's install dialog was requested) or `"launcher"` (no install link for this store: only its launcher was opened) |
 | `open_launcher` | `{source}` | `null` |
 | `open_folder` | `{id}` | `null` (the file manager on `installDir`) |
-| `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first (disk space screen, `storage.rs`) |
+| `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first; `sizeBytes` includes `modsBytes`, mods outside of the game's folder (disk space screen, `storage.rs`) |
 | `storage_measure` / `storage_cancel` | `{force}` / none | `null` (measures game folders whose manifest has no size: one idle-priority thread, waits while a game runs, cached in `disk-sizes.json`; the same thread runs quietly 20 s after a library scan, and the library's `sizeBytes` takes a measured size when the launcher states none) |
 | `storage_remove` | `{id}` | `"direct" \| "page" \| "setup" \| "launcher"`: how the game's own launcher was asked (`setup`: a GOG game without Galaxy, its own `unins000.exe`); Hex deletes nothing, it watches for the game to go and rescans |
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
@@ -114,6 +116,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
+| `get_game_news` | `{id}` | `{id, at, title, lead, blocks[], cut, url}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
+| `game_updated_since` | `{id}` | when Steam updated the game after it was last played (from the local `appmanifest`, no network), else `null` |
 | `get_store_size` | `{id, lang}` | bytes or `null` |
 | `get_pcgw` | `{id}` | `{title, url, saves[], saveRows[{os, path}], cloud, hdr, ultrawide, controller, net}` or `null` (PCGamingWiki) |
 | `get_hltb` | `{id, title: string\|null}` | `{name, main, plus, full}` or `null` (HowLongToBeat, only while switched on) |
@@ -136,8 +140,9 @@ Library, game page and system commands without a section of their own (the rest 
 | `list_wallpapers` / `open_wallpapers_folder` | none | `{name, path}[]` / `null` |
 | `notes_list` | none | `{items[{id, kind, title, body, at, read, key}], unread}`: the notification centre, at most 100 |
 | `notes_read` / `notes_clear` | `{id: number\|null}` (null: all) / none | unread count / `null` |
-| `profiles_list`, `profile_create`, `profile_delete` | none, `{name}`, `{id}` | `{id, name, active}[]`; at most 8, the first profile has an empty name |
-| `profile_switch` | `{id}` | `null`; restarts the launcher |
+| `profiles_list`, `profile_create`, `profile_delete` | none, `{name}`, `{id, pin?}` | `{id, name, active, child}[]`; at most 8, the first profile has an empty name |
+| `profile_switch` | `{id, pin?}` | `null`; restarts the launcher |
+| `family_*` (12 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
 | `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
 | `export_diagnostics` | none | path of the redacted report in `backups/`; also shown in the file manager |
@@ -168,6 +173,11 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 MCP server settings (`src/mcp.rs`, `docs/mcp.md`): `mcp_get`, `mcp_set_enabled {enabled}`, `mcp_revoke` (new token) and `mcp_forget_clients` return
 `{enabled, running, error, protocol, exe, claudeDesktop, claudeCode, generic, trusted[]}`; `mcp_audit {limit?}` returns `{at, client, tool, outcome, note}[]`, `mcp_audit_clear` empties it;
 `mcp_answer {id, decision: "once"|"always"|"deny"}` answers an `mcp-confirm` question.
+
+Hex on the phone (`src/phone.rs`, `docs/phone.md`): `phone_status`, `phone_set_enabled {enabled}`, `phone_code {show}` (a new pairing code, or none) and `phone_remove {id}` return
+`{enabled, active, net: "off"|"on"|"public"|"none"|"busy", knowsPublic, networkSettings, addresses[], code: {code, left}|null, devices: {id, name, seen, here}[], full}` (the last four only while on).
+`phone_report {report: {front, screen, overlay, layer, hidden, field: {id, label, value, max, lines}|null}, lang}` tells what is on screen, only while a phone is connected (`ui/js/phone.js`);
+`phone_network_settings` opens the network page of Windows. The phone's own requests are not commands of this list: they end in the `phone-*` events below.
 
 ```ts
 type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"custom";
@@ -210,6 +220,8 @@ Events (Tauri `listen`):
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
+| `phone-changed` | `{active, paired}`: the state of Settings > Phone; `paired` = the name of a phone just let in |
+| `phone-step` / `phone-text` / `phone-play` | `{step, screen, overlay, layer}` / `{field, text, done}` / a game id: what an allowed phone asked for (main window only) |
 | `pick-path` | `{title, folder: bool}`: choose a path in the page (no system dialog) |
 
 Events of one feature are in its section: `prepare-progress`, `account-changed`, `signin-share-changed`, `steam-accounts-changed`, `downloads-changed`, `friends-changed`, `social-joinable`,
@@ -329,7 +341,8 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 
 | where | files | written by |
 |---|---|---|
-| data root | `profiles.json`; `window.json`; `display-restore.json`; `webview-mode.txt` | `profiles.rs`; `winstate.rs`; `display.rs`; `main.rs` |
+| data root | `pins.json`; `family.json`; `family-time.json` (all three in "Family") | `family/` |
+| | `profiles.json`; `window.json`; `display-restore.json`; `webview-mode.txt` | `profiles.rs`; `winstate.rs`; `display.rs`; `main.rs` |
 | | `webview/` (WebView profile; `accounts/<store>` and the Xbox sign-in below it) | the WebView |
 | | `logs/startup.log`, `startup.prev.log` | `diag.rs` |
 | | `backups/` (`hex-backup-*.json`, `hex-diagnostics-*.txt`) | `backup.rs`, `bugreport.rs` |
@@ -337,8 +350,9 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `tools/` (`realesrgan`, butler, `webview2`) | `components.rs`, `butler/tool.rs`, `webview_rt.rs` |
 | | `addons/` (packages, `state.json`, `.data/<id>.json`) | `hex-addons` |
 | | `mcp.json`, `mcp-token.bin`, `mcp-audit.jsonl`; `secrets/` (Windows) | `mcp.rs`; `hex-platform` |
-| profile | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
-| | `display-prefs.json`, `launch-options.json`, `notifications.json`, `extras.json` | `hex-app` |
+| profile | `phone.json`, `phone.bin` (paired phones, sealed) | `phone.rs`, `hex-phone` |
+| | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
+| | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json` | `hex-app` |
 | | `accounts.dat` (sealed), `accounts-cache.json`, `signin-share.json` | `hex-accounts`, `signins.rs` |
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json`, `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
@@ -749,15 +763,24 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
   (`OpenSessions::record`). A session that overlaps a recorded one of the same game is the same play and never counts again. A journal that cannot be read (held by a program, newer schema) is not overwritten.
   `live-sessions.json` (`{ sessions: { id: { start, secs } } }`, the journal of some development builds) is read at start too and removed; nothing writes it. A game a rescan dropped while it ran keeps its time.
   A gap of a minute or more between two polls is sleep and not counted; half an hour or more ends the session (`Tick::Split`). A corrected system clock moves the start of an open session. Overlapping games
-  each count their own time. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
-  `play_history(tzOffsetMin) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
+  each count their own time. Statistics, history and the year read `Store::play_log()` (`playrows.rs`): tiles, not copies; hidden games are left out and never named; a game that left the library keeps its hours, with an empty
+  title when nothing remembers it. Two copies that ran at the same time count that time once. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
+  `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
   `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
 * **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library }`; without `mode` the
   last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} }`, worded by the UI (`wp.why.*`).
   Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, `suggest_reset()` forgets that. Answers and refusals: `what-to-play.json` in the
   profile's folder. Only cached data is read (HowLongToBeat only while it is switched on, genres from `appdetails`), never the network. Mocks of both: `ui/mockplay.js`.
-* **Stats**: `get_stats(tzOffsetMin, month?) -> { totalSecs, totalSessions, today, week, month, days, top, recent, monthly, months }`: `monthly` is a `MonthView` for `YYYY-MM` (default the current
-  month), `months` the months with data plus the current one, newest first.
+* **Stats**: `get_stats(tzOffsetMin, month?, zones?) -> { totalSecs, totalSessions, today, week, month, days, top, recent, monthly, months, years, monthTold }`: `monthly` is a `MonthView` for `YYYY-MM` (default the current
+  month), `months` the months with data plus the current one, newest first;
+  `years` / `monthTold` say which years, and whether the shown month, have enough for "Your year in games". `zones` = `[[unix, minutes ahead of UTC], ...]`, every clock change of the last years (`ui/js/zones.js`), so an
+  evening of last summer is cut at the midnight of that summer (`hex_store::zone`); without it `tzOffsetMin` counts for all days.
+* **Your year in games** (`hex_store::wrapup`, pure; `src/yearreview.rs`; `ui/js/views/yearreview.js`): `year_review(period: "2026" | "2026-11", tzOffsetMin, zones?) -> Review | null`,
+  `Review = { period, since, soFar, secs, games, activeDays, top: [{ id, title, secs }], pages: [{ kind, id, title, secs, date, count, late }] }`, `kind` = `hours | top | month | evening | find | back | finished | games`. Only the play log
+  counts: a store's total has no days. A page is there only when the data carries it, and `null` means too little to tell: a year needs 5 h on 5 days and 5 pages and is told from 1 December, a month 3 h on 3 days and 3 pages once it is over.
+  An evening belongs to the day it began (days start at 05:00 there). `year_trophies(period, tzOffsetMin, zones?, lang) -> { count, name, id, game, rarity } | null`: Steam trophies with a date, from disk only.
+  The picture at the end is drawn on a canvas (`parts/yearcard.js`); `year_picture_save(period, png) -> path` puts it into `Pictures/Hex Launcher` and never over another file, `year_picture_show(path)`,
+  `year_picture_copy(period, png)`, `year_picture_can_copy()`. Only PNG of 1080x1350 or 1920x1080 is taken. Nothing of this goes to the network. Mock: `ui/mockyear.js`.
 
 ## Copies of one game
 `hex-store/src/copies.rs`: titles fold copies into tiles; `CopyRules` (`copyRules` in `library.json`, absent until used) hold what the user changed: `preferred`, `split`, `joined`. Rules name copy ids and stay while a copy is away. A tile's id is the id of the copy Play starts, so it can change: the UI finds a tile by any of its copies' ids (`gameById`) and moves open screens, focus and running games to the new id (`ui/js/copies.js`). User state stays per copy; a tile shows favourite and collections of all of them, and the play time of the first one's store (below). A chosen copy that is not installed never hides an installed one.
@@ -825,6 +848,70 @@ Rules that must stay true:
 - Paths go through `Guard`: absolute, no `..`, no network paths, no links out of the folder, never a drive root, home, Documents, AppData or another shared folder as a whole.
 - "Running" is decided from the process list, Hex's own launches and Steam's `RunningAppID`; no process is ever opened. While a restore runs, Play is refused.
 - Registry saves are not copied, and the screen says so.
+
+## Family: PINs and child profiles
+
+`hex-app/src/family/` (`mod.rs` rules and commands, `gate.rs` what may be asked, `pin.rs`, `clock.rs`), UI `js/family.js`, `parts/pinpad.js`, `parts/familyrows.js`,
+`views/kidgames.js`. Its one place is Settings > Profiles; without a PIN and without a child profile nothing of it is seen or runs.
+
+* **What it is.** It keeps people out of the screen, not out of the files, and the page says so. Whoever can delete files of this Windows / macOS / Linux user can undo it.
+* **PIN.** 4 to 6 digits, argon2id with a random salt per PIN, in `pins.json`. After 5 wrong tries there is a wait (30 s, then longer, at most an hour) which a restart does not
+  shorten. A damaged file keeps the lock. The reset is deleting `pins.json` while Hex is closed: nothing else is lost, the rules of the children stay, and Settings > Profiles says
+  for a while that somebody did it.
+* **Where the PIN is asked**: at the start of Hex and on the way into the profile (`enter`), for hidden games (`hidden`), or both. Hidden games then are missing everywhere until their
+  tab is opened, and are put away again on Home. Closing the window to the tray locks again, except while a game runs.
+* **The gate.** `family::gated` stands in front of `generate_handler!`. While locked only `LOCKED` answers, in a child's profile also `CHILD` with the game it names. A command in none
+  of the lists is refused, and `every_command_was_decided_about_once` fails until it is put into one: **a new command needs a line in `gate.rs`**, and in `CHILD_MAY` of
+  `ui/mockfamily.js` when a child may use it.
+* **The view.** `hex_store::View` narrows the `Store` itself, so lists, search, statistics, suggestions, the assistant and the phone cannot name another game. Questions about running
+  programs use `every_copy`; sync and backup write the whole library. A new list in `hex-store` has to go through `shown_ids` / `in_view`.
+* **Every start** ends in `play_impl`, which asks `family::may_start`. The assistant (MCP) answers nothing in a locked or a child's profile, add-ons are not loaded, the phone is
+  not started in a child's profile and shows no games while locked, and the background work of accounts, shop, friends, sync, downloads and folders does not begin for a child.
+* **Rules** (`family.json`, base folder): `{games[], minutes?, until?}` per child; `games` holds every copy of a chosen tile. Changing them needs the PIN of an adult's profile; it
+  opens the page for ten minutes or until Settings is closed. The last PIN of an adult cannot be removed while a child profile exists. A child cannot change its own rules, nor be
+  switched to another profile without a PIN of its own.
+* **Time** (`family-time.json`): only while a game started by Hex runs, by the monotonic clock. The day never goes back, so a clock set back gives nothing; a clock set forward uses
+  up the next day. Another time zone is followed from the next day on. One note 10 minutes and one 1 minute before the end through the usual notifications (kind `time`).
+  **Hex never closes or touches the game**; it only starts no new one. A parent gives 15 or 30 minutes with the PIN.
+* **Backup and sync.** No hash and no rule is in a backup, a sync file or a sign-in transfer. A backup only says that the profile was protected (`familyLock`: `pin` / `child`) and the
+  restore page says that the lock has to be set anew. A restore never touches a lock that is there.
+* **Commands**: `family_state`, `family_unlock {pin}`, `family_lock`, `family_hidden {open, pin?}`, `family_pin_set {profile, pin?, next?}`, `family_pin_asks {enter, hidden, pin?}`,
+  `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, games, minutes?, until?}`, `family_child_end {profile}`,
+  `family_more {minutes, profile?, pin?}`. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
+  `family-changed`.
+
+## Mods of a game
+
+Reading: `hex-store::mods` (no Tauri, no network, writes nothing; fixtures for every format in `mods/tests.rs`). Where the programs are: `hex-platform::modtools`. App side: `hex-app/src/mods.rs`.
+Screen: `ui/js/views/mods.js`, opened from its row in Manage game, which is there only when something was found or the chosen setup is gone. Mock route `#home/<i>&mods[=<what>]` (`mockmods.js`).
+
+| Command | Args | Returns |
+|---|---|---|
+| `mods_info` | `id` | `{ waiting, groups: [{ id, kind, name, detail?, mods: [{ name, version?, off, item? }], on, total, bytes?, always, manager, folder }], ways: [{ id, mods, name, detail? }], chosen, gone, warning }`; `waiting`: a game runs, nothing was read |
+| `mods_names` | `id` | `{ [Workshop item]: name or null }` from the cache (14 days) or Steam; `null`: Steam does not show the item |
+| `mods_choose` | `id, way` | - ; `way` is an id of `ways`, "" the plain start |
+| `mods_open` | `id, group, what: "manager" / "folder" / "workshop", item?` | - |
+| `mods_seen` | `id, key` | - ; the warning is not said again |
+
+| found | read from | started with |
+|---|---|---|
+| Steam Workshop | `steamapps/workshop/appworkshop_<app>.acf`, `content/<app>/` | always loaded by the game |
+| Mod Organizer 2 | `ModOrganizer.ini` (global and portable instances), `profiles/*/modlist.txt` | `ModOrganizer.exe -i <instance> -p <profile> run -e <title>` |
+| Vortex | `vortex.deployment*.json` in the game's folder, `__vortex_staging_folder` | no documented way; what it deployed loads by itself |
+| r2modman, Thunderstore Mod Manager | `profiles/<name>/mods.yml` | Doorstop arguments that point at the profile; Windows, once the manager has put Doorstop into the game's folder |
+| Prism Launcher, MultiMC | `instance.cfg`, `mmc-pack.json`, `mods/` | `--launch <instance>`, while the Minecraft tile starts that launcher |
+| BepInEx | `BepInEx/plugins`, `doorstop_config.ini` | loaded by itself; Doorstop argument for one start without it (or with it, when its settings switch it off) |
+| SMAPI | `Mods/**/manifest.json` | `StardewModdingAPI.exe`; elsewhere its installer replaces the start script, so always |
+| REDmod | `mods/*/info.json` | `-modded` |
+| UE4SS, `~mods` folders of Unreal games, loaders of the official Minecraft launcher | their folders | always loaded |
+
+Rules that must stay true:
+- No file of a game, a manager or a loader is changed, and no single mod is switched. A way is only another program, another file of the game or arguments.
+- The choice is `mods` in `launch-options.json`. It belongs to this PC: a backup leaves it out, and restoring one keeps what is here. At the start the way is looked up again; if it is gone, the game does not start and the UI offers the page, because saves made with mods can be damaged without them.
+- The page sends names of groups and ways, never a path or a command.
+- A warning is a fact from local files: an anti-cheat's own files beside a loader, or a loader older than `LastUpdated` of the game's manifest. `mods-seen.json` keeps what was read; a later update of the game is said again.
+- All files are untrusted: sizes, counts and depth have limits (`mods/files.rs`), names lose control characters, the walk follows no link, network shares are never opened, and the reading stops when a game starts.
+- Mods outside of the game's folder (Workshop, staging folder, profiles) are part of its size in Disk space (`modsBytes`).
 
 ## State, exit and security rules (audit 2026-12-12)
 
@@ -940,11 +1027,11 @@ Errors: `noFolder`, `noWrite`, `safety`, `inHex`, `otherProfile`, `failed`. Even
 
 ## Add-ons
 
-See [addons.md](addons.md) (developer guide, API reference, permission model, registry index). Code: crate `hex-addons` (manifest, permissions, the `AddonHost::call` gate, storage, package checks, registry / signatures; pure and tested), `crates/hex-app/src/addons.rs` (Tauri commands, the `hexaddon://` protocol that serves the sandbox frame, fetch, launch), `ui/js/addons.js` (sandbox frames, timeouts, content), `ui/addon-runtime/frame.js` (the frame / worker relay). Samples: `examples/addons/`.
+See [addons.md](addons.md) (developer guide, API reference, permission model, signatures, update file and catalogue formats). Code: crate `hex-addons` (manifest, permissions, the `AddonHost::call` gate, storage, package checks `package.rs`, signatures `sign.rs`, the files read from the web `registry.rs`, updates `updates.rs`, packing `author.rs`; pure and tested, the web comes in as a function), `crates/hex-app/src/addons.rs` (Tauri commands, the `hexaddon://` protocol that serves the sandbox frame, fetch, launch), `ui/js/addons.js` (sandbox frames, timeouts, content), `ui/addon-runtime/frame.js` (the frame / worker relay). Samples: `examples/addons/`.
 
 What an add-on may open is decided in `links.rs` (a page: a list of allowed forms, written again from the known parts; a store's start link only for the add-on that replaces it) and `programs.rs` (`launch.exe`: path rules by the shape of the path, the same on every system); `addons_launch` resolves the real file, asks the platform whether it can be started (`gamefiles::startable`), rejects with `needs_confirm:<command>` until this exact command was confirmed, and starts it through the platform's launcher. `src/sync.rs` and `tests/js/addonsdk.test.mjs` keep the guide, the types and the schema in step with the code; `tests/js/addonruntime.test.mjs` runs every sample in the real sandbox script.
 
-Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_enabled`, `addons_set_permission`, `addons_grant_all`, `addons_entry`, `addons_call(id, method, params)`, `addons_sanitize(id, kind, value)`, `addons_launch`, `addons_set_setting`, `addons_themes`, `addons_active_theme`, `addons_set_theme`, `addons_strike`, `addons_open_folder`, and (hidden: `HEX_ADDONS_REGISTRY`) `addons_check_updates`, `addons_update`. API 2 (`src/addons_dev.rs`): `addons_broken`, `addons_event(name, data)`, `addons_store_answer(id, store, kind, value)`, `addons_drives`, `addons_tasks_due`, `addons_warnings -> {kind: "restored"|"reset"|"notSaved", message}[]`, `addons_sanitize_rich(id, kind, value)`, `addons_wallpaper_apply(addon, id) -> path`, folders an add-on may start programs from: `addons_add_exe_root(id, path)`, `addons_remove_exe_root(id, path)`. Replacing an integration: `addons_providers`, `addons_set_override(builtin, addon, acknowledged)`, `addons_clear_override(builtin)`, `addons_route(builtin, cap) -> {source: "builtin"|"addon", addon}`, `addons_provider_failed(builtin, reason) -> bool`, `addons_provider_ok(builtin)`, `addons_provider_sanitize(addon, builtin, cap, value)`. And for developer mode `addons_dev_get`, `addons_dev_set(on)`, `addons_dev_link(path)`, `addons_dev_create(path, name)`, `addons_dev_reload(id)`, `addons_dev_poll`, `addons_dev_check(target)`, `addons_dev_pack(id)`, `addons_dev_log(id, after)`, `addons_dev_log_clear(id)`, `addons_dev_note(id, level, text)`. UI: `ui/js/addonstores.js` (stores and their downloads, `state.addonDownloads` in the shape of `DownloadItem`), `addonevents.js`, `addondev.js`. All mirrored in `ui/mockaddons.js`.
+Commands: `addons_list`, `addons_install(path, older, otherAuthor)` (rejects with `ask:older:<id>:<version>` or `ask:other_author:<id>` until the user said yes), `addons_remove`, `addons_set_enabled`, `addons_set_permission`, `addons_grant_all`, `addons_entry`, `addons_call(id, method, params)`, `addons_sanitize(id, kind, value)`, `addons_launch`, `addons_set_setting`, `addons_themes`, `addons_active_theme`, `addons_set_theme`, `addons_strike`, `addons_open_folder`. Updates and the catalogue (`src/addons_updates.rs`, UI `ui/js/addonupdates.js`): `addons_updates -> {on, catalog, ready, trials}`, `addons_look(pressed)`, `addons_set_looks(on)`, `addons_update(id, seen, grant)` (`seen`: the new permissions the user was shown; others reject with `ask:permissions`), `addons_update_result(id, started)` (the first start decides whether the version before comes back), `addons_catalog(pressed)`, `addons_catalog_open(id)`, `addons_catalog_install(id, older, otherAuthor)`; the author's key: `addons_dev_key`, `addons_dev_key_create`. On disk: `addons/.updates/` (checked packages that wait), `.prev-<id>/` (the version before, until the new one has started); in `state.json` per add-on the author's key. API 2 (`src/addons_dev.rs`): `addons_broken`, `addons_event(name, data)`, `addons_store_answer(id, store, kind, value)`, `addons_drives`, `addons_tasks_due`, `addons_warnings -> {kind: "restored"|"reset"|"notSaved", message}[]`, `addons_sanitize_rich(id, kind, value)`, `addons_wallpaper_apply(addon, id) -> path`, folders an add-on may start programs from: `addons_add_exe_root(id, path)`, `addons_remove_exe_root(id, path)`. Replacing an integration: `addons_providers`, `addons_set_override(builtin, addon, acknowledged)`, `addons_clear_override(builtin)`, `addons_route(builtin, cap) -> {source: "builtin"|"addon", addon}`, `addons_provider_failed(builtin, reason) -> bool`, `addons_provider_ok(builtin)`, `addons_provider_sanitize(addon, builtin, cap, value)`. And for developer mode `addons_dev_get`, `addons_dev_set(on)`, `addons_dev_link(path)`, `addons_dev_create(path, name)`, `addons_dev_reload(id)`, `addons_dev_poll`, `addons_dev_check(target)`, `addons_dev_pack(id) -> {folder, signed}`, `addons_dev_log(id, after)`, `addons_dev_log_clear(id)`, `addons_dev_note(id, level, text)`. UI: `ui/js/addonstores.js` (stores and their downloads, `state.addonDownloads` in the shape of `DownloadItem`), `addonevents.js`, `addondev.js`. All mirrored in `ui/mockaddons.js`.
 
 ## Security hardening (audit 2026-12-12, `docs/archive/2026-12-12-security-audit.md`)
 
@@ -961,7 +1048,7 @@ Commands: `addons_list`, `addons_install(path)`, `addons_remove`, `addons_set_en
 * **Elevated helper** (`--vibepollo add|remove`): first call is `SetDefaultDllDirectories(System32)`; in a release build it runs only from `Program Files` or `%LOCALAPPDATA%\Hex Launcher`.
   Installs are per-machine (Program Files, not user-writable) since 0.4.6; the `%LOCALAPPDATA%` location is still accepted for copies installed before that. Adding the entry through the host's local API is not done.
 * **Windows programs** (`rundll32`, `powershell`, `explorer`, `expand`, `icacls`, `whoami`) are started by absolute path (`hex_store::sysdir`). The WebView2 bootstrapper must have the exact Microsoft subject.
-* **Test switches** (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, ...) work only in debug and `local.hex.selftest*` builds (`devenv.rs`).
+* **Test switches** (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, ...) work only in debug and `local.hex.selftest*` builds (`devenv.rs`).
 * `ui_log` caps `kind` (16 chars), strips control characters and has a 256 KiB budget per run; the sign-in nonce comes from `getrandom`.
 * The `--mcp` companion runs first in `main`, before `diag::init` and the single-instance plugin.
 

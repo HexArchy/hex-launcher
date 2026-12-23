@@ -562,6 +562,11 @@ impl Store {
         out
     }
 
+    /// The name the user gave the tile made of these copies.
+    pub(super) fn given_title(&self, ids: &[String]) -> Option<String> {
+        self.edit_of(ids).title
+    }
+
     /// The name a copy is shown under.
     pub fn shown_title(&self, id: &str) -> Option<String> {
         self.shown_titles().remove(id).or_else(|| self.title_of(id))

@@ -1,0 +1,592 @@
+//! Hex on the phone, the app's side: the switch, what the server may read and do, and the commands of Settings > Phone.
+//! The server, the pairing and the rules about what is allowed when: crate `hex-phone`. Design and threats: docs/phone.md.
+//!
+//! A step from the phone becomes an event for the launcher's own page (js/phone.js); no key press of the system is ever made.
+
+use crate::state::AppState;
+use hex_core::{Game, GameRunState};
+use hex_phone::{Action, Backend, GameCard, Limits, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_platform::couch::PowerAction;
+use hex_platform::lan::{LanKind, LanNet};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager};
+
+type CmdResult<T> = Result<T, String>;
+
+const CFG_FILE: &str = "phone.json";
+const DEVICES_FILE: &str = "phone.bin";
+/// The state of Settings > Phone changed, or a phone came or went. Payload: `{ active, paired }`.
+const EVENT_CHANGED: &str = "phone-changed";
+const EVENT_STEP: &str = "phone-step";
+const EVENT_TEXT: &str = "phone-text";
+const EVENT_PLAY: &str = "phone-play";
+/// How often the networks are looked at while the switch is on.
+const LOOK: Duration = Duration::from_secs(5);
+const PORTS_TRIED: u16 = 10;
+const MAX_PICTURE: u64 = 6 * 1024 * 1024;
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct Cfg {
+    enabled: bool,
+    port: u16,
+    /// Random name of this profile on this PC: the page keeps one key per place.
+    place: String,
+}
+
+/// Why the page can or cannot be reached.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Net {
+    #[default]
+    Off,
+    On,
+    /// Connected, but the system calls every network public.
+    Public,
+    /// Not in a home network.
+    None,
+    /// No port could be opened.
+    Busy,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    enabled: bool,
+    /// A phone has the page open.
+    active: bool,
+    net: Net,
+    /// The system tells private and public networks apart.
+    knows_public: bool,
+    /// Hex can open the page of the system where a network is made private.
+    network_settings: bool,
+    #[serde(flatten)]
+    view: Option<hex_phone::View>,
+}
+
+struct Shared {
+    app: AppHandle,
+    root: PathBuf,
+    cfg: Mutex<Cfg>,
+    /// Made when the switch is on for the first time: opening the list of phones asks the secret store.
+    server: OnceLock<Phone>,
+    net: Mutex<Net>,
+    ui: Mutex<Ui>,
+    lang: Mutex<String>,
+    /// Counts switches: the thread that looks after the networks ends when it is not the newest.
+    turn: AtomicU64,
+    active: AtomicBool,
+    games: Mutex<Option<(Instant, Arc<Vec<Game>>)>>,
+}
+
+static SHARED: OnceLock<Arc<Shared>> = OnceLock::new();
+/// Games that are starting (None) or running (since when). Kept with the switch off too: the phone may come in the middle of a game.
+static PLAYING: Mutex<Vec<(String, Option<Instant>)>> = Mutex::new(Vec::new());
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn shared() -> CmdResult<Arc<Shared>> {
+    SHARED.get().cloned().ok_or_else(|| "not ready".into())
+}
+
+/// Reads the switch and opens the port when it was left on. Called once the window exists.
+pub fn start_if_enabled(app: &AppHandle) {
+    // no phone steers a child's profile: it would be a way around the screen
+    if crate::family::is_child() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let Ok(root) = state.store.lock().map(|s| s.paths().root.clone()) else { return };
+    let cfg = read_cfg(&root);
+    let on = cfg.enabled && std::env::var("HEX_NO_PHONE").as_deref() != Ok("1");
+    let s = Arc::new(Shared {
+        app: app.clone(),
+        root,
+        cfg: Mutex::new(cfg),
+        server: OnceLock::new(),
+        net: Mutex::default(),
+        ui: Mutex::default(),
+        lang: Mutex::new("en".into()),
+        turn: AtomicU64::new(0),
+        active: AtomicBool::new(false),
+        games: Mutex::default(),
+    });
+    if SHARED.set(s.clone()).is_ok() && on {
+        // the first look at the network and the secret store may take a moment: not on the way to the first picture
+        std::thread::spawn(move || s.switch_on());
+    }
+}
+
+fn read_cfg(root: &Path) -> Cfg {
+    std::fs::read(root.join(CFG_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// The launch service told that a game starts, runs or ended.
+pub fn on_game_state(id: &str, state: GameRunState) {
+    {
+        let mut p = lock(&PLAYING);
+        let at = p.iter().position(|(i, _)| i == id);
+        match (state, at) {
+            (GameRunState::Launching, None) => p.push((id.into(), None)),
+            (GameRunState::Launching, Some(_)) => {}
+            (GameRunState::Running, None) => p.push((id.into(), Some(Instant::now()))),
+            (GameRunState::Running, Some(i)) => p[i].1 = p[i].1.or_else(|| Some(Instant::now())),
+            (GameRunState::Stopped, Some(i)) => drop(p.remove(i)),
+            (GameRunState::Stopped, None) => {}
+        }
+    }
+    if let Some(s) = SHARED.get().and_then(|s| s.server.get()) {
+        s.poke();
+    }
+}
+
+/// The networks to listen on, and why there is none.
+fn choose(nets: &[LanNet]) -> (Vec<LanNet>, Net) {
+    let good: Vec<LanNet> = nets.iter().filter(|n| n.usable()).cloned().collect();
+    let net = match good.is_empty() {
+        false => Net::On,
+        true if nets.iter().any(|n| n.kind == LanKind::Public) => Net::Public,
+        true => Net::None,
+    };
+    (good, net)
+}
+
+fn dry() -> bool {
+    crate::devenv::is_set("HEX_DRY_RUN")
+}
+
+impl Shared {
+    fn save(&self) -> bool {
+        let c = lock(&self.cfg).clone();
+        hex_store::persist::write_json_atomic(&self.root.join(CFG_FILE), &c).is_ok()
+    }
+
+    fn server(self: &Arc<Self>) -> &Phone {
+        self.server.get_or_init(|| {
+            let place = {
+                let mut c = lock(&self.cfg);
+                if c.place.is_empty() {
+                    c.place = hex_phone::crypto::random::<16>().map(|b| hex_phone::crypto::hex(&b)).unwrap_or_default();
+                }
+                c.place.clone()
+            };
+            Phone::new(self.clone(), &self.root.join(DEVICES_FILE), hex_platform::Platform::shared().sealer_arc(), &place, Limits::default())
+        })
+    }
+
+    fn switch_on(self: Arc<Self>) {
+        let turn = self.turn.fetch_add(1, Ordering::SeqCst) + 1;
+        self.server();
+        self.look(turn);
+        // a pairing code is shown at once while there is no phone yet; Settings asks for it when its page is open
+        let me = self.clone();
+        let _ = std::thread::Builder::new().name("hex-phone-net".into()).spawn(move || {
+            while me.turn.load(Ordering::SeqCst) == turn {
+                std::thread::sleep(LOOK);
+                me.look(turn);
+                me.note_active();
+            }
+        });
+    }
+
+    fn switch_off(&self) {
+        self.turn.fetch_add(1, Ordering::SeqCst);
+        if let Some(s) = self.server.get() {
+            s.stop();
+        }
+        *lock(&self.net) = Net::Off;
+        self.note_active();
+    }
+
+    /// Follows the networks of the PC: a new address is opened, one that is gone or became public is closed.
+    fn look(self: &Arc<Self>, turn: u64) {
+        let (nets, mut net) = if dry() {
+            (vec![LanNet::this_pc()], Net::On)
+        } else {
+            match hex_platform::Platform::shared().lan().nets() {
+                Ok(all) => choose(&all),
+                // the system does not answer: nobody says that this is not a public network
+                Err(_) => (Vec::new(), Net::None),
+            }
+        };
+        let phone = self.server();
+        let first = Some(lock(&self.cfg).port).filter(|p| *p >= 1024).unwrap_or(hex_phone::DEFAULT_PORT);
+        let mut was = lock(&self.net);
+        // switched off meanwhile: under the same lock as switch_off's last word
+        if self.turn.load(Ordering::SeqCst) != turn {
+            return;
+        }
+        let failed = phone.listen_on(&nets, first);
+        if !failed.is_empty() && phone.addresses().is_empty() {
+            // another program has the port (or Windows keeps it for itself): the next ones, and the found one is kept
+            net = Net::Busy;
+            for port in (1..=PORTS_TRIED).map(|i| first.saturating_add(i)) {
+                if phone.listen_on(&nets, port).is_empty() {
+                    lock(&self.cfg).port = port;
+                    self.save();
+                    net = Net::On;
+                    break;
+                }
+            }
+        }
+        let changed = *was != net;
+        *was = net;
+        drop(was);
+        if self.turn.load(Ordering::SeqCst) != turn {
+            phone.stop();
+            return;
+        }
+        if changed {
+            crate::diag::note(&format!("phone: network {net:?}").to_lowercase());
+            self.tell(None);
+        }
+    }
+
+    /// The page of Hex reports what is on screen only while a phone looks at it.
+    fn note_active(&self) {
+        let now = self.server.get().is_some_and(Phone::in_use);
+        if self.active.swap(now, Ordering::SeqCst) != now {
+            if !now {
+                // an old report must not say later that Hex is in front
+                *lock(&self.ui) = Ui::default();
+            }
+            self.tell(None);
+        }
+    }
+
+    fn tell(&self, paired: Option<&str>) {
+        let _ = self.app.emit_to("main", EVENT_CHANGED, json!({ "active": self.active.load(Ordering::SeqCst), "paired": paired }));
+    }
+
+    fn status(&self) -> Status {
+        let p = hex_platform::Platform::shared();
+        let enabled = lock(&self.cfg).enabled;
+        Status {
+            enabled,
+            active: self.active.load(Ordering::SeqCst),
+            net: *lock(&self.net),
+            knows_public: p.lan().support() == hex_platform::Support::Full,
+            network_settings: p.os() == hex_platform::Os::Windows,
+            view: self.server.get().filter(|_| enabled).map(Phone::view),
+        }
+    }
+
+    /// The games a phone may know of. `fresh`: not from the copy that saves a grid of covers from reading the library each time.
+    fn games(&self, fresh: bool) -> Arc<Vec<Game>> {
+        // a profile that waits for its PIN shows nothing on the phone either
+        if crate::family::is_shut() {
+            return Arc::default();
+        }
+        let mut kept = lock(&self.games);
+        if let Some((at, g)) = kept.as_ref() {
+            if !fresh && at.elapsed() < Duration::from_secs(1) {
+                return g.clone();
+            }
+        }
+        let state = self.app.state::<AppState>();
+        let list = state.store.lock().map(|st| allowed(st.shown_games(), &st.settings().disabled_sources)).unwrap_or_default();
+        let list = Arc::new(list);
+        *kept = Some((Instant::now(), list.clone()));
+        list
+    }
+
+    fn note(&self, id: &str) -> String {
+        let state = self.app.state::<AppState>();
+        let note = state.store.lock().ok().and_then(|st| st.note(id).ok().flatten());
+        note.unwrap_or_default()
+    }
+
+    fn card(&self, g: &Game) -> GameCard {
+        GameCard { id: g.id.clone(), title: g.title.clone(), installed: g.installed, favorite: g.favorite, minutes: g.playtime_secs / 60, note: String::new() }
+    }
+}
+
+/// Without hidden games and switched-off stores; what was played last comes first.
+fn allowed(games: Vec<Game>, off: &[hex_core::Source]) -> Vec<Game> {
+    let mut v: Vec<Game> = games.into_iter().filter(|g| !g.hidden && !off.contains(&g.source)).collect();
+    v.sort_by_cached_key(|g| (std::cmp::Reverse(g.last_played), g.title.to_lowercase()));
+    v
+}
+
+fn matches(g: &Game, text: &str) -> bool {
+    let has = |t: &str| t.to_lowercase().contains(text);
+    text.is_empty() || has(&g.title) || g.original_title.as_deref().is_some_and(has)
+}
+
+/// The tile a running copy belongs to.
+fn tile_of<'a>(games: &'a [Game], id: &str) -> Option<&'a Game> {
+    games.iter().find(|g| g.id == id || g.copies.iter().any(|c| c.id == id))
+}
+
+impl Backend for Shared {
+    fn ui(&self) -> Ui {
+        lock(&self.ui).clone()
+    }
+
+    fn lang(&self) -> String {
+        lock(&self.lang).clone()
+    }
+
+    fn game_active(&self) -> bool {
+        self.app.state::<AppState>().launch.any_active()
+    }
+
+    fn playing(&self) -> Vec<Playing> {
+        let list = lock(&PLAYING).clone();
+        if list.is_empty() {
+            return Vec::new();
+        }
+        let games = self.games(true);
+        let one = |(id, since): (String, Option<Instant>)| {
+            let known = tile_of(&games, &id);
+            Playing {
+                id: known.map(|g| g.id.clone()).unwrap_or_default(),
+                title: known.map(|g| g.title.clone()).unwrap_or_default(),
+                note: known.map(|g| self.note(&g.id)).unwrap_or_default(),
+                starting: since.is_none(),
+                secs: since.map_or(0, |t| t.elapsed().as_secs()),
+            }
+        };
+        list.into_iter().map(one).collect()
+    }
+
+    fn games(&self, text: &str, installed: bool, from: usize, count: usize) -> (usize, Vec<GameCard>) {
+        let (all, text) = (self.games(from == 0), text.to_lowercase());
+        let hits: Vec<&Game> = all.iter().filter(|g| (g.installed || !installed) && matches(g, &text)).collect();
+        (hits.len(), hits.iter().skip(from).take(count).map(|g| self.card(g)).collect())
+    }
+
+    fn game(&self, id: &str) -> Option<GameCard> {
+        let games = self.games(true);
+        let g = games.iter().find(|g| g.id == id)?;
+        Some(GameCard { note: self.note(id), ..self.card(g) })
+    }
+
+    fn picture(&self, id: &str, wide: bool) -> Option<(&'static str, Vec<u8>)> {
+        let games = self.games(false);
+        let g = games.iter().find(|g| g.id == id)?;
+        let path = if wide { g.hero.clone() } else { g.cover.clone().or_else(|| g.square.clone()) }?;
+        let state = self.app.state::<AppState>();
+        if hex_store::is_unc(&path) || !state.images.allowed(&path) {
+            return None;
+        }
+        let path = crate::images::pick_file(&state, path, Some(if wide { 1280 } else { 320 }));
+        let kind = crate::images::mime(&path);
+        let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_PICTURE);
+        (small && matches!(kind, "image/jpeg" | "image/png" | "image/webp")).then(|| std::fs::read(&path).ok()).flatten().map(|b| (kind, b))
+    }
+
+    fn volume(&self) -> Option<Volume> {
+        crate::couch::sound().map(|a| Volume { level: a.volume, muted: a.muted })
+    }
+
+    fn power(&self) -> PowerCan {
+        let p = crate::couch::abilities();
+        PowerCan { sleep: p.sleep, shutdown: p.shutdown }
+    }
+
+    fn step(&self, step: Step, at: &Ui) {
+        let _ = self.app.emit_to("main", EVENT_STEP, json!({ "step": step, "screen": at.screen, "overlay": at.overlay, "layer": at.layer }));
+    }
+
+    fn text(&self, field: u64, text: &str, done: bool) {
+        // only to the launcher's own page: what is typed may be a key
+        let _ = self.app.emit_to("main", EVENT_TEXT, json!({ "field": field, "text": text, "done": done }));
+    }
+
+    fn play(&self, id: &str) -> bool {
+        crate::diag::note("phone: play");
+        if !crate::sysmod::WEBVIEW_HIDDEN.load(Ordering::SeqCst) {
+            // the same way as the Play button: a licence, another Steam account or a chosen launcher is asked for on the TV
+            return self.app.emit_to("main", EVENT_PLAY, id).is_ok();
+        }
+        // Hex sits in the tray and its page sleeps
+        crate::commands::play_impl(&self.app.state::<AppState>(), id).is_ok()
+    }
+
+    fn set_volume(&self, level: u8) -> bool {
+        crate::couch::couch_volume(Some(level), None).is_ok()
+    }
+
+    fn set_muted(&self, muted: bool) -> bool {
+        crate::couch::couch_volume(None, Some(muted)).is_ok()
+    }
+
+    fn run_power(&self, action: Action, with_game: bool) -> bool {
+        let app = self.app.clone();
+        let action = match action {
+            Action::Sleep => PowerAction::Sleep,
+            Action::Shutdown => PowerAction::Shutdown,
+        };
+        // the phone gets its answer before the network is gone
+        std::thread::Builder::new()
+            .name("hex-phone-power".into())
+            .spawn(move || {
+                std::thread::sleep(Duration::from_millis(400));
+                if let Err(e) = crate::couch::couch_power(app.clone(), app.state(), action, with_game) {
+                    crate::diag::note(&format!("phone: {action:?} refused: {e}"));
+                }
+            })
+            .is_ok()
+    }
+
+    fn changed(&self, paired: Option<&str>) {
+        self.active.store(self.server.get().is_some_and(Phone::in_use), Ordering::SeqCst);
+        self.tell(paired);
+    }
+
+    fn now(&self) -> i64 {
+        hex_store::now_unix()
+    }
+}
+
+// ---- commands: Settings > Phone and the launcher's own page
+
+async fn off_thread(work: impl FnOnce(Arc<Shared>) -> CmdResult<()> + Send + 'static) -> CmdResult<Status> {
+    let s = shared()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        work(s.clone())?;
+        Ok(s.status())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn phone_status() -> CmdResult<Status> {
+    off_thread(|_| Ok(())).await
+}
+
+#[tauri::command]
+pub async fn phone_set_enabled(enabled: bool) -> CmdResult<Status> {
+    off_thread(move |s| {
+        let was = std::mem::replace(&mut lock(&s.cfg).enabled, enabled);
+        if !s.save() {
+            // a switch that would be back after a restart is not moved
+            lock(&s.cfg).enabled = was;
+            return Err("not saved".into());
+        }
+        match (was, enabled) {
+            (false, true) => {
+                s.clone().switch_on();
+                s.save(); // the name of the place, made just now
+            }
+            (true, false) => s.switch_off(),
+            _ => {}
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Shows a new pairing code, or takes the shown one back.
+#[tauri::command]
+pub async fn phone_code(show: bool) -> CmdResult<Status> {
+    off_thread(move |s| {
+        let on = lock(&s.cfg).enabled;
+        match s.server.get().filter(|_| on) {
+            Some(p) if show => p.show_code().then_some(()).ok_or_else(|| "no random numbers".to_string()),
+            Some(p) => {
+                p.hide_code();
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn phone_remove(id: String) -> CmdResult<Status> {
+    off_thread(move |s| match s.server.get() {
+        Some(p) if !p.remove(&id) => Err("not saved".into()),
+        _ => Ok(()),
+    })
+    .await
+}
+
+/// What is on the screen of Hex. The launcher's page sends it while a phone is connected, each time it changes.
+#[tauri::command]
+pub fn phone_report(report: Ui, lang: String) -> CmdResult<()> {
+    let s = shared()?;
+    *lock(&s.lang) = if lang == "ru" { "ru".into() } else { "en".into() };
+    let mut now = lock(&s.ui);
+    if *now != report {
+        *now = report;
+        drop(now);
+        if let Some(p) = s.server.get() {
+            p.poke();
+        }
+    }
+    Ok(())
+}
+
+/// The page of Windows where a network is made private. Hex changes nothing there.
+#[tauri::command(async)]
+pub fn phone_network_settings() -> CmdResult<()> {
+    if hex_platform::Platform::shared().os() != hex_platform::Os::Windows || dry() {
+        return Ok(());
+    }
+    hex_platform::Platform::shared().launcher().open_uri("ms-settings:network-status").map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_public_network_is_never_listened_on() {
+        let n = |a: [u8; 4], kind| LanNet { addr: a.into(), prefix: 24, kind };
+        let (home, cafe) = (n([192, 168, 1, 2], LanKind::Private), n([10, 0, 0, 2], LanKind::Public));
+        assert_eq!(choose(&[]), (vec![], Net::None));
+        assert_eq!(choose(std::slice::from_ref(&cafe)), (vec![], Net::Public));
+        assert_eq!(choose(&[cafe, home.clone()]), (vec![home], Net::On));
+        assert_eq!(choose(&[n([8, 8, 8, 8], LanKind::Private)]).1, Net::None);
+    }
+
+    #[test]
+    fn hidden_games_and_switched_off_stores_do_not_exist_for_a_phone() {
+        let game = |id: &str, source: &str, hidden: bool, last: Option<i64>| -> Game {
+            serde_json::from_value(json!({
+                "id": id, "source": source, "title": id, "installed": true, "sizeBytes": null, "installDir": null, "playtimeSecs": 0, "lastPlayed": last,
+                "cover": null, "hero": null, "logo": null, "icon": null, "favorite": false, "hidden": hidden, "exeHint": null
+            }))
+            .unwrap()
+        };
+        let all = vec![
+            game("steam:1", "steam", false, None),
+            game("steam:2", "steam", true, Some(9)),
+            game("epic:3", "epic", false, Some(8)),
+            game("gog:4", "gog", false, Some(7)),
+        ];
+        let got: Vec<String> = allowed(all, &[hex_core::Source::Epic]).into_iter().map(|g| g.id).collect();
+        assert_eq!(got, ["gog:4", "steam:1"]);
+    }
+
+    #[test]
+    fn the_clock_of_a_game_starts_when_it_runs() {
+        let of = |id: &str| lock(&PLAYING).iter().find(|(i, _)| i == id).cloned();
+        on_game_state("t:1", GameRunState::Launching);
+        assert_eq!(of("t:1"), Some(("t:1".into(), None)));
+        on_game_state("t:1", GameRunState::Running);
+        let since = of("t:1").unwrap().1.unwrap();
+        on_game_state("t:1", GameRunState::Running);
+        assert_eq!(of("t:1").unwrap().1, Some(since), "told twice");
+        on_game_state("t:1", GameRunState::Stopped);
+        on_game_state("t:1", GameRunState::Stopped);
+        assert!(of("t:1").is_none());
+    }
+
+    #[test]
+    fn the_switch_is_off_until_somebody_turns_it() {
+        assert!(!read_cfg(Path::new("Z:/not/here")).enabled);
+        assert!(!serde_json::from_str::<Cfg>("{}").unwrap().enabled);
+    }
+}

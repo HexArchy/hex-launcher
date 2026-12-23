@@ -96,7 +96,7 @@ pub async fn addons_dev_reload(app: AppHandle, id: String) -> Result<Reload, Str
     blocking(app, move |h| h.dev_reload(&id)).await?
 }
 
-/// Reloads the linked folders whose files changed. The UI asks once a second while developer mode is on.
+/// Reloads the linked folders whose files changed. The UI asks a few times a second while developer mode is on.
 #[tauri::command]
 pub async fn addons_dev_poll(app: AppHandle) -> Result<Vec<Reload>, String> {
     blocking(app, |h| h.dev_poll()).await
@@ -107,10 +107,20 @@ pub async fn addons_dev_check(app: AppHandle, target: String) -> Result<Report, 
     blocking(app, move |h| h.dev_check(&target)).await?
 }
 
-/// Writes the `.hexaddon` file next to the source folder and returns its path.
+#[derive(Serialize)]
+pub struct Packed {
+    pub folder: String,
+    pub signed: bool,
+}
+
+/// Writes the `.hexaddon` file and what goes with it into `<source folder>-release`, signed when this computer has an author key.
 #[tauri::command]
-pub async fn addons_dev_pack(app: AppHandle, id: String) -> Result<String, String> {
-    blocking(app, move |h| h.dev_pack(&id).map(|p| p.display().to_string())).await?
+pub async fn addons_dev_pack(app: AppHandle, id: String) -> Result<Packed, String> {
+    blocking(app, move |h| {
+        let key = crate::addons_updates::author_key()?;
+        h.dev_pack(&id, key.as_ref()).map(|(folder, p)| Packed { folder: folder.display().to_string(), signed: p.key.is_some() })
+    })
+    .await?
 }
 
 #[tauri::command]

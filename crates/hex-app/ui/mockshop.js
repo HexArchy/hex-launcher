@@ -92,9 +92,15 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       .sort((a, b) => rank(a) - rank(b));
   }
 
+  function comingWishes() {
+    const at = (y, m, d) => Date.UTC(y, m, d, 8) / 1000, y = new Date().getFullYear();
+    return [[at(y + 1, 11, 31), 'year'], [NOW + 12 * DAY, 'day'], [null, null], [at(y + 1, 5, 30), 'quarter'], [NOW + 1 * DAY, 'day'], [at(y + 1, 4, 31), 'month']].map(([releaseAt, releaseBy], n) => (
+      { ...comingItem(COMING[n], n), releaseAt, releaseBy, inWishlist: true, addedAt: NOW - n * DAY, priceNow: null, low: null, verdict: 'unknown', dropped: false, droppedFrom: null, target: null, targetHit: false }));
+  }
   function home() {
     const off = flag('offline');
     const wl = off ? [] : [...wish.keys()].map(byKey).filter(Boolean).map(wishItem);
+    if (flag('wishsoon')) wl.push(...comingWishes());   // #store/wishlist&wishsoon: wished games that are still to come, with every kind of date
     const fr = off ? [] : free();
     let hero = null;
     const drop = wl.find((w) => w.dropped && !w.ownership.owned);
