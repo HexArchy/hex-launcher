@@ -72,7 +72,7 @@ export default [
   },
   {
     // site build helpers (node): the headless-browser driver, the game art, the media
-    files: ["tools/site/**/*.mjs", "tools/installer-art.mjs", "tools/release-notes.mjs", "tools/legible.mjs", "tools/walk.mjs"],
+    files: ["tools/site/**/*.mjs", "tools/installer-art.mjs", "tools/release-notes.mjs", "tools/legible.mjs", "tools/walk.mjs", "tools/a11y.mjs"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.node } },
     rules: common,
   },

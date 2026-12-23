@@ -31,6 +31,23 @@ Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. 
 Check: `node tools/legible.mjs --routes=<your route> --contrast --shots=<dir>` reports what gets cut, overlaps, stays small or falls under 4.5:1 compared with the standard size. Add the route to the list in that file.
 `node tools/walk.mjs --routes=<your route>` goes down every row of it with a fake pad, there and back, and reports rows that do nothing, a Back that lands elsewhere, lost focus, console errors and holes in texts. It should report nothing.
 
+## For people who cannot see the screen
+
+Hex draws its own focus (a class on a tile or a row). `js/parts/a11y.js` moves the browser's focus to that element after every key and every change of the
+page, so a screen reader says what is marked. A new screen gets this for free when:
+
+- The marked element carries `focus`, `is-focus` or `on` and is a `button` (or an `input`), not a `div`.
+- It has a name: its text, or `aria-label` when it shows only a picture or a sign. What stands beside the name (price, launcher, "not installed") is `aria-description`.
+- Its state is an attribute, not only a look: `aria-checked`, `aria-pressed`, `aria-current`, `aria-expanded`. A choice in a menu is `check: true`, never a "✓" in the label.
+- A tile of a long list is `role="option"` in a `role="listbox"` and gets its place with `placed(el, i, n)` (`views/grid.js`): only a part of the list is in the page.
+- The screen has one `h1` (`.sr-only` when it shows none). A dialog takes its name from its `h1` / `h2`; everything behind it is hidden from readers by `a11y.js`.
+- A message goes through `toast()` or `say()`. No other `aria-live` on text that counts or measures.
+- Nothing is said by colour alone, nothing is lost with a message: what a message offers (Undo) has a place in a menu as well.
+
+Check: `node tools/a11y.mjs --routes=<your route>` walks the screen with keys, reads the accessibility tree of the browser after every step and should report
+nothing; `--say` prints what a reader hears. Add the route to the list in that file.
+The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the same names and states, so it needs no work of its own.
+
 ## Input
 
 - Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game".
