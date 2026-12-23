@@ -103,6 +103,12 @@ a { color: inherit; }
 .card p { margin: 0; color: var(--dim); font-size: 15.5px; line-height: 1.55; }
 
 
+.display.small { font-size: clamp(30px, 4vw, 52px); }
+.does-list { list-style: none; margin: 44px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 38px 34px; }
+.does-list li { border-top: 1px solid var(--line); padding-top: 20px; }
+.does-list h3 { margin: 0 0 8px; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
+.does-list p { margin: 0; color: var(--dim); font-size: 15.5px; line-height: 1.55; }
+
 .get { padding-bottom: clamp(80px, 10vw, 130px); }
 .ver { color: var(--faint); font-size: .85em; }
 .platforms { list-style: none; margin: 44px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
@@ -129,7 +135,7 @@ a { color: inherit; }
 .js .rise.in { opacity: 1; transform: none; }
 
 @media (max-width: 1100px) {
-  .cards { grid-template-columns: repeat(2, 1fr); }
+  .cards, .does-list { grid-template-columns: repeat(2, 1fr); }
   .dock-note { display: none; }
   .dock { justify-content: space-between; }
 }
@@ -140,7 +146,7 @@ a { color: inherit; }
   .more { display: none; }
 }
 @media (max-width: 560px) {
-  .cards { grid-template-columns: 1fr; }
+  .cards, .does-list { grid-template-columns: 1fr; gap: 26px; }
   .brand-name { display: none; }
   .dl-menu { position: fixed; left: 12px; right: 12px; bottom: calc(var(--dock) + 10px); min-width: 0; }
 }

@@ -196,7 +196,7 @@ fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens:
         return "none";
     }
     if manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some() {
-        return if g.source == Source::Steam { "direct" } else { "page" };
+        return if crate::launchopts::asks_itself(g.source) { "direct" } else { "page" };
     }
     let can = *opens.entry(g.source).or_insert_with(|| sources.iter().any(|s| s.id() == g.source && s.open_launcher_cmd().is_ok()));
     if can {

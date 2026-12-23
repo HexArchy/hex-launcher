@@ -7,7 +7,7 @@
 
 use crate::reg::{self, Uninstall};
 use crate::report;
-use crate::util::win_path;
+use crate::util::{copy_of_other_store, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -51,15 +51,6 @@ pub fn title_id(cmd: &str) -> Option<String> {
     (!id.is_empty() && id != "launcher").then_some(id)
 }
 
-/// The other store that owns the folder, if any.
-fn other_store(dir: &Path, exists: impl Fn(&Path) -> bool) -> Option<&'static str> {
-    let low = dir.to_string_lossy().to_ascii_lowercase().replace('/', "\\");
-    if low.contains("\\steamapps\\common\\") {
-        return Some("Steam");
-    }
-    exists(&dir.join(".egstore")).then_some("Epic")
-}
-
 /// `exists` answers for files and folders alike.
 pub fn games(uninstall: &[Uninstall], exists: impl Fn(&Path) -> bool) -> Vec<ScannedGame> {
     let mut out: Vec<ScannedGame> = Vec::new();
@@ -79,7 +70,7 @@ pub fn games(uninstall: &[Uninstall], exists: impl Fn(&Path) -> bool) -> Vec<Sca
             report::dropped(&title, "folder missing");
             continue;
         };
-        if let Some(store) = other_store(&dir, &exists) {
+        if let Some(store) = copy_of_other_store(&dir, &exists) {
             report::dropped(&title, &format!("the {store} copy: listed there"));
             continue;
         }
@@ -90,6 +81,19 @@ pub fn games(uninstall: &[Uninstall], exists: impl Fn(&Path) -> bool) -> Vec<Sca
     }
     out.sort_by_key(|g| g.title.to_lowercase());
     out
+}
+
+fn safe_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+}
+
+/// What the game's own entry in the Windows list runs: the launcher opens and asks before it removes anything.
+pub fn uninstall_cmd(id: &str) -> Option<LaunchCmd> {
+    exe().and_then(|exe| uninstall_with(&exe, id))
+}
+
+fn uninstall_with(exe: &Path, id: &str) -> Option<LaunchCmd> {
+    safe_id(id).then(|| LaunchCmd::exe(exe.to_string_lossy(), vec!["-enableFullMode".into(), format!("-uninstall={id}")]))
 }
 
 impl LibrarySource for RockstarSource {
@@ -120,7 +124,7 @@ impl LibrarySource for RockstarSource {
     fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         let exe = exe().ok_or(SourceError::NotInstalled)?;
         let id = game.native_id();
-        if !id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')) {
+        if !safe_id(id) {
             return Err(SourceError::Unsupported(format!("bad Rockstar id: {id}")));
         }
         Ok(LaunchCmd::exe(exe.to_string_lossy(), vec!["-enableFullMode".into(), format!("-install={id}")]))
@@ -168,5 +172,8 @@ mod tests {
         assert_eq!(title_id(r"C:\R\uninstall.exe -uninstall=gta5_gen9 ").as_deref(), Some("gta5_gen9"));
         assert_eq!(title_id(r"C:\x\setup.exe -uninstall=foo"), None);
         assert_eq!(title_id(r"C:\R\Launcher.exe"), None);
+        let Some(LaunchCmd::Exe { args, .. }) = uninstall_with(Path::new("Launcher.exe"), "rdr2") else { panic!() };
+        assert_eq!(args, ["-enableFullMode", "-uninstall=rdr2"]);
+        assert!(uninstall_with(Path::new("Launcher.exe"), "a b").is_none() && uninstall_with(Path::new("Launcher.exe"), "").is_none());
     }
 }

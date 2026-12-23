@@ -4,7 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { api, onStorageChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t, plural } from '../i18n.js';
-import { fmtSize, fmtLast, sourceName, sourceApp } from '../util.js';
+import { fmtSize, fmtLast, neverKnown, sourceName, sourceApp } from '../util.js';
 import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
@@ -16,9 +16,6 @@ export const openStorage = (origin = null) => { from = origin; set({ overlay: 's
 
 const DAY = 86400, GB = 1024 ** 3;
 const STALE_AFTER = 180 * DAY, STALE_FROM = 10 * GB;
-// these launchers tell when a game was played, so no date really means "never"; the others only know what Hex saw
-const KNOWS_PLAYED = new Set(['steam', 'hydra', 'riot', 'custom']);
-const neverKnown = (g) => !g.lastPlayed && !KNOWS_PLAYED.has(g.source) && g.playtimeSecs < 60;
 const isStale = (g) => (g.sizeBytes || 0) >= STALE_FROM && !neverKnown(g) && (g.lastPlayed ? Date.now() / 1000 - g.lastPlayed > STALE_AFTER : g.playtimeSecs < 60);
 const playedText = (g) => (neverKnown(g) ? t('dsk.noDate') : g.lastPlayed ? t('dsk.played', { w: fmtLast(g).toLowerCase() }) : fmtLast(g));
 const sizeText = (g) => (g.sizeBytes == null ? '' : (g.partial ? '> ' : '') + fmtSize(g.sizeBytes));
@@ -103,7 +100,7 @@ export function mountStorage(root) {
       const how = await api.storageRemove(g.id);
       waiting.set(g.id, { title: g.title, drive: g.drive });
       const app = sourceApp(g.source);
-      toast(how === 'hex' ? t('dsk.removed', { t: g.title }) : how === 'direct' ? t('uninstall.steam', { t: g.title }) : how === 'page' && g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : how === 'page' ? t('uninstall.page', { t: g.title, app }) : t('dsk.openedApp', { t: g.title, app }), 5000);
+      toast(how === 'hex' ? t('dsk.removed', { t: g.title }) : how === 'direct' ? t('uninstall.client', { t: g.title, app }) : how === 'page' && g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : how === 'page' ? t('uninstall.page', { t: g.title, app }) : t('dsk.openedApp', { t: g.title, app }), 5000);
       load();
     } catch (e) { console.error(e); toast(t(state.running[g.id] ? 'dsk.isRunning' : 'uninstall.fail', { t: g.title })); }
   }

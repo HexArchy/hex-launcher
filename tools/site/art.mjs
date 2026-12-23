@@ -75,6 +75,10 @@ async function tiles(g, { heroHtml, logoHtml, logoCss = '', squareFocus = '50% 5
   await render(path.join(OUT(g), 'cover.jpg'), 600, 900, page(600, 900, bg(600, 900, coverFocus) + veil + `<div class="lg cv">${logoHtml}</div>`, logoCss), { jpeg: 88 });
 }
 
+// the logo picture and its place on the square tile and the cover (widths in px)
+const logoImg = (g) => `<img src="${pathToFileURL(path.join(OUT(g), 'logo.png')).href}">`;
+const logoAt = (sq, cv) => `.lg{position:absolute;left:0;right:0;display:flex;justify-content:center}.sq{bottom:36px}.sq img{width:${sq}px}.cv{bottom:64px}.cv img{width:${cv}px}`;
+
 const GAMES = {
   async freedoom() {
     const g = 'freedoom';
@@ -184,6 +188,64 @@ const GAMES = {
     await tiles(g, { heroHtml, logoHtml: lg, squareFocus: '68% 70%', coverFocus: '68% 60%', shade: 'rgba(8,6,5,.75)',
       logoCss: '.lg{position:absolute;left:0;right:0;display:flex;justify-content:center}.sq{bottom:44px}.sq img{width:470px}.cv{bottom:80px}.cv img{width:500px}' });
     await shots(g, [{ file: 'adr-dark.png', crop: { x: 440, y: 0, w: 1040 } }, { file: 'adr-light.png', crop: { x: 440, y: 0, w: 1040 } }, { file: 'adr-dark-room.png', crop: { x: 440, y: 0, w: 1040 } }]);
+  },
+  async underrun() {
+    const g = 'underrun';
+    const word = '<div class="w">UNDERRUN</div>';
+    const wcss = `.w{width:100%;height:100%;display:grid;place-items:center;font:400 150px/1 Bebas;letter-spacing:.12em;color:#ffd9b0;text-shadow:0 0 34px rgba(255,110,30,.75),0 0 3px rgba(255,200,140,.8),0 8px 20px rgba(0,0,0,.7)}`;
+    await logo(g, 720, 180, word, wcss);
+    const hero = shotHtml(f('shots/underrun-2.jpg'), { x: 60, y: 200, w: 1480 }, '', true).match(/<body>(.*)<\/body>/s)[1].replace('style="', 'style="filter:brightness(1.7) contrast(1.02) saturate(1.05);');
+    await render(path.join(OUT(g), 'hero.jpg'), 1920, 1080, page(1920, 1080, hero));
+    await tiles(g, { heroHtml: hero, logoHtml: logoImg(g), squareFocus: '72% 60%', coverFocus: '66% 55%', logoCss: logoAt(500, 520) });
+    await shots(g, [{ file: 'underrun-2.jpg' }, { file: 'underrun-1.jpg' }, { file: 'underrun-3.jpg', crop: { x: 200, y: 240, w: 1400 } }], true);
+  },
+
+  async radiusraid() {
+    const g = 'radiusraid';
+    await logo(g, 760, 170, '<div class="w">RADIUS RAID</div>', '.w{width:100%;height:100%;display:grid;place-items:center;font:600 116px/1 Exo2;letter-spacing:.04em;color:#fff;text-shadow:0 0 40px rgba(60,220,255,.6),0 6px 18px rgba(0,0,0,.6)}');
+    // key art in the game's own shapes: ringed enemies closing in on the ship
+    const ring = (x, y, r, c, o = 1) => `<g transform="translate(${x} ${y})" fill="none" stroke="${c}" opacity="${o}"><circle r="${r}" stroke-width="${r * 0.16}"/><circle r="${r * 0.58}" stroke-width="${r * 0.13}" stroke-dasharray="${r * 0.9} ${r * 0.32}"/><circle r="${r * 0.2}" fill="${c}" stroke="none"/></g>`;
+    const all = [[1500, 200, 62, '#22d3dd'], [1730, 420, 44, '#22d3dd'], [980, 210, 50, '#7c6bff'], [820, 560, 70, '#22d3dd', 0.8], [1640, 800, 78, '#ff5a7a'], [1060, 900, 46, '#ffb03a'], [640, 260, 34, '#22d3dd', 0.5], [1830, 170, 30, '#7c6bff', 0.6], [420, 780, 40, '#ff5a7a', 0.35]].map((a) => ring(...a)).join('');
+    const shot = Array.from({ length: 7 }, (_, i) => `<path d="M${1290 + 24 + i * 26} ${540 - 44 - i * 42}l9 -15" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity="${1 - i * 0.09}"/>`).join('');
+    const svg = `<svg width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="bg" cx="67%" cy="50%" r="70%"><stop offset="0" stop-color="#2b2e33"/><stop offset=".5" stop-color="#17191c"/><stop offset="1" stop-color="#08090a"/></radialGradient><pattern id="p" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 12L12 0" stroke="#fff" stroke-opacity=".025" stroke-width="2"/></pattern><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter></defs>
+      <rect width="1920" height="1080" fill="url(#bg)"/><rect width="1920" height="1080" fill="url(#p)"/><g filter="url(#b)" opacity=".7">${all}</g>${all}${shot}
+      <g fill="#7dff5a"><circle cx="1290" cy="520" r="22"/><circle cx="1270" cy="554" r="22"/><circle cx="1310" cy="554" r="22"/></g></svg>`;
+    await render(path.join(OUT(g), 'hero.jpg'), 1920, 1080, page(1920, 1080, svg));
+    await tiles(g, { heroHtml: svg, logoHtml: logoImg(g), squareFocus: '70% 40%', coverFocus: '70% 50%', shade: 'rgba(6,7,8,.8)', logoCss: logoAt(500, 520) });
+    const crop = { x: 242, y: 10, w: 1436 };
+    await shots(g, [{ file: 'radiusraid-8.jpg', crop }, { file: 'radiusraid-2.jpg', crop: { ...crop, y: 262 } }, { file: 'radiusraid-6.jpg', crop }]);
+  },
+
+  async spacehuggers() {
+    const g = 'spacehuggers';
+    await logo(g, 760, 170, '<div class="w">SPACE HUGGERS</div>', '.w{width:100%;height:100%;display:grid;place-items:center;white-space:nowrap;font:400 150px/1 Bebas;letter-spacing:.01em;color:#fff;text-shadow:0 5px 0 #000,0 0 5px #000,0 10px 26px rgba(0,0,0,.6)}');
+    const hero = shotHtml(f('shots/sp-01.jpg'), { x: 0, y: 40, w: 1640 }, '', true).match(/<body>(.*)<\/body>/s)[1];
+    await render(path.join(OUT(g), 'hero.jpg'), 1920, 1080, page(1920, 1080, hero));
+    await tiles(g, { heroHtml: hero, logoHtml: logoImg(g), squareFocus: '60% 50%', coverFocus: '52% 50%', shade: 'rgba(0,0,0,.7)', logoCss: logoAt(500, 520) });
+    await shots(g, [{ file: 'sp-01.jpg' }, { file: 'sp-21.jpg' }, { file: 'sp-11.jpg' }], true);
+  },
+
+  async onoff() {
+    const g = 'onoff';
+    // the title as the game draws it: ON solid, OFF faint
+    const src = `data:image/jpeg;base64,${fs.readFileSync(path.join(SRC, 'shots/onoff-0.jpg')).toString('base64')}`;
+    await logo(g, 640, 160, `<canvas id="c" width="640" height="160"></canvas><img id="i" src="${src}" style="display:none"><script>
+      window.draw = () => { const x = document.getElementById('c').getContext('2d'); x.drawImage(document.getElementById('i'), 474, 238, 972, 243, 0, 0, 640, 160); const d = x.getImageData(0, 0, 640, 160);
+        for (let p = 0; p < d.data.length; p += 4) { const l = d.data[p]; d.data[p] = d.data[p + 1] = d.data[p + 2] = 255; d.data[p + 3] = l < 215 ? Math.min(255, (255 - l) * 1.25) : l < 248 ? 110 : 0; } x.putImageData(d, 0, 0); };</script>`, 'canvas{display:block}');
+    const hero = shotHtml(f('shots/onoff-l15.jpg'), { x: 200, y: 20, w: 1250 }, '<div style="position:absolute;left:1300px;top:0;width:620px;height:150px;background:#333"></div><div style="position:absolute;left:0;top:0;width:420px;height:150px;background:#333"></div>').match(/<body>(.*)<\/body>/s)[1];
+    await render(path.join(OUT(g), 'hero.jpg'), 1920, 1080, page(1920, 1080, hero));
+    const guy = shotHtml(f('shots/onoff-l15.jpg'), { x: 720, y: 50, w: 480 }).match(/<body>(.*)<\/body>/s)[1];
+    await tiles(g, { heroHtml: guy, logoHtml: logoImg(g), squareFocus: '50% 0%', coverFocus: '50% 0%', shade: 'rgba(20,20,20,.75)', logoCss: logoAt(430, 470) });
+    await shots(g, [{ file: 'onoff-l11.jpg' }, { file: 'onoff-l3.jpg' }, { file: 'onoff-l22.jpg' }]);
+  },
+
+  async mah() {
+    const g = 'mah';
+    await logo(g, 420, 180, '<div class="w">Mah</div>', '.w{width:100%;height:100%;display:grid;place-items:center;font:600 150px/1 Exo2;color:#fff;letter-spacing:.01em;text-shadow:0 8px 24px rgba(0,0,0,.6)}');
+    const hero = shotHtml(f('shots/mah-2.jpg'), { x: 300, y: 130, w: 1420 }).match(/<body>(.*)<\/body>/s)[1];
+    await render(path.join(OUT(g), 'hero.jpg'), 1920, 1080, page(1920, 1080, hero));
+    await tiles(g, { heroHtml: hero, logoHtml: logoImg(g), squareFocus: '45% 40%', coverFocus: '45% 40%', shade: 'rgba(8,18,26,.85)', logoCss: logoAt(360, 400) });
+    await shots(g, [{ file: 'mah-2.jpg' }, { file: 'mah-1.jpg' }, { file: 'mah-2.jpg', crop: { x: 480, y: 250, w: 900 } }]);
   },
 };
 

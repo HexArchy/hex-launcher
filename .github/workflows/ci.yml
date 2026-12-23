@@ -175,6 +175,8 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund --ignore-scripts
       - run: npx eslint .
+      # the public demo answers or deliberately hides every command of the interface
+      - run: node tools/site/check-demo.mjs
       - run: npm test
 
   ui-e2e:
