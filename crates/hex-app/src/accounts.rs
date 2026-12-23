@@ -737,7 +737,18 @@ pub fn get_accounts(app: AppHandle) -> Vec<AccountInfo> {
 }
 
 fn parse_store(s: Source) -> Result<Source, String> {
-    if matches!(s, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Heroic | Source::Lutris | Source::Crossover) {
+    if matches!(
+        s,
+        Source::Custom
+            | Source::Hydra
+            | Source::Thirdparty
+            | Source::Heroic
+            | Source::Lutris
+            | Source::Rockstar
+            | Source::Amazon
+            | Source::Itch
+            | Source::Crossover
+    ) {
         Err("unknown source".into())
     } else {
         Ok(s)

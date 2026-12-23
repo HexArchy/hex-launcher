@@ -15,9 +15,9 @@
 .wz-mark { width: calc(104 * var(--u)); height: calc(104 * var(--u)); color: #fff; margin-bottom: calc(28 * var(--u)); display: block; }
 .wz-title { font-size: calc(80 * var(--u)); font-weight: 300; line-height: 1.12; letter-spacing: -.01em; }
 .wz-text { margin-top: calc(24 * var(--u)); font-size: calc(36 * var(--u)); font-weight: 400; line-height: 1.45; color: rgba(255, 255, 255, .88); max-width: calc(1260 * var(--u)); }
-.wz-sub { margin-top: calc(48 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .6); }
+.wz-sub { margin-top: calc(48 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, .74); }
 .wz-note { margin-top: calc(26 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, .8); max-width: calc(1200 * var(--u)); }
-.wz-note.quiet { color: rgba(255, 255, 255, .5); }
+.wz-note.quiet { color: rgba(255, 255, 255, .66); }
 .wz-note.warn { color: #fff; font-weight: 600; }
 
 /* language tiles */
@@ -87,6 +87,7 @@
 .wz-sw:hover, .wz-sw.is-focus { transform: scale(1.012); }
 .wz-btn:active, .wz-sw:active, .wz-tile:active, .wz-lang:active { transform: scale(.985); }
 .wz-rows.two { display: grid; grid-template-columns: 1fr 1fr; width: calc(1500 * var(--u)); gap: calc(14 * var(--u)) calc(20 * var(--u)); }
+.wz-rows.three { grid-template-columns: 1fr 1fr 1fr; width: calc(2160 * var(--u)); }
 .wz-rows.two .wz-sw { min-height: calc(104 * var(--u)); padding-right: calc(34 * var(--u)); }
 .wz-sw.dis { opacity: .55; }
 .lmark.logo { color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }

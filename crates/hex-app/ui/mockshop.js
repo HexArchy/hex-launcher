@@ -1,5 +1,5 @@
 // Mock of the shop_* commands, with the shapes of docs/store-spec.md sections 2 and 3. Used by mock.js in a plain browser.
-// Design-time flags in the URL hash: #shopempty (empty wishlist), #offline, #plati-none, #nosteam, #badge, #shopstale.
+// Design-time flags in the URL hash: #wishfree (a wishlist game is free on Epic), #steamfail (Steam did not answer), #nonet (offline with saved data), #onepoint (one price seen), #usual (a discount that is the usual price), #endsoon; #shopempty (empty wishlist), #offline, #plati-none, #nosteam, #badge, #shopstale.
 // Money is integer minor units; `rub` is minor units of RUB too.
 
 import { TAGS, GENRES, EXTRA, ATTR, COMING, tagName, hasFlag } from './mockcatalog.js';
@@ -64,12 +64,13 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const it = storeItem(p);
     return { ...it, addedAt: w.addedAt, priceNow: it.price, low: w.verdict === 'normal' || w.verdict === 'unknown' ? null : rubM(p.now), verdict: w.verdict,
       dropped: w.dropped, droppedFrom: w.dropped ? rubM(p.was || p.now) : null,
+      freeNow: flag('wishfree') && p.appid === 2050650 ? { key: 'epic:resident-evil-4', url: 'https://store.epicgames.com/ru/p/resident-evil-4', endsAt: NOW + 7 * DAY } : null, inflated: flag('usual') && p.appid === 1593500,
       target: targets.has(p.key) ? { minor: targets.get(p.key), currency: 'RUB' } : null, targetHit: targets.has(p.key) && p.now * 100 <= targets.get(p.key) };
   }
 
   // Epic free games: two now (ending in 7 days), one mystery upcoming
   const free = () => [
-    { key: 'epic:cloud-gardens', title: 'Cloud Gardens', image: art(920, 430, 3, 'Cloud Gardens'), endsAt: NOW + 7 * DAY, startsAt: NOW - DAY, state: 'now', url: 'https://store.epicgames.com/ru/p/cloud-gardens', store: 'epic', ownership: ownership('epic:cloud-gardens', 'Cloud Gardens') },
+    { key: 'epic:cloud-gardens', title: 'Cloud Gardens', image: art(920, 430, 3, 'Cloud Gardens'), endsAt: NOW + (flag('endsoon') ? 0.8 : 7) * DAY, startsAt: NOW - DAY, state: 'now', inWishlist: false, url: 'https://store.epicgames.com/ru/p/cloud-gardens', store: 'epic', ownership: ownership('epic:cloud-gardens', 'Cloud Gardens') },
     { key: 'epic:dysmantle', title: 'Dysmantle', image: art(920, 430, 6, 'Dysmantle'), endsAt: NOW + 7 * DAY, startsAt: NOW - DAY, state: 'now', url: 'https://store.epicgames.com/ru/p/dysmantle', store: 'epic', ownership: ownership('epic:dysmantle', 'Dysmantle') },
     { key: 'epic:mystery', title: 'Mystery Game', image: null, endsAt: NOW + 14 * DAY, startsAt: NOW + 7 * DAY, state: 'upcoming', url: '', store: 'epic', mystery: true, ownership: { owned: false, gameId: null, installed: false } },
   ];
@@ -84,7 +85,11 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       const p = byKey(k);
       return { item: storeItem(p), discountPercent: p.was ? Math.round((1 - p.now / p.was) * 100) : 10, endsAt: null, source: 'wishlist' };
     });
-    return flag('offline') ? [] : [...steam, ...extra, ...wl].filter((d) => d.discountPercent > 0 && !d.item.ownership.owned);
+    const WHY = { 367520: 'low', 1888160: 'taste', 1282100: 'rating' };
+    const rank = (d) => (d.source === 'wishlist' ? 0 : d.reason ? 1 : 2);
+    return flag('offline') ? [] : [...steam, ...extra, ...wl].filter((d) => d.discountPercent > 0 && !d.item.ownership.owned)
+      .map((d) => ({ ...d, realDiscount: d.discountPercent, score: scoreOf(d.item.steamAppId) || 88, reason: d.source === 'wishlist' ? (targets.has(d.item.key) ? 'target' : 'wishlist') : WHY[d.item.steamAppId] || null }))
+      .sort((a, b) => rank(a) - rank(b));
   }
 
   function home() {
@@ -95,10 +100,13 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const drop = wl.find((w) => w.dropped && !w.ownership.owned);
     const low = wl.find((w) => w.verdict === 'atLow' && !w.ownership.owned);
     const now = fr.find((g) => g.state === 'now');
-    if (drop) hero = { kind: 'wishlistDrop', item: drop, free: null, text: 'store.heroDrop' };
+    const gift = wl.find((w) => w.freeNow), hit = wl.find((w) => w.targetHit && !w.ownership.owned);
+    if (gift) hero = { kind: 'wishFree', item: gift, free: null, text: 'store.heroFree' };
+    else if (hit) hero = { kind: 'targetHit', item: hit, free: null, text: 'store.heroTarget' };
+    else if (drop) hero = { kind: 'wishlistDrop', item: drop, free: null, text: 'store.heroDrop' };
     else if (low) hero = { kind: 'yearLow', item: low, free: null, text: 'store.heroLow' };
     else if (now) hero = { kind: 'freeGame', item: null, free: now, text: 'store.heroFree' };
-    return { region: settings.region, ratesDate: '12.12.2026', hero, badge, wishlist: wl, free: fr, deals: deals(), steamSignedIn: steamIn, updatedAt: NOW - age, offline: off };
+    return { region: settings.region, ratesDate: '12.12.2026', hero, badge, wishlist: wl, free: fr, deals: deals(), steamSignedIn: steamIn, updatedAt: NOW - age, offline: off || flag('nonet'), failed: off || flag('nonet') ? ['steam', 'epic'] : flag('steamfail') ? ['steam'] : [] };
   }
 
   // a price history that went 100% -> 80% -> 100% -> now (minor units), over ~5 months
@@ -145,10 +153,10 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       key, title: p.title, image: art(920, 430, p.i + 2, p.title), hero: art(1920, 1080, p.i + 2, p.title),
       description: 'Описание игры из магазина: краткий текст в две-три строки, чтобы проверить перенос и обрезку на странице игры в магазине.',
       ownership: own, inWishlist: wish.has(key), ignored: ignored.has(key),
-      best: own.owned ? null : best || null, steam, low: lowR && w && verdict !== 'unknown' ? rubM(lowR) : null, verdict,
+      best: own.owned ? null : best || null, steam, low: lowR && !flag('onepoint') ? rubM(lowR) : null, lowAt: NOW - 60 * DAY, inflated: flag('usual'), verdict,
       plati: { offers: offers.filter((o) => o.buyable || !settings.hideRiskySellers), hiddenCount: on.plati ? 3 : 0, note: !on.plati ? 'off' : flag('plati-none') ? 'noData' : 'ok' },
       official, regions, ratesDate: '12.12.2026', settings: shown(), info: flag('noinfo') ? null : info(p, lang),
-      history: w && steam ? history(p) : [], historyCurrency: w && steam ? 'RUB' : null, target: targets.has(key) ? { minor: targets.get(key), currency: 'RUB' } : null,
+      history: steam ? (flag('onepoint') ? history(p).slice(-1) : history(p)) : [], historyCurrency: steam ? 'RUB' : null, historySeenAt: NOW - age, target: targets.has(key) ? { minor: targets.get(key), currency: 'RUB' } : null,
     };
   }
 

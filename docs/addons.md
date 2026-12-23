@@ -118,7 +118,7 @@ a permission that is declared but not granted fails with `denied`.
 
 `contributes.homeSections: [{ "id": "random", "title": "..." }]`, permission `home.sections`, handler `home.section`.
 
-The row appears in the section picker on Home next to "Continue", "Favourites"... Handler input `{ section, lang }`, answer
+The user turns the row on in Settings > Home (off by default); it then opens with Down on the Library tile or View / F2 on any game. Handler input `{ section, lang }`, answer
 `{ items: [tile, ...] }` (or a bare array), up to 30 tiles:
 
 ```js
@@ -378,7 +378,7 @@ Not available in API 1 (the manifest refuses them instead of ignoring them):
   `signIn: { hosts: [...] }`; the host opens its own sign-in window restricted to those hosts, keeps the resulting tokens in its vault
   and gives the add-on only scoped results (signed in or not, a display name) through a handler; the add-on never reads a token.
 * Applying `provider.storeData` and the art of `metadata.get` inside the built-in store screens and game art (today `storeData` is routed
-  and sanitised, and store sources would show as Home rows, which the interface no longer opens (13.12.2026); art from metadata providers is not applied yet).
+  and sanitised, and store sources are not shown as Home rows; art from metadata providers is not applied yet).
 * Persisting the scheduled-task clock across restarts (it restarts with the app), a notification-centre entry for `hex.notify`.
 
 ## Testing

@@ -14,6 +14,7 @@ import { steamList, steamActive, canSwitchSteam, steamAccountItems } from '../st
 import { verifyGame, uninstallGame, canManage, openLauncher } from '../actions.js';
 import { openArtPick } from './artpick.js';
 import { openCopies, copyNames } from './copies.js';
+import { openSaves } from './saves.js';
 import { renameGame, changeGameFile, removeGame } from '../custom.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
@@ -25,10 +26,11 @@ export function mountManage(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('mg.title'));
   const sub = h('p', { class: 'st-sub' });
-  const list = h('div', { class: 'st-list', role: 'list' });
+  const list = h('div', { class: 'st-list', role: 'group' });
   root.append(back, title, sub, list);
   const rl = createRows(list);
 
+  let resume = null;   // the row to return to from a screen opened here
   let info = null, infoFor = null, infoFailed = false;   // launch options of the game on the screen
   let cinfo = null;                                        // custom game: its file (null until loaded)
   let panels = [], panelsFor = null;   // addon panels and metadata for the game on the screen (docs/addons.md, UI kit)
@@ -44,7 +46,6 @@ export function mountManage(root) {
     panels = panels.map((p) => (p === entry ? next : p));
     render();
   }
-  let backTo = null;   // the row that opened another screen: the focus returns to it
   const leave = () => set({ overlay: null });
   const game = () => gameById(state.manageId);
 
@@ -130,7 +131,7 @@ export function mountManage(root) {
     if (!g.addon) {
       head('copies', t('cp.sec'));
       rows.push({ key: 'copies', kind: 'action', chev: true, ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }),
-        run: () => { backTo = 'copies'; openCopies(!g.copies); } });
+        run: () => { resume = 'copies'; openCopies(!g.copies); } });
     }
     const acts = gameActionRows();   // items add-ons put here (Settings > Add-ons)
     if (acts.length) { head('addons', t('mg.addons')); for (const a of acts) rows.push({ key: 'ad-' + a.addon + '-' + a.id, kind: 'action', label: a.label, desc: a.addonName, run: () => runGameAction(a, g) }); }
@@ -138,7 +139,10 @@ export function mountManage(root) {
       head('pn' + i, p.title + ' · ' + p.addonName);
       rows.push(...panelRows(p, (act) => runPanel(p, act), 'pn' + i));
     });
-    if (!NOT_A_STORE.includes(g.source)) head('files', t('mg.files'));
+    if (g.source !== 'thirdparty') {
+      head('files', t('mg.files'));
+      rows.push({ key: 'saves', kind: 'action', chev: true, label: t('sv.title'), desc: t('sv.rowHint'), run: () => { resume = 'saves'; openSaves(g.id); } });
+    }
     if (canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (!NOT_A_STORE.includes(g.source)) rows.push({ key: 'app', kind: 'action', lead: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
     if (canManage(g)) {
@@ -157,7 +161,7 @@ export function mountManage(root) {
     if (!g) return;
     sub.textContent = g.title;
     rl.render(rowsOf(g), { scope: g.id, animate });
-    if (backTo) rl.focusKey(backTo);   // also when rows that load later push it down
+    if (resume) rl.focusKey(resume);   // also when late rows push it down
   }
 
   subscribe((keys) => {
@@ -171,14 +175,14 @@ export function mountManage(root) {
 
         render(true);
         requestAnimationFrame(() => root.classList.add('shown'));
-      } else { root.classList.remove('shown'); if (state.overlay !== 'copies') backTo = null; }
+      } else { root.classList.remove('shown'); if (!state.overlay) resume = null; }
     } else if (state.overlay === 'manage' && !game()) leave();
     else if (state.overlay === 'manage' && (keys.has('libVer') || keys.has('display') || keys.has('steamAcc') || keys.has('steamVer') || keys.has('addonVer'))) render();
   });
 
   return {
     command(cmd) {
-      backTo = null;
+      resume = null;
       if (rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;

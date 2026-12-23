@@ -199,7 +199,7 @@ pub fn scan_metadata(meta: &Path) -> Vec<ScannedGame> {
 }
 
 /// Bytes of the files under `p` (links are never followed).
-fn dir_size(p: &Path) -> u64 {
+pub(crate) fn dir_size(p: &Path) -> u64 {
     let Ok(rd) = std::fs::read_dir(p) else { return 0 };
     rd.flatten()
         .map(|e| match e.file_type() {

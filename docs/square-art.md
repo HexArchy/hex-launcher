@@ -8,6 +8,7 @@ Per game (grouped by normalised title, nothing hardcoded: no id tables, no per-g
 2. **PlayStation Store** square key art, image type 10, 1024 x 1024 (`art-sq-psn.jpg`): `store.playstation.com/store/api/chihiro/.../tumbler/US/en/999/<title>`, image hosts `apollo2.dl.playstation.net` / `vulcan.dl.playstation.net`. No key, no account. This is the older public catalogue endpoint of the store; it can change or disappear, then the step simply misses.
 3. **Composed** (`art-sq-c3.jpg`, local): cover-cropped hero around its most detailed part + the transparent game logo centred on a soft shadow (Steam `library_hero` + `logo.png` from the shared CDN, already fetched by the Steam art pass).
 4. **Fitted cover** (`art-sq-fb.jpg`, local): when nothing above exists (Epic, GOG, third-party, Battle.net games with only a cover) the whole cover or key art is fitted inside the square over a blurred, darkened copy of itself (`compose_fit`). Nothing is cut off.
+   Games that only itch.io has: the cover the itch app shows (`img.itch.zone`, `itchart.rs`), fitted into this square and into the portrait cover (`art-itch-cover.jpg`). Only the picture is requested.
 5. **Logo-preserving crop** in the UI (`art.js`) only when the game has no art file at all that the pass can read.
 
 Games of a launcher group (`thirdparty:`, e.g. Minecraft) may also match a store title of the form "Name: subtitle" (Minecraft: Java & Bedrock Edition for PC), nothing else (`family_ok`). The pass also runs, local only, when "download art" is switched off.
