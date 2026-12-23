@@ -226,6 +226,7 @@ export function mountLibrary(root) {
       if (!list.length) {
         if (cmd === 'accept' && emptyAct) { emptyAct.run(); return true; }
         if (cmd === 'filters') { openLibraryFilters(); return true; }
+        if (cmd === 'menu') { openMore(dropMore); return true; }
         if (cmd === 'back') { set({ screen: 'home' }); return true; }
         return false;
       }

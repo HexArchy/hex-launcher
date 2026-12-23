@@ -56,7 +56,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
     } catch (e) { console.error(e); toast(backupError(e), 7000); busy = ''; rerender(); }
   }
 
-  const ask = () => openMenu(rl.el('do'), [{ label: t('bk.do'), run: restore }, { label: t('ask.cancel'), run: () => {} }], { title: t(replace ? 'bk.askReplace' : 'bk.askMerge') });
+  const ask = () => openMenu(rl.el('do'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('bk.do'), run: restore }], { title: t(replace ? 'bk.askReplace' : 'bk.askMerge') });
 
   function partText(p) {
     if (p === 'settings') return t('bk.p.settingsHint');

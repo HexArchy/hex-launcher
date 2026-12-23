@@ -1,6 +1,7 @@
 /* First-run wizard: calm full-screen steps on a slowly drifting dark background, same left margin as the rest. */
 .wizard { background: #07090e; z-index: 35; overflow: hidden; opacity: 0; transition: opacity 360ms ease; }
 .wizard.shown { opacity: 1; }
+.wizard.at-once { opacity: 1; transition: none; }   /* the very first start: nothing to fade in from */
 .wz-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .wz-bg i { position: absolute; border-radius: 50%; will-change: transform; }
 .wz-bg .a { width: 150%; height: 150%; left: -30%; top: -60%;
