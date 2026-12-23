@@ -20,7 +20,7 @@ const RULES = {
   genre: [num, (v, c) => (g) => (c.genres[g.id] || []).some((x) => x.id === v)],
   status: [(v) => Object.hasOwn(STATUS, v), (v) => (g) => STATUS[v](g.status)],
   collection: [str, (v) => (g) => (g.collections || []).includes(v)],
-  text: [str, (v) => { const q = normalize(v.trim()); return (g) => normalize(g.title).includes(q); }],
+  text: [str, (v) => { const q = normalize(v.trim()); return (g) => normalize(g.title).includes(q) || (!!g.originalTitle && normalize(g.originalTitle).includes(q)); }],
   installed: [(v) => typeof v === 'boolean', (v) => (g) => !!g.installed === v],
   favorite: [(v) => typeof v === 'boolean', (v) => (g) => !!g.favorite === v],
   /** Main story, hours. */
@@ -28,6 +28,8 @@ const RULES = {
   /** { never: true } | { withinDays: n } | { notForDays: n } (played, but not lately). */
   played: [(v) => !!v && typeof v === 'object' && Object.keys(v).length === 1 && (v.never === true || num(v.withinDays) || num(v.notForDays)),
     (v, c) => (v.never ? never : v.withinDays != null ? (g) => g.lastPlayed > c.now - v.withinDays * 86400 : (g) => !!g.lastPlayed && g.lastPlayed < c.now - v.notForDays * 86400)],
+  /** The user's own rating: { min?, max? } of 1 to 5, or { none: true }. */
+  rating: [(v) => range(v) || (!!v && typeof v === 'object' && Object.keys(v).length === 1 && v.none === true), (v) => (v.none ? (g) => !g.rating : (g) => within(g.rating || null, v))],
   /** Size on disk, GB. */
   size: [range, (v) => (g) => within(g.sizeBytes == null ? null : g.sizeBytes / 1024 ** 3, v)],
 };

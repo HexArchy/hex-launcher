@@ -131,11 +131,14 @@ fn is_path(v: &Value) -> bool {
         || (b.starts_with(b"/") && b[1..].contains(&b'/'))
 }
 
+/// `UserState` fields with the user's own words. They travel whatever they look like: a note may begin with a path.
+pub(crate) const OWN_WORDS: &str = "note";
+
 /// Removes fields that hold a path, at any depth: a path of one PC means nothing, or something else, on another.
 pub fn drop_paths(v: &mut Value) {
     match v {
         Value::Object(o) => {
-            o.retain(|_, v| !is_path(v));
+            o.retain(|k, v| k == OWN_WORDS || !is_path(v));
             o.values_mut().for_each(drop_paths);
         }
         Value::Array(a) => {
@@ -462,7 +465,7 @@ pub(crate) fn insert_custom(top: &mut Obj, id: &str, title: &str, def: Value) {
 
 /// The same keys as `Store::remove_custom`.
 pub(crate) fn remove_custom(top: &mut Obj, id: &str) {
-    for k in ["custom", "scanned", "user", "art", "firstSeen", "artLinks", "linkTried"] {
+    for k in ["custom", "scanned", "user", "art", "firstSeen", "artLinks", "linkTried", "userEdits"] {
         if let Some(m) = top.get_mut(k).and_then(Value::as_object_mut) {
             m.remove(id);
         }

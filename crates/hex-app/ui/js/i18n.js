@@ -2,9 +2,12 @@
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
+import * as places from './i18nplaces.js';
+import * as edits from './i18nedit.js';
+import * as mac from './i18nmac.js';
 const ru = {
   // top bar / tabs
-  'tab.all': 'Все', 'top.search': 'Поиск', 'top.settings': 'Настройки', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
+  'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
   'a11y.on': 'включено', 'a11y.off': 'выключено',
   'top.launchers': 'Лаунчеры', 'win.min': 'Свернуть', 'win.max': 'Развернуть', 'win.restore': 'Восстановить', 'win.close': 'Закрыть',
   // home
@@ -304,13 +307,13 @@ const ru = {
   'set.d.clearArt': 'Очистить кэш картинок', 'set.d.clearArtHint': 'Скачанные обложки и фоны; загрузятся заново',
   'set.d.clearAsk': 'Очистить {what}?', 'set.d.clearDo': 'Очистить', 'set.d.storeWhat': 'кэш магазина', 'set.d.artWhat': 'кэш картинок', 'set.d.empty': 'Пусто', 'set.d.cleared': 'Кэш очищен',
   'set.d.working': 'Работаю…',
-  'bk.head': 'Резервные копии', 'bk.headOther': 'Кэш и диагностика', 'bk.make': 'Создать копию', 'bk.makeHint': 'Избранное, статусы, коллекции, время в играх, свои игры и фоны, желаемое и настройки. Паролей, ключей и входов в аккаунты в копии нет',
+  'bk.head': 'Резервные копии', 'bk.headOther': 'Кэш и диагностика', 'bk.make': 'Создать копию', 'bk.makeHint': 'Избранное, статусы, коллекции, время в играх, свои игры, названия и картинки, желаемое и настройки. Паролей, ключей и входов в аккаунты в копии нет',
   'bk.made': 'Копия создана', 'bk.makeFail': 'Не удалось создать копию', 'set.cat.restore': 'Восстановить из копии', 'bk.restoreHint': 'Сначала покажу, что в копии и что изменится',
   'bk.intro': 'Копия с другого ПК? Положите её файл в папку копий, и она появится здесь.', 'bk.none': 'Копий пока нет. Файл с другого ПК положите в папку копий, и он появится здесь.',
   'bk.auto': 'Автоматическая, перед изменениями', 'bk.byYou': 'Создана вами', 'bk.folder': 'Открыть папку копий', 'bk.folderHint': 'Чтобы перенести файл на другой ПК или с него',
   'bk.reading': 'Читаю копию…', 'bk.from': 'Версия Hex: {v}', 'bk.profile': 'профиль: {n}', 'bk.oldFile': 'Копия старой версии Hex', 'bk.kb': '{n} КБ', 'bk.count': '{n} {w}', 'u.collection': 'коллекция|коллекции|коллекций',
   'bk.p.library': 'Библиотека', 'bk.p.settings': 'Настройки', 'bk.p.settingsHint': 'Заменят нынешние. Обои и автозапуск останутся как есть', 'bk.p.wishlist': 'Желаемое', 'bk.p.options': 'Параметры запуска и экрана',
-  'bk.fav': 'в избранном: {n}', 'bk.status': 'со статусом: {n}', 'bk.played': 'сыграно: {t}', 'bk.custom': 'своих игр: {n}', 'bk.customMissing': 'нет на этом ПК: {n}', 'bk.bg': 'своих фонов: {n}', 'bk.bgMissing': 'фонов нет в копии: {n}',
+  'bk.fav': 'в избранном: {n}', 'bk.status': 'со статусом: {n}', 'bk.played': 'сыграно: {t}', 'bk.custom': 'своих игр: {n}', 'bk.customMissing': 'нет на этом ПК: {n}', 'bk.looks': 'своё название или картинки: {n}', 'bk.looksMissing': 'картинок нет в копии: {n}',
   'bk.how': 'Как восстановить', 'bk.merge': 'Добавить к тому, что есть', 'bk.replace': 'Сделать как в копии',
   'bk.ef.games': 'обновится игр: {n}', 'bk.ef.colAdd': 'новых коллекций: {n}', 'bk.ef.cusAdd': 'своих игр добавится: {n}', 'bk.ef.keeps': 'ничего не удалится', 'bk.ef.lose': 'потеряют отметки или время: {n}', 'bk.ef.colDel': 'коллекций удалится: {n}', 'bk.ef.cusDel': 'своих игр уберётся: {n}', 'bk.ef.wishDel': 'уйдёт из желаемого: {n}', 'bk.ef.same': 'ничего не потеряется',
   'bk.do': 'Восстановить', 'bk.doHint': 'Сначала сохраню копию того, что есть сейчас', 'bk.askMerge': 'Добавить данные из копии?', 'bk.askReplace': 'Заменить нынешние данные данными из копии?', 'bk.done': 'Готово, данные восстановлены',
@@ -375,7 +378,7 @@ const ru = {
   'cg.err.missing': 'файл не найден', 'cg.err.kind': 'нужен .exe, ярлык или ссылка на игру', 'cg.err.lnk': 'у ярлыка нет программы', 'cg.err.other': 'что-то пошло не так',
   'cg.dropRejected': 'Перетащите .exe, ярлык или ссылку на игру', 'cg.artOffline': 'Нет сети: картинки подберём позже',
   'cg.artNone': 'Картинки не нашлись. Их можно выбрать в «Управление игрой»', 'cg.saved': 'Сохранено', 'cg.removed': '«{title}» убрана из библиотеки', 'cg.running': 'Игра запущена',
-  'cg.sec': 'Игра в библиотеке', 'cg.name': 'Название', 'cg.nameHint': 'Так игра называется в библиотеке', 'cg.file': 'Файл запуска', 'cg.art': 'Картинки', 'cg.artHint': 'Выбрать, чьи картинки показывать',
+  'cg.sec': 'Игра в библиотеке', 'cg.file': 'Файл запуска',
   'cg.remove': 'Убрать из библиотеки', 'cg.removeHint': 'Файл игры не удаляется', 'cg.removeAsk': 'Убрать «{title}» из библиотеки?', 'cg.removeYes': 'Убрать', 'cg.removeNo': 'Оставить',
   // папка с играми
   'fs.menu': 'Добавить папку с играми…', 'fs.title': 'Папка с играми', 'fs.u.games': 'игру|игры|игр',
@@ -427,7 +430,7 @@ const ru = {
   'set.x.keyAsk': 'Ключ Steam Web API', 'set.x.keyAskHint': '32 символа, берётся на странице steamcommunity.com/dev/apikey', 'set.x.keySet': 'Задан', 'set.x.keyNone': 'Не задан',
   'set.x.keyWhere': 'Для друзей без входа в Steam. Задаётся на странице «Друзья»',
   'set.x.keyClear': 'Удалить ключ', 'set.x.keyBad': 'Это не похоже на ключ Steam Web API', 'set.x.profileClear': 'Сбросить профиль',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Неофициальный сервис времени прохождения',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Время прохождения. На этот неофициальный сайт уходят названия ваших игр',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Друзья', 'top.friendsIn': 'Друзья, в игре: {n}',
   'fr.title': 'Друзья', 'fr.more': 'Ещё', 'fr.updated': 'Обновлено: {when}', 'fr.loading': 'Загружаю друзей...', 'fr.failed': 'Не удалось загрузить друзей',
@@ -470,16 +473,22 @@ const ru = {
   'dl.clear': 'Очистить недавние', 'dl.none': 'Загрузок нет. Здесь появится всё, что скачивают Hex и магазины.', 'dl.top': 'Загрузки: {p}%',
   'dl.s.preparing': 'Подготовка', 'dl.s.downloading': 'Скачивается', 'dl.s.paused': 'На паузе', 'dl.s.verifying': 'Проверка файлов', 'dl.s.installing': 'Установка', 'dl.s.moving': 'Копируется',
   'dl.done.install': 'Установлено', 'dl.done.update': 'Обновлено', 'dl.done.move': 'Перенесено',
-  'dl.of': '{a} из {b}', 'dl.ofAbout': 'примерно {a} из {b}', 'dl.speed': '{s}/с', 'dl.left': 'осталось {t}', 'dl.free': 'свободно {s}', 'dl.tooSmall': 'мало места',
+  'dl.of': '{a} из {b}', 'dl.ofAbout': 'примерно {a} из {b}', 'dl.speed': '{s}/с', 'dl.left': 'осталось {t}', 'dl.free': 'свободно {s}', 'dl.tooSmall': 'не хватит места',
   'dl.wait.next': 'Скоро начнётся', 'dl.wait.gameRunning': 'Начнётся, когда вы закроете игру', 'dl.wait.otherDownload': 'Начнётся, когда {app} закончит текущую загрузку',
-  'dl.wait.closeClient': 'Закройте {app}, чтобы продолжить', 'dl.wait.storeQueue': '{app} запланировал сам',
+  'dl.wait.closeClient': 'Закройте {app}, чтобы продолжить', 'dl.wait.storeQueue': '{app} запланировал сам', 'dl.wait.closingClient': '{app} закрывается',
   'dl.a.install': 'Установить', 'dl.a.update': 'Обновить сейчас', 'dl.a.pause': 'Пауза', 'dl.a.resume': 'Продолжить', 'dl.a.cancel': 'Отменить', 'dl.a.cancelIn': 'Отменить в {app}', 'dl.a.move': 'Перенести', 'dl.a.openClient': 'Открыть {app}',
+  'dl.which': 'Что установить?', 'dl.t.asking': 'Узнаю у {app}, что можно установить...', 'dl.t.held': '{t}: на паузе', 'dl.t.resumed': '{t}: продолжаю',
+  'dl.issue.upToDate': 'Новой версии нет', 'dl.issue.signIn': 'Войдите в {app} заново', 'dl.issue.toolFailed': 'Не удалось получить или запустить butler, инструмент itch.io. Проверьте интернет и попробуйте ещё раз',
+  'acc.signingInWeb': 'Жду вход в браузере...', 'acc.itchNote': 'Вход откроется в браузере, на сайте itch.io. Для установки игр Hex один раз скачает butler, инструмент самого itch.io (около 10 МБ).',
+  'acc.itchKey': 'Игры ставит butler, инструмент itch.io. Ключ доступа хранит он сам, в папке данных Hex.', 'acc.err.butler': 'Не удалось скачать или запустить butler. Проверьте интернет и попробуйте ещё раз',
+  'uninstall.askHex': 'Удалить «{t}» с диска? Файлы игры не вернуть.', 'mg.uninstallHex': 'Hex удалит файлы игры сам',
   'dl.retry': 'Повторить', 'dl.where': 'Куда установить?', 'dl.inClient': 'Установить через окно {app}', 'dl.restartNote': '{app} на несколько секунд закроется и вернётся в трей.', 'dl.closeNote': '{app} нужно будет закрыть.',
+  'dl.pauseNote': 'На паузе {app} закрыт. Он вернётся в трей, когда вы продолжите загрузку.', 'dl.noPause': 'Сейчас пауза есть только в окне {app}: идёт игра или он занят чем-то ещё.',
   'dl.move': 'Перенести на другой диск', 'dl.moveHint': 'Игра останется установленной, сохранения не изменятся', 'dl.moveWhere': 'Куда перенести?', 'dl.noTargets': 'У {app} нет папки на другом диске. Добавьте её в настройках {app}',
-  'dl.t.window': 'Продолжите в окне {app}', 'dl.t.cancelled': 'Отменено', 'dl.t.queued': '{t}: добавлено в загрузки', 'dl.t.closed': '{t}: начнём, когда вы закроете {app}',
+  'dl.t.window': 'Продолжите в окне {app}', 'dl.t.cancelled': 'Отменено', 'dl.t.paused': '{t}: на паузе, {app} закрыт', 'dl.t.queued': '{t}: добавлено в загрузки', 'dl.t.closed': '{t}: начнём, когда вы закроете {app}',
   'dl.issue.clientMissing': '{app} не найден на этом ПК', 'dl.issue.clientDidNotClose': '{app} не закрылся вовремя. Ничего не изменено', 'dl.issue.unknownFormat': 'Hex не узнал файлы {app} и ничего не менял. Сделайте это в {app}',
   'dl.issue.noSpace': 'Не хватает места на диске', 'dl.issue.folderTaken': 'В этой папке уже есть файлы. Ничего не изменено', 'dl.issue.writeFailed': 'Не удалось записать файлы {app}. Прежние возвращены на место',
-  'dl.issue.moveFailed': 'Перенос не удался. Игра осталась на прежнем месте', 'dl.issue.interrupted': 'Hex закрылся во время работы. Игра осталась на прежнем месте', 'dl.issue.storeError': '{app} сообщает об ошибке', 'dl.issue.startFailed': 'Не удалось запустить {app}',
+  'dl.issue.moveFailed': 'Перенос не удался. Игра осталась на прежнем месте', 'dl.issue.interrupted': 'Hex закрылся во время работы. Игра осталась на прежнем месте', 'dl.issue.storeError': '{app} сообщает об ошибке', 'dl.issue.startFailed': 'Не удалось запустить {app}', 'dl.issue.notNow': 'Сейчас {app} закрывать нельзя: идёт игра или другая загрузка. Ничего не изменено',
   // game menu (short) and "Управление игрой"
   'menu.statusColl': 'Статус и коллекции', 'menu.manage': 'Управление игрой…',
   'mg.title': 'Управление игрой', 'mg.launch': 'Запуск', 'mg.args': 'Аргументы запуска', 'mg.argsHint': 'Например -windowed. Передаются игре при каждом запуске из Hex',
@@ -611,7 +620,7 @@ const ru = {
 };
 
 const en = {
-  'tab.all': 'All', 'top.search': 'Search', 'top.settings': 'Settings', 'top.fullscreen': 'Full screen', 'top.window': 'Windowed',
+  'tab.all': 'All', 'top.search': 'Search', 'top.fullscreen': 'Full screen', 'top.window': 'Windowed',
   'a11y.on': 'on', 'a11y.off': 'off',
   'top.launchers': 'Launchers', 'win.min': 'Minimise', 'win.max': 'Maximise', 'win.restore': 'Restore', 'win.close': 'Close',
   'home.games': 'Games', 'tile.launcher': 'Launcher', 'tile.library': 'Library', 'home.libraryTitle': 'Game Library', 'home.libLine': '{n} {w} · open the library',
@@ -901,13 +910,13 @@ const en = {
   'set.d.clearArt': 'Clear picture cache', 'set.d.clearArtHint': 'Downloaded covers and backgrounds; they are fetched again',
   'set.d.clearAsk': 'Clear the {what}?', 'set.d.clearDo': 'Clear', 'set.d.storeWhat': 'store cache', 'set.d.artWhat': 'picture cache', 'set.d.empty': 'Empty', 'set.d.cleared': 'Cache cleared',
   'set.d.working': 'Working…',
-  'bk.head': 'Backups', 'bk.headOther': 'Cache and diagnostics', 'bk.make': 'Create a backup', 'bk.makeHint': 'Favourites, statuses, collections, play time, your own games and backgrounds, wishlist and settings. No passwords, keys or account sign-ins',
+  'bk.head': 'Backups', 'bk.headOther': 'Cache and diagnostics', 'bk.make': 'Create a backup', 'bk.makeHint': 'Favourites, statuses, collections, play time, games, names and pictures you added, wishlist and settings. No passwords, keys or account sign-ins',
   'bk.made': 'Backup created', 'bk.makeFail': 'Could not create the backup', 'set.cat.restore': 'Restore from a backup', 'bk.restoreHint': 'Shows what is inside and what would change first',
   'bk.intro': 'A backup from another PC? Put its file in the backups folder and it shows up here.', 'bk.none': 'No backups yet. Put a file from another PC in the backups folder and it shows up here.',
   'bk.auto': 'Automatic, before a change', 'bk.byYou': 'Made by you', 'bk.folder': 'Open the backups folder', 'bk.folderHint': 'To move a file to another PC or from it',
   'bk.reading': 'Reading the backup…', 'bk.from': 'Hex version: {v}', 'bk.profile': 'profile: {n}', 'bk.oldFile': 'Made by an old version of Hex', 'bk.kb': '{n} KB', 'bk.count': '{n} {w}', 'u.collection': 'collection|collections|collections',
   'bk.p.library': 'Library', 'bk.p.settings': 'Settings', 'bk.p.settingsHint': 'Replace the current ones. Wallpaper and autostart stay', 'bk.p.wishlist': 'Wishlist', 'bk.p.options': 'Launch and display options',
-  'bk.fav': 'favourites: {n}', 'bk.status': 'with a status: {n}', 'bk.played': 'played: {t}', 'bk.custom': 'added by you: {n}', 'bk.customMissing': 'not on this PC: {n}', 'bk.bg': 'chosen backgrounds: {n}', 'bk.bgMissing': 'backgrounds not in the file: {n}',
+  'bk.fav': 'favourites: {n}', 'bk.status': 'with a status: {n}', 'bk.played': 'played: {t}', 'bk.custom': 'added by you: {n}', 'bk.customMissing': 'not on this PC: {n}', 'bk.looks': 'own name or pictures: {n}', 'bk.looksMissing': 'pictures not in the file: {n}',
   'bk.how': 'How to restore', 'bk.merge': 'Add to what is here', 'bk.replace': 'Make it like the backup',
   'bk.ef.games': 'games updated: {n}', 'bk.ef.colAdd': 'new collections: {n}', 'bk.ef.cusAdd': 'your games added: {n}', 'bk.ef.keeps': 'nothing is removed', 'bk.ef.lose': 'games losing marks or time: {n}', 'bk.ef.colDel': 'collections removed: {n}', 'bk.ef.cusDel': 'your games removed: {n}', 'bk.ef.wishDel': 'leaving the wishlist: {n}', 'bk.ef.same': 'nothing is lost',
   'bk.do': 'Restore', 'bk.doHint': 'A backup of what is here now is saved first', 'bk.askMerge': 'Add the data from the backup?', 'bk.askReplace': 'Replace the current data with the backup?', 'bk.done': 'Done, your data is restored',
@@ -972,7 +981,7 @@ const en = {
   'cg.err.missing': 'file not found', 'cg.err.kind': 'pick an .exe, a shortcut or a game link', 'cg.err.lnk': 'the shortcut has no program', 'cg.err.other': 'something went wrong',
   'cg.dropRejected': 'Drop an .exe, a shortcut or a game link', 'cg.artOffline': 'No network: pictures will be found later',
   'cg.artNone': 'No pictures found. Pick them in "Manage game"', 'cg.saved': 'Saved', 'cg.removed': '"{title}" removed from the library', 'cg.running': 'The game is running',
-  'cg.sec': 'Game in the library', 'cg.name': 'Name', 'cg.nameHint': 'How the game is called in the library', 'cg.file': 'Launch file', 'cg.art': 'Pictures', 'cg.artHint': 'Choose whose pictures to show',
+  'cg.sec': 'Game in the library', 'cg.file': 'Launch file',
   'cg.remove': 'Remove from library', 'cg.removeHint': 'The game file is not deleted', 'cg.removeAsk': 'Remove "{title}" from the library?', 'cg.removeYes': 'Remove', 'cg.removeNo': 'Keep',
   // folder of games
   'fs.menu': 'Add a folder of games…', 'fs.title': 'Folder of games', 'fs.u.games': 'game|games',
@@ -1024,7 +1033,7 @@ const en = {
   'set.x.keyAsk': 'Steam Web API key', 'set.x.keyAskHint': '32 characters, from steamcommunity.com/dev/apikey', 'set.x.keySet': 'Set', 'set.x.keyNone': 'Not set',
   'set.x.keyWhere': 'For friends without a Steam sign-in. Set on the Friends page',
   'set.x.keyClear': 'Remove the key', 'set.x.keyBad': 'That does not look like a Steam Web API key', 'set.x.profileClear': 'Reset the profile',
-  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'An unofficial time-to-beat service',
+  'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Time to beat. The names of your games are sent to this unofficial site',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Friends', 'top.friendsIn': 'Friends, in game: {n}',
   'fr.title': 'Friends', 'fr.more': 'More', 'fr.updated': 'Updated: {when}', 'fr.loading': 'Loading friends...', 'fr.failed': 'Could not load friends',
@@ -1071,14 +1080,20 @@ const en = {
   'dl.done.install': 'Installed', 'dl.done.update': 'Updated', 'dl.done.move': 'Moved',
   'dl.of': '{a} of {b}', 'dl.ofAbout': 'about {a} of {b}', 'dl.speed': '{s}/s', 'dl.left': '{t} left', 'dl.free': '{s} free', 'dl.tooSmall': 'not enough space',
   'dl.wait.next': 'Starting soon', 'dl.wait.gameRunning': 'Starts when you close the game', 'dl.wait.otherDownload': 'Starts when {app} finishes its current download',
-  'dl.wait.closeClient': 'Quit {app} to continue', 'dl.wait.storeQueue': 'Planned by {app}',
+  'dl.wait.closeClient': 'Quit {app} to continue', 'dl.wait.storeQueue': 'Planned by {app}', 'dl.wait.closingClient': '{app} is closing',
   'dl.a.install': 'Install', 'dl.a.update': 'Update now', 'dl.a.pause': 'Pause', 'dl.a.resume': 'Resume', 'dl.a.cancel': 'Cancel', 'dl.a.cancelIn': 'Cancel in {app}', 'dl.a.move': 'Move', 'dl.a.openClient': 'Open {app}',
+  'dl.which': 'What to install?', 'dl.t.asking': 'Asking {app} what can be installed...', 'dl.t.held': '{t}: paused', 'dl.t.resumed': '{t}: resuming',
+  'dl.issue.upToDate': 'There is no newer version', 'dl.issue.signIn': 'Sign in to {app} again', 'dl.issue.toolFailed': 'Could not get or start butler, the itch.io tool. Check the internet connection and try again',
+  'acc.signingInWeb': 'Waiting for sign-in in the browser...', 'acc.itchNote': 'Sign-in opens in your browser, on the itch.io website. To install games, Hex downloads butler once, itch.io\'s own tool (about 10 MB).',
+  'acc.itchKey': 'butler, the itch.io tool, installs the games. It keeps the access key itself, in the Hex data folder.', 'acc.err.butler': 'Could not download or start butler. Check the internet connection and try again',
+  'uninstall.askHex': 'Delete "{t}" from the drive? The game files cannot be restored.', 'mg.uninstallHex': 'Hex deletes the game files itself',
   'dl.retry': 'Try again', 'dl.where': 'Where to install?', 'dl.inClient': 'Install in the {app} window', 'dl.restartNote': '{app} will close for a few seconds and come back in the tray.', 'dl.closeNote': 'You will need to quit {app}.',
+  'dl.pauseNote': '{app} stays closed while paused. It comes back in the tray when you resume.', 'dl.noPause': 'Only the {app} window can pause it now: a game is running or {app} is busy.',
   'dl.move': 'Move to another drive', 'dl.moveHint': 'The game stays installed, saves are not touched', 'dl.moveWhere': 'Where to move it?', 'dl.noTargets': '{app} has no folder on another drive. Add one in the {app} settings',
-  'dl.t.window': 'Continue in the {app} window', 'dl.t.cancelled': 'Cancelled', 'dl.t.queued': '{t}: added to downloads', 'dl.t.closed': '{t}: starts when you quit {app}',
+  'dl.t.window': 'Continue in the {app} window', 'dl.t.cancelled': 'Cancelled', 'dl.t.paused': '{t}: paused, {app} is closed', 'dl.t.queued': '{t}: added to downloads', 'dl.t.closed': '{t}: starts when you quit {app}',
   'dl.issue.clientMissing': '{app} was not found on this PC', 'dl.issue.clientDidNotClose': '{app} did not close in time. Nothing was changed', 'dl.issue.unknownFormat': 'Hex does not recognise the files of {app} and changed nothing. Please do this in {app}',
   'dl.issue.noSpace': 'Not enough space on the drive', 'dl.issue.folderTaken': 'That folder already has files in it. Nothing was changed', 'dl.issue.writeFailed': 'The files of {app} could not be written. The previous ones were put back',
-  'dl.issue.moveFailed': 'The move failed. The game is where it was', 'dl.issue.interrupted': 'Hex closed in the middle. The game is where it was', 'dl.issue.storeError': '{app} reports an error', 'dl.issue.startFailed': '{app} could not be started',
+  'dl.issue.moveFailed': 'The move failed. The game is where it was', 'dl.issue.interrupted': 'Hex closed in the middle. The game is where it was', 'dl.issue.storeError': '{app} reports an error', 'dl.issue.startFailed': '{app} could not be started', 'dl.issue.notNow': '{app} must not be closed now: a game or another download is running. Nothing was changed',
   'mg.title': 'Manage game', 'mg.launch': 'Launch', 'mg.args': 'Launch arguments', 'mg.argsHint': 'For example -windowed. Passed to the game on every start from Hex',
   'mg.exe': 'Launch file', 'mg.exeHint': 'Which file in the game folder to start',
   'mg.skip': 'Skip the game’s launcher', 'mg.skipHint': 'The game starts at once, without its own window with a Play button ({arg})',
@@ -1241,6 +1256,10 @@ const OS_TEXT = {
 if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[OS].en); }
 
 Object.assign(ru, media.ru); Object.assign(en, media.en);
+Object.assign(ru, places.ru); Object.assign(en, places.en);
+Object.assign(ru, edits.ru); Object.assign(en, edits.en);
+export const IS_MAC = OS === 'mac';
+if (IS_MAC) { Object.assign(ru, mac.ru); Object.assign(en, mac.en); mac.fix(ru); mac.fix(en); }
 const DICTS = { ru, en };
 let current = 'ru';
 

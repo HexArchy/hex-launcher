@@ -32,9 +32,10 @@ pub struct Delivery {
 }
 
 /// Something happened: who may hear it, and what each addon gets. The UI hands it to their sandboxes.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_event(state: State<'_, AppState>, name: String, data: Value) -> Vec<Delivery> {
-    state.addons.event_targets(&name, &data).into_iter().map(|(addon, data)| Delivery { addon, data }).collect()
+    let Ok(hidden) = state.store.lock().map(|s| s.hidden_ids()) else { return Vec::new() };
+    state.addons.event_targets(&name, &data, &hidden).into_iter().map(|(addon, data)| Delivery { addon, data }).collect()
 }
 
 /// What a store of an addon answered, reduced to plain data (see `hex_addons::store`).

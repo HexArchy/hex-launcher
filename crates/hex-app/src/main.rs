@@ -4,6 +4,7 @@
 mod accounts;
 mod addons;
 mod addons_dev;
+mod artedit;
 mod background;
 mod backup;
 mod commands;
@@ -23,8 +24,11 @@ mod gamelookup;
 mod haptics;
 mod hardware;
 mod images;
+mod itch;
 mod launchopts;
 mod macpads;
+#[cfg(target_os = "macos")]
+mod macui;
 mod mcp;
 mod media;
 mod notify;
@@ -254,7 +258,17 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
 fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
     let w2 = win.clone();
     let app = app.clone();
+    #[cfg(target_os = "macos")]
+    let was_full = std::sync::atomic::AtomicBool::new(win.is_fullscreen().unwrap_or(false));
     win.on_window_event(move |ev| match ev {
+        // the green button and the menu switch full screen without the page
+        #[cfg(target_os = "macos")]
+        tauri::WindowEvent::Resized(_) => {
+            let full = w2.is_fullscreen().unwrap_or(false);
+            if was_full.swap(full, std::sync::atomic::Ordering::SeqCst) != full {
+                let _ = tauri::Emitter::emit(&w2, "window-fullscreen", full);
+            }
+        }
         tauri::WindowEvent::CloseRequested { api, .. } => {
             if sysmod::TRAY_ON.load(std::sync::atomic::Ordering::SeqCst) {
                 api.prevent_close();
@@ -317,6 +331,7 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("heximg", images::handle)
         .register_asynchronous_uri_scheme_protocol("hexaddon", addons::handle)
         .setup(|app| {
+            platform::get().paths().keep_private();
             diag::init();
             diag::step("opening data");
             let state = match AppState::init(app.handle().clone()) {
@@ -429,6 +444,7 @@ fn main() {
             downloads::downloads_plan,
             downloads::downloads_request,
             downloads::downloads_clear,
+            itch::itch_games,
             addons::addons_list,
             addons::addons_install,
             addons::addons_remove,
@@ -484,6 +500,9 @@ fn main() {
             commands::set_favorite,
             commands::set_hidden,
             commands::set_status,
+            commands::set_rating,
+            commands::game_note,
+            commands::set_game_note,
             commands::create_collection,
             commands::delete_collection,
             commands::set_in_collection,
@@ -616,6 +635,10 @@ fn main() {
             customgames::get_custom_info,
             customgames::art_candidates,
             customgames::set_art_link,
+            artedit::set_user_title,
+            artedit::pick_user_art,
+            artedit::set_user_art_from_steam,
+            artedit::reset_user_edit,
             folderscan::folder_list,
             folderscan::folder_forget,
             folderscan::folder_pick,
@@ -631,7 +654,6 @@ fn main() {
             media::media_reveal,
             media::media_copy,
             media::media_poster,
-            media::media_backdrops,
             media::media_set_backdrop,
             extras::get_hltb,
             extras::library_hltb,
@@ -685,7 +707,13 @@ fn main() {
         app.run(|app, event| {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
+                itch::shutdown();
                 sysmod::shutdown_cleanup(app);
+            }
+            // a click on the Dock icon (or opening the app again) while the window is hidden
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                sysmod::show_main(app);
             }
         });
     });

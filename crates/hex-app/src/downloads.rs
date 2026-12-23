@@ -11,6 +11,8 @@ use hex_core::{
 use hex_downloads::official::Official;
 use hex_downloads::service::{DownloadService, Host};
 use hex_downloads::{battlenet::BattleNetBackend, epic::EpicBackend, riot::RiotBackend, steam::SteamBackend};
+use hex_platform::drives::{detached_root, drive_for, key_within, path_key, short_name};
+use hex_platform::{DriveInfo, Os};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -29,6 +31,26 @@ struct RealHost {
     steam: Option<RealEnv>,
     /// Names of the running processes, kept for a second: several stores are asked in one look.
     procs: Mutex<Option<(Instant, Vec<String>)>>,
+    /// The drive list of `hex-platform`, the one the disk space screen shows.
+    drives: Mutex<Option<(Instant, Arc<Vec<DriveInfo>>)>>,
+}
+
+impl RealHost {
+    fn drives(&self, max_age: Duration) -> Arc<Vec<DriveInfo>> {
+        let mut c = self.drives.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, v)) = c.as_ref().filter(|(at, _)| at.elapsed() < max_age) {
+            return v.clone();
+        }
+        let v = Arc::new(crate::platform::get().system().drives().unwrap_or_default());
+        *c = Some((Instant::now(), v.clone()));
+        v
+    }
+}
+
+/// Does one of these programs run from one of these folders? Paths only: no process is opened.
+fn runs_in(os: Os, images: &[PathBuf], dirs: &[PathBuf]) -> bool {
+    let dirs: Vec<String> = dirs.iter().filter(|d| d.components().count() > 2).map(|d| path_key(os, d)).collect();
+    images.iter().map(|p| path_key(os, p)).any(|p| dirs.iter().any(|d| key_within(&p, d)))
 }
 
 fn client_names(s: Source) -> &'static [&'static str] {
@@ -65,6 +87,22 @@ impl Host for RealHost {
     fn game_running(&self) -> bool {
         self.app.state::<AppState>().launch.any_active() || self.steam.as_ref().is_some_and(|s| s.running() && s.running_app_id() != 0)
     }
+    fn game_running_now(&self) -> bool {
+        if self.game_running() {
+            return true;
+        }
+        // Steam's own games are in its registry; the others are known by their folder. The user's own entries may point anywhere.
+        let dirs: Vec<PathBuf> = match self.app.state::<AppState>().store.lock() {
+            Ok(st) => {
+                let games = st.copy_ids().iter().filter_map(|id| st.game(id)).filter(|g| g.installed).collect::<Vec<_>>();
+                games.into_iter().filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty)).filter_map(|g| g.install_dir).collect()
+            }
+            Err(_) => return true,
+        };
+        // no process list: better to wait than to close a client under a game
+        let Ok(all) = crate::platform::get().launcher().processes() else { return true };
+        runs_in(crate::platform::get().os(), &all.into_iter().filter_map(|p| p.image).collect::<Vec<_>>(), &dirs)
+    }
     fn exit_client(&self, s: Source) -> io::Result<()> {
         hands_off()?;
         match (&self.steam, s) {
@@ -83,10 +121,17 @@ impl Host for RealHost {
         self.app.state::<AppState>().launch.run_untracked(cmd).map_err(|e| e.to_string())
     }
     fn free_bytes(&self, p: &Path) -> Option<u64> {
-        crate::platform::get().system().free_bytes(p).ok()
+        let drives = self.drives(Duration::from_secs(1));
+        drive_for(crate::platform::get().os(), &drives, p).filter(|d| d.ready).map(|d| d.free)
+    }
+    fn drive_name(&self, p: &Path) -> String {
+        let os = crate::platform::get().os();
+        let drives = self.drives(Duration::from_secs(600));
+        let away = || short_name(os, &detached_root(os, p).unwrap_or_else(|| p.to_path_buf()));
+        drive_for(os, &drives, p).map_or_else(away, |d| d.name.clone())
     }
     fn title(&self, id: &str) -> Option<String> {
-        self.app.state::<AppState>().store.lock().ok()?.game(id).map(|g| g.title)
+        self.app.state::<AppState>().store.lock().ok()?.shown_title(id)
     }
     fn wait(&self, d: Duration) {
         std::thread::sleep(d);
@@ -108,7 +153,7 @@ impl Host for RealHost {
 }
 
 /// The store's own install link, or its window.
-fn official(app: &AppHandle, source: Source) -> Official {
+pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
     let (a, b) = (app.clone(), app.clone());
     let installed = app.state::<AppState>().sources.iter().find(|s| s.id() == source).is_some_and(|s| s.detect().installed);
     Official {
@@ -143,7 +188,9 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
             let db = hex_sources::util::program_data().map(|p| p.join("Battle.net").join("Agent").join("product.db"));
             Box::new(BattleNetBackend { db, official: official(app, s), cache: Mutex::default() })
         }
-        Source::Gog | Source::Ea | Source::Ubisoft | Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
+        // with butler once somebody is signed in, until then like the others below
+        Source::Itch => Box::new(crate::itch::get(app, || official(app, s))),
+        Source::Gog | Source::Ea | Source::Ubisoft | Source::Xbox | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
         // other launchers' libraries and the user's own files: nothing to download from here
         Source::Hydra | Source::Heroic | Source::Lutris | Source::Crossover | Source::Thirdparty | Source::Custom => return None,
     })
@@ -156,7 +203,7 @@ fn service(app: &AppHandle) -> Arc<DownloadService> {
             let steam_root = hex_store::steamart::steam_root_from(&st.sources);
             let backends = Source::ALL.iter().filter_map(|&s| backend_for(app, s, steam_root.as_deref())).collect();
             let dir: PathBuf = st.store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|_| hex_store::Paths::default_root());
-            let host = RealHost { app: app.clone(), steam: steam_root.map(RealEnv::new), procs: Mutex::default() };
+            let host = RealHost { app: app.clone(), steam: steam_root.map(RealEnv::new), procs: Mutex::default(), drives: Mutex::default() };
             Arc::new(DownloadService::new(Arc::new(host), backends, dir))
         })
         .clone()
@@ -175,20 +222,32 @@ fn code(i: DownloadIssue) -> String {
     serde_json::to_value(i).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 
-fn request_for(app: &AppHandle, id: &str, action: DownloadAction, target: Option<PathBuf>) -> CmdResult<DownloadRequest> {
-    let game = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.game(id);
+fn request_for(
+    app: &AppHandle,
+    id: &str,
+    action: DownloadAction,
+    target: Option<PathBuf>,
+    size: Option<u64>,
+    variant: Option<String>,
+) -> CmdResult<DownloadRequest> {
+    let (game, title) = {
+        let state = app.state::<AppState>();
+        let st = state.store.lock().map_err(|e| e.to_string())?;
+        (st.game(id), st.shown_title(id))
+    };
     let (source, native) = id.split_once(':').ok_or("unknown game")?;
     let source = Source::ALL.iter().copied().find(|s| s.as_str() == source).ok_or("unknown game")?;
     Ok(DownloadRequest {
         id: id.to_string(),
         source,
         native_id: native.to_string(),
-        title: game.as_ref().map_or_else(|| native.to_string(), |g| g.title.clone()),
+        title: title.unwrap_or_else(|| native.to_string()),
         action,
         target,
         owned: game.as_ref().is_some_and(|g| g.owned || g.installed),
         install_dir: game.as_ref().and_then(|g| g.install_dir.clone()),
-        size_bytes: game.and_then(|g| g.size_bytes),
+        size_bytes: game.and_then(|g| g.size_bytes).or(size),
+        variant,
         at: 0,
     })
 }
@@ -209,15 +268,23 @@ pub async fn downloads_stores(app: AppHandle) -> CmdResult<Vec<BackendInfo>> {
 }
 
 /// What an action would do and which folders can be chosen. Changes nothing.
+/// `size`: bytes the game needs, when the page has learned it from the store and the library does not know it.
 #[tauri::command]
-pub async fn downloads_plan(app: AppHandle, id: String, action: DownloadAction) -> CmdResult<DownloadPlan> {
-    blocking(move || service(&app).plan(&request_for(&app, &id, action, None)?).map_err(code)).await
+pub async fn downloads_plan(app: AppHandle, id: String, action: DownloadAction, size: Option<u64>, variant: Option<String>) -> CmdResult<DownloadPlan> {
+    blocking(move || service(&app).plan(&request_for(&app, &id, action, None, size, variant)?).map_err(code)).await
 }
 
-/// `target` is one of the folders of the plan; anything else is refused by the backend.
+/// `target` is one of the folders of the plan and `variant` one of its variants; anything else is refused by the backend.
 #[tauri::command]
-pub async fn downloads_request(app: AppHandle, id: String, action: DownloadAction, target: Option<PathBuf>) -> CmdResult<ActionRoute> {
-    blocking(move || service(&app).request(request_for(&app, &id, action, target)?).map_err(code)).await
+pub async fn downloads_request(
+    app: AppHandle,
+    id: String,
+    action: DownloadAction,
+    target: Option<PathBuf>,
+    size: Option<u64>,
+    variant: Option<String>,
+) -> CmdResult<ActionRoute> {
+    blocking(move || service(&app).request(request_for(&app, &id, action, target, size, variant)?).map_err(code)).await
 }
 
 #[tauri::command]
@@ -237,5 +304,13 @@ mod tests {
     fn issues_are_codes_and_tests_touch_no_client() {
         assert_eq!(code(DownloadIssue::ClientDidNotClose), "clientDidNotClose");
         assert!(hands_off().is_err());
+    }
+
+    #[test]
+    fn a_game_is_recognised_by_its_folder() {
+        let p = |s: &str| vec![PathBuf::from(s)];
+        assert!(runs_in(Os::Windows, &p(r"D:\Games\Alan Wake 2\aw2.exe"), &p(r"d:\games\alan wake 2\")));
+        assert!(!runs_in(Os::Windows, &p(r"D:\Games\Alan Wake 2 Tools\x.exe"), &p(r"D:\Games\Alan Wake 2")));
+        assert!(!runs_in(Os::Windows, &p(r"D:\x.exe"), &p(r"D:\")), "a whole drive is not a game folder");
     }
 }

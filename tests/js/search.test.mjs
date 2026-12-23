@@ -23,6 +23,12 @@ const FIRST = {
   дум: 'DOOM Eternal', форнайт: 'Fortnite', wow: 'World of Warcraft', вов: 'World of Warcraft', дота: 'Dota 2', 'assassins creed 2': 'Assassin’s Creed II', ызудгтлн: 'Spelunky', silksong: 'Hollow Knight: Silksong',
 };
 
+test('a renamed game is found by both names', () => {
+  const list = [...games.filter((g) => g.title !== 'Hollow Knight: Silksong'), { title: 'Нитка', originalTitle: 'Hollow Knight: Silksong' }];
+  const find = (q) => searchTitles(q, list, (a, b) => a.title.localeCompare(b.title)).map((g) => g.title);
+  for (const q of ['нитка', 'nitka', 'silksong', 'hollow knigt', 'hks']) assert.equal(find(q)[0], 'Нитка', q);
+});
+
 test('the first result', () => {
   const bad = Object.entries(FIRST).filter(([q, want]) => search(q)[0] !== want).map(([q, want]) => `${q}: want ${want}, got ${search(q).slice(0, 3).join(' | ') || 'nothing'}`);
   assert.deepEqual(bad, []);

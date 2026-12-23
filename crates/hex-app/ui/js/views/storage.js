@@ -5,6 +5,7 @@ import { api, onStorageChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
 import { t, plural } from '../i18n.js';
 import { fmtSize, fmtLast, sourceName, sourceApp } from '../util.js';
+import { gameIcon } from '../parts/art.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { refresh, openFolder } from '../actions.js';
@@ -42,7 +43,7 @@ export function mountStorage(root) {
   let shown = [];                         // games of the list, as drawn
   const waiting = new Map();              // id -> { title, drive } handed to a launcher from this screen
 
-  const leave = () => set(from === 'settings' ? { overlay: 'settings', settingsPage: null } : { overlay: null });
+  const leave = () => set(from === 'settings' ? { overlay: 'settings', settingsPage: 'storage' } : { overlay: null });
   const visible = () => state.overlay === 'storage';
   const driveOf = (g) => (data && data.drives.find((d) => d.id === g.drive)) || null;
   const busy = () => !!data && data.measure.state !== 'idle';
@@ -81,7 +82,7 @@ export function mountStorage(root) {
 
   function gameMenu(g, el) {
     const d = driveOf(g), tile = gameById(g.id), list = [];
-    if (g.remove !== 'none') list.push({ label: g.remove === 'direct' ? t('dsk.remove') : t('dsk.removeIn', { app: sourceApp(g.source) }), run: () => confirmRemove(g, el) });
+    if (g.remove !== 'none') list.push({ label: ['direct', 'hex'].includes(g.remove) ? t('dsk.remove') : t('dsk.removeIn', { app: sourceApp(g.source) }), run: () => confirmRemove(g, el) });
     if (tile) list.push({ label: t('menu.page'), run: () => { from = null; set({ overlay: null, pageId: g.id, pageFrom: ['home', 'library'].includes(state.screen) ? state.screen : 'home', screen: 'page' }); } });
     if (d && d.ready) list.push({ label: t('menu.folder'), run: () => openFolder(g.id) });
     if (!list.length) { toast(t('dsk.offlineHint', { t: g.title })); return; }
@@ -90,11 +91,11 @@ export function mountStorage(root) {
 
   function confirmRemove(g, el) {
     const app = sourceApp(g.source);
-    const parts = [t('dsk.ask', { t: short(g.title, 30), app })];
+    const parts = [g.remove === 'hex' ? t('uninstall.askHex', { t: short(g.title, 30) }) : t('dsk.ask', { t: short(g.title, 30), app })];
     if (g.sharedWith) parts.push(t('dsk.askShared', { t: short(g.sharedWith, 24) }));
     else if (g.sizeBytes != null) parts.push(t('dsk.askFree', { s: fmtSize(g.sizeBytes) }));
 
-    openMenu(el.isConnected ? el : root, [{ label: t('ask.cancel'), run: () => {} }, { label: g.remove === 'direct' ? t('dsk.remove') : t('menu.openApp', { app }), run: () => remove(g) }], { title: parts.join(' '), align: 'right' });
+    openMenu(el.isConnected ? el : root, [{ label: t('ask.cancel'), run: () => {} }, { label: ['direct', 'hex'].includes(g.remove) ? t('dsk.remove') : t('menu.openApp', { app }), run: () => remove(g) }], { title: parts.join(' '), align: 'right' });
   }
 
   async function remove(g) {
@@ -102,7 +103,7 @@ export function mountStorage(root) {
       const how = await api.storageRemove(g.id);
       waiting.set(g.id, { title: g.title, drive: g.drive });
       const app = sourceApp(g.source);
-      toast(how === 'direct' ? t('uninstall.steam', { t: g.title }) : how === 'page' && g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : how === 'page' ? t('uninstall.page', { t: g.title, app }) : t('dsk.openedApp', { t: g.title, app }), 5000);
+      toast(how === 'hex' ? t('dsk.removed', { t: g.title }) : how === 'direct' ? t('uninstall.steam', { t: g.title }) : how === 'page' && g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : how === 'page' ? t('uninstall.page', { t: g.title, app }) : t('dsk.openedApp', { t: g.title, app }), 5000);
       load();
     } catch (e) { console.error(e); toast(t(state.running[g.id] ? 'dsk.isRunning' : 'uninstall.fail', { t: g.title })); }
   }
@@ -130,7 +131,7 @@ export function mountStorage(root) {
     const facts = [sourceName(g.source), d && !only ? (d.name === '/' ? t('dsk.system') : d.name) : null].filter(Boolean).join('  ·  ');
     const extra = g.removing ? t('dsk.waiting', { app: sourceApp(g.source) }) : d && !d.ready ? t('dsk.offline') : g.sharedWith ? t('dsk.shared', { t: short(g.sharedWith, 30) }) : '';
     const el = h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', onclick: () => { focus('games', i, false); gameMenu(g, el); }, onpointerenter: () => focus('games', i, false) },
-      h('span', { class: 'dsk-gn' }, g.title),
+      h('span', { class: 'dsk-gn' }, gameIcon(gameById(g.id)), g.title),
       h('span', { class: 'dsk-gs' }, sizeText(g) || (g.pending && busy() ? t('dsk.counting') : '—')),
       h('span', { class: 'dsk-gi' }, facts, '  ·  ', h('em', null, playedText(g)), extra ? '  ·  ' + extra : ''),
       bar([['g', g.sizeBytes && max ? g.sizeBytes / max : 0]]));

@@ -4,7 +4,7 @@ use crate::StoreError;
 use hex_core::SCHEMA_VERSION;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -18,20 +18,53 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 
 static LAST_BACKUP: Mutex<Option<HashMap<PathBuf, Instant>>> = Mutex::new(None);
 
+/// Files that are there but could not be read (locked, no rights, written by a newer version). Whoever asked goes on with defaults;
+/// saving those would wipe the file, so it is not written until it has been read.
+static UNREAD: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+
+fn unread(path: &Path, is: Option<bool>) -> bool {
+    let mut g = UNREAD.lock().unwrap_or_else(PoisonError::into_inner);
+    let set = g.get_or_insert_with(Default::default);
+    match is {
+        Some(true) => set.insert(path.to_path_buf()),
+        Some(false) => set.remove(path),
+        None => set.contains(path),
+    }
+}
+
 /// Writes `{ "schemaVersion": N, ...fields of value }` atomically: temp file, fsync, rename over the target.
 pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
     let mut v = serde_json::to_value(value)?;
     if let Value::Object(m) = &mut v {
         m.insert("schemaVersion".into(), SCHEMA_VERSION.into());
     }
+    write_bytes_atomic(path, &serde_json::to_vec_pretty(&v)?)
+}
+
+/// [`write_json_atomic`] for a big struct: written straight from the value, without building a JSON tree of it first.
+/// `value` must be a struct or map that does not hold a `schemaVersion` of its own.
+pub fn write_big_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
+    #[derive(Serialize)]
+    struct Versioned<'a, T> {
+        #[serde(rename = "schemaVersion")]
+        schema_version: u32,
+        #[serde(flatten)]
+        value: &'a T,
+    }
+    write_bytes_atomic(path, &serde_json::to_vec_pretty(&Versioned { schema_version: SCHEMA_VERSION, value })?)
+}
+
+fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
+    if unread(path, None) && path.exists() {
+        return Err(StoreError::Other(format!("{} could not be read, so it is not overwritten: restart Hex Launcher", path.display())));
+    }
     keep_backup(path);
-    let bytes = serde_json::to_vec_pretty(&v)?;
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_extension(format!("json.{}.{n}.tmp", std::process::id()));
-    if let Err(e) = write_synced(&tmp, &bytes) {
+    if let Err(e) = write_synced(&tmp, bytes) {
         // a full disk: the half-written file would keep the last free bytes, and a retried save would leave one more each time
         let _ = fs::remove_file(&tmp);
         return Err(e.into());
@@ -106,11 +139,29 @@ fn read_patient(path: &Path) -> std::io::Result<Vec<u8>> {
 
 /// Reads a versioned file. Missing file -> `Ok(None)`. Newer schema -> error (never overwrite it).
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
+    let r = read_versioned(path);
+    unread(path, Some(matches!(r, Err(StoreError::Io(_) | StoreError::NewerSchema { .. }))));
+    r
+}
+
+fn read_versioned<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
     let bytes = match read_patient(path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
     };
+    // The usual case: the right version and shape, read straight into the type. Anything odd (newer schema, damage, a key
+    // written twice) takes the way below, which decides what it is.
+    #[derive(serde::Deserialize)]
+    struct Head {
+        #[serde(default, rename = "schemaVersion")]
+        schema_version: Value,
+    }
+    if serde_json::from_slice::<Head>(&bytes).is_ok_and(|h| h.schema_version.as_u64().unwrap_or(1) as u32 <= SCHEMA_VERSION) {
+        if let Ok(v) = serde_json::from_slice(&bytes) {
+            return Ok(Some(v));
+        }
+    }
     let v: Value = serde_json::from_slice(&bytes)?;
     let found = v.get("schemaVersion").and_then(Value::as_u64).unwrap_or(1) as u32;
     if found > SCHEMA_VERSION {
@@ -202,6 +253,37 @@ mod tests {
         assert!(fs::read_dir(&d).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")), "no temp file is left behind");
         fs::write(&p, r#"{"schemaVersion":999,"a":1}"#).unwrap();
         assert!(matches!(read_json::<T>(&p), Err(StoreError::NewerSchema { .. })));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_that_could_not_be_read_is_not_overwritten_with_defaults() {
+        let d = tmp("unread");
+        let p = d.join("x.json");
+        let newer = r#"{"schemaVersion":999,"a":7}"#;
+        fs::create_dir_all(&d).unwrap();
+        fs::write(&p, newer).unwrap();
+        assert!(read_json_lenient::<T>(&p).is_err());
+        assert!(write_json_atomic(&p, &T { a: 0 }).is_err());
+        assert_eq!(fs::read_to_string(&p).unwrap(), newer);
+        // readable again, or gone: saving works
+        fs::write(&p, r#"{"a":7}"#).unwrap();
+        assert!(write_json_atomic(&p, &T { a: 0 }).is_err(), "what is in memory still is not the file");
+        assert_eq!(read_json::<T>(&p).unwrap(), Some(T { a: 7 }));
+        write_json_atomic(&p, &T { a: 8 }).unwrap();
+        fs::write(&p, newer).unwrap();
+        assert!(read_json::<T>(&p).is_err());
+        fs::remove_file(&p).unwrap();
+        write_json_atomic(&p, &T { a: 9 }).unwrap();
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let hold = fs::File::options().read(true).share_mode(0).open(&p).unwrap();
+            assert!(read_json_lenient::<T>(&p).is_err());
+            drop(hold);
+            assert!(write_json_atomic(&p, &T { a: 0 }).is_err());
+            assert_eq!(read_json::<T>(&p).unwrap(), Some(T { a: 9 }));
+        }
         let _ = fs::remove_dir_all(&d);
     }
 

@@ -4,7 +4,7 @@ import { makeSavesCommands } from '../mocksaves.js';
 import { OS, savesFolder } from './os.js';
 import { say } from './say.js';
 
-export function makePc({ find, emit, NOW, ru, abs, playables, log }) {
+export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
   // ---- system menu
   const outs = [{ id: 'speakers', en: 'Speakers (demo)', ru: 'Колонки (демо)', volume: 45 }, { id: 'phones', en: 'Headphones (demo)', ru: 'Наушники (демо)', volume: 60 }];
   let cur = outs[0], muted = false;
@@ -36,7 +36,6 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log }) {
     });
     return { dirs, sep: '/', games: playables.map((g) => g.id), items: items.sort((a, b) => b[2] - a[2]), scanning: false, truncated: false, canCopy: false };
   };
-  const backdrops = {};
 
   return {
     couch_status: async () => ({ audio: audio(), battery: null, network: { kind: 'other', internet: navigator.onLine !== false }, pads: [], power: { sleep: true, restart: true, shutdown: true } }),
@@ -48,8 +47,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log }) {
     media_list: async () => shots(),
     media_game: async () => ({ items: [], total: 0 }),   // the page already shows these pictures as the game's screenshots
     media_reveal: async () => { say('folder'); },
-    media_backdrops: async () => ({ ...backdrops }),
-    media_set_backdrop: async ({ id, path }) => { if (path) backdrops[id] = path; else delete backdrops[id]; return { ...backdrops }; },
+    media_set_backdrop: async ({ id, path }) => setHero(id, path),
     open_folder: async () => { say('folder'); },
     open_wallpapers_folder: async () => { say('folder'); },
     open_launcher: async () => { say('launcher'); },
@@ -68,10 +66,10 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log }) {
 }
 
 /** Rows of Settings and "Manage game" that need the installed launcher. A section title left without rows goes with them. */
-const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-extras', 'nav-addons', 'nav-trophies', 'nav-profiles', 'nav-data', 'nav-setup', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'toast', 'verify', 'app', 'exe']);
-const GONE_CUSTOM = new Set(['cfile', 'art', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
+const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-friends-list', 'nav-extras', 'nav-addons', 'nav-trophies', 'nav-profiles', 'nav-data', 'nav-setup', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'toast', 'verify', 'app', 'exe']);
+const GONE_CUSTOM = new Set(['cfile', 'set', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
 export function visibleRows(rows) {
-  const custom = rows.some((r) => r.key === 'cname');
+  const custom = rows.some((r) => r.key === 'cfile' || r.key === 'set');
   const left = rows.filter((r) => !GONE.has(r.key) && !/^(vp-|vib-|h-vib|test$|light$|sandbox$)/.test(r.key) && !(custom && GONE_CUSTOM.has(r.key)) && !(r.key === 'auto' && rows.some((x) => x.key === 'fs')));
   return left.filter((r, i) => r.kind !== 'head' || (left[i + 1] && left[i + 1].kind !== 'head'));
 }

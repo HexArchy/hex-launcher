@@ -9,6 +9,7 @@ import { GAMES, HOUR, DAY } from './demo/games.js';
 import { TITLES } from './demo/titles.js';
 import { createHost } from './demo/host.js';
 import { makeDemoShop } from './demo/shop.js';
+import { makeEdits } from './demo/edits.js';
 import { makeDisks } from './demo/disks.js';
 import { makePc, visibleRows } from './demo/pc.js';
 import { onlyShown, say } from './demo/say.js';
@@ -55,8 +56,8 @@ let off = [];   // stores switched off in Settings
 const games = [];
 const find = (id) => games.find((g) => g.id === id) || games.find((g) => g.copies && g.copies.some((c) => c.id === id));
 const persist = () => ready && write(KEY, {
-  games: Object.fromEntries(games.map((g) => [g.id, { f: g.favorite, h: g.hidden, s: g.status, c: g.collections.map(seedKey), i: g.installed, d: g.disk }])),
-  collections: collections.map(seedKey), smart: lib.smart().filter((s) => s.id !== seedSmart).map(({ name, rules }) => ({ name, rules })), log: visits.slice(-200),
+  games: Object.fromEntries(games.map((g) => [g.id, { f: g.favorite, h: g.hidden, s: g.status, r: g.rating, c: g.collections.map(seedKey), i: g.installed, d: g.disk }])),
+  collections: collections.map(seedKey), smart: lib.smart().filter((s) => s.id !== seedSmart).map(({ name, rules }) => ({ name, rules })), log: visits.slice(-200), ...edits.state(),
 });
 const visits = Array.isArray(saved.log) ? saved.log.filter((r) => r && typeof r.id === 'string' && r.start > 0 && r.secs > 0) : [];   // what this visitor really played here
 const changed = () => { persist(); emit('library-changed', library()); };
@@ -68,7 +69,7 @@ const past = (id) => (saved.games && saved.games[id]) || {};
 const base = (id, m, i) => {
   const s = past(id);
   return {
-    id, title: m.title, icon: null, exeHint: null, owned: true, favorite: s.f ?? !!m.fav, hidden: s.h ?? false, status: s.s !== undefined ? s.s : m.status || null,
+    id, title: m.title, icon: null, exeHint: null, owned: true, favorite: s.f ?? !!m.fav, hidden: s.h ?? false, status: s.s !== undefined ? s.s : m.status || null, rating: s.r || null,
     collections: Array.isArray(s.c) ? s.c.map(seedName).filter((c) => collections.includes(c)) : [], addedAt: Math.floor(NOW - (40 + i * 9) * DAY),
   };
 };
@@ -90,6 +91,7 @@ TITLES.forEach((m, i) => {
   if (m.coop && !s.c) g.collections.push(COOP);
   games.push(g);
 });
+const edits = makeEdits({ find, changed: () => changed(), kept: saved });
 const lib = makeLibraryCommands({ games, find, library: () => library(), emit: emitKept, collections: () => collections, setCollections: (v) => { collections = v; } });
 const disks = makeDisks({ games, find, emit, changed: () => changed(), NOW, ru });
 for (const g of games) if (g.facts && g.installed) g.installDir = disks.pathOf(g.disk, g);
@@ -114,7 +116,7 @@ function library() {
     const list = games.filter((g) => g.source === source && !g.hidden);
     return { source, name: sourceName(source), installed: true, gameCount: off.includes(source) ? 0 : list.length, installedCount: list.filter((g) => g.installed).length };
   }).filter((l) => games.some((g) => g.source === l.source));
-  return { games: all.map(pub), launchers, collections: [...collections], smart: lib.smart() };
+  return { games: all.map((g) => edits.shown(pub(g))), launchers, collections: [...collections], smart: lib.smart() };
 }
 
 // ---- the play log: statistics, the history page and "sessions" on a game page all read the same list
@@ -213,16 +215,16 @@ async function show(g, id) {
 }
 
 const need = (id) => { const g = find(id); if (!g) throw 'unknown game'; return g; };
-const pc = makePc({ find, emit, NOW, ru, abs, playables: games.filter((g) => g.meta), log: () => log });
+const pc = makePc({ find, emit, NOW, ru, abs, playables: games.filter((g) => g.meta), log: () => log, setHero: edits.setHero });
 filterRows(visibleRows);
 
 export const own = {
-  ...extras, ...play, ...lib.commands, ...copies, ...disks, ...pc,   // first: the commands below are the demo's own
+  ...extras, ...play, ...lib.commands, ...copies, ...disks, ...pc, ...edits.commands,   // first: the commands below are the demo's own
   get_library: async () => library(),
   refresh: async () => { await sleep(600); const l = library(); emit('library-changed', l); return l; },
   detect_launchers: async () => { await sleep(700); return library().launchers.filter((l) => l.source !== 'custom').map((l) => ({ ...l, enabled: !off.includes(l.source), error: null })); },
   get_environment: async () => ({ ...(await coreInvoke('get_environment')), version: VERSION, installedGameCount: games.length, dataDir: '', textScale: 100 }),
-  get_settings: async () => { const s = { ...(await coreInvoke('get_settings')), homeRows: [{ id: 'col:' + PLAYABLE, on: true }], ...read(SKEY), setupDone: true, onboarded: true, rescanOnStart: false }; off = s.disabledSources || []; return s; },
+  get_settings: async () => { const s = { ...(await coreInvoke('get_settings')), homeRows: [{ id: 'col:' + PLAYABLE, on: true }], ...read(SKEY), setupDone: true, onboarded: true, setupOffer: '', rescanOnStart: false }; off = s.disabledSources || []; return s; },
   // the settings survive a reload (the language switch reloads the page)
   set_settings: async (a = {}) => {
     const r = await coreInvoke('set_settings', a);
@@ -245,6 +247,7 @@ export const own = {
     if (g.meta) host.launch(g); else show(g, id);
   },
   quit_game: async ({ id }) => { if (!host.isRunning(id)) return 0; host.quit(); return 1; },
+  itch_games: async () => [],
   game_process_count: async ({ id }) => (host.isRunning(id) ? 1 : 0),
   get_launch_options: async (a) => { const o = await extras.get_launch_options(a); return { ...o, exes: [], skipArg: null }; },
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
@@ -323,7 +326,7 @@ export const HIDDEN = [
   'friends_xbox_sign_out', 'trophies_overview', 'profile_create', 'profile_delete', 'profile_switch',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
   'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
-  'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'art_candidates', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
+  'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'display_set_pref', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
   'mcp_set_enabled', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'media_copy', 'open_store_download', 'third_party_open', 'third_party_play',

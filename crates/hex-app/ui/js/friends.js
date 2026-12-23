@@ -5,6 +5,7 @@ import { state, set } from './state.js';
 import { toast } from './parts/toast.js';
 import { t } from './i18n.js';
 import { normalize } from './util.js';
+import { storeTitle } from './edits.js';
 import { accountSignIn } from './actions.js';
 import { askText } from './parts/ask.js';
 
@@ -94,7 +95,8 @@ export function bindFriendsEvents() {
   loadFriendsCount();
 }
 
-export const openFriends = () => set({ overlay: 'friends' });
+/** `from`: 'settings' when Back should return to the menu. */
+export const openFriends = (from = null) => set({ friendsFrom: from, overlay: 'friends' });
 
 const key = (s) => normalize(String(s || '')).replace(/[™®©]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 
@@ -108,7 +110,7 @@ function libIndex() {
     for (const g of state.games) {
       if (g.owned === false || off.includes(g.source)) continue;
       byId.set(g.id, g);
-      const k = key(g.title);
+      const k = key(storeTitle(g));
       if (k && !byTitle.has(k)) byTitle.set(k, g);
     }
     idx = { games: state.games, off, byId, byTitle };

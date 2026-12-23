@@ -1,11 +1,17 @@
 // The user's screenshots and clips: the list from the backend, what can be done with one file, and the stills of clips.
 import { api, imgUrl } from './ipc.js';
-import { state, set, gameById, composeGames } from './state.js';
+import { state, set, gameById } from './state.js';
 import { t, locale } from './i18n.js';
 import { h, ico } from './dom.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
 import { isQuiet } from './parts/quiet.js';
+import { edit, isEdited, resetEdit } from './edits.js';
+
+let hints = [];
+/** What the hint bar shows for the gallery right now (views/media.js sets it). */
+export const mediaHints = () => hints;
+export const setMediaHints = (list) => { hints = list; };
 
 /** Opens the gallery. `game`: only that game's files; `path`: straight in the viewer, whose Back returns to where it was opened. */
 export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay === 'media' ? null : state.overlay, ...opts }, overlay: 'media' });
@@ -36,23 +42,6 @@ async function copyInPage(it) {
 }
 const copy = (it) => tell(canCopy ? api.mediaCopy(it.path) : copyInPage(it), 'md.copied', 'md.copyFail');
 
-export async function setBackdrop(id, path) {
-  try {
-    const backdrops = await api.mediaSetBackdrop(id, path);
-    set({ backdrops });
-    set({ games: composeGames(), libVer: state.libVer + 1 });
-    toast(t(path ? 'md.bgSet' : 'md.bgReset'));
-  } catch (e) { console.error(e); toast(t('md.bgFail')); }
-}
-
-/** The chosen backgrounds, once at start. */
-export async function loadBackdrops() {
-  const backdrops = await api.mediaBackdrops();
-  if (!Object.keys(backdrops).length) return;
-  set({ backdrops });
-  set({ games: composeGames(), libVer: state.libVer + 1 });
-}
-
 /** A card of the game page's row "My screenshots". `card` builds the page's own kind of card. */
 export function mediaCard(x, card) {
   const clip = isClip(x.path), img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
@@ -66,8 +55,8 @@ export function mediaMenu(anchor, it, { at, open } = {}) {
   const list = [];
   if (open) list.push({ label: t('md.open'), run: open });
   if (it.game && gameById(it.game)) {
-    if (!it.clip) list.push({ label: t('md.useBg'), run: () => setBackdrop(it.game, it.path) });
-    if (state.backdrops[it.game]) list.push({ label: t('md.resetBg'), run: () => setBackdrop(it.game, null) });
+    if (!it.clip) list.push({ label: t('md.useBg'), run: () => edit(() => api.mediaSetBackdrop(it.game, it.path), 'md.bgSet') });
+    if (isEdited(gameById(it.game), 'hero')) list.push({ label: t('md.resetBg'), run: () => resetEdit(it.game, 'hero') });
   }
   if (canCopy || !it.clip) list.push({ label: t('md.copy'), run: () => copy(it) });
   list.push({ label: t('md.reveal'), run: () => tell(api.mediaReveal(it.path), null, 'md.revealFail') });

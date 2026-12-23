@@ -2,10 +2,11 @@
 //! taken for a game. The original is only read here, and deleted last by [`delete_tree`].
 
 use hex_core::DownloadIssue;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 const SUFFIX: &str = ".hex-moving";
 const CHUNK: usize = 1 << 20;
@@ -15,9 +16,26 @@ pub struct Listed {
     pub rel: PathBuf,
     pub len: u64,
     pub modified: Option<SystemTime>,
+    /// A symbolic link (Mac apps and Linux games are full of them) and what it says.
+    pub link: Option<PathBuf>,
 }
 
-/// Every file under `root`. A link or junction is an error: following it could copy or delete something that is not the game.
+/// Does a link at `rel` stay inside the folder it lies in? Judged by its text alone.
+fn stays_inside(rel: &Path, target: &Path) -> bool {
+    let mut depth = rel.components().count().saturating_sub(1);
+    for c in target.components() {
+        match c {
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            Component::ParentDir if depth > 0 => depth -= 1,
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Every file under `root`. On Unix a link that stays inside is listed as a link. Any other link, and every link or junction on
+/// Windows, is an error: following it could copy or delete something that is not the game.
 pub fn list(root: &Path) -> io::Result<Vec<Listed>> {
     if fs::symlink_metadata(root)?.file_type().is_symlink() {
         return Err(io::Error::other("the folder is a link"));
@@ -28,12 +46,16 @@ pub fn list(root: &Path) -> io::Result<Vec<Listed>> {
             let e = e?;
             let (t, r) = (e.file_type()?, rel.join(e.file_name()));
             if t.is_symlink() {
-                return Err(io::Error::other("link inside the folder"));
+                let target = fs::read_link(e.path())?;
+                if cfg!(windows) || !stays_inside(&r, &target) {
+                    return Err(io::Error::other("link inside the folder"));
+                }
+                out.push(Listed { rel: r, len: 0, modified: None, link: Some(target) });
             } else if t.is_dir() {
                 todo.push(r);
             } else {
                 let m = e.metadata()?;
-                out.push(Listed { rel: r, len: m.len(), modified: m.modified().ok() });
+                out.push(Listed { rel: r, len: m.len(), modified: m.modified().ok(), link: None });
             }
         }
     }
@@ -75,13 +97,34 @@ pub fn copy(from: &Path, to: &Path, files: &[Listed], progress: &mut dyn FnMut(u
     r.map_err(|e| if e.kind() == io::ErrorKind::StorageFull { DownloadIssue::NoSpace } else { DownloadIssue::MoveFailed })
 }
 
-fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMut(u64) -> bool) -> io::Result<bool> {
+/// The same folders, also the empty ones: a game that expects its `saves` folder to be there may not make it again.
+fn copy_folders(from: &Path, tmp: &Path) -> io::Result<()> {
     fs::create_dir_all(tmp)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        if e.file_type()?.is_dir() {
+            copy_folders(&e.path(), &tmp.join(e.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMut(u64) -> bool) -> io::Result<bool> {
+    copy_folders(from, tmp)?;
     let mut buf = vec![0u8; CHUNK];
     for f in files {
         let dst = tmp.join(&f.rel);
         if let Some(d) = dst.parent() {
             fs::create_dir_all(d)?;
+        }
+        if let Some(target) = &f.link {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(target, &dst)?;
+            let _ = target;
+            if !progress(0) {
+                return Ok(false);
+            }
+            continue;
         }
         let (mut r, mut w) = (fs::File::open(from.join(&f.rel))?, fs::File::create(&dst)?);
         let mut n = 0u64;
@@ -104,14 +147,24 @@ fn copy_files(from: &Path, tmp: &Path, files: &[Listed], progress: &mut dyn FnMu
             let _ = w.set_modified(t);
         }
         w.sync_data()?;
+        // a program without its executable bit does not start
+        fs::set_permissions(&dst, r.metadata()?.permissions())?;
     }
     Ok(true)
 }
 
 /// The original is still what was listed and the copy has every file in full size.
 pub fn complete(from: &Path, to: &Path, files: &[Listed]) -> bool {
-    let same = |a: &[Listed], b: &[Listed]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.rel == y.rel && x.len == y.len);
+    let same = |a: &[Listed], b: &[Listed]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.rel == y.rel && x.len == y.len && x.link == y.link);
     list(from).is_ok_and(|now| now == files) && list(&temp_name(to)).is_ok_and(|c| same(&c, files))
+}
+
+/// Some program holds a file of the folder open, so the game (or an editor, a mod tool) is running from it.
+/// Only this program's own open is tried; nothing is written.
+pub fn in_use(root: &Path, files: &[Listed]) -> bool {
+    // "text file busy" of Unix (a running program), sharing and lock violation of Windows; none of them means anything else here
+    let held = [26, 32, 33];
+    files.iter().any(|f| fs::OpenOptions::new().write(true).open(root.join(&f.rel)).is_err_and(|e| e.raw_os_error().is_some_and(|c| held.contains(&c))))
 }
 
 /// Gives the copy its real name.
@@ -122,7 +175,7 @@ pub fn settle(to: &Path) -> io::Result<()> {
     fs::rename(temp_name(to), to)
 }
 
-/// Deletes a folder made of plain files and folders; refuses when a link is inside. Missing is fine.
+/// Deletes a folder [`list`] accepts (links go as links, never what they point to); refuses any other. Missing is fine.
 pub fn delete_tree(p: &Path) -> io::Result<()> {
     match list(p) {
         Ok(_) => fs::remove_dir_all(p),
@@ -131,10 +184,47 @@ pub fn delete_tree(p: &Path) -> io::Result<()> {
     }
 }
 
-/// Undo: removes Hex's copy. With `settled` the copy may already have its real name; it only goes when the original is still there.
+/// Deletes the old folder after a move, unless something in it is newer than in the new one (a game that was started from it
+/// meanwhile wrote a save): then it stays, and nothing is lost.
+pub fn retire(from: &Path, to: &Path) -> io::Result<()> {
+    /// FAT keeps times in steps of two seconds.
+    const STEP: Duration = Duration::from_secs(2);
+    let old = match list(from) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        r => r?,
+    };
+    let new = by_name(list(to)?);
+    let moved = |f: &Listed| {
+        new.get(&f.rel).is_some_and(|n| match (f.modified, n.modified) {
+            (Some(a), Some(b)) => b + STEP >= a,
+            _ => f.len == n.len,
+        })
+    };
+    if old.iter().all(moved) {
+        fs::remove_dir_all(from)
+    } else {
+        Ok(())
+    }
+}
+
+fn by_name(files: Vec<Listed>) -> HashMap<PathBuf, Listed> {
+    files.into_iter().map(|f| (f.rel.clone(), f)).collect()
+}
+
+/// `dir` holds nothing that `original` does not have too.
+fn only_copies(dir: &Path, original: &Path) -> bool {
+    let (Ok(d), Ok(o)) = (list(dir), list(original)) else { return false };
+    let o = by_name(o);
+    !o.is_empty() && d.iter().all(|f| o.get(&f.rel).is_some_and(|x| x.len == f.len))
+}
+
+/// Undo: removes Hex's copy. With `settled` the copy may already have its real name. While the temporary name still exists it has
+/// not, so what is at the real name is somebody else's; and it only goes when the original still has every file of it.
 pub fn discard_copy(from: &Path, to: &Path, settled: bool) -> io::Result<()> {
-    delete_tree(&temp_name(to))?;
-    if settled && to.is_dir() && !empty_or_missing(from) {
+    let tmp = temp_name(to);
+    let renamed = !tmp.exists();
+    delete_tree(&tmp)?;
+    if settled && renamed && to.is_dir() && only_copies(to, from) {
         delete_tree(to)?;
     }
     Ok(())
@@ -187,7 +277,7 @@ mod tests {
         let d = Dir::new("rel");
         let (from, to) = game(&d);
         let mut files = list(&from).unwrap();
-        files.push(Listed { rel: "zz-missing".into(), len: 1, modified: None });
+        files.push(Listed { rel: "zz-missing".into(), len: 1, modified: None, link: None });
         assert_eq!(copy(&from, &to, &files, &mut |_| true), Err(DownloadIssue::MoveFailed));
         assert!(!temp_name(&to).exists() && from.join("game.exe").exists());
     }
@@ -205,6 +295,44 @@ mod tests {
         assert!(d.0.join("b/G/other").exists());
     }
 
+    /// The shape of a Mac app: a framework with version links and a program that must stay executable.
+    #[cfg(unix)]
+    #[test]
+    fn links_inside_and_the_executable_bit_survive() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        d.put("a/G/G.app/Contents/Frameworks/F.framework/Versions/A/F", "lib");
+        d.put("a/G/G.app/Contents/MacOS/G", "run");
+        std::fs::set_permissions(from.join("G.app/Contents/MacOS/G"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let fw = from.join("G.app/Contents/Frameworks/F.framework");
+        symlink("A", fw.join("Versions/Current")).unwrap();
+        symlink("Versions/Current/F", fw.join("F")).unwrap();
+        let files = list(&from).unwrap();
+        assert_eq!(copy(&from, &to, &files, &mut |_| true), Ok(true));
+        assert!(complete(&from, &to, &files));
+        settle(&to).unwrap();
+        delete_tree(&from).unwrap();
+        let fw = to.join("G.app/Contents/Frameworks/F.framework");
+        assert_eq!(std::fs::read_link(fw.join("Versions/Current")).unwrap(), Path::new("A"));
+        assert_eq!(std::fs::read_to_string(fw.join("F")).unwrap(), "lib");
+        assert_eq!(std::fs::metadata(to.join("G.app/Contents/MacOS/G")).unwrap().permissions().mode() & 0o777, 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_that_leaves_the_folder_is_refused_and_its_target_stays() {
+        let d = Dir::new("rel");
+        let (from, _) = game(&d);
+        d.put("a/mine/save", "x");
+        for target in ["../mine", "/etc", "data/../../mine"] {
+            std::os::unix::fs::symlink(target, from.join("out")).unwrap();
+            assert!(list(&from).is_err() && delete_tree(&from).is_err(), "{target}");
+            std::fs::remove_file(from.join("out")).unwrap();
+        }
+        assert!(d.0.join("a/mine/save").exists() && from.join("game.exe").exists());
+    }
+
     #[test]
     fn undo_never_removes_the_last_copy() {
         let d = Dir::new("rel");
@@ -212,5 +340,65 @@ mod tests {
         std::fs::rename(&from, &to).unwrap();
         discard_copy(&from, &to, true).unwrap();
         assert!(to.join("game.exe").exists());
+    }
+
+    #[test]
+    fn undo_leaves_a_folder_that_is_not_the_copy() {
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
+        // while Hex copied, somebody put a folder of the same name there: the copy cannot get its name
+        d.put("b/G/my.save", "x");
+        assert!(settle(&to).is_err());
+        discard_copy(&from, &to, true).unwrap();
+        assert!(d.0.join("b/G/my.save").exists() && !temp_name(&to).exists());
+        // the same after a crash, when the temporary copy is gone already
+        discard_copy(&from, &to, true).unwrap();
+        assert!(d.0.join("b/G/my.save").exists());
+    }
+
+    #[test]
+    fn a_save_written_to_the_old_folder_keeps_it() {
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
+        settle(&to).unwrap();
+        d.put("a/G/new.save", "x");
+        retire(&from, &to).unwrap();
+        assert!(from.join("new.save").exists() && from.join("game.exe").exists());
+        std::fs::remove_file(from.join("new.save")).unwrap();
+        // the same file, played on in the old folder
+        let later = SystemTime::now() + Duration::from_secs(60);
+        std::fs::File::options().write(true).open(from.join("data/1.pak")).unwrap().set_modified(later).unwrap();
+        retire(&from, &to).unwrap();
+        assert!(from.join("data/1.pak").exists());
+        std::fs::File::options().write(true).open(to.join("data/1.pak")).unwrap().set_modified(later).unwrap();
+        retire(&from, &to).unwrap();
+        assert!(!from.exists() && to.join("data/1.pak").exists());
+        retire(&from, &to).unwrap();
+    }
+
+    #[test]
+    fn empty_folders_move_too() {
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        std::fs::create_dir_all(from.join("saves/slot1")).unwrap();
+        copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
+        settle(&to).unwrap();
+        assert!(to.join("saves/slot1").is_dir());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_by_a_program_is_noticed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = Dir::new("rel");
+        let (from, _) = game(&d);
+        let files = list(&from).unwrap();
+        assert!(!in_use(&from, &files));
+        let hold = std::fs::File::options().read(true).share_mode(1).open(from.join("data/1.pak")).unwrap();
+        assert!(in_use(&from, &files));
+        drop(hold);
+        assert!(!in_use(&from, &files));
     }
 }

@@ -14,7 +14,7 @@
 //! - A library that is older than the replica (reset, or put back from `.bak`) never counts as "the user deleted all this".
 
 use crate::custom::{is_valid_def, AWAY};
-use crate::libdata::{good_id, good_name, insert_custom, is_blank, remove_custom, secret_name, sessions_json, sessions_of, slot, sum, Obj};
+use crate::libdata::{good_id, good_name, insert_custom, is_blank, remove_custom, secret_name, sessions_json, sessions_of, slot, sum, Obj, OWN_WORDS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +22,10 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Stamps after this (year 2200, in ms) are garbage.
 const LIMIT: i64 = 7_258_118_400_000;
 const DAY: i64 = 86_400;
+/// Longer than any session (a compacted log keeps a day in one) and any play time. The merged time never goes down, so one damaged
+/// number from another PC would stay on all of them for good.
+const MAX_SESSION: u64 = 31 * 86_400;
+const MAX_PLAY: u64 = 40 * 366 * 86_400;
 /// Written into `library.json` with every run that changed it: tells whether the library is the one the replica knows.
 pub const REV: &str = "syncRev";
 
@@ -75,7 +79,7 @@ const CUSTOM: &str = "custom";
 const ART: &str = "art";
 /// Fields that belong to a tile, not to one copy of a game: `Store` sets them on all copies, so must a change from elsewhere.
 fn of_tile(f: &str) -> bool {
-    matches!(f, "favorite" | "hidden" | "status") || f.starts_with("in:")
+    matches!(f, "favorite" | "hidden" | "status" | "rating" | "note") || f.starts_with("in:")
 }
 
 impl Doc {
@@ -83,12 +87,16 @@ impl Doc {
         for (id, g) in o.games.iter().filter(|(id, _)| good_id(id)) {
             let m = self.games.entry(id.clone()).or_default();
             merge_regs(&mut m.f, &g.f);
-            for (start, secs) in &g.s {
+            for (start, secs) in g.s.iter().filter(|(t, n)| (0..LIMIT / 1000).contains(*t) && **n <= MAX_SESSION) {
                 let e = m.s.entry(*start).or_insert(0);
                 *e = (*e).max(*secs);
             }
-            m.b = m.b.max(g.b);
-            m.l = m.l.max(g.l);
+            if g.b <= MAX_PLAY {
+                m.b = m.b.max(g.b);
+            }
+            if g.l < LIMIT / 1000 {
+                m.l = m.l.max(g.l);
+            }
         }
         for (name, regs) in &o.spaces {
             merge_regs(self.spaces.entry(name.clone()).or_default(), regs);
@@ -145,7 +153,7 @@ fn view(lib: &Value) -> View {
         let f = out.fields.entry(id.clone()).or_default();
         for (k, v) in u {
             let own = matches!(k.as_str(), "playtimeSecs" | "sessions" | "lastPlayed" | "collections");
-            if !own && !is_blank(v) && !k.starts_with("in:") && !secret_name(k) && !looks_like_path(v) {
+            if !own && !is_blank(v) && !k.starts_with("in:") && !secret_name(k) && (k == OWN_WORDS || !looks_like_path(v)) {
                 f.insert(k.clone(), v.clone());
             }
         }
@@ -162,7 +170,8 @@ fn view(lib: &Value) -> View {
     let mut custom = BTreeMap::new();
     for (id, d) in entries("custom") {
         let target = d["target"].as_str().unwrap_or_default();
-        let title = &lib["scanned"][id]["title"];
+        let named = &lib["userEdits"][id]["title"];
+        let title = if named.is_string() { named } else { &lib["scanned"][id]["title"] };
         if d["kind"] == "uri" {
             custom.insert(id.clone(), json!({ "title": title, "uri": target }));
         } else {
@@ -304,9 +313,7 @@ fn apply(lib: &mut Value, old: &Doc, new: &mut Doc, groups: &[Vec<String>], all:
             continue;
         }
         if here.is_some() {
-            if let Some(g) = slot(top, "scanned").get_mut(&id) {
-                g["title"] = title.into();
-            }
+            rename_custom(top, &id, title);
             continue;
         }
         let def = match (v["uri"].as_str(), v["exe"].as_str()) {
@@ -387,6 +394,35 @@ fn apply(lib: &mut Value, old: &Doc, new: &mut Doc, groups: &[Vec<String>], all:
     }
 }
 
+/// Another PC renamed a game added by hand. The name is an edit (see `useredits`): the title it was added with still groups it.
+fn rename_custom(top: &mut Obj, id: &str, title: &str) {
+    let own = top.get("scanned").is_some_and(|s| s[id]["title"] == title);
+    let edits = slot(top, "userEdits");
+    let now = edits.get(id).cloned().unwrap_or_else(|| json!({}));
+    if now["title"] == title || (own && now["title"].is_null()) {
+        return;
+    }
+    let n = now["n"].as_u64();
+    let next = edits.values().filter_map(|e| e["n"].as_u64()).max().unwrap_or(0) + 1;
+    // copies with the same number share one edit
+    let mut ids: Vec<String> = edits.iter().filter(|(_, e)| n.is_some() && e["n"].as_u64() == n).map(|(i, _)| i.clone()).collect();
+    if ids.is_empty() {
+        ids.push(id.to_string());
+    }
+    for i in ids {
+        let e = slot(edits, &i);
+        e.insert("n".into(), next.into());
+        if own {
+            e.remove("title");
+        } else {
+            e.insert("title".into(), title.into());
+        }
+        if e.len() == 1 {
+            edits.remove(&i);
+        }
+    }
+}
+
 fn apply_fields(u: &mut Obj, before: Option<&GameDoc>, g: &GameDoc, doc: &Doc) {
     let mut names: Vec<String> = strings(u.get("collections")).map(str::to_string).collect();
     let had = names.clone();
@@ -403,9 +439,10 @@ fn apply_fields(u: &mut Obj, before: Option<&GameDoc>, g: &GameDoc, doc: &Doc) {
             && !secret_name(k)
             && !matches!(k.as_str(), "playtimeSecs" | "sessions" | "lastPlayed" | "collections")
         {
-            // a value of a type this version cannot read is not taken
+            // a value this version cannot read is not taken: it would be lost on the next save, and that would look like a deletion
             let old = u.insert(k.clone(), r.2.clone());
-            if r.2.is_null() || serde_json::from_value::<hex_core::UserState>(Value::Object(u.clone())).is_err() {
+            let kept = || serde_json::to_value(serde_json::from_value::<hex_core::UserState>(Value::Object(u.clone())).ok()?).ok()?.get(k).cloned();
+            if r.2.is_null() || kept().as_ref() != Some(&r.2) {
                 u.remove(k);
                 if let Some(o) = old.filter(|_| !r.2.is_null()) {
                     u.insert(k.clone(), o);
@@ -546,6 +583,19 @@ mod tests {
     }
 
     #[test]
+    fn absurd_play_time_from_another_pc_is_not_taken() {
+        let mut a = Pc::new("a", lib(json!({ "steam:1": { "playtimeSecs": 60 } }), json!([])));
+        let g = |s, n, b, l| GameDoc { s: [(s, n)].into(), b, l, ..Default::default() };
+        let bad = [g(5000, u64::MAX, 0, 0), g(i64::MAX, 60, 0, 0), g(-1, 60, u64::MAX, i64::MAX)];
+        let mut f: BTreeMap<String, Doc> =
+            bad.into_iter().enumerate().map(|(i, g)| (format!("bad{i}"), Doc { games: [("steam:1".to_string(), g)].into(), ..Default::default() })).collect();
+        a.sync(&mut f, T);
+        assert_eq!(a.time("steam:1"), 60);
+        assert_eq!(a.lib["user"]["steam:1"]["sessions"].as_array().map_or(0, Vec::len), 0);
+        assert!(f["a"].games["steam:1"].s.is_empty() && f["a"].games["steam:1"].l == 0, "nor passed on");
+    }
+
+    #[test]
     fn two_filled_pcs_join_and_nothing_is_lost() {
         let mut f = BTreeMap::new();
         let mut a = Pc::new("a", lib(json!({ "steam:1": { "favorite": true, "collections": ["Co-op"] }, "steam:2": { "status": "done" } }), json!(["Co-op"])));
@@ -613,6 +663,26 @@ mod tests {
         b.u("steam:1").as_object_mut().unwrap().remove("status");
         both(&mut a, &mut b, &mut f, T + 3000);
         assert!(is_blank(&a.lib["user"]["steam:1"]["status"]));
+    }
+
+    #[test]
+    fn rating_and_note_travel_to_every_copy_and_an_unreadable_one_is_left_alone() {
+        let mut f = BTreeMap::new();
+        let mut a = Pc::new("a", lib(json!({ "steam:1": { "rating": 4, "note": "/home/ann/saves: start here" } }), json!([])));
+        let mut b = Pc::new("b", lib(json!({}), json!([])));
+        both(&mut a, &mut b, &mut f, T);
+        assert_eq!((&b.lib["user"]["steam:1"]["rating"], &b.lib["user"]["steam:1"]["note"]), (&json!(4), &json!("/home/ann/saves: start here")));
+        // a value this version cannot read stays where it was written, and the next real choice wins everywhere
+        a.u("steam:1")["rating"] = json!(9);
+        a.sync(&mut f, T + 1000);
+        b.sync(&mut f, T + 1000);
+        assert_eq!(b.lib["user"]["steam:1"]["rating"], 4);
+        b.u("steam:1")["rating"] = json!(5);
+        both(&mut a, &mut b, &mut f, T + 1500);
+        assert_eq!(a.lib["user"]["steam:1"]["rating"], 5);
+        a.u("steam:1").as_object_mut().unwrap().remove("note");
+        both(&mut a, &mut b, &mut f, T + 2000);
+        assert!(is_blank(&b.lib["user"]["steam:1"]["note"]));
     }
 
     #[test]
@@ -857,5 +927,30 @@ mod tests {
         }
         let back: Doc = serde_json::from_str(&serde_json::to_string(&want).unwrap()).unwrap();
         assert_eq!(back, want);
+    }
+
+    #[test]
+    fn a_new_name_of_a_game_added_by_hand_and_its_reset_reach_the_other_pc() {
+        let mut a =
+            Pc::new("a", json!({ "custom": { "custom:1": { "kind": "exe", "target": "D:\\g\\a.exe" } }, "scanned": { "custom:1": { "title": "a_game" } } }));
+        let mut b = Pc::new("b", json!({}));
+        let mut f = BTreeMap::new();
+        a.sync(&mut f, T);
+        b.sync(&mut f, T + 1);
+        a.lib["userEdits"] = json!({ "custom:1": { "title": "Hades", "n": 1 } });
+        b.lib["userEdits"] = json!({ "custom:1": { "cover": { "file": "c.jpg" }, "n": 4 }, "steam:1": { "cover": { "file": "c.jpg" }, "n": 4 } });
+        a.sync(&mut f, T + 10);
+        b.sync(&mut f, T + 11);
+        assert_eq!(b.lib["scanned"]["custom:1"]["title"], "a_game", "copies are grouped as before");
+        let e = &b.lib["userEdits"];
+        assert_eq!((&e["custom:1"]["title"], &e["custom:1"]["cover"]["file"], &e["custom:1"]), (&json!("Hades"), &json!("c.jpg"), &e["steam:1"]));
+        a.lib["userEdits"] = json!({});
+        a.sync(&mut f, T + 20);
+        b.sync(&mut f, T + 21);
+        assert_eq!(b.lib["userEdits"]["custom:1"], json!({ "cover": { "file": "c.jpg" }, "n": 6 }));
+        let before = (a.lib.clone(), b.lib.clone());
+        a.sync(&mut f, T + 30);
+        b.sync(&mut f, T + 31);
+        assert_eq!((a.lib, b.lib), before);
     }
 }

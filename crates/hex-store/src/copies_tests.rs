@@ -102,6 +102,30 @@ fn status_and_collections_do_not_depend_on_which_copy_starts() {
 }
 
 #[test]
+fn rating_and_note_belong_to_the_tile_and_survive_a_split() {
+    let mut l = lib("rating");
+    scan(&mut l.st, Source::Epic, vec![]);
+    l.st.set_rating("steam:1", Some(4)).unwrap();
+    l.st.set_note("steam:1", " stopped at the bridge\r\nask Ann\u{7} \n").unwrap();
+    assert!(l.st.set_rating("steam:1", Some(6)).is_err() && l.st.set_rating("steam:1", Some(0)).is_err());
+    assert!(l.st.set_note("steam:1", &"x".repeat(hex_core::NOTE_MAX + 1)).is_err() && l.st.note("nope:1").is_err());
+    // a copy bought later carries neither, whichever of them starts
+    scan(&mut l.st, Source::Epic, vec![game(Source::Epic, "d", "DOOM", true)]);
+    l.st.set_preferred_copy("epic:d", true).unwrap();
+    let (rating, note) = (Some(4), Some("stopped at the bridge\nask Ann"));
+    assert_eq!((l.st.tile("epic:d").unwrap().rating, l.st.note("epic:d").unwrap().as_deref()), (rating, note));
+    l.st.separate_copy("epic:d").unwrap();
+    reopen(&mut l);
+    for id in ["steam:1", "epic:d"] {
+        assert_eq!((l.st.tile(id).unwrap().rating, l.st.note(id).unwrap().as_deref()), (rating, note), "{id}");
+    }
+    l.st.join_games("steam:1", "epic:d").unwrap();
+    l.st.set_rating("epic:d", None).unwrap();
+    l.st.set_note("epic:d", "  ").unwrap();
+    assert_eq!((l.st.tile("steam:1").unwrap().rating, l.st.note("steam:1").unwrap()), (None, None));
+}
+
+#[test]
 fn hours_are_those_of_the_chosen_copys_store_and_never_two_clients_together() {
     use hex_core::PlayedFrom::{Hex, Playnite, Store as FromStore};
     let mut l = lib("hours");
@@ -253,6 +277,33 @@ fn an_account_sign_out_and_a_switched_off_launcher_keep_the_rules() {
     s.disabled_sources.clear();
     l.st.set_settings(s).unwrap();
     assert_eq!(tiles(&l.st), with);
+}
+
+/// `group_of` looks only at the titles near a game; it must find what folding the whole library finds.
+#[test]
+fn one_tile_is_the_same_as_in_the_whole_library() {
+    let mut l = lib("near");
+    let check = |st: &Store| {
+        let all = st.groups();
+        for id in st.copy_ids() {
+            let want = all.iter().find(|g| g.iter().any(|c| c.id == id)).unwrap();
+            assert_eq!(serde_json::to_string(&st.copies(&id)).unwrap(), serde_json::to_string(want).unwrap(), "{id}");
+        }
+    };
+    scan(&mut l.st, Source::Ea, vec![game(Source::Ea, "q", "Quake", false), game(Source::Ea, "z", "Zork", true), game(Source::Ea, "n", "!!!", true)]);
+    check(&l.st);
+    l.st.join_games("ea:z", "gog:x").unwrap();
+    l.st.join_games("steam:2", "steam:1").unwrap();
+    check(&l.st);
+    l.st.separate_copy("epic:d").unwrap();
+    check(&l.st);
+    l.st.join_games("ea:n", "epic:d").unwrap();
+    l.st.join_games("ea:z", "ea:q").unwrap();
+    l.st.set_preferred_copy("gog:x", true).unwrap();
+    check(&l.st);
+    // a join chained through a copy that is away
+    scan(&mut l.st, Source::Steam, vec![game(Source::Steam, "2", "Quake", true)]);
+    check(&l.st);
 }
 
 #[test]

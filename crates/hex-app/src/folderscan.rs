@@ -286,13 +286,7 @@ fn real_root(path: &str) -> CmdResult<PathBuf> {
 /// The system's folder dialog. `None`: cancelled.
 #[tauri::command]
 pub async fn folder_pick(app: AppHandle, title: String) -> CmdResult<Option<String>> {
-    #[cfg(windows)]
-    let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
-    #[cfg(not(windows))]
-    let hwnd = {
-        let _ = &app;
-        0isize
-    };
+    let hwnd = crate::folderpick::owner(&app);
     let picked = tauri::async_runtime::spawn_blocking(move || crate::folderpick::pick_folder(hwnd, &title)).await.map_err(err)?;
     let picked = picked.and_then(|p| p.to_str().map(str::to_string));
     if let Some(p) = &picked {
@@ -541,8 +535,12 @@ pub fn folder_scan_add(app: AppHandle, ids: Vec<u32>) -> CmdResult<Added> {
 #[tauri::command(async)]
 pub fn folder_scan_undo(app: AppHandle) -> CmdResult<usize> {
     let state = app.state::<AppState>();
-    let (gone, stay): (Vec<String>, Vec<String>) = std::mem::take(&mut locked(&JOB).added_ids).into_iter().partition(|id| !state.launch.is_active(id));
-    let n = state.store.lock().map_err(err)?.remove_custom_many(&gone).map_err(err)?;
+    let ids = std::mem::take(&mut locked(&JOB).added_ids);
+    let mut store = state.store.lock().map_err(err)?;
+    // a game played since keeps its place: its play time would go with it
+    let (gone, stay): (Vec<String>, Vec<String>) = ids.into_iter().partition(|id| !state.launch.is_active(id) && !store.was_played(id));
+    let n = store.remove_custom_many(&gone).map_err(err)?;
+    drop(store);
     for id in &gone {
         let _ = state.launch_opts.set(id, Default::default());
     }

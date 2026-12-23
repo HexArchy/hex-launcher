@@ -8,6 +8,7 @@ import { lang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
 import { pickHero, loadImg, analyze, focusPos, devW, rotationArt } from '../parts/art.js';
+import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 
 // the first change comes after a while on the game, then a slow dissolve every ROTATE_MS
@@ -42,6 +43,17 @@ export function mountBackground(root) {
     return id ? gameById(id) : null;
   }
 
+  // the info cards are tinted too. The variable goes on them, not on #app: an inherited variable changed there restyled every element of the page.
+  // High contrast tints more elements, some of them made later, so there it does go on #app.
+  let tintNow = null;
+  function paintTint(tint = tintNow) {
+    if (!tint) return;
+    tintNow = tint;
+    const wide = document.documentElement.classList.contains('hc');
+    if (wide) app.style.setProperty('--tint', tint); else if (app.style.getPropertyValue('--tint')) app.style.removeProperty('--tint');
+    for (const c of document.querySelectorAll('.card')) c.style.setProperty('--tint', tint);
+  }
+
   const scrims = () => [h('i', { class: 'scrim s-left' }), h('i', { class: 'scrim s-top' }), h('i', { class: 'scrim s-bottom' })];
 
   async function show(game, alt = null, slow = !!alt) {
@@ -60,7 +72,7 @@ export function mountBackground(root) {
       layer.append(...scrims());
       root.append(layer);
       latest = layer;
-      app.style.setProperty('--tint', tint);
+      paintTint(tint);
       void layer.offsetWidth;   // commit opacity 0 so the fade-in runs
       if (!slow) for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way
       layer.classList.add('in');
@@ -101,7 +113,7 @@ export function mountBackground(root) {
     img.className = 'hero';
     img.alt = ''; img.draggable = false;
     const a = analyze(img, 'h:' + heroSrc);
-    if (a && a.logo) { if (alt) return false; return fallback(); }   // a wordmark is no background (the backend may not have judged it yet)
+    if (a && a.logo && !isEdited(game, 'hero')) { if (alt) return false; return fallback(); }   // a wordmark is no background (the backend may not have judged it yet)
     // crop a wide hero horizontally around its most detailed part
     const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight;
     const px = ia > va && a ? focusPos(a.p[0], va / ia, 50, 35, 65) : 50;
@@ -120,7 +132,7 @@ export function mountBackground(root) {
   function stopRotation() { clearTimeout(rot.timer); rot = { id: null, list: null, i: 0, timer: 0, src: null }; }
   /** The pictures to rotate through: the game's other good key art (local), then full-size Steam screenshots (cached store page). */
   async function rotationList(game) {
-    if (state.backdrops[game.id]) return [];   // the user chose this picture: it stays
+    if (isEdited(game, 'hero')) return [];   // the user chose this picture: it stays
     const local = rotationArt(game).map((p) => imgUrl(p, devW()));
     let shots = [];
     try {
@@ -178,7 +190,7 @@ export function mountBackground(root) {
     if (g && g.id) armRotation(g);
   }, 80);
   subscribe((keys) => {
-    if (keys.has('settings')) { syncWall(); update(); }
+    if (keys.has('settings')) { syncWall(); update(); paintTint(); }
     if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update();
   });
   window.addEventListener('resize', debounce(() => { if (started) show(target()); }, 300));

@@ -4,7 +4,7 @@ import { api, onCustomDrop } from './ipc.js';
 import { state, gameById } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
-import { openArtPick } from './views/artpick.js';
+import { openArtPick } from './open.js';
 import { openMenu } from './parts/menu.js';
 
 /** Picture lookup for a game that was just added: an exact title match is linked silently; otherwise the pick screen opens. */
@@ -65,9 +65,6 @@ export function mountCustomDrop() {
   }).catch(() => {});
 }
 
-export async function renameGame(id, title) {
-  try { await api.updateCustomGame(id, title, null); toast(t('cg.saved')); } catch (e) { console.error(e); toast(t('cg.fail')); }
-}
 export async function changeGameFile(id, path) {
   try { await api.updateCustomGame(id, null, path); toast(t('cg.saved')); } catch (e) { console.error(e); toast(t('cg.fail') + ': ' + t('cg.err.' + reason(e))); }
 }

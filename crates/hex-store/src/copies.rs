@@ -72,6 +72,23 @@ impl CopyRules {
         }
     }
 
+    /// Every title key the joins can tie to `start` (more than needed when copies are split or away, never less).
+    pub(super) fn linked_keys(&self, start: String, key_of: impl Fn(&str) -> Option<String>) -> BTreeSet<String> {
+        let mut keys = BTreeSet::from([start]);
+        let joins: Vec<BTreeSet<String>> = self.joined.iter().map(|j| j.iter().flatten().filter_map(|id| key_of(id)).collect()).collect();
+        loop {
+            let before = keys.len();
+            for j in &joins {
+                if !j.is_disjoint(&keys) {
+                    keys.extend(j.iter().cloned());
+                }
+            }
+            if keys.len() == before {
+                return keys;
+            }
+        }
+    }
+
     /// Title groups in, tiles out: split copies leave, joined groups become one, each sorted with the copy that starts first.
     pub(super) fn apply(&self, groups: Vec<Vec<Game>>) -> Vec<Vec<Game>> {
         let mut out = groups;
@@ -133,6 +150,12 @@ impl CopyRules {
     fn tidy(&mut self) {
         self.joined.iter_mut().for_each(|j| j.retain(|s| !s.is_empty()));
         self.joined.retain(|j| j.len() > 1);
+    }
+
+    /// The sides of the joins that touch these copies, main game first, with copies that are away.
+    pub(super) fn sides_of(&self, ids: &[String]) -> Vec<Vec<String>> {
+        let hit = |j: &&Sides| j.iter().any(|s| ids.iter().any(|i| s.contains(i)));
+        self.joined.iter().filter(hit).flatten().map(|s| s.iter().cloned().collect()).collect()
     }
 
     pub(super) fn forget(&mut self, id: &str) {
@@ -253,6 +276,7 @@ impl Store {
         let undone = self.lib.copy_rules.unjoin(id, &tile) && self.group_ids(id)?.len() < tile.len();
         if !undone {
             self.keep_tile_state(id, &tile);
+            self.split_edit(id, &tile);
             self.lib.copy_rules.unlink(id);
             self.lib.copy_rules.split.insert(id.to_string());
         }
@@ -267,6 +291,9 @@ impl Store {
             return Ok(());
         }
         self.lib.copy_rules.join(&a, &b);
+        if self.lib.copy_rules.sides_of(&[id.to_string()]).is_empty() {
+            self.merge_edits(&a, &b);
+        }
         self.rules_changed()
     }
 
@@ -284,21 +311,30 @@ impl Store {
             rules.absorb(all.iter().map(|(i, t)| (i.as_str(), t.as_str())));
         }
         self.lib.copy_rules = rules;
+        self.spread_edits();
     }
 
-    /// A tile shows a favourite, status or collection even when only one copy carries it (the others were bought later). Before copies
+    /// A tile shows a favourite, status, rating, note or collection even when only one copy carries it (the others were bought later). Before copies
     /// with one title part, each gets what the tile showed for that title, so neither half loses it.
     fn keep_tile_state(&mut self, id: &str, tile: &[Game]) {
         let key = |g: &Game| self.lib.copy_rules.key(&g.id, &g.title);
         let Some(mine) = tile.iter().find(|g| g.id == id).map(key) else { return };
         let part: Vec<Game> = tile.iter().filter(|g| key(g) == mine).cloned().collect();
         let shown = super::make_tile(&part);
+        let ids: Vec<String> = part.iter().map(|g| g.id.clone()).collect();
+        let note = self.note_of(&ids);
         for g in &part {
-            if (g.favorite, g.hidden, &g.status, &g.collections) != (shown.favorite, shown.hidden, &shown.status, &shown.collections) {
+            let same_note = self.lib.user.get(&g.id).and_then(|u| u.note.as_ref()) == note.as_ref();
+            if !same_note
+                || (g.favorite, g.hidden, &g.status, g.rating, &g.collections)
+                    != (shown.favorite, shown.hidden, &shown.status, shown.rating, &shown.collections)
+            {
                 let u = self.lib.user.entry(g.id.clone()).or_default();
                 u.favorite = shown.favorite;
                 u.hidden = shown.hidden;
                 u.status = shown.status.clone();
+                u.rating = shown.rating;
+                u.note = note.clone();
                 u.collections = shown.collections.clone();
             }
         }

@@ -2,6 +2,51 @@
 
 use std::path::{Path, PathBuf};
 
+/// `f` over `items` on up to `threads` threads; results come back in the order of the items. For many small disk reads.
+pub fn par_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    /// Items taken at a time.
+    const CHUNK: usize = 16;
+    /// One more thread per this many items: on a busy PC a new thread waits longer for a core than a short list takes.
+    const PER_THREAD: usize = 128;
+    let threads = threads.min(items.len() / PER_THREAD).min(std::thread::available_parallelism().map_or(1, usize::from));
+    if threads < 2 {
+        return items.iter().map(f).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut out = Vec::new();
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(chunk) = items.chunks(CHUNK).nth(i) else { return out };
+            out.push((i, chunk.iter().map(&f).collect::<Vec<R>>()));
+        }
+    };
+    let mut parts: Vec<(usize, Vec<R>)> = std::thread::scope(|s| {
+        let hs: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
+        // a panic in `f` goes on in the caller, as it would without threads
+        hs.into_iter().flat_map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p))).collect()
+    });
+    parts.sort_by_key(|p| p.0);
+    parts.into_iter().flat_map(|p| p.1).collect()
+}
+
+/// `path.is_dir()` for a directory entry without another trip to the disk (links are followed, as `is_dir` does).
+pub fn entry_is_dir(e: &std::fs::DirEntry) -> bool {
+    match e.file_type() {
+        Ok(t) if !t.is_symlink() => t.is_dir(),
+        _ => e.path().is_dir(),
+    }
+}
+
+/// [`entry_is_dir`] for `is_file`.
+pub fn entry_is_file(e: &std::fs::DirEntry) -> bool {
+    match e.file_type() {
+        Ok(t) if !t.is_symlink() => t.is_file(),
+        _ => e.path().is_file(),
+    }
+}
+
 /// Stable, launcher-independent key for a game title, so the store can merge the same game coming from
 /// different launchers (`Apex Legends` from Steam and EA) into one tile.
 ///
@@ -284,6 +329,13 @@ mod tests {
         assert_eq!(normalize_title("Ведьмак 3"), "ведьмак 3");
         assert_eq!(normalize_title("Edition"), "edition");
         assert_eq!(normalize_title("The"), "the");
+    }
+
+    #[test]
+    fn par_map_keeps_the_order() {
+        let v: Vec<usize> = (0..1003).collect();
+        assert_eq!(par_map(&v, 8, |x| x * 2), v.iter().map(|x| x * 2).collect::<Vec<_>>());
+        assert!(par_map(&[] as &[u8], 4, |x| *x).is_empty());
     }
 
     #[test]

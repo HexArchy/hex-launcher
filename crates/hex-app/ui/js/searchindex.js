@@ -62,6 +62,9 @@ function entry(title) {
   return e;
 }
 
+/** A renamed game is found by both names. */
+const names = (g) => (g.originalTitle ? [entry(g.title), entry(g.originalTitle)] : [entry(g.title)]);
+
 function parse(text) {
   const p = plain(text), all = words(p), some = all.filter((w) => !STOP.has(w)), ws = some.length ? some : all;
   const nums = ws.map((w, i) => (i ? ROMAN[w] || w : w));
@@ -102,7 +105,7 @@ export function warmTitles(games) {
   let i = 0;
   const step = () => {
     const end = performance.now() + 6;
-    while (i < games.length && performance.now() < end) entry(games[i++].title);
+    while (i < games.length && performance.now() < end) names(games[i++]);
     if (i < games.length) setTimeout(step, 16);
   };
   setTimeout(step, 0);
@@ -116,8 +119,7 @@ export function searchTitles(query, games, cmp) {
   const find = (text) => {
     const q = parse(text), al = alias(text), qa = al && parse(al), steps = [[], [], []];
     for (const g of games) {
-      const e = entry(g.title);
-      const s = q.raw && e.raw.includes(q.raw) ? 3 : Math.max(sure(q, e), qa ? sure(qa, e) : 0);
+      const s = Math.max(...names(g).map((e) => (q.raw && e.raw.includes(q.raw) ? 3 : Math.max(sure(q, e), qa ? sure(qa, e) : 0))));
       if (s) steps[3 - s].push(g);
     }
     return steps.flatMap((l) => l.sort(cmp));
@@ -129,7 +131,7 @@ export function searchTitles(query, games, cmp) {
   const have = new Set(hits), close = [];
   for (const text of hits.length ? [query] : [query, other]) {
     const q = parse(text), nums = q.nums.filter((w) => /^\d/.test(w)), near = matcherFor(q.ws);
-    const more = games.filter((g) => { if (have.has(g)) return false; const e = entry(g.title); return nums.every((n) => number(n, e)) && near(e.ws); }).sort(cmp);
+    const more = games.filter((g) => { if (have.has(g)) return false; return names(g).some((e) => nums.every((n) => number(n, e)) && near(e.ws)); }).sort(cmp);
     more.forEach((g) => have.add(g));
     close.push(...more);
   }

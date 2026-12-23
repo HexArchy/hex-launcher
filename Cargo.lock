@@ -1742,12 +1742,15 @@ dependencies = [
 name = "hex-downloads"
 version = "0.4.9"
 dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
  "hex-core",
  "hex-platform",
  "hex-sources",
  "hex-store",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -1808,6 +1811,9 @@ dependencies = [
  "hidapi",
  "keyring",
  "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -1,5 +1,6 @@
 // "Картинки игры": pick which Steam app the pictures of a custom / Hydra game come from.
-// Opened after adding a game whose title matched several (or no) games, and from "Управление игрой".
+// With a `field` (cover, hero, logo, icon) only that picture of any game is taken from the chosen app.
+// Opened after adding a game whose title matched several (or no) games, and from "Название и картинки".
 import { h, ico } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
@@ -7,11 +8,12 @@ import { t } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
+import { edit } from '../edits.js';
 
-let target = null;   // { id, preload }
+let target = null;   // { id, preload, field }
 let prev = null;   // the overlay to return to on leave
 /** Open the screen for a game. `preload` = an ArtChoice already fetched by the caller (no second search). */
-export const openArtPick = (id, preload = null) => { target = { id, preload }; if (state.overlay !== 'artpick') prev = state.overlay; set({ overlay: 'artpick', artPickId: id }); };
+export const openArtPick = (id, preload = null, field = null) => { target = { id, preload, field }; if (state.overlay !== 'artpick') prev = state.overlay; set({ overlay: 'artpick', artPickId: id }); };
 
 export function mountArtPick(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
@@ -21,7 +23,7 @@ export function mountArtPick(root) {
   root.append(back, title, sub, list);
   const rl = createRows(list);
 
-  let choice = null, busy = false, failed = false, query = null;
+  let choice = null, busy = false, failed = false, query = null, field = null, taking = null;
   const leave = () => { const p = prev; prev = null; set({ overlay: p }); };
   const game = () => gameById(state.artPickId);
 
@@ -46,6 +48,16 @@ export function mountArtPick(root) {
     catch (e) { console.error(e); toast(t('ap.fail')); }
   }
 
+  async function take(appid) {
+    if (taking) return;
+    taking = appid; render();
+    const id = state.artPickId, f = field;
+    const ok = await edit(() => api.setUserArtFromSteam(id, f, appid));
+    taking = null;
+    if (state.overlay !== 'artpick' || id !== state.artPickId || f !== field) return;   // left meanwhile
+    if (ok) leave(); else render();
+  }
+
   async function other() {
     const v = await askText({ title: t('ap.searchTitle'), hint: t('ap.searchHint'), placeholder: 'Hades', okLabel: t('ap.search'), maxLength: 80, value: (choice && choice.query) || '' });
     if (v != null && v.trim()) load(v.trim(), false);
@@ -57,17 +69,19 @@ export function mountArtPick(root) {
     if (failed || !choice) { rows.push({ key: 'fail', kind: 'info', quiet: true, label: t('ap.fail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => load(query, false) }); return rows; }
     if (choice.offline) rows.push({ key: 'off', kind: 'info', label: t('ap.offline') });
     else if (!choice.candidates.length) rows.push({ key: 'none', kind: 'info', label: t('ap.none', { q: choice.query }) });
-    else rows.push({ key: 'intro', kind: 'info', label: t('ap.intro') });
+    else rows.push({ key: 'intro', kind: 'info', label: t(field ? 'ed.from' : 'ap.intro') });
     for (const c of choice.candidates) {
+      if (field) { rows.push({ key: 'c-' + c.appid, kind: 'action', thumb: c.image ? imgUrl(c.image) : null, label: c.name, desc: 'Steam · ' + c.appid, value: taking === c.appid ? t('ed.working') : '', run: () => take(c.appid) }); continue; }
       rows.push({ key: 'c-' + c.appid, kind: 'radio', thumb: c.image ? imgUrl(c.image) : null, label: c.name, desc: 'Steam · ' + c.appid, on: choice.current === c.appid, run: () => pick(c.appid, c.name) });
     }
     rows.push({ key: 'other', kind: 'action', chev: true, label: t('ap.other'), value: busy ? t('ap.searching') : '', run: other });
-    if (choice.current) rows.push({ key: 'clear', kind: 'action', label: t('ap.clear'), run: () => pick(null, '') });
+    if (choice.current && !field) rows.push({ key: 'clear', kind: 'action', label: t('ap.clear'), run: () => pick(null, '') });
     return rows;
   }
 
   function render(animate = false) {
     const g = game();
+    title.textContent = field ? t('ed.fromTitle', { f: t('ed.' + field) }) : t('ap.title');
     sub.textContent = g ? g.title : '';
     rl.render(rowsOf(), { scope: state.artPickId + ':' + (choice ? choice.candidates.length : 'x') + (busy ? 'b' : ''), animate });
   }
@@ -79,7 +93,7 @@ export function mountArtPick(root) {
       if (on && game() && target) {
         seq++;   // answers still on their way belong to the previous opening
         rl.fi = 0; rl.reset();
-        choice = target.preload; busy = false; failed = false; query = null;
+        choice = target.preload; field = target.field; busy = false; failed = false; query = null; taking = null;
         const pre = target.preload; target = null;
         if (pre) render(true); else load(null, false);
         requestAnimationFrame(() => root.classList.add('shown'));

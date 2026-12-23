@@ -4,8 +4,8 @@
 //! revealed only when it is in the index and its real path is still inside the folder it was found in. The page can never name a
 //! folder, no file is ever changed or deleted, and nothing here is uploaded.
 //!
-//! Data: `<profile>/media.json` (chosen backgrounds), `<profile>/media-index.json` (cache),
-//! `<profile>/media-thumbs` (small copies, at most `THUMBS_MAX`), `<profile>/backdrops` (pictures chosen as a game's background).
+//! Data: `<profile>/media-index.json` (cache) and `<profile>/media-thumbs` (small copies, at most `THUMBS_MAX`). A capture used as a
+//! game's background becomes one of the user's pictures of that game (`artedit`).
 
 mod os;
 mod places;
@@ -35,13 +35,6 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-#[derive(Default, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Cfg {
-    /// Game id -> picture in `backdrops/`.
-    backdrops: BTreeMap<String, PathBuf>,
-}
-
 /// The index with its lookup by path.
 #[derive(Default)]
 struct Loaded {
@@ -56,13 +49,8 @@ impl Loaded {
     }
 }
 
-fn read_cfg(root: &Path) -> Cfg {
-    persist::read_json_lenient::<Cfg>(&root.join("media.json")).ok().and_then(|r| r.0).unwrap_or_default()
-}
-
 pub struct Media {
     root: PathBuf,
-    cfg: Mutex<Cfg>,
     loaded: RwLock<Arc<Loaded>>,
     scanned: Mutex<Option<Instant>>,
     scanning: AtomicBool,
@@ -72,34 +60,11 @@ pub struct Media {
 
 impl Media {
     pub fn open(app: &AppHandle) -> Media {
-        let root = app.state::<AppState>().store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|e| e.into_inner().paths().root.clone());
-        Media::open_at(root)
-    }
-
-    pub fn open_at(root: PathBuf) -> Media {
-        let cfg = read_cfg(&root);
-        Media { root, cfg: Mutex::new(cfg), loaded: RwLock::default(), scanned: Mutex::new(None), scanning: AtomicBool::new(false), walk: Mutex::new(()) }
-    }
-
-    fn edit<T>(&self, f: impl FnOnce(&mut Cfg) -> T) -> CmdResult<T> {
-        let mut c = self.cfg.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut next = c.clone();
-        let r = f(&mut next);
-        persist::write_json_atomic(&self.root.join("media.json"), &next).map_err(err)?;
-        *c = next;
-        Ok(r)
-    }
-
-    /// Chosen backgrounds, for backups.
-    pub fn chosen(&self) -> BTreeMap<String, PathBuf> {
-        self.cfg.lock().unwrap_or_else(PoisonError::into_inner).backdrops.clone()
-    }
-    /// Pictures that are no longer named stay in the folder: an automatic backup may still name them.
-    pub fn replace_chosen(&self, all: BTreeMap<String, PathBuf>) -> CmdResult<()> {
-        self.edit(|c| c.backdrops = all)
-    }
-    pub fn reload(&self) {
-        *self.cfg.lock().unwrap_or_else(PoisonError::into_inner) = read_cfg(&self.root);
+        let state = app.state::<AppState>();
+        let mut st = state.store.lock().unwrap_or_else(PoisonError::into_inner);
+        let root = st.paths().root.clone();
+        adopt_backdrops(&root, &mut st);
+        Media { root, loaded: RwLock::default(), scanned: Mutex::new(None), scanning: AtomicBool::new(false), walk: Mutex::new(()) }
     }
 
     fn loaded(&self) -> Arc<Loaded> {
@@ -115,9 +80,6 @@ impl Media {
     fn thumbs(&self) -> PathBuf {
         self.root.join("media-thumbs")
     }
-    pub fn backdrops(&self) -> PathBuf {
-        self.root.join("backdrops")
-    }
 
     /// The real path of an indexed file, still inside its folder. None for anything else.
     fn check(&self, path: &Path) -> Option<PathBuf> {
@@ -125,10 +87,35 @@ impl Media {
         let e = &l.ix.entries[*l.by_path.get(path)?];
         inside(path, &l.ix.roots[l.ix.dirs[e.dir].root].path)
     }
+}
 
-    /// A picture in use as a game's background.
-    fn check_backdrop(&self, path: &Path) -> Option<PathBuf> {
-        self.cfg.lock().unwrap_or_else(PoisonError::into_inner).backdrops.values().any(|p| p == path).then(|| inside(path, &self.backdrops()))?
+/// Backgrounds chosen in older builds are in `media.json` and `backdrops/`; now they are edits of the game.
+/// What cannot be moved (a full disk) stays and is tried again at the next start.
+fn adopt_backdrops(root: &Path, st: &mut hex_store::Store) {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Old {
+        backdrops: BTreeMap<String, PathBuf>,
+    }
+    let list = root.join("media.json");
+    if !list.is_file() {
+        return;
+    }
+    let old = persist::read_json_lenient::<Old>(&list).ok().and_then(|r| r.0).unwrap_or_default();
+    let dir = root.join("backdrops");
+    let mut left = false;
+    for (id, p) in old.backdrops.iter().filter(|(_, p)| p.parent() == Some(dir.as_path()) && p.is_file()) {
+        match st.adopt_background(id, p) {
+            Ok(()) => drop(std::fs::remove_file(p)),
+            Err(e) => {
+                crate::diag::step(&format!("a chosen background was not moved: {e}"));
+                left |= e.to_string() != "not-image";
+            }
+        }
+    }
+    if !left {
+        let _ = std::fs::remove_file(&list);
+        let _ = std::fs::remove_dir(&dir); // only when empty
     }
 }
 
@@ -305,11 +292,12 @@ pub fn media_reveal(app: AppHandle, path: String) -> CmdResult<()> {
 #[tauri::command(async)]
 pub fn media_copy(app: AppHandle, path: String) -> CmdResult<()> {
     let p = known(&app, &path)?;
-    let rgb = scan::is_image(&path).then(|| std::fs::read(&p).ok().and_then(|b| hex_store::images::decode_bytes(&b).ok())).flatten().map(|i| {
-        let i = i.to_rgb8();
-        let (w, h) = (i.width() as usize, i.height() as usize);
-        (i.into_raw(), w, h)
-    });
+    let rgb =
+        (cfg!(windows) && scan::is_image(&path)).then(|| std::fs::read(&p).ok().and_then(|b| hex_store::images::decode_bytes(&b).ok())).flatten().map(|i| {
+            let i = i.to_rgb8();
+            let (w, h) = (i.width() as usize, i.height() as usize);
+            (i.into_raw(), w, h)
+        });
     #[cfg(windows)]
     let hwnd = main_hwnd(&app);
     #[cfg(not(windows))]
@@ -332,45 +320,14 @@ pub fn media_poster(app: AppHandle, path: String, jpeg: Vec<u8>) -> CmdResult<()
     Ok(())
 }
 
-/// Game id -> the user's own background picture.
+/// Use this capture as the game's background (a copy is kept, so deleting the capture changes nothing).
 #[tauri::command(async)]
-pub fn media_backdrops(app: AppHandle) -> BTreeMap<String, String> {
-    app.state::<Media>()
-        .cfg
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .backdrops
-        .iter()
-        .filter(|(_, p)| p.is_file())
-        .map(|(k, p)| (k.clone(), p.to_string_lossy().into_owned()))
-        .collect()
-}
-
-/// Use this capture as the game's background (a copy is kept, so deleting the capture changes nothing). `None` = the usual one again.
-#[tauri::command(async)]
-pub fn media_set_backdrop(app: AppHandle, id: String, path: Option<String>) -> CmdResult<BTreeMap<String, String>> {
-    let m = app.state::<Media>();
-    let dir = m.backdrops();
-    let next = match path {
-        Some(p) => {
-            let real = known(&app, &p)?;
-            if !scan::is_image(&p) || app.state::<AppState>().store.lock().map_err(err)?.title_of(&id).is_none() {
-                return Err("not a picture of a known game".into());
-            }
-            // a new name every time: the page caches pictures by address
-            let stem = format!("{}-{}", hex_store::images::dir_name(&id), hex_store::now_unix());
-            Some(hex_store::images::cache_image(&real, &dir, &stem, (3840, 2160)).map_err(err)?.0)
-        }
-        None => None,
-    };
-    let old = m.edit(|c| match next {
-        Some(n) => c.backdrops.insert(id, n),
-        None => c.backdrops.remove(&id),
-    })?;
-    if let Some(o) = old.filter(|o| o.parent() == Some(dir.as_path())) {
-        let _ = std::fs::remove_file(o);
+pub fn media_set_backdrop(app: AppHandle, id: String, path: String) -> CmdResult<()> {
+    let real = known(&app, &path)?;
+    if !scan::is_image(&path) {
+        return Err("not-image".into());
     }
-    Ok(media_backdrops(app.clone()))
+    crate::artedit::use_file(&app, &id, hex_store::EditField::Hero, &places::plain(&real))
 }
 
 #[cfg(test)]
@@ -379,14 +336,26 @@ mod tests {
     use scan::Kind;
 
     fn media(root: &Path) -> Media {
-        Media {
-            root: root.into(),
-            cfg: Mutex::default(),
-            loaded: RwLock::default(),
-            scanned: Mutex::new(None),
-            scanning: AtomicBool::new(false),
-            walk: Mutex::new(()),
-        }
+        Media { root: root.into(), loaded: RwLock::default(), scanned: Mutex::new(None), scanning: AtomicBool::new(false), walk: Mutex::new(()) }
+    }
+
+    #[test]
+    fn backgrounds_of_older_builds_become_edits_once() {
+        let d = std::env::temp_dir().join(format!("hex-media-adopt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let file = d.join("backdrops").join("steam_1-5.png");
+        std::fs::create_dir_all(d.join("backdrops")).unwrap();
+        std::fs::write(&file, b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x00\x00\x00\x00:~\x9bU\x00\x00\x00\x0aIDATx\x9cc`\x00\x00\x00\x02\x00\x01H\xaf\xa4q\x00\x00\x00\x00IEND\xaeB`\x82").unwrap();
+        std::fs::write(d.join("media.json"), serde_json::json!({ "backdrops": { "steam:1": file, "steam:2": d.join("other.png") } }).to_string()).unwrap();
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
+        st.set_imported(vec![hex_core::ScannedGame::new(hex_core::Source::Steam, "1", "Doom", false)]);
+        adopt_backdrops(&d, &mut st);
+        let g = st.library().games.remove(0);
+        assert_eq!(g.edited, ["hero"]);
+        assert!(g.hero.unwrap().starts_with(d.join("useart")));
+        assert!(!d.join("media.json").exists() && !d.join("backdrops").exists());
+        drop(st);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -3,7 +3,7 @@ import { h } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, STATUSES } from '../state.js';
 import { sourceApp } from '../util.js';
-import { openManage } from '../views/manage.js';
+import { openManage } from '../open.js';
 import { t } from '../i18n.js';
 import { toggleFavorite, setHidden, openLauncher, install, quitGame, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
@@ -16,7 +16,7 @@ const root = () => document.getElementById('menu');
 export const isMenuOpen = () => open;
 
 /** `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. */
-export function openMenu(anchor, list, { at, onclose, title, align, full } = {}) {
+export function openMenu(anchor, list, { at, onclose, title, align, full, index = 0 } = {}) {
   closeMenu();
   items = list;
   idx = 0;
@@ -90,6 +90,7 @@ export function openMenu(anchor, list, { at, onclose, title, align, full } = {})
   // the box is laid out at 0,0 and moved by its translate, so the origin is in page coordinates, kept inside the menu
   box.style.transformOrigin = `${Math.max(x, Math.min(x + bw, ax))}px ${Math.max(y, Math.min(y + bh, ay))}px`;
   lastAt = { x, y };
+  if (index) focus(index);
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 
@@ -162,21 +163,23 @@ function statusAndCollections(g) {
   return [...st, ...co];
 }
 
-/** The short "…" menu of one game. Launch options, the folder, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
-export function gameMenuItems(g, { page, onPage, onMove, select } = {}) {
+/** The short "…" menu of one game: six rows at most, in every state. Hiding, the place on Home, the rating, launch options, the folder, file checks, uninstall and the rest live on the manage screen (views/manage.js), which the last row opens. */
+export function gameMenuItems(g, { page, onPage, select } = {}) {
   if (g.addon && g.addon.kind === 'store') return storeMenuItems(g);
   if (g.addon) return [{ label: t('play.play'), run: () => import('../addons.js').then((m) => m.activateAddonGame(g)) }];   // nothing else applies to an addon tile
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
-  if (state.running[g.id] && state.running[g.id] !== 'closing') list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
-  if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
-  if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
+  const running = state.running[g.id] && state.running[g.id] !== 'closing';
+  // one row for what the game is doing: end it, choose its launcher or install it
+  if (running) list.push({ label: t('play.quit'), run: () => quitGame(g.id) });
+  else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
+  else if (!g.installed && !onPage) list.push({ label: t('play.install'), run: () => install(g.id) });
   list.push({ label: g.favorite ? t('menu.unfav') : t('menu.fav'), run: () => toggleFavorite(g.id) });
-  list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
-  if (onMove) list.push({ label: t('menu.pinMove'), run: onMove });
+  // a hidden game is not on Home, so there is nothing to pin: the way back into the library stands here instead
+  if (g.hidden) list.push({ label: t('menu.show'), run: () => setHidden(g.id, false) });
+  else list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
   list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });
   if (select) list.push({ label: t('sel.start'), run: select });
-  list.push({ label: g.hidden ? t('menu.show') : t('menu.hide'), run: () => setHidden(g.id, !g.hidden) });
   list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
   return list;
 }
