@@ -184,6 +184,8 @@ fn run_once(d: &Data, c: &mut Config, now_ms: i64, safety: &dyn Fn() -> CmdResul
     // the store stays locked from reading the library to writing it: a click in between is not lost
     let (doc, changed) = {
         let mut st = d.store.lock().map_err(|e| fail(&e))?;
+        // the replica must not know a click that a crash can still take away: its absence would look like the user undoing it
+        st.flush().map_err(|e| fail(&e))?;
         let lib = st.library_value().map_err(|e| fail(&e))?;
         let o = libsync::run(&lib, replica.as_ref(), &docs, &st.copy_groups(), &c.device, now_ms);
         // the replica first, see `Outcome::library`
@@ -268,7 +270,27 @@ fn live(f: impl FnOnce(&mut Status)) {
     f(LIVE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Status::default));
 }
 
-fn suggestions() -> Vec<PathBuf> {
+/// The folder of the library sync, on or off: the sign-in transfer (`signins.rs`) starts with it.
+pub(crate) fn folder_of(root: &Path) -> Option<PathBuf> {
+    load_config(root).folder
+}
+
+/// Names of the other PCs that left a library in `folder`.
+pub(crate) fn others_in(root: &Path, folder: &Path) -> Vec<String> {
+    let me = load_config(root).device;
+    let mut v = read_folder(&folder.join(DIR)).map(|f| f.found).unwrap_or_default();
+    v.retain(|f| f.device != me);
+    v.sort_by_key(|f| std::cmp::Reverse(f.at));
+    let mut names = Vec::new();
+    v.into_iter().map(|f| f.label).for_each(|l| {
+        if !names.contains(&l) {
+            names.push(l);
+        }
+    });
+    names
+}
+
+pub(crate) fn suggestions() -> Vec<PathBuf> {
     local_cloud_folders(Path::new(&backup::home()))
 }
 
@@ -283,7 +305,7 @@ fn status(app: &AppHandle) -> CmdResult<Status> {
     Ok(s)
 }
 
-fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
+pub(crate) fn root_of(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.paths().root.clone())
 }
 
@@ -363,12 +385,12 @@ pub fn on_exit(app: &AppHandle) {
 
 // ---- commands
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
 /// Another profile on this PC, or Hex's own data folder, must not share the folder.
-fn check_folder(base: &Path, root: &Path, folder: &Path) -> CmdResult<()> {
+pub(crate) fn check_folder(base: &Path, root: &Path, folder: &Path) -> CmdResult<()> {
     let norm = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
     if !folder.is_absolute() || !folder.is_dir() {
         return Err("noFolder".into());
@@ -614,6 +636,46 @@ mod tests {
             assert_eq!(p.s().game("steam:1").unwrap().status.as_deref(), Some("playing"));
             assert_eq!(p.s().game("steam:2").unwrap().status.as_deref(), Some("done"));
         }
+    }
+
+    #[test]
+    fn edits_after_a_library_that_could_not_be_written_stay() {
+        let t = Tmp::new("libfail");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        b.s().set_status("steam:1", Some("playing")).unwrap();
+        b.sync(T).unwrap();
+        a.sync(T).unwrap();
+        a.s().flush().unwrap();
+        b.s().set_favorite("steam:2", true).unwrap();
+        b.sync(T + 1).unwrap();
+        // the library cannot be replaced for a while
+        let (lib, away) = (a.root.join("library.json"), a.root.join("away.json"));
+        std::fs::rename(&lib, &away).unwrap();
+        std::fs::create_dir(&lib).unwrap();
+        assert_eq!(a.sync(T + 2).unwrap_err(), "failed");
+        std::fs::remove_dir(&lib).unwrap();
+        std::fs::rename(&away, &lib).unwrap();
+        a.s().set_status("steam:1", Some("done")).unwrap();
+        a.sync(T + 3).unwrap();
+        b.sync(T + 4).unwrap();
+        for p in [&a, &b] {
+            assert_eq!(p.s().game("steam:1").unwrap().status.as_deref(), Some("done"));
+            assert!(p.s().game("steam:2").unwrap().favorite);
+        }
+    }
+
+    #[test]
+    fn a_click_synced_but_lost_in_a_crash_is_not_taken_back_elsewhere() {
+        let t = Tmp::new("crash");
+        let (mut a, mut b) = (t.pc("a"), t.pc("b"));
+        a.sync(T).unwrap();
+        a.s().set_favorite("steam:1", true).unwrap();
+        a.sync(T + 1).unwrap();
+        // the process dies before the library is written by itself
+        a = Pc::open(a.root.clone(), &t.0.join("cloud"));
+        a.sync(T + 2).unwrap();
+        b.sync(T + 3).unwrap();
+        assert!(a.s().game("steam:1").unwrap().favorite && b.s().game("steam:1").unwrap().favorite);
     }
 
     #[test]

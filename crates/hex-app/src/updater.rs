@@ -101,10 +101,13 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
     crate::diag::set_busy(true);
     let r = match update.download(|_, _| {}, || {}).await {
         Ok(bytes) => {
-            // a game started during the download is not interrupted: the installer waits for its end
-            while app.try_state::<crate::state::AppState>().is_some_and(|s| s.launch.any_active()) {
+            // a game started during the download is not interrupted: the installer waits for its end. So does a game on its way to
+            // another drive: hours of copying would be lost, or the store's client left closed.
+            while app.try_state::<crate::state::AppState>().is_some_and(|s| s.launch.any_active()) || crate::downloads::working() {
                 std::thread::sleep(std::time::Duration::from_secs(10)); // this loop owns its thread (see `start`)
             }
+            // a restore or a sync run ends first
+            drop(crate::backup::exclusive());
             update.install(bytes)
         }
         Err(e) => Err(e),
