@@ -1,0 +1,139 @@
+// Can a gamepad walk every list there and back? Opens routes of the mock UI in headless Edge with a fake pad, goes down every row,
+// presses A on each and B again, and reports: a row that does nothing, a Back that does not return to the row it left, a focus that is
+// gone, console errors, raw text keys and holes in texts ("undefined", "{n}"), Russian in the English UI. About a minute.
+//   node tools/walk.mjs                               all routes, ru + en
+//   node tools/walk.mjs --routes=settings,downloads --langs=ru --jobs=2 --verbose
+// Node 22+. The browser profile goes to TEMP. It does not start games: rows named in SKIP are only passed over.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { serve, launch } from './site/cdp.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (k, d) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return a ? a.split('=').slice(1).join('=') || true : d; };
+const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
+const VERBOSE = !!arg('verbose', false);
+
+const PAGES = ['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'restore', 'sync', 'sync&syncon'];
+const ROUTES = ['settings', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+  'stats', 'trophies&tmock', 'friends&fmock', 'media&medianone', 'arrange&colls&pins', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7&keys=ArrowDown', 'page/7&detfail&keys=ArrowDown'];
+/** Rows that start a game or leave the page for good. */
+const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English)/;
+/** What happens outside of Hex: nothing to see here. */
+const OUTSIDE = /^(Открыть|Open|Указать|Choose|Проверить виб|Test vib|Как получить|How to get|.* (Открыть|Open)$)/;
+const MAX_ROWS = 45;
+
+// ---- runs in the page
+/* eslint-disable no-undef -- browser globals */
+function inPage() {
+  const bs = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+  navigator.getGamepads = () => [{ id: 'walk (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: bs, timestamp: 0 }];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const seen = (e) => e.isConnected && !e.closest('[inert],[hidden]') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  const words = (e) => (e.getAttribute('aria-label') || e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const LAYERS = ['couch', 'osk', 'ask', 'fsheet', 'menu'];
+  const el = (id) => { const e = document.getElementById(id) || document.querySelector('.' + id + '.shown'); return e && !e.hidden && seen(e) ? e : null; };
+  function look() {
+    const app = document.getElementById('app').dataset, open = LAYERS.filter(el);
+    const top = open.length ? el(open[0]) : app.overlay ? document.getElementById(app.overlay) : document.querySelector('.screen.active');
+    const marks = top ? [...top.querySelectorAll('.is-focus, .focus, .on, .menu-item.on')].filter((e) => e instanceof HTMLElement && seen(e) && !e.matches('.sw, input')) : [];
+    const ae = document.activeElement, dom = ae && ae !== document.body && ae.tagName !== 'BODY' && seen(ae) ? ae : null;
+    const f = dom || marks[0] || null;
+    const all = f && top ? [...top.querySelectorAll('button, input, textarea')] : [];
+    return { place: app.screen + (app.overlay ? '>' + app.overlay : ''), layers: open.join('+'), focus: f ? words(f) : null, nr: f ? all.indexOf(f) : -1, twin: marks.length > 1 ? marks.map(words) : null, state: f ? f.getAttribute('aria-checked') : null,
+      text: (top ? top.innerText + [...top.querySelectorAll('.on, .active, .sel, [aria-checked=true], [style]')].length : '') + (document.getElementById('hints')?.innerText || ''), toast: el('toast')?.classList.contains('show') ? el('toast').innerText : '', controls: top ? [...top.querySelectorAll('button')].filter(seen).length : 0 };
+  }
+  async function settle() { let a = look(), same = 0; for (let i = 0; i < 24 && same < 3; i++) { await wait(60); const b = look(); same = JSON.stringify(a) === JSON.stringify(b) ? same + 1 : 0; a = b; } return a; }
+  const BTN = { A: 0, B: 1, X: 2, U: 12, D: 13 };
+  window.__walk = {
+    look,
+    async press(b) { bs[BTN[b]].pressed = true; await wait(45); bs[BTN[b]].pressed = false; await wait(35); return settle(); },
+    /** Holes in what is on the screen now. */
+    holes(lang) {
+      const bad = [];
+      const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = it.nextNode(); n; n = it.nextNode()) {
+        const s = n.textContent.trim(), p = n.parentElement;
+        if (!s || !p || p.closest('script, style, .sr-only') || !seen(p)) continue;
+        if (/^[a-z]{1,8}(\.[a-zA-Z0-9]+){1,3}$/.test(s) && !/\.(io|exe|net|com|json|md|js)$/.test(s) || /\bundefined\b|\bNaN\b|\[object |\{[a-z]{1,4}\}/.test(s)) bad.push('hole in the text: ' + s.slice(0, 60));
+        else if (lang === 'en' && /[а-яё]{3}/i.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
+      }
+      return bad;
+    },
+  };
+}
+/* eslint-enable no-undef */
+
+async function walk(b, open, route, lang, put) {
+  const press = (k) => b.js(`__walk.press('${k}')`);
+  const holes = async () => { for (const h of await b.js(`__walk.holes('${lang}')`)) put(h); };
+  await open();
+  let s = await b.js('__walk.press("X")');   // the first press only switches to the pad
+  if (s.layers !== (await b.js('__walk.look()')).layers || s.layers === 'menu') s = await press('B');
+  await open();
+  await b.js('document.documentElement.classList.add("kbd"); 0');
+  s = await b.js('__walk.look()');
+  const done = new Set(), inSheet = s.layers;
+  await holes();
+  if (!s.focus) { if (s.controls) put('nothing has the focus'); const x = await press('B'); if (x.place === s.place && x.layers === s.layers) put('Back does nothing'); return 1; }
+  for (let i = 0; i < MAX_ROWS; i++) {
+    const key = s.nr + '|' + s.focus;
+    if (done.has(key)) break;
+    done.add(key);
+    const at = `"${s.focus.slice(0, 44)}"`;
+    if (!SKIP.test(s.focus)) {
+      const a = await press('A');
+      await holes();
+      if (VERBOSE) console.log(`   ${route} ${at} -> ${a.place} ${a.layers} "${(a.focus || '').slice(0, 40)}" ${a.toast}`);
+      if (inSheet && !a.layers) break;   // the sheet was closed on purpose
+      if (a.place !== s.place || a.layers !== inSheet) {
+        if (!a.focus && a.controls > 1 && !/osk/.test(a.layers)) put(`${at} opens ${a.place} ${a.layers} without a focus`);
+        let r = a, n = 0;
+        const max = /osk|ask/.test(a.layers) ? 2 : 1;   // the on-screen keyboard first, then its question
+        while (n < 5 && (r.place !== s.place || r.layers !== inSheet)) { r = await press('B'); n++; if (r.place === s.place && r.layers === inSheet) break; if (r.place.split('>')[0] !== s.place.split('>')[0] && a.place.split('>')[0] === s.place.split('>')[0]) break; }
+        if (r.place !== s.place || r.layers !== inSheet) { put(`${at}: Back never returns (now ${r.place} ${r.layers})`); await open(); r = await b.js('__walk.look()'); for (let k = 0; k < i; k++) r = await press('D'); } else {
+          if (n > max) put(`${at}: ${n} times Back`);
+          if (!r.focus) put(`${at}: the focus is lost after Back`);
+          else if (r.focus !== s.focus && r.nr !== s.nr) { put(`${at}: after Back the focus is on "${r.focus.slice(0, 40)}"`); }
+        }
+        s = r;
+      } else if (a.text === s.text && a.state === s.state && a.toast === s.toast) { if (!OUTSIDE.test(s.focus) && s.state !== 'true') put(`${at} does nothing`); } else {
+        if (!a.focus) put(`${at}: pressing it loses the focus`);
+        s = a.state != null && a.state !== s.state ? await press('A') : a;   // put a switch back
+      }
+    }
+    s = await press('D');
+    if (!s.focus) { put(`Down after ${at}: the focus is gone`); break; }
+  }
+  return done.size;
+}
+
+async function main() {
+  const routes = list('routes', ROUTES.join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', 6), port = +arg('port', 8950), t0 = Date.now();
+  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
+  // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
+  const both = langs.length > 1, todo = routes.map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
+  const report = new Map();
+  let nr = 0, rows = 0;
+  const worker = async (n) => {
+    const b = await launch({ port: port + 1 + n, browser: 'edge', width: 1920, height: 1080 });
+    try {
+      await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})()` });
+      if (!n) { await b.go(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); if (gaps.length) report.set('i18n: missing in one language: ' + gaps.join(', '), 1); }
+      for (let job = todo.shift(); job; job = todo.shift()) {
+        const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
+        b.logs.length = 0;
+        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /manage|saves|artedit|copies|keys|sheet|fmock/.test(route) ? 1900 : 900);
+        try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
+        for (const l of b.logs) if (/^\[(exception|error)\]/.test(l)) put('console ' + l.slice(0, 200));
+      }
+    } finally { b.close(); }
+  };
+  await Promise.all(Array.from({ length: Math.min(jobs, todo.length) }, (_, i) => worker(i)));
+  for (const m of report.keys()) console.log(m);
+  console.log(`\n${rows} rows on ${routes.length} screens in ${Math.round((Date.now() - t0) / 1000)} s, ${report.size} findings`);
+  srv.close();
+  setTimeout(() => process.exit(report.size ? 1 : 0), 1700);   // the profiles are removed after the browsers are gone
+}
+main();
