@@ -5,22 +5,28 @@
 import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
+import { makePlayCommands } from './mockplay.js';
 import { makeFriendsCommands } from './mockfriends.js';
 import { makeMcpCommands } from './mockmcp.js';
+import { makeCouchCommands } from './mockcouch.js';
 import { makeTrophyCommands } from './mocktrophies.js';
+import { makeMediaCommands } from './mockmedia.js';
 import { makeSteamCommands, setSteamPlay } from './mocksteam.js';
 import { makeCustomCommands } from './mockcustom.js';
+import { makeCopyCommands } from './mockcopies.js';
+import { makeSavesCommands } from './mocksaves.js';
 import { makeAddonCommands } from './mockaddons.js';
+import { makeStorageCommands } from './mockstorage.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
 
 const SOURCE_NAMES = {
   steam: 'Steam', epic: 'Epic', ea: 'EA', riot: 'Riot', gog: 'GOG',
-  ubisoft: 'Ubisoft', battlenet: 'Battle.net', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
+  ubisoft: 'Ubisoft', battlenet: 'Battle.net', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
-const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
+const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'ubisoft', 'battlenet', 'itch', 'amazon', 'rockstar', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, rockstar: true, amazon: true, itch: true, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -70,6 +76,9 @@ const RAW = [
   ['battlenet', 'ow2', 'Overwatch 2', true, 55, 880, 7, false, false, true],
   ['battlenet', 'd4', 'Diablo IV', false, 90, 64, 180, false, false, true],
   ['battlenet', 'wow', 'World of Warcraft: The War Within With A Very Long Title For Layout Tests', true, 100, 1500, 12, false, false, false],
+  ['itch', '1001', 'Moss Garden', true, 1, 6, 3, false, false, true],
+  ['amazon', 'amzn1.adg.product.demo', 'Stone Keep', true, 12, 4, 40, false, false, true],
+  ['rockstar', 'rdr2', 'Red Dead Redemption 2', true, 120, 88, 15, false, false, true],
   ['hydra', 'steam:367520', 'Hollow Knight', true, 9, 41, 9, false, false, true],
   ['hydra', 'steam:1145360', 'Hades', true, 15, 63, 21, false, false, true],
   ['custom', 'c1', 'Minecraft (TLauncher)', true, 1, 320, 4, false, false, false],
@@ -158,8 +167,16 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: location.hash.includes('lang=en') ? 'en' : location.hash.includes('lang=ru') ? 'ru' : 'auto', downloadArt: true, autostart: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100,
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [],
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [],
 };
+// design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
+{
+  const few = /few=(\d+)/.exec(location.hash);
+  if (few) games.splice(+few[1]);
+  if (location.hash.includes('newuser')) games.forEach((g) => { g.lastPlayed = null; g.playtimeSecs = 0; g.addedAt = null; });
+  if (location.hash.includes('onegame')) games.forEach((g, i) => { if (i) { g.lastPlayed = g.lastPlayed && g.lastPlayed - 200 * D; g.playtimeSecs = Math.min(g.playtimeSecs, 3 * H); } });
+  if (/[&#]pins/.test(location.hash)) settings.homePins = [games[5], games[2], games[9]].filter(Boolean).map((g) => g.id);
+}
 let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0, error: null, sizeBytes: 47000000 };
 
 let compRun = 0;
@@ -179,11 +196,11 @@ function library() {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
-  }).filter((l) => !['custom', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
+  }).filter((l) => !['custom', 'rockstar', 'amazon', 'itch', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover'].includes(l.source) || l.gameCount > 0);
   return { games: structuredClone(all), launchers, collections: [...collections] };
 }
 
-const find = (id) => games.find((g) => g.id === id);
+const find = (id) => games.find((g) => g.id === id) || games.find((g) => g.copies && g.copies.some((c) => c.id === id));
 // a store game outside the library (steam:<appid>); the details screen only needs an id and a title
 const storeGame = (id) => (/^steam:\d+$/.test(id) ? { id, title: mockStoreTitle(id), source: 'steam', installed: false } : undefined);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -255,13 +272,19 @@ function mockReviews(g) {
 const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
-  ...makeExtraCommands({ games, find, NOW, mockShot, emit }),
+  ...makeExtraCommands({ games, find, NOW, emit }),
+  ...makePlayCommands({ games, find, NOW }),
   ...makeAddonCommands(),
   ...makeFriendsCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
+  ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
+  ...makeMediaCommands({ games, NOW, mockShot }),
   ...makeSteamCommands({ games, find, emit }),
+  ...makeCopyCommands({ games, find, emit, library }),
+  ...makeSavesCommands({ find, NOW, emit }),
   ...makeCustomCommands({ games, find, emit, art, library, NOW }),
+  ...makeStorageCommands({ games, find, emit, library, NOW }),
   get_library: () => library(),
   refresh: async () => {
     await sleep(400); const l = library(); emit('library-changed', l);

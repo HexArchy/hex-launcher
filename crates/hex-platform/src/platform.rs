@@ -1,6 +1,7 @@
 //! The facade: one value holding one implementation per capability.
 
 use crate::caps::*;
+use crate::couch::{AudioControl, PowerControl, SystemStatus};
 use crate::error::Capability;
 use serde::Serialize;
 use std::sync::Arc;
@@ -48,6 +49,9 @@ pub struct Parts {
     pub elevation: Arc<dyn Elevation>,
     pub system: Arc<dyn SystemInfo>,
     pub streaming: Arc<dyn StreamingHost>,
+    pub audio: Arc<dyn AudioControl>,
+    pub power: Arc<dyn PowerControl>,
+    pub status: Arc<dyn SystemStatus>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
     pub tray: Support,
@@ -120,6 +124,15 @@ impl Platform {
     pub fn streaming(&self) -> &dyn StreamingHost {
         &*self.p.streaming
     }
+    pub fn audio(&self) -> &dyn AudioControl {
+        &*self.p.audio
+    }
+    pub fn power(&self) -> &dyn PowerControl {
+        &*self.p.power
+    }
+    pub fn status(&self) -> &dyn SystemStatus {
+        &*self.p.status
+    }
     pub fn stores(&self) -> &[Arc<dyn StoreLocator>] {
         &self.p.stores
     }
@@ -179,6 +192,9 @@ impl Platform {
                         }
                     }
                     Capability::StreamingHost => self.p.streaming.support(),
+                    Capability::Audio => self.p.audio.support(),
+                    Capability::Power => self.p.power.support(),
+                    Capability::SystemStatus => self.p.status.support(),
                 },
             })
             .collect()
@@ -245,6 +261,19 @@ mod tests {
         }
     }
 
+    struct NoStatus;
+    impl SystemStatus for NoStatus {
+        fn battery(&self) -> Option<crate::couch::Battery> {
+            None
+        }
+        fn network(&self) -> Option<crate::couch::Network> {
+            None
+        }
+        fn pads(&self) -> Vec<crate::couch::PadBattery> {
+            Vec::new()
+        }
+    }
+
     struct Fake;
     impl Notifier for Fake {
         fn support(&self) -> Support {
@@ -270,6 +299,9 @@ mod tests {
             elevation: Arc::new(Unsupported(Reason::NotOnThisOs)),
             system: Arc::new(FakeSystem),
             streaming: Arc::new(Unsupported(Reason::NotImplemented)),
+            audio: Arc::new(crate::couch::DryRun::default()),
+            power: Arc::new(Unsupported(Reason::NotImplemented)),
+            status: Arc::new(NoStatus),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),
         })

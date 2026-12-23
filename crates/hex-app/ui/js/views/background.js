@@ -120,6 +120,7 @@ export function mountBackground(root) {
   function stopRotation() { clearTimeout(rot.timer); rot = { id: null, list: null, i: 0, timer: 0, src: null }; }
   /** The pictures to rotate through: the game's other good key art (local), then full-size Steam screenshots (cached store page). */
   async function rotationList(game) {
+    if (state.backdrops[game.id]) return [];   // the user chose this picture: it stays
     const local = rotationArt(game).map((p) => imgUrl(p, devW()));
     let shots = [];
     try {

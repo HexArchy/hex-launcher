@@ -36,7 +36,8 @@ You need Hex Launcher and a text editor. No build step, no packages, no account.
    writes a working example there and connects it.
 3. **Allow it.** The add-on's page opens. "Allow and turn on" grants what the manifest asks for, here one row on Home. Permissions work
    in developer mode exactly as they do for everybody.
-4. **Look at it.** On Home go to the last tile (Library) and press Down: the rows of add-ons are there.
+4. **Look at it.** On Home go to the last tile (Library) and press Down, or click the arrow that opens the rows. For everybody else the row is
+   off until they turn it on in Settings > Home.
 5. **Change it.** Open `main.js`, change a title, save. Within a second or two Hex says it restarted the add-on, and the row is new. No version
    bump and no reinstall. If the new files are wrong, Hex says what is wrong and the last good version keeps running.
 6. **See what it does.** For developers > the add-on > Log shows `hex.log.*`, `console.*`, errors with the line in your file, and what Hex
@@ -72,6 +73,7 @@ To try one, copy it out of the repository and use "Run from a folder…".
 | `... is not in "permissions" of hexaddon.json` | add it to `permissions` in `hexaddon.json` |
 | `... is not granted by the user` | the user has not allowed it. `hex.permissions.has(name)` tells without failing. |
 | `needs "apiVersion": 2` | the manifest says 1 and uses something newer |
+| The row is not on Home | an installed add-on's row is off until the user turns it on in Settings > Home |
 | A tile is missing | Log says how many entries were dropped and shows one. Usually an `id` with spaces, no `title`, or a `launch` Hex does not open. |
 | `rate_limited` | too many calls, see [Sandbox and limits](#sandbox-and-limits). Load a list once, not per game. |
 | `... is not listed in "contributes.events"` | declare the event in the manifest |
@@ -85,8 +87,8 @@ To try one, copy it out of the repository and use "Run from a folder…".
 * This Hex speaks **1 and 2**. Add-ons for 1 run unchanged.
 * **Within a version** Hex only adds: new methods, new optional fields, new events, new error codes. Ignore fields and codes you do not know.
   Names, meanings and types of what exists stay.
-* **A breaking change needs a new number.** The old one keeps working for at least 12 months after the release that brings the new one. The
-  end is announced in the changelog and in "Check" before it happens.
+* **A breaking change needs a new number.** Add-ons written for the old one keep working after the new one appears. Removing
+  an old version is announced in advance, in the changelog.
 * **Security is the exception.** A hole is closed at once, for every version.
 * Limits (sizes, rates) may be raised at any time. Lowering one counts as a breaking change.
 * Not covered: the look of the screens, the message protocol between frame and host, and everything in [Planned](#planned).
@@ -248,7 +250,7 @@ a permission that is declared but not granted fails with `denied`.
 
 `contributes.homeSections: [{ "id": "random", "title": "..." }]`, permission `home.sections`, handler `home.section`.
 
-The row is shown under Home: go to the Library tile and press Down (or click the arrow). Handler input `{ section, lang }`, answer
+The user turns the row on in Settings > Home (off by default; on for an add-on connected from a folder in developer mode). It then opens with Down on the Library tile or with the arrow in the corner. Handler input `{ section, lang }`, answer
 `{ items: [tile, ...] }` (or a bare array), up to 30 tiles:
 
 ```js
@@ -516,7 +518,7 @@ Not available yet (the manifest refuses them instead of ignoring them):
   `signIn: { hosts: [...] }`; the host opens its own sign-in window restricted to those hosts, keeps the resulting tokens in its vault
   and gives the add-on only scoped results (signed in or not, a display name) through a handler; the add-on never reads a token.
 * Applying `provider.storeData` and the art of `metadata.get` inside the built-in store screens and game art (today `storeData` is routed
-  and sanitised, and store sources would show as Home rows, which the interface no longer opens (13.12.2026); art from metadata providers is not applied yet).
+  and sanitised, and store sources are not shown as Home rows; art from metadata providers is not applied yet).
 * Persisting the scheduled-task clock across restarts (it restarts with the app), a notification-centre entry for `hex.notify`.
 
 ## Testing

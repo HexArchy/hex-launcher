@@ -6,6 +6,8 @@ mod addons;
 mod addons_dev;
 mod background;
 mod commands;
+mod copies;
+mod couch;
 mod customgames;
 mod details;
 mod devenv;
@@ -20,17 +22,21 @@ mod images;
 mod launchopts;
 mod macpads;
 mod mcp;
+mod media;
 mod notify;
 mod platform;
 mod prepare;
 mod profiles;
 mod riotinfo;
+mod saves;
 mod setup;
 mod shop;
 mod stage;
 mod state;
 mod stats;
 mod steamswitch;
+mod storage;
+mod suggest;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -298,6 +304,7 @@ fn main() {
             diag::step("data open");
             setup::heal_autostart();
             app.manage(state);
+            app.manage(media::Media::open(app.handle()));
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the base data root,
             // shared by all profiles together with the logs and the window position.
             let root = hex_store::Paths::default_root();
@@ -372,6 +379,7 @@ fn main() {
             }
             diag::window_shown();
             state::start_art_pass(app.handle());
+            saves::start(app.handle());
             accounts::start_background_sync(app.handle());
             shop::start_background(app.handle());
             friends::start_background(app.handle());
@@ -446,6 +454,10 @@ fn main() {
             commands::create_collection,
             commands::delete_collection,
             commands::set_in_collection,
+            copies::game_copies,
+            copies::set_preferred_copy,
+            copies::separate_copy,
+            copies::join_games,
             details::library_genres,
             details::library_platforms,
             details::mac_compat,
@@ -527,6 +539,10 @@ fn main() {
             sysmod::display_info,
             sysmod::display_set_pref,
             sysmod::quit_app,
+            couch::couch_status,
+            couch::couch_volume,
+            couch::couch_output,
+            couch::couch_power,
             hardware::shop_hardware,
             commands::get_data_notices,
             commands::quit_game,
@@ -539,7 +555,17 @@ fn main() {
             launchopts::set_launch_options,
             launchopts::game_verify,
             launchopts::game_uninstall,
+            storage::storage_overview,
+            storage::storage_measure,
+            storage::storage_cancel,
+            storage::storage_remove,
+            storage::storage_room,
             stats::get_stats,
+            stats::play_history,
+            stats::game_sessions,
+            suggest::suggest_games,
+            suggest::suggest_refuse,
+            suggest::suggest_reset,
             customgames::add_custom_game,
             customgames::preview_custom_game,
             customgames::pick_game_file,
@@ -549,7 +575,13 @@ fn main() {
             customgames::art_candidates,
             customgames::set_art_link,
             extras::get_pcgw,
-            extras::get_local_screenshots,
+            media::media_list,
+            media::media_game,
+            media::media_reveal,
+            media::media_copy,
+            media::media_poster,
+            media::media_backdrops,
+            media::media_set_backdrop,
             extras::get_hltb,
             extras::get_achievements,
             trophies::get_trophies,
@@ -586,6 +618,15 @@ fn main() {
             mcp::mcp_audit,
             mcp::mcp_audit_clear,
             mcp::mcp_answer,
+            saves::saves_info,
+            saves::saves_backup,
+            saves::saves_restore,
+            saves::saves_delete,
+            saves::saves_set,
+            saves::saves_settings,
+            saves::saves_place,
+            saves::saves_open_backups,
+            saves::saves_pick_folder,
         ])
         .build(context);
     let result = result.map(|app| {

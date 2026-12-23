@@ -4,7 +4,7 @@
 //  - everything it returns for display goes through `addons_sanitize` first and is rendered as plain text / an image;
 //  - every request to it has a timeout; a slow or crashing addon is dropped (its frame is removed) and, after three strikes, switched off.
 import { api, isTauri } from './ipc.js';
-import { state, set, gameById, composeGames } from './state.js';
+import { state, set, gameById, composeGames, registerHomeRows, isAddonRow } from './state.js';
 import { lang, t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openMenu } from './parts/menu.js';
@@ -196,6 +196,12 @@ export function note(a, method, raw, kept) {
 }
 
 // ---------------------------------------------------------------- list, content
+
+// Off until the user turns a row on in "Arrange Home". An add-on that runs from its author's folder shows its row at once: they are there to look at it.
+registerHomeRows(() => Object.entries(state.addonSections).filter(([id]) => isAddonRow(id)).map(([id, s]) => {
+  const a = addonById(s.addon);
+  return { id, label: s.title, games: () => (s.items || []).slice(), on: !!(a && a.devPath) };
+}));
 
 let busy = false, wantAll = false;
 const want = new Set();

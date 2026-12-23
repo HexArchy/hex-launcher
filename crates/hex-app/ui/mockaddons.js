@@ -244,6 +244,7 @@ export async function mockHandle(id, method, params) {
     return {};
   }
   if (id === 'dev.hex.mock-store') return mockShop(method, params);
+  if (id === 'dev.example.my-addon' && method === 'home.section') return [{ id: 'one', title: 'Hello from your add-on' }, { id: 'two', title: 'Open a page', subtitle: 'example.com', launch: { url: 'https://example.com' } }];
   if (id === 'dev.example.shortcuts' && method === 'library.games') {
     return [{ id: 'docs', title: 'Hex Launcher: docs', subtitle: 'Ссылка', launch: { url: 'https://example.com/docs' } }];
   }

@@ -38,6 +38,9 @@ pub fn parts() -> Parts {
         autostart: Arc::new(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) }),
         elevation: Arc::new(Unsupported(Reason::NotImplemented)),
         system: Arc::new(MacSystem),
+        audio: Arc::new(crate::couch_macos::OsaAudio),
+        power: Arc::new(crate::couch_macos::MacPower),
+        status: Arc::new(crate::couch_macos::MacStatus),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         stores: stores_for(Os::Macos).iter().map(|&s| Arc::new(FsLocator::new(s, Os::Macos, home.clone(), None)) as Arc<dyn StoreLocator>).collect(),
         tray: Support::Full,
@@ -164,6 +167,14 @@ impl SystemInfo for MacSystem {
     }
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)
+    }
+    fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
+        crate::drives::macos::list()
+    }
+    #[allow(unsafe_code, reason = "libc call")]
+    fn idle_this_thread(&self) {
+        // SAFETY: only changes the calling thread's class; background QoS also slows its disk access.
+        unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_BACKGROUND, 0) };
     }
     fn total_ram_bytes(&self) -> Result<u64> {
         unix::run_capture("/usr/sbin/sysctl", &["-n", "hw.memsize"], Duration::from_secs(3))

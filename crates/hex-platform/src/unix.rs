@@ -80,8 +80,13 @@ pub(crate) fn signal(pids: &[u32], sig: libc::c_int) -> usize {
         .count()
 }
 
-#[allow(unsafe_code, reason = "libc syscalls")]
 pub(crate) fn free_bytes(path: &Path) -> Result<u64> {
+    space(path).map(|s| s.1)
+}
+
+/// Total bytes, and those free for this user.
+#[allow(unsafe_code, reason = "libc syscalls")]
+pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| PlatformError::Invalid("path with NUL".into()))?;
     // SAFETY: statvfs is plain data; all-zero is a valid initial value.
@@ -91,7 +96,7 @@ pub(crate) fn free_bytes(path: &Path) -> Result<u64> {
         return Err(std::io::Error::last_os_error().into());
     }
     #[allow(clippy::unnecessary_cast)]
-    Ok(st.f_bavail as u64 * st.f_frsize as u64)
+    Ok((st.f_blocks as u64 * st.f_frsize as u64, st.f_bavail as u64 * st.f_frsize as u64))
 }
 
 /// `ru` when the locale says Russian, else `en` (LC_ALL > LC_MESSAGES > LANG > LANGUAGE).
