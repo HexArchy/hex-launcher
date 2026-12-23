@@ -237,6 +237,8 @@ Edit-Text (Join-Path $g 'script\engine.js') 'localStorage.lang = lang;' "localSt
 $e = Join-Path $g 'script\engine.js'
 Edit-Text $e 'localStorage.gameState' "localStorage['adarkroom.gameState']"
 Edit-Text $e 'localStorage.clear();' "localStorage.removeItem('adarkroom.gameState');"
+# it leaves the page's colour to the browser: white here, the demo's frame is black. Larger on a big screen. Before its own dark.css
+Edit-Text $p '<link rel="stylesheet" type="text/css" href="css/main.css" />' '<style>body { background: #fff; } @media (min-width: 1500px) { body { zoom: 1.5; } }</style><link rel="stylesheet" type="text/css" href="css/main.css" />'
 
 # --- HexGL (MIT; three sounds CC BY 3.0, two public domain)
 Write-Step 'HexGL'
@@ -256,6 +258,8 @@ foreach ($x in 'Editor.html', 'Editor_files', 'Three.r53.js') { Remove-Item -Lit
 Edit-Text (Join-Path $g 'bkcore\hexgl\HexGL.js') 'JSON.Stringify(' 'JSON.stringify('
 # with no WebGL its start button would take the game's frame to get.webgl.org: a new tab instead
 Edit-Text (Join-Path $g 'launch.js') "return window.location.href = 'http://get.webgl.org/';" "return window.open('https://get.webgl.org/', '_blank', 'noopener');"
+# its menu only knew the mouse: hex.js (site/games/hexgl) adds the keyboard and a gamepad
+Edit-Text $p '<script src="launch.js"></script>' '<script src="launch.js"></script><script src="hex.js"></script>'
 # the 2012 Font Squirrel kit of Bebas Neue gives no licence; the same font is now under the SIL OFL 1.1 (google/fonts)
 Get-ChildItem -LiteralPath (Join-Path $g 'css') -Filter 'BebasNeue-webfont.*' | Remove-Item
 $bb = 'https://raw.githubusercontent.com/google/fonts/1e42f687f08eac15a39bde41db3d32198d269067/ofl/bebasneue'
@@ -263,9 +267,88 @@ Copy-Item -LiteralPath (Get-File 'bebas-BebasNeue-Regular.ttf' "$bb/BebasNeue-Re
 Copy-Item -LiteralPath (Get-File 'bebas-OFL.txt' "$bb/OFL.txt" '72082f6cb4d04be2ecf7cc7d9e1e7d73787f0af8a5a278a47cade70c16b78341') -Destination (Join-Path $g 'css\BebasNeue-OFL.txt')
 Write-Text (Join-Path $g 'css\fonts.css') "/* Bebas Neue, (c) 2010 Dharma Type, SIL Open Font License 1.1 (BebasNeue-OFL.txt) */`n@font-face { font-family: 'BebasNeueRegular'; src: url('BebasNeue-Regular.ttf') format('truetype'); font-weight: normal; font-style: normal; }`n"
 
+# --- Underrun (MIT; the sound generator Sonant-X: zlib)
+Write-Step 'Underrun'
+$src = Get-Repo 'underrun' 'https://github.com/phoboslab/underrun.git' 'f933e29152d7fc1ca61d4b3eaa8b29551d7d7a62'
+$g = Join-Path $games 'underrun'
+Copy-Tree $src $g -Only @('index-debug.html', 'LICENSE.md', 'README.md', 'm', 'source') -Skip @('html-template.html')
+Move-Item -LiteralPath (Join-Path $g 'index-debug.html') -Destination (Join-Path $g 'index.html')
+$p = Join-Path $g 'index.html'
+# the picture is 16:9: it fits the window's height too; hex.js (site/games/underrun) adds a key start and stick aiming
+Edit-Text $p '#c{width:100%;' '#c{position:absolute;inset:0;margin:auto;width:min(100vw,177.78vh);'
+Edit-Text (Join-Path $g 'source\game.js') '(ev.clientX / c' '((ev.clientX - c.offsetLeft) / c'
+Edit-Text (Join-Path $g 'source\game.js') '(ev.clientY / c' '((ev.clientY - c.offsetTop) / c'
+Edit-Text $p '</body>' '<script src="hex.js"></script></body>'
+Edit-Text $p '<head>' "<head>`n<meta name=`"viewport`" content=`"width=device-width,initial-scale=1`">"
+
+# --- Radius Raid (MIT)
+Write-Step 'Radius Raid'
+$src = Get-Repo 'radiusraid' 'https://github.com/jackrugile/radius-raid-js13k.git' '361ab5166570cfc8a29a4fc15c9afba566117b66'
+$g = Join-Path $games 'radiusraid'
+Copy-Tree $src $g -Only @('index.html', 'LICENSE.md', 'README.md', 'js')
+$p = Join-Path $g 'index.html'
+Edit-Text $p '</body>' '<script src="hex.js"></script></body>'
+Edit-Text $p '<head>' "<head>`n<meta name=`"viewport`" content=`"width=device-width,initial-scale=1`">"
+$js = Join-Path $g 'js\game.js'
+# a fixed 800x600 board: hex.js scales it to the window, so the mouse position is scaled back
+Edit-Text $js '$.mouse.sx = $.mouse.ax - $.cOffset.left;' '$.mouse.sx = ( $.mouse.ax - $.cOffset.left ) / ( $.hexScale || 1 );'
+Edit-Text $js '$.mouse.sy = $.mouse.ay - $.cOffset.top;' '$.mouse.sy = ( $.mouse.ay - $.cOffset.top ) / ( $.hexScale || 1 );'
+# a browser dialog cannot be answered with a gamepad, and a link would take the game's frame to another site
+Edit-Text $js "window.confirm( 'Are you sure you want to end this game and return to the menu?')" 'true'
+Edit-Text $js "location.href = 'http://js13kgames.com';" "window.open( 'https://js13kgames.com' );"
+
+# --- Space Huggers (GPL-3.0)
+Write-Step 'Space Huggers'
+$src = Get-Repo 'spacehuggers' 'https://github.com/KilledByAPixel/SpaceHuggers.git' 'c31a5aaa116842bed4b7385921eaef54dea9681d'
+$g = Join-Path $games 'spacehuggers'
+Copy-Tree $src $g -Only @('index.html', 'LICENSE', 'README.md', 'favicon.ico', 'tiles.png', 'app.js', 'appCharacters.js', 'appEffects.js', 'appLevel.js', 'appObjects.js', 'engine') -Skip @('build.bat', 'setupBuild.bat', 'build.html', 'engineDebug.js')
+Remove-Item -LiteralPath (Join-Path $g 'engine\build\index.html') -ErrorAction SilentlyContinue
+# the author's release settings instead of the debug ones (no watermark, no cheat keys)
+Edit-Text (Join-Path $g 'index.html') 'engine/engineDebug.js' 'engine/build/engineBuild.js'
+
+# --- ONOFF (MIT)
+Write-Step 'ONOFF'
+$src = Get-Repo 'onoff' 'https://github.com/starzonmyarmz/js13k-2018.git' 'cb1e2e4615af6195aeb0dade06c08738511dd3b6'
+$g = Join-Path $games 'onoff'
+Copy-Tree $src $g -Only @('index.html', 'LICENSE', 'README.md', 'index.js', 'styles.css', 'src')
+Edit-Text (Join-Path $g 'index.html') '<meta charset="utf-8">' "<meta charset=`"utf-8`">`n  <title>ONOFF</title>`n  <meta name=`"viewport`" content=`"width=device-width,initial-scale=1`">"
+# the demo's host turns the gamepad into keys (the game's own reader stops for good when no pad is there at the start)
+Edit-Text (Join-Path $g 'src\keys.js') 'const pad = navigator.getGamepads()[0]' 'const pad = null'
+# the level editor needs a mouse and has no way back to the menu: not in the demo
+Edit-Text (Join-Path $g 'src\title.js') 'const ITEMS = [START, CONTROLS, EDITOR]' 'const ITEMS = [START, CONTROLS]'
+Edit-Text (Join-Path $g 'styles.css') '[hidden] {' "#title .menu .item:nth-child(3) { display: none; }`n`n[hidden] {"
+
+# --- Mah (MIT; tiles CC BY 4.0 / public domain, backgrounds CC BY-SA 4.0, patterns MIT, font OFL): the author's web build
+Write-Step 'Mah'
+$mahZip = Get-File 'mah-2.1.3-webapp.zip' 'https://github.com/ffalt/mah/releases/download/v2.1.3/webapp-mah-2_1_3.zip' '939c6b43b85a37a2ac215eb1d3f364c26f706da81c414c4cffe07a1eed5a0987'
+$mahDir = Join-Path $Cache 'mah-2.1.3'
+if (-not (Test-Path -LiteralPath (Join-Path $mahDir 'index.html'))) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  if (Test-Path -LiteralPath $mahDir) { Remove-Item -LiteralPath $mahDir -Recurse -Force }
+  [IO.Compression.ZipFile]::ExtractToDirectory($mahZip, $mahDir)
+}
+$g = Join-Path $games 'mah'
+Copy-Tree $mahDir $g
+$mahSrc = Get-Repo 'mah' 'https://github.com/ffalt/mah.git' '89044b55a97b18803e9561bea1a32e088fdcea57'
+Copy-Item -LiteralPath (Join-Path $mahSrc 'LICENSE') -Destination (Join-Path $g 'LICENSE.txt')
+$main = @(Get-ChildItem -LiteralPath $g -Filter 'main-*.js')
+if ($main.Count -ne 1) { throw 'patch: Mah has no single main script' }
+# only the tile sets and backgrounds whose licence clearly allows passing them on (the author's list: assets/svg, assets/img README)
+foreach ($k in 'picasso', 'modern', 'animals', 'open-fruits', 'cheshire137', 'recri2', 'classic') {
+  Edit-Text $main[0].FullName ",?\{id:``$k``,type:``(SVG|PNG)``,name:``[^``]*``,license:``[a-z]+``\}" '' -Regex
+  Get-ChildItem -LiteralPath (Join-Path $g 'assets\svg') -Filter "$k*" | Remove-Item
+}
+Get-ChildItem -LiteralPath (Join-Path $g 'assets\svg') -Filter 'kyodai*' | Remove-Item
+foreach ($k in 'grass-1', 'stones-1', 'wood', 'wood-grain-1', 'space') {
+  Edit-Text $main[0].FullName ",?\{img:``$k``,name:``[A-Z_]+``,license:``free``\}" '' -Regex
+  Remove-Item -LiteralPath (Join-Path $g "assets\img\$k.jpg")
+}
+# the language the visitor picked in the demo, not only the browser's
+Edit-Text $main[0].FullName 'navigator.language.split(' '(new URLSearchParams(location.search).get("lang")||navigator.language).split('
+
 # our own files per game: the launch page / bridge, the art (cover, square tile, hero, logo, screenshots)
 # the games' own pages are copies of their authors' sites: kept out of search results
-foreach ($k in 'hextris', '2048', 'adarkroom', 'hexgl') {
+foreach ($k in 'hextris', '2048', 'adarkroom', 'hexgl', 'underrun', 'radiusraid', 'spacehuggers', 'onoff', 'mah') {
   Edit-Text (Join-Path $games "$k\index.html") '(?i)<head(\s[^>]*)?>' ('$0' + "`n<meta name=`"robots`" content=`"noindex`">") -Regex
 }
 

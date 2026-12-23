@@ -23,6 +23,13 @@
       p.key(e);
     }, true);
   });
+  // a phone held upright is too narrow for the launcher (demo.css shows this only there)
+  document.addEventListener('DOMContentLoaded', function () {
+    var turn = document.createElement('div'), ru = /^ru/i.test(navigator.language || '');
+    turn.className = 'demo-turn';
+    turn.append(document.createElement('i'), ru ? 'Поверните телефон набок: демо сделано для широкого экрана' : 'Turn your phone sideways: the demo needs a wide screen');
+    document.body.append(turn);
+  });
   if (navigator.getGamepads) {
     var real = navigator.getGamepads.bind(navigator);
     var held = false;

@@ -21,10 +21,12 @@
 </header>
 <main class="wrap doc-body">
   <h1 class="title">Demo games and licenses</h1>
-  <p class="sub">The live demo runs Hex Launcher's real interface with five open-source browser games. Each one is served from this site; its code and data load only when you press Play (its cover and screenshots load with the demo)
+  <p class="sub">The live demo runs Hex Launcher's real interface with ten open-source browser games. Each one is served from this site; its code and data load only when you press Play (its cover and screenshots load with the demo)
     (a game requests nothing from other servers by itself; a link or share button in a game opens the other site in a new tab, only when pressed), with the changes listed below. Their names, art and code belong to
     their authors; they are not part of Hex Launcher and are not endorsed by its makers. Every game page also gets a <code>noindex</code> tag, to keep these copies out of search results.</p>
-  <p class="sub" lang="ru">По-русски: в живом демо — пять браузерных игр с открытым кодом. Они лежат на этом сайте; код и данные игры загружаются только по кнопке «Играть» (обложки и скриншоты — вместе с демо). Сами игры ничего не запрашивают с других серверов; ссылка или кнопка «поделиться» в игре открывает чужой сайт в новой вкладке, только если её нажать. Ниже, на английском, для каждой указаны авторы, лицензии и наши изменения; кроме того, всем страницам игр добавлен тег <code>noindex</code>, чтобы копии не попадали в поиск.</p>
+  <p class="sub" lang="ru">По-русски: в живом демо — десять браузерных игр с открытым кодом. Они лежат на этом сайте; код и данные игры загружаются только по кнопке «Играть» (обложки и скриншоты — вместе с демо). Сами игры ничего не запрашивают с других серверов; ссылка или кнопка «поделиться» в игре открывает чужой сайт в новой вкладке, только если её нажать. Ниже, на английском, для каждой указаны авторы, лицензии и наши изменения; кроме того, всем страницам игр добавлен тег <code>noindex</code>, чтобы копии не попадали в поиск.</p>
+  <p class="sub" id="shown">The demo library also shows well-known commercial games, so that it looks like a real one. They cannot be played here and are not part of this site: their pictures are loaded from Steam&rsquo;s public servers and belong to their publishers, the names, authors and dates are public facts, and the hours, sizes and dates played are examples. Neither the publishers nor the stores have anything to do with this demo.</p>
+  <p class="sub" lang="ru">Кроме них, в библиотеке демо показаны известные коммерческие игры, чтобы она была похожа на настоящую. Здесь в них сыграть нельзя, и частью сайта они не являются: их картинки грузятся с публичных серверов Steam и принадлежат издателям, названия, авторы и даты — общеизвестные факты, а часы, размеры и даты запуска — примеры. Издатели и магазины к этому демо отношения не имеют.</p>
   <p class="sub">The demo&rsquo;s Store tab lists real Steam games with example prices and offers, to show how the launcher&rsquo;s store looks; their pictures are loaded from Steam&rsquo;s servers (the launcher fetches some of them a few seconds after the demo starts, so the tab opens at once) and belong to their publishers. Outside Russia and the CIS its prices are in the visitor&rsquo;s own currency (US dollars where the demo has no rate for it), and any currency in Settings can be picked. Nothing there can be bought from this site.</p>
   <p class="sub" lang="ru">Вкладка «Магазин» в демо показывает настоящие игры Steam с ценами и предложениями для примера; их картинки грузятся с серверов Steam (часть из них лаунчер подгружает через несколько секунд после запуска демо, чтобы вкладка открывалась сразу) и принадлежат издателям. Вне России и СНГ цены там в валюте посетителя (в долларах, если для неё в демо нет курса), а в настройках можно выбрать любую. Купить здесь ничего нельзя.</p>
 
@@ -50,7 +52,7 @@
         the music by mu6k: public domain; edited by Licson. See <a href="games/hexgl/audio/LICENSE">audio/LICENSE</a>.</dd>
       <dt>Libraries</dt><dd>three.js (MIT) and the other libraries in <code>libs/</code>, under their own licenses.</dd>
       <dt>Font</dt><dd>Bebas Neue by Dharma Type, SIL Open Font License 1.1 (<a href="games/hexgl/css/BebasNeue-OFL.txt">OFL</a>), in place of the original 2012 web-font kit.</dd>
-      <dt>Changes</dt><dd>Google Analytics removed; the icon is served locally; the &ldquo;get WebGL&rdquo; link opens in a new tab (<code>launch.js</code>); an editor page and an older three.js from <code>libs/</code> that the game never loads left out; a typo that hid the results after a best time fixed and its saves kept under its own names (<code>bkcore/hexgl/HexGL.js</code>, <code>Gameplay.js</code>); the font swapped as above.</dd>
+      <dt>Changes</dt><dd>Google Analytics removed; the icon is served locally; the &ldquo;get WebGL&rdquo; link opens in a new tab (<code>launch.js</code>); an editor page and an older three.js from <code>libs/</code> that the game never loads left out; a typo that hid the results after a best time fixed and its saves kept under its own names (<code>bkcore/hexgl/HexGL.js</code>, <code>Gameplay.js</code>); <code>hex.js</code> added: the menu also works with keys and a gamepad; the font swapped as above.</dd>
     </dl>
   </section>
 
@@ -79,13 +81,55 @@
       <dt>Game</dt><dd><a href="https://github.com/doublespeakgames/adarkroom">A Dark Room</a> by Doublespeak Games, commit 1fada46.
         <a href="games/adarkroom/LICENSE.md">Mozilla Public License 2.0</a>; the source of every file is the file itself, unchanged except as below.</dd>
       <dt>Libraries</dt><dd>jQuery and the plugins in <code>lib/</code>, under their own licenses.</dd>
-      <dt>Changes</dt><dd><code>index.html</code>: jQuery from the game's own <code>lib/</code> instead of Google's servers, Google Analytics removed, the language taken from the address only when it is a language name, and the chosen language stored under the game&rsquo;s own key (<code>adarkroom.lang</code>). <code>script/engine.js</code>: the save is kept under its own name, and a restart clears only it, not the storage of the whole site.</dd>
+      <dt>Changes</dt><dd><code>index.html</code>: jQuery from the game's own <code>lib/</code> instead of Google's servers, Google Analytics removed, the language taken from the address only when it is a language name, and the chosen language stored under the game&rsquo;s own key (<code>adarkroom.lang</code>); a white page and larger text on big screens. <code>script/engine.js</code>: the save is kept under its own name, and a restart clears only it, not the storage of the whole site.</dd>
+    </dl>
+  </section>
+
+  <section class="lic" id="underrun">
+    <h2>Underrun</h2>
+    <dl>
+      <dt>Game</dt><dd><a href="https://github.com/phoboslab/underrun">Underrun</a> by Dominic Szablewski, commit f933e29. <a href="games/underrun/LICENSE.md">MIT License</a>.</dd>
+      <dt>Sound</dt><dd>The Sonant-X sound generator by Nicolas Vanhoren, Marcus Geelnard and Jake Taylor, zlib license (in its source file).</dd>
+      <dt>Changes</dt><dd><code>index.html</code>, <code>source/game.js</code>: the picture also fits the window&rsquo;s height; <code>hex.js</code> added: a key starts the game and a stick can aim.</dd>
+    </dl>
+  </section>
+
+  <section class="lic" id="radiusraid">
+    <h2>Radius Raid</h2>
+    <dl>
+      <dt>Game</dt><dd><a href="https://github.com/jackrugile/radius-raid-js13k">Radius Raid</a> by Jack Rugile, commit 361ab51. <a href="games/radiusraid/LICENSE.md">MIT License</a>.</dd>
+      <dt>Changes</dt><dd><code>js/game.js</code>: the mouse position follows the scaled board, leaving a game asks nothing, and the js13kGames link opens in a new tab; <code>hex.js</code> added: the board fills the window, keys work in the menus and a stick can aim.</dd>
+    </dl>
+  </section>
+
+  <section class="lic" id="spacehuggers">
+    <h2>Space Huggers</h2>
+    <dl>
+      <dt>Game</dt><dd><a href="https://github.com/KilledByAPixel/SpaceHuggers">Space Huggers</a> by Frank Force, commit c31a5aa. <a href="games/spacehuggers/LICENSE">GNU GPL 3.0</a>; the source is the files themselves.</dd>
+      <dt>Changes</dt><dd><code>index.html</code> loads the author&rsquo;s release settings of the engine instead of the debug ones.</dd>
+    </dl>
+  </section>
+
+  <section class="lic" id="onoff">
+    <h2>ONOFF</h2>
+    <dl>
+      <dt>Game</dt><dd><a href="https://github.com/starzonmyarmz/js13k-2018">ONOFF</a> by Daniel Marino and Brad Dunbar, commit cb1e2e4. <a href="games/onoff/LICENSE">MIT License</a>.</dd>
+      <dt>Changes</dt><dd>The level editor is left out of the menu (<code>src/title.js</code>, <code>styles.css</code>), a gamepad is read by the demo instead of the game (<code>src/keys.js</code>), and the page has a title.</dd>
+    </dl>
+  </section>
+
+  <section class="lic" id="mah">
+    <h2>Mah</h2>
+    <dl>
+      <dt>Game</dt><dd><a href="https://github.com/ffalt/mah">Mah</a> 2.1.3 by ffalt, the author&rsquo;s own web build. <a href="games/mah/LICENSE.txt">MIT License</a>; its libraries: <a href="games/mah/3rdpartylicenses.txt">notices</a>.</dd>
+      <dt>Art</dt><dd>Tile sets under CC BY 4.0 or in the public domain, by the authors in <a href="https://github.com/ffalt/mah/blob/89044b55a97b18803e9561bea1a32e088fdcea57/src/assets/svg/README.md">the game&rsquo;s list</a>; background pictures under CC BY-SA 4.0 (<a href="https://github.com/ffalt/mah/blob/89044b55a97b18803e9561bea1a32e088fdcea57/src/assets/img/README.md">list</a>); fonts under the SIL Open Font License.</dd>
+      <dt>Changes</dt><dd>Tile sets and backgrounds whose terms are less clear are removed, and the language follows the demo (the main script).</dd>
     </dl>
   </section>
 
   <section class="lic" id="art">
     <h2>Art in the demo library</h2>
-    <p>The covers, backgrounds and screenshots in the demo were made for it from each game's own screens, logo and fonts
+    <p>The covers, backgrounds and screenshots of these ten games were made for it from each game's own screens, logo and fonts
       (<a href="https://github.com/HexArchy/hex-launcher/tree/master/tools/site">tools/site</a>), and are under the same terms as the game they show.</p>
   </section>
 

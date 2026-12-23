@@ -21,20 +21,29 @@
     'intro.text': 'Hex Launcher — приложение для Windows, macOS и Linux. Для живого демо нужен экран побольше и клавиатура, мышь или геймпад.',
     'intro.demo': 'Всё равно открыть демо',
     'dl.get': 'Скачать', 'dl.other': 'Другие системы',
-    'dock.note': 'Живое демо: настоящее приложение прямо в браузере. Выберите игру и нажмите «Играть».',
+    'dock.note': 'Живое демо: настоящее приложение в браузере. Десять игр с открытым кодом запускаются прямо здесь, остальные показывают, как выглядит библиотека.',
     'dock.more': 'О программе',
     'about.title': 'Все ваши игры на одном спокойном экране.',
     'about.lede': 'Большой фон выбранной игры, один ряд обложек, время в игре и одна кнопка «Играть». Hex Launcher находит игры всех лаунчеров на компьютере и собирает их в одну библиотеку, которой удобно управлять мышью, клавиатурой или геймпадом.',
     'f1.t': 'Как на консоли', 'f1.p': 'Для дивана: в первую очередь геймпад, вибрация, полноэкранный режим «большого экрана» и экран запуска, который уступает место игре, когда она готова.',
-    'f2.t': 'Windows, macOS, Linux', 'f2.p': 'Установщик для Windows 10 и 11, приложение для Mac на Apple silicon и Intel (с бутылками CrossOver), AppImage, deb и rpm для Linux. Обновляется само.',
+    'f2.t': 'Windows, macOS, Linux', 'f2.p': 'Прежде всего делается для Windows; приложения для macOS и Linux собираются из того же кода и умеют то, что позволяет система. Установщик для Windows, приложения для Mac на Apple silicon и Intel, AppImage, deb и rpm для Linux.',
     'f3.t': 'Приватно', 'f3.p': 'Без рекламы, без телеметрии, без нашего аккаунта. Другие лаунчеры меняются, только когда вы устанавливаете, обновляете или переносите игру из Hex, а входы в магазины остаются на вашем компьютере.',
     'f4.t': 'Свободный и открытый', 'f4.p': 'Свободная программа с открытым кодом (GPL-3.0) на Rust и Tauri 2. Трофеи, друзья, статистика, вкладка магазина со скидками, дополнения и MCP-сервер для ИИ-ассистентов.',
+    'does.title': 'Всё, что вокруг игры.',
+    'n1.t': 'Одна библиотека, одна плитка на игру', 'n1.p': 'Игра, купленная в двух магазинах, — одна плитка: вы выбираете, какую копию запускать, а время в игре сообщает её магазин.',
+    'n2.t': 'Коллекции, которые собираются сами', 'n2.p': 'Сохраните фильтр как коллекцию, отмечайте сразу много игр, а если не знаете, что выбрать, «Во что поиграть?» предложит три.',
+    'n3.t': 'Загрузки и место на диске', 'n3.p': 'Установки, обновления и переносы из магазинов одним списком. Видно, чем заняты диски и что можно удалить.',
+    'n4.t': 'Копии сохранений', 'n4.p': 'Hex находит сохранения игры, хранит копии и возвращает старую. Копию можно делать после каждой игры.',
+    'n5.t': 'Скриншоты и история', 'n5.p': 'Скриншоты и клипы всех игр в одной галерее, а сеансы — по дням, месяцам и играм.',
+    'n6.t': 'Чтобы было удобно читать', 'n6.p': 'Размер текста, высокий контраст и меньше движения: и за столом, и с дивана. В системном меню — громкость, вывод звука и питание.',
+    'n7.t': 'Поиск по всему', 'n7.p': 'Одно поле ищет по играм, коллекциям, настройкам и магазину.',
+    'n8.t': 'Ваша библиотека на каждом компьютере', 'n8.p': 'Избранное, коллекции и время в игре переезжают через папку, которую вы уже синхронизируете: iCloud Drive на Mac, OneDrive на Windows, Nextcloud или Syncthing на Linux. Без нашего сервера.',
     'get.title': 'Скачать Hex Launcher', 'get.lede': 'Бесплатно, для любой системы.',
     'get.win': 'Windows 10 и 11, 64-бит', 'get.installer': 'Установщик (.exe)', 'get.mac': 'macOS 11 и новее',
     'get.macArm': 'Apple silicon (.dmg)', 'get.macIntel': 'Intel (.dmg)', 'get.linux': 'x86-64; AppImage обновляется сам',
     'get.all': 'Все файлы и контрольные суммы', 'get.changes': 'Что нового', 'get.readme': 'Описание',
     'foot.license': 'Лицензия: GPL-3.0', 'foot.tm': 'Товарные знаки', 'foot.credits': 'Игры демо и лицензии',
-    'foot.note': 'Сайт не ставит cookie и не собирает статистику. Чтобы предложить нужный файл, он спрашивает у GitHub последний выпуск, а магазин в демо показывает картинки игр с серверов Steam (цены в нём для примера); демо и его игры хранят время в играх и сохранения только в вашем браузере. «Hex Launcher» и его логотип — товарные знаки проекта. Hex Launcher не связан с Valve, Epic Games, Electronic Arts, Riot Games, GOG, Blizzard и Ubisoft; их названия — товарные знаки их владельцев.',
+    'foot.note': 'Сайт не ставит cookie и не собирает статистику. Чтобы предложить нужный файл, он спрашивает у GitHub последний выпуск, а демо показывает картинки известных игр с серверов Steam (цены, часы и размеры в нём для примера); демо и его игры хранят время в играх и сохранения только в вашем браузере. «Hex Launcher» и его логотип — товарные знаки проекта. Hex Launcher — независимый проект: он не связан ни с одним из названных или показанных здесь магазинов, лаунчеров и издателей и не одобрен ими; их названия и картинки принадлежат их владельцам.',
   };
   var EN = {};
   function tr(key, en) { return RU && T[key] ? T[key] : (EN[key] || en); }
@@ -90,6 +99,14 @@
     }
   }
   $('openDemo').addEventListener('click', function () { veil.classList.remove('gone'); startDemo(); });
+
+  // "Get Hex Launcher" in the demo (site/demo/demo/say.js) leads to the downloads of this page
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || e.source !== app.contentWindow || !e.data || e.data.hex !== 'download') return;
+    var get = $('download');
+    get.scrollIntoView();
+    var a = get.querySelector('.plat.mine a') || get.querySelector('a'); if (a) a.focus({ preventScroll: true });
+  });
 
   // ---------------------------------------------------------------- downloads
   function detectOs() {
@@ -161,12 +178,12 @@
       label.textContent = tr('dl.get', 'Download');
     }
     document.querySelectorAll('[data-asset]').forEach(function (a) { a.href = urls[a.getAttribute('data-asset')] || LATEST; });
-    var mine = os === 'mac' ? 'mac' : os;
-    document.querySelectorAll('.plat').forEach(function (el) { el.classList.toggle('mine', el.getAttribute('data-os') === mine); });
+    var mine = document.querySelector('.plat[data-os="' + os + '"]');
+    if (mine && !mine.classList.contains('mine')) { mine.classList.add('mine'); mine.parentNode.prepend(mine); }   // this computer's system first
     // rebuilt when the release answers; keep the focused item
     var had = [].slice.call(menu.querySelectorAll('a')).indexOf(document.activeElement);
     menu.textContent = '';
-    ['win', 'mac-arm', 'mac-intel', 'appimage', 'deb', 'rpm'].forEach(function (k) {
+    (os === 'mac' ? ['mac-arm', 'mac-intel', 'win', 'appimage', 'deb', 'rpm'] : os === 'linux' ? ['appimage', 'deb', 'rpm', 'win', 'mac-arm', 'mac-intel'] : ['win', 'mac-arm', 'mac-intel', 'appimage', 'deb', 'rpm']).forEach(function (k) {
       var a = document.createElement('a');
       a.href = urls[k]; a.setAttribute('role', 'menuitem');
       var s = document.createElement('span'); s.textContent = NAMES[k][0];
@@ -214,7 +231,7 @@
   window.addEventListener('blur', function () { if (!menu.hidden) openMenu(false); });
 
   // ---------------------------------------------------------------- sections come in as they reach the screen
-  var rise = document.querySelectorAll('.about .wrap > *, .card, .get .wrap > :not(.platforms), .plat');
+  var rise = document.querySelectorAll('.about .wrap > *, .card, .does-list > li, .get .wrap > :not(.platforms), .plat');
   if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     var io = new IntersectionObserver(function (es) {
       es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
