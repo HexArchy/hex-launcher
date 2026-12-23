@@ -973,6 +973,11 @@ impl Store {
         Ok(n)
     }
 
+    /// It was played: its time and sessions exist nowhere but here.
+    pub fn was_played(&self, id: &str) -> bool {
+        self.lib.user.get(id).is_some_and(|u| u.playtime_secs > 0 || !u.sessions.is_empty())
+    }
+
     pub fn custom_def(&self, id: &str) -> Option<&crate::custom::CustomDef> {
         self.lib.custom.get(id)
     }
@@ -1517,6 +1522,9 @@ mod tests {
         assert_eq!(ids(&st, &old).len(), 3, "the same title joins the joined game");
         assert_eq!(st.tile(&new[0]).unwrap().id, ext, "the chosen copy still starts");
 
+        assert!(!st.was_played(&new[0]));
+        st.record_session(&new[0], Session { start: 5, secs: 60 }).unwrap();
+        assert!(st.was_played(&new[0]));
         assert_eq!(st.remove_custom_many(&new).unwrap(), 2);
         assert_eq!((ids(&st, &old), st.tile(&old).unwrap().id, st.games().len()), before);
         drop(st);
