@@ -1,12 +1,12 @@
 # Platform layer: Windows, Linux (incl. Steam Deck), macOS
 
-Everything OS-specific goes through `crates/hex-platform`. Windows is the main target; Linux and macOS build, test and bundle in CI
-(`ci.yml`: `test (<os>)`, `bundle (linux|macos-arm64)`), but their desktop behaviour has had little testing on real machines.
+Everything OS-specific goes through `crates/hex-platform`. Windows is the main target; `ci.yml` has jobs that test and bundle on Linux and macOS
+(`test (<os>)`, `bundle (linux|macos-arm64)`). Hex has never run on a real Linux computer or Steam Deck. On a Mac it compiles and its tests pass, but its window was never opened.
 
 - Crate: `crates/hex-platform` (capability traits in `caps.rs`, the `Platform` facade, adapters `windows` / `linux` / `macos`, store locators in `stores/`)
 - Packaging overlays: `crates/hex-app/tauri.linux.conf.json`, `crates/hex-app/tauri.macos.conf.json` (Tauri merges them on that OS)
 - CI: `.github/workflows/ci.yml` (checks and unsigned bundles), `build-matrix.yml` (manual unsigned bundles), `release.yml` (tags)
-- macOS signing secrets: `tools/macos-secrets.sh` (the owner runs it on his Mac)
+- macOS signing secrets: `tools/macos-secrets.sh` (the owner runs it on their Mac)
 
 ## Design
 
@@ -24,10 +24,12 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
   (Vibepollo / Apollo / Sunshine `apps.json`), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients and their installers; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
-  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`). The tray is Tauri's own and is reported only as a support level.
-- **Typed "not here".** Every trait has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
+  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login).
+  The tray is Tauri's own and is reported only as a support level.
+- **Typed "not here".** Every trait except `SteamClient` has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
   `PlatformError::Unsupported { capability, reason }` with `Reason` = `NotOnThisOs`, `NotImplemented` or `MissingDependency`.
-  `Platform::capabilities()` serialises to camelCase JSON for the UI without IO.
+  `Platform::capabilities()` serialises to camelCase JSON for the UI. The command `platform_capabilities` returns `{os, capabilities: [{capability, support: {level, note?}}], features}`; `features` are the yes / no answers
+  of the app: `display haptics notifications tray streaming mcp playnite webviewRepair windowsGames accounts steamSwitch padWatch dialogs windowed`.
 - **Facade.** `Platform::native()` picks the adapter, `Platform::from_parts(Parts{..})` builds one from fakes for tests, and `with_display /
   with_gamepad / with_notifier / with_elevation / with_stores / with_streaming` swap single parts.
 - **The rule: code that differs between systems lives here.** Other crates ask a capability, or call a pure function that takes `Os` and folders
@@ -41,12 +43,30 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
   sealed with XChaCha20-Poly1305 (`HXS1 | nonce | ct`).
 - **Paths** (`HEX_DATA` and a portable `<exe>/data` win everywhere):
   - Windows: `%USERPROFILE%\.hex-launcher`.
-  - Linux: `$XDG_DATA_HOME/hex-launcher`, cache in `$XDG_CACHE_HOME/hex-launcher`, logs in `$XDG_STATE_HOME/hex-launcher/logs`.
-  - macOS: `~/Library/Application Support/Hex Launcher`, `~/Library/Caches/Hex Launcher`, `~/Library/Logs/Hex Launcher`.
+  - Linux: `$XDG_DATA_HOME/hex-launcher`.
+  - macOS: `~/Library/Application Support/Hex Launcher`.
+  - Caches and logs lie in the same folder on every system. `Paths::cache_dir()` and `log_dir()` name the usual places (`$XDG_CACHE_HOME`, `$XDG_STATE_HOME`, `~/Library/Caches`, `~/Library/Logs`), but the app does not use them.
 
 ## Support matrix
 
-✓ works, ◐ partial or with a note, — not available (hidden in the UI).
+✓ implemented, ◐ partial or with a note, — not available. For Linux, Steam Deck and macOS a mark says what the code does, not that it was seen working: see the two "what is confirmed" sections.
+
+What `support()` answers (Windows: `Full` for all of them):
+
+| Capability | Linux | macOS |
+|---|---|---|
+| `secretStore` | Partial: needs a Secret Service | Full |
+| `displayControl` | Unsupported (`NotImplemented`) | Unsupported (`NotOnThisOs`) |
+| `gamepad` | Partial: Sony pads, needs udev access | Partial: Sony pads |
+| `notifier` | Full with `notify-send`; else, and in Game Mode, `MissingDependency` | Partial: shown as Script Editor |
+| `elevation` | Partial with `pkexec`, else `MissingDependency`; nothing in Hex needs root | Unsupported (`NotImplemented`) |
+| `audio` | Full with `pactl`, Partial with only `wpctl` (volume), else `MissingDependency` | Partial: no output switch |
+| `power` | Full with logind | Partial: asks for Automation |
+| `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
+| `clipboard` | Unsupported (`NotImplemented`) | Full |
+| `clientWindows` | Full on X11 (Partial when the window manager lists no windows), Unsupported elsewhere | Partial: the whole app |
+| `tray` | Partial; Unsupported in Game Mode | Full |
+| `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
 
 ### Stores and libraries
 
@@ -54,14 +74,17 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 |---|---|---|---|---|
 | Steam | ✓ registry | ✓ native / Flatpak / Snap roots; Proton games are normal Steam games | ✓ `~/.local/share/Steam` | ✓ `~/Library/Application Support/Steam` |
 | Epic | ✓ | via Heroic ✓ (legendary `installed.json`) | via Heroic ✓ | ✓ Epic Games Launcher manifests, and Heroic |
-| GOG | ✓ | via Heroic ✓ (gogdl) | via Heroic ✓ | via Heroic ✓ (GOG Galaxy's own SQLite library is not read) |
+| GOG | ✓ | via Heroic ✓ (gogdl) | via Heroic ✓ | via Heroic ✓ (GOG Galaxy's own database is read only for play time) |
 | Amazon | ✓ | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |
-| Battle.net, EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | — | — |
+| Battle.net | ✓ | via Lutris (Wine) | via Lutris | ◐ the client is found and can be opened, its games are neither listed nor started |
+| EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | via Lutris | — |
 | Xbox app, PC Game Pass, Microsoft Store games | ✓ | — | — | — |
 | itch.io app | ✓ `butler.db` | ✓ native / Flatpak | ✓ (Desktop Mode) | ✓ |
+| itch.io without the app (sign-in, installs through butler) | ✓ | ✓ x86_64, aarch64 | ✓ | ✓ Intel, Apple Silicon |
 | Riot | ✓ | — (Vanguard does not run on Linux) | — | — |
-| Hydra, Playnite import | ✓ | — | — | — |
+| Hydra | ✓ | ◐ the library folder below `~/.config` is read, never tried | ◐ same | ◐ `~/Library/Application Support`, never tried |
+| Playnite import | ✓ | — | — | — |
 | CrossOver / Whisky bottles | — | — | — | ✓ |
 | Minecraft launchers | ✓ | ✓ | ✓ | ✓ |
 | Xbox (friends sign-in) | ✓ web | ✓ web | ✓ web | ✓ web |
@@ -70,14 +93,17 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 
 | Feature | Windows | Linux | Steam Deck | macOS |
 |---|---|---|---|---|
-| Store sign-ins (secrets) | DPAPI ✓ | Secret Service ✓ (GNOME Keyring, KWallet 6, KeePassXC) | ◐ KWallet in Desktop Mode; Game Mode may have no unlocked wallet, then sign-in asks again | Keychain ✓ |
+| Store sign-ins (secrets) | DPAPI ✓ | ◐ needs a Secret Service (GNOME Keyring, KWallet 6, KeePassXC) | ◐ KWallet in Desktop Mode; Game Mode may have no unlocked wallet, then sign-in asks again | Keychain ✓ |
 | Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open` | ✓ | ✓ `open` |
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | Per-game HDR / resolution | ✓ | — (no common API) | — (gamescope handles it per game) | — (no public HDR switch) |
-| Haptics, DualSense / DS4 | ✓ HID | ✓ `/dev/hidraw` (needs Steam's udev rules) | ◐ external pads only; built-in controls go through Steam Input | ✓ hidapi (IOKit) |
+| Haptics, DualSense / DS4 | ✓ HID | ◐ `/dev/hidraw` (needs Steam's udev rules) | ◐ external pads only; built-in controls go through Steam Input | ✓ hidapi (IOKit) |
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
-| Store windows brought forward, return to Hex | ✓ tested with fakes | ◐ X11 only (adapter of the Linux branch); not on Wayland | — Game Mode | ◐ the whole app comes forward (adapter of the macOS branch) |
+| Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
+| Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
+| Gallery: copy a picture to the clipboard | ✓ | — | — | ✓ |
+| MCP server for AI assistants | ✓ | — | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
 | Tray / start minimised | ✓ | ◐ needs libayatana-appindicator; GNOME needs the AppIndicator extension | — in Game Mode | ✓ menu bar |
 | Library sync and backups through a cloud folder | ✓ OneDrive first; iCloud for Windows, Dropbox, Google Drive, Nextcloud, Syncthing | ✓ Nextcloud / ownCloud, Syncthing, Dropbox, OneDrive client, mounted drives; no cloud of the system's own | ◐ same, set up in Desktop Mode | ✓ iCloud Drive first; the others in `~/Library/CloudStorage` |
@@ -85,7 +111,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 | Message box before the window exists (start-up failure, update question) | ✓ | ✓ zenity / kdialog, else a notification (text only) | ◐ texts only: a gamepad cannot answer the box, so the update question waits for Desktop Mode | ✓ system alert |
 | Folder and file dialogs | ✓ | ✓ portal, else a list in the page | ✓ list in the page (Game Mode) | ✓ |
 | Start with the system | ✓ Run key | ✓ `~/.config/autostart/hex-launcher.desktop` | ◐ Desktop Mode | ✓ LaunchAgent `local.hex.launcher` |
-| Moonlight host entry | ✓ Vibepollo / Apollo / Sunshine | ✓ Sunshine (native / AppImage / Flatpak) | ◐ Sunshine if installed | ✓ Sunshine |
+| Moonlight host entry (`apps.json`) | ✓ Vibepollo / Apollo / Sunshine | ✓ Sunshine (native / AppImage / Flatpak) | ◐ Sunshine if installed | ✓ Sunshine |
 | System menu: volume, output | ✓ Core Audio (output switch: the undocumented `IPolicyConfig`) | ✓ `pactl` | ◐ same, untested | ◐ `osascript`, no output switch |
 | System menu: sleep, restart, shut down | ✓ (Modern Standby PCs: screen off) | ✓ logind, only what needs no password | ◐ same, untested | ◐ `pmset`, System Events (asks for Automation) |
 | System menu: batteries, network | ✓ XInput levels, DualSense / DS4 percent | ✓ `/sys`, `/proc` | ◐ same, untested | ✓ `pmset`, GameController |
@@ -129,7 +155,7 @@ Keys on a Mac: ⌘F or ⌘K search, ⌘, settings, ⌘← ⌘→ Games and Store
 
 Checked from Windows only: clippy for `x86_64-unknown-linux-gnu` compiles every crate and every test for Linux, and the OS-neutral rules run as
 tests on Windows. That does not prove linking, the versions of system libraries, tests that need Linux, the bundles, or anything on a screen.
-`tools/linux-check.sh` does those in throw-away containers (clippy, tests, bundles, a start under a virtual display with pictures).
+`tools/linux-check.sh` is meant to do those in throw-away containers (clippy, tests, bundles, a start under a virtual display with pictures); it has not been run yet.
 
 | Feature | Rule tested (on Windows) or compiled for Linux | Read in code or documentation, not seen running |
 |---|---|---|
@@ -137,7 +163,7 @@ tests on Windows. That does not prove linking, the versions of system libraries,
 | Downloads: other libraries, moving a game | links and the Proton prefix go along or the move is refused; nothing that closes Steam in Game Mode | a move onto an SD card; exFAT has no links, so a Proton game stays where it is |
 | Drives | `mountinfo` parser: network, rclone, read-only and image mounts | names on the screen |
 | Save copies | folder rules, prefix of Steam, Heroic (a game's own setting) and Lutris, home of a sandboxed Steam | a copy and a restore with a real game |
-| Gallery | Steam's folders | GStreamer codecs; pictures through the clipboard |
+| Gallery | Steam's folders | GStreamer codecs |
 | Text size, contrast, folder dialog | compiles (desktop portal over D-Bus) | all of it; whether WebKitGTK already applies GNOME's text size |
 | No dialog on this system | list of folders in the page, tried with keys against the mock at 1280x800 | with the Deck's own controls |
 | Tray | compiles (`StatusNotifierWatcher` is asked; hidden without one) | GNOME with and without the extension |
@@ -156,15 +182,16 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 
 | Capability or condition | What happens in the UI |
 |---|---|
-| `displayControl` unsupported | the "Экран" section of "Управление игрой" and `menu.display` disappear |
-| `gamepad` unsupported | Settings > Геймпад keeps "Вибрация" only when the browser Gamepad API has `vibrationActuator`; the light-bar options hide |
+| `display_info` finds no HDR and at most one mode (always without `displayControl`) | the "Экран" section of "Управление игрой" and `menu.display` disappear |
+| `gamepad` unsupported (`features.haptics`) | the whole section Settings > Геймпад hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
 | `notifier` unsupported | the "Уведомления системы" toggle hides (the notification centre stays) |
 | `tray` unsupported, or no tray on this desktop | the tray toggle hides |
-| `windowed` false (Steam Deck's Game Mode) | full screen, start with the system, start minimised and big screen toggles hide |
+| `windowed` false (Steam Deck's Game Mode) | the full-screen button and F11, full screen at start, start with the system, start minimised and big screen toggles hide |
 | `steamSwitch` false (Steam runs the session or started Hex) | no switching between Steam accounts |
 | `padWatch` false | "big screen when a controller connects" hides |
 | `streamingHost` not found or unsupported | the Moonlight section hides; the label is the product name (Vibepollo / Sunshine) |
-| Windows-only items | Playnite import, WebView2 repair and the Kaspersky help are gated on `os == "windows"` |
+| `mcp` false; `windowsGames` false | the page for AI assistants hides; "Управление игрой" offers another program only when it found some |
+| Windows-only items | Playnite import shows when `detect_playnite.found`; WebView2 repair and its help only exist on Windows |
 | Texts | i18n keys that say "Windows" have per-OS variants (`set.w.autostart`, `set.lang.auto`, `acc.privacy`, `set.n.toast`) |
 
 ## Packaging and updates
